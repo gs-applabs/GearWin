@@ -934,66 +934,8 @@ $out | ConvertTo-Json -Compress";
         // internal (όχι private) - ίδιο μοτίβο InternalsVisibleTo με το ThemedMessageBox.TxtMessage
         // (βλ. OptimizerWpf.csproj), ώστε το OptimizerWpf.Tests να μπορεί να το δοκιμάσει απευθείας
         // χωρίς πραγματική κλήση winget.exe (βλ. WingetServiceTests.cs).
-        internal static IReadOnlyList<WingetUpdate> ParseWingetTable(string rawText, bool requireExplicitSource = false)
-        {
-            var result = new List<WingetUpdate>();
-            // winget draws its table with ANSI escape/progress codes mixed in on some terminals -
-            // strip them so column-position math below isn't thrown off (same reasoning as
-            // Optimizer.ps1's ANSI-stripping fix mentioned in its changelog).
-            var cleaned = Regex.Replace(rawText, @"\x1B\[[0-9;]*[a-zA-Z]", "");
-            var lines = cleaned.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
-
-            var headerIndex = Array.FindIndex(lines, l => Regex.IsMatch(l, @"^\s*Name\s+Id\s+Version"));
-            if (headerIndex < 0 || headerIndex + 2 >= lines.Length) return result;
-
-            var headerLine = lines[headerIndex];
-            var columns = new[] { "Name", "Id", "Version", "Available", "Source" }
-                .Select(name => (Name: name, Start: headerLine.IndexOf(name, StringComparison.Ordinal)))
-                .Where(c => c.Start >= 0)
-                .OrderBy(c => c.Start)
-                .ToList();
-
-            for (var i = headerIndex + 2; i < lines.Length; i++)
-            {
-                var line = lines[i];
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                if (Regex.IsMatch(line, @"^\d+ upgrades? available") ||
-                    line.StartsWith("No installed package found") ||
-                    Regex.IsMatch(line, @"^-+$"))
-                    continue;
-
-                var fields = new Dictionary<string, string>();
-                for (var c = 0; c < columns.Count; c++)
-                {
-                    var start = columns[c].Start;
-                    if (start >= line.Length) continue;
-                    var len = c + 1 < columns.Count ? columns[c + 1].Start - start : line.Length - start;
-                    if (start + len > line.Length) len = line.Length - start;
-                    if (len <= 0) continue;
-                    fields[columns[c].Name] = line.Substring(start, len).Trim();
-                }
-
-                if (fields.TryGetValue("Id", out var id) && !string.IsNullOrEmpty(id))
-                {
-                    if (requireExplicitSource && (!fields.TryGetValue("Source", out var explicitSource) ||
-                        explicitSource is not ("winget" or "msstore"))) continue;
-                    // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: "κάποιες ενημερώσεις αποτυγχάνουν και ανοίγει το παράθυρο
-                    // του msstore") - η στήλη "Source" διαβαζόταν από τον πίνακα και μετά πετιόταν,
-                    // αντικαθιστώντας ΠΑΝΤΑ με "winget" - γραμμές με πραγματική πηγή "msstore" (το
-                    // "winget upgrade" περιλαμβάνει και τα Store apps) παρουσιάζονταν ως απλό winget,
-                    // προσπερνώντας τον ήδη υπάρχοντα χειρισμό msstore (άνοιγμα Store, όχι αποτυχία) και
-                    // καταλήγοντας σε "winget upgrade --id" που το ίδιο το winget αποτυγχάνει/ανοίγει
-                    // μόνο του το Store για πακέτα αυτής της πηγής.
-                    result.Add(new WingetUpdate(
-                        fields.GetValueOrDefault("Name", ""),
-                        id,
-                        fields.GetValueOrDefault("Version", ""),
-                        fields.GetValueOrDefault("Available", ""),
-                        fields.GetValueOrDefault("Source", "winget")));
-                }
-            }
-
-            return result;
-        }
+        internal static IReadOnlyList<WingetUpdate> ParseWingetTable(string rawText, bool requireExplicitSource = false) =>
+            GearWin.Migration.PackageVerifier.ParseWindowsPackageTable(rawText, requireExplicitSource)
+                .Select(row => new WingetUpdate(row.Name, row.Id, row.CurrentVersion, row.AvailableVersion, row.Source)).ToArray();
     }
 }
