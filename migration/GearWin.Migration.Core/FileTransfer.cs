@@ -13,12 +13,28 @@ namespace GearWin.Migration
 
     public static class FileTransfer
     {
-        private static bool HasUnredirectedAncestors(string path)
+        internal static bool HasUnredirectedAncestors(string path)
         {
             for (DirectoryInfo? directory = new DirectoryInfo(path); directory != null; directory = directory.Parent)
                 if ((File.GetAttributes(directory.FullName) & FileAttributes.ReparsePoint) != 0 ||
                     (OperatingSystem.IsLinux() && LinuxTransferFile.Supported && !LinuxTransferFile.IsExpectedType(directory.FullName, true))) return false;
             return true;
+        }
+
+        internal static bool Under(string a, string b)
+        {
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            a = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a));
+            b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(b));
+            return a.Equals(b, comparison) || a.StartsWith(Path.EndsInDirectorySeparator(b) ? b : b + Path.DirectorySeparatorChar, comparison);
+        }
+
+        internal static long AvailableBytes(string target)
+        {
+            var volume = DriveInfo.GetDrives().Where(d => Under(target, d.Name))
+                .OrderByDescending(d => d.Name.Length).FirstOrDefault();
+            if (volume is null || !volume.IsReady) throw new IOException("Unknown or unavailable destination volume.");
+            return volume.AvailableFreeSpace;
         }
 
         public static TransferCheck Inspect(string sourcePath, string targetPath, int maxEntries = 100000, CancellationToken ct = default)
@@ -33,11 +49,6 @@ namespace GearWin.Migration
                     return Fail("Select absolute folder paths.");
                 string source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
                 string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetPath));
-                bool Under(string a, string b)
-                {
-                    var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                    return a.Equals(b, comparison) || a.StartsWith(Path.EndsInDirectorySeparator(b) ? b : b + Path.DirectorySeparatorChar, comparison);
-                }
                 if (!Directory.Exists(source) || !Directory.Exists(target))
                     return Fail("The selected folders must exist.");
                 if (Under(source, target) || Under(target, source))
@@ -77,14 +88,7 @@ namespace GearWin.Migration
                 // Recheck target ancestors after the potentially long source enumeration.
                 if (!Directory.Exists(target) || !HasUnredirectedAncestors(target))
                     return new(false, files, bytes, skipped, "Destination folder changed or redirected during scan.");
-                string? root = Path.GetPathRoot(target);
-                if (root is null) return Fail("Unknown destination volume.");
-                var volume = OperatingSystem.IsLinux()
-                    ? DriveInfo.GetDrives().Where(d => Under(target, Path.TrimEndingDirectorySeparator(d.Name)))
-                        .OrderByDescending(d => d.Name.Length).FirstOrDefault()
-                    : new DriveInfo(root);
-                if (volume is null) return Fail("Unknown destination mount.");
-                var free = volume.AvailableFreeSpace;
+                var free = AvailableBytes(target);
                 ct.ThrowIfCancellationRequested();
                 if (bytes > free)
                     return new(false, files, bytes, skipped, "Insufficient available destination space.");
