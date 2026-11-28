@@ -40,6 +40,60 @@ public static partial class PackageVerifier
         }).ToArray();
     }
 
+    public sealed record WindowsPackageRow(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
+
+    public static IReadOnlyList<WindowsPackageRow> ParseWindowsPackageTable(string rawText, bool requireExplicitSource = false)
+    {
+        var result = new List<WindowsPackageRow>();
+        var cleaned = Regex.Replace(rawText, @"\x1B\[[0-9;]*[a-zA-Z]", "");
+        var lines = cleaned.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+        var headerIndex = Array.FindIndex(lines, l => Regex.IsMatch(l, @"^\s*Name\s+Id\s+Version"));
+        if (headerIndex < 0 || headerIndex + 2 >= lines.Length) return result;
+
+        var headerLine = lines[headerIndex];
+        var columns = new[] { "Name", "Id", "Version", "Available", "Source" }
+            .Select(name => (Name: name, Start: headerLine.IndexOf(name, StringComparison.Ordinal)))
+            .Where(c => c.Start >= 0)
+            .OrderBy(c => c.Start)
+            .ToList();
+
+        for (var i = headerIndex + 2; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (Regex.IsMatch(line, @"^\d+ upgrades? available") ||
+                line.StartsWith("No installed package found") ||
+                Regex.IsMatch(line, @"^-+$"))
+                continue;
+
+            var fields = new Dictionary<string, string>();
+            for (var c = 0; c < columns.Count; c++)
+            {
+                var start = columns[c].Start;
+                if (start >= line.Length) continue;
+                var len = c + 1 < columns.Count ? columns[c + 1].Start - start : line.Length - start;
+                if (start + len > line.Length) len = line.Length - start;
+                if (len <= 0) continue;
+                fields[columns[c].Name] = line.Substring(start, len).Trim();
+            }
+
+            if (fields.TryGetValue("Id", out var id) && !string.IsNullOrEmpty(id))
+            {
+                if (requireExplicitSource && (!fields.TryGetValue("Source", out var explicitSource) ||
+                    explicitSource is not ("winget" or "msstore"))) continue;
+                result.Add(new WindowsPackageRow(
+                    fields.GetValueOrDefault("Name", ""),
+                    id,
+                    fields.GetValueOrDefault("Version", ""),
+                    fields.GetValueOrDefault("Available", ""),
+                    fields.GetValueOrDefault("Source", "winget")));
+            }
+        }
+
+        return result;
+    }
+
     private sealed record Query(string Executable, IReadOnlyList<string> Arguments);
     private sealed record QueryResult(string? Output, string? Error = null);
     private static readonly Query FlatpakList = new("/usr/bin/flatpak",
@@ -50,6 +104,8 @@ public static partial class PackageVerifier
 
     public static async Task<IReadOnlyList<ApplicationPlan>> VerifyAsync(IReadOnlyList<ApplicationPlan> plan)
     {
+        if (OperatingSystem.IsWindows())
+            return VerifyWindowsInstalled(plan, await ReadWindowsInstalledAsync());
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var cache = new Dictionary<(PackageManager Manager, string PackageId, string? Source), PackageVerification>();
         var results = new List<ApplicationPlan>(plan.Count);
@@ -95,6 +151,39 @@ public static partial class PackageVerifier
             _ => null
         };
         return result.Output is null ? NotConfirmed(result.Error!) : ParseLocalMetadata(candidate, result.Output, nativeArchitecture);
+    }
+
+    private static async Task<IReadOnlyList<InstalledWindowsPackage>?> ReadWindowsInstalledAsync()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "WindowsApps", "winget.exe");
+        var start = new ProcessStartInfo(alias)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        start.ArgumentList.Add("list");
+        start.ArgumentList.Add("--disable-interactivity");
+        using var process = new Process { StartInfo = start };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            if (!process.Start()) return null;
+            process.StandardInput.Close();
+            var output = ReadLimitedAsync(process.StandardOutput, timeout.Token);
+            var error = ReadLimitedAsync(process.StandardError, timeout.Token);
+            await Task.WhenAll(process.WaitForExitAsync(timeout.Token), output, error);
+            if (process.ExitCode != 0 || output.Result is null || error.Result is null) return null;
+            return ParseWindowsPackageTable(output.Result, true)
+                .Select(p => new InstalledWindowsPackage(p.Id, p.Source, p.CurrentVersion)).ToArray();
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            TryTerminate(process);
+            return null;
+        }
     }
 
     private static Query? BuildQuery(PackageCandidate candidate, string? command)
