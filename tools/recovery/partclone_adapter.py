@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GearWin optional used-block PARTITION image via independently installed Partclone.
-No bundled GPL binary, no partition restore, no repartitioning, no boot guarantee.
-Offline Linux Live only for backup. See README.md; fail closed on unknown topology.
+No bundled GPL binary, no repartitioning, no boot guarantee. Experimental offline partition restore.
+Offline Linux Live only for backup and restore. See README.md; fail closed on unknown topology.
 """
 from __future__ import annotations
 
@@ -293,7 +293,8 @@ def backup(device, output):
                         raise ValueError("Empty partition image.")
                     os.fsync(stream.fileno())
                 manifest = {"schema": 1, "engine": tool, "partition": device,
-                            "filesystem": part["fstype"], "bytes": length, "sha256": digest,
+                            "filesystem": part["fstype"], "partition_bytes": int(part["size"]),
+                            "logical_sector": int(part["log-sec"]), "bytes": length, "sha256": digest,
                             "verification": "partclone.chkimg"}
                 with open(f"/proc/self/fd/{stage_fd}/image.json", "x", encoding="utf-8") as out:
                     json.dump(manifest, out, indent=2)
@@ -313,9 +314,129 @@ def backup(device, output):
     print(f"Verified partition image: {output} (SHA-256 {digest}). NOT a bootable disk backup.")
 
 
+def restore_manifest(image):
+    """Legacy images remain verifiable; restore requires recorded source geometry."""
+    meta = read_manifest(str(image) + ".json")
+    fs = meta.get("filesystem")
+    capacity = meta.get("partition_bytes")
+    sector = meta.get("logical_sector")
+    if (not isinstance(fs, str) or fs not in SUPPORTED or meta.get("engine") != SUPPORTED[fs] or
+            type(capacity) is not int or type(sector) is not int or capacity <= 0 or
+            sector < 512 or sector > 65536 or sector & (sector - 1) or capacity % sector):
+        raise ValueError("Restore requires a supported image with explicit original partition geometry.")
+    return meta
+
+
+def restore_target(data, device, meta):
+    items = list(flatten(data.get("blockdevices") or []))
+    part = exact(items, "path", device)
+    if (part.get("type") != "part" or not str(device).startswith("/dev/") or
+            part.get("ro") not in (0, "0", False) or not part.get("maj:min") or
+            part.get("children") or busy(part)):
+        raise ValueError("Choose one offline writable physical partition without active children.")
+    disk = parent_disk(items, part)
+    if busy(disk):
+        raise ValueError("All partitions of the restore target disk must be offline.")
+    if (int(part.get("size") or 0) != meta["partition_bytes"] or
+            int(part.get("log-sec") or 0) != meta["logical_sector"]):
+        raise ValueError("Restore currently requires identical partition capacity and logical sector size.")
+    return part, disk
+
+
+def trusted_restore_image(path):
+    image = Path(path)
+    if not image.is_absolute() or image.parent.resolve(strict=True) != image.parent:
+        raise ValueError("Use an existing absolute image path without redirected ancestors.")
+    for directory in (image.parent, *image.parent.parents):
+        facts = directory.stat()
+        if not stat.S_ISDIR(facts.st_mode) or facts.st_uid != 0 or facts.st_mode & 0o022:
+            raise ValueError("Image directory ancestry must be root-owned and not writable by others.")
+    for item in (image, Path(str(image) + ".json")):
+        facts = item.lstat()
+        if not stat.S_ISREG(facts.st_mode) or facts.st_uid != 0 or facts.st_mode & 0o022 or facts.st_nlink != 1:
+            raise ValueError("Image and manifest must be ordinary root-owned single-link files.")
+    return image
+
+
+def restore_plan(device, path):
+    image = trusted_restore_image(path)
+    meta = restore_manifest(image)
+    data = inventory()
+    part, disk = restore_target(data, device, meta)
+    source, source_disk = destination(data, disk, image.parent)
+    return image, meta, part, disk, source, source_disk
+
+
+def restore_identity(p):
+    _, meta, part, disk, source, source_disk = p
+    return (meta, partition_identity(part), disk_identity(disk),
+            partition_identity(source), disk_identity(source_disk))
+
+
+def restore(device, path):
+    if os.geteuid() != 0 or not is_live_boot() or not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise PermissionError("Requires interactive root on separately booted Linux Live media.")
+    original = restore_plan(device, path)
+    image, meta, part, disk, _, _ = original
+    program, checker = trusted_tool(meta["engine"]), trusted_tool("partclone.chkimg")
+    if not program or not checker:
+        raise ValueError("Trusted matching Partclone and checker are required.")
+    print(json.dumps({"image": str(image), "sha256": meta["sha256"],
+                      "target": partition_identity(part), "target_disk": disk_identity(disk),
+                      "warning": "ALL data on the selected partition will be overwritten. No rollback or boot guarantee."}, indent=2))
+    if input(f"Type RESTORE {device}: ") != f"RESTORE {device}":
+        raise PermissionError("Confirmation failed.")
+    if input("Type ERASE TARGET PARTITION: ") != "ERASE TARGET PARTITION":
+        raise PermissionError("Second confirmation failed.")
+    with ExitStack() as stack:
+        image_stream = stack.enter_context(regular_open(image))
+        image_fd = image_stream.fileno()
+        facts = os.fstat(image_fd)
+        if (facts.st_uid != 0 or facts.st_mode & 0o022 or facts.st_nlink != 1 or
+                facts.st_size != meta["bytes"] or sha256_stream(image_stream) != meta["sha256"].lower()):
+            raise ValueError("Image identity or digest differs from the confirmed manifest.")
+        check_engine(checker, image_fd)
+        if sha256_stream(image_stream) != meta["sha256"].lower():
+            raise ValueError("Image changed during validation.")
+        target_fd = os.open(device, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_SYNC)
+        stack.callback(os.close, target_fd)
+        opened = os.fstat(target_fd)
+        if not stat.S_ISBLK(opened.st_mode) or sysfs_safety(opened, partition=True) != part["maj:min"]:
+            raise ValueError("Opened restore target differs from selected partition.")
+        if get_geometry(target_fd) != (meta["partition_bytes"], meta["logical_sector"]):
+            raise ValueError("Opened target geometry differs from image.")
+        import fcntl
+        import struct
+        if struct.unpack("=i", fcntl.ioctl(target_fd, 0x125e, bytes(4)))[0]:
+            raise ValueError("Opened target is read-only.")
+        if restore_identity(restore_plan(device, path)) != restore_identity(original) or not os.path.samestat(facts, image.stat()):
+            raise ValueError("Image or target changed after confirmation; no restore started.")
+        # Pass already claimed descriptors; do not retry using ordinary paths or
+        # bypass a Partclone build that refuses an exclusive device claim.
+        image_stream.seek(0)
+        subprocess.run([program, "--restore", "--source", f"/proc/self/fd/{image_fd}",
+                        "--output", f"/proc/self/fd/{target_fd}", "--logfile", "/dev/null"],
+                       pass_fds=(image_fd, target_fd), check=True, timeout=TIMEOUT, env=ENV)
+        os.fsync(target_fd)
+        if sha256_stream(image_stream) != meta["sha256"].lower():
+            raise ValueError("Image changed during restore; target outcome unconfirmed.")
+        if get_geometry(target_fd) != (meta["partition_bytes"], meta["logical_sector"]):
+            raise ValueError("Target geometry changed during restore.")
+        # Readback of the filesystem signature is weaker than a used-block comparison.
+        blkid = trusted_tool("blkid")
+        if not blkid:
+            raise ValueError("Restore command completed, but filesystem readback tool is unavailable.")
+        observed = subprocess.run([blkid, "-p", "-s", "TYPE", "-o", "value", f"/proc/self/fd/{target_fd}"],
+                                  pass_fds=(target_fd,), check=True, capture_output=True,
+                                  text=True, timeout=30, env=ENV).stdout.strip()
+        if observed != meta["filesystem"]:
+            raise ValueError("Restore command completed, but filesystem signature readback did not match.")
+    print("Partition restore command completed; filesystem signature matched. Full used-block readback and boot are NOT verified.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("plan", "backup", "verify"))
+    parser.add_argument("action", choices=("plan", "backup", "verify", "restore-plan", "restore"))
     parser.add_argument("--device")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
@@ -323,8 +444,15 @@ def main():
         print(verify_image(args.output))
         return
     if not args.device:
-        parser.error("--device is required for plan and backup")
-    if args.action == "plan":
+        parser.error("--device is required for plan, backup and restore")
+    if args.action == "restore-plan":
+        image, meta, part, disk, _, source_disk = restore_plan(args.device, args.output)
+        print(json.dumps({"image": str(image), "sha256": meta["sha256"], "image_disk": disk_identity(source_disk),
+                          "target": partition_identity(part), "target_disk": disk_identity(disk),
+                          "note": "Geometry/topology preview only; no data written, image integrity not yet checked."}, indent=2))
+    elif args.action == "restore":
+        restore(args.device, args.output)
+    elif args.action == "plan":
         part, disk, target, target_disk, tool = plan(args.device, args.output)
         print(json.dumps({"source": partition_identity(part), "source_disk": disk_identity(disk),
                           "target": partition_identity(target), "target_disk": disk_identity(target_disk),
@@ -338,5 +466,5 @@ if __name__ == "__main__":
         main()
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         print("Partclone adapter stopped:", err, file=sys.stderr)
-        print("Any image without its verified manifest is incomplete; do not restore it.", file=sys.stderr)
+        print("Any image without its verified manifest is incomplete. An attempted restore may have partially overwritten the target; do not boot or reuse it without independent verification.", file=sys.stderr)
         raise SystemExit(1)
