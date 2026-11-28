@@ -67,6 +67,9 @@ namespace OptimizerWpf.Views
             if (_scanning || _applying || _cancelled) return;
             _hasCompleteScan = false;
             BtnOptimizeNow.IsEnabled = false;
+            BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
+            ScanPanel.Visibility = Visibility.Visible;
+            ResultPanel.Visibility = Visibility.Collapsed;
             _scoreResult = null;
             _spaceItems = Array.Empty<QuickCleanItem>();
             _traceFindings = Array.Empty<RegistryFinding>();
@@ -353,7 +356,7 @@ namespace OptimizerWpf.Views
             foreach (var card in _results) card.IsSelected = false;
 
             TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
-            BtnOptimizeNow.Content = LanguageService.T("HealthCheck_Done");
+            BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
             }
             catch (Exception ex)
             {
