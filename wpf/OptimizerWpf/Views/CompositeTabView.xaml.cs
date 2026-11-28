@@ -22,7 +22,7 @@ namespace OptimizerWpf.Views
         {
             index = Math.Clamp(index, 0, _pages.Count - 1);
             ShowPage(index);
-            if (SubStrip.Children.Count > index && SubStrip.Children[index] is RadioButton chip)
+            if (_current >= 0 && SubStrip.Children.Count > _current && SubStrip.Children[_current] is RadioButton chip)
                 chip.IsChecked = true;
         }
 
@@ -45,7 +45,7 @@ namespace OptimizerWpf.Views
                         Style = (Style)FindResource("SubPageChipStyle"),
                         Tag = index,
                     };
-                    chip.Checked += (_, _) => ShowPage(index);
+                    chip.Checked += (_, _) => SelectPage(index);
                     SubStrip.Children.Add(chip);
                 }
             }
@@ -53,7 +53,7 @@ namespace OptimizerWpf.Views
             Loaded += (_, _) => ScheduleAccessibilityRefresh();
             Unloaded += (_, _) => { _accessibilityRefresh?.Abort(); _accessibilityRefresh = null; };
             ShowPage(Math.Clamp(startPage, 0, _pages.Count - 1));
-            if (SubStrip.Children.Count > _current) ((RadioButton)SubStrip.Children[_current]).IsChecked = true;
+            if (_current >= 0 && SubStrip.Children.Count > _current) ((RadioButton)SubStrip.Children[_current]).IsChecked = true;
         }
 
         private void ShowPage(int index)
@@ -61,7 +61,20 @@ namespace OptimizerWpf.Views
             if (index == _current) return;
             // Build before clearing the current page. A failed view construction must
             // not leave an empty page or mark an unbuilt page as current.
-            var views = BuildViews(_pages[index]);
+            List<UserControl> views;
+            try { views = BuildViews(_pages[index]); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("GearWin page {0}#{1}: {2}", _tag, index, ex);
+                // Keep the last working page; on initial failure show a diagnostic
+                // instead of displaying unrelated controls or crashing navigation.
+                if (_current < 0)
+                {
+                    PageHost.Children.Clear();
+                    PageHost.Children.Add(new TextBlock { Text = "GearWin: " + _tag + "#" + index + " — UI layout error", TextWrapping = TextWrapping.Wrap });
+                }
+                return;
+            }
             PageHost.Children.Clear();
             PageScroll.ScrollToTop();
             _current = index;
