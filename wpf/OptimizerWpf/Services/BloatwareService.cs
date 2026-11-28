@@ -278,47 +278,20 @@ try {{
         private static async Task<PackagedInventoryScan> ScanPackagedAppsAsync(bool removableStoreOnly)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan);
-            var output = await RunPsCaptureAsync(PackagedInventoryScript(removableStoreOnly));
-            return ParsePackagedInventory(output, removableStoreOnly);
+            return AdaptPackagedScan(await GearWin.Migration.WindowsPackagedInventory.ScanAsync(removableStoreOnly));
         }
 
         internal static string PackagedInventoryScript(bool removableStoreOnly) =>
-            "$ErrorActionPreference = 'Stop'; Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage" +
-            (removableStoreOnly ? " -and -not $_.NonRemovable -and $_.SignatureKind -eq 'Store'" : "") +
-            " } | Select-Object Name, PackageFullName, @{Name='Signature';Expression={[string]$_.SignatureKind}} | Sort-Object Name | ConvertTo-Json -Compress";
+            GearWin.Migration.WindowsPackagedInventory.PackagedInventoryScript(removableStoreOnly);
 
-        internal static PackagedInventoryScan ParsePackagedInventory(string output, bool removableStoreOnly)
-        {
-            if (string.IsNullOrWhiteSpace(output)) return new(Array.Empty<PackagedInventoryApp>(), false);
-            using var document = System.Text.Json.JsonDocument.Parse(output);
-            var root = document.RootElement;
-            var elements = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-            var apps = new List<PackagedInventoryApp>();
-            bool incomplete = false;
-            static string? Field(System.Text.Json.JsonElement element, string key) =>
-                element.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
-            foreach (var element in elements)
-            {
-                if (element.ValueKind != System.Text.Json.JsonValueKind.Object)
-                { incomplete = true; continue; }
-                var name = Field(element, "Name");
-                var fullName = Field(element, "PackageFullName");
-                var signature = Field(element, "Signature");
-                if (string.IsNullOrWhiteSpace(name) || !IsValidUwpPackageIdentity(fullName) ||
-                    !string.Equals(name, fullName!.Split('_')[0], StringComparison.OrdinalIgnoreCase) ||
-                    signature is not ("Store" or "System" or "Enterprise" or "Developer" or "None"))
-                { incomplete = true; continue; }
-                bool isStore = signature == "Store";
-                if (removableStoreOnly && !isStore) { incomplete = true; continue; }
-                apps.Add(new(name, fullName!, isStore));
-            }
-            return new(apps, incomplete);
-        }
+        internal static PackagedInventoryScan ParsePackagedInventory(string output, bool removableStoreOnly) =>
+            AdaptPackagedScan(GearWin.Migration.WindowsPackagedInventory.ParsePackagedInventory(output, removableStoreOnly));
+
+        private static PackagedInventoryScan AdaptPackagedScan(GearWin.Migration.WindowsPackagedScan scan) =>
+            new(scan.Apps.Select(a => new PackagedInventoryApp(a.Name, a.PackageFullName, a.IsStore)).ToArray(), scan.Incomplete);
 
         internal static bool IsValidUwpPackageIdentity(string? name) =>
-            name != null && System.Text.RegularExpressions.Regex.IsMatch(name,
-                @"\A[A-Za-z0-9][A-Za-z0-9.-]{0,49}_[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}_(?:x86|x64|arm|arm64|neutral|x86a64)_[A-Za-z0-9.-]{0,30}_[A-Za-z0-9]{13}\z",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            GearWin.Migration.WindowsPackagedInventory.IsValidUwpPackageIdentity(name);
 
         public static Task<bool> RemoveUwpAppAsync(string packageFullName)
         {
@@ -402,30 +375,6 @@ try {{
                 return process.ExitCode == 0;
             }
             catch (System.ComponentModel.Win32Exception) { return false; }
-        }
-
-        private static async Task<string> RunPsCaptureAsync(string command)
-        {
-            using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), PowerShellArgs.Command(command))
-            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 });
-            if (process == null) throw new InvalidOperationException("PowerShell did not start.");
-            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                var output = ReadInventoryOutputAsync(process.StandardOutput, 4 * 1024 * 1024, timeout.Token);
-                var errors = ReadInventoryOutputAsync(process.StandardError, 64 * 1024, timeout.Token);
-                await Task.WhenAll(output, errors, process.WaitForExitAsync(timeout.Token));
-                if (process.ExitCode != 0) throw new InvalidOperationException("App inventory failed (exit " + process.ExitCode + ").");
-                if (output.Result.Exceeded || errors.Result.Exceeded)
-                    throw new IOException("App inventory output exceeded its limit.");
-                return output.Result.Text;
-            }
-            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-            {
-                // This helper is for read-only inventory, never servicing mutations.
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
-                throw new TimeoutException("App inventory exceeded the time limit.");
-            }
         }
 
         // Continue draining both pipes after the limit, without retaining excess
