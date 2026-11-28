@@ -84,9 +84,9 @@ namespace OptimizerWpf.Views
         {
             if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
+            int generation = _viewGeneration;
             try
             {
-                int generation = _viewGeneration;
                 var target = await BackupService.PrepareTargetAsync(targetDrive);
                 if (!IsLoaded || generation != _viewGeneration) return;
                 var warning = LanguageService.Current == "el"
@@ -96,10 +96,12 @@ namespace OptimizerWpf.Views
                         $"{warning}\n\n{target.Drive} — {target.Label}\nDisk {target.DiskNumber}\n{target.VolumeGuid}",
                         LanguageService.T("Backup_StartButton"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return;
+                if (!IsLoaded || generation != _viewGeneration) return;
                 ListBackupVersions.ItemsSource = null;
                 TxtBackupStatus.Text = LanguageService.T("Backup_Running");
                 using var scope = StatusService.BeginScope(LanguageService.T("Backup_Running"));
                 var (success, output) = await BackupService.StartSystemImageBackupAsync(target);
+                if (!IsLoaded || generation != _viewGeneration) return;
                 TxtBackupStatus.Text = LanguageService.T(success ? "Backup_Success" : "Backup_Failed");
                 // Even success must show the catalog and its verification limitations.
                 if (!string.IsNullOrWhiteSpace(output)) ListBackupVersions.ItemsSource = new[] { output };
@@ -107,8 +109,11 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
-                ListBackupVersions.ItemsSource = new[] { ex.Message };
+                if (IsLoaded && generation == _viewGeneration)
+                {
+                    TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
+                    ListBackupVersions.ItemsSource = new[] { ex.Message };
+                }
             }
             finally { BackupControls.IsEnabled = true; }
         }
