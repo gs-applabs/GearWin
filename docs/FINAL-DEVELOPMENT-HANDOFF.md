@@ -25,3 +25,11 @@ E01 cleanup and registry; E02 localization/help; E03 windows/hotkeys; E04 icons/
 - 873febe / f789c03 / 6ffdf8a: shared current-user Windows Store/MSIX scanner and validation; WPF retains its core lease and restricted uninstall path, CLI inventory gains packaged records and explicit selected EXE names. Provider unavailable or incomplete is not proof of empty inventory. Other users, provisioning, optional packages, automated portable discovery remain open.
 - 2f102ef / 91b454e / 241ebad: Linux x64 regular-file copy using statx and nonblocking no-follow descriptor validation, mount-aware capacity, .incomplete staging directory renamed on successful copy, CLI help. Linux other architectures, older libc/kernel and nonregular entries not supported; no adversarial directory race safety guarantee. Windows and Linux remain content-only copy, not full profile or boot migration. Preserve the prior H01/H02 acceptance requirements.
 - No final certification or installer generated; test Windows, Linux x64, special files, cancellation, mount points, same-size edits, symlink/parent swaps, directory finalization, and current-user package inventory on exact final SHA. Do not equate implementation with test success.
+
+
+## GIGA PASS 10 — health, cleanup, registry
+- 67ef11a, ffc9a34: unified Health Check distinguishes review-only registry findings from cache candidates; invalidates scan state on failure, clears optimization selection after execution, permits retry, cancels cleanup/registry read-only work when closing, links storage finding to cleanup. No automatic registry deletion; dedicated review and backup required.
+- 54de9ef, 899e5da, 28a9ece, 335ab47: cancellation through common cleanup estimates and registry scans while keeping existing mutation policy and parameterless callers.
+- 89acebd: incomplete antivirus provider evidence remains unknown; WMI restore-point records disposed.
+- 2147831: registry cache deletion readback and health snapshot invalidation even on partial failure.
+- Action label and scan/result panel reset on retry. All new code remains unverified on Windows; EL/EN fallback localization open, native cancellation/partial scan and mutation readback tests required. E01/E02/M04/M05/H03 remain open, no final release. Other roadmap groups unchanged.
