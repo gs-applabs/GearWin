@@ -50,6 +50,7 @@ namespace OptimizerWpf.Services
         public static event Action? HotkeyPressed;
         public static event Action? HistoryChanged;
         public static bool IsRunning { get; private set; }
+        internal static bool IsHotkeyRegistered => IsRunning && _hotkeyRegistered;
 
         public static IReadOnlyList<string> History
         {
@@ -64,25 +65,42 @@ namespace OptimizerWpf.Services
         public static void Start(Window mainWindow)
         {
             if (IsRunning || !AppSettingsService.Current.ClipboardHistoryEnabled) return;
-            if (!_dirty) LoadPersisted();
+            lock (Lock) if (!_dirty) LoadPersisted();
 
             var helper = new WindowInteropHelper(mainWindow);
             _hwnd = helper.Handle != IntPtr.Zero ? helper.Handle : helper.EnsureHandle();
             _source = HwndSource.FromHwnd(_hwnd);
-            _source?.AddHook(WndProc);
-            // 6.9.8 (κανόνας συντομεύσεων): αν η καταχώριση αποτύχει (άλλο πρόγραμμα κρατά τη συντόμευση) ενημερώνεται ο χρήστης, όχι σιωπηλή αποτυχία
-            _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT | 0x4000, VK_V);
-            if (!_hotkeyRegistered) StatusService.Report(LanguageService.T("Clip_HotkeyInUse"));
-            if (!AddClipboardFormatListener(_hwnd))
+            if (_source == null)
             {
-                if (_hotkeyRegistered) UnregisterHotKey(_hwnd, HotkeyId);
-                _hotkeyRegistered = false;
-                _source?.RemoveHook(WndProc);
-                _source = null;
+                _hwnd = IntPtr.Zero;
+                ReleaseInactiveHistory();
+                StatusService.Report("Clipboard window handle unavailable.");
                 return;
             }
-            lock (Lock) _saveTimer = new System.Threading.Timer(_ => FlushPending(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
-            IsRunning = true;
+            bool listener = false, hooked = false;
+            try
+            {
+                _source.AddHook(WndProc);
+                hooked = true;
+                _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT | 0x4000, VK_V);
+                if (!_hotkeyRegistered) StatusService.Report(LanguageService.T("Clip_HotkeyInUse"));
+                listener = AddClipboardFormatListener(_hwnd);
+                if (!listener) throw new InvalidOperationException("Clipboard listener unavailable.");
+                lock (Lock) _saveTimer = new System.Threading.Timer(_ => FlushPending(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                IsRunning = true;
+            }
+            catch (Exception ex)
+            {
+                if (listener) try { RemoveClipboardFormatListener(_hwnd); } catch { }
+                if (_hotkeyRegistered) try { UnregisterHotKey(_hwnd, HotkeyId); } catch { }
+                _hotkeyRegistered = false;
+                if (hooked) try { _source.RemoveHook(WndProc); } catch { }
+                _source = null;
+                _hwnd = IntPtr.Zero;
+                lock (Lock) { _saveTimer?.Dispose(); _saveTimer = null; }
+                ReleaseInactiveHistory();
+                StatusService.Report(ex.Message);
+            }
         }
 
         public static void Stop()
@@ -91,8 +109,9 @@ namespace OptimizerWpf.Services
             try { if (_hotkeyRegistered) UnregisterHotKey(_hwnd, HotkeyId); } catch { }
             _hotkeyRegistered = false;
             try { RemoveClipboardFormatListener(_hwnd); } catch { }
-            _source?.RemoveHook(WndProc);
+            try { _source?.RemoveHook(WndProc); } catch { }
             _source = null;
+            _hwnd = IntPtr.Zero;
             lock (Lock)
             {
                 _saveTimer?.Dispose();
@@ -107,12 +126,12 @@ namespace OptimizerWpf.Services
         private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (!IsRunning || !AppSettingsService.Current.ClipboardHistoryEnabled) return IntPtr.Zero;
-            if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+            if (msg == WM_HOTKEY && _hotkeyRegistered && hwnd == _hwnd && wParam.ToInt32() == HotkeyId)
             {
                 HotkeyPressed?.Invoke();
                 handled = true;
             }
-            else if (msg == WM_CLIPBOARDUPDATE)
+            else if (msg == WM_CLIPBOARDUPDATE && hwnd == _hwnd)
             {
                 TryCaptureClipboard();
             }
