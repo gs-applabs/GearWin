@@ -150,7 +150,8 @@ namespace OptimizerWpf.Services
             return totals;
         }
 
-        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync(CancellationToken ct = default) => ScanCoreAsync(false, ct);
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => ScanAsync(default);
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync(CancellationToken ct) => ScanCoreAsync(false, ct);
         internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() => ScanCoreAsync(true, default);
         private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(bool recommendedOnly, CancellationToken ct) => GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
         {
