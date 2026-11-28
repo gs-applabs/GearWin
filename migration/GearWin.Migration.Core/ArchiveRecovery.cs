@@ -59,6 +59,7 @@ public static class ArchiveRecovery
             if (archive.Entries.Count == 0 || archive.Entries.Count > MaxEntries) throw new InvalidDataException("Archive entry count outside limits.");
             var paths = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var explicitPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var canonicalPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var entries = new List<(ZipArchiveEntry Entry, string[] Parts, bool Directory)>();
             long declared = 0;
             foreach (var entry in archive.Entries)
@@ -76,6 +77,9 @@ public static class ArchiveRecovery
                 {
                     string prefix = string.Join("/", parts, 0, i);
                     bool isDir = i < parts.Length || directory;
+                    if (canonicalPaths.TryGetValue(prefix, out string? spelling) && spelling != prefix)
+                        throw new InvalidDataException("Archive contains case-aliased paths.");
+                    canonicalPaths[prefix] = prefix;
                     if (paths.TryGetValue(prefix, out bool existing) && (existing != isDir || !isDir))
                         throw new InvalidDataException("Conflicting archive paths.");
                     paths[prefix] = isDir;
