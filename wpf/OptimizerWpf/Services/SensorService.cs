@@ -250,11 +250,11 @@ namespace OptimizerWpf.Services
                 if (_closed) return null;
                 long now = Environment.TickCount64;
                 if (_gpuTemperatureAt != 0 && now - _gpuTemperatureAt < 3000) return _gpuTemperature;
-                _gpuTemperature = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ??
-                    GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ??
-                    GetTemperature(HardwareType.GpuIntel, GpuCoreNames) ??
-                    GetNvidiaTemperatureViaNvml() ??
-                    GetAmdTemperatureViaAdl();
+                var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ?? GetNvidiaTemperatureViaNvml();
+                var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ?? GetAmdTemperatureViaAdl();
+                var intel = GetTemperature(HardwareType.GpuIntel, GpuCoreNames);
+                // Aggregate the hottest confirmed GPU instead of masking a hot second vendor.
+                _gpuTemperature = new int?[] { nvidia, amd, intel }.Max();
                 _gpuTemperatureAt = Environment.TickCount64;
                 return _gpuTemperature;
             }
@@ -295,7 +295,10 @@ namespace OptimizerWpf.Services
 
         private static double? PickVoltage(IHardware hw, string[]? preferredNames)
         {
-            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Voltage && s.Value.HasValue && s.Value.Value > 0).ToList();
+            if (FailedHardware.Contains(hw.Identifier.ToString())) return null;
+            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Voltage && s.Value.HasValue &&
+                float.IsFinite(s.Value.Value) && s.Value.Value > 0 &&
+                IsLiveTemperatureName(s.Name)).ToList();
             if (sensors.Count == 0) return null;
 
             if (preferredNames != null)
@@ -307,7 +310,7 @@ namespace OptimizerWpf.Services
                 }
             }
 
-            return Math.Round(sensors[0].Value!.Value, 3);
+            return preferredNames == null && sensors.Count == 1 ? Math.Round(sensors[0].Value!.Value, 3) : null;
         }
 
         private static int? GetAmdTemperatureViaAdl()
