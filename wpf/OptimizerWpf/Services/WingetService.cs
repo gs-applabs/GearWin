@@ -400,7 +400,7 @@ namespace OptimizerWpf.Services
         internal static WingetUpdate? ResolveInstalledStoreRow(WingetUpdate requested, string output)
         {
             if (!SafeStoreLookupTitle(requested.Name)) return null;
-            var rows = ParseWingetTable(output).Where(row =>
+            var rows = ParseWingetTable(output, requireExplicitSource: true).Where(row =>
                 string.Equals(row.Name.Trim(), requested.Name.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 HasStoreProductId(row)).Take(2).ToArray();
             return rows.Length == 1
@@ -414,12 +414,25 @@ namespace OptimizerWpf.Services
             var (output, exitCode, started) = await RunToolAsync("winget.exe",
                 $"list --name \"{update.Name.Trim()}\" --exact --source msstore --accept-source-agreements --disable-interactivity",
                 TimeSpan.FromSeconds(30));
-            return started && exitCode == 0 ? ResolveInstalledStoreRow(update, output) : null;
+            var resolved = started && exitCode == 0 ? ResolveInstalledStoreRow(update, output) : null;
+            if (resolved != null) return resolved;
+            var storeCli = StoreCliAlias();
+            if (storeCli == null) return null;
+            var native = await RunToolAsync(storeCli, "installed", TimeSpan.FromSeconds(30), closeInput: true);
+            return native.Started && native.ExitCode == 0 ? ResolveNativeInstalledStoreRow(update, native.Output) : null;
+        }
+
+        internal static WingetUpdate? ResolveNativeInstalledStoreRow(WingetUpdate requested, string output)
+        {
+            if (!SafeStoreLookupTitle(requested.Name)) return null;
+            var rows = ParseNativeStoreTable(output, updates: false).Where(row => HasStoreProductId(row) &&
+                string.Equals(row.Name.Trim(), requested.Name.Trim(), StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            return rows.Length == 1 ? requested with { Id = rows[0].Id, CurrentVersion = rows[0].CurrentVersion } : null;
         }
 
         internal static string? ReadExactStoreVersion(string output, string productId)
         {
-            var matches = ParseWingetTable(output).Where(row => string.Equals(row.Id, productId, StringComparison.OrdinalIgnoreCase))
+            var matches = ParseWingetTable(output, requireExplicitSource: true).Where(row => row.Source == "msstore" && string.Equals(row.Id, productId, StringComparison.OrdinalIgnoreCase))
                 .Take(2).ToArray();
             return matches.Length == 1 && Version.TryParse(matches[0].CurrentVersion, out _) ? matches[0].CurrentVersion : null;
         }
@@ -540,9 +553,9 @@ namespace OptimizerWpf.Services
                     {
                         if (await VerifyStoreAfterAttemptAsync(update, before, storeCli, attempt.ExitCode, ct))
                             return StoreUpdateOutcome.Updated;
-                        if (attempt.ExitCode == 0 || attempt.ExitCode == -1)
-                            return StoreUpdateOutcome.Unconfirmed;
-                        log?.Invoke("WinGet Store upgrade failed: " + (DescribeExitCode(attempt.ExitCode) ?? attempt.ExitCode.ToString()));
+                        log?.Invoke("WinGet Store update not verified: " + (DescribeExitCode(attempt.ExitCode) ?? attempt.ExitCode.ToString()));
+                        // A nonzero result can still leave queued Store deployment. Rescan instead of dispatching another mutation.
+                        return StoreUpdateOutcome.Unconfirmed;
                     }
                 }
                 if (!allowUiFallback || string.IsNullOrWhiteSpace(update.Name))
