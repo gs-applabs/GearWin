@@ -267,10 +267,13 @@ namespace OptimizerWpf.Services
                             if (!IsConfirmedMissingLocalPath(target) || key.GetValue(record.Name, null) is not string value ||
                                 value != record.Value || key.GetValueKind(record.Name) != RegistryValueKind.String) return false;
                             key.DeleteValue(record.Name, throwOnMissingValue: true);
+                            if (key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null)
+                                return false;
                         }
-                        return true;
+                        return staged.All(record => key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) == null);
                     }
                     catch { return false; }
+                    finally { HealthScoreService.Invalidate(); }
                 }
             }));
 
