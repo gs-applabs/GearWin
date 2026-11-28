@@ -52,7 +52,12 @@ namespace OptimizerWpf.Services
             string identity = ReadVolumeGuid(drive);
             var disk = SeparateBackupDisk(drive) ?? throw new IOException(
                 "The backup volume must be on a separate physical disk from the Windows and boot partitions.");
-            var label = new DriveInfo(drive).VolumeLabel;
+            var volume = new DriveInfo(drive);
+            if (!volume.IsReady || !string.Equals(volume.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("System image backup requires a ready NTFS destination.");
+            if (StorageTemperatureService.ResolveDiskNumber(drive) != disk)
+                throw new IOException("The backup volume physical identity could not be independently confirmed.");
+            var label = volume.VolumeLabel;
             if (ReadVolumeGuid(drive) != identity) throw new IOException("Backup volume changed during identification.");
             return new BackupTarget(drive, identity, disk, label);
         }
@@ -128,8 +133,9 @@ namespace OptimizerWpf.Services
             if (!volume.IsReady || volume.DriveType is not (DriveType.Fixed or DriveType.Removable))
                 return null;
 
-            using var searcher = new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage",
-                "SELECT DiskNumber, DriveLetter, IsBoot, IsSystem FROM MSFT_Partition");
+            using var searcher = new ManagementObjectSearcher(new ManagementScope(@"root\Microsoft\Windows\Storage"),
+                new ObjectQuery("SELECT DiskNumber, DriveLetter, IsBoot, IsSystem FROM MSFT_Partition"),
+                new EnumerationOptions { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true });
             using var partitions = searcher.Get();
             var criticalDisks = new HashSet<uint>();
             uint? targetDisk = null;
@@ -138,8 +144,8 @@ namespace OptimizerWpf.Services
             {
                 using (partition)
                 {
-                    if (partition["DiskNumber"] is not uint disk)
-                        continue;
+                    if (partition["DiskNumber"] is not uint disk || partition["IsBoot"] is not bool || partition["IsSystem"] is not bool)
+                        return null;
 
                     bool boot = partition["IsBoot"] is true;
                     bool system = partition["IsSystem"] is true;
@@ -163,7 +169,10 @@ namespace OptimizerWpf.Services
                     }
                 }
             }
-            return bootFound && systemFound && targetDisk is uint number && !criticalDisks.Contains(number) ? number : null;
+            var systemDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+            uint? windowsDisk = systemDrive == null ? null : StorageTemperatureService.ResolveDiskNumber(systemDrive);
+            return bootFound && systemFound && windowsDisk.HasValue && criticalDisks.Contains(windowsDisk.Value) &&
+                targetDisk is uint number && !criticalDisks.Contains(number) && number != windowsDisk.Value ? number : null;
         }
 
         // Microsoft documents version identifiers as MM/DD/YYYY-HH:MM. Compare
