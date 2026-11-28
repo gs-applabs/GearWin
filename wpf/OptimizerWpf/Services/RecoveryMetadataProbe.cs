@@ -68,10 +68,13 @@ internal static class RecoveryMetadataProbe
             {
                 await process.WaitForExitAsync(timer.Token).ConfigureAwait(false);
                 var output = await streams.WaitAsync(timer.Token).ConfigureAwait(false);
+                if (output[0].Contains("[Output truncated]", StringComparison.Ordinal) ||
+                    output[1].Contains("[Output truncated]", StringComparison.Ordinal))
+                    return (false, "Recovery metadata was truncated; result unknown.");
                 if (stdoutOnly)
-                    return process.ExitCode == 0 && !output[0].Contains("[Output truncated]", StringComparison.Ordinal)
-                        ? (true, output[0].Trim()) : (false, "Restore point inventory failed or was truncated.");
-                return (process.ExitCode == 0, (output[0] + "\n" + output[1]).Trim());
+                    return process.ExitCode == 0 && string.IsNullOrWhiteSpace(output[1])
+                        ? (true, output[0].Trim()) : (false, "Restore point inventory failed.");
+                return (process.ExitCode == 0 && string.IsNullOrWhiteSpace(output[1]), (output[0] + "\n" + output[1]).Trim());
             }
             catch (OperationCanceledException)
             {
