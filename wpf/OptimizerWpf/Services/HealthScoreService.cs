@@ -146,6 +146,7 @@ namespace OptimizerWpf.Services
                 // Real-time protection is off - check whether another active AV explains it (Windows
                 // Security Center only allows one active real-time AV at a time by design).
                 string? otherAvName = null;
+                bool securityCenterRead = false;
                 try
                 {
                     var scScope = new ManagementScope(@"root\SecurityCenter2");
@@ -154,16 +155,19 @@ namespace OptimizerWpf.Services
                     using var avResults = scSearcher.Get();
                     foreach (ManagementBaseObject av in avResults)
                     {
+                        using var product = av;
                         var name = av["displayName"]?.ToString() ?? "";
                         if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
                             name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
                             continue;
 
+                        if (av["productState"] is null) continue;
                         var productState = Convert.ToInt32(av["productState"]);
                         var stateHex = productState.ToString("X6");
                         var middleByte = stateHex.Substring(2, 2);
                         if (middleByte is "10" or "11") { otherAvName = name; break; }
                     }
+                    securityCenterRead = true;
                 }
                 catch { }
 
@@ -174,6 +178,7 @@ namespace OptimizerWpf.Services
                         "DefenderOtherAV"));
                 }
 
+                if (!securityCenterRead) return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
                 return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
             }
             catch { return Unknown("Antivirus protection", "Προστασία antivirus"); }
@@ -211,9 +216,16 @@ namespace OptimizerWpf.Services
                 scope.Connect();
                 using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CreationTime FROM SystemRestore"));
                 using var results = searcher.Get();
-                var creationTimes = results.Cast<ManagementBaseObject>()
-                    .Select(rp => ManagementDateTimeConverter.ToDateTime(rp["CreationTime"].ToString()))
-                    .ToList();
+                var creationTimes = new List<DateTime>();
+                foreach (ManagementBaseObject rp in results)
+                {
+                    using (rp)
+                    {
+                        if (rp["CreationTime"] is not string value || string.IsNullOrWhiteSpace(value))
+                            return Unknown("Restore points", "Σημεία επαναφοράς");
+                        creationTimes.Add(ManagementDateTimeConverter.ToDateTime(value));
+                    }
+                }
 
                 if (creationTimes.Count > 0)
                 {
