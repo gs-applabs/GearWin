@@ -1,0 +1,21 @@
+# GearWin 7.1.0 FINAL development handoff
+
+Frozen RC1: 41cff0db87606c2b8249517f6300caf07e0c6099. Development branch: release/7.1.0-final. Do not merge or publish until final acceptance. The RC1 acceptance matrix (docs/RC1-ACCEPTANCE.md), ROADMAP.md, START_HERE.md, PROJECT_STATE.md, CLAUDE.md and historical mega-pass documentation remain authoritative; this is a delta, not a replacement or a claim of completed scope.
+
+## Implementation delta (authored, not certified)
+- 9563414: installer matrix expanded to Windows Server 2022 and 2025 across fresh/from-latest/in-app; SHA-specific source artifacts.
+- d3dc27c / d99d2ef / e5bd5d1: composite page failure handling and radio-button navigation regression coverage.
+- 68d68bd: backup catalog failure and stale selection guards.
+- 5a9d848 / 055d258: ambiguous migration destination matches and platform validation.
+- 26bc026 / 62383f2: local Windows CLI installed WinGet verification and shared parser.
+- ca6e188 / 9720c23 / 9fe679a / 989c825 / e35a49d: shared folder preflight, actual Windows file-content copy into unique output folder, SHA256 readback, consent/cancellation, CLI and System > Tools GUI integration. No overwrite, move or delete. A failed operation may leave a partial output folder; never treat it as a valid complete backup. This is not a filesystem snapshot or secure adversarial-tree copying primitive: check reparse-point races, hardlinks, concurrent tree mutations, nonlocal filesystem behavior, permissions, and source/destination physical identity before wider acceptance. Linux actual copy deferred until safe special-file handling; Windows ACLs, timestamps, alternate streams, application settings, and boot state not migrated. New messages are EL/EN fallback only, 14-language coverage open.
+- No confirmed build/test/installer results for this delta. Do not mark requirements passed.
+
+## Remaining scope (all IDs retained)
+E01 cleanup and registry; E02 localization/help; E03 windows/hotkeys; E04 icons/licenses; E05 legacy integration/docs; M01 Store/WUA/drivers; M02 gaming; M03 hardware sensors; M04 selective core and resource governance; M05 security; M06 UI skins/themes/accessibility; H01 migration including data/settings/apps/games/drivers and Linux; H02 backup/clone/restore/boot; H03 exact SHA exhaustive functional/installer tests and independent VM; H04 endurance/CPU/RAM/I/O/SSD; F01 version sync, source/installer and Claude Code handoff. X01 media conversion remains excluded (Media Suite ownership). All RQ01–RQ24, DUP01–DUP09 and historical phases remain in the RC1 matrix, no removals.
+
+## Next implementation priorities
+1. Shared Windows packaged application inventory CLI/GUI and explicit scope; portable inventory; Linux safe regular-file copy and post-copy integrity; migration settings/games/drivers.
+2. Finish Store update, unified health/cleanup, hardware and gaming functional gaps before final test marathon.
+3. Review new transfer code for filesystem races, hardlinks, special objects, long paths, capacity on mounted targets, cancellation and partial-state reporting; add disposable-directory regression cases and no destructive test on real user data.
+4. Verify all real controls, provider outcomes, rollback, restore and boot; final release only after same-SHA evidence, version higher than RC1, Inno Setup artifact and hashes. Do not infer success from authored tests or workflow configuration.
