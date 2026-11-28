@@ -19,3 +19,9 @@ E01 cleanup and registry; E02 localization/help; E03 windows/hotkeys; E04 icons/
 2. Finish Store update, unified health/cleanup, hardware and gaming functional gaps before final test marathon.
 3. Review new transfer code for filesystem races, hardlinks, special objects, long paths, capacity on mounted targets, cancellation and partial-state reporting; add disposable-directory regression cases and no destructive test on real user data.
 4. Verify all real controls, provider outcomes, rollback, restore and boot; final release only after same-SHA evidence, version higher than RC1, Inno Setup artifact and hashes. Do not infer success from authored tests or workflow configuration.
+
+
+## GIGA PASS 09 — implementation delta
+- 873febe / f789c03 / 6ffdf8a: shared current-user Windows Store/MSIX scanner and validation; WPF retains its core lease and restricted uninstall path, CLI inventory gains packaged records and explicit selected EXE names. Provider unavailable or incomplete is not proof of empty inventory. Other users, provisioning, optional packages, automated portable discovery remain open.
+- 2f102ef / 91b454e / 241ebad: Linux x64 regular-file copy using statx and nonblocking no-follow descriptor validation, mount-aware capacity, .incomplete staging directory renamed on successful copy, CLI help. Linux other architectures, older libc/kernel and nonregular entries not supported; no adversarial directory race safety guarantee. Windows and Linux remain content-only copy, not full profile or boot migration. Preserve the prior H01/H02 acceptance requirements.
+- No final certification or installer generated; test Windows, Linux x64, special files, cancellation, mount points, same-size edits, symlink/parent swaps, directory finalization, and current-user package inventory on exact final SHA. Do not equate implementation with test success.
