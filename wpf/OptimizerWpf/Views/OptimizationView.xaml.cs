@@ -1288,7 +1288,7 @@ namespace OptimizerWpf.Views
             var dialog = new OpenFolderDialog { Title = LanguageService.T("Opt_ChooseBackupFolder") };
             if (dialog.ShowDialog() != true) return;
 
-            var destPath = System.IO.Path.Combine(dialog.FolderName, $"DriverBackup_{DateTime.Now:yyyy-MM-dd}");
+            var destPath = System.IO.Path.Combine(dialog.FolderName, $"DriverBackup_{DateTime.Now:yyyy-MM-dd_HHmmss}_{Guid.NewGuid():N}");
             TxtDriverBackupStatus.Text = LanguageService.T("Opt_BackupInProgress");
             StatusService.SetBusy(LanguageService.T("Opt_DriverBackupBusy"));
             BtnDriverBackup.IsEnabled = false;
@@ -1332,7 +1332,9 @@ namespace OptimizerWpf.Views
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
-            TxtDriverBackupStatus.Text = ok ? LanguageService.T("Opt_RestoreCompleted") : LanguageService.T("Opt_RestoreFailed");
+            TxtDriverBackupStatus.Text = ok
+                ? LanguageService.T("Opt_RestoreCompleted") + (LanguageService.Current == "el" ? " — ολοκληρώθηκαν οι εντολές PnPUtil· απαιτείται έλεγχος των πραγματικών εκδόσεων ανά συσκευή." : " — PnPUtil commands completed; actual per-device driver versions require verification.")
+                : LanguageService.T("Opt_RestoreFailed") + (LanguageService.Current == "el" ? " — ενδέχεται να έχουν εφαρμοστεί μερικές αλλαγές." : " — partial changes may have been applied.");
         }
 
         // ===== Καθαρισμός Αποθήκης Οδηγών - port του cardDriverStore =====
