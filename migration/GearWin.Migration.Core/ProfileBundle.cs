@@ -1,0 +1,79 @@
+using System.Text.Json;
+
+namespace GearWin.Migration;
+
+public sealed record ProfileFolderResult(string Label, string Folder, long Files, long Bytes);
+public sealed record ProfileBundleResult(bool Complete, string? OutputDirectory, IReadOnlyList<ProfileFolderResult> Folders, string Message);
+
+// User-selected directories only: never sweep AppData, registry, credential stores
+// or install applications by default. A bundle is portable staging, not a live profile.
+public static class ProfileBundle
+{
+    public static ProfileBundleResult CopySelectedFolders(IReadOnlyList<string> sources, string destination, CancellationToken ct = default)
+    {
+        string? stage = null;
+        var completed = new List<ProfileFolderResult>();
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            if (sources.Count is < 1 or > 16 || !Path.IsPathFullyQualified(destination) ||
+                sources.Any(s => !Path.IsPathFullyQualified(s)))
+                throw new ArgumentException("Select 1–16 absolute source folders and an existing destination.");
+            destination = Path.GetFullPath(destination);
+            var roots = sources.Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).ToArray();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (Path.GetPathRoot(roots[i]) == roots[i] ||
+                    roots.Take(i).Any(p => FileTransfer.Under(p, roots[i]) || FileTransfer.Under(roots[i], p)))
+                    throw new IOException("Whole volumes, duplicate or overlapping source folders are not supported.");
+            }
+            long total = 0;
+            long fileTotal = 0;
+            var estimates = new List<TransferCheck>();
+            foreach (var root in roots)
+            {
+                var check = FileTransfer.Inspect(root, destination, ct: ct);
+                if (!check.Ready) throw new IOException("Folder preflight failed: " + check.Message);
+                total = checked(total + check.ByteCount);
+                fileTotal = checked(fileTotal + check.FileCount);
+                if (fileTotal > 100000) throw new IOException("Combined source file limit exceeded.");
+                estimates.Add(check);
+            }
+            if (total > FileTransfer.AvailableBytes(destination)) throw new IOException("Combined bundle exceeds available space.");
+            if (!FileTransfer.HasUnredirectedAncestors(destination)) throw new IOException("Destination redirected.");
+            string final = Path.Combine(destination, "GearWin-profile-" + Guid.NewGuid().ToString("N"));
+            string candidate = final + ".incomplete";
+            if (Directory.Exists(candidate) || File.Exists(candidate)) throw new IOException("Unexpected existing staging folder.");
+            Directory.CreateDirectory(candidate);
+            stage = candidate;
+            for (int i = 0; i < roots.Length; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var result = FileTransfer.CopyToNewFolder(roots[i], stage, ct: ct);
+                if (!result.Complete || result.OutputDirectory == null) throw new IOException(result.Message);
+                if (result.CopiedFiles != estimates[i].FileCount || result.CopiedBytes != estimates[i].ByteCount)
+                    throw new IOException("Selected source changed since initial bundle preflight.");
+                string folder = "folder-" + (i + 1).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+                if (!FileTransfer.HasUnredirectedAncestors(stage) || !FileTransfer.HasUnredirectedAncestors(result.OutputDirectory))
+                    throw new IOException("Staged folder redirected.");
+                Directory.Move(result.OutputDirectory, Path.Combine(stage, folder));
+                completed.Add(new(Path.GetFileName(roots[i]), folder, result.CopiedFiles, result.CopiedBytes));
+            }
+            ct.ThrowIfCancellationRequested();
+            string manifest = Path.Combine(stage, "gearwin-profile.json");
+            var document = new { Schema = 1, Scope = "Selected folder contents only; no automatic import or live settings changes.", Folders = completed };
+            var json = JsonSerializer.SerializeToUtf8Bytes(document, new JsonSerializerOptions { WriteIndented = true });
+            using (var stream = new FileStream(manifest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            { stream.Write(json); stream.Flush(flushToDisk: true); }
+            if (!File.ReadAllBytes(manifest).AsSpan().SequenceEqual(json)) throw new IOException("Bundle manifest readback failed.");
+            ct.ThrowIfCancellationRequested();
+            if (!FileTransfer.HasUnredirectedAncestors(stage)) throw new IOException("Bundle redirected before publication.");
+            Directory.Move(stage, final);
+            return new(true, final, completed, "Selected folders copied and verified. Review manually before importing settings on another computer.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        { return new(false, stage, completed, "Canceled; any staging bundle is incomplete."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OverflowException or System.Security.SecurityException)
+        { return new(false, stage, completed, "Bundle incomplete: " + ex.Message); }
+    }
+}
