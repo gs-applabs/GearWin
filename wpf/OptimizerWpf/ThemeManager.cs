@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using OptimizerWpf.Services;
@@ -19,6 +20,8 @@ namespace OptimizerWpf
         // το ThemedBackgroundControl κάθε παραθύρου (κύριου + δευτερευόντων) εγγράφεται εδώ μέσω
         // AttachBackground αντί να χρειάζεται κάθε παράθυρο τη δική του σκόρπια συνδρομή.
         public static event Action? Changed;
+        private static readonly ConditionalWeakTable<Window, object> AttachedWindows = new();
+        private static readonly ConditionalWeakTable<Views.ThemedBackgroundControl, object> AttachedBackgrounds = new();
 
         // Επανα-εφαρμόζει το τρέχον φόντο σε όλα τα εγγεγραμμένα ThemedBackgroundControl - καλείται
         // όταν αλλάζει κάτι που ΔΕΝ επηρεάζει το ίδιο το ThemeManager (π.χ. AnimationStyleOverride,
@@ -42,23 +45,30 @@ namespace OptimizerWpf
         // δευτερεύοντα παράθυρα (που έχασαν το animated background τους) να το καλούν απευθείας.
         private static void OnWindowThread(System.Windows.Threading.DispatcherObject target, Action action)
         {
+            if (target.Dispatcher.HasShutdownStarted || target.Dispatcher.HasShutdownFinished) return;
             if (target.Dispatcher.CheckAccess()) action();
             else target.Dispatcher.BeginInvoke(action);
         }
 
         public static void AttachWindow(Window window)
         {
+            window.Dispatcher.VerifyAccess();
+            if (AttachedWindows.TryGetValue(window, out _)) return;
+            AttachedWindows.Add(window, new object());
+            bool closed = false;
             void ApplyCorners()
             {
+                if (closed) return;
                 Services.WindowCornerService.SetSquareCorners(window, IsWindowsClassicSkin);
                 Services.WindowCornerService.SetDarkTitleBar(window, IsDarkMode);
             }
             window.SourceInitialized += (_, _) => ApplyCorners();
+            if (new System.Windows.Interop.WindowInteropHelper(window).Handle != IntPtr.Zero) ApplyCorners();
             // Οι συνδρομητές είναι στατικοί: αν η αλλαγή θέματος/γλώσσας γίνει από ΑΛΛΟ thread (ή το παράθυρο ανήκει σε thread που έληξε),
             // η εφαρμογή γίνεται στο thread του παραθύρου αντί να πετάξει "different thread owns it".
             void OnChanged() => OnWindowThread(window, ApplyCorners);
             Changed += OnChanged;
-            window.Closed += (_, _) => Changed -= OnChanged;
+            window.Closed += (_, _) => { closed = true; Changed -= OnChanged; };
 
             // ΝΕΟ - υποστήριξη RTL layout για τα Αραβικά (μόνο μετάφραση κειμένου δεν αρκεί για μια
             // αυθεντική εμπειρία - η ίδια η διάταξη πρέπει να "γυρίσει": σειρά κουμπιών, στοίχιση,
@@ -67,7 +77,7 @@ namespace OptimizerWpf
             // TextBlock, Button, κ.λπ.) το κληρονομούν αυτόματα χωρίς καμία αλλαγή σε XAML. Εφαρμόζεται
             // αμέσως ΚΑΙ ξανά σε κάθε αλλαγή γλώσσας (π.χ. αν ο χρήστης αλλάξει γλώσσα ενώ είναι ήδη
             // ανοιχτό ένα δευτερεύον παράθυρο).
-            void ApplyFlowDirection() => window.FlowDirection = LanguageService.Current == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            void ApplyFlowDirection() { if (!closed) window.FlowDirection = LanguageService.Current == "ar" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight; }
             ApplyFlowDirection();
             void OnLanguageChanged() => OnWindowThread(window, ApplyFlowDirection);
             LanguageService.Changed += OnLanguageChanged;
@@ -76,56 +86,70 @@ namespace OptimizerWpf
 
         public static void AttachBackground(Views.ThemedBackgroundControl control)
         {
-            // Το πραγματικό HWND ενδέχεται να μην υπάρχει ακόμα στον constructor (πριν το Show()) -
-            // το AttachWindow's SourceInitialized είναι η εγγύηση ότι θα ξαναπροσπαθήσει μόλις υπάρξει
-            // πραγματικό handle.
-            var ownerWindow = Window.GetWindow(control);
-            if (ownerWindow != null) AttachWindow(ownerWindow);
+            control.Dispatcher.VerifyAccess();
+            if (AttachedBackgrounds.TryGetValue(control, out _)) return;
+            AttachedBackgrounds.Add(control, new object());
 
-            // ΔΙΟΡΘΩΣΗ (χρήστης ζήτησε: "δες αν βαραίνει η εφαρμογή πολύ") - το animation ΔΕΝ έχει
-            // κανένα λόγο να τρέχει όποτε ο χρήστης δεν κοιτάζει το παράθυρο (ελαχιστοποιημένο, ή
-            // κάποιο άλλο παράθυρο έχει focus) - καθαρό κέρδος CPU χωρίς καμία οπτική απώλεια, αφού
-            // δεν είναι ορατό ούτως ή άλλως.
-            if (ownerWindow != null)
+            Window? owner = null;
+            bool attached = false;
+            void UpdateAnimation()
             {
-                ownerWindow.Deactivated += (_, _) => control.Pause();
-                ownerWindow.Activated += (_, _) => control.Resume();
-                ownerWindow.StateChanged += (_, _) =>
-                {
-                    if (ownerWindow.WindowState == WindowState.Minimized) control.Pause();
-                    else if (ownerWindow.IsActive) control.Resume();
-                };
-                // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "ελαφρύτερη εφαρμογή... παύση φόντου όταν καλύπτεται") -
-                // το Deactivated παραπάνω ήδη καλύπτει τη συνηθισμένη περίπτωση (ο χρήστης πέρασε σε
-                // άλλη εφαρμογή) - αυτό εδώ πιάνει το σπανιότερο σενάριο όπου το παράθυρο γίνεται
-                // ΤΕΛΕΙΩΣ αόρατο (π.χ. εναλλαγή virtual desktop) ΧΩΡΙΣ απαραίτητα να χάσει focus πρώτα.
-                // Καμία πραγματική οπτική απώλεια αφού δεν είναι ορατό ούτως ή άλλως.
-                ownerWindow.IsVisibleChanged += (_, e) =>
-                {
-                    if (!(bool)e.NewValue) control.Pause();
-                    else if (ownerWindow.IsActive) control.Resume();
-                };
+                if (attached && control.IsLoaded && control.IsVisible &&
+                    owner is { IsActive: true, WindowState: not WindowState.Minimized })
+                    control.Resume();
+                else control.Pause();
             }
+            void OnActivity(object? sender, EventArgs e) => UpdateAnimation();
+            void OnVisibility(object sender, DependencyPropertyChangedEventArgs e) => UpdateAnimation();
 
-            // Ρητό αίτημα χρήστη: όλα τα θέματα έχουν σταθερό/κινούμενο φόντο ΕΚΤΟΣ από το
-            // "Microsoft PC Manager" (το πραγματικό MS PC Manager app δεν έχει τέτοιο φόντο) -
-            // κεντρικό σημείο ώστε ΚΑΘΕ παράθυρο (κύριο + δευτερεύοντα) να το σέβεται αυτόματα.
             void Apply()
             {
-                var isPcManager = CurrentSkin?.FlatBackground == true;
-                control.Visibility = isPcManager ? Visibility.Collapsed : Visibility.Visible;
-                if (isPcManager) return;
-                // Ρητό αίτημα χρήστη (screenshot Ρυθμίσεων Εμφάνισης): "Κινούμενο φόντο" έχει καθολική
-                // επιλογή στυλ (Γρανάζια/Τροχιές/Σωματίδια/Κύματα/Πλέγμα) που αντικαθιστά το ανά-θέμα
-                // στυλ όταν δεν είναι "Theme" (=Εφέ θέματος).
+                if (!attached || !control.IsLoaded) return;
+                bool flat = CurrentSkin?.FlatBackground == true;
+                control.Visibility = flat ? Visibility.Collapsed : Visibility.Visible;
+                if (flat) { control.Pause(); return; }
                 var overrideStyle = AppSettingsService.Current.AnimationStyleOverride;
                 var style = overrideStyle == "Theme" ? ThemeBackgroundStyles.For(CurrentPair.DisplayName) : overrideStyle;
                 control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds);
+                UpdateAnimation();
             }
-            Apply();
             void OnThemeChanged() => OnWindowThread(control, Apply);
-            Changed += OnThemeChanged;
-            control.Unloaded += (_, _) => Changed -= OnThemeChanged;
+            void Bind()
+            {
+                if (attached) return;
+                attached = true;
+                owner = Window.GetWindow(control);
+                if (owner != null)
+                {
+                    AttachWindow(owner);
+                    owner.Activated += OnActivity;
+                    owner.Deactivated += OnActivity;
+                    owner.StateChanged += OnActivity;
+                    owner.IsVisibleChanged += OnVisibility;
+                }
+                control.IsVisibleChanged += OnVisibility;
+                Changed += OnThemeChanged;
+                Apply();
+            }
+            void Unbind()
+            {
+                if (!attached) return;
+                attached = false;
+                Changed -= OnThemeChanged;
+                control.IsVisibleChanged -= OnVisibility;
+                if (owner != null)
+                {
+                    owner.Activated -= OnActivity;
+                    owner.Deactivated -= OnActivity;
+                    owner.StateChanged -= OnActivity;
+                    owner.IsVisibleChanged -= OnVisibility;
+                    owner = null;
+                }
+                control.Pause();
+            }
+            control.Loaded += (_, _) => Bind();
+            control.Unloaded += (_, _) => Unbind();
+            if (control.IsLoaded) Bind();
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "ολοκλήρωσε τη μεταφορά") - το θέμα επανερχόταν πάντα σε
