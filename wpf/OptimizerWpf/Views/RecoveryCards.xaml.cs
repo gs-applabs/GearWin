@@ -82,11 +82,13 @@ namespace OptimizerWpf.Views
 
         private async void BtnStartBackup_Click(object sender, RoutedEventArgs e)
         {
-            if (_driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
+            if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
             try
             {
+                int generation = _viewGeneration;
                 var target = await BackupService.PrepareTargetAsync(targetDrive);
+                if (!IsLoaded || generation != _viewGeneration) return;
                 var warning = LanguageService.Current == "el"
                     ? "Επιβεβαιώστε τον τόμο αντιγράφου ασφαλείας. Τα παλαιότερα αντίγραφα ενδέχεται να επηρεαστούν από τη διαχείριση χώρου των Windows."
                     : "Confirm the backup volume. Windows backup space management may affect older backups.";
@@ -113,15 +115,25 @@ namespace OptimizerWpf.Views
 
         private async void BtnViewBackupVersions_Click(object sender, RoutedEventArgs e)
         {
-            if (_driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
+            if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
             TxtBackupStatus.Text = "";
+            int generation = _viewGeneration;
             try
             {
                 var (success, output) = await BackupService.GetBackupVersionsAsync(targetDrive);
+                if (!IsLoaded || generation != _viewGeneration) return;
                 if (!success) TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
                 ListBackupVersions.ItemsSource = new[] { string.IsNullOrWhiteSpace(output)
-                    ? LanguageService.T("Backup_NoVersionsFound") : output };
+                    ? LanguageService.T(success ? "Backup_NoVersionsFound" : "Backup_Failed") : output };
+            }
+            catch (System.Exception ex)
+            {
+                if (IsLoaded && generation == _viewGeneration)
+                {
+                    TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
+                    ListBackupVersions.ItemsSource = new[] { ex.Message };
+                }
             }
             finally
             {
