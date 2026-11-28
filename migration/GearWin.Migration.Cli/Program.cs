@@ -6,6 +6,24 @@ try
 {
     switch (args)
     {
+        case ["preflight", string from, string to]:
+            var check = FileTransfer.Inspect(from, to);
+            WriteJson(check);
+            return check.Ready ? 0 : 3;
+        case ["copy-files", string source, string destination, "--confirm-copy"]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var copy = FileTransfer.CopyToNewFolder(source, destination, ct: cancellation.Token);
+                    WriteJson(copy);
+                    return copy.Complete ? 0 : 3;
+                }
+                catch (OperationCanceledException) { return 3; }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
@@ -85,6 +103,8 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
     output.WriteLine("  inventory");
+    output.WriteLine("  preflight <source-folder> <destination-folder>");
+    output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows; new folder only)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
