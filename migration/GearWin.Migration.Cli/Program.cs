@@ -27,8 +27,30 @@ try
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
-        case ["inventory"]:
-            WriteJson(ApplicationDiscovery.InspectHost());
+        case ["inventory", .. var selected]:
+            var inventory = ApplicationDiscovery.InspectHost();
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    var packaged = await WindowsPackagedInventory.ScanAsync();
+                    inventory = ApplicationDiscovery.AddPackagedApps(inventory,
+                        packaged.Apps.Select(a => (a.Name, a.PackageFullName, a.IsStore)), packaged.Incomplete);
+                }
+                catch (Exception ex) when (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception or JsonException or UnauthorizedAccessException)
+                {
+                    inventory = inventory with { Warnings = inventory.Warnings.Concat(new[] { "Packaged application inventory unavailable." }).ToArray() };
+                }
+            }
+            if (selected.Length > 0)
+            {
+                if (!OperatingSystem.IsWindows() || selected[0] != "--selected-exe" || selected.Length < 2 || selected.Length > 101)
+                    throw new ArgumentException("Use inventory --selected-exe <file.exe> ... on Windows (maximum 100).");
+                if (selected.Skip(1).Any(p => !File.Exists(p)))
+                    throw new ArgumentException("Each selected executable must exist.");
+                inventory = ApplicationDiscovery.AddSelectedExecutables(inventory, selected.Skip(1).Select(p => Path.GetFileName(p)));
+            }
+            WriteJson(inventory);
             return 0;
         case ["plan", string manifestPath, .. var options]:
             await WritePlanAsync(manifestPath, options);
@@ -102,7 +124,7 @@ static void PrintUsage(TextWriter output)
 {
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
-    output.WriteLine("  inventory");
+    output.WriteLine("  inventory [--selected-exe <file.exe> ...] (selected EXEs: Windows only, names only)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows; new folder only)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
