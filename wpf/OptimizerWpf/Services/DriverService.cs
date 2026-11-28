@@ -919,8 +919,7 @@ try {
                 int code = await RunCatalogCommandAsync("pnputil.exe", "/export-driver", "*", dest);
                 // No proof of a bootable or complete backup: require actual INF
                 // output before allowing this export to serve as a precondition.
-                return code == 0 && Directory.EnumerateFiles(dest, "*.inf", SearchOption.AllDirectories)
-                    .Any(MaintenancePaths.IsOrdinaryLocalPath) ? dest : null;
+                return code == 0 && ReadDriverInfFiles(dest).Count > 0 ? dest : null;
             }
             catch { return null; }
         }
@@ -932,12 +931,81 @@ try {
         // DISM Export-Driver - εξάγει ΟΛΟΥΣ τους οδηγούς τρίτων κατασκευαστών (ΟΧΙ τους εργοστασιακούς
         // Windows) σε φάκελο. Ίδιος μηχανισμός με καθιερωμένα εργαλεία δημιουργίας αντιγράφων οδηγών.
         public static Task<bool> BackupAsync(string destinationPath) =>
-            GearWinCore.RunAsync(CoreWork.Backup, () => RunProcessAsync("dism.exe", $"/Online /Export-Driver /Destination:\"{destinationPath}\"", TimeSpan.FromMinutes(10)));
+            GearWinCore.RunAsync(CoreWork.Backup, async () =>
+            {
+                string? stage = null;
+                try
+                {
+                    if (!Path.IsPathFullyQualified(destinationPath)) return false;
+                    var destination = Path.GetFullPath(destinationPath);
+                    var parent = Path.GetDirectoryName(destination);
+                    if (parent == null || !MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true) ||
+                        Directory.Exists(destination) || File.Exists(destination)) return false;
+                    var candidate = destination + "." + Guid.NewGuid().ToString("N") + ".incomplete";
+                    if (Directory.Exists(candidate) || File.Exists(candidate)) return false;
+                    Directory.CreateDirectory(candidate);
+                    stage = candidate;
+                    if (await RunCatalogCommandAsync("pnputil.exe", "/export-driver", "*", stage) != 0 ||
+                        ReadDriverInfFiles(stage).Count == 0) return false;
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true) ||
+                        !MaintenancePaths.IsOrdinaryLocalPath(stage, allowRemovable: true)) return false;
+                    Directory.Move(stage, destination);
+                    return true;
+                }
+                catch { return false; }
+                // Failed exports intentionally remain visibly incomplete for review.
+            });
 
-        // pnputil - εγκαθιστά ξανά όλους τους οδηγούς από φάκελο αντιγράφου. Απαιτεί δικαιώματα
-        // διαχειριστή (ήδη διαθέσιμα - βλ. app.manifest).
-        public static Task<bool> RestoreAsync(string sourcePath) =>
-            GearWinCore.RunAsync(CoreWork.SoftwareChange, () => RunProcessAsync("pnputil.exe", $"/add-driver \"{sourcePath}\\*.inf\" /subdirs /install", TimeSpan.FromMinutes(10)));
+        private static IReadOnlyList<string> ReadDriverInfFiles(string root)
+        {
+            if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
+                throw new IOException("Driver folder is not an ordinary local path.");
+            var files = new List<string>();
+            var pending = new Stack<string>();
+            pending.Push(root);
+            int entries = 0;
+            while (pending.TryPop(out var dir))
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(dir, allowRemovable: true))
+                    throw new IOException("Redirected driver directory.");
+                foreach (var item in Directory.EnumerateFileSystemEntries(dir))
+                {
+                    if (++entries > 100000 || !MaintenancePaths.IsOrdinaryLocalPath(item, allowRemovable: true))
+                        throw new IOException("Invalid or oversized driver folder.");
+                    if ((File.GetAttributes(item) & FileAttributes.Directory) != 0) pending.Push(item);
+                    else if (Path.GetExtension(item).Equals(".inf", StringComparison.OrdinalIgnoreCase) && new FileInfo(item).Length > 0)
+                        files.Add(item);
+                }
+            }
+            return files;
+        }
+
+        // Driver restoration remains explicit and Windows enforces its own driver
+        // trust/ranking policy. Back up the current state before touching the store.
+        public static async Task<bool> RestoreAsync(string sourcePath)
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(sourcePath)) return false;
+                var source = Path.GetFullPath(sourcePath);
+                if (Path.GetFileName(Path.TrimEndingDirectorySeparator(source)).EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                var initial = ReadDriverInfFiles(source);
+                if (initial.Count == 0 || await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
+                    string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return false;
+                using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+                var actual = ReadDriverInfFiles(source);
+                if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return false;
+                foreach (var inf in actual)
+                {
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(inf, allowRemovable: true) ||
+                        await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install") != 0)
+                        return false;
+                }
+                return true; // tool completion, not proof every device changed driver
+            }
+            catch { return false; }
+        }
 
         // Get-WindowsDriver (DISM cmdlet, ΟΧΙ ανάλυση κειμένου pnputil - το τελευταίο είναι localized
         // ανά γλώσσα Windows, ήδη προκάλεσε bug αλλού στο ps1 original). Φιλτράρει Inbox=false (ΜΟΝΟ
