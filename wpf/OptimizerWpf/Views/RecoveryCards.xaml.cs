@@ -178,7 +178,7 @@ namespace OptimizerWpf.Views
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     RecoveryKitExporter.Export(folder, destination)));
                 TxtBackupStatus.Text = "Offline recovery kit exported: " + picker.FileName +
-                    ". Boot Linux Live separately before attempting the clone.";
+                    ". Boot Linux Live separately; read the included README for clone, partition image and experimental restore.";
             }
             catch (System.Exception ex)
             {
@@ -334,6 +334,8 @@ namespace OptimizerWpf.Views
 
         private void TranslateTransferUi()
         {
+            BtnOfflineRecoveryKit.Content = Translation("Πακέτο offline κλωνοποίησης / επαναφοράς (ειδικοί)", "Offline clone / restore kit (expert)");
+            BtnOfflineRecoveryKit.ToolTip = Translation("Εξαγωγή ZIP για ξεχωριστή εκκίνηση Linux Live. Δεν γράφει σε δίσκο προορισμού.", "Export ZIP for separately booted Linux Live. No target disk writes.");
             TxtTransferTitle.Text = LanguageService.T("Transfer_Title");
             TxtTransferHelp.Text = LanguageService.T("Transfer_Help");
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
