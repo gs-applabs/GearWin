@@ -318,6 +318,7 @@ namespace OptimizerWpf.Views
         }
 
         private System.Threading.CancellationTokenSource? _transferCheck;
+        private bool _transferCopyActive;
 
         private void OnTransferLanguageChanged()
         {
@@ -332,7 +333,10 @@ namespace OptimizerWpf.Views
             TxtTransferHelp.Text = LanguageService.T("Transfer_Help");
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
             BtnChooseTo.Content = LanguageService.T("Transfer_DestinationFolder");
-            BtnTransferCheck.Content = LanguageService.T(_transferCheck != null ? "Cancel" : "Transfer_Check");
+            BtnTransferCheck.Content = LanguageService.T(_transferCheck != null && !_transferCopyActive ? "Cancel" : "Transfer_Check");
+            BtnTransferCopy.Content = _transferCopyActive ? LanguageService.T("Cancel") : Translation("Αντιγραφή σε νέο φάκελο", "Copy to new folder");
+            BtnTransferCopy.IsEnabled = _transferCheck == null || _transferCopyActive;
+            BtnTransferCheck.IsEnabled = !_transferCopyActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
@@ -385,6 +389,50 @@ namespace OptimizerWpf.Views
             finally
             {
                 _transferCheck = null;
+                BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
+                TranslateTransferUi();
+            }
+        }
+
+        private async void CopyTransfer_Click(object sender, RoutedEventArgs e)
+        {
+            if (_transferCheck != null)
+            {
+                if (_transferCopyActive) _transferCheck.Cancel();
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(TxtTransferFrom.Text) || string.IsNullOrWhiteSpace(TxtTransferTo.Text))
+            {
+                TxtTransferStatus.Text = Translation("Επιλέξτε φακέλους.", "Select folders.");
+                return;
+            }
+            if (ThemedMessageBox.Show(
+                Translation("Θα αντιγραφούν τα περιεχόμενα σε νέο φάκελο στον προορισμό χωρίς αντικατάσταση αρχείων. Δεν μεταφέρονται δικαιώματα, χρονικές σημάνσεις, ρυθμίσεις εφαρμογών ή σύστημα εκκίνησης. Συνέχεια;",
+                    "Copy file contents into a new destination folder without overwriting existing files? ACLs, timestamps, app settings and boot state are not migrated."),
+                Translation("Μεταφορά αρχείων", "File transfer"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            using var cancel = new System.Threading.CancellationTokenSource();
+            _transferCheck = cancel;
+            _transferCopyActive = true;
+            BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
+            TranslateTransferUi();
+            try
+            {
+                TxtTransferStatus.Text = Translation("Αντιγραφή και επαλήθευση…", "Copying and verifying…");
+                var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
+                TxtTransferStatus.Text = (result.Complete
+                    ? Translation("Ολοκληρώθηκε: ", "Completed: ")
+                    : Translation("Μη ολοκληρωμένη μεταφορά: ", "Incomplete transfer: ")) +
+                    $"{result.CopiedFiles:N0} / {result.CopiedBytes:N0} bytes. {result.OutputDirectory} — {result.Message}";
+            }
+            catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                TxtTransferStatus.Text = Translation("Η μεταφορά ακυρώθηκε.", "Transfer canceled.");
+            }
+            catch (System.Exception ex) { TxtTransferStatus.Text = ex.Message; }
+            finally
+            {
+                _transferCheck = null;
+                _transferCopyActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
             }
