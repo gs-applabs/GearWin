@@ -184,6 +184,7 @@ namespace OptimizerWpf.Services
 
         private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "Tctl", "Tdie", "CPU Die", "Core Average", "Core Max", "Core #" };
         private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
+        private static readonly string[] GpuVoltageNames = { "GPU Core", "GPU Voltage", "Core Voltage", "VDDC" };
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "CPU temp δεν φαίνεται, η Gigabyte έχει εφαρμογή που τη μετράει") -
         // επιβεβαιώθηκε ζωντανά ότι το Memory Integrity/VBS/HVCI είναι ενεργό σε αυτό το μηχάνημα
@@ -268,9 +269,9 @@ namespace OptimizerWpf.Services
         // P/Invoke (ADL_Overdrive5_CurrentActivity_Get) εκτός πεδίου εδώ - όταν το VBS/HVCI μπλοκάρει το
         // LibreHardwareMonitorLib, δείχνει τίμια "--" (ίδιο σκεπτικό ειλικρίνειας με όλα τα sensors εδώ).
         public static double? GetGpuVoltageVolts() =>
-            GetVoltage(HardwareType.GpuNvidia, GpuCoreNames) ??
-            GetVoltage(HardwareType.GpuAmd, GpuCoreNames) ??
-            GetVoltage(HardwareType.GpuIntel, GpuCoreNames);
+            GetVoltage(HardwareType.GpuNvidia, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuAmd, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuIntel, GpuVoltageNames);
 
         private static double? GetVoltage(HardwareType type, string[]? preferredNames)
         {
