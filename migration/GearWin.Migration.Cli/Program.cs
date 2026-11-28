@@ -126,7 +126,7 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  inspect");
     output.WriteLine("  inventory [--selected-exe <file.exe> ...] (selected EXEs: Windows only, names only)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
-    output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows; new folder only)");
+    output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
