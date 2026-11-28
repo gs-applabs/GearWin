@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using OptimizerWpf.Services;
@@ -23,6 +24,8 @@ namespace OptimizerWpf.Views
         private bool _scanning;
         private bool _applying;
         private bool _hasCompleteScan;
+        private CancellationTokenSource? _scanCancellation;
+        private CancellationToken ScanToken => _scanCancellation?.Token ?? CancellationToken.None;
         private int _eligibleTraceCount;
         private MemoryCleanerService.MemoryStats _memory;
 
@@ -48,7 +51,7 @@ namespace OptimizerWpf.Views
             ListResultCards.ItemsSource = _results;
             Loaded += async (_, _) => await RunScanAsync();
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
-            Closed += (_, _) => _cancelled = true;
+            Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
         }
 
@@ -68,6 +71,8 @@ namespace OptimizerWpf.Views
             _spaceItems = Array.Empty<QuickCleanItem>();
             _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
+            using var cancellation = new CancellationTokenSource();
+            _scanCancellation = cancellation;
             using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
             try { await RunScanCoreAsync(); }
             catch (Exception ex)
@@ -82,6 +87,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                _scanCancellation = null;
                 _scanning = false;
                 if (!_cancelled) BtnOptimizeNow.IsEnabled = _hasCompleteScan;
             }
@@ -179,14 +185,14 @@ namespace OptimizerWpf.Views
 
         private async Task ScanSpaceAsync()
         {
-            _spaceItems = await QuickCleanService.ScanAsync();
+            _spaceItems = await QuickCleanService.ScanAsync(ScanToken);
             _browserCacheBytes = _spaceItems.FirstOrDefault(i => i.Key == "BrowserCache")?.SizeBytes ?? 0;
             _spaceFreeableBytes = _spaceItems.Where(i => SystemMaintenanceService.BuildCleanupPlan(new[] { i }, true, false).Count > 0).Sum(i => i.SizeBytes);
         }
 
         private async Task ScanTracesAsync()
         {
-            _traceFindings = await HealthCleanupService.ScanRegistryAsync();
+            _traceFindings = await HealthCleanupService.ScanRegistryAsync(ScanToken);
             _tracesCount = _traceFindings.Count;
             _eligibleTraceCount = _traceFindings.Count(HealthCleanupService.CanDeleteFinding);
         }
@@ -409,6 +415,7 @@ namespace OptimizerWpf.Views
         {
             if (_applying) return;
             _cancelled = true;
+            _scanCancellation?.Cancel();
             Close();
         }
     }
