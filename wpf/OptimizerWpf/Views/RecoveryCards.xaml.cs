@@ -324,6 +324,7 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _transferCheck;
         private bool _transferCopyActive;
+        private bool _profileBundleActive;
 
         private void OnTransferLanguageChanged()
         {
@@ -342,8 +343,10 @@ namespace OptimizerWpf.Views
             BtnChooseTo.Content = LanguageService.T("Transfer_DestinationFolder");
             BtnTransferCheck.Content = LanguageService.T(_transferCheck != null && !_transferCopyActive ? "Cancel" : "Transfer_Check");
             BtnTransferCopy.Content = _transferCopyActive ? LanguageService.T("Cancel") : Translation("Αντιγραφή σε νέο φάκελο", "Copy to new folder");
-            BtnTransferCopy.IsEnabled = _transferCheck == null || _transferCopyActive;
-            BtnTransferCheck.IsEnabled = !_transferCopyActive;
+            BtnTransferCopy.IsEnabled = (_transferCheck == null || _transferCopyActive) && !_profileBundleActive;
+            BtnProfileBundle.Content = _profileBundleActive ? LanguageService.T("Cancel") : Translation("Πακέτο επιλεγμένων φακέλων", "Selected folder bundle");
+            BtnProfileBundle.IsEnabled = _transferCheck == null || _profileBundleActive;
+            BtnTransferCheck.IsEnabled = !_transferCopyActive && !_profileBundleActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
@@ -440,6 +443,50 @@ namespace OptimizerWpf.Views
             {
                 _transferCheck = null;
                 _transferCopyActive = false;
+                BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
+                TranslateTransferUi();
+            }
+        }
+
+        private async void CopyProfileBundle_Click(object sender, RoutedEventArgs e)
+        {
+            if (_transferCheck != null)
+            {
+                if (_profileBundleActive) _transferCheck.Cancel();
+                return;
+            }
+            var sources = new Microsoft.Win32.OpenFolderDialog
+            {
+                Multiselect = true,
+                Title = Translation("Επιλέξτε έως 16 φακέλους ρυθμίσεων, δεδομένων ή saves", "Select up to 16 settings, data or game-save folders")
+            };
+            if (sources.ShowDialog() != true) return;
+            var target = new Microsoft.Win32.OpenFolderDialog
+            { Title = Translation("Φάκελος προορισμού πακέτου", "Bundle destination folder") };
+            if (target.ShowDialog() != true) return;
+            if (ThemedMessageBox.Show(
+                Translation("Θα αντιγραφούν μόνο οι φάκελοι που επιλέξατε, σε νέο πακέτο. Ελέγξτε για προσωπικά δεδομένα ή κωδικούς. Δεν θα εισαχθούν αυτόματα ρυθμίσεις στον νέο υπολογιστή. Συνέχεια;",
+                    "Only explicitly selected folders are copied into a new bundle. Review for personal data or credentials. Settings are not automatically imported on the new computer. Continue?"),
+                "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            using var cancel = new System.Threading.CancellationTokenSource();
+            _transferCheck = cancel;
+            _profileBundleActive = true;
+            BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
+            TranslateTransferUi();
+            try
+            {
+                TxtTransferStatus.Text = Translation("Δημιουργία και επαλήθευση πακέτου…", "Creating and verifying bundle…");
+                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
+                if (IsLoaded) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+            }
+            catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
+            { if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = ex.Message; }
+            finally
+            {
+                _transferCheck = null;
+                _profileBundleActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
             }
