@@ -65,7 +65,7 @@ namespace OptimizerWpf.Services
         public static void Start(Window mainWindow)
         {
             if (IsRunning || !AppSettingsService.Current.ClipboardHistoryEnabled) return;
-            lock (Lock) if (!_dirty) LoadPersisted();
+            lock (Lock) if (!_dirty) LoadPersisted(migrateLegacy: true);
 
             var helper = new WindowInteropHelper(mainWindow);
             _hwnd = helper.Handle != IntPtr.Zero ? helper.Handle : helper.EnsureHandle();
@@ -86,7 +86,11 @@ namespace OptimizerWpf.Services
                 if (!_hotkeyRegistered) StatusService.Report(LanguageService.T("Clip_HotkeyInUse"));
                 listener = AddClipboardFormatListener(_hwnd);
                 if (!listener) throw new InvalidOperationException("Clipboard listener unavailable.");
-                lock (Lock) _saveTimer = new System.Threading.Timer(_ => FlushPending(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                lock (Lock)
+                {
+                    _saveTimer = new System.Threading.Timer(_ => FlushPending(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                    if (_dirty) _saveTimer.Change(1500, System.Threading.Timeout.Infinite);
+                }
                 IsRunning = true;
             }
             catch (Exception ex)
@@ -217,18 +221,34 @@ namespace OptimizerWpf.Services
             HistoryChanged?.Invoke();
         }
 
-        private static void LoadPersisted()
+        private static void LoadPersisted(bool migrateLegacy = false)
         {
             try
             {
                 if (!File.Exists(StorePath) || new FileInfo(StorePath).Length > MaxHistoryFileBytes) return;
                 var bytes = File.ReadAllBytes(StorePath);
                 string json;
-                try { json = System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser)); }
-                catch (System.Security.Cryptography.CryptographicException) { json = System.Text.Encoding.UTF8.GetString(bytes); } // παλιό (μη κρυπτογραφημένο) αρχείο
+                bool legacy = false;
+                try
+                {
+                    var plain = System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                    try { json = System.Text.Encoding.UTF8.GetString(plain); }
+                    finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
+                }
+                catch (System.Security.Cryptography.CryptographicException)
+                {
+                    json = System.Text.Encoding.UTF8.GetString(bytes);
+                    legacy = true;
+                }
                 var items = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
                 if (items == null) return;
-                lock (Lock) { _history.Clear(); _history.AddRange(items.Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= MaxTextLength).Take(MaxHistory)); }
+                lock (Lock)
+                {
+                    _history.Clear();
+                    _history.AddRange(items.Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= MaxTextLength).Distinct(StringComparer.Ordinal).Take(MaxHistory));
+                    // Migrate only after explicit feature activation, not on a disabled read-only viewer.
+                    if (legacy && migrateLegacy) _dirty = true;
+                }
             }
             catch { }
         }
