@@ -240,6 +240,7 @@ namespace OptimizerWpf.Services
         // κανέναν οδηγό, χρειάζεται πραγματικά ξεχωριστό bundling/εγκατάσταση.
         private static long _gpuTemperatureAt;
         private static int? _gpuTemperature;
+        private static long _nvidiaUnavailableAt, _amdUnavailableAt;
 
         public static int? GetGpuTemperatureCelsius()
         {
@@ -250,8 +251,8 @@ namespace OptimizerWpf.Services
                 if (_closed) return null;
                 long now = Environment.TickCount64;
                 if (_gpuTemperatureAt != 0 && now - _gpuTemperatureAt < 3000) return _gpuTemperature;
-                var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ?? GetNvidiaTemperatureViaNvml();
-                var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ?? GetAmdTemperatureViaAdl();
+                var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ?? ReadVendorTemperature(GetNvidiaTemperatureViaNvml, ref _nvidiaUnavailableAt);
+                var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ?? ReadVendorTemperature(GetAmdTemperatureViaAdl, ref _amdUnavailableAt);
                 var intel = GetTemperature(HardwareType.GpuIntel, GpuCoreNames);
                 // Aggregate the hottest confirmed GPU instead of masking a hot second vendor.
                 _gpuTemperature = new int?[] { nvidia, amd, intel }.Max();
@@ -311,6 +312,18 @@ namespace OptimizerWpf.Services
             }
 
             return preferredNames == null && sensors.Count == 1 ? Math.Round(sensors[0].Value!.Value, 3) : null;
+        }
+
+        // Failed native providers are retried on demand, not on every UI tick.
+        // No timer or extra background work. Hot-plug/driver changes can recover
+        // on the next demand after the short cooldown.
+        private static int? ReadVendorTemperature(Func<int?> provider, ref long unavailableAt)
+        {
+            long now = Environment.TickCount64;
+            if (unavailableAt != 0 && now - unavailableAt >= 0 && now - unavailableAt < 60000) return null;
+            var result = provider();
+            unavailableAt = result.HasValue ? 0 : Environment.TickCount64;
+            return result;
         }
 
         private static int? GetAmdTemperatureViaAdl()
