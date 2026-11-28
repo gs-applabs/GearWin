@@ -24,6 +24,19 @@ try
                 catch (OperationCanceledException) { return 3; }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["recover-archive", string archivePath, string recoveryFolder, "--confirm-copy"]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var recovered = ArchiveRecovery.ExtractToNewFolder(archivePath, recoveryFolder, cancellation.Token);
+                    WriteJson(recovered);
+                    return recovered.Complete ? 0 : 3;
+                }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
@@ -127,6 +140,7 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  inventory [--selected-exe <file.exe> ...] (selected EXEs: Windows only, names only)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
+    output.WriteLine("  recover-archive <archive.zip> <destination-folder> --confirm-copy (new folder; no live settings changed)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
