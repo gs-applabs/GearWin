@@ -22,6 +22,8 @@ namespace OptimizerWpf.Views
         private bool _cancelled;
         private bool _scanning;
         private bool _applying;
+        private bool _hasCompleteScan;
+        private int _eligibleTraceCount;
         private MemoryCleanerService.MemoryStats _memory;
 
         // Ευρήματα από τη σάρωση - διατηρούνται για να τα εφαρμόσει το BtnOptimizeNow_Click.
@@ -59,11 +61,30 @@ namespace OptimizerWpf.Views
 
         private async Task RunScanAsync()
         {
-            if (_scanning || _cancelled) return;
+            if (_scanning || _applying || _cancelled) return;
+            _hasCompleteScan = false;
+            BtnOptimizeNow.IsEnabled = false;
+            _scoreResult = null;
+            _spaceItems = Array.Empty<QuickCleanItem>();
+            _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
             using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
             try { await RunScanCoreAsync(); }
-            finally { _scanning = false; }
+            catch (Exception ex)
+            {
+                if (!_cancelled)
+                {
+                    TxtCurrentStage.Text = ex.Message;
+                    BtnRetryScan.Visibility = Visibility.Visible;
+                    ScanPanel.Visibility = Visibility.Visible;
+                    ResultPanel.Visibility = Visibility.Collapsed;
+                }
+            }
+            finally
+            {
+                _scanning = false;
+                if (!_cancelled) BtnOptimizeNow.IsEnabled = _hasCompleteScan;
+            }
         }
 
         private async Task RunScanCoreAsync()
@@ -106,6 +127,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex)
                 {
+                    if (_cancelled) return;
                     SetPillState(stage.Pill, false);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{ex.Message}";
                     BtnRetryScan.Visibility = Visibility.Visible;
@@ -136,8 +158,12 @@ namespace OptimizerWpf.Views
 
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
-            AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
-            AppSettingsService.Save();
+            _hasCompleteScan = true;
+            if (_scoreResult?.IsComplete == true)
+            {
+                AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
+                AppSettingsService.Save();
+            }
         }
 
         private async void BtnRetryScan_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
@@ -162,6 +188,7 @@ namespace OptimizerWpf.Views
         {
             _traceFindings = await HealthCleanupService.ScanRegistryAsync();
             _tracesCount = _traceFindings.Count;
+            _eligibleTraceCount = _traceFindings.Count(HealthCleanupService.CanDeleteFinding);
         }
 
         private async Task ScanRestoreAsync() => _restorableCount = await Task.Run(TweakService.CountRestorableTweaks);
@@ -197,7 +224,10 @@ namespace OptimizerWpf.Views
                 memoryPressure, canSelect: memoryPressure, isSelected: false, actionLabel: null));
 
             _results.Add(new ResultCardVm("Traces", $"{_tracesCount} {LanguageService.T("HealthCheck_CardTracesTitleSuffix")}",
-                LanguageService.T("HealthCheck_CardTracesDesc"), _tracesCount > 0, canSelect: false, isSelected: false,
+                LanguageService.T("HealthCheck_CardTracesDesc") + " " +
+                (greek ? $"Υποψήφιες καταχωρίσεις cache: {_eligibleTraceCount}; μόνο για έλεγχο: {_tracesCount - _eligibleTraceCount}."
+                       : $"Cache candidates: {_eligibleTraceCount}; review only: {_tracesCount - _eligibleTraceCount}."),
+                _tracesCount > 0, canSelect: false, isSelected: false,
                 actionLabel: LanguageService.T("HealthCheck_CardScoreAction")));
 
             _results.Add(new ResultCardVm("Restore", $"{_restorableCount} {LanguageService.T("HealthCheck_CardRestoreTitleSuffix")}",
@@ -280,7 +310,7 @@ namespace OptimizerWpf.Views
         {
             // ΝΕΟ (6.1.0) - dry-run/προεπισκόπηση: πριν αλλάξει οτιδήποτε, ο χρήστης βλέπει ακριβώς τι θα
             // γίνει (επιλεγμένες κάρτες + μεγέθη/πλήθη από την ήδη ολοκληρωμένη σάρωση) και επιβεβαιώνει.
-            if (_applying || _scanning || _cancelled) return;
+            if (_applying || _scanning || _cancelled || !_hasCompleteScan) return;
             var planned = _results.Where(r => r.IsSelected && r.CanSelect && r.Key is "Space" or "Browser" or "Memory").ToList();
             if (planned.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("HealthCheck_NothingSelected"); return; }
             if (planned.Count > 0)
@@ -314,18 +344,24 @@ namespace OptimizerWpf.Views
             _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
             _results.Clear();
             BuildResults();
+            foreach (var card in _results) card.IsSelected = false;
 
             TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
             BtnOptimizeNow.Content = LanguageService.T("HealthCheck_Done");
             }
             catch (Exception ex)
             {
-                TxtOptimizeResult.Text = $"{LanguageService.T("HealthCheck_ExportReportFailed")} {ex.Message}";
+                TxtOptimizeResult.Text = (LanguageService.Current == "el" ? "Η βελτιστοποίηση δεν ολοκληρώθηκε: " : "Optimization incomplete: ") + ex.Message;
+                _hasCompleteScan = false;
+                ScanPanel.Visibility = Visibility.Visible;
+                ResultPanel.Visibility = Visibility.Collapsed;
+                TxtCurrentStage.Text = TxtOptimizeResult.Text;
+                BtnRetryScan.Visibility = Visibility.Visible;
             }
             finally
             {
                 _applying = false;
-                BtnOptimizeNow.IsEnabled = true;
+                BtnOptimizeNow.IsEnabled = _hasCompleteScan;
             }
         }
 
@@ -359,6 +395,7 @@ namespace OptimizerWpf.Views
                         "Startup" => "Optimization#2",
                         "RestorePoint" => "System#1",
                         "Defender" or "DefenderOtherAV" => "Network#0",
+                        "Storage" => "Health#2",
                         _ => "Health",
                     });
                     break;
