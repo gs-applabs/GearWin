@@ -22,3 +22,5 @@ jobs:
           dotnet-version: '11.0.x'
       - name: Compile GearWin WPF and new shared resource dictionary
         run: dotnet build wpf/OptimizerWpf/OptimizerWpf.csproj --configuration Release
+
+# RC2 WPF compatibility check.

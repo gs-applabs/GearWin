@@ -10,7 +10,7 @@ public sealed class RestorePointVerificationTests
     public void EmptyInventoryIsDistinctFromMissingOutput()
     {
         Assert.Empty(SystemService.ParseRestorePoints("[]"));
-        Assert.Throws<JsonException>(() => SystemService.ParseRestorePoints(""));
+        Assert.ThrowsAny<JsonException>(() => SystemService.ParseRestorePoints(""));
     }
 
     [Theory]

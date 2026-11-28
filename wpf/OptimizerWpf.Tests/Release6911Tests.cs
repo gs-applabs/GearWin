@@ -29,13 +29,15 @@ namespace OptimizerWpf.Tests
             var versions = keys.Select(V).ToList();
             Assert.Equal(versions.OrderByDescending(v => v).ToList(), versions);
             var csproj = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
-            var current = Regex.Match(csproj, @"<Version>([\d.]+)</Version>").Groups[1].Value;
-            Assert.Equal(current.Replace(".", ""), keys[0]);
+            var current = Regex.Match(csproj, @"<Version>([^<]+)</Version>").Groups[1].Value;
+            Assert.True(ReleaseVersion.TryParse(current, out var release));
+            Assert.Equal($"{release.Major}{release.Minor}{release.Patch}", keys[0]);
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }
 
         [Theory]
+        [InlineData("710")]
         [InlineData("700")]
         [InlineData("6912")]
         public void RecoveredHistoryHasExactlyFourteenLanguageEntries(string version)
@@ -52,7 +54,7 @@ namespace OptimizerWpf.Tests
         public void LatestHistoryEntryMatchesTheProjectVersion()
         {
             var csproj = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
-            var ver = Regex.Match(csproj, @"<Version>([\d.]+)</Version>").Groups[1].Value;
+            var ver = Regex.Match(csproj, @"<Version>([^<]+)</Version>").Groups[1].Value;
             var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
             var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
             Assert.Contains($"#define MyAppVersion \"{ver}\"", installer);

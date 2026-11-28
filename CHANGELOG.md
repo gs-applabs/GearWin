@@ -6,11 +6,11 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased — GearWin 7.1.0 integration candidate
+## v7.1.0-rc.2 — GearWin revised release candidate
 
 - Demand-driven feature lifecycle, bounded work coordination, registry/service/power recovery journals, driver signer checks, and recovery safeguards. See ROADMAP.md and the cumulative pass log for exact scope and limitations.
 - .NET 11 candidate validated on Windows Server 2022/2025; Partclone and raw copy fixtures on disposable loops, six Linux userlands, and installer smoke/upgrade scenarios passed at 7960011c. No physical bare-metal restore or final 7.1.0 publication.
-- Restored version history 7.0.0 and 6.9.12 in 14 languages; version metadata deliberately remains 7.0.0 until final gate.
+- Restored version history 7.0.0 and 6.9.12 in 14 languages; RC2 metadata is 7.1.0-rc.2; final acceptance is pending.
 
 ## v7.0.0 — Windows system backup and migration
 - Offline Linux Live expert raw disk cloner `tools/recovery/gearwin_clone.py`: whole-disk identity/space/mount/swap checks, two typed destructive confirmations, full SHA-256 clone verification. GUI exports the recovery kit ZIP and installer includes the script/manual. **Physical disk/boot restore unverified.**
