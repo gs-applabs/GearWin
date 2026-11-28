@@ -59,13 +59,12 @@ namespace OptimizerWpf.Views
         private void ShowPage(int index)
         {
             if (index == _current) return;
-            _current = index;
+            // Build before clearing the current page. A failed view construction must
+            // not leave an empty page or mark an unbuilt page as current.
+            var views = BuildViews(_pages[index]);
             PageHost.Children.Clear();
             PageScroll.ScrollToTop();
-
-            // Unloaded live views may have permanently detached subscriptions/counters.
-            // Retain only the current page; reconstruct on a genuine page change.
-            var views = BuildViews(_pages[index]);
+            _current = index;
             for (var i = 0; i < views.Count; i++)
             {
                 views[i].Margin = new Thickness(0, i == 0 ? 0 : 16, 0, 0);   // ίδιο κενό 16 px και ανάμεσα στις προβολές μιας σελίδας
@@ -93,7 +92,8 @@ namespace OptimizerWpf.Views
             {
                 var view = TabLayout.CreateView(group.Key);
                 var keep = new HashSet<string>(group.SelectMany(p => p.Sections));
-                TabLayout.ApplySections(view, group.Key, keep);
+                if (!TabLayout.ApplySections(view, group.Key, keep))
+                    throw new InvalidOperationException("Section layout mismatch: " + group.Key + " / " + page.TitleKey);
                 if (view.Content is ScrollViewer sv)
                 {
                     sv.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
