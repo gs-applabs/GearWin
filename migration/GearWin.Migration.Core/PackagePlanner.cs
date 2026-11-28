@@ -101,7 +101,7 @@ public static partial class PackagePlanner
 
         ApplicationRequest[] Match(InstalledApplication application) =>
             ApplicationIdentity.KeysFor(application).SelectMany(key => identities[key])
-                .Distinct<ApplicationRequest>(ReferenceEqualityComparer.Instance).Take(2).ToArray();
+                .Distinct<ApplicationRequest>(ReferenceEqualityComparer.Instance).ToArray();
 
         Dictionary<ApplicationRequest, DestinationInventoryMatch>? destinationMatches = null;
         if (destination != null)
@@ -111,7 +111,7 @@ public static partial class PackagePlanner
             destinationMatches = new(ReferenceEqualityComparer.Instance);
             foreach (var application in destination.Applications)
             {
-                ValidateInventoryEntry(application);
+                ValidateInventoryEntry(application, destination.OperatingSystem);
                 if (application.Kind == InventorySource.WindowsSelectedExecutable) continue;
                 var matches = Match(application);
                 if (matches.Length != 1)
@@ -145,7 +145,7 @@ public static partial class PackagePlanner
         var plan = new List<ApplicationPlan>(source.Applications.Count);
         foreach (InstalledApplication application in source.Applications)
         {
-            ValidateInventoryEntry(application);
+            ValidateInventoryEntry(application, source.OperatingSystem);
             if (application.Kind == InventorySource.WindowsSelectedExecutable)
             {
                 plan.Add(new(application.Name, PlanStatus.Manual, null, null,
@@ -166,11 +166,15 @@ public static partial class PackagePlanner
         return plan;
     }
 
-    private static void ValidateInventoryEntry(InstalledApplication application)
+    private static void ValidateInventoryEntry(InstalledApplication application, string operatingSystem)
     {
         if (application is null || string.IsNullOrWhiteSpace(application.Id) ||
             string.IsNullOrWhiteSpace(application.Name) || !Enum.IsDefined(application.Kind))
             throw new ArgumentException("The inventory contains an invalid application.");
+        if ((operatingSystem == "linux" && application.Kind != InventorySource.LinuxDesktop) ||
+            (operatingSystem == "windows" && application.Kind == InventorySource.LinuxDesktop) ||
+            operatingSystem is not ("linux" or "windows"))
+            throw new ArgumentException("The inventory application kind does not match its operating system.");
     }
 
     private static ApplicationPlan PlanApplication(PackageProfile target, ILookup<PackageManager, PackageBackend> backends,
