@@ -114,7 +114,12 @@ public static partial class PackagePlanner
                 ValidateInventoryEntry(application);
                 if (application.Kind == InventorySource.WindowsSelectedExecutable) continue;
                 var matches = Match(application);
-                if (matches.Length != 1) continue;
+                if (matches.Length != 1)
+                {
+                    foreach (var ambiguous in matches)
+                        destinationMatches[ambiguous] = new(DestinationMatchStatus.MultipleMatches);
+                    continue;
+                }
                 var request = matches[0];
                 destinationMatches[request] = destinationMatches.ContainsKey(request)
                     ? new(DestinationMatchStatus.MultipleMatches)
