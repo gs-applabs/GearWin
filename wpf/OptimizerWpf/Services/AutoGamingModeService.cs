@@ -73,7 +73,7 @@ public static class AutoGamingModeService
 
     private static void OnTick(object? sender, EventArgs e)
     {
-        if (!AppSettingsService.Current.AutoGamingModeEnabled) return;
+        if (!AppSettingsService.Current.AutoGamingModeEnabled) { Stop(); return; }
         if (_lastFailureAt != 0 && SharedTelemetryService.IsFresh(Environment.TickCount64, _lastFailureAt, 30000)) return;
         try
         {
@@ -113,7 +113,18 @@ public static class AutoGamingModeService
             _lastProfileProbe = now;
             var profile = GameProfileService.Load(current.Value.Path);
             if (profile == null) return;
-            AutoGameProfileJournal.Apply(current.Value.Path, profile);
+            // A profile read can outlive a foreground change. Recheck PID, start time
+            // and canonical executable before changing any global setting.
+            var confirmed = ForegroundGame();
+            if (confirmed == null || !string.Equals(confirmed.Value.Identity, identity, StringComparison.Ordinal) ||
+                !settings.AutoGamingModeEnabled || settings.GamingModeActive || settings.OfficeModeActive)
+            {
+                _candidate = null;
+                _stableTicks = 0;
+                _lastProfileProbe = 0;
+                return;
+            }
+            AutoGameProfileJournal.Apply(confirmed.Value.Path, profile);
             _active = identity; // even a no-op remains stable until a different game
             _reportedFailure = false;
         }
