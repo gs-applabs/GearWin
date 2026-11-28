@@ -86,6 +86,7 @@ namespace OptimizerWpf.Views
         {
             InitializeComponent();
 
+            UpdateSaveRecoveryLabel();
             // Games init
             CmbLauncher.Items.Add(new ComboBoxItem { Content = LanguageService.T("Games_FilterAll"), Tag = "" });
             foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
@@ -101,6 +102,8 @@ namespace OptimizerWpf.Views
             else Loaded += async (_, _) => { if (_allGames.Count == 0) await ScanGamesAsync(); };
 
             Loaded += async (_, _) => await LoadMediaAsync();
+            Loaded += (_, _) => UpdateSaveRecoveryLabel();
+            Unloaded += (_, _) => _saveRecoveryCancellation?.Cancel();
         }
 
         // ── Παιχνίδια: Βιβλιοθήκη ─────────────────────────────────────────────────────────
@@ -279,6 +282,49 @@ namespace OptimizerWpf.Views
 
         // ── Παιχνίδια: Αντίγραφο ασφαλείας αποθηκεύσεων ──────────────────────────────────
 
+        private System.Threading.CancellationTokenSource? _saveRecoveryCancellation;
+
+        private void UpdateSaveRecoveryLabel() =>
+            BtnRecoverSaves.Content = _saveRecoveryCancellation != null ? LanguageService.T("Cancel") :
+                LanguageService.Current == "el" ? "Ανάκτηση αποθηκεύσεων σε νέο φάκελο" : "Recover game saves to new folder";
+
+        private async void BtnRecoverSaves_Click(object sender, RoutedEventArgs e)
+        {
+            if (_saveRecoveryCancellation != null) { _saveRecoveryCancellation.Cancel(); return; }
+            if (!BtnBackupSaves.IsEnabled) return;
+            var archive = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true };
+            if (archive.ShowDialog() != true) return;
+            using var folder = new System.Windows.Forms.FolderBrowserDialog { ShowNewFolderButton = true };
+            if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            if (ThemedMessageBox.Show(LanguageService.Current == "el"
+                    ? "Η ανάκτηση δημιουργεί νέο φάκελο. Δεν αντικαθιστά ενεργά saves ούτε εγκαθιστά παιχνίδια. Συνέχεια;"
+                    : "Recovery creates a new folder. It does not overwrite live saves or install games. Continue?",
+                    "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _saveRecoveryCancellation = cancellation;
+            BtnBackupSaves.IsEnabled = false;
+            UpdateSaveRecoveryLabel();
+            try
+            {
+                TxtSaveBackupStatus.Text = LanguageService.Current == "el" ? "Ανάκτηση και επαλήθευση…" : "Recovering and verifying…";
+                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                if (IsLoaded)
+                    TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                if (IsLoaded) TxtSaveBackupStatus.Text = LanguageService.T("Cancel");
+            }
+            catch (Exception ex) { if (IsLoaded) TxtSaveBackupStatus.Text = ex.Message; }
+            finally
+            {
+                _saveRecoveryCancellation = null;
+                BtnBackupSaves.IsEnabled = true;
+                UpdateSaveRecoveryLabel();
+            }
+        }
+
         private async void BtnBackupSaves_Click(object sender, RoutedEventArgs e)
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
@@ -288,6 +334,7 @@ namespace OptimizerWpf.Views
             if (dlg.ShowDialog() != true) return;
 
             BtnBackupSaves.IsEnabled = false;
+            BtnRecoverSaves.IsEnabled = false;
             TxtSaveBackupStatus.Text = LanguageService.T("Games_SaveBackupRunning");
             try
             {
@@ -295,7 +342,7 @@ namespace OptimizerWpf.Views
                 TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
             }
             catch (Exception ex) { TxtSaveBackupStatus.Text = ex.Message; }
-            finally { BtnBackupSaves.IsEnabled = true; }
+            finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
         private void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
