@@ -37,6 +37,19 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["copy-profile", string profileDestination, "--confirm-copy", .. var folders]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var bundle = ProfileBundle.CopySelectedFolders(folders, profileDestination, cancellation.Token);
+                    WriteJson(bundle);
+                    return bundle.Complete ? 0 : 3;
+                }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
@@ -141,6 +154,7 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
     output.WriteLine("  recover-archive <archive.zip> <destination-folder> --confirm-copy (new folder; no live settings changed)");
+    output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
