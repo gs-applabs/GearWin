@@ -16,7 +16,8 @@ namespace GearWin.Migration
         private static bool HasUnredirectedAncestors(string path)
         {
             for (DirectoryInfo? directory = new DirectoryInfo(path); directory != null; directory = directory.Parent)
-                if ((File.GetAttributes(directory.FullName) & FileAttributes.ReparsePoint) != 0) return false;
+                if ((File.GetAttributes(directory.FullName) & FileAttributes.ReparsePoint) != 0 ||
+                    (OperatingSystem.IsLinux() && LinuxTransferFile.Supported && !LinuxTransferFile.IsExpectedType(directory.FullName, true))) return false;
             return true;
         }
 
@@ -60,7 +61,11 @@ namespace GearWin.Migration
                             return new(false, files, bytes, skipped, "Scan limit reached. Inspect the folder manually.");
                         var attributes = File.GetAttributes(path);
                         if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
-                        if ((attributes & FileAttributes.Directory) != 0) stack.Push(path);
+                        bool isDirectory = (attributes & FileAttributes.Directory) != 0;
+                        if ((attributes & FileAttributes.Device) != 0 ||
+                            (OperatingSystem.IsLinux() && (!LinuxTransferFile.Supported || !LinuxTransferFile.IsExpectedType(path, isDirectory))))
+                            return new(false, files, bytes, skipped, "Special or unsupported filesystem entry; scan cannot verify it.");
+                        if (isDirectory) stack.Push(path);
                         else
                         {
                             files = checked(files + 1);
@@ -74,7 +79,12 @@ namespace GearWin.Migration
                     return new(false, files, bytes, skipped, "Destination folder changed or redirected during scan.");
                 string? root = Path.GetPathRoot(target);
                 if (root is null) return Fail("Unknown destination volume.");
-                var free = new DriveInfo(root).AvailableFreeSpace;
+                var volume = OperatingSystem.IsLinux()
+                    ? DriveInfo.GetDrives().Where(d => Under(target, Path.TrimEndingDirectorySeparator(d.Name)))
+                        .OrderByDescending(d => d.Name.Length).FirstOrDefault()
+                    : new DriveInfo(root);
+                if (volume is null) return Fail("Unknown destination mount.");
+                var free = volume.AvailableFreeSpace;
                 ct.ThrowIfCancellationRequested();
                 if (bytes > free)
                     return new(false, files, bytes, skipped, "Insufficient available destination space.");
@@ -89,15 +99,15 @@ namespace GearWin.Migration
             }
         }
 
-        // Actual copy is restricted to Windows regular files until Linux special-file
-        // detection is implemented. No overwrite, no move, no ACL or stream migration.
+        // Copy regular files on Windows and supported Linux x64. No overwrite,
+        // no move, no ACL or stream migration.
         // On any failure retain the partial folder, explicitly marked as incomplete.
         public static TransferCopyResult CopyToNewFolder(string sourcePath, string targetPath,
             int maxEntries = 100000, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
-            if (!OperatingSystem.IsWindows())
-                return new(false, null, 0, 0, "File copy is currently supported on Windows only; preflight is cross-platform.");
+            if (!OperatingSystem.IsWindows() && !LinuxTransferFile.Supported)
+                return new(false, null, 0, 0, "File copy requires Windows or Linux x64 with statx.");
             var preflight = Inspect(sourcePath, targetPath, maxEntries, ct);
             if (!preflight.Ready) return new(false, null, 0, 0, preflight.Message);
             string source = Path.GetFullPath(sourcePath);
@@ -110,7 +120,8 @@ namespace GearWin.Migration
                 ct.ThrowIfCancellationRequested();
                 if (!HasUnredirectedAncestors(source) || !HasUnredirectedAncestors(target))
                     throw new IOException("Folder was redirected.");
-                var candidate = Path.Combine(target, "GearWin-transfer-" + Guid.NewGuid().ToString("N"));
+                string finalName = Path.Combine(target, "GearWin-transfer-" + Guid.NewGuid().ToString("N"));
+                var candidate = finalName + ".incomplete";
                 if (Directory.Exists(candidate) || File.Exists(candidate)) throw new IOException("Output folder already exists.");
                 Directory.CreateDirectory(candidate);
                 output = candidate;
@@ -127,7 +138,8 @@ namespace GearWin.Migration
                         ct.ThrowIfCancellationRequested();
                         if (++entries > maxEntries) throw new IOException("Entry limit reached during copy.");
                         var attrs = File.GetAttributes(path);
-                        if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                        if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+                            (OperatingSystem.IsLinux() && !LinuxTransferFile.IsExpectedType(path, (attrs & FileAttributes.Directory) != 0)))
                             throw new IOException("Linked or device entry encountered.");
                         var dest = Path.Combine(folder.To, Path.GetFileName(path));
                         if (!HasUnredirectedAncestors(folder.To)) throw new IOException("Destination redirected.");
@@ -143,7 +155,7 @@ namespace GearWin.Migration
                         DateTime modified = before.LastWriteTimeUtc;
                         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
                         long copied = 0;
-                        using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        using (var input = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(path) : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                         using (var writer = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                         {
                             int count;
@@ -162,7 +174,7 @@ namespace GearWin.Migration
                         var expected = hash.GetHashAndReset();
                         if (!HasUnredirectedAncestors(folder.To) || (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
                             throw new IOException("Output redirected.");
-                        using (var verify = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        using (var verify = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(dest) : new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.Read))
                         {
                             int count;
                             while ((count = verify.Read(buffer, 0, buffer.Length)) != 0)
@@ -180,6 +192,10 @@ namespace GearWin.Migration
                 ct.ThrowIfCancellationRequested();
                 if (files != preflight.FileCount || bytes != preflight.ByteCount)
                     throw new IOException("Source changed since preflight.");
+                if (!HasUnredirectedAncestors(output) || !HasUnredirectedAncestors(target))
+                    throw new IOException("Destination redirected before finalization.");
+                Directory.Move(output, finalName);
+                output = finalName;
                 return new(true, output, files, bytes, "File contents copied and verified. ACLs, timestamps, alternate streams, application settings and boot state are not migrated.");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
