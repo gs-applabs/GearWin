@@ -33,3 +33,12 @@ E01 cleanup and registry; E02 localization/help; E03 windows/hotkeys; E04 icons/
 - 89acebd: incomplete antivirus provider evidence remains unknown; WMI restore-point records disposed.
 - 2147831: registry cache deletion readback and health snapshot invalidation even on partial failure.
 - Action label and scan/result panel reset on retry. All new code remains unverified on Windows; EL/EN fallback localization open, native cancellation/partial scan and mutation readback tests required. E01/E02/M04/M05/H03 remain open, no final release. Other roadmap groups unchanged.
+
+
+## GIGA PASS 11 — Store, hardware telemetry, gaming and lifecycle
+- 6b04574: native installed Store inventory resolves title-only rows to unique exact product IDs; WinGet readback requires explicit msstore source; uncertain dispatched updates do not trigger duplicate fallback.
+- 93f1b09: Store UI fallback requires separate consent from the user; ordinary direct-update path preserved. OptimizationView static collection subscriptions detach on Unloaded, and queued dispatch callbacks check IsLoaded; reattach idempotently and rebuild when loaded.
+- 5bf58d5, 85ca566, 05ea8fc: hottest confirmed GPU across vendors, recognized voltage sensor names only, stale or nonfinite readings rejected; unavailable native vendor providers retried on demand with 60s cooldown, no new timers. Voltage remains one recognized GPU reading and is not guaranteed to correspond to the hottest GPU.
+- c52d513: storage descriptor size/version and composite index ambiguity checks; selected volume mapping rechecked after direct and fallback reads.
+- 345b726: automatic gaming profile revalidates exact foreground process identity just before apply; disabled timer stops and attempts journal recovery.
+- Remaining: real consumer Microsoft Store native CLI/WinGet acceptance, explicit fallback paths, multi-GPU and physical hardware identity/temperature/voltage on actual devices, gaming profile rollback and ownership on real games, localization of new consent, memory/endurance and full same-SHA certification. CPU/RAM sensors may legitimately be unavailable with unsupported hardware/HVCI; no fabricated readings or security bypass. All prior open requirements and installer gates retained.
