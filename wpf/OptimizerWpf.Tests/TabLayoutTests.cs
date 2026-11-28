@@ -74,6 +74,36 @@ namespace OptimizerWpf.Tests
             });
         }
 
+        [Fact]
+        public void EveryCompositePageCanBeSelectedThroughItsActualRadioButtons()
+        {
+            RunSta(() =>
+            {
+                foreach (var tag in TabLayout.CompositeTags)
+                {
+                    var pages = TabLayout.SubPages(tag)!;
+                    var view = new CompositeTabView(tag);
+                    var host = Assert.IsType<StackPanel>(view.FindName("PageHost"));
+                    var strip = Assert.IsAssignableFrom<Panel>(view.FindName("SubStrip"));
+                    for (int pass = 0; pass < 2; pass++)
+                    for (int i = 0; i < pages.Count; i++)
+                    {
+                        if (pages.Count > 1)
+                        {
+                            var chip = Assert.IsType<RadioButton>(strip.Children[i]);
+                            chip.IsChecked = true;
+                            Assert.True(chip.IsChecked == true);
+                            Assert.Single(strip.Children.OfType<RadioButton>().Where(x => x.IsChecked == true));
+                        }
+                        Assert.Equal(i, view.CurrentPage);
+                        Assert.NotEmpty(host.Children.OfType<UserControl>());
+                        Assert.Equal(pages[i].Parts.Select(p => p.View).Distinct().Count(),
+                            host.Children.OfType<UserControl>().Count());
+                    }
+                }
+            });
+        }
+
         // 6.5.4: οι κάρτες συσκευών (οθόνες, ήχος, κάμερα/μικρόφωνο) ζουν στο Σύστημα › Συσκευές, όχι πια στα Παιχνίδια.
         [Fact]
         public void DeviceCardsMovedFromGamesToSystemDevices()
