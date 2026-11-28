@@ -116,10 +116,12 @@ namespace OptimizerWpf.Views
             // 6.9.1: ενιαία λίστα (εφαρμογές + Windows + οδηγοί) με φίλτρα· ανακατασκευάζεται όταν αλλάζει οποιαδήποτε από τις τρεις πηγές
             ListWingetUpdates.ItemsSource = _unified;
             // 6.9.6: οι static συλλογές αλλάζουν από όποιο νήμα· κάθε View ξαναχτίζει τη λίστα του στο ΔΙΚΟ ΤΟΥ dispatcher (παλιά View άλλου νήματος δεν σκάνε)
-            void OnResultsChanged() { if (Dispatcher.CheckAccess()) RebuildUnified(); else Dispatcher.BeginInvoke(new Action(RebuildUnified)); }
-            _updates.CollectionChanged += (_, _) => OnResultsChanged();
-            _windowsUpdates.CollectionChanged += (_, _) => OnResultsChanged();
-            _driverUpdates.CollectionChanged += (_, _) => OnResultsChanged();
+            void OnResultsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            {
+                if (Dispatcher.CheckAccess()) { if (IsLoaded) RebuildUnified(); }
+                else if (!Dispatcher.HasShutdownStarted)
+                    Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded) RebuildUnified(); }));
+            }
             RebuildUnified();
             ListDriverUpdates.ItemsSource = _driverUpdates;
             BtnInstallSdi.Visibility = SdioService.FindSdio() == null ? Visibility.Visible : Visibility.Collapsed;
@@ -130,8 +132,31 @@ namespace OptimizerWpf.Views
             _driverWasBusy = DriverScan.Busy;
             ApplyAppScanUi();
             ApplyDriverScanUi();
-            Loaded += (_, _) => { AppScan.Changed += OnAppScanChanged; DriverScan.Changed += OnDriverScanChanged; ApplyAppScanUi(); ApplyDriverScanUi(); };
-            Unloaded += (_, _) => { AppScan.Changed -= OnAppScanChanged; DriverScan.Changed -= OnDriverScanChanged; s_rescanPending = false; };
+            Loaded += (_, _) =>
+            {
+                _updates.CollectionChanged -= OnResultsChanged;
+                _windowsUpdates.CollectionChanged -= OnResultsChanged;
+                _driverUpdates.CollectionChanged -= OnResultsChanged;
+                _updates.CollectionChanged += OnResultsChanged;
+                _windowsUpdates.CollectionChanged += OnResultsChanged;
+                _driverUpdates.CollectionChanged += OnResultsChanged;
+                AppScan.Changed -= OnAppScanChanged;
+                DriverScan.Changed -= OnDriverScanChanged;
+                AppScan.Changed += OnAppScanChanged;
+                DriverScan.Changed += OnDriverScanChanged;
+                RebuildUnified();
+                ApplyAppScanUi();
+                ApplyDriverScanUi();
+            };
+            Unloaded += (_, _) =>
+            {
+                _updates.CollectionChanged -= OnResultsChanged;
+                _windowsUpdates.CollectionChanged -= OnResultsChanged;
+                _driverUpdates.CollectionChanged -= OnResultsChanged;
+                AppScan.Changed -= OnAppScanChanged;
+                DriverScan.Changed -= OnDriverScanChanged;
+                s_rescanPending = false;
+            };
             IsVisibleChanged += (_, e) => { if (e.NewValue is false && s_rescanPending) { s_rescanPending = false; ApplyGearUi(); } };
             if (s_driverStoreStatusCache != null) TxtDriverStoreStatus.Text = s_driverStoreStatusCache;
 
@@ -601,6 +626,15 @@ namespace OptimizerWpf.Views
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) selectedDrivers.Clear();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
             selWindows = selected.Count(r => IsWindowsSource(r.Update));
+            // Native Store and WinGet routes are always preferred. Opening the Store
+            // is a separate consent, never a hidden consequence of the update button.
+            bool allowStoreUi = false;
+            if (selected.Any(r => string.Equals(r.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase)))
+                allowStoreUi = ThemedMessageBox.Show(
+                    LanguageService.Current == "el"
+                        ? "Αν δεν είναι διαθέσιμη απευθείας ενημέρωση από το GearWin, επιτρέπετε να ανοίξει το Microsoft Store για επιλεγμένη εφαρμογή; Όχι = μόνο απευθείας ενημέρωση."
+                        : "If direct GearWin update is unavailable, allow Microsoft Store to open for a selected app? No = direct updates only.",
+                    "Microsoft Store", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
             if (!AppScan.TryBegin(installing: true)) return;
             using var installCts = new System.Threading.CancellationTokenSource();
             s_installCts = installCts;
@@ -648,7 +682,7 @@ namespace OptimizerWpf.Views
                     try
                     {
                         outcome = await WingetService.UpgradeStoreAsync(row.Update, installCts.Token,
-                            allowUiFallback: !ambiguousStoreNames.Contains(row.Update.Name.Trim()),
+                            allowUiFallback: allowStoreUi && !ambiguousStoreNames.Contains(row.Update.Name.Trim()),
                             log: message => System.Diagnostics.Trace.TraceInformation(message));
                     }
                     catch (OperationCanceledException) when (installCts.IsCancellationRequested) { break; }
