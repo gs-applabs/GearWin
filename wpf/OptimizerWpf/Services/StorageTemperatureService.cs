@@ -102,9 +102,10 @@ internal static class StorageTemperatureService
             if (bus == null || !DriveTypeService.IsDirectStorageBus(bus.Value)) return null;
             var temperature = QueryProperty(disk, 52);
             var reading = temperature == null ? null : ParseDescriptor(temperature);
-            if (reading.HasValue) return reading;
+            if (reading.HasValue) return ResolveDiskNumber(drive) == number ? reading : null;
             if (ResolveDiskNumber(drive) != number) return null;
-            return SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
+            var fallback = SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
+            return ResolveDiskNumber(drive) == number ? fallback : null;
         }
         catch { return null; }
     }
@@ -160,15 +161,19 @@ internal static class StorageTemperatureService
         uint version = BinaryPrimitives.ReadUInt32LittleEndian(data);
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(4));
         int count = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(12));
-        if (version < header || size > data.Length || size < header || count == 0 ||
+        if (version < header || version > size || size > data.Length || size < header || count == 0 ||
             count > (size - header) / item) return null;
+        int? composite = null;
+        bool seenComposite = false;
         for (int i = 0; i < count; i++)
         {
             var entry = data.Slice(header + i * item, item);
             if (BinaryPrimitives.ReadUInt16LittleEndian(entry) != 0) continue;
+            if (seenComposite) return null;
+            seenComposite = true;
             int value = BinaryPrimitives.ReadInt16LittleEndian(entry.Slice(2));
-            return SensorService.IsValidTemperature(value) ? value : null;
+            if (SensorService.IsValidTemperature(value)) composite = value;
         }
-        return null;
+        return composite;
     }
 }
