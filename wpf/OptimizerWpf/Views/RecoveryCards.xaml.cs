@@ -348,7 +348,9 @@ namespace OptimizerWpf.Views
         private async void CheckTransfer_Click(object sender, RoutedEventArgs e)
         {
             if (_transferCheck != null) { _transferCheck.Cancel(); return; }
-            using var cancel = new System.Threading.CancellationTokenSource();
+            if (!IsLoaded || _viewLifetime == null) return;
+            var generation = _viewGeneration;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
@@ -359,6 +361,7 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = Translation("Έλεγχος φακέλων…", "Checking folders…");
                 var result = await TransferPreflight.InspectAsync(from, to, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = (result.Ready
                     ? Translation("Έλεγχος ολοκληρώθηκε: ", "Preflight passed: ")
                     : Translation("Ο έλεγχος δεν ολοκληρώθηκε: ", "Preflight blocked: ")) +
@@ -367,14 +370,15 @@ namespace OptimizerWpf.Views
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
             }
-            catch (System.Exception ex) { TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
             {
                 _transferCheck = null;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
-                TranslateTransferUi();
+                if (IsLoaded) TranslateTransferUi();
             }
         }
 
