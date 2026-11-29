@@ -58,6 +58,34 @@ namespace OptimizerWpf.Tests
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void DestinationConflictsAreBlockedButExistingDirectoriesCanBeMerged(bool sourceDirectory, bool destinationDirectory)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "gearwin-conflict-" + Guid.NewGuid().ToString("N"));
+            var src = Path.Combine(root, "src");
+            var dst = Path.Combine(root, "dst");
+            try
+            {
+                Directory.CreateDirectory(src);
+                Directory.CreateDirectory(dst);
+                var from = Path.Combine(src, "item");
+                var to = Path.Combine(dst, "item");
+                if (sourceDirectory) Directory.CreateDirectory(from);
+                else File.WriteAllText(from, "source");
+                if (destinationDirectory) Directory.CreateDirectory(to);
+                else File.WriteAllText(to, "destination");
+                var result = TransferPreflight.Inspect(src, dst);
+                Assert.Equal(sourceDirectory && destinationDirectory, result.Ready);
+                if (!destinationDirectory) Assert.Equal("destination", File.ReadAllText(to));
+                else Assert.Empty(Directory.GetFileSystemEntries(to));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [Fact]
         public void DriveRootSourceOverlapsAnyFolderOnThatDrive()
         {
