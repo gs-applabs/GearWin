@@ -321,6 +321,11 @@ namespace OptimizerWpf.Views
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
             BtnChooseTo.Content = LanguageService.T("Transfer_DestinationFolder");
             BtnTransferCheck.Content = LanguageService.T(_transferCheck != null ? "Cancel" : "Transfer_Check");
+            if (FindName("BtnTransferCopy") is System.Windows.Controls.Button copy)
+            {
+                copy.Content = Translation("Αντιγραφή με επαλήθευση", "Copy and verify");
+                copy.IsEnabled = _transferCheck == null;
+            }
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
@@ -372,6 +377,51 @@ namespace OptimizerWpf.Views
             {
                 if (IsLoaded && generation == _viewGeneration)
                     TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
+            }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            finally
+            {
+                _transferCheck = null;
+                BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
+                if (IsLoaded) TranslateTransferUi();
+            }
+        }
+
+        private async void CopyTransfer_Click(object sender, RoutedEventArgs e)
+        {
+            if (_transferCheck != null || !IsLoaded || _viewLifetime == null) return;
+            var from = TxtTransferFrom.Text;
+            var to = TxtTransferTo.Text;
+            if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
+            {
+                TxtTransferStatus.Text = Translation("Επιλέξτε φακέλους.", "Select folders.");
+                return;
+            }
+            var notice = Translation(
+                "Θα αντιγραφούν τα περιεχόμενα των επιλεγμένων φακέλων χωρίς αντικατάσταση αρχείων, με επαλήθευση SHA-256. Δεν μεταφέρονται δικαιώματα, εναλλακτικές ροές ή ρυθμίσεις εφαρμογών. Σε διακοπή διατηρούνται τα ολοκληρωμένα αντίγραφα.",
+                "Selected folder contents will be copied without overwrite, with SHA-256 verification. Permissions, alternate streams and application settings are not migrated. Completed copies remain if interrupted.");
+            if (ThemedMessageBox.Show(notice + "\n\n" + from + "\n→ " + to,
+                Translation("Επιβεβαίωση αντιγραφής", "Confirm copy"), MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
+            var generation = _viewGeneration;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
+            _transferCheck = cancel;
+            BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
+            TranslateTransferUi();
+            try
+            {
+                TxtTransferStatus.Text = Translation("Αντιγραφή και επαλήθευση…", "Copying and verifying…");
+                var result = await TransferPreflight.CopyAsync(from, to, cancel.Token);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtTransferStatus.Text = (result.Complete ? Translation("Ολοκληρώθηκε: ", "Complete: ") :
+                        Translation("Μερική ή αποτυχημένη μεταφορά: ", "Incomplete transfer: ")) +
+                        $"{result.Files:N0} / {result.Bytes:N0} bytes. " + result.Message;
+            }
+            catch (System.OperationCanceledException)
+            {
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtTransferStatus.Text = Translation("Η αντιγραφή ακυρώθηκε. Ελέγξτε τον προορισμό.", "Copy canceled. Review the destination.");
             }
             catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
