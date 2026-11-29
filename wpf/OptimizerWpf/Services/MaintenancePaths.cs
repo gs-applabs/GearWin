@@ -68,7 +68,7 @@ internal static class MaintenancePaths
 
     // Identical traversal and age policy for estimates and execution. Estimates do
     // not open every file exclusively; in-use files can reduce actual removed bytes.
-    private static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude, CancellationToken ct)
+    private static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude, CancellationToken ct, Action? incomplete)
     {
         ct.ThrowIfCancellationRequested();
         if (!IsOrdinaryLocalPath(root) || IsProtectedMaintenancePath(root) || !Directory.Exists(root)) yield break;
@@ -80,17 +80,17 @@ internal static class MaintenancePaths
             var dir = pending.Pop();
             if (!IsOrdinaryLocalPath(dir) || IsProtectedMaintenancePath(dir)) continue;
             string[] files, children;
-            try { files = Directory.GetFiles(dir, pattern); } catch { files = Array.Empty<string>(); }
+            try { files = Directory.GetFiles(dir, pattern); } catch { incomplete?.Invoke(); files = Array.Empty<string>(); }
             foreach (var file in files)
             {
                 ct.ThrowIfCancellationRequested();
                 bool eligible;
                 try { eligible = IsWithin(root, file) && IsOrdinaryLocalPath(file) && !IsProtectedMaintenancePath(file) && File.GetLastWriteTimeUtc(file) <= cutoff && (exclude == null || !exclude(file)); }
-                catch { eligible = false; }
+                catch { incomplete?.Invoke(); eligible = false; }
                 if (eligible) yield return file;
             }
             if (!recursive) continue;
-            try { children = Directory.GetDirectories(dir); } catch { children = Array.Empty<string>(); }
+            try { children = Directory.GetDirectories(dir); } catch { incomplete?.Invoke(); children = Array.Empty<string>(); }
             foreach (var child in children)
             {
                 ct.ThrowIfCancellationRequested();
@@ -100,34 +100,35 @@ internal static class MaintenancePaths
     }
 
     internal static long MeasureFiles(string root, TimeSpan minAge, bool recursive = true, string pattern = "*",
-        Func<string, bool>? exclude = null, DateTime? nowUtc = null, CancellationToken ct = default)
+        Func<string, bool>? exclude = null, DateTime? nowUtc = null, CancellationToken ct = default, Action? incomplete = null)
     {
         long size = 0;
-        foreach (var file in Candidates(root, (nowUtc ?? DateTime.UtcNow) - minAge, recursive, pattern, exclude, ct))
+        foreach (var file in Candidates(root, (nowUtc ?? DateTime.UtcNow) - minAge, recursive, pattern, exclude, ct, incomplete))
         {
-            try { size += new FileInfo(file).Length; } catch { }
+            try { size += new FileInfo(file).Length; } catch { incomplete?.Invoke(); }
         }
         ct.ThrowIfCancellationRequested();
         return size;
     }
 
     internal static long CleanFiles(string root, TimeSpan minAge, bool recursive = true, string pattern = "*",
-        Func<string, bool>? exclude = null, DateTime? nowUtc = null)
+        Func<string, bool>? exclude = null, DateTime? nowUtc = null, Action? incomplete = null)
     {
         long removed = 0;
         var cutoff = (nowUtc ?? DateTime.UtcNow) - minAge;
-        foreach (var file in Candidates(root, cutoff, recursive, pattern, exclude, CancellationToken.None))
+        foreach (var file in Candidates(root, cutoff, recursive, pattern, exclude, CancellationToken.None, incomplete))
         {
             try
             {
                 long length;
                 using (var probe = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
                     length = probe.Length;
-                if (!IsOrdinaryLocalPath(file) || IsProtectedMaintenancePath(file) || File.GetLastWriteTimeUtc(file) > cutoff || (exclude != null && exclude(file))) continue;
+                if (!IsOrdinaryLocalPath(file) || IsProtectedMaintenancePath(file) || File.GetLastWriteTimeUtc(file) > cutoff || (exclude != null && exclude(file))) { incomplete?.Invoke(); continue; }
                 File.Delete(file);
                 if (!File.Exists(file)) removed += length;
+                else incomplete?.Invoke();
             }
-            catch { /* inaccessible or active: leave intact */ }
+            catch { incomplete?.Invoke(); /* inaccessible or active: leave intact */ }
         }
         return removed;
     }
