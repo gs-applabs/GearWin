@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — 2026-11-29 migration architecture and inventory consistency
+
+- d669c7d0c0a9c85ce95349110772043c6226c3c1: local APT/Pacman metadata verification checks native architecture (explicit APT suffix still takes precedence), maps Debian architecture names, accepts all/any respectively. Metadata presence is not installation or runtime compatibility.
+- 3a95fa9d7f4cff9dcdddd6ad6cd5858536041e6e: source inventory must describe Windows or Linux, both source and destination inventory entries must match declared platform. No imported commands executed.
+- e94197dcb2652b6fdb5662e53936bac226af766f and bb5ddc4269049f427280400bee5dcf463f8d360d add 13 deterministic cases (9 architecture, 4 inconsistent inventories), authored not passed. Exact-head build and distro matrix not verified in this session. No installer or release.
+- Remaining: real cross-platform migration including user files/settings, package compatibility and remote availability, recovery/restore acceptance, Store updates, PowerShell modules, cleanup completeness, UI/i18n and performance certification. All prior requirements retained.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 health evidence and maintenance window lifecycle
 
 - dbed52348b664d59e50df2922429f3abd32c7efb: recycle bin query validates HRESULT, bytes and count, distinguishes unavailable inventory from empty and uses item count to decide explicit cleanup; e18ea5c0200f6e2ace9c4124d0d677ff57f2f7d3 adds eight deterministic cases. Selection of zero-byte items and failure/partial accounting in UI remain open.
