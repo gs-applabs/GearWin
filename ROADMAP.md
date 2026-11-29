@@ -2,6 +2,10 @@
 
 ## SINGLE ACTIVE BACKLOG — all remaining work, easiest to hardest (2026-11-28)
 
+ULTRA GIGA PASS (2026-11-29), E01/M04/M05: optional incomplete-evidence callback in existing MaintenancePaths traversal; QuickClean category completeness, partial cleanup exception with confirmed logical bytes, recycle-bin readback and independent categories; automatic recommended cleanup refuses known incomplete inventory; shared impact tracking records partial bytes; Health Check disables cleanup choices on incomplete scan and shows partial outcomes; tray surfaces warnings. Source commits 208d2db6, c027b0bf, 237da48f, 391f7d06, ec6e9882; 22ee8907 adds two authored fixtures (locked file and partial-byte accounting). Exact PR workflow query for 22ee8907 returned no runs; push workflows excluded. No current compile/test/installer confirmation. Remaining: inaccessible/unsafe root classification (existing IsOrdinaryLocalPath can conflate access failure and policy exclusion), other cleanup callers/scheduled/browser outcome propagation, complete UI localization, native tests and other passive stages. All canonical backlog IDs remain active; no final certification or merge.
+
+
+
 GIGA PASS 1 (2026-11-29), E01/M04/M05: Health Check scans only recommended temp/thumbnail and optional browser categories through the existing shared catalog; earlier category rules may still be inspected for overlap ownership, but unrelated files are not measured and Recycle Bin API is not queried. Read-only cleanup and registry enumerations accept cancellation at entry boundaries and core admission; dialog close cancels them, not ongoing destructive actions. Fix All deduplicates automated action types, continues independent actions after errors, reports zero removed bytes as unresolved and rechecks remaining health issues. Source commits 5b004020, 78c3907f, 65740445, e43097df, 900d0193; four authored regression cases 192b690b. Native blocking calls, other health stages, incomplete folder enumeration/partial cleanup accounting, interactive acceptance and exact-head CI remain open. No new services or timers. E01 not certified complete; all other active IDs retained.
 
 
