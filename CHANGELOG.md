@@ -7,7 +7,7 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
-- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R4, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R5, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
 
 ## v7.0.0 — Windows system backup, offline cloning and migration (.NET 11)
 - **Hardened offline cloning**: physical disk `major:minor`, Linux sysfs holders, logical sector and geometry checks; block LVM/RAID/device-mapper; exclusive device handles, no source device aliases; extended Python safety tests.
