@@ -672,8 +672,9 @@ namespace OptimizerWpf.Views
                 }
 
                 bool ok; string? reason = null;
-                try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update.Id, row.Update.Source); }
-                catch { ok = false; } // ένα προβληματικό πακέτο δεν πρέπει να σταματά τα υπόλοιπα
+                try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update, installCts.Token); }
+                catch (OperationCanceledException) when (installCts.IsCancellationRequested) { break; }
+                catch (Exception ex) { ok = false; reason = ex.Message; } // ένα προβληματικό πακέτο δεν πρέπει να σταματά τα υπόλοιπα
                 if (ok) { Ok(row, row.Update.Name); RemoveUpdateRow(row); }
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
