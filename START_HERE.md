@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — GIGA PASS 1 (2026-11-29)
+
+- 5b004020464fc6b086a7d998a20dc840ecdce02a, 78c3907f9580d398e000c70911cc92eb14d3b562: cancellation at read-only file enumeration and core admission; Health Check requests only UserTemp, ThumbnailCache and BrowserCache. Existing overlap ownership rules retained; no unrelated file measurement or Recycle Bin query.
+- 65740445fb29a0c10e6ce44b4170c338b8a9efcf, e43097dff31adc4085d893f2095ab8fcbf94f135: cancellable registry enumeration and dialog lifetime propagation.
+- 192b690b6efd73a385d77a1e7764b19220177824: four authored regression cases. 900d0193bcbfbdc564bb0c3f9c6f51177309dc20: Fix All deduplication, per-action failure handling, zero-byte action not claimed as resolution, fresh remaining-issue check.
+- Canonical ROADMAP updated at 27a782128682bd26bd80312c69d7dc014d7bb2d1; E01/M04/M05 partial. Remaining: partial/inaccessible filesystem accounting, cancellation of other passive stages, exact Windows CI and functional UI acceptance. No installer or final certification. PR #6 draft and nonmergeable at initial inspection. All 16 active work groups retained. GIGA PASS 1 is partially delivered; do not decrement the estimated remaining full work bundles automatically.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 portable transfer and delivery estimate
 
 - 1f0d02ff69167d563e6f9720cfd8cb8e0ead1022: shared preview/copy checks portable name components (reserved device names, Windows-invalid characters, trailing dots/spaces), FAT32 max file length and encrypted/offline source attributes before writes. Conservative policy; other filesystem limits and Unicode normalization remain open.
