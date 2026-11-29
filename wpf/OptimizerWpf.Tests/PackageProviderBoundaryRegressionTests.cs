@@ -21,6 +21,50 @@ public class PackageProviderBoundaryRegressionTests
     public void PackageIdentityIsValidated(string source, string id, bool expected)
         => Assert.Equal(expected, WingetService.IsSafePackageId(id, source));
 
+    [Theory]
+    [InlineData("Pester", true)]
+    [InlineData("Microsoft.Graph", true)]
+    [InlineData("PSReadLine", true)]
+    [InlineData("a/b", false)]
+    [InlineData("@scope", false)]
+    [InlineData("a*", false)]
+    [InlineData("-Name", false)]
+    [InlineData("a' ; exit", false)]
+    public void ModuleIdentityUsesLiteralNamePolicy(string id, bool expected)
+        => Assert.Equal(expected, WingetService.IsSafePackageId(id, "psmodule"));
+
+    [Fact]
+    public void ModuleUpdateScriptRequiresExplicitScopeAndVerification()
+    {
+        string script = WingetService.BuildPsModuleUpdateScript("Pester");
+        Assert.Contains("$name = 'Pester'", script);
+        Assert.Contains("-Scope CurrentUser", script);
+        Assert.Contains("-RequiredVersion", script);
+        Assert.Contains("GEARWIN_MODULE_VERIFIED", script);
+        Assert.DoesNotContain("Set-PSRepository", script);
+        Assert.DoesNotContain("-Force", script);
+        Assert.Throws<System.ArgumentException>(() => WingetService.BuildPsModuleUpdateScript("a*"));
+        string encoded = WingetService.EncodedPowerShellArguments(script).Split(' ')[^1];
+        Assert.Equal(script, System.Text.Encoding.Unicode.GetString(System.Convert.FromBase64String(encoded)));
+    }
+
+    [Fact]
+    public void ModuleInventoryRejectsUnsafeNamesAndNonIncreasingVersions()
+    {
+        const string input = """
+            [{"Name":"Pester","Version":"5.0","Available":"5.1"},
+             {"Name":"a/b","Version":"1.0","Available":"2.0"},
+             {"Name":"Same","Version":"2.0","Available":"2.0"},
+             {"Name":"Old","Version":"2.0","Available":"1.0"},
+             {"Name":"Bad","Version":"preview","Available":"2.0"}, null, {}]
+            """;
+        var row = Assert.Single(WingetService.ParsePsModuleUpdates(input));
+        Assert.Equal("Pester", row.Id);
+        Assert.Equal("psmodule", row.Source);
+        Assert.Empty(WingetService.ParsePsModuleUpdates("{}"));
+        Assert.Empty(WingetService.ParsePsModuleUpdates("["));
+    }
+
     [Fact]
     public void WinGetUninstallIsSourceRestricted()
     {
