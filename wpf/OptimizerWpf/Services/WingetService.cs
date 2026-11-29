@@ -186,8 +186,15 @@ namespace OptimizerWpf.Services
         // Όπως το WMT 6.7 (Winget failure logs / ErrorCodes): επιστρέφει ΚΑΙ τον πραγματικό λόγο αποτυχίας
         // από τον exit code (HRESULT του winget), ώστε το UI να λέει π.χ. "άλλη τεχνολογία εγκατάστασης"
         // αντί για μια αόριστη αποτυχία.
-        public static async Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(string id, string source)
+        public static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(string id, string source) =>
+            UpgradeDetailedCoreAsync(id, source, null, CancellationToken.None);
+
+        internal static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(WingetUpdate update, CancellationToken ct) =>
+            UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
+
+        private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
             if (string.Equals(source, "msstore", StringComparison.OrdinalIgnoreCase))
             {
@@ -203,9 +210,13 @@ namespace OptimizerWpf.Services
                 if (reboot) RestartRequiredAfterUpdates = true;
                 return (ok, ok ? null : error);
             }
-            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+            if (source is "npm" or "pnpm") return (false, "A project folder must be explicitly selected before updating local dependencies.");
+            if (source == "psmodule" && !TryModuleTarget(selectedVersion, out _))
+                return (false, "Select a verified module version from a fresh scan.");
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
+            ct.ThrowIfCancellationRequested();
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id);
-            if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id);
+            if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5));
             if (!started) return (false, null);
@@ -343,9 +354,9 @@ namespace OptimizerWpf.Services
             "msstore" => throw new InvalidOperationException("Use the verified Store update path."),
             "pip" => ("python.exe", $"-m pip --disable-pip-version-check --no-input install --upgrade \"{id}\""),
             "npm (global)" => ("cmd.exe", $"/c npm install -g \"{id}@latest\""),
-            "npm" => ("cmd.exe", $"/c npm update \"{id}\""),
+            "npm" => throw new InvalidOperationException("Explicit project context required."),
             "pnpm (global)" => ("cmd.exe", $"/c pnpm update -g \"{id}\""),
-            "pnpm" => ("cmd.exe", $"/c pnpm update \"{id}\""),
+            "pnpm" => throw new InvalidOperationException("Explicit project context required."),
             "chocolatey" => ("choco.exe", $"upgrade \"{id}\" -y"),
             "scoop" => ("cmd.exe", $"/c scoop update \"{id}\""),
             "gem" => ("cmd.exe", $"/c gem update \"{id}\""),
@@ -638,7 +649,6 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanNpmAsync()
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated --json", "npm"));
             list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated -g --json", "npm (global)"));
             return list;
         }
@@ -661,7 +671,6 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanPnpmAsync()
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated --format json", "pnpm"));
             list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated -g --format json", "pnpm (global)"));
             return list;
         }
@@ -786,18 +795,20 @@ namespace OptimizerWpf.Services
             }
             """;
 
-        internal static string BuildPsModuleUpdateScript(string id)
+        internal static bool TryModuleTarget(string? value, out Version? version) => Version.TryParse(value, out version);
+
+        internal static string BuildPsModuleUpdateScript(string id, string selectedVersion)
         {
             if (!IsSafePackageId(id, "psmodule")) throw new ArgumentException("Unsafe module identifier.", nameof(id));
-            return PsGalleryGuard + "\n$name = '" + id + "'\n" + """
+            if (!TryModuleTarget(selectedVersion, out var target)) throw new ArgumentException("Invalid module target version.", nameof(selectedVersion));
+            return PsGalleryGuard + "\n$name = '" + id + "'\n$target = [version]'" + target!.ToString() + "'\n" + """
                 if ($repos.Count -ne 1 -or $repo[0].InstallationPolicy -ne 'Trusted') { throw 'Review repository configuration in PowerShell first.' }
                 $installed = @(Get-InstalledModule -Name $name -AllVersions -ErrorAction Stop)
                 if ($installed.Count -eq 0 -or @($installed | Where-Object { $_.Name -ne $name -or -not (IsEligible $_) }).Count -ne 0) { throw 'Module scope or identity is not eligible.' }
-                $before = ($installed | Sort-Object Version -Descending | Select-Object -First 1).Version
-                $found = @(Find-Module -Name $name -Repository PSGallery -ErrorAction Stop)
-                if ($found.Count -ne 1 -or $found[0].Name -ne $name) { throw 'Exact gallery version unavailable.' }
-                $target = [version]$found[0].Version
+                $before = ($installed | Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1).Version
                 if ($target -gt [version]$before) {
+                    $found = @(Find-Module -Name $name -Repository PSGallery -RequiredVersion $target.ToString() -ErrorAction Stop)
+                    if ($found.Count -ne 1 -or $found[0].Name -ne $name -or [version]$found[0].Version -ne $target) { throw 'Exact selected gallery version unavailable.' }
                     if (-not (Get-Command Update-Module -ErrorAction Stop).Parameters.ContainsKey('Scope')) { throw 'CurrentUser update scope is unavailable.' }
                     Update-Module -Name $name -RequiredVersion $target.ToString() -Scope CurrentUser -ErrorAction Stop
                 }
@@ -807,10 +818,10 @@ namespace OptimizerWpf.Services
                 """;
         }
 
-        private static async Task<(bool Ok, string? Reason)> UpgradePsModuleWithinLeaseAsync(string id)
+        private static async Task<(bool Ok, string? Reason)> UpgradePsModuleWithinLeaseAsync(string id, string selectedVersion)
         {
             var (output, exitCode, started) = await RunToolAsync(WindowsPowerShellPath,
-                EncodedPowerShellArguments(BuildPsModuleUpdateScript(id)), TimeSpan.FromMinutes(5), closeInput: true);
+                EncodedPowerShellArguments(BuildPsModuleUpdateScript(id, selectedVersion)), TimeSpan.FromMinutes(5), closeInput: true);
             return started && exitCode == 0 && output.Split('\n').Any(line => line.Trim() == "GEARWIN_MODULE_VERIFIED")
                 ? (true, null) : (false, "PowerShell module update not verified; check scope, repository trust and installed version.");
         }
