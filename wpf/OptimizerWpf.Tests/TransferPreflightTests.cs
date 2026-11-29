@@ -87,6 +87,59 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void VerifiedCopyPreservesSourceAndRefusesOverwrite()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "gearwin-copy-" + Guid.NewGuid().ToString("N"));
+            var src = Path.Combine(root, "src");
+            var dst = Path.Combine(root, "dst");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(src, "nested"));
+                Directory.CreateDirectory(Path.Combine(src, "empty"));
+                Directory.CreateDirectory(dst);
+                var payload = new byte[300000];
+                new Random(123).NextBytes(payload);
+                var original = Path.Combine(src, "nested", "sample.bin");
+                File.WriteAllBytes(original, payload);
+                File.WriteAllBytes(Path.Combine(src, "zero"), Array.Empty<byte>());
+                var result = TransferPreflight.Copy(src, dst);
+                Assert.True(result.Complete, result.Message);
+                Assert.Equal(2, result.Files);
+                Assert.Equal(payload.Length, result.Bytes);
+                Assert.Equal(payload, File.ReadAllBytes(Path.Combine(dst, "nested", "sample.bin")));
+                Assert.Equal(payload, File.ReadAllBytes(original));
+                Assert.True(Directory.Exists(Path.Combine(dst, "empty")));
+                Assert.Empty(File.ReadAllBytes(Path.Combine(dst, "zero")));
+                Assert.Empty(Directory.GetFiles(dst, "*.partial", SearchOption.AllDirectories));
+                File.WriteAllText(Path.Combine(dst, "zero"), "keep");
+                Assert.False(TransferPreflight.Copy(src, dst).Complete);
+                Assert.Equal("keep", File.ReadAllText(Path.Combine(dst, "zero")));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void CanceledCopyDoesNotWriteDestination()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "gearwin-cancel-copy-" + Guid.NewGuid().ToString("N"));
+            var src = Path.Combine(root, "src");
+            var dst = Path.Combine(root, "dst");
+            try
+            {
+                Directory.CreateDirectory(src);
+                Directory.CreateDirectory(dst);
+                File.WriteAllText(Path.Combine(src, "sample"), "original");
+                using var cancel = new System.Threading.CancellationTokenSource();
+                cancel.Cancel();
+                var result = TransferPreflight.Copy(src, dst, cancel.Token);
+                Assert.False(result.Complete);
+                Assert.Equal(0, result.Files);
+                Assert.Empty(Directory.GetFileSystemEntries(dst));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
         public void DriveRootSourceOverlapsAnyFolderOnThatDrive()
         {
             // Regression: "C:\\" keeps its trailing separator, so the overlap check used to look for "C:\\\\" and miss it.
