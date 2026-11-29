@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
@@ -104,7 +105,7 @@ namespace OptimizerWpf.Services
                 ? string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsWithin(earlier.Root, later.Root)
                 : !later.Recursive && string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase));
 
-        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean)
+        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default)
         {
             var totals = new Dictionary<string, long>(StringComparer.Ordinal);
             var prior = new List<CleanupRule>();
@@ -112,6 +113,7 @@ namespace OptimizerWpf.Services
             int last = Array.FindLastIndex(Categories, selected.Contains);
             for (int i = 0; i <= last; i++)
             {
+                ct.ThrowIfCancellationRequested();
                 string category = Categories[i];
                 bool run = selected.Contains(category);
                 long bytes = 0;
@@ -127,6 +129,7 @@ namespace OptimizerWpf.Services
                 }
                 foreach (var raw in RulesFor(category))
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (!Path.IsPathFullyQualified(raw.Root) || !MaintenancePaths.IsOrdinaryLocalPath(raw.Root) ||
                         MaintenancePaths.IsProtectedMaintenancePath(raw.Root) || !Directory.Exists(raw.Root)) continue;
                     var rule = raw with { Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw.Root)) };
@@ -141,24 +144,36 @@ namespace OptimizerWpf.Services
                         };
                         bytes += clean
                             ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now)
-                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now);
+                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct);
                     }
                     prior.Add(rule);
                 }
                 if (run) totals[category] = bytes;
             }
+            ct.ThrowIfCancellationRequested();
             return totals;
         }
 
-        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => ScanCoreAsync(false);
-        internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() => ScanCoreAsync(true);
-        private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(bool recommendedOnly) => GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
-        {
-            var selected = Categories.Where(category => !recommendedOnly || Recommended(category)).ToHashSet(StringComparer.Ordinal);
-            var totals = RunPlan(selected, clean: false);
-            return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
-                .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category))).ToArray();
-        }));
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => ScanCoreAsync(Categories, default);
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() =>
+            ScanCoreAsync(Categories.Where(Recommended), default);
+
+        // Health Check displays only these three categories and must not enumerate unrelated files
+        // or depend on the availability of the Recycle Bin API.
+        internal static IReadOnlyList<string> HealthCheckCategories() =>
+            Categories.Where(category => Recommended(category) || category == "BrowserCache").ToArray();
+
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanHealthCheckAsync(CancellationToken ct = default) =>
+            ScanCoreAsync(HealthCheckCategories(), ct);
+
+        private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(IEnumerable<string> categories, CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
+            {
+                var selected = categories.ToHashSet(StringComparer.Ordinal);
+                var totals = RunPlan(selected, clean: false, ct);
+                return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
+                    .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category))).ToArray();
+            }, ct), ct: ct);
 
         // The weekly task bypasses the GUI's single-instance mutex. Use a user-specific
         // mutex spanning processes in the interactive session. Acquire/release on the same thread.
