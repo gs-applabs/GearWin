@@ -60,9 +60,10 @@ public static class ProfileBundle
                 completed.Add(new(Path.GetFileName(roots[i]), folder, result.CopiedFiles, result.CopiedBytes));
             }
             ct.ThrowIfCancellationRequested();
-            string manifest = Path.Combine(stage, "gearwin-profile.json");
-            var document = new { Schema = 1, Scope = "Selected folder contents only; no automatic import or live settings changes.", Folders = completed };
+            string manifest = Path.Combine(stage, ProfileIntegrity.ManifestName);
+            var document = ProfileIntegrity.Create(stage, completed, ct);
             var json = JsonSerializer.SerializeToUtf8Bytes(document, new JsonSerializerOptions { WriteIndented = true });
+            if (json.Length > 64 * 1024 * 1024) throw new IOException("Bundle manifest exceeds the supported size.");
             using (var stream = new FileStream(manifest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(json); stream.Flush(flushToDisk: true); }
             if (!File.ReadAllBytes(manifest).AsSpan().SequenceEqual(json)) throw new IOException("Bundle manifest readback failed.");
@@ -76,4 +77,46 @@ public static class ProfileBundle
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OverflowException or System.Security.SecurityException)
         { return new(false, stage, completed, "Bundle incomplete: " + ex.Message); }
     }
+
+    // Re-stage a previously verified bundle on the destination computer. Never
+    // write to live application folders or trust paths supplied by the manifest.
+    public static ProfileBundleResult StageVerifiedBundle(string source, string destination, CancellationToken ct = default)
+    {
+        string? stage = null;
+        var completed = Array.Empty<ProfileFolderResult>();
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            var expected = ProfileIntegrity.Read(source);
+            ProfileIntegrity.VerifyAgainst(source, expected, ct);
+            var preflight = FileTransfer.Inspect(source, destination, ct: ct);
+            if (!preflight.Ready) throw new IOException(preflight.Message);
+            destination = Path.GetFullPath(destination);
+            string final = Path.Combine(destination, "GearWin-import-" + Guid.NewGuid().ToString("N"));
+            string candidate = final + ".incomplete";
+            if (Directory.Exists(candidate) || File.Exists(candidate) || !FileTransfer.HasUnredirectedAncestors(destination))
+                throw new IOException("Invalid staging destination.");
+            Directory.CreateDirectory(candidate);
+            stage = candidate;
+            var copied = FileTransfer.CopyToNewFolder(source, stage, ct: ct);
+            if (!copied.Complete || copied.OutputDirectory == null) throw new IOException(copied.Message);
+            var observed = ProfileIntegrity.Read(copied.OutputDirectory);
+            if (JsonSerializer.Serialize(observed) != JsonSerializer.Serialize(expected))
+                throw new IOException("Copied manifest differs from the verified source manifest.");
+            ProfileIntegrity.VerifyAgainst(copied.OutputDirectory, expected, ct);
+            completed = expected.Folders.ToArray();
+            ct.ThrowIfCancellationRequested();
+            if (!FileTransfer.HasUnredirectedAncestors(stage) || !FileTransfer.HasUnredirectedAncestors(copied.OutputDirectory))
+                throw new IOException("Import staging directory redirected.");
+            Directory.Move(copied.OutputDirectory, Path.Combine(stage, "profile"));
+            Directory.Move(stage, final);
+            return new(true, Path.Combine(final, "profile"), completed,
+                "Verified profile staged in a new folder. No live application settings were changed.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        { return new(false, stage, completed, "Canceled; any staging folder is incomplete."); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException or OverflowException or System.Security.SecurityException)
+        { return new(false, stage, completed, "Profile staging incomplete: " + ex.Message); }
+    }
+
 }
