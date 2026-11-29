@@ -76,6 +76,23 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["editor-preview", string editorBundle, string relativeSettings, string editorId]:
+            var editorPreview = EditorPreferences.Import(editorBundle, relativeSettings, editorId);
+            WriteJson(editorPreview);
+            return editorPreview.Complete ? 0 : 3;
+        case ["editor-import", string importBundle, string importSettings, string importEditor, "--confirm-import"]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var imported = EditorPreferences.Import(importBundle, importSettings, importEditor, previewOnly: false, ct: cancellation.Token);
+                    WriteJson(imported);
+                    return imported.Complete ? 0 : 3;
+                }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
@@ -183,6 +200,8 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
     output.WriteLine("  verify-profile <profile-folder> (schema 2)");
     output.WriteLine("  stage-profile <profile-folder> <destination-folder> --confirm-copy");
+    output.WriteLine("  editor-preview <profile-folder> <relative-settings.json> <vscode|vscodium>");
+    output.WriteLine("  editor-import <profile-folder> <relative-settings.json> <vscode|vscodium> --confirm-import (new settings file only)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
