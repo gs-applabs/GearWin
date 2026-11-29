@@ -485,7 +485,7 @@ public partial class MainWindow : Window
         ("GamesMedia#0", new[] { "Games_LibraryTitle", "Games_PerGameTitle", "Games_TweaksTitle", "Games_ShaderTitle", "Games_SaveBackupTitle" }),
         ("System#0", new[] { "Media_CodecsTitle", "Media_MovedTitle" }),
         ("System#1", new[] { "Reports_Title" }),
-        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup" }),
+        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected" }),
         ("System#0", new[] { "Sys_MbTitle", "Sys_DrivesTitle", "Sys_OsTitle", "Sys_NetTitle", "Sys_CpuTitle", "Sys_BatteryTitle", "Sys_RamTitle", "Sys_GpuTitle" }),
         ("System#0", new[] { "Media_DisplaysTitle", "Media_AudioTitle", "Media_PrivacyTitle" }),
         ("System#1", new[] { "Advanced_Maintenance", "Advanced_Toolbox", "UsbHistory_Title", "Wsl_Title", "Rgb_Title" }),
@@ -508,7 +508,19 @@ public partial class MainWindow : Window
                 rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
             }
         }
-        return rows;
+        // Include recently implemented actions in the same localized index;
+        // selecting a result navigates to its existing card, never executes it.
+        void AddTransferAction(string tag, TransferText key)
+        {
+            if (!tabs.TryGetValue(tag.Split('#')[0], out var tab)) return;
+            var label = $"{tab.Label} › {TransferLocalization.T(key)}";
+            rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
+        }
+        foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit })
+            AddTransferAction("System#1", key);
+        AddTransferAction("GamesMedia#0", TransferText.GameSaves);
+        return rows.GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
+            .Select(g => g.First()).ToList();
     }
 
     private List<SearchResultRow> _searchIndex = new();
