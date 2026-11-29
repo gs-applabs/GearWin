@@ -20,6 +20,9 @@ namespace OptimizerWpf.Views
         private bool _closed;
         private long _lastNetworkCheck;
         private long _lastVoltageCheck;
+        private int _overlayGeneration;
+        private int _visibilityGeneration;
+        private bool _initialized;
 
         public DesktopWidgetWindow()
         {
@@ -39,21 +42,34 @@ namespace OptimizerWpf.Views
             if (settings.DesktopWidgetX is { } wx && settings.DesktopWidgetY is { } wy) { Left = wx; Top = wy; }
             else PopupPlacement.PlaceBottomRightOnCursorMonitor(this);
 
-            IsVisibleChanged += OnVisibilityChanged;
-
-            Refresh();
-            _timer.Start();
+            if (!_initialized)
+            {
+                _initialized = true;
+                IsVisibleChanged += OnVisibilityChanged;
+                PerformanceProfileService.Changed += OnPerformanceChanged;
+            }
+            OnPerformanceChanged();
+            if (IsVisible) { Refresh(); _timer.Start(); }
         }
 
         private void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
             if (_closed) return;
+            ++_visibilityGeneration;
             if (!IsVisible) { _timer.Stop(); ReleaseOverlay(); }
             else { _timer.Start(); Refresh(); }
         }
 
+        private void OnPerformanceChanged()
+        {
+            if (_closed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(OnPerformanceChanged)); return; }
+            _timer.Interval = TimeSpan.FromSeconds(Math.Max(1.5, PerformanceProfileService.Current.HomeRefreshSeconds));
+        }
+
         private void ReleaseOverlay()
         {
+            ++_overlayGeneration;
             _gpuSubscription?.Dispose();
             _gpuSubscription = null;
             _sensorSubscription?.Dispose();
@@ -66,10 +82,11 @@ namespace OptimizerWpf.Views
         {
             if (_gpuReading || _gpuSubscription == null) return;
             _gpuReading = true;
+            int generation = _overlayGeneration;
             try
             {
                 var value = await SharedTelemetryService.ReadGpuAsync().WaitAsync(_lifetime.Token);
-                if (!_closed && _gpuSubscription != null) TxtGpu.Text = value.HasValue ? $"{value}%" : "--";
+                if (!_closed && IsVisible && generation == _overlayGeneration && _gpuSubscription != null) TxtGpu.Text = value.HasValue ? $"{value}%" : "--";
             }
             catch { }
             finally { _gpuReading = false; }
@@ -80,6 +97,7 @@ namespace OptimizerWpf.Views
         private async void Refresh()
         {
             if (_closed || !IsVisible) return;
+            int visibilityGeneration = _visibilityGeneration;
             var cpu = PerformanceProfileService.SampleCpu();
             TxtCpu.Text = cpu >= 0 ? $"{cpu:0}%" : "--";
 
@@ -94,7 +112,7 @@ namespace OptimizerWpf.Views
                 try
                 {
                     var (connected, latency) = await NetworkService.CheckInternetAsync().WaitAsync(_lifetime.Token);
-                    if (_closed) return;
+                    if (_closed || !IsVisible || visibilityGeneration != _visibilityGeneration) return;
                     TxtNetwork.Text = connected
                         ? $"{LanguageService.T("Tray_Connected")}{(latency.HasValue ? $" ({latency} ms)" : "")}"
                         : LanguageService.T("Tray_Disconnected");
@@ -104,7 +122,7 @@ namespace OptimizerWpf.Views
                 finally { _networkCheckInFlight = false; }
             }
 
-            if (!_closed && IsVisible) RefreshGameOverlay();
+            if (!_closed && IsVisible && visibilityGeneration == _visibilityGeneration) RefreshGameOverlay();
         }
 
         // ΝΕΟ - ρητό αίτημα χρήστη: "κάνε πάλι ως widget το FPS/in-game overlay που θα επεκτείνει το
@@ -131,6 +149,11 @@ namespace OptimizerWpf.Views
             TxtGameName.Visibility = Visibility.Visible;
             TxtGameName.Text = $"{LanguageService.T("Widget_MonitoringPrefix")}{game.Value.Name}";
 
+            if (_currentGamePid != game.Value.Pid)
+            {
+                ++_overlayGeneration;
+                TxtGpu.Text = TxtGpuVoltage.Text = TxtFps.Text = "--";
+            }
             _gpuSubscription ??= SharedTelemetryService.SubscribeGpu();
             _sensorSubscription ??= SensorService.Subscribe();
             _ = RefreshGpuAsync();
@@ -156,10 +179,11 @@ namespace OptimizerWpf.Views
             if (_closed || _voltageQueryInFlight || (_lastVoltageCheck != 0 && Environment.TickCount64 - _lastVoltageCheck < 3000)) return;
             _lastVoltageCheck = Environment.TickCount64;
             _voltageQueryInFlight = true;
+            int generation = _overlayGeneration;
             try
             {
                 var volts = await System.Threading.Tasks.Task.Run(SensorService.GetGpuVoltageVolts).WaitAsync(_lifetime.Token);
-                if (_closed || _sensorSubscription == null || !IsVisible) return;
+                if (_closed || generation != _overlayGeneration || _sensorSubscription == null || !IsVisible) return;
                 TxtGpuVoltage.Text = volts.HasValue ? $"{volts.Value:0.000} V" : "--";
             }
             catch (OperationCanceledException) when (_closed) { }
@@ -188,6 +212,7 @@ namespace OptimizerWpf.Views
             _timer.Stop();
             _timer.Tick -= OnTick;
             IsVisibleChanged -= OnVisibilityChanged;
+            PerformanceProfileService.Changed -= OnPerformanceChanged;
             _lifetime.Cancel();
             _lifetime.Dispose();
             ReleaseOverlay();
