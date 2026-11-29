@@ -261,6 +261,7 @@ namespace OptimizerWpf
             res["AppCornerRadius"] = new CornerRadius(skin?.CornerRadius ?? 8);
             res["AppButtonBorderThickness"] = new Thickness(skin?.ButtonBorder ?? 0);
             res["AppButtonBorderBrush"] = new SolidColorBrush(theme.CardBorder);
+            OpsisThemeBridge.Apply(res, theme, skin);
         }
     }
 }
