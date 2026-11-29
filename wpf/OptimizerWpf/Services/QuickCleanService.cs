@@ -8,7 +8,17 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended);
+    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended)
+    {
+        public bool IsComplete { get; init; } = true;
+    }
+
+    public sealed class PartialCleanupException(long bytesRemoved) : IOException(
+        (LanguageService.Current == "el" ? "Μερικός καθαρισμός. Επιβεβαιωμένο λογικό μέγεθος: " :
+            "Cleanup incomplete. Confirmed logical bytes removed: ") + QuickCleanService.FormatSize(bytesRemoved))
+    {
+        public long BytesRemoved { get; } = bytesRemoved;
+    }
 
     // ΝΕΟ - ρητό αίτημα χρήστη: "θέλω αυτόματο καθαρισμό συστήματος στο Home όπως στο PC Manager,
     // έλεγξε ποιες λειτουργίες ενσωματώνει αυτό το εργαλείο γρήγορου καθαρισμού εκτός από temp αρχεία".
@@ -105,7 +115,7 @@ namespace OptimizerWpf.Services
                 ? string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsWithin(earlier.Root, later.Root)
                 : !later.Recursive && string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase));
 
-        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default)
+        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default, HashSet<string>? incomplete = null)
         {
             var totals = new Dictionary<string, long>(StringComparer.Ordinal);
             var prior = new List<CleanupRule>();
@@ -117,15 +127,22 @@ namespace OptimizerWpf.Services
                 string category = Categories[i];
                 bool run = selected.Contains(category);
                 long bytes = 0;
+                void MarkIncomplete() => incomplete?.Add(category);
                 if (category == "RecycleBin" && run)
                 {
-                    var before = QueryRecycleBin();
-                    if (clean && before.Count > 0)
+                    try
                     {
-                        EmptyRecycleBin();
-                        bytes = Math.Max(0, before.Bytes - QueryRecycleBin().Bytes);
+                        var before = QueryRecycleBin();
+                        if (clean && before.Count > 0)
+                        {
+                            EmptyRecycleBin();
+                            var after = QueryRecycleBin();
+                            bytes = Math.Max(0, before.Bytes - after.Bytes);
+                            if (after.Count != 0) MarkIncomplete();
+                        }
+                        else bytes = before.Bytes;
                     }
-                    else bytes = before.Bytes;
+                    catch (IOException) { MarkIncomplete(); }
                 }
                 foreach (var raw in RulesFor(category))
                 {
@@ -143,8 +160,8 @@ namespace OptimizerWpf.Services
                             return overlapping.Any(earlier => OwnsFile(earlier, file, modified, now));
                         };
                         bytes += clean
-                            ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now)
-                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct);
+                            ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, MarkIncomplete)
+                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct, MarkIncomplete);
                     }
                     prior.Add(rule);
                 }
@@ -170,9 +187,10 @@ namespace OptimizerWpf.Services
             GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
             {
                 var selected = categories.ToHashSet(StringComparer.Ordinal);
-                var totals = RunPlan(selected, clean: false, ct);
+                var incomplete = new HashSet<string>(StringComparer.Ordinal);
+                var totals = RunPlan(selected, clean: false, ct, incomplete);
                 return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
-                    .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category))).ToArray();
+                    .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category)) { IsComplete = !incomplete.Contains(category) }).ToArray();
             }, ct), ct: ct);
 
         // The weekly task bypasses the GUI's single-instance mutex. Use a user-specific
@@ -207,8 +225,13 @@ namespace OptimizerWpf.Services
             return RunExclusiveAsync(() => CleanCore(selected));
         }
 
-        private static long CleanCore(IReadOnlyList<string> keys) =>
-            RunPlan(keys.ToHashSet(StringComparer.Ordinal), clean: true).Values.Sum();
+        private static long CleanCore(IReadOnlyList<string> keys)
+        {
+            var incomplete = new HashSet<string>(StringComparer.Ordinal);
+            var removed = RunPlan(keys.ToHashSet(StringComparer.Ordinal), clean: true, incomplete: incomplete).Values.Sum();
+            if (incomplete.Count > 0) throw new PartialCleanupException(removed);
+            return removed;
+        }
 
         // ===== Κάδος Ανακύκλωσης μέσω shell32.dll - καμία διαθέσιμη διαχειριζόμενη API για
         // μέγεθος/άδειασμα, ίδιο μοτίβο P/Invoke με τα ήδη υπάρχοντα Win32 calls της εφαρμογής. =====
