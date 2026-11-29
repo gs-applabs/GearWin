@@ -19,13 +19,28 @@ internal static class SystemMaintenanceService
     {
         var keys = BuildCleanupPlan(items, space, browser);
         if (keys.Count == 0) return 0;
-        var removed = await QuickCleanService.CleanAsync(keys);
-        if (removed > 0) ImpactTrackingService.RecordBytesFreed(removed);
-        return removed;
+        try
+        {
+            var removed = await QuickCleanService.CleanAsync(keys);
+            if (removed > 0) ImpactTrackingService.RecordBytesFreed(removed);
+            return removed;
+        }
+        catch (PartialCleanupException partial)
+        {
+            if (partial.BytesRemoved > 0) ImpactTrackingService.RecordBytesFreed(partial.BytesRemoved);
+            throw;
+        }
     }
 
     internal static async Task<long> QuickCleanAsync()
-        => await CleanSelectedAsync(await QuickCleanService.ScanRecommendedAsync(), true, false);
+    {
+        var items = await QuickCleanService.ScanRecommendedAsync();
+        if (items.Any(i => !i.IsComplete))
+            throw new System.IO.IOException(LanguageService.Current == "el" ?
+                "Η σάρωση καθαρισμού είναι ελλιπής. Δεν ξεκίνησε αυτόματος καθαρισμός." :
+                "Cleanup inventory is incomplete. Automatic cleanup was not started.");
+        return await CleanSelectedAsync(items, true, false);
+    }
 
     internal static Task<long> ScheduledCleanAsync() => QuickCleanService.RunExclusiveAsync(() =>
         MaintenancePaths.VerifiedUserTemp() is string temp ? MaintenancePaths.CleanFiles(temp, TimeSpan.FromDays(7), recursive: false) : 0, CorePriority.Background);
