@@ -282,7 +282,9 @@ namespace OptimizerWpf.Services
 
         // Μόνο browsers που πραγματικά ανιχνεύτηκαν στο σύστημα (ο φάκελος User Data/Profiles τους
         // υπάρχει) εμφανίζονται - ίδια συμπεριφορά με το ps1's δυναμικό $browserCacheCatalog.
-        public static IReadOnlyList<BrowserCacheEntry> DetectBrowsers()
+        public static IReadOnlyList<BrowserCacheEntry> DetectBrowsers() => DetectBrowsers(null);
+
+        internal static IReadOnlyList<BrowserCacheEntry> DetectBrowsers(Action? incomplete)
         {
             var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -307,14 +309,17 @@ namespace OptimizerWpf.Services
             var result = new List<BrowserCacheEntry>();
             foreach (var c in candidates)
             {
-                if (!Directory.Exists(c.BaseDir)) continue;
+                var status = MaintenancePaths.ClassifyLocalPath(c.BaseDir);
+                if (status == MaintenancePaths.PathStatus.Unavailable) incomplete?.Invoke();
+                if (status != MaintenancePaths.PathStatus.Ordinary) continue;
+                if (!Directory.Exists(c.BaseDir)) { incomplete?.Invoke(); continue; }
                 // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): το Firefox χωρίζει τα δεδομένα προφίλ - το
                 // ΙΔΙΟ το προφίλ (bookmarks/prefs) είναι στο Roaming (%APPDATA%), αλλά το ΙΔΙΟ το cache2
                 // είναι ΠΑΝΤΑ στο Local (%LOCALAPPDATA%) με το ΙΔΙΟ όνομα υποφακέλου προφίλ - πριν, ο
                 // κώδικας έψαχνε cache2 ΜΕΣΑ στο Roaming path (όπου δεν υπάρχει ποτέ), άρα ο καθαρισμός
                 // "πετύχαινε" σιωπηλά χωρίς να διαγράφει ποτέ τίποτα πραγματικό.
                 var paths = c.Name == "Firefox"
-                    ? SafeEnumerateDirectories(c.BaseDir).Select(p => Path.Combine(localAppData, "Mozilla", "Firefox", "Profiles", Path.GetFileName(p), c.CachePattern)).ToList()
+                    ? SafeEnumerateDirectories(c.BaseDir, incomplete).Select(p => Path.Combine(localAppData, "Mozilla", "Firefox", "Profiles", Path.GetFileName(p), c.CachePattern)).ToList()
                     : new List<string> { c.BaseDir }; // Chrome/Edge/Brave/Vivaldi: κάθε προφίλ υποφάκελος μέσα εδώ, το caller σαρώνει *\Cache
                 result.Add(new BrowserCacheEntry(c.Name, c.Label, paths));
             }
@@ -343,14 +348,21 @@ namespace OptimizerWpf.Services
         internal static IReadOnlyList<string> AllBrowserCacheDirectories(IEnumerable<BrowserCacheEntry> browsers) =>
             UniqueCacheRoots(browsers.SelectMany(BrowserCacheDirectories));
 
-        internal static IEnumerable<string> BrowserCacheDirectories(BrowserCacheEntry browser)
+        internal static IReadOnlyList<string> AllBrowserCacheDirectories(IEnumerable<BrowserCacheEntry> browsers, Action? incomplete) =>
+            UniqueCacheRoots(browsers.SelectMany(browser => BrowserCacheDirectories(browser, incomplete)));
+
+        internal static IEnumerable<string> BrowserCacheDirectories(BrowserCacheEntry browser) => BrowserCacheDirectories(browser, null);
+
+        private static IEnumerable<string> BrowserCacheDirectories(BrowserCacheEntry browser, Action? incomplete)
         {
             foreach (var basePath in browser.Paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (!MaintenancePaths.IsOrdinaryLocalPath(basePath)) continue;
+                var status = MaintenancePaths.ClassifyLocalPath(basePath);
+                if (status == MaintenancePaths.PathStatus.Unavailable) incomplete?.Invoke();
+                if (status != MaintenancePaths.PathStatus.Ordinary) continue;
                 if (browser.Name is "Chrome" or "Edge" or "Brave" or "Vivaldi")
                 {
-                    foreach (var profileDir in SafeEnumerateDirectories(basePath))
+                    foreach (var profileDir in SafeEnumerateDirectories(basePath, incomplete))
                         foreach (var cacheSub in new[] { "Cache", "Code Cache", "GPUCache" })
                             yield return Path.Combine(profileDir, cacheSub);
                 }
@@ -371,9 +383,16 @@ namespace OptimizerWpf.Services
         public static Task<long> ClearBrowserCacheAsync(BrowserCacheEntry browser) =>
             QuickCleanService.RunExclusiveAsync(() => ClearBrowserCacheCore(browser));
 
-        internal static long ClearBrowserCacheCore(BrowserCacheEntry browser) =>
-            UniqueCacheRoots(BrowserCacheDirectories(browser))
-                .Sum(path => MaintenancePaths.CleanFiles(path, TimeSpan.FromDays(2)));
+        internal static long ClearBrowserCacheCore(BrowserCacheEntry browser)
+        {
+            bool incomplete = false;
+            void MarkIncomplete() => incomplete = true;
+            var roots = UniqueCacheRoots(BrowserCacheDirectories(browser, MarkIncomplete));
+            if (incomplete) throw new PartialCleanupException(0);
+            long removed = roots.Sum(path => MaintenancePaths.CleanFiles(path, TimeSpan.FromDays(2), incomplete: MarkIncomplete));
+            if (incomplete) throw new PartialCleanupException(removed);
+            return removed;
+        }
 
         public static Task<WinREStatus> GetWinREStatusAsync() => Task.Run(() =>
         {
@@ -592,9 +611,16 @@ Write-Output $brokenCount
         private static string SafeFileName(string name) =>
             string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
-        private static IEnumerable<string> SafeEnumerateDirectories(string root)
+        private static IEnumerable<string> SafeEnumerateDirectories(string root, Action? incomplete = null)
         {
-            try { return MaintenancePaths.IsOrdinaryLocalPath(root) ? Directory.GetDirectories(root) : Array.Empty<string>(); } catch { return Array.Empty<string>(); }
+            try
+            {
+                var status = MaintenancePaths.ClassifyLocalPath(root);
+                if (status is MaintenancePaths.PathStatus.Unavailable or MaintenancePaths.PathStatus.Missing)
+                    incomplete?.Invoke();
+                return status == MaintenancePaths.PathStatus.Ordinary ? Directory.GetDirectories(root) : Array.Empty<string>();
+            }
+            catch { incomplete?.Invoke(); return Array.Empty<string>(); }
         }
 
         private static IEnumerable<string> SafeEnumerateFilesTopDown(string dir)
