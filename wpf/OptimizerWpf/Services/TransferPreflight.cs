@@ -34,6 +34,24 @@ namespace OptimizerWpf.Services
             catch (DirectoryNotFoundException) { return null; }
         }
 
+        // Conservative portable component policy: reject Windows device aliases,
+        // alternate-stream syntax and names that normalize differently on Windows.
+        internal static bool IsPortableName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name is "." or ".." || name.EndsWith(' ') || name.EndsWith('.') ||
+                name.Length > 255) return false;
+            foreach (char ch in name)
+                if (char.IsControl(ch) || "<>:\"/\\|?*".Contains(ch)) return false;
+            string stem = name.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+            if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$") return false;
+            if (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                stem.StartsWith("LPT", StringComparison.Ordinal)) && "123456789¹²³".Contains(stem[3])) return false;
+            return true;
+        }
+
+        internal static bool FitsDestinationFileSystem(long bytes, string format) =>
+            bytes >= 0 && (!string.Equals(format, "FAT32", StringComparison.OrdinalIgnoreCase) || bytes <= uint.MaxValue);
+
         private sealed record Entry(string Relative, bool Directory, long Length, DateTime ModifiedUtc);
 
         public static TransferCheck Inspect(string sourcePath, string targetPath, int maxEntries = 100000, CancellationToken ct = default)
@@ -60,6 +78,8 @@ namespace OptimizerWpf.Services
                 if (!HasUnredirectedAncestors(source) || !HasUnredirectedAncestors(target))
                     return Fail("Linked folder roots or ancestors are not permitted.");
 
+                var drive = new DriveInfo(Path.GetPathRoot(target) ?? throw new IOException("Unknown destination volume."));
+                string format = drive.DriveFormat;
                 var stack = new Stack<string>();
                 stack.Push(source);
                 var relativeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -77,6 +97,8 @@ namespace OptimizerWpf.Services
                             return new(false, files, bytes, skipped, "Scan limit reached. Inspect the folder manually.");
                         var attributes = File.GetAttributes(path);
                         if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
+                        if (!IsPortableName(Path.GetFileName(path)))
+                            return new(false, files, bytes, skipped, "Source name is not portable across destination filesystems.");
                         string relative = Path.GetRelativePath(source, path);
                         if (!relativeNames.Add(relative))
                             return new(false, files, bytes, skipped, "Source names collide on a case-insensitive destination.");
@@ -97,7 +119,9 @@ namespace OptimizerWpf.Services
                         else
                         {
                             var info = new FileInfo(path);
-                            if (plan != null && (attributes & (FileAttributes.Encrypted | FileAttributes.Offline)) != 0)
+                            if (!FitsDestinationFileSystem(info.Length, format))
+                                return new(false, files, bytes, skipped, "A source file exceeds the destination filesystem size limit.");
+                            if ((attributes & (FileAttributes.Encrypted | FileAttributes.Offline)) != 0)
                                 return new(false, files, bytes, skipped, "Encrypted or offline source files require manual transfer.");
                             files = checked(files + 1);
                             bytes = checked(bytes + info.Length);
@@ -111,7 +135,7 @@ namespace OptimizerWpf.Services
                     return new(false, files, bytes, skipped, "Destination folder changed or redirected during scan.");
                 string? root = Path.GetPathRoot(target);
                 if (root is null) return Fail("Unknown destination volume.");
-                var free = new DriveInfo(root).AvailableFreeSpace;
+                var free = drive.AvailableFreeSpace;
                 ct.ThrowIfCancellationRequested();
                 if (bytes > free)
                     return new(false, files, bytes, skipped, "Insufficient available destination space.");
