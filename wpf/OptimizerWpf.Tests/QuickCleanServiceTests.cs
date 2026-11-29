@@ -56,6 +56,40 @@ public class QuickCleanServiceTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void HealthCheckOnlyRequestsDisplayedCleanupCategories()
+    {
+        Assert.Equal(new[] { "UserTemp", "ThumbnailCache", "BrowserCache" },
+            QuickCleanService.HealthCheckCategories());
+    }
+
+    [Fact]
+    public void CanceledMeasurementNeverReturnsAnAuthoritativeZero()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            MaintenancePaths.MeasureFiles("unused", TimeSpan.Zero, ct: cancel.Token));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledHealthScanDoesNotEnterCleanupLane()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            QuickCleanService.ScanHealthCheckAsync(cancel.Token));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledRegistryInventoryDoesNotEnterRegistryLane()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            HealthCleanupService.ScanRegistryAsync(cancel.Token));
+    }
+
     [Theory]
     [InlineData(0L, "0 B")]
     [InlineData(512L, "512 B")]
