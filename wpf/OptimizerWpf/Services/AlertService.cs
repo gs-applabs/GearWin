@@ -24,6 +24,7 @@ namespace OptimizerWpf.Services
         private static int _inFlight;
         private static int _generation;
         private static readonly Dictionary<string, DateTime> _lastFired = new();
+        private static readonly object FiredGate = new();
 
         // Ανεβαίνει πάνω από το όριο => ειδοποίηση (αν δεν έχει σκάσει πρόσφατα). Επιστρέφει null αλλιώς.
         public static AlertCandidate? EvaluateTemperature(string sensor, int? tempC, int thresholdC,
@@ -61,13 +62,15 @@ namespace OptimizerWpf.Services
         public static void CheckNow()
         {
             var settings = AppSettingsService.Current;
-            if (!settings.TempAlertsEnabled && !settings.SmartAlertsEnabled) return;
+            if (!IsRunning || (!settings.TempAlertsEnabled && !settings.SmartAlertsEnabled)) return;
             if (System.Threading.Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0) return;
             var generation = System.Threading.Volatile.Read(ref _generation);
+            var lease = GearWinCore.TryEnterBackground(CoreWork.HardwareScan);
+            if (lease == null) { System.Threading.Volatile.Write(ref _inFlight, 0); return; }
             _ = Task.Run(() =>
             {
                 try { CheckCore(generation); }
-                finally { System.Threading.Volatile.Write(ref _inFlight, 0); }
+                finally { lease.Dispose(); System.Threading.Volatile.Write(ref _inFlight, 0); }
             });
         }
 
@@ -76,7 +79,10 @@ namespace OptimizerWpf.Services
             try
             {
                 var s = AppSettingsService.Current;
-                var now = DateTime.Now;
+                if (generation != System.Threading.Volatile.Read(ref _generation)) return;
+                var now = DateTime.UtcNow;
+                Dictionary<string, DateTime> previous;
+                lock (FiredGate) previous = new(_lastFired);
                 var found = new List<AlertCandidate>();
 
                 if (s.TempAlertsEnabled)
@@ -85,18 +91,20 @@ namespace OptimizerWpf.Services
                     var th = s.TempAlertThresholdC > 0 ? s.TempAlertThresholdC : DefaultTempThresholdC;
                     var title = LanguageService.T("Alert_TempTitle");
                     var body = LanguageService.T("Alert_TempBody");
-                    var cpu = EvaluateTemperature("CPU", SensorService.GetCpuTemperatureCelsius(), th, _lastFired, now, title, body);
-                    var gpu = EvaluateTemperature("GPU", SensorService.GetGpuTemperatureCelsius(), th, _lastFired, now, title, body);
+                    var cpu = EvaluateTemperature("CPU", SensorService.GetCpuTemperatureCelsius(), th, previous, now, title, body);
+                    var gpu = EvaluateTemperature("GPU", SensorService.GetGpuTemperatureCelsius(), th, previous, now, title, body);
                     if (cpu != null) found.Add(cpu);
                     if (gpu != null) found.Add(gpu);
                 }
 
+                if (generation != System.Threading.Volatile.Read(ref _generation)) return;
                 if (s.SmartAlertsEnabled)
                 {
                     foreach (var d in System.IO.DriveInfo.GetDrives().Where(d => d.DriveType == System.IO.DriveType.Fixed && d.IsReady))
                     {
+                        if (generation != System.Threading.Volatile.Read(ref _generation) || !AppSettingsService.Current.SmartAlertsEnabled) break;
                         var name = d.Name.TrimEnd('\\');
-                        var a = EvaluateSmart(name, DriveTypeService.GetSmartHealthy(d.Name), _lastFired, now,
+                        var a = EvaluateSmart(name, DriveTypeService.GetSmartHealthy(d.Name), previous, now,
                             LanguageService.T("Alert_SmartTitle"), LanguageService.T("Alert_SmartBody"));
                         if (a != null) found.Add(a);
                     }
@@ -104,16 +112,22 @@ namespace OptimizerWpf.Services
 
                 foreach (var a in found)
                 {
-                    _lastFired[a.Key] = now;
                     var alert = a;
                     var dispatcher = System.Windows.Application.Current?.Dispatcher;
                     void Show()
                     {
-                        if (generation == System.Threading.Volatile.Read(ref _generation) &&
-                            (alert.Key.StartsWith("temp:", StringComparison.Ordinal) ? AppSettingsService.Current.TempAlertsEnabled : AppSettingsService.Current.SmartAlertsEnabled))
+                        if (generation != System.Threading.Volatile.Read(ref _generation) ||
+                            !(alert.Key.StartsWith("temp:", StringComparison.Ordinal) ? AppSettingsService.Current.TempAlertsEnabled : AppSettingsService.Current.SmartAlertsEnabled)) return;
+                        lock (FiredGate)
+                        {
+                            var at = DateTime.UtcNow;
+                            if (_lastFired.TryGetValue(alert.Key, out var last) && at - last < Cooldown) return;
                             TrayIconService.ShowNotificationBalloon(alert.Title, alert.Body, () => TrayIconService.OpenTab("System#0"));
+                            _lastFired[alert.Key] = at;
+                        }
                     }
-                    if (dispatcher != null) dispatcher.BeginInvoke((Action)Show); else Show();
+                    if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                        dispatcher.BeginInvoke((Action)Show);
                 }
             }
             catch { /* οι ειδοποιήσεις είναι best-effort - ποτέ δεν πρέπει να ρίξουν την εφαρμογή */ }
