@@ -11,20 +11,45 @@ namespace OptimizerWpf.Views
     {
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
+        private System.Threading.CancellationTokenSource? _scoreLifetime;
+        private int _scoreGeneration;
+
         public PcManagerHomeView()
         {
             InitializeComponent();
-            Loaded += async (_, _) => await RefreshScoreAsync();
+            Loaded += async (_, _) =>
+            {
+                _scoreLifetime?.Cancel();
+                _scoreLifetime?.Dispose();
+                _scoreLifetime = new System.Threading.CancellationTokenSource();
+                int generation = ++_scoreGeneration;
+                await RefreshScoreAsync(generation, _scoreLifetime.Token);
+            };
+            Unloaded += (_, _) =>
+            {
+                ++_scoreGeneration;
+                _scoreLifetime?.Cancel();
+                _scoreLifetime?.Dispose();
+                _scoreLifetime = null;
+            };
         }
 
-        private async System.Threading.Tasks.Task RefreshScoreAsync()
+        private async System.Threading.Tasks.Task RefreshScoreAsync(int generation, System.Threading.CancellationToken ct)
         {
             try
             {
-                var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
-                ShowScore(result);
+                var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background).WaitAsync(ct);
+                if (IsLoaded && generation == _scoreGeneration && !ct.IsCancellationRequested) ShowScore(result);
             }
-            catch { TxtHeadline.Text = LanguageService.T("PcmHome_Unknown"); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch
+            {
+                if (!IsLoaded || generation != _scoreGeneration) return;
+                TxtScore.Text = "—";
+                ScoreArc.Data = Geometry.Empty;
+                TxtHeadline.Text = LanguageService.T("PcmHome_Unknown");
+                TxtDetail.Text = "";
+            }
         }
 
         private void ShowScore(HealthResult result)
@@ -34,7 +59,7 @@ namespace OptimizerWpf.Views
             ScoreArc.Stroke = result.Score >= 80 ? (Brush)FindResource("AccentBrush")
                 : new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtHeadline.Text = LanguageService.T(!result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
-            TxtDetail.Text = result.Issues.Count == 0
+            TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
                 : string.Join("  •  ", result.Issues.Take(3).Select(i => i.Title));
         }
