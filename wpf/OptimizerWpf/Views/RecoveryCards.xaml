@@ -100,6 +100,8 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CheckTransfer_Click"/>
+                        <Button x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                Margin="0,0,8,8" Content="Copy and verify" Click="CopyTransfer_Click"/>
                         <Button x:Name="BtnAppsExport" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="ExportApps_Click"/>
                         <Button x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
