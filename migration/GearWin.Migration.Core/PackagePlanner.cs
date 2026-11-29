@@ -112,6 +112,8 @@ public static partial class PackagePlanner
             foreach (var application in destination.Applications)
             {
                 ValidateInventoryEntry(application);
+                if ((destination.OperatingSystem == "linux") != (application.Kind == InventorySource.LinuxDesktop))
+                    throw new ArgumentException("Destination inventory contains an application identity from a different operating system.");
                 if (application.Kind == InventorySource.WindowsSelectedExecutable) continue;
                 var matches = Match(application);
                 if (matches.Length != 1) continue;
@@ -136,11 +138,15 @@ public static partial class PackagePlanner
             return manifest.Applications.Select(ForRequest).ToArray();
         if (source.SchemaVersion != SchemaVersion)
             throw new ArgumentException($"Unsupported inventory schema version {source.SchemaVersion}.");
+        if (source.OperatingSystem is not ("windows" or "linux"))
+            throw new ArgumentException("Source inventory must describe Windows or Linux.");
 
         var plan = new List<ApplicationPlan>(source.Applications.Count);
         foreach (InstalledApplication application in source.Applications)
         {
             ValidateInventoryEntry(application);
+            if ((source.OperatingSystem == "linux") != (application.Kind == InventorySource.LinuxDesktop))
+                throw new ArgumentException("Source inventory contains an application identity from a different operating system.");
             if (application.Kind == InventorySource.WindowsSelectedExecutable)
             {
                 plan.Add(new(application.Name, PlanStatus.Manual, null, null,
