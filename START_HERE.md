@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — 2026-11-29 verified local file transfer
+
+- 2e5ed4092edfdc3a30cce6ec8ea89ee600ef88e9: actual Windows-side copy using existing bounded preflight and common Backup lane. Local/removable ordinary paths only; stages each file with CreateNew, verifies SHA-256 by reread, preserves modification time, promotes without overwrite, never deletes sources. Stops on conflict/error/cancellation; completed copies remain, empty directories may remain, partial staging cleanup is best effort. Path checks are not handle-based protection against hostile concurrent substitution. No ACL, ADS, symlinks, application settings, Linux-native copy or resumable journal support.
+- 8c4ff35c8ee860864cf55edeca9098e2c81e3f0b and 0e3f450c312e4d87fcbf0b53386e7d78268d5548: explicit confirmation and Copy and verify button in existing System > Tools recovery transfer card, view-linked cancellation, shared check button cancels active copy. New text currently Greek/English; full localization and live UI acceptance pending.
+- e3fae849edd7862e1bcf73faf53aa7afa90ce491: two authored file transfer regression fixtures (multi-buffer binary, nested/empty dirs, zero-byte file, no overwrite, original preserved, pre-cancel). No execution evidence yet.
+- Windows build, filesystem edge cases, FAT/exFAT/NTFS, cross-platform filename rules, actual settings transfer, mid-copy cancellation and malicious path race tests are required before RC. No installer or release confirmed; all earlier requirements remain.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 folder transfer preflight
 
 - 04c761569e617ec30ce69a36246436bec246e58f: read-only transfer preflight detects source case collisions, existing destination files, file/directory conflicts and reparse entries in proposed paths. Existing ordinary directories can be merged if no entry conflicts. Access failures fail closed. No files copied; no guarantee against subsequent path changes or filesystem aliases.
