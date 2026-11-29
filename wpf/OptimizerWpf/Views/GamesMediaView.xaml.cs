@@ -102,8 +102,17 @@ namespace OptimizerWpf.Views
             else Loaded += async (_, _) => { if (_allGames.Count == 0) await ScanGamesAsync(); };
 
             Loaded += async (_, _) => await LoadMediaAsync();
-            Loaded += (_, _) => UpdateSaveRecoveryLabel();
-            Unloaded += (_, _) => _saveRecoveryCancellation?.Cancel();
+            Loaded += (_, _) =>
+            {
+                LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
+                LanguageService.Changed += OnSaveRecoveryLanguageChanged;
+                UpdateSaveRecoveryLabel();
+            };
+            Unloaded += (_, _) =>
+            {
+                LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
+                _saveRecoveryCancellation?.Cancel();
+            };
         }
 
         // ── Παιχνίδια: Βιβλιοθήκη ─────────────────────────────────────────────────────────
@@ -283,6 +292,13 @@ namespace OptimizerWpf.Views
         // ── Παιχνίδια: Αντίγραφο ασφαλείας αποθηκεύσεων ──────────────────────────────────
 
         private System.Threading.CancellationTokenSource? _saveRecoveryCancellation;
+
+        private void OnSaveRecoveryLanguageChanged()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            if (Dispatcher.CheckAccess()) { if (IsLoaded) UpdateSaveRecoveryLabel(); }
+            else Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded) UpdateSaveRecoveryLabel(); }));
+        }
 
         private void UpdateSaveRecoveryLabel() =>
             BtnRecoverSaves.Content = _saveRecoveryCancellation != null ? LanguageService.T("Cancel") :
