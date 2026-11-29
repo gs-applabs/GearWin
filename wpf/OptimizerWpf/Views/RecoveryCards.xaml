@@ -117,6 +117,13 @@
                         <Button x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,0,8" Click="ExportAppsPortable_Click"/>
                     </WrapPanel>
+                    <WrapPanel Margin="0,0,0,8">
+                        <ComboBox x:Name="ComboEditorImport" MinWidth="140" SelectedIndex="0" Margin="0,0,8,8" AutomationProperties.Name="Editor">
+                            <ComboBoxItem Content="Visual Studio Code" Tag="vscode"/>
+                            <ComboBoxItem Content="VSCodium" Tag="vscodium"/>
+                        </ComboBox>
+                        <Button x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
+                    </WrapPanel>
                     <TextBlock x:Name="TxtTransferStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtAppsExportStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock x:Name="TxtMigrationPlanHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,8"/>
