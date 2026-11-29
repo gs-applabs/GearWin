@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace OptimizerWpf.Services;
 
@@ -67,19 +68,22 @@ internal static class MaintenancePaths
 
     // Identical traversal and age policy for estimates and execution. Estimates do
     // not open every file exclusively; in-use files can reduce actual removed bytes.
-    private static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude)
+    private static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (!IsOrdinaryLocalPath(root) || IsProtectedMaintenancePath(root) || !Directory.Exists(root)) yield break;
         var pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
         {
+            ct.ThrowIfCancellationRequested();
             var dir = pending.Pop();
             if (!IsOrdinaryLocalPath(dir) || IsProtectedMaintenancePath(dir)) continue;
             string[] files, children;
             try { files = Directory.GetFiles(dir, pattern); } catch { files = Array.Empty<string>(); }
             foreach (var file in files)
             {
+                ct.ThrowIfCancellationRequested();
                 bool eligible;
                 try { eligible = IsWithin(root, file) && IsOrdinaryLocalPath(file) && !IsProtectedMaintenancePath(file) && File.GetLastWriteTimeUtc(file) <= cutoff && (exclude == null || !exclude(file)); }
                 catch { eligible = false; }
@@ -88,18 +92,22 @@ internal static class MaintenancePaths
             if (!recursive) continue;
             try { children = Directory.GetDirectories(dir); } catch { children = Array.Empty<string>(); }
             foreach (var child in children)
+            {
+                ct.ThrowIfCancellationRequested();
                 if (IsWithin(root, child) && IsOrdinaryLocalPath(child) && !IsProtectedMaintenancePath(child)) pending.Push(child);
+            }
         }
     }
 
     internal static long MeasureFiles(string root, TimeSpan minAge, bool recursive = true, string pattern = "*",
-        Func<string, bool>? exclude = null, DateTime? nowUtc = null)
+        Func<string, bool>? exclude = null, DateTime? nowUtc = null, CancellationToken ct = default)
     {
         long size = 0;
-        foreach (var file in Candidates(root, (nowUtc ?? DateTime.UtcNow) - minAge, recursive, pattern, exclude))
+        foreach (var file in Candidates(root, (nowUtc ?? DateTime.UtcNow) - minAge, recursive, pattern, exclude, ct))
         {
             try { size += new FileInfo(file).Length; } catch { }
         }
+        ct.ThrowIfCancellationRequested();
         return size;
     }
 
@@ -108,7 +116,7 @@ internal static class MaintenancePaths
     {
         long removed = 0;
         var cutoff = (nowUtc ?? DateTime.UtcNow) - minAge;
-        foreach (var file in Candidates(root, cutoff, recursive, pattern, exclude))
+        foreach (var file in Candidates(root, cutoff, recursive, pattern, exclude, CancellationToken.None))
         {
             try
             {
