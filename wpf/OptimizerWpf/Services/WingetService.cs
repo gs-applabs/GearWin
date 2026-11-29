@@ -684,8 +684,8 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanChocolateyAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("choco.exe", "outdated -r");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("choco.exe", "outdated -r");
+            if (!started || (exitCode != 0 && exitCode != 2)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -800,7 +800,8 @@ $out | ConvertTo-Json -Compress";
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
             if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("{")) return list;
-            var root = JsonDocument.Parse(output).RootElement;
+            using var document = JsonDocument.Parse(output);
+            var root = document.RootElement;
             if (!root.TryGetProperty("installed", out var installed)) return list;
             foreach (var pkg in installed.EnumerateArray())
             {
