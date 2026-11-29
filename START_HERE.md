@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — 2026-11-29 folder transfer preflight
+
+- 04c761569e617ec30ce69a36246436bec246e58f: read-only transfer preflight detects source case collisions, existing destination files, file/directory conflicts and reparse entries in proposed paths. Existing ordinary directories can be merged if no entry conflicts. Access failures fail closed. No files copied; no guarantee against subsequent path changes or filesystem aliases.
+- 4ae17b72806e5943ddda5a6402e2632ceeec8dab: four authored file/directory collision fixtures, destination preservation asserted.
+- 1487b4b65de6bc103da977d54871108f266647c1: preflight links to recovery view lifetime and discards results from prior view generations.
+- Remaining transfer work: actual cross-platform copy with explicit review, no-overwrite semantics, integrity verification, permissions, portable filenames and settings mapping; filesystem-specific tests. No Windows build/test evidence or installer confirmed for this checkpoint. Retain all earlier outstanding requirements.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 migration architecture and inventory consistency
 
 - d669c7d0c0a9c85ce95349110772043c6226c3c1: local APT/Pacman metadata verification checks native architecture (explicit APT suffix still takes precedence), maps Debian architecture names, accepts all/any respectively. Metadata presence is not installation or runtime compatibility.
