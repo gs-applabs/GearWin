@@ -174,7 +174,7 @@ namespace OptimizerWpf.Services
                 Log($"RunCheckAsync: winget scan found {appUpdates.Count} app update(s)");
                 UpdatesHubService.ReportAppScan(evidence.AppSourcesConfirmed ? appUpdates.Count : null);
                 if (!evidence.AppSourcesConfirmed) Log("App update inventory incomplete; total not confirmed.");
-                if (evidence.AppSourcesConfirmed || appUpdates.Count > 0) MaybeNotify(appUpdates.Count,
+                if (evidence.AppSourcesConfirmed) MaybeNotify(appUpdates.Count,
                     () => AppSettingsService.Current.LastNotifiedAppUpdateCount,
                     v => AppSettingsService.Current.LastNotifiedAppUpdateCount = v,
                     LanguageService.T("UpdateNotify_AppsTitle"),
