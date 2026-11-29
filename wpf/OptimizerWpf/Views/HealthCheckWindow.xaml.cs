@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -21,6 +22,7 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<ResultCardVm> _results = new();
         private bool _cancelled;
         private bool _scanning;
+        private CancellationTokenSource? _scanCancellation;
         private bool _initialScanStarted;
         private bool _applying;
         private MemoryCleanerService.MemoryStats _memory;
@@ -52,7 +54,7 @@ namespace OptimizerWpf.Views
                 await RunScanAsync();
             };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
-            Closed += (_, _) => _cancelled = true;
+            Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
         }
 
@@ -67,9 +69,11 @@ namespace OptimizerWpf.Views
         {
             if (_scanning || _cancelled) return;
             _scanning = true;
+            using var cancel = new CancellationTokenSource();
+            _scanCancellation = cancel;
             using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
             try { await RunScanCoreAsync(); }
-            finally { _scanning = false; }
+            finally { _scanCancellation = null; _scanning = false; }
         }
 
         private async Task RunScanCoreAsync()
@@ -176,14 +180,14 @@ namespace OptimizerWpf.Views
 
         private async Task ScanSpaceAsync()
         {
-            _spaceItems = await QuickCleanService.ScanAsync();
+            _spaceItems = await QuickCleanService.ScanHealthCheckAsync(_scanCancellation?.Token ?? default);
             _browserCacheBytes = _spaceItems.FirstOrDefault(i => i.Key == "BrowserCache")?.SizeBytes ?? 0;
             _spaceFreeableBytes = _spaceItems.Where(i => SystemMaintenanceService.BuildCleanupPlan(new[] { i }, true, false).Count > 0).Sum(i => i.SizeBytes);
         }
 
         private async Task ScanTracesAsync()
         {
-            _traceFindings = await HealthCleanupService.ScanRegistryAsync();
+            _traceFindings = await HealthCleanupService.ScanRegistryAsync(_scanCancellation?.Token ?? default);
             _tracesCount = _traceFindings.Count;
         }
 
