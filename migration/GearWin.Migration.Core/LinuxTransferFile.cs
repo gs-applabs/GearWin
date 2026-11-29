@@ -14,6 +14,7 @@ internal static class LinuxTransferFile
     private struct Statx
     {
         [FieldOffset(0)] public uint Mask;
+        [FieldOffset(16)] public uint Links;
         [FieldOffset(28)] public ushort Mode;
     }
 
@@ -31,8 +32,9 @@ internal static class LinuxTransferFile
         if (!Supported) return false;
         try
         {
-            return Stat(AtFdcwd, path, AtSymlinkNofollow | AtNoAutomount, 1, out var value) == 0 &&
-                (value.Mask & 1) != 0 && (value.Mode & TypeMask) == (directory ? Directory : Regular);
+            return Stat(AtFdcwd, path, AtSymlinkNofollow | AtNoAutomount, 5, out var value) == 0 &&
+                (value.Mask & 5) == 5 && (value.Mode & TypeMask) == (directory ? Directory : Regular) &&
+                (directory || value.Links == 1);
         }
         catch (EntryPointNotFoundException) { return false; }
     }
@@ -48,9 +50,9 @@ internal static class LinuxTransferFile
         var handle = new SafeFileHandle((IntPtr)fd, ownsHandle: true);
         try
         {
-            if (Stat(fd, "", AtEmptyPath, 1, out var value) != 0 || (value.Mask & 1) == 0 ||
-                (value.Mode & TypeMask) != Regular)
-                throw new IOException("Opened entry is not a regular file.");
+            if (Stat(fd, "", AtEmptyPath, 5, out var value) != 0 || (value.Mask & 5) != 5 ||
+                (value.Mode & TypeMask) != Regular || value.Links != 1)
+                throw new IOException("Opened entry is not a single-link regular file.");
             return new FileStream(handle, FileAccess.Read);
         }
         catch { handle.Dispose(); throw; }
