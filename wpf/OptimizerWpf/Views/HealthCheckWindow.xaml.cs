@@ -21,6 +21,7 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<ResultCardVm> _results = new();
         private bool _cancelled;
         private bool _scanning;
+        private bool _initialScanStarted;
         private bool _applying;
         private MemoryCleanerService.MemoryStats _memory;
 
@@ -44,7 +45,12 @@ namespace OptimizerWpf.Views
             ThemeManager.AttachWindow(this);
             ListScanChecklist.ItemsSource = _checklist;
             ListResultCards.ItemsSource = _results;
-            Loaded += async (_, _) => await RunScanAsync();
+            Loaded += async (_, _) =>
+            {
+                if (_initialScanStarted) return;
+                _initialScanStarted = true;
+                await RunScanAsync();
+            };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
             Closed += (_, _) => _cancelled = true;
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
@@ -81,6 +87,12 @@ namespace OptimizerWpf.Views
             // μετά από αποτυχία θα διπλασίαζε τις γραμμές του checklist (το foreach παρακάτω τις
             // προσθέτει ξανά χωρίς Clear).
             _checklist.Clear();
+            _results.Clear();
+            _scoreResult = null;
+            _spaceItems = Array.Empty<QuickCleanItem>();
+            _traceFindings = Array.Empty<RegistryFinding>();
+            _spaceFreeableBytes = _browserCacheBytes = 0;
+            _tracesCount = _restorableCount = _appsCount = 0;
             BtnRetryScan.Visibility = Visibility.Collapsed;
             foreach (var stage in stages)
                 _checklist.Add(new ScanChecklistRow(LanguageService.T(stage.TitleKey), LanguageService.T(stage.DescKey)));
@@ -106,6 +118,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex)
                 {
+                    if (_cancelled) return;
                     SetPillState(stage.Pill, false);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{ex.Message}";
                     BtnRetryScan.Visibility = Visibility.Visible;
@@ -127,7 +140,14 @@ namespace OptimizerWpf.Views
             // HealthScoreHistoryService που τροφοδοτεί το sparkline της Αρχικής), ίδιο μοτίβο με το
             // Disk Trend (Health tab).
             if (_scoreResult?.IsComplete == true) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
+            try { _memory = await Task.Run(MemoryCleanerService.Snapshot); }
+            catch (Exception ex)
+            {
+                if (_cancelled) return;
+                TxtCurrentStage.Text = ex.Message;
+                BtnRetryScan.Visibility = Visibility.Visible;
+                return;
+            }
             if (_cancelled) return;
             _results.Clear();
             BuildResults();
@@ -136,8 +156,11 @@ namespace OptimizerWpf.Views
 
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
-            AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
-            AppSettingsService.Save();
+            if (_scoreResult?.IsComplete == true)
+            {
+                AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
+                AppSettingsService.Save();
+            }
         }
 
         private async void BtnRetryScan_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
@@ -222,7 +245,7 @@ namespace OptimizerWpf.Views
             var extraIssues = _scoreResult?.Issues ?? Array.Empty<HealthIssue>();
             var scoreDesc = extraIssues.Count > 0
                 ? $"{LanguageService.T("HealthCheck_CardScoreDesc")} {string.Join("  •  ", extraIssues.Select(i => i.Title))}"
-                : _scoreResult == null ? (greek ? "Δεν υπάρχουν πλήρη δεδομένα." : "Complete data unavailable.") : LanguageService.T("HealthCheck_CardScoreAllGood");
+                : _scoreResult?.IsComplete != true ? (greek ? "Δεν υπάρχουν πλήρη δεδομένα." : "Complete data unavailable.") : LanguageService.T("HealthCheck_CardScoreAllGood");
             // ΝΕΟ - roadmap "HealthScoreService ευρήματα - ενέργεια διόρθωσης": ίδιο πνεύμα με την
             // κάρτα "Apps" - κουμπί που πηγαίνει κατευθείαν στην καρτέλα Σύστημα (καλύπτει Startup Apps
             // + Σημεία Επαναφοράς, 2 από τα 4 πιθανά είδη ευρήματος) αντί για καμία ενέργεια. Το Defender
