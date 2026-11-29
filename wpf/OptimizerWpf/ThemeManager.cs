@@ -94,7 +94,7 @@ namespace OptimizerWpf
             bool attached = false;
             void UpdateAnimation()
             {
-                if (attached && control.IsLoaded && control.IsVisible &&
+                if (attached && AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled && control.IsLoaded && control.IsVisible &&
                     owner is { IsActive: true, WindowState: not WindowState.Minimized })
                     control.Resume();
                 else control.Pause();
@@ -110,7 +110,7 @@ namespace OptimizerWpf
                 if (flat) { control.Pause(); return; }
                 var overrideStyle = AppSettingsService.Current.AnimationStyleOverride;
                 var style = overrideStyle == "Theme" ? ThemeBackgroundStyles.For(CurrentPair.DisplayName) : overrideStyle;
-                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds);
+                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled);
                 UpdateAnimation();
             }
             void OnThemeChanged() => OnWindowThread(control, Apply);
@@ -129,6 +129,7 @@ namespace OptimizerWpf
                 }
                 control.IsVisibleChanged += OnVisibility;
                 Changed += OnThemeChanged;
+                PerformanceProfileService.Changed += OnThemeChanged;
                 Apply();
             }
             void Unbind()
@@ -136,6 +137,7 @@ namespace OptimizerWpf
                 if (!attached) return;
                 attached = false;
                 Changed -= OnThemeChanged;
+                PerformanceProfileService.Changed -= OnThemeChanged;
                 control.IsVisibleChanged -= OnVisibility;
                 if (owner != null)
                 {
