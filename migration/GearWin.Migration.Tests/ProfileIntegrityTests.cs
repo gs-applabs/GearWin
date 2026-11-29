@@ -92,4 +92,44 @@ public sealed class ProfileIntegrityTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void EditorPreferencePreviewFiltersCommandsAndRejectsChangedBundle()
+    {
+        if (!Supported) return;
+        var root = Path.Combine(Path.GetTempPath(), "gearwin-editor-preview-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var source = Path.Combine(root, "source");
+            var destination = Path.Combine(root, "destination");
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(destination);
+            File.WriteAllText(Path.Combine(source, "settings.json"), """
+            {
+                // User editor preferences
+                "editor.fontSize": 16,
+                "editor.wordWrap": "on",
+                "editor.tabSize": 999,
+                "terminal.integrated.profiles.windows": { "custom": { "path": "example.exe" } },
+                "workbench.colorCustomizations": {},
+            }
+            """);
+            var bundle = ProfileBundle.CopySelectedFolders(new[] { source }, destination);
+            Assert.True(bundle.Complete, bundle.Message);
+            var preview = EditorPreferences.Import(bundle.OutputDirectory!, "folder-01/settings.json", "vscode");
+            Assert.True(preview.Complete, preview.Message);
+            Assert.Equal(2, preview.Imported);
+            Assert.Equal(3, preview.Skipped);
+            Assert.NotNull(preview.PreviewSha256);
+            // Reject before touching the actual user's editor directory.
+            var changedApproval = EditorPreferences.Import(bundle.OutputDirectory!, "folder-01/settings.json", "vscode",
+                previewOnly: false, expectedPreviewSha256: new string('0', 64));
+            Assert.False(changedApproval.Complete);
+            Assert.Contains("preview again", changedApproval.Message);
+            File.WriteAllText(Path.Combine(bundle.OutputDirectory!, "folder-01", "settings.json"), "{}");
+            Assert.False(EditorPreferences.Import(bundle.OutputDirectory!, "folder-01/settings.json", "vscode").Complete);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
 }
