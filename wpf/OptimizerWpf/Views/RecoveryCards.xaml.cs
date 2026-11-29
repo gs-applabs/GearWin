@@ -325,7 +325,7 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _transferCheck;
         private bool _transferCopyActive;
         private bool _profileBundleActive;
-        private bool _profileVerifyActive, _profileStageActive;
+        private bool _profileVerifyActive, _profileStageActive, _editorImportActive;
 
         private void OnTransferLanguageChanged()
         {
@@ -342,7 +342,7 @@ namespace OptimizerWpf.Views
             TxtTransferHelp.Text = LanguageService.T("Transfer_Help");
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
             BtnChooseTo.Content = LanguageService.T("Transfer_DestinationFolder");
-            bool profileRecovery = _profileVerifyActive || _profileStageActive;
+            bool profileRecovery = _profileVerifyActive || _profileStageActive || _editorImportActive;
             BtnTransferCheck.Content = LanguageService.T(_transferCheck != null && !_transferCopyActive && !_profileBundleActive && !profileRecovery ? "Cancel" : "Transfer_Check");
             BtnTransferCopy.Content = _transferCopyActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Copy);
             BtnTransferCopy.IsEnabled = (_transferCheck == null || _transferCopyActive) && !_profileBundleActive && !profileRecovery;
@@ -353,6 +353,9 @@ namespace OptimizerWpf.Views
             BtnStageProfile.Content = _profileStageActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Stage);
             BtnVerifyProfile.IsEnabled = _transferCheck == null || _profileVerifyActive;
             BtnStageProfile.IsEnabled = _transferCheck == null || _profileStageActive;
+            ComboEditorImport.IsEnabled = _transferCheck == null;
+            BtnEditorImport.Content = _editorImportActive ? LanguageService.T("Cancel") : Translation("Εισαγωγή ρυθμίσεων editor", "Import editor preferences");
+            BtnEditorImport.IsEnabled = _transferCheck == null || _editorImportActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
@@ -557,6 +560,57 @@ namespace OptimizerWpf.Views
                 _transferCheck = null;
                 _profileVerifyActive = _profileStageActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
+                TranslateTransferUi();
+            }
+        }
+
+        private async void EditorImport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_transferCheck != null)
+            {
+                if (_editorImportActive) _transferCheck.Cancel();
+                return;
+            }
+            if (ComboEditorImport.SelectedItem is not ComboBoxItem { Tag: string editor }) return;
+            var bundle = new Microsoft.Win32.OpenFolderDialog { Title = TransferLocalization.T(TransferText.SelectBundle) };
+            if (bundle.ShowDialog() != true) return;
+            var settings = new Microsoft.Win32.OpenFileDialog
+            {
+                InitialDirectory = bundle.FolderName, Filter = "settings.json|settings.json",
+                CheckFileExists = true, Title = Translation("Επιλέξτε settings.json μέσα στο πακέτο", "Select settings.json inside the bundle")
+            };
+            if (settings.ShowDialog() != true || !IsLoaded || _transferCheck != null) return;
+            string relative = Path.GetRelativePath(bundle.FolderName, settings.FileName).Replace(Path.DirectorySeparatorChar, '/');
+            using var cancel = new System.Threading.CancellationTokenSource();
+            _transferCheck = cancel;
+            _editorImportActive = true;
+            int generation = _viewGeneration;
+            TranslateTransferUi();
+            try
+            {
+                var preview = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token), cancel.Token), ct: cancel.Token);
+                if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
+                TxtTransferStatus.Text = preview.Message;
+                if (!preview.Complete) return;
+                var message = Translation("Θα εισαχθούν μόνο επιτρεπόμενες απλές προτιμήσεις εμφάνισης και επεξεργασίας. Κλείστε τον editor. Υπάρχον settings.json δεν αντικαθίσταται. Συνέχεια;",
+                    "Only allowlisted display and editing preferences will be imported. Close the editor. Existing settings.json is never overwritten. Continue?")
+                    + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
+                if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                cancel.Token.ThrowIfCancellationRequested();
+                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token), cancel.Token), ct: cancel.Token);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputPath;
+            }
+            catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex)
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            finally
+            {
+                _editorImportActive = false;
+                _transferCheck = null;
                 TranslateTransferUi();
             }
         }
