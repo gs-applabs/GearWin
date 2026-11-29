@@ -54,6 +54,25 @@ public sealed class PackageVerificationTests
             PackageVerifier.ParseLocalMetadata(new(PackageManager.Pacman, "vl"), output).Status);
     }
 
+    [Theory]
+    [InlineData(PackageManager.Apt, "x86_64", "amd64", true)]
+    [InlineData(PackageManager.Apt, "x86_64", "i386", false)]
+    [InlineData(PackageManager.Apt, "aarch64", "arm64", true)]
+    [InlineData(PackageManager.Apt, "i686", "i386", true)]
+    [InlineData(PackageManager.Apt, "ppc64le", "ppc64el", true)]
+    [InlineData(PackageManager.Apt, "aarch64", "all", true)]
+    [InlineData(PackageManager.Pacman, "x86_64", "x86_64", true)]
+    [InlineData(PackageManager.Pacman, "x86_64", "aarch64", false)]
+    [InlineData(PackageManager.Pacman, "aarch64", "any", true)]
+    public void NativeArchitectureIsCheckedForFieldBasedMetadata(PackageManager manager,
+        string native, string architecture, bool expected)
+    {
+        string key = manager == PackageManager.Apt ? "Package" : "Name";
+        string output = $"{key}: example\nVersion: 1.0\nArchitecture: {architecture}\n";
+        Assert.Equal(expected ? VerificationStatus.FoundInLocalMetadata : VerificationStatus.NotConfirmed,
+            PackageVerifier.ParseLocalMetadata(new(manager, "example"), output, native).Status);
+    }
+
     [Fact]
     public void DnfRequiresAnExactPackageNameAndNativeArchitecture()
     {
