@@ -23,7 +23,10 @@ namespace OptimizerWpf.Services
             "System32", "SysWOW64", "Sysnative", "WinSxS", "servicing", "SystemApps", "Microsoft.NET", "Fonts",
         };
 
-        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync() => Task.Run(ScanRegistry);
+        // Serialize registry inventory with mutations through the same core lane.
+        // DeleteFindingsAsync already holds this lane and calls ScanRegistry directly.
+        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync() =>
+            GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(ScanRegistry));
 
         private static IReadOnlyList<RegistryFinding> ScanRegistry()
         {
@@ -228,6 +231,10 @@ namespace OptimizerWpf.Services
                     try
                     {
                         if (findings.Count == 0 || findings.Any(f => !CanDeleteFinding(f))) return false;
+                        // Registry value names are case-insensitive. Reject ambiguous duplicate targets
+                        // before creating backups or changing any value.
+                        if (findings.Select(f => f.ValueName!).Distinct(StringComparer.OrdinalIgnoreCase).Count() != findings.Count)
+                            return false;
                         var dir = EnsureBackupDirectory();
                         var current = ScanRegistry().ToHashSet();
                         if (findings.Any(f => !current.Contains(f))) return false;
