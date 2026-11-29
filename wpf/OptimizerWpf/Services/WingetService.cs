@@ -59,8 +59,10 @@ namespace OptimizerWpf.Services
                 "upgrade --include-unknown --accept-source-agreements --disable-interactivity");
             // A missing WinGet must not suppress the independent Store and other providers.
             if (wingetStarted && wingetExitCode == 0)
+            {
                 foreach (var u in ParseWingetTable(wingetOutput, requireExplicitSource: true))
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
+            }
             else appConfirmed = false;
 
             // Microsoft Store CLI ("store updates") - αντικατέστησε το παλιό "winget upgrade --source
