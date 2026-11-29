@@ -179,7 +179,28 @@ namespace OptimizerWpf.Views
         private void BtnDotNetVersion_Click(object sender, RoutedEventArgs e) =>
             ThemedMessageBox.Show(HealthCleanupService.GetDotNetFrameworkVersionInfo(), LanguageService.T("Health_DotNetBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
 
+        // Shared because the findings collection survives navigation and view recreation.
+        private static bool s_registryActionRunning;
+
+        private async System.Threading.Tasks.Task RunRegistryActionAsync(Func<System.Threading.Tasks.Task> action)
+        {
+            if (s_registryActionRunning) return;
+            s_registryActionRunning = true;
+            try { await action(); }
+            catch (Exception ex)
+            {
+                _findings.Clear();
+                TxtRegCleanStatus.Text = LanguageService.T("Health_DeletePartialFailed");
+                s_regCleanStatusCache = TxtRegCleanStatus.Text;
+                System.Diagnostics.Trace.TraceWarning("Registry action failed: " + ex.GetType().Name);
+            }
+            finally { s_registryActionRunning = false; }
+        }
+
         private async void BtnRegCleanScan_Click(object sender, RoutedEventArgs e)
+            => await RunRegistryActionAsync(ScanRegistryForViewAsync);
+
+        private async System.Threading.Tasks.Task ScanRegistryForViewAsync()
         {
             TxtRegCleanStatus.Text = LanguageService.T("Health_ScanInProgress");
             using var busy = BusyScope.Begin(LanguageService.T("Health_ScanningRegistry"));
@@ -194,6 +215,9 @@ namespace OptimizerWpf.Views
         }
 
         private async void BtnRegCleanDelete_Click(object sender, RoutedEventArgs e)
+            => await RunRegistryActionAsync(DeleteRegistryForViewAsync);
+
+        private async System.Threading.Tasks.Task DeleteRegistryForViewAsync()
         {
             var selected = _findings.Where(f => f.IsSelected && f.CanDelete).Select(f => f.Finding).ToList();
             if (selected.Count == 0)
@@ -258,6 +282,9 @@ namespace OptimizerWpf.Views
         }
 
         private async void BtnRestoreRegBackup_Click(object sender, RoutedEventArgs e)
+            => await RunRegistryActionAsync(() => RestoreRegistryForViewAsync(sender));
+
+        private async System.Threading.Tasks.Task RestoreRegistryForViewAsync(object sender)
         {
             if (sender is not Button { Tag: RegistryBackupRow row } || !row.CanRestore) return;
             var confirm = ThemedMessageBox.Show(
@@ -268,7 +295,14 @@ namespace OptimizerWpf.Views
             using var busy = BusyScope.Begin(LanguageService.T("Health_RestoringBackup"));
             var ok = await HealthCleanupService.RestoreRegistryBackupAsync(row.FullPath);
             TxtRegBackupStatus.Text = ok ? LanguageService.T("Health_RestoreDone") : LanguageService.T("Health_RestoreFailed");
-            if (ok) (Window.GetWindow(this) as OptimizerWpf.MainWindow)?.ShowToast(LanguageService.T("Health_RestoreDone"));
+            if (ok)
+            {
+                // Invalidate stale selections before attempting a fresh inventory.
+                _findings.Clear();
+                s_regCleanStatusCache = null;
+                await ScanRegistryForViewAsync();
+                (Window.GetWindow(this) as OptimizerWpf.MainWindow)?.ShowToast(LanguageService.T("Health_RestoreDone"));
+            }
         }
 
         private async void BtnClearBrowserCache_Click(object sender, RoutedEventArgs e)
