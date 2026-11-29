@@ -46,10 +46,10 @@ namespace OptimizerWpf.Services
             if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync())
                 if (seenIds.Add($"windowsupdate:{wu.Id}")) results.Add(wu);
 
-            var (wingetOutput, _, wingetStarted) = await RunToolAsync("winget.exe",
+            var (wingetOutput, wingetExitCode, wingetStarted) = await RunToolAsync("winget.exe",
                 "upgrade --include-unknown --accept-source-agreements --disable-interactivity");
             // A missing WinGet must not suppress the independent Store and other providers.
-            if (wingetStarted)
+            if (wingetStarted && wingetExitCode == 0)
                 foreach (var u in ParseWingetTable(wingetOutput))
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
 
@@ -202,6 +202,7 @@ namespace OptimizerWpf.Services
             }
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id);
+            if (source == "psmodule") return (false, "PowerShell module update is not yet supported");
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5));
             if (!started) return (false, null);
@@ -215,13 +216,14 @@ namespace OptimizerWpf.Services
         // (κλήση χωρίς shell, ids όπως "ARP\Machine\X64\{GUID}" ή με κενά) αρκεί να μην υπάρχουν εισαγωγικά/χαρακτήρες ελέγχου.
         public static bool IsSafePackageId(string? id, string source)
         {
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 200) return false;
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 200 || id.StartsWith("-", StringComparison.Ordinal) || id != id.Trim()) return false;
             if (source == "windowsupdate") // "UpdateID|Revision" όπως το επιστρέφει το WUA
                 return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[0-9a-fA-F-]{36}\|\d{1,6}$");
             if (source == GitRepoUpdateService.Source) return GitRepoUpdateService.IsSafeRepoPath(id);
             if (source is "winget" or "msstore")
-                return !id.Any(c => c == '"' || char.IsControl(c));
-            return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[A-Za-z0-9._@/+~\-]+$");
+                return !id.Any(c => c == '"' || char.IsControl(c)) && !id.EndsWith("\\", StringComparison.Ordinal);
+            return source is "pip" or "npm" or "npm (global)" or "pnpm" or "pnpm (global)" or "chocolatey" or "scoop" or "gem" or "cargo" or "dotnet" or "composer" or "psmodule"
+                && System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[A-Za-z0-9._@/+~\-]+\z");
         }
 
         // Υποσύνολο του $ErrorCodes του WMT 6.7 (winget AppInstallerErrors.h + συνήθεις MSI/Windows κωδικοί).
@@ -263,8 +265,9 @@ namespace OptimizerWpf.Services
         // έκδοση, π.χ. συμβατότητα). Λειτουργεί ΜΟΝΟ για πακέτα από την πηγή winget (--id).
         public static async Task<bool> PinAsync(string id)
         {
+            if (!IsSafePackageId(id, "winget")) return false;
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-            var (_, exitCode, started) = await RunToolAsync("winget.exe", $"pin add --id \"{id}\" --accept-source-agreements", TimeSpan.FromSeconds(30));
+            var (_, exitCode, started) = await RunToolAsync("winget.exe", $"pin add --id \"{id}\" --exact --source winget --accept-source-agreements", TimeSpan.FromSeconds(30));
             return started && exitCode == 0;
         }
 
@@ -295,7 +298,7 @@ namespace OptimizerWpf.Services
         // (π.χ. Windows Update, Microsoft Store). Ο id ελέγχεται ΠΡΙΝ με IsSafePackageId (ίδιο whitelist με τις αναβαθμίσεις).
         public static (string FileName, string Arguments)? GetUninstallCommandForSource(string source, string id) => source switch
         {
-            "winget" => ("winget.exe", $"uninstall --id \"{id}\" --exact --silent --accept-source-agreements --disable-interactivity"),
+            "winget" => ("winget.exe", $"uninstall --id \"{id}\" --exact --source winget --silent --accept-source-agreements --disable-interactivity"),
             "pip" => ("python.exe", $"-m pip --disable-pip-version-check --no-input uninstall -y \"{id}\""),
             "npm (global)" => ("cmd.exe", $"/c npm uninstall -g \"{id}\""),
             "pnpm (global)" => ("cmd.exe", $"/c pnpm remove -g \"{id}\""),
@@ -332,7 +335,7 @@ namespace OptimizerWpf.Services
 
         private static (string FileName, string Arguments) GetUpgradeCommandForSource(string source, string id) => source switch
         {
-            "winget" => ("winget.exe", $"upgrade --id \"{id}\" --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
+            "winget" => ("winget.exe", $"upgrade --id \"{id}\" --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
             "msstore" => throw new InvalidOperationException("Use the verified Store update path."),
             "pip" => ("python.exe", $"-m pip --disable-pip-version-check --no-input install --upgrade \"{id}\""),
             "npm (global)" => ("cmd.exe", $"/c npm install -g \"{id}@latest\""),
@@ -345,7 +348,7 @@ namespace OptimizerWpf.Services
             "cargo" => ("cargo.exe", $"install \"{id}\" --force"),
             "dotnet" => ("dotnet.exe", $"tool update --global \"{id}\""),
             "composer" => ("cmd.exe", $"/c composer global update \"{id}\""),
-            _ => ("winget.exe", $"upgrade --id \"{id}\" --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
+            _ => throw new ArgumentException("Unsupported package provider.", nameof(source)),
         };
 
         // Store CLI rows currently use the title as a synthetic ID. Only a
