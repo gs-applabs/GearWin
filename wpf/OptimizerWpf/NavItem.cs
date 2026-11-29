@@ -25,6 +25,20 @@ namespace OptimizerWpf
 
     public static class NavItems
     {
+        // Preserve the established nine numeric shortcuts, including the two
+        // merged legacy pages. Menu hints and keyboard dispatch share this map.
+        private static readonly string[] NumericDestinations =
+            { "Home", "Bloatware", "Health#1", "Health", "Network", "GamesMedia", "Tweaks", "System#1", "System" };
+
+        internal static string? ShortcutDestination(int digit) =>
+            digit >= 1 && digit <= NumericDestinations.Length ? NumericDestinations[digit - 1] : null;
+
+        internal static string? ShortcutHint(string tag)
+        {
+            int index = System.Array.IndexOf(NumericDestinations, tag);
+            return index < 0 ? null : $"Ctrl+{index + 1}";
+        }
+
         // Property (όχι readonly field) ώστε το πλευρικό μενού/PC Manager rail/κλασικό μενού να
         // ακολουθούν την τρέχουσα γλώσσα - ίδια κλειδιά μετάφρασης με τη λωρίδα καρτελών
         // (LblTabHome κ.λπ. στο MainWindow.xaml.cs), ώστε τα δύο να μη συγκλίνουν ποτέ σε
