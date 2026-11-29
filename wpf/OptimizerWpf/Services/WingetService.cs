@@ -39,7 +39,7 @@ namespace OptimizerWpf.Services
             ActiveScanToken.Value = ct;
             ct.ThrowIfCancellationRequested();
             var results = new List<WingetUpdate>();
-            var seenIds = new HashSet<string>();
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // Windows Update (μηχανισμός WMT 6.7, βλ. WindowsUpdateService): ανεξάρτητο από το winget - πριν, οι ενημερώσεις
             // Windows δεν εμφανίζονταν ΠΟΥΘΕΝΑ στη λίστα (μόνο ένας αριθμός στην Αρχική από το background check).
@@ -97,8 +97,10 @@ namespace OptimizerWpf.Services
                     foreach (var u in await GitRepoUpdateService.ScanAsync(roots))
                         if (seenIds.Add($"git:{u.Id}")) results.Add(u);
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
 
+            ct.ThrowIfCancellationRequested();
             return results;
         }
 
@@ -119,6 +121,7 @@ namespace OptimizerWpf.Services
                     list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate"));
                 }
             }
+            catch (OperationCanceledException) { throw; }
             catch { /* best-effort όπως οι υπόλοιποι πάροχοι */ }
             return list;
         }
@@ -218,7 +221,7 @@ namespace OptimizerWpf.Services
         {
             if (string.IsNullOrWhiteSpace(id) || id.Length > 200 || id.StartsWith("-", StringComparison.Ordinal) || id != id.Trim()) return false;
             if (source == "windowsupdate") // "UpdateID|Revision" όπως το επιστρέφει το WUA
-                return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[0-9a-fA-F-]{36}\|\d{1,6}$");
+                return System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\|[0-9]{1,6}\z");
             if (source == GitRepoUpdateService.Source) return GitRepoUpdateService.IsSafeRepoPath(id);
             if (source is "winget" or "msstore")
                 return !id.Any(c => c == '"' || char.IsControl(c)) && !id.EndsWith("\\", StringComparison.Ordinal);
@@ -324,10 +327,10 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Ok, string? Reason)> UninstallAsync(string id, string source)
         {
-            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
             var cmd = GetUninstallCommandForSource(source, id);
             if (cmd == null) return (false, null);
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             var (_, exitCode, started) = await RunToolAsync(cmd.Value.FileName, cmd.Value.Arguments, TimeSpan.FromMinutes(5));
             if (!started) return (false, null);
             return exitCode == 0 ? (true, null) : (false, DescribeExitCode(exitCode));
