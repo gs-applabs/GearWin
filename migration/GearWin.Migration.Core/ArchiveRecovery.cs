@@ -53,8 +53,7 @@ public static class ArchiveRecovery
             CheckAncestors(Path.GetDirectoryName(zipPath)!);
             if ((File.GetAttributes(zipPath) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
                 throw new IOException("Archive is not an ordinary file.");
-            using var input = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(zipPath) :
-                new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var input = TransferFileAccess.OpenRegularRead(zipPath);
             using var archive = new ZipArchive(input, ZipArchiveMode.Read);
             if (archive.Entries.Count == 0 || archive.Entries.Count > MaxEntries) throw new InvalidDataException("Archive entry count outside limits.");
             var paths = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -137,8 +136,7 @@ public static class ArchiveRecovery
                 byte[] expected = hash.GetHashAndReset();
                 CheckAncestors(parent);
                 if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("Recovered file redirected.");
-                using (var verify = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(path) :
-                    new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var verify = TransferFileAccess.OpenRegularRead(path))
                 {
                     int n;
                     while ((n = verify.Read(buffer)) != 0) { ct.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, n); }
