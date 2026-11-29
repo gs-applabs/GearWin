@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
 using System.Threading;
 
 namespace OptimizerWpf.Services
 {
     // Metadata-only inspection. Never writes to a disk, copies a file or follows junctions.
     public sealed record TransferCheck(bool Ready, long FileCount, long ByteCount, int SkippedLinks, string Message);
+
+    public sealed record TransferCopyResult(bool Complete, long Files, long Bytes, string Message);
 
     public static class TransferPreflight
     {
@@ -30,7 +34,12 @@ namespace OptimizerWpf.Services
             catch (DirectoryNotFoundException) { return null; }
         }
 
+        private sealed record Entry(string Relative, bool Directory, long Length, DateTime ModifiedUtc);
+
         public static TransferCheck Inspect(string sourcePath, string targetPath, int maxEntries = 100000, CancellationToken ct = default)
+            => InspectCore(sourcePath, targetPath, maxEntries, ct, null);
+
+        private static TransferCheck InspectCore(string sourcePath, string targetPath, int maxEntries, CancellationToken ct, List<Entry>? plan)
         {
             ct.ThrowIfCancellationRequested();
             static TransferCheck Fail(string reason) => new(false, 0, 0, 0, reason);
@@ -80,11 +89,19 @@ namespace OptimizerWpf.Services
                             if (!isDirectory || (existing & FileAttributes.Directory) == 0)
                                 return new(false, files, bytes, skipped, "Destination already contains a conflicting entry. No overwrite is permitted by preflight.");
                         }
-                        if (isDirectory) stack.Push(path);
+                        if (isDirectory)
+                        {
+                            plan?.Add(new(relative, true, 0, default));
+                            stack.Push(path);
+                        }
                         else
                         {
+                            var info = new FileInfo(path);
+                            if (plan != null && (attributes & (FileAttributes.Encrypted | FileAttributes.Offline)) != 0)
+                                return new(false, files, bytes, skipped, "Encrypted or offline source files require manual transfer.");
                             files = checked(files + 1);
-                            bytes = checked(bytes + new FileInfo(path).Length);
+                            bytes = checked(bytes + info.Length);
+                            plan?.Add(new(relative, false, info.Length, info.LastWriteTimeUtc));
                         }
                     }
                 }
@@ -106,6 +123,115 @@ namespace OptimizerWpf.Services
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or OverflowException)
             {
                 return Fail("Check was incomplete: " + e.Message);
+            }
+        }
+
+        // Explicit local copy. Same bounded traversal as the preview, no overwrite,
+        // no source deletion. Verified files survive cancellation/partial failure.
+        internal static Task<TransferCopyResult> CopyAsync(string sourcePath, string targetPath, CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.Backup, () => Task.Run(() => Copy(sourcePath, targetPath, ct), ct), ct: ct);
+
+        internal static TransferCopyResult Copy(string sourcePath, string targetPath, CancellationToken ct = default)
+        {
+            long files = 0, bytes = 0;
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!MaintenancePaths.IsOrdinaryLocalPath(sourcePath, true) ||
+                    !MaintenancePaths.IsOrdinaryLocalPath(targetPath, true))
+                    return new(false, 0, 0, "Copy requires ordinary local or removable folders.");
+                string source = Path.GetFullPath(sourcePath), target = Path.GetFullPath(targetPath);
+                var plan = new List<Entry>();
+                var check = InspectCore(source, target, 100000, ct, plan);
+                if (!check.Ready) return new(false, 0, 0, check.Message);
+                var buffer = new byte[128 * 1024];
+                foreach (var entry in plan)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string from = Path.Combine(source, entry.Relative), to = Path.Combine(target, entry.Relative);
+                    if (!MaintenancePaths.IsWithin(source, from) || !MaintenancePaths.IsWithin(target, to) ||
+                        !MaintenancePaths.IsOrdinaryLocalPath(from, true) ||
+                        !MaintenancePaths.IsOrdinaryLocalPath(Path.GetDirectoryName(to)!, true))
+                        throw new IOException("Transfer path changed or became unsafe.");
+                    if (entry.Directory)
+                    {
+                        if (ExistingAttributes(to) is FileAttributes attributes &&
+                            ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0))
+                            throw new IOException("Destination directory conflicts with an existing entry.");
+                        Directory.CreateDirectory(to);
+                        if (!MaintenancePaths.IsOrdinaryLocalPath(to, true)) throw new IOException("Destination directory redirected.");
+                        continue;
+                    }
+                    if (ExistingAttributes(to) != null) throw new IOException("Destination file already exists.");
+                    string stage = Path.Combine(Path.GetDirectoryName(to)!, ".gearwin-" + Guid.NewGuid().ToString("N") + ".partial");
+                    bool staged = false;
+                    try
+                    {
+                        using var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        if (input.Length != entry.Length || File.GetLastWriteTimeUtc(from) != entry.ModifiedUtc)
+                            throw new IOException("Source file changed after preflight.");
+                        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                        long copied = 0;
+                        using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        {
+                            staged = true;
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                copied = checked(copied + read);
+                                if (copied > entry.Length) throw new IOException("Source length changed.");
+                                hash.AppendData(buffer, 0, read);
+                                output.Write(buffer, 0, read);
+                            }
+                            output.Flush(flushToDisk: true);
+                        }
+                        if (copied != entry.Length || input.Length != entry.Length ||
+                            File.GetLastWriteTimeUtc(from) != entry.ModifiedUtc)
+                            throw new IOException("Source file changed during copy.");
+                        byte[] expected = hash.GetHashAndReset();
+                        if (!MaintenancePaths.IsOrdinaryLocalPath(stage, true)) throw new IOException("Staging path redirected.");
+                        using (var verify = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        using (var actual = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                        {
+                            int read;
+                            while ((read = verify.Read(buffer, 0, buffer.Length)) != 0)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                actual.AppendData(buffer, 0, read);
+                            }
+                            if (verify.Length != copied || !CryptographicOperations.FixedTimeEquals(expected, actual.GetHashAndReset()))
+                                throw new IOException("Copied file integrity could not be verified.");
+                        }
+                        ct.ThrowIfCancellationRequested();
+                        if (!MaintenancePaths.IsOrdinaryLocalPath(stage, true) ||
+                            !MaintenancePaths.IsOrdinaryLocalPath(Path.GetDirectoryName(to)!, true))
+                            throw new IOException("Destination path changed.");
+                        File.SetLastWriteTimeUtc(stage, entry.ModifiedUtc);
+                        File.Move(stage, to, overwrite: false);
+                        staged = false;
+                        files++;
+                        bytes = checked(bytes + copied);
+                    }
+                    finally
+                    {
+                        if (staged)
+                        {
+                            try { if (MaintenancePaths.IsOrdinaryLocalPath(stage, true)) File.Delete(stage); }
+                            catch (IOException) { }
+                            catch (UnauthorizedAccessException) { }
+                        }
+                    }
+                }
+                return new(true, files, bytes, "Copied and SHA-256 verified file contents. Permissions, alternate streams and application settings were not migrated.");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return new(false, files, bytes, "Canceled. Previously verified files remain; review the destination before retrying.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or OverflowException or CryptographicException)
+            {
+                return new(false, files, bytes, "Transfer incomplete. Previously verified files remain; inspect the destination. " + ex.Message);
             }
         }
     }
