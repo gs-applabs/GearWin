@@ -43,5 +43,13 @@ internal static class SystemMaintenanceService
     }
 
     internal static Task<long> ScheduledCleanAsync() => QuickCleanService.RunExclusiveAsync(() =>
-        MaintenancePaths.VerifiedUserTemp() is string temp ? MaintenancePaths.CleanFiles(temp, TimeSpan.FromDays(7), recursive: false) : 0, CorePriority.Background);
+    {
+        if (MaintenancePaths.VerifiedUserTemp() is not string temp)
+            throw new PartialCleanupException(0);
+        bool incomplete = false;
+        long removed = MaintenancePaths.CleanFiles(temp, TimeSpan.FromDays(7), recursive: false,
+            incomplete: () => incomplete = true);
+        if (incomplete) throw new PartialCleanupException(removed);
+        return removed;
+    }, CorePriority.Background);
 }
