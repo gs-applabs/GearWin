@@ -516,7 +516,7 @@ public partial class MainWindow : Window
             var label = $"{tab.Label} › {TransferLocalization.T(key)}";
             rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
         }
-        foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit })
+        foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit, TransferText.EditorImport })
             AddTransferAction("System#1", key);
         AddTransferAction("GamesMedia#0", TransferText.GameSaves);
         return rows.GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
