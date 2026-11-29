@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "archive": "SESSION-HANDOFF-54b0f92.md",
+  "archiveGitBlobSha": "31c08110afb5f15ab1db183d52c69254de418329",
+  "source": "Extracted Markdown text; raw bytes inaccessible. UTF-16 offsets are for exact substring reconstruction of extracted text, not original file encoding.",
+  "files": [
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-54b0f92(1).md",
+      "originalSizeBytes": 121833,
+      "offsetUtf16": 0,
+      "lengthUtf16": 120229,
+      "lines": 623
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-54b0f92.md",
+      "originalSizeBytes": 121833,
+      "offsetUtf16": 0,
+      "lengthUtf16": 120229,
+      "lines": 623
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-3713ab8.md",
+      "originalSizeBytes": 116183,
+      "offsetUtf16": 5644,
+      "lengthUtf16": 114585,
+      "lines": 601
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-8946a85.md",
+      "originalSizeBytes": 110015,
+      "offsetUtf16": 11808,
+      "lengthUtf16": 108421,
+      "lines": 577
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-fbe9406.md",
+      "originalSizeBytes": 102128,
+      "offsetUtf16": 19682,
+      "lengthUtf16": 100547,
+      "lines": 549
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-f1339c0.md",
+      "originalSizeBytes": 97023,
+      "offsetUtf16": 24783,
+      "lengthUtf16": 95446,
+      "lines": 526
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-7f5198a.md",
+      "originalSizeBytes": 94490,
+      "offsetUtf16": 27306,
+      "lengthUtf16": 92923,
+      "lines": 517
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-4fe4df4.md",
+      "originalSizeBytes": 91463,
+      "offsetUtf16": 30323,
+      "lengthUtf16": 89906,
+      "lines": 496
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-616426d.md",
+      "originalSizeBytes": 88520,
+      "offsetUtf16": 33262,
+      "lengthUtf16": 86967,
+      "lines": 474
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-e68d192.md",
+      "originalSizeBytes": 85990,
+      "offsetUtf16": 35782,
+      "lengthUtf16": 84447,
+      "lines": 460
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-81d7a56.md",
+      "originalSizeBytes": 83760,
+      "offsetUtf16": 38004,
+      "lengthUtf16": 82225,
+      "lines": 448
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-8a171df.md",
+      "originalSizeBytes": 81431,
+      "offsetUtf16": 40321,
+      "lengthUtf16": 79908,
+      "lines": 436
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-b2d143d.md",
+      "originalSizeBytes": 78747,
+      "offsetUtf16": 42991,
+      "lengthUtf16": 77238,
+      "lines": 422
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-dcd6b8f.md",
+      "originalSizeBytes": 76791,
+      "offsetUtf16": 44933,
+      "lengthUtf16": 75296,
+      "lines": 412
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF-532b7d9.md",
+      "originalSizeBytes": 74602,
+      "offsetUtf16": 47114,
+      "lengthUtf16": 73115,
+      "lines": 400
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF (1).md",
+      "originalSizeBytes": 72216,
+      "offsetUtf16": 49492,
+      "lengthUtf16": 70737,
+      "lines": 388
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(20261128-050105).md",
+      "originalSizeBytes": 72216,
+      "offsetUtf16": 49492,
+      "lengthUtf16": 70737,
+      "lines": 388
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(20261128-045513).md",
+      "originalSizeBytes": 69791,
+      "offsetUtf16": 51903,
+      "lengthUtf16": 68326,
+      "lines": 374
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(20261128-044758).md",
+      "originalSizeBytes": 66213,
+      "offsetUtf16": 55449,
+      "lengthUtf16": 64780,
+      "lines": 365
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(10).md",
+      "originalSizeBytes": 64110,
+      "offsetUtf16": 57548,
+      "lengthUtf16": 62681,
+      "lines": 356
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(9).md",
+      "originalSizeBytes": 61514,
+      "offsetUtf16": 60140,
+      "lengthUtf16": 60089,
+      "lines": 346
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(8).md",
+      "originalSizeBytes": 58238,
+      "offsetUtf16": 63412,
+      "lengthUtf16": 56817,
+      "lines": 336
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(7).md",
+      "originalSizeBytes": 55491,
+      "offsetUtf16": 66153,
+      "lengthUtf16": 54076,
+      "lines": 324
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(6).md",
+      "originalSizeBytes": 52864,
+      "offsetUtf16": 68772,
+      "lengthUtf16": 51457,
+      "lines": 303
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(5).md",
+      "originalSizeBytes": 50217,
+      "offsetUtf16": 71413,
+      "lengthUtf16": 48816,
+      "lines": 283
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(4).md",
+      "originalSizeBytes": 47577,
+      "offsetUtf16": 74045,
+      "lengthUtf16": 46184,
+      "lines": 264
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(3).md",
+      "originalSizeBytes": 43554,
+      "offsetUtf16": 78064,
+      "lengthUtf16": 42165,
+      "lines": 238
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(2).md",
+      "originalSizeBytes": 38788,
+      "offsetUtf16": 82825,
+      "lengthUtf16": 37404,
+      "lines": 211
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF(1).md",
+      "originalSizeBytes": 34484,
+      "offsetUtf16": 87119,
+      "lengthUtf16": 33110,
+      "lines": 183
+    },
+    {
+      "file": "GearWin-7.1.0-SESSION-HANDOFF.md",
+      "originalSizeBytes": 34484,
+      "offsetUtf16": 87119,
+      "lengthUtf16": 33110,
+      "lines": 183
+    }
+  ]
+}
