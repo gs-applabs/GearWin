@@ -622,10 +622,11 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanPipAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("python.exe",
+            var (output, exitCode, started) = await RunToolAsync("python.exe",
                 "-m pip --disable-pip-version-check --no-input --timeout 20 --retries 1 list --outdated --format=json");
-            if (!started || !output.TrimStart().StartsWith("[")) return list;
-            foreach (var el in JsonDocument.Parse(output).RootElement.EnumerateArray())
+            if (!started || (exitCode != 0) || !output.TrimStart().StartsWith("[")) return list;
+            using var document = JsonDocument.Parse(output);
+            foreach (var el in document.RootElement.EnumerateArray())
             {
                 var name = el.GetProperty("name").GetString() ?? "";
                 list.Add(new WingetUpdate(name, name, el.GetProperty("version").GetString() ?? "", el.GetProperty("latest_version").GetString() ?? "", "pip"));
@@ -644,9 +645,10 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || !output.TrimStart().StartsWith("{")) return list;
-            foreach (var prop in JsonDocument.Parse(output).RootElement.EnumerateObject())
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
+            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("{")) return list;
+            using var document = JsonDocument.Parse(output);
+            foreach (var prop in document.RootElement.EnumerateObject())
             {
                 var current = prop.Value.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
                 var latest = prop.Value.TryGetProperty("latest", out var l) ? l.GetString() ?? "" : "";
@@ -666,9 +668,10 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || !output.TrimStart().StartsWith("[")) return list;
-            foreach (var el in JsonDocument.Parse(output).RootElement.EnumerateArray())
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
+            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("[")) return list;
+            using var document = JsonDocument.Parse(output);
+            foreach (var el in document.RootElement.EnumerateArray())
             {
                 var name = el.GetProperty("name").GetString() ?? "";
                 var current = el.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
@@ -695,8 +698,8 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanScoopAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c scoop status");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c scoop status");
+            if (!started || (exitCode != 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -711,8 +714,8 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanGemAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c gem outdated");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c gem outdated");
+            if (!started || (exitCode != 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^(\S+)\s+\(([\d\.]+)\s+<\s+([\d\.]+)\)");
@@ -724,8 +727,8 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanCargoAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cargo.exe", "install --list");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cargo.exe", "install --list");
+            if (!started || (exitCode != 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^([a-zA-Z0-9_\-]+)\s+v([\d\.]+):");
@@ -737,8 +740,8 @@ namespace OptimizerWpf.Services
         private static async Task<List<WingetUpdate>> ScanDotnetToolsAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("dotnet.exe", "tool list --global");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("dotnet.exe", "tool list --global");
+            if (!started || (exitCode != 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -769,15 +772,16 @@ if (Get-Command Get-InstalledModule -ErrorAction SilentlyContinue) {
     }
 }
 $out | ConvertTo-Json -Compress";
-            var (output, _, started) = await RunToolAsync("powershell.exe",
+            var (output, exitCode, started) = await RunToolAsync("powershell.exe",
                 $"-NoProfile -Command \"{script.Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ")}\"",
                 TimeSpan.FromSeconds(45));
-            if (!started) return list;
+            if (!started || (exitCode != 0)) return list;
             var trimmed = output.Trim();
             if (trimmed.Length == 0) return list;
             try
             {
-                var root = JsonDocument.Parse(trimmed).RootElement;
+                using var document = JsonDocument.Parse(trimmed);
+                var root = document.RootElement;
                 IEnumerable<JsonElement> elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root };
                 foreach (var el in elements)
                 {
@@ -794,8 +798,8 @@ $out | ConvertTo-Json -Compress";
         private static async Task<List<WingetUpdate>> ScanComposerAsync()
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
-            if (!started || !output.TrimStart().StartsWith("{")) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
+            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("{")) return list;
             var root = JsonDocument.Parse(output).RootElement;
             if (!root.TryGetProperty("installed", out var installed)) return list;
             foreach (var pkg in installed.EnumerateArray())
