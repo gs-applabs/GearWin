@@ -147,8 +147,18 @@ namespace OptimizerWpf.Services
                 foreach (var raw in RulesFor(category))
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (!Path.IsPathFullyQualified(raw.Root) || !MaintenancePaths.IsOrdinaryLocalPath(raw.Root) ||
-                        MaintenancePaths.IsProtectedMaintenancePath(raw.Root) || !Directory.Exists(raw.Root)) continue;
+                    if (MaintenancePaths.IsProtectedMaintenancePath(raw.Root)) continue;
+                    var status = MaintenancePaths.ClassifyLocalPath(raw.Root);
+                    if (status != MaintenancePaths.PathStatus.Ordinary)
+                    {
+                        if (run && status == MaintenancePaths.PathStatus.Unavailable) MarkIncomplete();
+                        continue;
+                    }
+                    if (!Directory.Exists(raw.Root))
+                    {
+                        if (run) MarkIncomplete();
+                        continue;
+                    }
                     var rule = raw with { Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw.Root)) };
                     if (prior.Any(earlier => CoversRule(earlier, rule))) continue;
                     if (run)
