@@ -68,7 +68,7 @@ namespace OptimizerWpf.Services
 
         // One rule catalog for both estimation and execution. Earlier categories own
         // overlap; selecting a later category cannot silently expand its scan estimate.
-        private static IEnumerable<CleanupRule> RulesFor(string category)
+        private static IEnumerable<CleanupRule> RulesFor(string category, Action? incomplete = null)
         {
             var age = TimeSpan.FromDays(2);
             switch (category)
@@ -90,7 +90,7 @@ namespace OptimizerWpf.Services
                     foreach (var root in LauncherCacheDirs()) yield return new(category, root, age);
                     break;
                 case "BrowserCache":
-                    foreach (var root in HealthCleanupService.AllBrowserCacheDirectories(HealthCleanupService.DetectBrowsers()))
+                    foreach (var root in HealthCleanupService.AllBrowserCacheDirectories(HealthCleanupService.DetectBrowsers(incomplete), incomplete))
                         yield return new(category, root, age);
                     break;
             }
@@ -144,7 +144,7 @@ namespace OptimizerWpf.Services
                     }
                     catch (IOException) { MarkIncomplete(); }
                 }
-                foreach (var raw in RulesFor(category))
+                foreach (var raw in RulesFor(category, run ? MarkIncomplete : null))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (MaintenancePaths.IsProtectedMaintenancePath(raw.Root)) continue;
