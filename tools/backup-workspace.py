@@ -20,7 +20,10 @@ def run(*args, cwd=None, capture=False):
 
 
 def backup(destination):
-    destination = Path(destination).expanduser().resolve()
+    destination = Path(destination).expanduser().absolute()
+    if destination.is_symlink():
+        raise ValueError("Bundle destination must not be a symbolic link.")
+    destination = destination.resolve()
     if destination.suffix != ".bundle" or not destination.parent.is_dir():
         raise ValueError("Choose an existing parent directory and a .bundle filename.")
     if destination.is_symlink() or (destination.exists() and not destination.is_file()):
