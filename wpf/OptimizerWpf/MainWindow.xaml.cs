@@ -352,6 +352,7 @@ public partial class MainWindow : Window
     private void ApplyPcManagerSkinLayout()
     {
         // Στατικοί συνδρομητές: μπορεί να κληθεί από άλλο thread (π.χ. υπηρεσία παρασκηνίου/δοκιμή) - εκτελείται στο thread του παραθύρου.
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ApplyPcManagerSkinLayout); return; }
         var skin = ThemeManager.CurrentSkin;
         var nav = skin?.Nav ?? SkinNav.Tabs;
@@ -647,19 +648,12 @@ public partial class MainWindow : Window
     }
 
     // Route to the shared tab/subpage resolver in all navigation skins.
-    internal static string? ShortcutDestination(Key key) => key switch
+    internal static string? ShortcutDestination(Key key)
     {
-        Key.D1 or Key.NumPad1 => "Home",
-        Key.D2 or Key.NumPad2 => "Bloatware",
-        Key.D3 or Key.NumPad3 => "Health#1",
-        Key.D4 or Key.NumPad4 => "Health",
-        Key.D5 or Key.NumPad5 => "Network",
-        Key.D6 or Key.NumPad6 => "GamesMedia",
-        Key.D7 or Key.NumPad7 => "Tweaks",
-        Key.D8 or Key.NumPad8 => "System#1",
-        Key.D9 or Key.NumPad9 => "System",
-        _ => null,
-    };
+        int digit = key >= Key.D1 && key <= Key.D9 ? (int)key - (int)Key.D0 :
+            key >= Key.NumPad1 && key <= Key.NumPad9 ? (int)key - (int)Key.NumPad0 : 0;
+        return NavItems.ShortcutDestination(digit);
+    }
 
     // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "όταν κλείνω το παράθυρο κλείνει και το tray") - δεν υπήρχε ΚΑΝΕΝΑΣ
     // Closing handler εδώ, οπότε το X του παραθύρου έκλεινε το MainWindow κανονικά, και επειδή το
@@ -817,6 +811,18 @@ public partial class MainWindow : Window
 
     private static object BuildLeafHeader(MenuLeaf leaf)
     {
+        var nav = leaf.Action.NavigateTag?.Split('#')[0];
+        var glyph = NavItems.All.FirstOrDefault(n => n.Tag == nav);
+        if (glyph != null)
+            return new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new HeaderGlyphIcon { Kind = glyph.IconKind, Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), IsHitTestVisible = false },
+                    new TextBlock { Text = leaf.Label },
+                },
+            };
         if (string.IsNullOrEmpty(leaf.Icon)) return leaf.Label;
         return new StackPanel
         {
