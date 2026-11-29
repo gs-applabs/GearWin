@@ -118,7 +118,7 @@ namespace OptimizerWpf.Services
                 if (category == "RecycleBin" && run)
                 {
                     var before = RecycleBinSize();
-                    if (clean) { EmptyRecycleBin(); bytes = Math.Max(0, before - RecycleBinSize()); }
+                    if (clean && before > 0) { EmptyRecycleBin(); bytes = Math.Max(0, before - RecycleBinSize()); }
                     else bytes = before;
                 }
                 foreach (var raw in RulesFor(category))
@@ -173,13 +173,18 @@ namespace OptimizerWpf.Services
             }
             finally
             {
-                if (acquired) { HealthScoreService.Invalidate(); mutex.ReleaseMutex(); }
+                if (acquired)
+                {
+                    try { HealthScoreService.Invalidate(); }
+                    finally { mutex.ReleaseMutex(); }
+                }
             }
         }), priority);
 
         public static Task<long> CleanAsync(IReadOnlyList<string> keys)
         {
-            var selected = keys.Distinct(StringComparer.Ordinal).ToArray();
+            var selected = keys.Where(key => Categories.Contains(key, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
+            if (selected.Length == 0) return Task.FromResult(0L);
             return RunExclusiveAsync(() => CleanCore(selected));
         }
 
@@ -212,8 +217,11 @@ namespace OptimizerWpf.Services
             return SHQueryRecycleBin(null, ref info) == 0 ? info.i64Size : 0;
         }
 
-        private static void EmptyRecycleBin() =>
-            SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+        private static void EmptyRecycleBin()
+        {
+            int result = SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+            if (result != 0) throw new IOException($"Recycle Bin cleanup not confirmed (0x{unchecked((uint)result):X8}).");
+        }
 
         public static string FormatSize(long bytes)
         {
