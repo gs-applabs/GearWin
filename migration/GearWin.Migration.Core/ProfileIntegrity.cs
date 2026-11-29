@@ -51,8 +51,7 @@ public static class ProfileIntegrity
                 long length = info.Length;
                 DateTime modified = info.LastWriteTimeUtc;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                using var input = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(path) :
-                    new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var input = TransferFileAccess.OpenRegularRead(path);
                 long read = 0;
                 int n;
                 while ((n = input.Read(buffer, 0, buffer.Length)) != 0)
@@ -120,8 +119,7 @@ public static class ProfileIntegrity
         string path = Path.Combine(root, ManifestName);
         if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
             throw new IOException("Profile manifest is not a regular file.");
-        using var stream = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(path) :
-            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var stream = TransferFileAccess.OpenRegularRead(path);
         if (stream.Length is <= 0 or > MaxManifestBytes) throw new InvalidDataException("Profile manifest size outside limits.");
         var bytes = new byte[(int)stream.Length];
         stream.ReadExactly(bytes);
