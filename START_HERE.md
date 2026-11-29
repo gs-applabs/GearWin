@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — 2026-11-29 health evidence and maintenance window lifecycle
+
+- dbed52348b664d59e50df2922429f3abd32c7efb: recycle bin query validates HRESULT, bytes and count, distinguishes unavailable inventory from empty and uses item count to decide explicit cleanup; e18ea5c0200f6e2ace9c4124d0d677ff57f2f7d3 adds eight deterministic cases. Selection of zero-byte items and failure/partial accounting in UI remain open.
+- 34aa5f91b58e54c8a1a4a0674086fa0720c2d7bf: dispose individual health WMI results, preserve unknown antivirus evidence when SecurityCenter query fails, reject invalid/future restore dates.
+- 722659dfe1f0f1cb450a975fd2ec62817f5896fc: maintenance center initial load once, late security/startup results ignored after close, undo reentrancy guarded, restore point button restored on exception. Active native work is not forcibly terminated. Native UI event/lifecycle testing remains open.
+- Exact PR workflow query for e18ea5c returned no runs (push workflows not included); Windows compilation and tests for these commits unconfirmed. No installer or release. Preserve all earlier requirements. Next: finish cleanup partial results and UI acceptance, Store/PowerShell updates, migration/recovery, resource and UI gates. Keep source consolidation and avoid duplicate implementations.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 maintenance and provider follow-up
 
 - 3b59a9556e245f544837948d164bf24ff556939f: QuickClean filters unknown/empty categories before admission, guarantees mutex release even if score invalidation fails, skips empty recycle-bin mutation and checks native HRESULT. Native query failure still conflates empty/unknown; actual UI failure handling and partial cleanup accounting remain open.
