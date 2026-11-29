@@ -286,7 +286,7 @@ namespace OptimizerWpf.Views
 
         private void UpdateSaveRecoveryLabel() =>
             BtnRecoverSaves.Content = _saveRecoveryCancellation != null ? LanguageService.T("Cancel") :
-                LanguageService.Current == "el" ? "Ανάκτηση αποθηκεύσεων σε νέο φάκελο" : "Recover game saves to new folder";
+                TransferLocalization.T(TransferText.GameSaves);
 
         private async void BtnRecoverSaves_Click(object sender, RoutedEventArgs e)
         {
