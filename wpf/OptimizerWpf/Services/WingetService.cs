@@ -14,6 +14,8 @@ namespace OptimizerWpf.Services
 {
     public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
 
+    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed);
+
     // Πλήρης C# port του Optimizer.ps1's Complete-WingetListLoad/Get-UpgradeCommandForSource
     // (~11112-11760): πέρα από το βασικό "winget upgrade", σαρώνει ΚΑΙ το επίσημο Microsoft Store CLI
     // ("store updates") ΚΑΙ 10 επιπλέον package managers (pip/npm/pnpm/chocolatey/scoop/gem/cargo/
@@ -32,32 +34,40 @@ namespace OptimizerWpf.Services
             ScanCoordinatedAsync(ScanToken, true, CorePriority.User);
 
         internal static Task<IReadOnlyList<WingetUpdate>> ScanCoordinatedAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
+            ScanRowsAsync(ct, includeWindows, priority);
+
+        private static async Task<IReadOnlyList<WingetUpdate>> ScanRowsAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
+            (await ScanWithEvidenceAsync(ct, includeWindows, priority)).Rows;
+
+        internal static Task<UpdateScanEvidence> ScanWithEvidenceAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct, includeWindows), priority, ct);
 
-        private static async Task<IReadOnlyList<WingetUpdate>> ScanCoreAsync(CancellationToken ct, bool includeWindows)
+        private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
             ActiveScanToken.Value = ct;
             ct.ThrowIfCancellationRequested();
             var results = new List<WingetUpdate>();
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool appConfirmed = true, windowsConfirmed = !includeWindows;
 
             // Windows Update (μηχανισμός WMT 6.7, βλ. WindowsUpdateService): ανεξάρτητο από το winget - πριν, οι ενημερώσεις
             // Windows δεν εμφανίζονταν ΠΟΥΘΕΝΑ στη λίστα (μόνο ένας αριθμός στην Αρχική από το background check).
-            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync())
+            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync(ok => windowsConfirmed = ok))
                 if (seenIds.Add($"windowsupdate:{wu.Id}")) results.Add(wu);
 
             var (wingetOutput, wingetExitCode, wingetStarted) = await RunToolAsync("winget.exe",
                 "upgrade --include-unknown --accept-source-agreements --disable-interactivity");
             // A missing WinGet must not suppress the independent Store and other providers.
             if (wingetStarted && wingetExitCode == 0)
-                foreach (var u in ParseWingetTable(wingetOutput))
+                foreach (var u in ParseWingetTable(wingetOutput, requireExplicitSource: true))
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
+            else appConfirmed = false;
 
             // Microsoft Store CLI ("store updates") - αντικατέστησε το παλιό "winget upgrade --source
             // msstore" στο ps1 (v1.9.6): τεκμηριωμένα πιο αξιόπιστο, το ΙΔΙΟ εργαλείο που χρησιμοποιεί
             // το Store εσωτερικά.
             ActiveScanToken.Value.ThrowIfCancellationRequested();
-            foreach (var u in AdditionalStoreRows(results, await ScanMsStoreAsync()))
+            foreach (var u in AdditionalStoreRows(results, await ScanMsStoreAsync(() => appConfirmed = false)))
             {
                 if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
             }
@@ -82,7 +92,7 @@ namespace OptimizerWpf.Services
                 List<WingetUpdate> found;
                 try { found = await scan(); }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { CrashLogService.Write("Update scan provider '" + providerName + "' failed", ex); continue; }   // 6.9.1: όχι πια σιωπηλά
+                catch (Exception ex) { appConfirmed = false; CrashLogService.Write("Update scan provider '" + providerName + "' failed", ex); continue; }   // 6.9.1: όχι πια σιωπηλά
                 foreach (var u in found)
                 {
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
@@ -98,18 +108,19 @@ namespace OptimizerWpf.Services
                         if (seenIds.Add($"git:{u.Id}")) results.Add(u);
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
+            catch (Exception ex) { appConfirmed = false; System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
 
             ct.ThrowIfCancellationRequested();
-            return results;
+            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed);
         }
 
-        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync()
+        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool> report)
         {
             var list = new List<WingetUpdate>();
             try
             {
                 var scan = await WindowsUpdateService.ScanWithinLeaseAsync();
+                report(scan.Success);
                 if (!scan.Success) return list;
                 foreach (var u in scan.Updates)
                 {
@@ -122,7 +133,7 @@ namespace OptimizerWpf.Services
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { /* best-effort όπως οι υπόλοιποι πάροχοι */ }
+            catch { report(false); /* best-effort όπως οι υπόλοιποι πάροχοι */ }
             return list;
         }
 
@@ -571,15 +582,15 @@ namespace OptimizerWpf.Services
         }
 
         // ===== Microsoft Store CLI ("store updates") =====
-        private static async Task<List<WingetUpdate>> ScanMsStoreAsync()
+        private static async Task<List<WingetUpdate>> ScanMsStoreAsync(Action incomplete)
         {
             var storeCli = StoreCliAlias();
-            if (storeCli == null) return new();
+            if (storeCli == null) { incomplete(); return new(); }
             // The scan command may offer a bulk apply prompt. Explicitly
             // decline; only the selected update workflow may mutate packages.
             var result = await RunToolAsync(storeCli, "updates", TimeSpan.FromSeconds(60), stdinResponse: "n");
-            return result.Started && result.ExitCode == 0
-                ? ParseNativeStoreTable(result.Output, updates: true) : new();
+            if (!result.Started || result.ExitCode != 0) { incomplete(); return new(); }
+            return ParseNativeStoreTable(result.Output, updates: true);
         }
 
         internal static List<WingetUpdate> ParseNativeStoreTable(string raw, bool updates)
