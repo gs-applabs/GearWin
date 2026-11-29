@@ -159,7 +159,7 @@ namespace GearWin.Migration
                         DateTime modified = before.LastWriteTimeUtc;
                         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
                         long copied = 0;
-                        using (var input = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(path) : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        using (var input = TransferFileAccess.OpenRegularRead(path))
                         using (var writer = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                         {
                             int count;
@@ -178,7 +178,7 @@ namespace GearWin.Migration
                         var expected = hash.GetHashAndReset();
                         if (!HasUnredirectedAncestors(folder.To) || (File.GetAttributes(dest) & FileAttributes.ReparsePoint) != 0)
                             throw new IOException("Output redirected.");
-                        using (var verify = OperatingSystem.IsLinux() ? LinuxTransferFile.OpenRegularRead(dest) : new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        using (var verify = TransferFileAccess.OpenRegularRead(dest))
                         {
                             int count;
                             while ((count = verify.Read(buffer, 0, buffer.Length)) != 0)
