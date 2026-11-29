@@ -57,6 +57,29 @@ public class QuickCleanServiceTests
     }
 
     [Fact]
+    public void LocalPathClassificationSeparatesMissingAndExcludedPaths()
+    {
+        var root = Directory.CreateTempSubdirectory("gw_classify_").FullName;
+        try
+        {
+            Assert.Equal(MaintenancePaths.PathStatus.Ordinary, MaintenancePaths.ClassifyLocalPath(root));
+            Assert.Equal(MaintenancePaths.PathStatus.Missing, MaintenancePaths.ClassifyLocalPath(Path.Combine(root, "absent")));
+            Assert.Equal(MaintenancePaths.PathStatus.Excluded, MaintenancePaths.ClassifyLocalPath("relative"));
+            Assert.False(MaintenancePaths.IsOrdinaryLocalPath(Path.Combine(root, "absent")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AbsentCacheRootIsNotAnIncompleteTraversal()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "gw_absent_" + Guid.NewGuid().ToString("N"));
+        bool incomplete = false;
+        Assert.Equal(0L, MaintenancePaths.MeasureFiles(missing, TimeSpan.Zero, incomplete: () => incomplete = true));
+        Assert.False(incomplete);
+    }
+
+    [Fact]
     public void LockedCleanupFileReportsIncompleteAndPreservesConfirmedBytes()
     {
         var root = Directory.CreateTempSubdirectory("gw_partial_").FullName;
