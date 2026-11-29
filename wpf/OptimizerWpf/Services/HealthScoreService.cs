@@ -154,6 +154,7 @@ namespace OptimizerWpf.Services
                     using var avResults = scSearcher.Get();
                     foreach (ManagementBaseObject av in avResults)
                     {
+                        using var ownedAv = av;
                         var name = av["displayName"]?.ToString() ?? "";
                         if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
                             name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
@@ -165,7 +166,7 @@ namespace OptimizerWpf.Services
                         if (middleByte is "10" or "11") { otherAvName = name; break; }
                     }
                 }
-                catch { }
+                catch { return Unknown("Antivirus protection", "Προστασία antivirus"); }
 
                 if (otherAvName != null)
                 {
@@ -211,9 +212,15 @@ namespace OptimizerWpf.Services
                 scope.Connect();
                 using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CreationTime FROM SystemRestore"));
                 using var results = searcher.Get();
-                var creationTimes = results.Cast<ManagementBaseObject>()
-                    .Select(rp => ManagementDateTimeConverter.ToDateTime(rp["CreationTime"].ToString()))
-                    .ToList();
+                var creationTimes = new List<DateTime>();
+                foreach (ManagementBaseObject rp in results)
+                {
+                    using var ownedPoint = rp;
+                    if (rp["CreationTime"] is not string stamp) return Unknown("Restore points", "Σημεία επαναφοράς");
+                    var created = ManagementDateTimeConverter.ToDateTime(stamp);
+                    if (created > DateTime.Now) return Unknown("Restore points", "Σημεία επαναφοράς");
+                    creationTimes.Add(created);
+                }
 
                 if (creationTimes.Count > 0)
                 {
