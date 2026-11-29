@@ -6,6 +6,9 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): approved video unchanged, the "Desktop Customization" caption covered with the app name; skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+
 ## v7.0.0 — Windows system backup, offline cloning and migration (.NET 11)
 - **Hardened offline cloning**: physical disk `major:minor`, Linux sysfs holders, logical sector and geometry checks; block LVM/RAID/device-mapper; exclusive device handles, no source device aliases; extended Python safety tests.
 - **Partclone used-block imaging adapter**: own `partclone_adapter.py` wrapper for separately installed Partclone on offline Linux Live; supports read-only plan, unmounted-NTFS/ext*/FAT/exFAT/XFS/Btrfs/F2FS partition backup, `partclone.chkimg` verification, SHA-256 manifest, non-overwriting export. **Not a disk restore/boot implementation.**
