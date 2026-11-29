@@ -2,6 +2,10 @@
 
 ## SINGLE ACTIVE BACKLOG — all remaining work, easiest to hardest (2026-11-28)
 
+GIGA PASS 1 (2026-11-29), E01/M04/M05: Health Check scans only recommended temp/thumbnail and optional browser categories through the existing shared catalog; earlier category rules may still be inspected for overlap ownership, but unrelated files are not measured and Recycle Bin API is not queried. Read-only cleanup and registry enumerations accept cancellation at entry boundaries and core admission; dialog close cancels them, not ongoing destructive actions. Fix All deduplicates automated action types, continues independent actions after errors, reports zero removed bytes as unresolved and rechecks remaining health issues. Source commits 5b004020, 78c3907f, 65740445, e43097df, 900d0193; four authored regression cases 192b690b. Native blocking calls, other health stages, incomplete folder enumeration/partial cleanup accounting, interactive acceptance and exact-head CI remain open. No new services or timers. E01 not certified complete; all other active IDs retained.
+
+
+
 M04/M01/M05: extract existing bounded pipe reader into a common BoundedProcessOutput and reuse from packaged app scanner and WinGet/provider runner. All provider stdout limited to 4 Mi characters, stderr to 64 Ki characters; drain both concurrently, reject truncated result as unconfirmed, check cancellation before process start and during reads, observe late pipe faults. Existing timeout and kill policy unchanged; no new polling, timer or disk writes. Two additional deterministic cases (776 cumulative authored, not passed on this candidate). Native provider output/locale, scan completeness propagation and real install acceptance remain open.
 
 Exact parent a237c098be7fd6b08e9947897d5236044561d033 installer 46134147393 and audit 46134147374 pending, linux-distros 46134147392 and recovery-vm 46134147376 running at inspection. e07d7a3 offline clone success/build running. 8946a85 6/6 installer jobs, 1125 desktop +56 migration PASS. No merge or release.
