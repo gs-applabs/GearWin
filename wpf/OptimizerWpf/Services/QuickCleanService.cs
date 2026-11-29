@@ -117,9 +117,13 @@ namespace OptimizerWpf.Services
                 long bytes = 0;
                 if (category == "RecycleBin" && run)
                 {
-                    var before = RecycleBinSize();
-                    if (clean && before > 0) { EmptyRecycleBin(); bytes = Math.Max(0, before - RecycleBinSize()); }
-                    else bytes = before;
+                    var before = QueryRecycleBin();
+                    if (clean && before.Count > 0)
+                    {
+                        EmptyRecycleBin();
+                        bytes = Math.Max(0, before.Bytes - QueryRecycleBin().Bytes);
+                    }
+                    else bytes = before.Bytes;
                 }
                 foreach (var raw in RulesFor(category))
                 {
@@ -211,10 +215,18 @@ namespace OptimizerWpf.Services
         private const uint SHERB_NOPROGRESSUI = 0x00000002;
         private const uint SHERB_NOSOUND = 0x00000004;
 
-        private static long RecycleBinSize()
+        internal static (long Bytes, long Count) ValidateRecycleBinQuery(int result, long bytes, long count)
+        {
+            if (result != 0 || bytes < 0 || count < 0)
+                throw new IOException($"Recycle Bin inventory unavailable (0x{unchecked((uint)result):X8}).");
+            return (bytes, count);
+        }
+
+        private static (long Bytes, long Count) QueryRecycleBin()
         {
             var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO)) };
-            return SHQueryRecycleBin(null, ref info) == 0 ? info.i64Size : 0;
+            int result = SHQueryRecycleBin(null, ref info);
+            return ValidateRecycleBinQuery(result, info.i64Size, info.i64NumItems);
         }
 
         private static void EmptyRecycleBin()
