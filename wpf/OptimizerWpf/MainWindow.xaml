@@ -183,7 +183,7 @@
                                         <Button Style="{StaticResource FlatButtonStyle}" Background="Transparent" Height="34" Padding="{DynamicResource HorizItemPadding}" VerticalContentAlignment="Center"
                                                 Click="HorizModernItem_Click" Tag="{Binding}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Icon}" FontSize="14" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                                <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                                 <TextBlock Text="{Binding Label, Converter={StaticResource NewlineToSpace}}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                                             </StackPanel>
                                         </Button>
