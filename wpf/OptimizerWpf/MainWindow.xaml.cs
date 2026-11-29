@@ -650,8 +650,9 @@ public partial class MainWindow : Window
     // Route to the shared tab/subpage resolver in all navigation skins.
     internal static string? ShortcutDestination(Key key)
     {
-        int digit = key >= Key.D1 && key <= Key.D9 ? (int)key - (int)Key.D0 :
-            key >= Key.NumPad1 && key <= Key.NumPad9 ? (int)key - (int)Key.NumPad0 : 0;
+        int value = (int)key;
+        int digit = value >= (int)Key.D1 && value <= (int)Key.D9 ? value - (int)Key.D0 :
+            value >= (int)Key.NumPad1 && value <= (int)Key.NumPad9 ? value - (int)Key.NumPad0 : 0;
         return NavItems.ShortcutDestination(digit);
     }
 
@@ -1229,4 +1230,8 @@ public partial class MainWindow : Window
 
 // Μία γραμμή αποτελέσματος αναζήτησης - "τυλίγει" ένα MenuLeaf (ίδιο μοντέλο με το κλασικό/πλευρικό
 // μενού) μαζί με την ομάδα του, για εμφάνιση στο popup προεπισκόπησης.
-public record SearchResultRow(string Icon, string Label, string GroupHeader, MenuLeaf Leaf);
+public record SearchResultRow(string Icon, string Label, string GroupHeader, MenuLeaf Leaf)
+{
+    public GlyphKind IconKind => NavItems.All.FirstOrDefault(n => n.Tag == Leaf.Action.NavigateTag?.Split('#')[0])?.IconKind
+        ?? GlyphKind.Document;
+}
