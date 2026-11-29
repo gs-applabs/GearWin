@@ -354,7 +354,7 @@ namespace OptimizerWpf.Views
             BtnVerifyProfile.IsEnabled = _transferCheck == null || _profileVerifyActive;
             BtnStageProfile.IsEnabled = _transferCheck == null || _profileStageActive;
             ComboEditorImport.IsEnabled = _transferCheck == null;
-            BtnEditorImport.Content = _editorImportActive ? LanguageService.T("Cancel") : Translation("Εισαγωγή ρυθμίσεων editor", "Import editor preferences");
+            BtnEditorImport.Content = _editorImportActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.EditorImport);
             BtnEditorImport.IsEnabled = _transferCheck == null || _editorImportActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
@@ -577,7 +577,7 @@ namespace OptimizerWpf.Views
             var settings = new Microsoft.Win32.OpenFileDialog
             {
                 InitialDirectory = bundle.FolderName, Filter = "settings.json|settings.json",
-                CheckFileExists = true, Title = Translation("Επιλέξτε settings.json μέσα στο πακέτο", "Select settings.json inside the bundle")
+                CheckFileExists = true, Title = TransferLocalization.T(TransferText.SelectEditorSettings)
             };
             if (settings.ShowDialog() != true || !IsLoaded || _transferCheck != null) return;
             string relative = Path.GetRelativePath(bundle.FolderName, settings.FileName).Replace(Path.DirectorySeparatorChar, '/');
@@ -593,8 +593,7 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
                 TxtTransferStatus.Text = preview.Message;
                 if (!preview.Complete) return;
-                var message = Translation("Θα εισαχθούν μόνο επιτρεπόμενες απλές προτιμήσεις εμφάνισης και επεξεργασίας. Κλείστε τον editor. Υπάρχον settings.json δεν αντικαθίσταται. Συνέχεια;",
-                    "Only allowlisted display and editing preferences will be imported. Close the editor. Existing settings.json is never overwritten. Continue?")
+                var message = TransferLocalization.T(TransferText.ConfirmEditorImport)
                     + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
                 if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 cancel.Token.ThrowIfCancellationRequested();
