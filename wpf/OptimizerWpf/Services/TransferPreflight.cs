@@ -21,6 +21,15 @@ namespace OptimizerWpf.Services
             return true;
         }
 
+        // Missing paths are expected; access failures must remain failures, not
+        // be treated as absence (File.Exists suppresses access errors).
+        private static FileAttributes? ExistingAttributes(string path)
+        {
+            try { return File.GetAttributes(path); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+        }
+
         public static TransferCheck Inspect(string sourcePath, string targetPath, int maxEntries = 100000, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
@@ -44,6 +53,7 @@ namespace OptimizerWpf.Services
 
                 var stack = new Stack<string>();
                 stack.Push(source);
+                var relativeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 long files = 0, bytes = 0;
                 int entries = 0, skipped = 0;
                 while (stack.Count > 0)
@@ -58,7 +68,19 @@ namespace OptimizerWpf.Services
                             return new(false, files, bytes, skipped, "Scan limit reached. Inspect the folder manually.");
                         var attributes = File.GetAttributes(path);
                         if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
-                        if ((attributes & FileAttributes.Directory) != 0) stack.Push(path);
+                        string relative = Path.GetRelativePath(source, path);
+                        if (!relativeNames.Add(relative))
+                            return new(false, files, bytes, skipped, "Source names collide on a case-insensitive destination.");
+                        string proposed = Path.Combine(target, relative);
+                        bool isDirectory = (attributes & FileAttributes.Directory) != 0;
+                        if (ExistingAttributes(proposed) is FileAttributes existing)
+                        {
+                            if ((existing & FileAttributes.ReparsePoint) != 0)
+                                return new(false, files, bytes, skipped, "Destination contains a linked entry in the transfer path.");
+                            if (!isDirectory || (existing & FileAttributes.Directory) == 0)
+                                return new(false, files, bytes, skipped, "Destination already contains a conflicting entry. No overwrite is permitted by preflight.");
+                        }
+                        if (isDirectory) stack.Push(path);
                         else
                         {
                             files = checked(files + 1);
@@ -79,7 +101,7 @@ namespace OptimizerWpf.Services
                 if (skipped != 0)
                     return new(false, files, bytes, skipped, "Linked files/directories were skipped. Review before copying.");
                 return new(true, files, bytes, skipped,
-                    "Metadata and free space checked only. No files were copied or written. Destination write permission, source file readability and post-copy integrity have not been verified.");
+                    "Metadata, destination conflicts and free space checked only. No files were copied or written. Destination write permission, source file readability and post-copy integrity have not been verified.");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or OverflowException)
             {
