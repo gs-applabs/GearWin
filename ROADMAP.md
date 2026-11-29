@@ -2,6 +2,10 @@
 
 ## SINGLE ACTIVE BACKLOG — all remaining work, easiest to hardest (2026-11-28)
 
+GIGA PASS (2026-11-29), E01/M04/M05: common local path classification now separates ordinary, missing, excluded and unavailable paths; existing bool guards still permit only ordinary paths. Cleanup catalog and traversal report unavailable roots and disappearing descendants; browser profile enumeration and aggregate cache discovery propagate incomplete evidence, selected browser cleanup preserves confirmed partial bytes and UI records them. Scheduled cleanup retains 7-day nonrecursive policy and throws partial result when unsafe temp or incomplete traversal. Source commits 30fa9535, dd749fc3, 15dfa9ef, bd398b6d, 8fa01ba5, 277683ff; aff505b9 adds two authored fixtures. Actual scheduled entry-point handling, explicit temp classification, other callers, native access-denial and race tests, full localization, exact Windows CI and installer remain open. No new timers or services. PR #6 nonmergeable at inspection. All prior backlog IDs retained.
+
+
+
 ULTRA GIGA PASS (2026-11-29), E01/M04/M05: optional incomplete-evidence callback in existing MaintenancePaths traversal; QuickClean category completeness, partial cleanup exception with confirmed logical bytes, recycle-bin readback and independent categories; automatic recommended cleanup refuses known incomplete inventory; shared impact tracking records partial bytes; Health Check disables cleanup choices on incomplete scan and shows partial outcomes; tray surfaces warnings. Source commits 208d2db6, c027b0bf, 237da48f, 391f7d06, ec6e9882; 22ee8907 adds two authored fixtures (locked file and partial-byte accounting). Exact PR workflow query for 22ee8907 returned no runs; push workflows excluded. No current compile/test/installer confirmation. Remaining: inaccessible/unsafe root classification (existing IsOrdinaryLocalPath can conflate access failure and policy exclusion), other cleanup callers/scheduled/browser outcome propagation, complete UI localization, native tests and other passive stages. All canonical backlog IDs remain active; no final certification or merge.
 
 
