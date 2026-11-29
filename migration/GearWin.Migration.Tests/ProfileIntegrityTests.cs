@@ -1,0 +1,95 @@
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using GearWin.Migration;
+
+namespace GearWin.Migration.Tests;
+
+public sealed class ProfileIntegrityTests
+{
+    private static bool Supported => OperatingSystem.IsWindows() ||
+        OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
+    [Fact]
+    public void ProfileRoundtripVerifiesAllEntriesAndStagesWithoutOverwriting()
+    {
+        if (!Supported) return;
+        var root = Path.Combine(Path.GetTempPath(), "gearwin-profile-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string source = Path.Combine(root, "settings");
+            string saves = Path.Combine(root, "saves");
+            string destination = Path.Combine(root, "destination");
+            string receive = Path.Combine(root, "receive");
+            Directory.CreateDirectory(Path.Combine(source, "empty"));
+            Directory.CreateDirectory(saves);
+            Directory.CreateDirectory(destination);
+            Directory.CreateDirectory(receive);
+            File.WriteAllText(Path.Combine(source, "settings.txt"), "settings");
+            File.WriteAllText(Path.Combine(saves, "save.dat"), "save");
+            File.WriteAllText(Path.Combine(receive, "keep.txt"), "untouched");
+            var exported = ProfileBundle.CopySelectedFolders(new[] { source, saves }, destination);
+            Assert.True(exported.Complete, exported.Message);
+            var verified = ProfileIntegrity.Verify(exported.OutputDirectory!);
+            Assert.True(verified.Complete, verified.Message);
+            Assert.Equal(2L, verified.Files);
+            var imported = ProfileBundle.StageVerifiedBundle(exported.OutputDirectory!, receive);
+            Assert.True(imported.Complete, imported.Message);
+            Assert.True(ProfileIntegrity.Verify(imported.OutputDirectory!).Complete);
+            Assert.Equal("untouched", File.ReadAllText(Path.Combine(receive, "keep.txt")));
+            Assert.True(Directory.Exists(Path.Combine(imported.OutputDirectory!, "folder-01", "empty")));
+            Assert.Equal("save", File.ReadAllText(Path.Combine(imported.OutputDirectory!, "folder-02", "save.dat")));
+            File.WriteAllText(Path.Combine(exported.OutputDirectory!, "folder-01", "settings.txt"), "changed!");
+            Assert.False(ProfileIntegrity.Verify(exported.OutputDirectory!).Complete);
+            Assert.False(ProfileBundle.StageVerifiedBundle(exported.OutputDirectory!, receive).Complete);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void ExtraFileAndMissingEmptyDirectoryInvalidateBundle()
+    {
+        if (!Supported) return;
+        var root = Path.Combine(Path.GetTempPath(), "gearwin-profile-extra-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var source = Path.Combine(root, "source");
+            var destination = Path.Combine(root, "destination");
+            Directory.CreateDirectory(Path.Combine(source, "empty"));
+            Directory.CreateDirectory(destination);
+            var result = ProfileBundle.CopySelectedFolders(new[] { source }, destination);
+            Assert.True(result.Complete, result.Message);
+            var extra = Path.Combine(result.OutputDirectory!, "folder-01", "extra");
+            File.WriteAllText(extra, "");
+            Assert.False(ProfileIntegrity.Verify(result.OutputDirectory!).Complete);
+            File.Delete(extra);
+            Assert.True(ProfileIntegrity.Verify(result.OutputDirectory!).Complete);
+            Directory.Delete(Path.Combine(result.OutputDirectory!, "folder-01", "empty"));
+            Assert.False(ProfileIntegrity.Verify(result.OutputDirectory!).Complete);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("../outside.txt")]
+    [InlineData("CON.txt")]
+    [InlineData("folder/file.txt:stream")]
+    [InlineData("folder/../file")]
+    public void ArchiveRejectsUnsafeEntriesBeforeCreatingOutput(string entry)
+    {
+        if (!Supported) return;
+        var root = Path.Combine(Path.GetTempPath(), "gearwin-archive-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var destination = Path.Combine(root, "destination");
+            Directory.CreateDirectory(destination);
+            var zip = Path.Combine(root, "test.zip");
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            using (var writer = new StreamWriter(archive.CreateEntry(entry).Open()))
+                writer.Write("data");
+            var result = ArchiveRecovery.ExtractToNewFolder(zip, destination);
+            Assert.False(result.Complete);
+            Assert.Empty(Directory.GetFileSystemEntries(destination));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+}
