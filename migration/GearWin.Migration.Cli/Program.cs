@@ -50,6 +50,32 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["verify-profile", string profilePath]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var verified = ProfileIntegrity.Verify(profilePath, cancellation.Token);
+                    WriteJson(verified);
+                    return verified.Complete ? 0 : 3;
+                }
+                finally { Console.CancelKeyPress -= handler; }
+            }
+        case ["stage-profile", string profileSource, string profileTarget, "--confirm-copy"]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var staged = ProfileBundle.StageVerifiedBundle(profileSource, profileTarget, cancellation.Token);
+                    WriteJson(staged);
+                    return staged.Complete ? 0 : 3;
+                }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["inspect"]:
             WriteJson(new ProfileDocument(PackagePlanner.SchemaVersion, PackageDiscovery.InspectHost()));
             return 0;
@@ -155,6 +181,8 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
     output.WriteLine("  recover-archive <archive.zip> <destination-folder> --confirm-copy (new folder; no live settings changed)");
     output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
+    output.WriteLine("  verify-profile <profile-folder> (schema 2)");
+    output.WriteLine("  stage-profile <profile-folder> <destination-folder> --confirm-copy");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
