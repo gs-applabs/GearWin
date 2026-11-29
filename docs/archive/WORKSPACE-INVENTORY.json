@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "scope": "GearWin project files discovered in library listing; no raw bytes available, no project mutations supported",
+  "pagesScanned": 13,
+  "listingComplete": true,
+  "files": [
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-54b0f92(1).md",
+      "sizeBytes": 121833
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-54b0f92.md",
+      "sizeBytes": 121833
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-3713ab8.md",
+      "sizeBytes": 116183
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-8946a85.md",
+      "sizeBytes": 110015
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-fbe9406.md",
+      "sizeBytes": 102128
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-f1339c0.md",
+      "sizeBytes": 97023
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-7f5198a.md",
+      "sizeBytes": 94490
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-4fe4df4.md",
+      "sizeBytes": 91463
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-616426d.md",
+      "sizeBytes": 88520
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-e68d192.md",
+      "sizeBytes": 85990
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-81d7a56.md",
+      "sizeBytes": 83760
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-8a171df.md",
+      "sizeBytes": 81431
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-b2d143d.md",
+      "sizeBytes": 78747
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-dcd6b8f.md",
+      "sizeBytes": 76791
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF-532b7d9.md",
+      "sizeBytes": 74602
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF (1).md",
+      "sizeBytes": 72216
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(20261128-050105).md",
+      "sizeBytes": 72216
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(20261128-045513).md",
+      "sizeBytes": 69791
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(20261128-044758).md",
+      "sizeBytes": 66213
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(10).md",
+      "sizeBytes": 64110
+    },
+    {
+      "name": "GearWin-audit-d7bf15e9.zip",
+      "sizeBytes": 71234
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(9).md",
+      "sizeBytes": 61514
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(8).md",
+      "sizeBytes": 58238
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(7).md",
+      "sizeBytes": 55491
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(6).md",
+      "sizeBytes": 52864
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(5).md",
+      "sizeBytes": 50217
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(4).md",
+      "sizeBytes": 47577
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(3).md",
+      "sizeBytes": 43554
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(2).md",
+      "sizeBytes": 38788
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF(1).md",
+      "sizeBytes": 34484
+    },
+    {
+      "name": "GearWin-7.1.0-SESSION-HANDOFF.md",
+      "sizeBytes": 34484
+    },
+    {
+      "name": "GearWin-7.1.0-ULTRA-MEGA-PASSES-ROADMAP.md",
+      "sizeBytes": 28545
+    },
+    {
+      "name": "GearWin-7.0.0-Integrated-SHA256SUMS.txt",
+      "sizeBytes": 268
+    },
+    {
+      "name": "GearWin-Setup.exe",
+      "sizeBytes": 100282150
+    },
+    {
+      "name": "GearWin-7.0.0-Integrated-Release-Notes.md",
+      "sizeBytes": 1749
+    },
+    {
+      "name": "GearWin-7.0.0-Integrated-Recovery-Kit.zip",
+      "sizeBytes": 10061
+    },
+    {
+      "name": "GearWin-7.0.0-markdown(1).zip",
+      "sizeBytes": 166596
+    },
+    {
+      "name": "GearWin-7.0.0-source(1).zip",
+      "sizeBytes": 13398132
+    },
+    {
+      "name": "GearWin-7.0.0-Integrated-Complete-Bundle.zip",
+      "sizeBytes": 113860385
+    },
+    {
+      "name": "SHA256SUMS_7.0.0.txt",
+      "sizeBytes": 809
+    },
+    {
+      "name": "GearWin-Setup-7.0.0.exe",
+      "sizeBytes": 100266554
+    },
+    {
+      "name": "GearWin-7.0.0-Offline-Clone-Kit.zip",
+      "sizeBytes": 4144
+    },
+    {
+      "name": "GearWin-7.0.0-FINAL-Markdown.zip",
+      "sizeBytes": 158585
+    },
+    {
+      "name": "GearWin-7.0.0-FINAL-Source.zip",
+      "sizeBytes": 13381962
+    },
+    {
+      "name": "GearWin-7.0.0-FINAL-Installer.zip",
+      "sizeBytes": 99794200
+    },
+    {
+      "name": "GEARWIN_7.0.0_RELEASE_STATUS.md",
+      "sizeBytes": 3020
+    },
+    {
+      "name": "GearWin-7.0.0-CLAUDE-COMPLETE-BUNDLE.zip",
+      "sizeBytes": 113352940
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "sizeBytes": 547
+    },
+    {
+      "name": "CLAUDE_CODE_START_HERE.md",
+      "sizeBytes": 3410
+    },
+    {
+      "name": "GearWin-7.0.0-Markdown.zip",
+      "sizeBytes": 155872
+    },
+    {
+      "name": "GearWin-7.0.0-Installer.zip",
+      "sizeBytes": 99781586
+    },
+    {
+      "name": "GearWin-7.0.0-Source.zip",
+      "sizeBytes": 13372977
+    },
+    {
+      "name": "GearWin-7.0.0-Claude-Code-Complete-Bundle.zip",
+      "sizeBytes": 113315696
+    }
+  ],
+  "counts": {
+    "total": 53,
+    "text": 37,
+    "binaries": 16,
+    "bytes": 783657988
+  },
+  "binaryStatus": "Retain original project attachments. Not copied or deleted. Existing checksums are historical, not freshly verified."
+}
