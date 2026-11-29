@@ -320,6 +320,11 @@ namespace OptimizerWpf.Views
                 TxtBrowserCacheStatus.Text = $"{browser.Label} · {QuickCleanService.FormatSize(removed)} " +
                     (LanguageService.Current == "el" ? "λογικού μεγέθους αρχείων αφαιρέθηκαν" : "logical bytes removed");
             }
+            catch (PartialCleanupException partial)
+            {
+                if (partial.BytesRemoved > 0) ImpactTrackingService.RecordBytesFreed(partial.BytesRemoved);
+                TxtBrowserCacheStatus.Text = partial.Message;
+            }
             catch (Exception ex) { TxtBrowserCacheStatus.Text = ex.Message; }
         }
 
