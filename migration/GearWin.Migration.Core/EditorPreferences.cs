@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace GearWin.Migration;
 
-public sealed record EditorImportResult(bool Complete, string? OutputPath, int Imported, int Skipped, string Message);
+public sealed record EditorImportResult(bool Complete, string? OutputPath, int Imported, int Skipped, string Message, string? PreviewSha256 = null);
 
 // First application-specific import: strictly allowlisted, inert editor preferences.
 // No tasks, terminal commands, extensions, credentials, executable paths, or
@@ -68,7 +68,7 @@ public static class EditorPreferences
     }
 
     public static EditorImportResult Import(string bundle, string relativeSettingsPath, string editor,
-        bool previewOnly = true, CancellationToken ct = default)
+        bool previewOnly = true, CancellationToken ct = default, string? expectedPreviewSha256 = null)
     {
         string? output = null;
         string? temporary = null;
@@ -109,12 +109,15 @@ public static class EditorPreferences
             if (imported == 0) throw new InvalidDataException("No supported preferences found.");
             string target = Target(editor);
             output = Path.Combine(target, "settings.json");
+            byte[] result = JsonSerializer.SerializeToUtf8Bytes(values, new JsonSerializerOptions { WriteIndented = true });
+            string previewSha = Convert.ToHexString(SHA256.HashData(result));
             if (previewOnly) return new(true, output, imported, skipped,
-                "Preview only; no settings written. Import requires a closed editor, existing ordinary User directory and absent settings.json.");
+                "Preview only; no settings written. Import requires a closed editor, existing ordinary User directory and absent settings.json.", previewSha);
+            if (expectedPreviewSha256 != null && !string.Equals(expectedPreviewSha256, previewSha, StringComparison.Ordinal))
+                throw new IOException("Approved preferences changed; preview again.");
             if (!Directory.Exists(target) || !FileTransfer.HasUnredirectedAncestors(target) || EditorRunning(editor))
                 throw new IOException("Close the editor and select an installed editor with an ordinary User directory.");
             if (File.Exists(output) || Directory.Exists(output)) throw new IOException("Existing settings are never overwritten.");
-            byte[] result = JsonSerializer.SerializeToUtf8Bytes(values, new JsonSerializerOptions { WriteIndented = true });
             temporary = Path.Combine(target, ".gearwin-" + Guid.NewGuid().ToString("N") + ".incomplete");
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(result); stream.Flush(flushToDisk: true); }
