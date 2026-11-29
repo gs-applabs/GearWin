@@ -9,21 +9,27 @@
     <!-- Σημεία επαναφοράς + System Image Backup - μετακινήθηκαν από την καρτέλα Σύστημα στην Υγεία (6.1.0). -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <!-- Scope adoption to this view; retain the established keyboard and button template. -->
+        <Style x:Key="RecoveryPrimaryButton" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource OpsisAccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OpsisPrimaryTextBrush}"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
     </UserControl.Resources>
     <StackPanel>
             <!-- Σημεία Επαναφοράς -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr System_RestorePoints}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource AccentButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnCreateRestorePoint_Click"/>
-                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="40" Margin="0,0,10,0" Click="BtnRefreshRestorePoints_Click"/>
-                        <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" Width="230" Height="40" Click="BtnOpenProtectionSettings_Click"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource RecoveryPrimaryButton}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
+                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
+                        <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
+                    </WrapPanel>
                     <TextBlock x:Name="TxtRestorePointsStatus" Text="" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListRestorePoints">
                         <ItemsControl.ItemTemplate>
@@ -44,7 +50,7 @@
 
             <!-- ΝΕΟ - roadmap "Backup/imaging" - GUI wrapper γύρω από το ενσωματωμένο wbadmin.exe
                  των Windows, βλ. BackupService.cs για λεπτομέρειες scope. -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -52,12 +58,13 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Backup_Title}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Backup_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid x:Name="BackupControls" Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <ComboBox x:Name="ListBackupTargetDrives" Grid.Column="0" Margin="0,0,8,0"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Backup_StartButton}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" MinWidth="280" Margin="0,0,8,0" Click="BtnStartBackup_Click"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinWidth="300" Click="BtnViewBackupVersions_Click"/>
-                    </Grid>
+                    <StackPanel x:Name="BackupControls" Margin="0,0,0,10">
+                        <ComboBox x:Name="ListBackupTargetDrives" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
+                        <WrapPanel>
+                            <Button Content="{tr:Tr Backup_StartButton}" Style="{StaticResource RecoveryPrimaryButton}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
+                            <Button Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,0,8" Click="BtnViewBackupVersions_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
                     <WrapPanel Margin="0,0,0,8">
                         <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnRefreshBackupTargets_Click"/>
@@ -83,22 +90,22 @@
 
 
             <!-- 7.0.0: below System Image Backup in System > Tools -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <TextBlock x:Name="TxtTransferTitle" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtTransferHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="TxtTransferFrom" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="TxtTransferFrom" AutomationProperties.Name="{tr:Tr Transfer_SourceFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
                         <Button x:Name="BtnChooseFrom" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferFrom_Click"/>
                     </Grid>
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="TxtTransferTo" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="TxtTransferTo" AutomationProperties.Name="{tr:Tr Transfer_DestinationFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
                         <Button x:Name="BtnChooseTo" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferTo_Click"/>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
+                        <Button x:Name="BtnTransferCheck" Style="{StaticResource RecoveryPrimaryButton}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CheckTransfer_Click"/>
                         <Button x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CopyTransfer_Click"/>
