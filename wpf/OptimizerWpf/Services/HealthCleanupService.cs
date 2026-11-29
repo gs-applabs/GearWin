@@ -25,11 +25,12 @@ namespace OptimizerWpf.Services
 
         // Serialize registry inventory with mutations through the same core lane.
         // DeleteFindingsAsync already holds this lane and calls ScanRegistry directly.
-        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync() =>
-            GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(ScanRegistry));
+        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync(System.Threading.CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(() => ScanRegistry(ct), ct), ct: ct);
 
-        private static IReadOnlyList<RegistryFinding> ScanRegistry()
+        private static IReadOnlyList<RegistryFinding> ScanRegistry(System.Threading.CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             var findings = new List<RegistryFinding>();
             var systemRoot = Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
             var protectedPaths = ProtectedFolders.Select(f => Path.Combine(systemRoot, f)).ToArray();
@@ -45,6 +46,7 @@ namespace OptimizerWpf.Services
                 if (uninstallKey == null) continue;
                 foreach (var name in uninstallKey.GetSubKeyNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     using var sub = uninstallKey.OpenSubKey(name);
                     if (sub == null) continue;
                     var displayName = sub.GetValue("DisplayName") as string;
@@ -66,6 +68,7 @@ namespace OptimizerWpf.Services
             {
                 foreach (var valueName in mui.GetValueNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (valueName.StartsWith("PS", StringComparison.Ordinal)) continue;
                     var cleanPath = System.Text.RegularExpressions.Regex.Replace(valueName, @"\.(FriendlyAppName|ApplicationCompany)$", "");
                     if (!System.Text.RegularExpressions.Regex.IsMatch(cleanPath, @"^[a-zA-Z]:\\")) continue;
@@ -90,6 +93,7 @@ namespace OptimizerWpf.Services
                 if (appPathsKey == null) continue;
                 foreach (var name in appPathsKey.GetSubKeyNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     using var sub = appPathsKey.OpenSubKey(name);
                     var exePath = sub?.GetValue(null) as string;
                     if (string.IsNullOrWhiteSpace(exePath) || IsProtected(exePath, protectedPaths) || !IsConfirmedMissingLocalPath(exePath)) continue;
@@ -110,6 +114,7 @@ namespace OptimizerWpf.Services
                 if (runKey == null) continue;
                 foreach (var valueName in runKey.GetValueNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     var command = runKey.GetValue(valueName) as string;
                     if (string.IsNullOrWhiteSpace(command)) continue;
                     var exePath = GetExePath(command);
@@ -129,6 +134,7 @@ namespace OptimizerWpf.Services
                 {
                     foreach (var valueName in sharedDlls.GetValueNames())
                     {
+                        ct.ThrowIfCancellationRequested();
                         if (string.IsNullOrWhiteSpace(valueName) || IsProtected(valueName, protectedPaths) || !IsConfirmedMissingLocalPath(valueName)) continue;
                         findings.Add(new RegistryFinding("OrphanedSharedDll", valueName,
                             @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SharedDLLs", valueName));
@@ -136,6 +142,7 @@ namespace OptimizerWpf.Services
                 }
             }
 
+            ct.ThrowIfCancellationRequested();
             return findings;
         }
 
