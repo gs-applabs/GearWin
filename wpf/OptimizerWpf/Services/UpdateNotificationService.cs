@@ -168,11 +168,13 @@ namespace OptimizerWpf.Services
 
             try
             {
-                var appUpdates = await WingetService.ScanCoordinatedAsync(System.Threading.CancellationToken.None, includeWindows: false, priority: priority);
+                var evidence = await WingetService.ScanWithEvidenceAsync(System.Threading.CancellationToken.None, includeWindows: false, priority: priority);
+                var appUpdates = evidence.Rows;
                 if (Stale()) return;
                 Log($"RunCheckAsync: winget scan found {appUpdates.Count} app update(s)");
-                UpdatesHubService.ReportAppScan(appUpdates.Count);
-                MaybeNotify(appUpdates.Count,
+                UpdatesHubService.ReportAppScan(evidence.AppSourcesConfirmed ? appUpdates.Count : null);
+                if (!evidence.AppSourcesConfirmed) Log("App update inventory incomplete; total not confirmed.");
+                if (evidence.AppSourcesConfirmed || appUpdates.Count > 0) MaybeNotify(appUpdates.Count,
                     () => AppSettingsService.Current.LastNotifiedAppUpdateCount,
                     v => AppSettingsService.Current.LastNotifiedAppUpdateCount = v,
                     LanguageService.T("UpdateNotify_AppsTitle"),
@@ -181,7 +183,7 @@ namespace OptimizerWpf.Services
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη, επαναλαμβανόμενο) - πριν ήταν "catch { }" - μια πραγματική
             // αποτυχία εδώ (π.χ. αν το PATH fallback του WingetService δεν αρκεί σε κάποιο μηχάνημα)
             // ήταν ΑΔΥΝΑΤΟ να εντοπιστεί χωρίς αυτό το log.
-            catch (Exception ex) { Log($"RunCheckAsync: winget scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportAppScan(null); Log($"RunCheckAsync: winget scan threw - {ex}"); }
 
             try
             {
@@ -200,7 +202,7 @@ namespace OptimizerWpf.Services
                 }
                 else UpdatesHubService.ReportDriverScan(null);
             }
-            catch (Exception ex) { Log($"RunCheckAsync: driver scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportDriverScan(null); Log($"RunCheckAsync: driver scan threw - {ex}"); }
 
             // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
             // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
@@ -227,8 +229,9 @@ namespace OptimizerWpf.Services
                         () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:windowsupdate") { UseShellExecute = true }); } catch { } },
                         announce);
                 }
+                else UpdatesHubService.ReportWindowsUpdateScan(null);
             }
-            catch (Exception ex) { Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
 
             // 6.6.0: η ειδοποίηση νέας έκδοσης του GearWin μεταφέρθηκε στο ReleaseCheckService (δικό του timer 30 s/24 ώρες, ETag,
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.
