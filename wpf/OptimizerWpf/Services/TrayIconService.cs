@@ -165,7 +165,12 @@ namespace OptimizerWpf.Services
                 icon.ShowBalloonTip(4000, "GearWin - Complete PC Care",
                     $"{LanguageService.T("Tray_QuickCleanDonePrefix")}{QuickCleanService.FormatSize(freed)}", ToolTipIcon.Info);
             }
-            catch { /* ένα exception εδώ (handler WinForms μενού, εκτός WPF Dispatcher) θα τερμάτιζε την εφαρμογή */ }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(icon, _icon))
+                    icon.ShowBalloonTip(4000, "GearWin - Complete PC Care",
+                        ex.Message, ToolTipIcon.Warning);
+            }
             finally
             {
                 if (ReferenceEquals(icon, _icon) && ReferenceEquals(item, _quickCleanMenuItem))
