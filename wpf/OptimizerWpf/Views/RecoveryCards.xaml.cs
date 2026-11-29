@@ -325,6 +325,7 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _transferCheck;
         private bool _transferCopyActive;
         private bool _profileBundleActive;
+        private bool _profileVerifyActive, _profileStageActive;
 
         private void OnTransferLanguageChanged()
         {
@@ -335,18 +336,23 @@ namespace OptimizerWpf.Views
 
         private void TranslateTransferUi()
         {
-            BtnOfflineRecoveryKit.Content = Translation("Πακέτο offline κλωνοποίησης / επαναφοράς (ειδικοί)", "Offline clone / restore kit (expert)");
+            BtnOfflineRecoveryKit.Content = TransferLocalization.T(TransferText.OfflineKit);
             BtnOfflineRecoveryKit.ToolTip = Translation("Εξαγωγή ZIP για ξεχωριστή εκκίνηση Linux Live. Δεν γράφει σε δίσκο προορισμού.", "Export ZIP for separately booted Linux Live. No target disk writes.");
             TxtTransferTitle.Text = LanguageService.T("Transfer_Title");
             TxtTransferHelp.Text = LanguageService.T("Transfer_Help");
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
             BtnChooseTo.Content = LanguageService.T("Transfer_DestinationFolder");
-            BtnTransferCheck.Content = LanguageService.T(_transferCheck != null && !_transferCopyActive ? "Cancel" : "Transfer_Check");
-            BtnTransferCopy.Content = _transferCopyActive ? LanguageService.T("Cancel") : Translation("Αντιγραφή σε νέο φάκελο", "Copy to new folder");
-            BtnTransferCopy.IsEnabled = (_transferCheck == null || _transferCopyActive) && !_profileBundleActive;
-            BtnProfileBundle.Content = _profileBundleActive ? LanguageService.T("Cancel") : Translation("Πακέτο επιλεγμένων φακέλων", "Selected folder bundle");
+            bool profileRecovery = _profileVerifyActive || _profileStageActive;
+            BtnTransferCheck.Content = LanguageService.T(_transferCheck != null && !_transferCopyActive && !_profileBundleActive && !profileRecovery ? "Cancel" : "Transfer_Check");
+            BtnTransferCopy.Content = _transferCopyActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Copy);
+            BtnTransferCopy.IsEnabled = (_transferCheck == null || _transferCopyActive) && !_profileBundleActive && !profileRecovery;
+            BtnProfileBundle.Content = _profileBundleActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Bundle);
             BtnProfileBundle.IsEnabled = _transferCheck == null || _profileBundleActive;
-            BtnTransferCheck.IsEnabled = !_transferCopyActive && !_profileBundleActive;
+            BtnTransferCheck.IsEnabled = !_transferCopyActive && !_profileBundleActive && !profileRecovery;
+            BtnVerifyProfile.Content = _profileVerifyActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Verify);
+            BtnStageProfile.Content = _profileStageActive ? LanguageService.T("Cancel") : TransferLocalization.T(TransferText.Stage);
+            BtnVerifyProfile.IsEnabled = _transferCheck == null || _profileVerifyActive;
+            BtnStageProfile.IsEnabled = _transferCheck == null || _profileStageActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
@@ -487,6 +493,69 @@ namespace OptimizerWpf.Views
             {
                 _transferCheck = null;
                 _profileBundleActive = false;
+                BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
+                TranslateTransferUi();
+            }
+        }
+
+        private async void VerifyProfile_Click(object sender, RoutedEventArgs e) => await RunProfileRecoveryAsync(false);
+        private async void StageProfile_Click(object sender, RoutedEventArgs e) => await RunProfileRecoveryAsync(true);
+
+        private async System.Threading.Tasks.Task RunProfileRecoveryAsync(bool stage)
+        {
+            if (_transferCheck != null)
+            {
+                if (stage ? _profileStageActive : _profileVerifyActive) _transferCheck.Cancel();
+                return;
+            }
+            var input = new Microsoft.Win32.OpenFolderDialog
+            { Title = TransferLocalization.T(TransferText.SelectBundle) };
+            if (input.ShowDialog() != true) return;
+            string source = input.FolderName;
+            string? destination = null;
+            if (stage)
+            {
+                var target = new Microsoft.Win32.OpenFolderDialog
+                { Title = TransferLocalization.T(TransferText.Destination) };
+                if (target.ShowDialog() != true) return;
+                destination = target.FolderName;
+                if (ThemedMessageBox.Show(TransferLocalization.T(TransferText.ConfirmStage), "GearWin",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
+            if (!IsLoaded || _transferCheck != null) return;
+            using var cancel = new System.Threading.CancellationTokenSource();
+            _transferCheck = cancel;
+            _profileVerifyActive = !stage;
+            _profileStageActive = stage;
+            int generation = _viewGeneration;
+            BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
+            TranslateTransferUi();
+            try
+            {
+                TxtTransferStatus.Text = TransferLocalization.T(stage ? TransferText.Staging : TransferText.Verifying);
+                if (stage)
+                {
+                    var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.ProfileBundle.StageVerifiedBundle(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
+                    if (IsLoaded && generation == _viewGeneration)
+                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                }
+                else
+                {
+                    var result = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.ProfileIntegrity.Verify(source, cancel.Token), cancel.Token), ct: cancel.Token);
+                    if (IsLoaded && generation == _viewGeneration)
+                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + $" ({result.Files:N0} / {result.Bytes:N0} bytes)";
+                }
+            }
+            catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex)
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            finally
+            {
+                _transferCheck = null;
+                _profileVerifyActive = _profileStageActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
             }
