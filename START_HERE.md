@@ -2,6 +2,13 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — 2026-11-29 portable transfer and delivery estimate
+
+- 1f0d02ff69167d563e6f9720cfd8cb8e0ead1022: shared preview/copy checks portable name components (reserved device names, Windows-invalid characters, trailing dots/spaces), FAT32 max file length and encrypted/offline source attributes before writes. Conservative policy; other filesystem limits and Unicode normalization remain open.
+- 8a9ce5614f180e43bb17ac1475a975b345b14887: 17 authored portable-name and FAT32 boundary cases; not executed here.
+- ROADMAP active rows E01–E05, M01–M06, H01–H04, F01 (16 groups) remain the canonical complete scope; X01 excluded by ownership. Planning estimate: 12–18 larger passes for implementation, reconciliation, validation and release packaging, conditional on actual CI, Store account, physical hardware and independent VM access. This is a work-bundle estimate, not a time promise or guarantee. Existing small passes do not correspond to whole work bundles.
+- Next: verified copy safety and Linux/native settings migration; provider updates and hardware/UI coverage; recovery, resource and final same-SHA certification. PR #6 is draft and reported nonmergeable at inspection. No current Windows build/test or installer certified. Preserve all prior evidence and open requirements.
+
 ## ACTIVE CHECKPOINT — 2026-11-29 verified local file transfer
 
 - 2e5ed4092edfdc3a30cce6ec8ea89ee600ef88e9: actual Windows-side copy using existing bounded preflight and common Backup lane. Local/removable ordinary paths only; stages each file with CreateNew, verifies SHA-256 by reread, preserves modification time, promotes without overwrite, never deletes sources. Stops on conflict/error/cancellation; completed copies remain, empty directories may remain, partial staging cleanup is best effort. Path checks are not handle-based protection against hostile concurrent substitution. No ACL, ADS, symlinks, application settings, Linux-native copy or resumable journal support.
