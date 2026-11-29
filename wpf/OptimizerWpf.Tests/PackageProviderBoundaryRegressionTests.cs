@@ -36,14 +36,15 @@ public class PackageProviderBoundaryRegressionTests
     [Fact]
     public void ModuleUpdateScriptRequiresExplicitScopeAndVerification()
     {
-        string script = WingetService.BuildPsModuleUpdateScript("Pester");
+        string script = WingetService.BuildPsModuleUpdateScript("Pester", "5.1.0");
         Assert.Contains("$name = 'Pester'", script);
+        Assert.Contains("$target = [version]'5.1.0'", script);
         Assert.Contains("-Scope CurrentUser", script);
         Assert.Contains("-RequiredVersion", script);
         Assert.Contains("GEARWIN_MODULE_VERIFIED", script);
         Assert.DoesNotContain("Set-PSRepository", script);
         Assert.DoesNotContain("-Force", script);
-        Assert.Throws<System.ArgumentException>(() => WingetService.BuildPsModuleUpdateScript("a*"));
+        Assert.Throws<System.ArgumentException>(() => WingetService.BuildPsModuleUpdateScript("a*", "5.1.0"));
         string encoded = WingetService.EncodedPowerShellArguments(script).Split(' ')[^1];
         Assert.Equal(script, System.Text.Encoding.Unicode.GetString(System.Convert.FromBase64String(encoded)));
     }
@@ -64,6 +65,25 @@ public class PackageProviderBoundaryRegressionTests
         Assert.Empty(WingetService.ParsePsModuleUpdates("{}"));
         Assert.Empty(WingetService.ParsePsModuleUpdates("["));
     }
+
+    [Theory]
+    [InlineData("npm")]
+    [InlineData("pnpm")]
+    [InlineData("psmodule")]
+    public async Task MissingProjectOrSelectedVersionDoesNotStartMutation(string source)
+    {
+        var result = await WingetService.UpgradeDetailedAsync("example", source);
+        Assert.False(result.Ok);
+        Assert.NotNull(result.Reason);
+    }
+
+    [Theory]
+    [InlineData("1.2.3", true)]
+    [InlineData("?", false)]
+    [InlineData("1.2.3-preview", false)]
+    [InlineData("1.2;exit", false)]
+    public void SelectedModuleTargetMustBeAStableVersion(string value, bool expected)
+        => Assert.Equal(expected, WingetService.TryModuleTarget(value, out _));
 
     [Fact]
     public void WinGetUninstallIsSourceRestricted()
