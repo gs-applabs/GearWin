@@ -2,6 +2,10 @@
 
 Updated 2026-11-28. This is the single current entry point for a new ChatGPT/Claude Code session. Repository: gs-applabs/GearWin. Active branch: release/7.1.0-ultra. Draft integration PR: #6 (base release/7.0.0-validation). Resolve live branch HEAD first; last fully validated source 7960011c034d9e5a49605b2d34e73a0e37f6ca61; current HEAD includes newer history/product reconciliation. Master audit reference: c025e12d3e4cc8d3dc2be63d27f30b0aa8f34132. Never reset or blindly merge. No final release yet.
 
+## ACTIVE CHECKPOINT — ULTRA GIGA PASS cleanup completeness
+
+ULTRA GIGA PASS (2026-11-29), E01/M04/M05: optional incomplete-evidence callback in existing MaintenancePaths traversal; QuickClean category completeness, partial cleanup exception with confirmed logical bytes, recycle-bin readback and independent categories; automatic recommended cleanup refuses known incomplete inventory; shared impact tracking records partial bytes; Health Check disables cleanup choices on incomplete scan and shows partial outcomes; tray surfaces warnings. Source commits 208d2db6, c027b0bf, 237da48f, 391f7d06, ec6e9882; 22ee8907 adds two authored fixtures (locked file and partial-byte accounting). Exact PR workflow query for 22ee8907 returned no runs; push workflows excluded. No current compile/test/installer confirmation. Remaining: inaccessible/unsafe root classification (existing IsOrdinaryLocalPath can conflate access failure and policy exclusion), other cleanup callers/scheduled/browser outcome propagation, complete UI localization, native tests and other passive stages. All canonical backlog IDs remain active; no final certification or merge.
+
 ## ACTIVE CHECKPOINT — GIGA PASS 1 (2026-11-29)
 
 - 5b004020464fc6b086a7d998a20dc840ecdce02a, 78c3907f9580d398e000c70911cc92eb14d3b562: cancellation at read-only file enumeration and core admission; Health Check requests only UserTemp, ThumbnailCache and BrowserCache. Existing overlap ownership rules retained; no unrelated file measurement or Recycle Bin query.
