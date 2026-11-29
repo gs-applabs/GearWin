@@ -85,3 +85,7 @@ E01 cleanup and registry; E02 localization/help; E03 windows/hotkeys; E04 icons/
 - 2449500 / 0999398 / 76900fb: 42 translated values (3 strings x 14 languages), including consent, plus existing localized search. Supplementary catalog remains pending consolidation; result diagnostics and all other language gaps remain.
 - e9a50f7: authored disposable preview/allowlist/digest/tamper regression. No actual user settings mutation tested. No build or CI execution verified in this pass.
 - All existing acceptance IDs and requirements retained, no release/merge or installer certification. Continue remaining functional gaps, including explicit application mapping, all skin/translation/security and recovery work; then exact-SHA certification.
+
+
+## Workspace consolidation — 2026-11-29
+Historical workspace handoffs are archived and indexed (30 exact extracted text substrings), plus seven individually preserved legacy text files and the complete 53-item visible workspace inventory. See docs/archive/WORKSPACE-RETENTION.md. Original project binary files could not be materialized or copied; no Project attachment deletion succeeded. Use tools/backup-workspace.py for one cumulative offline Git bundle when authenticated repository access is available. Preserve required asset generators and rejected concepts as reproducible sources; the upstream OpsisUI6 exporter remains missing in this branch. No source functionality or frozen RC1 changed; all acceptance gates remain open.
