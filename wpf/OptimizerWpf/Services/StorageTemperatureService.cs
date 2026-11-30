@@ -110,7 +110,34 @@ internal static class StorageTemperatureService
         catch { return null; }
     }
 
-    private static int? ReadReliabilityCounter(uint number)
+    internal sealed record ReliabilityReading(int? Temperature, int? WearPercent, ulong? PowerOnHours,
+        ulong? ReadErrorsUncorrected, ulong? WriteErrorsUncorrected);
+
+    // CIM counter properties are unsigned integers (temperature is separately
+    // validated). Do not convert null, text, signed sentinel or floating values
+    // into an apparently valid zero.
+    internal static ulong? ReadUnsignedCounter(object? value) => value switch
+    {
+        byte n when n != byte.MaxValue => n,
+        ushort n when n != ushort.MaxValue => n,
+        uint n when n != uint.MaxValue => n,
+        ulong n when n != ulong.MaxValue => n,
+        _ => null
+    };
+
+    internal static ReliabilityReading ParseReliabilityReading(object? temperature, object? wear,
+        object? hours, object? readErrors, object? writeErrors)
+    {
+        var t = ReadUnsignedCounter(temperature);
+        var w = ReadUnsignedCounter(wear);
+        return new(t.HasValue && SensorService.IsValidTemperature(t.Value) ? (int)t.Value : null,
+            w.HasValue && w.Value <= 100 ? (int)w.Value : null,
+            ReadUnsignedCounter(hours), ReadUnsignedCounter(readErrors), ReadUnsignedCounter(writeErrors));
+    }
+
+    private static int? ReadReliabilityCounter(uint number) => ReadReliability(number)?.Temperature;
+
+    internal static ReliabilityReading? ReadReliability(uint number)
     {
         try
         {
@@ -119,32 +146,34 @@ internal static class StorageTemperatureService
                 new ObjectQuery($"SELECT * FROM MSFT_Disk WHERE Number = {number}"),
                 new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true });
             using var disks = searcher.Get();
+            int diskCount = 0;
+            ReliabilityReading? reading = null;
             foreach (ManagementObject disk in disks)
             {
                 using (disk)
-                using (var counters = disk.GetRelated("MSFT_StorageReliabilityCounter", "MSFT_DiskToStorageReliabilityCounter", null, null, null, null, false,
-                    new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true }))
                 {
-                    int? temperature = null;
+                    if (++diskCount != 1) return null;
+                    using var counters = disk.GetRelated("MSFT_StorageReliabilityCounter", "MSFT_DiskToStorageReliabilityCounter", null, null, null, null, false,
+                        new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true });
                     int count = 0;
                     foreach (ManagementObject counter in counters)
                     {
                         using (counter)
                         {
-                            count++;
-                            if (counter["Temperature"] is object value)
+                            if (++count != 1) return null;
+                            object? Property(string name)
                             {
-                                int temp = Convert.ToInt32(value);
-                                if (SensorService.IsValidTemperature(temp)) temperature = temp;
+                                try { return counter[name]; } catch (ManagementException) { return null; }
                             }
+                            reading = ParseReliabilityReading(Property("Temperature"), Property("Wear"),
+                                Property("PowerOnHours"), Property("ReadErrorsUncorrected"), Property("WriteErrorsUncorrected"));
                         }
                     }
-                    return count == 1 ? temperature : null;
                 }
             }
+            return diskCount == 1 ? reading : null;
         }
-        catch { }
-        return null;
+        catch { return null; }
     }
 
     internal static uint? ParseDiskNumber(ReadOnlySpan<byte> extents)
@@ -161,7 +190,7 @@ internal static class StorageTemperatureService
         uint version = BinaryPrimitives.ReadUInt32LittleEndian(data);
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(4));
         int count = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(12));
-        if (version < header || version > size || size > data.Length || size < header || count == 0 ||
+        if (version < header + item || version > size || size > data.Length || size < header || count == 0 ||
             count > (size - header) / item) return null;
         int? composite = null;
         bool seenComposite = false;

@@ -70,7 +70,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        internal static bool RefreshDue(long now, long last) => last == 0 || now - last >= 3000;
+        internal static bool RefreshDue(long now, long last) => last == 0 || now < last || now - last >= 3000;
 
         public static void Close()
         {
@@ -149,7 +149,7 @@ namespace OptimizerWpf.Services
             if (!RefreshDue(now, _lastRefresh)) return;
             FailedHardware.Clear();
             foreach (var hw in computer.Hardware) UpdateTree(hw);
-            _lastRefresh = now;
+            _lastRefresh = Environment.TickCount64;
         }
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "η θερμοκρασία... φαίνεται η ίδια σε CPU/GPU"): "Package" από
@@ -180,9 +180,13 @@ namespace OptimizerWpf.Services
             !name.Contains("resolution", StringComparison.OrdinalIgnoreCase) &&
             !name.Contains("maximum", StringComparison.OrdinalIgnoreCase) &&
             !name.Contains("critical", StringComparison.OrdinalIgnoreCase) &&
-            !name.Contains("warning", StringComparison.OrdinalIgnoreCase);
+            !name.Contains("warning", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("distance", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("TjMax", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("offset", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("target", StringComparison.OrdinalIgnoreCase);
 
-        private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "Tctl", "Tdie", "CPU Die", "Core Average", "Core Max", "Core #" };
+        private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "CPU Die", "Tdie", "Tctl", "Core Average", "Core Max", "Core #" };
         private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
         private static readonly string[] GpuVoltageNames = { "GPU Core", "GPU Voltage", "Core Voltage", "VDDC" };
 
@@ -251,12 +255,12 @@ namespace OptimizerWpf.Services
             {
                 if (_closed) return null;
                 long now = Environment.TickCount64;
-                if (_gpuTemperatureAt != 0 && now - _gpuTemperatureAt < 3000) return _gpuTemperature;
+                if (_gpuTemperatureAt != 0 && !RefreshDue(now, _gpuTemperatureAt)) return _gpuTemperature;
                 var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ?? ReadVendorTemperature(GetNvidiaTemperatureViaNvml, ref _nvidiaUnavailableAt);
                 var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ?? ReadVendorTemperature(GetAmdTemperatureViaAdl, ref _amdUnavailableAt);
                 var intel = GetTemperature(HardwareType.GpuIntel, GpuCoreNames);
                 // Aggregate the hottest confirmed GPU instead of masking a hot second vendor.
-                _gpuTemperature = new int?[] { nvidia, amd, intel }.Max();
+                _gpuTemperature = HighestTemperature(nvidia, amd, intel);
                 _gpuTemperatureAt = Environment.TickCount64;
                 return _gpuTemperature;
             }
@@ -268,6 +272,8 @@ namespace OptimizerWpf.Services
         // δεν εκθέτει άμεσα GPU core voltage, και το αντίστοιχο ADL call θα χρειαζόταν ξεχωριστό δομημένο
         // P/Invoke (ADL_Overdrive5_CurrentActivity_Get) εκτός πεδίου εδώ - όταν το VBS/HVCI μπλοκάρει το
         // LibreHardwareMonitorLib, δείχνει τίμια "--" (ίδιο σκεπτικό ειλικρίνειας με όλα τα sensors εδώ).
+        internal static int? HighestTemperature(params int?[] readings) => readings.Where(v => v.HasValue && IsValidTemperature(v.Value)).Max();
+
         public static double? GetGpuVoltageVolts() =>
             GetVoltage(HardwareType.GpuNvidia, GpuVoltageNames) ??
             GetVoltage(HardwareType.GpuAmd, GpuVoltageNames) ??

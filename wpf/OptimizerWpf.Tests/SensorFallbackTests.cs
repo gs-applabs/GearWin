@@ -24,6 +24,11 @@ public class SensorFallbackTests
     [InlineData("Critical Temperature", false)]
     [InlineData("Thermal Sensor High Limit", false)]
     [InlineData("Temperature Sensor Resolution", false)]
+    [InlineData("Core Distance to TjMax", false)]
+    [InlineData("CPU Temperature Offset", false)]
+    [InlineData("CPU Target Temperature", false)]
+    [InlineData("CPU Die (average)", true)]
+    [InlineData("Core (Tctl/Tdie)", true)]
     public void LiveSensorIsNotConfusedWithLimit(string name, bool expected)
         => Assert.Equal(expected, SensorService.IsLiveTemperatureName(name));
 
@@ -54,6 +59,80 @@ public class SensorFallbackTests
         var malformed = Descriptor(44);
         BinaryPrimitives.WriteUInt16LittleEndian(malformed.AsSpan(12), 99);
         Assert.Null(StorageTemperatureService.ParseDescriptor(malformed));
+    }
+
+    [Fact]
+    public void StorageDescriptorRejectsConflictingPrimarySensorAndInvalidVersion()
+    {
+        var duplicate = new byte[56];
+        Descriptor(42).CopyTo(duplicate, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(duplicate.AsSpan(4), 56);
+        BinaryPrimitives.WriteUInt16LittleEndian(duplicate.AsSpan(12), 2);
+        BinaryPrimitives.WriteInt16LittleEndian(duplicate.AsSpan(42), 60);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(duplicate));
+        BinaryPrimitives.WriteUInt16LittleEndian(duplicate.AsSpan(40), 1);
+        Assert.Equal(42, StorageTemperatureService.ParseDescriptor(duplicate));
+        var invalid = Descriptor(42);
+        BinaryPrimitives.WriteUInt32LittleEndian(invalid, 41);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(invalid));
+        BinaryPrimitives.WriteUInt32LittleEndian(invalid, 24);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(invalid));
+    }
+
+    [Fact]
+    public void AggregateTemperatureIgnoresUnknownReadingsAndVendorOrder()
+    {
+        Assert.Equal(75, SensorService.HighestTemperature(40, null, 75, 0, 999));
+        Assert.Equal(75, SensorService.HighestTemperature(75, 40));
+        Assert.Null(SensorService.HighestTemperature(null, 0, 999));
+    }
+
+    [Theory]
+    [InlineData(1000L, 0L, true)]
+    [InlineData(3000L, 1000L, false)]
+    [InlineData(4000L, 1000L, true)]
+    [InlineData(900L, 1000L, true)]
+    public void SensorRefreshRecoversFromClockDiscontinuity(long now, long last, bool expected)
+        => Assert.Equal(expected, SensorService.RefreshDue(now, last));
+
+    [Fact]
+    public void ReliabilityCountersPreserveUnsignedValuesAndUnknownFields()
+    {
+        var reading = StorageTemperatureService.ParseReliabilityReading((byte)42, (byte)12, (ushort)4200, 0UL, 15UL);
+        Assert.Equal(42, reading.Temperature);
+        Assert.Equal(12, reading.WearPercent);
+        Assert.Equal(4200UL, reading.PowerOnHours);
+        Assert.Equal(0UL, reading.ReadErrorsUncorrected);
+        Assert.Equal(15UL, reading.WriteErrorsUncorrected);
+        var unknown = StorageTemperatureService.ParseReliabilityReading(null, (byte)101, ushort.MaxValue, ulong.MaxValue, -1);
+        Assert.Null(unknown.Temperature);
+        Assert.Null(unknown.WearPercent);
+        Assert.Null(unknown.PowerOnHours);
+        Assert.Null(unknown.ReadErrorsUncorrected);
+        Assert.Null(unknown.WriteErrorsUncorrected);
+    }
+
+    [Fact]
+    public void ReliabilityCountersDoNotConvertTextOrSignedValues()
+    {
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter("0"));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(0));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(0.0));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(byte.MaxValue));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(uint.MaxValue));
+        Assert.Equal(0UL, StorageTemperatureService.ReadUnsignedCounter((byte)0));
+    }
+
+    [Fact]
+    public void ReliabilityDisplayDistinguishesUnavailableAndZero()
+    {
+        var reading = new StorageTemperatureService.ReliabilityReading(null, 0, null, 0, null);
+        var display = OptimizerWpf.Views.SystemView.FormatReliability(reading, false, "N/A");
+        Assert.Contains("Temperature: N/A", display);
+        Assert.Contains("Wear: 0%", display);
+        Assert.Contains("Power-on hours: N/A", display);
+        Assert.Contains("0 / N/A", display);
+        Assert.Contains("N/A", OptimizerWpf.Views.SystemView.FormatReliability(null, true, "N/A"));
     }
 
     [Fact]

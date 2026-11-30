@@ -19,7 +19,10 @@ namespace OptimizerWpf.Services
 
     public record StorageDriveInfo(
         string Letter, string Label, string Model, string Health, string BusType, string FileSystem,
-        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb);
+        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb)
+    {
+        internal StorageTemperatureService.ReliabilityReading? Reliability { get; init; }
+    }
 
     public record OsInfo(
         string? Caption, string? Version, string? Build, string? Edition, string? Architecture,
@@ -74,16 +77,39 @@ namespace OptimizerWpf.Services
             lock (_gate) { _generation++; _cachedSummary = null; }
         }
 
-        public static Task<DeviceSummary> GetSummaryAsync()
+        private static int _inflightGeneration;
+        private static string? _inflightLanguage;
+
+        public static async Task<DeviceSummary> GetSummaryAsync()
         {
-            lock (_gate)
+            while (true)
             {
-                if (_inflight is { IsCompleted: false }) return _inflight;
-                var language = LanguageService.Current;
-                if (_cachedSummary != null && _cachedLanguage == language &&
-                    Environment.TickCount64 - _cachedAt < 120000)
-                    return Task.FromResult(_cachedSummary);
-                return _inflight = RunSharedAsync(_generation, language);
+                Task<DeviceSummary> request;
+                int generation;
+                string language;
+                lock (_gate)
+                {
+                    generation = _generation;
+                    language = LanguageService.Current;
+                    if (_cachedSummary != null && _cachedLanguage == language &&
+                        SharedTelemetryService.IsFresh(Environment.TickCount64, _cachedAt, 120000))
+                        return _cachedSummary;
+                    if (_inflight is { IsCompleted: false }) request = _inflight;
+                    else
+                    {
+                        _inflightGeneration = generation;
+                        _inflightLanguage = language;
+                        request = _inflight = RunSharedAsync(generation, language);
+                    }
+                    generation = _inflightGeneration;
+                    language = _inflightLanguage!;
+                }
+                var result = await request.ConfigureAwait(false);
+                lock (_gate)
+                    if (generation == _generation && LanguageService.Current == language)
+                        return result;
+                // Invalidated while reading: wait for the same worker to finish,
+                // then share a new observation, never publish its stale result.
             }
         }
 
@@ -203,27 +229,23 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<StorageDriveInfo> GetDrives()
         {
             var result = new List<StorageDriveInfo>();
+            var physical = new Dictionary<(uint Number, string Pnp), DriveTypeService.PhysicalObservation>();
             foreach (var drive in System.IO.DriveInfo.GetDrives().Where(d => d.IsReady && (d.DriveType == System.IO.DriveType.Fixed || d.DriveType == System.IO.DriveType.Removable)))
             {
                 try
                 {
                     var letter = drive.Name.TrimEnd('\\').TrimEnd(':');
-                    var model = DriveTypeService.GetDiskModel(drive.Name) ?? "?";
-                    // ΝΕΟ v3.3.0 - το πραγματικό BusType (SATA/USB/NVMe/...) από τη Storage Management
-                    // WMI API απευθείας, όχι το χονδρικό 4-τιμών PhysicalDriveKind enum που
-                    // χρησιμοποιείται αλλού στην εφαρμογή για το εικονίδιο του πλακιδίου.
-                    var busType = DriveTypeService.GetBusTypeName(drive.Name) ?? "?";
-                    // ΔΙΟΡΘΩΣΗ (roadmap "Τάση υγείας δίσκου") - το Health ήταν hardcoded "Healthy",
-                    // ΠΟΤΕ δεν άλλαζε - τώρα πραγματικό SMART predictive-failure query (root\WMI), με
-                    // ρητή "Άγνωστη" τιμή όταν δεν μπορεί να επιβεβαιωθεί (π.χ. συχνά σε NVMe) αντί για
-                    // ψευδές "Healthy".
-                    var smartHealthy = DriveTypeService.GetSmartHealthy(drive.Name);
+                    var observation = DriveTypeService.ReadPhysicalObservation(drive.Name, physical);
+                    var model = observation.Model ?? "?";
+                    var busType = observation.Bus ?? "?";
+                    var smartHealthy = observation.Healthy;
                     var health = smartHealthy switch { true => "Healthy", false => "Warning", null => "Unknown" };
                     result.Add(new StorageDriveInfo(
                         letter, string.IsNullOrWhiteSpace(drive.VolumeLabel) ? "(No label)" : drive.VolumeLabel,
                         model, health, busType, drive.DriveFormat, "?", "?", "Online",
                         Math.Round(drive.AvailableFreeSpace / 1024.0 / 1024.0 / 1024.0, 1),
-                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1)));
+                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1))
+                    { Reliability = observation.Reliability });
                 }
                 catch { }
             }
