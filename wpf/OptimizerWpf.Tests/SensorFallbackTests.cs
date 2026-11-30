@@ -208,4 +208,38 @@ public class SensorFallbackTests
         Assert.True(MyDeviceService.SummarizeMemory(new[] { a }, true).InventoryComplete);
         Assert.Equal(16, MyDeviceService.SummarizeMemory(new[] { a }, true).TotalGb);
     }
+
+    [Fact]
+    public void NvmeHealthDescriptorValidatesIdentityAndBoundsAndRetainsWearAbove100()
+    {
+        var buffer = StorageTemperatureService.NvmeHealthRequest();
+        Assert.Equal(50u, BinaryPrimitives.ReadUInt32LittleEndian(buffer));
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer, 48);
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(4), 48);
+        var log = buffer.AsSpan(48);
+        log[0] = 4;
+        BinaryPrimitives.WriteUInt16LittleEndian(log[1..], 315);
+        log[3] = 98;
+        log[5] = 123;
+        BinaryPrimitives.WriteUInt64LittleEndian(log[128..], 12000);
+        BinaryPrimitives.WriteUInt64LittleEndian(log[144..], 5);
+        BinaryPrimitives.WriteUInt64LittleEndian(log[160..], 7);
+        var result = StorageTemperatureService.ParseNvmeHealthDescriptor(buffer)!;
+        Assert.True(result.IsNvmeLog);
+        Assert.Equal(42, result.Temperature);
+        Assert.Equal(123, result.WearPercent);
+        Assert.Equal((byte)4, result.CriticalWarning);
+        Assert.Equal(98, result.AvailableSpare);
+        Assert.Equal(12000UL, result.PowerOnHours);
+        Assert.Equal(5UL, result.UnsafeShutdowns);
+        Assert.Equal(7UL, result.MediaErrors);
+        Assert.Null(result.ReadErrorsUncorrected);
+        Assert.Contains("123%", OptimizerWpf.Views.SystemView.FormatReliability(result, false, "N/A"));
+        log[136] = 1;
+        Assert.Null(StorageTemperatureService.ParseNvmeHealthDescriptor(buffer)!.PowerOnHours);
+        Assert.Null(StorageTemperatureService.ParseNvmeHealthDescriptor(buffer.AsSpan(0, buffer.Length - 1)));
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(24), uint.MaxValue);
+        Assert.Null(StorageTemperatureService.ParseNvmeHealthDescriptor(buffer));
+        Assert.Null(StorageTemperatureService.ParseNvmeHealthLog(new byte[512]));
+    }
 }

@@ -104,14 +104,87 @@ internal static class StorageTemperatureService
             var reading = temperature == null ? null : ParseDescriptor(temperature);
             if (reading.HasValue) return ResolveDiskNumber(drive) == number ? reading : null;
             if (ResolveDiskNumber(drive) != number) return null;
-            var fallback = SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
+            var native = bus == 17 ? ReadNvmeHealth(disk)?.Temperature : null;
+            var fallback = native ?? SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
             return ResolveDiskNumber(drive) == number ? fallback : null;
         }
         catch { return null; }
     }
 
     internal sealed record ReliabilityReading(int? Temperature, int? WearPercent, ulong? PowerOnHours,
-        ulong? ReadErrorsUncorrected, ulong? WriteErrorsUncorrected);
+        ulong? ReadErrorsUncorrected, ulong? WriteErrorsUncorrected)
+    {
+        internal bool IsNvmeLog { get; init; }
+        internal byte? CriticalWarning { get; init; }
+        internal int? AvailableSpare { get; init; }
+        internal ulong? MediaErrors { get; init; }
+        internal ulong? UnsafeShutdowns { get; init; }
+    }
+
+    // Microsoft's documented IOCTL_STORAGE_QUERY_PROPERTY NVMe log-page path.
+    // Read-only, no protocol command passthrough, no vendor driver installation.
+    private const int ProtocolSize = 40, DescriptorSize = 48, NvmeLogSize = 512;
+
+    internal static byte[] NvmeHealthRequest()
+    {
+        var request = new byte[DescriptorSize + NvmeLogSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(request, 50); // StorageDeviceProtocolSpecificProperty
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(8), 3); // ProtocolTypeNvme
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(12), 2); // NVMeDataTypeLogPage
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(16), 2); // SMART / Health log
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(24), ProtocolSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(28), NvmeLogSize);
+        return request;
+    }
+
+    private static ReliabilityReading? ReadNvmeHealth(SafeFileHandle disk)
+    {
+        var request = NvmeHealthRequest();
+        var output = new byte[request.Length];
+        return DeviceIoControl(disk, StorageQueryProperty, request, request.Length, output, output.Length,
+            out int used, IntPtr.Zero) && used >= 0 && used <= output.Length
+            ? ParseNvmeHealthDescriptor(output.AsSpan(0, used)) : null;
+    }
+
+    internal static ReliabilityReading? ParseNvmeHealthDescriptor(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < DescriptorSize ||
+            BinaryPrimitives.ReadUInt32LittleEndian(data) != DescriptorSize ||
+            BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != DescriptorSize ||
+            BinaryPrimitives.ReadUInt32LittleEndian(data[8..]) != 3 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(data[12..]) != 2 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(data[16..]) != 2) return null;
+        uint offset = BinaryPrimitives.ReadUInt32LittleEndian(data[24..]);
+        uint length = BinaryPrimitives.ReadUInt32LittleEndian(data[28..]);
+        if (offset < ProtocolSize || length < NvmeLogSize ||
+            8UL + offset + length > (ulong)data.Length) return null;
+        return ParseNvmeHealthLog(data.Slice(8 + (int)offset, NvmeLogSize));
+    }
+
+    internal static ReliabilityReading? ParseNvmeHealthLog(ReadOnlySpan<byte> log)
+    {
+        if (log.Length < NvmeLogSize) return null;
+        bool allZero = true;
+        foreach (byte value in log[..NvmeLogSize]) if (value != 0) { allZero = false; break; }
+        if (allZero) return null;
+        int temperature = BinaryPrimitives.ReadUInt16LittleEndian(log[1..]) - 273;
+        // The protocol reports 128-bit counters. Do not silently truncate.
+        static ulong? Counter(ReadOnlySpan<byte> value)
+        {
+            if (BinaryPrimitives.ReadUInt64LittleEndian(value[8..]) != 0) return null;
+            return BinaryPrimitives.ReadUInt64LittleEndian(value);
+        }
+        // PercentageUsed can legitimately exceed 100; 255 represents >=255.
+        return new ReliabilityReading(SensorService.IsValidTemperature(temperature) ? temperature : null,
+            log[5], Counter(log.Slice(128, 16)), null, null)
+        {
+            IsNvmeLog = true,
+            CriticalWarning = log[0],
+            AvailableSpare = log[3] <= 100 ? log[3] : null,
+            MediaErrors = Counter(log.Slice(160, 16)),
+            UnsafeShutdowns = Counter(log.Slice(144, 16))
+        };
+    }
 
     // CIM counter properties are unsigned integers (temperature is separately
     // validated). Do not convert null, text, signed sentinel or floating values
@@ -135,9 +208,27 @@ internal static class StorageTemperatureService
             ReadUnsignedCounter(hours), ReadUnsignedCounter(readErrors), ReadUnsignedCounter(writeErrors));
     }
 
-    private static int? ReadReliabilityCounter(uint number) => ReadReliability(number)?.Temperature;
+    private static int? ReadReliabilityCounter(uint number) => ReadWindowsReliability(number)?.Temperature;
 
     internal static ReliabilityReading? ReadReliability(uint number)
+    {
+        try
+        {
+            using (var disk = Open(@"\\.\PhysicalDrive" + number))
+            {
+                if (!disk.IsInvalid)
+                {
+                    var descriptor = QueryProperty(disk, 0);
+                    if (descriptor != null && ParseBusType(descriptor) == 17 &&
+                        ReadNvmeHealth(disk) is { } native) return native;
+                }
+            }
+        }
+        catch { /* retain the existing WMI provider fallback */ }
+        return ReadWindowsReliability(number);
+    }
+
+    private static ReliabilityReading? ReadWindowsReliability(uint number)
     {
         try
         {

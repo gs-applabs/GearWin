@@ -286,6 +286,17 @@ namespace OptimizerWpf.Views
             string Number(ulong? value) => value?.ToString("N0") ?? unavailable;
             string Temperature(int? value) => value.HasValue ? $"{value.Value} °C" : unavailable;
             string Wear(int? value) => value.HasValue ? $"{value.Value}%" : unavailable;
+            if (reading.IsNvmeLog)
+                return "NVMe SMART / Health Log\n" +
+                    (greek ? "Θερμοκρασία: " : "Temperature: ") + Temperature(reading.Temperature) + " · " +
+                    (greek ? "Εκτιμώμενη χρήση αντοχής: " : "Estimated endurance used: ") +
+                    (reading.WearPercent == 255 ? "≥255%" : Wear(reading.WearPercent)) + "\n" +
+                    (greek ? "Ώρες λειτουργίας: " : "Power-on hours: ") + Number(reading.PowerOnHours) + " · " +
+                    (greek ? "Διαθέσιμο απόθεμα: " : "Available spare: ") + Wear(reading.AvailableSpare) + "\n" +
+                    (greek ? "Σφάλματα μέσου: " : "Media errors: ") + Number(reading.MediaErrors) + " · " +
+                    (greek ? "Μη ασφαλείς τερματισμοί: " : "Unsafe shutdowns: ") + Number(reading.UnsafeShutdowns) + "\n" +
+                    (greek ? "Κρίσιμες προειδοποιήσεις: " : "Critical warnings: ") +
+                    (reading.CriticalWarning is byte warning ? $"0x{warning:X2}" : unavailable);
             return (greek ? "Μετρητές αξιοπιστίας Windows" : "Windows reliability counters") + "\n" +
                 (greek ? "Θερμοκρασία: " : "Temperature: ") + Temperature(reading.Temperature) + " · " +
                 (greek ? "Φθορά: " : "Wear: ") + Wear(reading.WearPercent) + "\n" +
