@@ -77,4 +77,33 @@ public class StorageResultRowTests
         }
         finally { System.IO.Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task DetailedDiskInventoryCountsRootFilesAndBoundsRetainedResults()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.txt"), new byte[100]);
+            for (int n = 1; n <= 20; n++)
+            {
+                var folder = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "folder" + n));
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder.FullName, "data.bin"), new byte[n]);
+            }
+            var excluded = System.IO.Path.Combine(root, "folder20");
+            var snapshot = await OptimizerWpf.Services.DiskAnalysisService.DetailedDrilldownAsync(
+                new[] { root }, default, new[] { excluded }, 10);
+            Assert.Equal(290L, snapshot.ObservedBytes);
+            Assert.Equal(20L, snapshot.FileCount);
+            Assert.Equal(19, snapshot.FolderCount);
+            Assert.Equal(10, snapshot.Files.Count);
+            Assert.Equal(10, snapshot.Folders.Count);
+            Assert.Equal(100L, snapshot.Files[0].Bytes);
+            Assert.Equal(19L, snapshot.Folders[0].Bytes);
+            Assert.Contains(snapshot.Types, row => row.Name == ".txt" && row.Bytes == 100);
+            Assert.Contains(snapshot.Types, row => row.Name == ".bin" && row.Bytes == 190);
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
 }

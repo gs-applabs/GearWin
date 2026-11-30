@@ -15,7 +15,14 @@ namespace OptimizerWpf.Services
         public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
     }
     public record DiskAnalysisResult(double TotalUsedGb, IReadOnlyList<DiskCategory> Categories);
-    public record DiskSubfolderSize(string Name, double SizeGb);
+    public record DiskSubfolderSize(string Name, double SizeGb)
+    {
+        public string FullPath { get; init; } = "";
+        public long Bytes { get; init; }
+    }
+    internal record DiskDrilldownSnapshot(IReadOnlyList<DiskSubfolderSize> Folders,
+        IReadOnlyList<DiskSubfolderSize> Files, IReadOnlyList<DiskSubfolderSize> Types,
+        long ObservedBytes, long FileCount, int FolderCount, int RetainedLimit);
 
     // C# port of the category-detection scan script embedded in Optimizer.ps1's
     // Start-DiskCategoryAnalysis (line ~18167) - same category roots (Steam/Epic/Origin/EA/GOG/
@@ -107,7 +114,16 @@ namespace OptimizerWpf.Services
         // καθένα" - ταξινομημένο φθίνουσα, μέχρι 40 αποτελέσματα, ίδιο όριο με το ps1.
         public static Task<IReadOnlyList<DiskSubfolderSize>> DrilldownAsync(IReadOnlyList<string> roots, System.Threading.CancellationToken ct = default,
             IReadOnlyList<string>? excludedRoots = null) =>
-            Task.Run(() => { _ct = ct; try { return Drilldown(roots, excludedRoots ?? Array.Empty<string>()); } finally { _ct = default; } }, ct);
+            DrilldownFoldersAsync(roots, ct, excludedRoots);
+
+        private static async Task<IReadOnlyList<DiskSubfolderSize>> DrilldownFoldersAsync(IReadOnlyList<string> roots,
+            System.Threading.CancellationToken ct, IReadOnlyList<string>? excludedRoots) =>
+            (await DetailedDrilldownAsync(roots, ct, excludedRoots).ConfigureAwait(false)).Folders;
+
+        internal static Task<DiskDrilldownSnapshot> DetailedDrilldownAsync(IReadOnlyList<string> roots,
+            System.Threading.CancellationToken ct, IReadOnlyList<string>? excludedRoots = null, int limit = 100) =>
+            Task.Run(() => { _ct = ct; try { return Drilldown(roots, excludedRoots ?? Array.Empty<string>(), Math.Clamp(limit, 10, 100)); }
+                finally { _ct = default; } }, ct);
 
         internal static IReadOnlyList<string> CanonicalRoots(IEnumerable<string> roots)
         {
@@ -122,30 +138,74 @@ namespace OptimizerWpf.Services
             excluded.Any(root => string.Equals(Path.TrimEndingDirectorySeparator(path), root, StringComparison.OrdinalIgnoreCase)
                 || MaintenancePaths.IsWithin(root, path));
 
-        private static IReadOnlyList<DiskSubfolderSize> Drilldown(IReadOnlyList<string> roots, IReadOnlyList<string> excluded)
+        private static DiskDrilldownSnapshot Drilldown(IReadOnlyList<string> roots, IReadOnlyList<string> excluded, int limit)
         {
-            var results = new List<DiskSubfolderSize>();
+            var folders = new PriorityQueue<DiskSubfolderSize, long>();
+            var files = new PriorityQueue<DiskSubfolderSize, long>();
+            var types = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            long bytes = 0, fileCount = 0, overflow = 0;
+            int folderCount = 0;
+            const int typeLimit = 256;
+            static DiskSubfolderSize Row(string name, string path, long size) =>
+                new(name, size / 1073741824.0) { FullPath = path, Bytes = size };
+            void Keep(PriorityQueue<DiskSubfolderSize, long> queue, DiskSubfolderSize row)
+            {
+                if (queue.Count < limit) queue.Enqueue(row, row.Bytes);
+                else if (queue.TryPeek(out _, out long min) && row.Bytes > min) queue.EnqueueDequeue(row, row.Bytes);
+            }
+            void Observe(string file, long size)
+            {
+                bytes += size; fileCount++;
+                if (size > 0) Keep(files, Row(Path.GetFileName(file), file, size));
+                var extension = Path.GetExtension(file);
+                if (extension.Length > 64) { overflow += size; return; }
+                if (types.TryGetValue(extension, out var old)) types[extension] = old + size;
+                else if (types.Count < typeLimit) types[extension] = size;
+                else overflow += size;
+            }
             foreach (var root in CanonicalRoots(roots))
             {
-                if (!Directory.Exists(root) || IsExcluded(root, excluded)) continue;
+                _ct.ThrowIfCancellationRequested();
+                if (IsExcluded(root, excluded) || !MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true)) continue;
+                // Include files immediately within each root, not just folders.
+                foreach (var file in EnumerateSafely(() => Directory.EnumerateFiles(root, "*", ScanOptions)))
+                    if (TryReadFileSize(file, out long size)) Observe(file, size);
                 foreach (var sub in SafeEnumerateDirectories(root))
                 {
                     if (IsExcluded(sub, excluded)) continue;
-                    var sizeGb = GetFolderSizeBytes(sub, excluded) / 1_073_741_824.0;
-                    results.Add(new DiskSubfolderSize(Path.GetFileName(sub), sizeGb));
+                    var size = GetFolderSizeBytes(sub, excluded, Observe);
+                    folderCount++;
+                    if (size > 0) Keep(folders, Row(Path.GetFileName(sub), sub, size));
                 }
             }
-            return results.OrderByDescending(r => r.SizeGb).Take(40).ToList();
+            var typeRows = types.Select(pair => Row(pair.Key, "", pair.Value)).ToList();
+            if (overflow > 0) typeRows.Add(Row("*", "", overflow));
+            static DiskSubfolderSize[] Sorted(PriorityQueue<DiskSubfolderSize, long> queue) =>
+                queue.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase).ToArray();
+            return new(Sorted(folders), Sorted(files), typeRows.OrderByDescending(x => x.Bytes).ToArray(), bytes, fileCount, folderCount, limit);
         }
 
-        internal static long GetFolderSizeBytes(string? path, IReadOnlyList<string>? excluded = null)
+        private static bool TryReadFileSize(string file, out long size)
         {
-            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return 0;
+            size = 0;
+            try
+            {
+                var info = new FileInfo(file);
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) return false;
+                size = info.Length;
+                return size >= 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+
+        internal static long GetFolderSizeBytes(string? path, IReadOnlyList<string>? excluded = null, Action<string, long>? observe = null)
+        {
+            if (string.IsNullOrEmpty(path) || !MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true)) return 0;
             long sum = 0;
             foreach (var file in SafeEnumerateFiles(path, excluded ?? Array.Empty<string>()))
             {
                 _ct.ThrowIfCancellationRequested();
-                try { sum += new FileInfo(file).Length; } catch { /* file can vanish mid-scan */ }
+                if (TryReadFileSize(file, out long size)) { sum += size; observe?.Invoke(file, size); }
             }
             return sum;
         }
