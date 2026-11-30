@@ -79,7 +79,14 @@ namespace OptimizerWpf.Services
 
         public static bool Downgraded => _downgrade > 0;
 
-        public static void Reevaluate() { _specs = null; Changed?.Invoke(); }
+        public static void Reevaluate()
+        {
+            _specs = null;
+            _downgrade = Math.Min(_downgrade, (int)ConfiguredTier);
+            Samples.Clear();
+            _lastGovernorSampleAt = 0;
+            Changed?.Invoke();
+        }
 
         // Γράφεται μία γραμμή «Performance tier» (έλεγχοι CI/διάγνωση)
         public static void LogStartup()
@@ -122,6 +129,7 @@ namespace OptimizerWpf.Services
         private static readonly List<double> Samples = new();
         private static ulong _lastIdle, _lastKernel, _lastUser;
         private static int _powerTicks;
+        private static long _lastGovernorSampleAt;
         private static readonly object CpuGate = new();
         private static long _cpuAt;
         private static double _cpuValue = -1;
@@ -146,8 +154,11 @@ namespace OptimizerWpf.Services
                         Changed?.Invoke();
                     }
                 }
+                var now = Environment.TickCount64;
+                if (!ContinuousSampleWindow(now, _lastGovernorSampleAt)) Samples.Clear();
+                _lastGovernorSampleAt = now;
                 var cpu = SampleCpu();
-                if (cpu < 0) return;
+                if (!double.IsFinite(cpu) || cpu < 0 || cpu > 100) { Samples.Clear(); return; }
                 Samples.Add(cpu);
                 if (Samples.Count > RecoverSeconds + 5) Samples.RemoveAt(0);
                 var next = NextDowngrade(_downgrade, Samples);
@@ -162,14 +173,16 @@ namespace OptimizerWpf.Services
             _timer.Start();
         }
 
-        public static void StopGovernor() { _timer?.Stop(); _timer = null; Samples.Clear(); lock (CpuGate) { _lastIdle = _lastKernel = _lastUser = 0; _cpuAt = 0; _cpuValue = -1; } _powerTicks = 0; }
+        internal static bool ContinuousSampleWindow(long now, long previous) => previous != 0 && now > previous && now - previous <= 2000;
+
+        public static void StopGovernor() { _timer?.Stop(); _timer = null; Samples.Clear(); _lastGovernorSampleAt = 0; lock (CpuGate) { _lastIdle = _lastKernel = _lastUser = 0; _cpuAt = 0; _cpuValue = -1; } _powerTicks = 0; }
 
         internal static double SampleCpu()
         {
             lock (CpuGate)
             {
                 var now = Environment.TickCount64;
-                if (_cpuAt != 0 && now - _cpuAt < 750) return _cpuValue;
+                if (_cpuAt != 0 && SharedTelemetryService.IsFresh(now, _cpuAt, 750)) return _cpuValue;
                 _cpuValue = ReadCpu();
                 _cpuAt = now;
                 return _cpuValue;
@@ -182,14 +195,19 @@ namespace OptimizerWpf.Services
             {
                 if (!GetSystemTimes(out var idle, out var kernel, out var user)) return -1;
                 ulong i = unchecked((ulong)idle), k = unchecked((ulong)kernel), u = unchecked((ulong)user);
-                var di = i - _lastIdle; var dk = k - _lastKernel; var du = u - _lastUser;
-                var first = _lastKernel == 0;
+                var result = _lastKernel == 0 ? -1 : CpuCounterDelta(_lastIdle, _lastKernel, _lastUser, i, k, u);
                 _lastIdle = i; _lastKernel = k; _lastUser = u;
-                if (first) return -1;
-                var total = dk + du;
-                return CpuPercent(di, total);
+                return result;
             }
             catch { return -1; }
+        }
+
+        internal static double CpuCounterDelta(ulong oldIdle, ulong oldKernel, ulong oldUser, ulong idle, ulong kernel, ulong user)
+        {
+            if (idle < oldIdle || kernel < oldKernel || user < oldUser) return -1;
+            ulong dk = kernel - oldKernel, du = user - oldUser;
+            if (ulong.MaxValue - dk < du) return -1;
+            return CpuPercent(idle - oldIdle, dk + du);
         }
 
         internal static double CpuPercent(ulong idle, ulong total) => total == 0 || idle > total ? -1 : (total - idle) * 100.0 / total;
