@@ -235,7 +235,7 @@ namespace OptimizerWpf.Views
                 BuildExportSection(LanguageService.T("Sys_NetTitle"), (IReadOnlyList<InfoRow>)ListNetInfo.ItemsSource) +
                 BuildExportSection(LanguageService.T("Sys_BatteryTitle"), (IReadOnlyList<InfoRow>)ListBatteryInfo.ItemsSource) +
                 $"=== {LanguageService.T("Sys_DrivesTitle")} ===\n" +
-                string.Join("\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB")) + "\n\n" +
+                string.Join("\n\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB | {HealthText(dr.Health)}\n" + FormatReliability(dr.Reliability, LanguageService.Current == "el", na))) + "\n\n" +
                 $"=== {LanguageService.T("Sys_GpuTitle")} ===\n" +
                 string.Join("\n", d.Gpus.Select(g => $"{g.Name} - {S(g.Vendor)}, {LanguageService.T("Sys_GpuDriver")} {S(g.DriverVersion)}"));
         }
