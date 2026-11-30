@@ -19,7 +19,10 @@ namespace OptimizerWpf.Services
 
     public record StorageDriveInfo(
         string Letter, string Label, string Model, string Health, string BusType, string FileSystem,
-        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb);
+        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb)
+    {
+        internal StorageTemperatureService.ReliabilityReading? Reliability { get; init; }
+    }
 
     public record OsInfo(
         string? Caption, string? Version, string? Build, string? Edition, string? Architecture,
@@ -223,7 +226,8 @@ namespace OptimizerWpf.Services
                         letter, string.IsNullOrWhiteSpace(drive.VolumeLabel) ? "(No label)" : drive.VolumeLabel,
                         model, health, busType, drive.DriveFormat, "?", "?", "Online",
                         Math.Round(drive.AvailableFreeSpace / 1024.0 / 1024.0 / 1024.0, 1),
-                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1)));
+                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1))
+                    { Reliability = DriveTypeService.ReadDriveReliability(drive.Name) });
                 }
                 catch { }
             }
