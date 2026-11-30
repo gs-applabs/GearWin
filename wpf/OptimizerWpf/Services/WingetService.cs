@@ -376,8 +376,8 @@ namespace OptimizerWpf.Services
             "chocolatey" => ("choco.exe", $"upgrade \"{id}\" -y"),
             "scoop" => ("cmd.exe", $"/c scoop update \"{id}\""),
             "gem" => ("cmd.exe", $"/c gem update \"{id}\""),
-            "cargo" => ("cargo.exe", $"install \"{id}\" --force"),
-            "dotnet" => ("dotnet.exe", $"tool update --global \"{id}\""),
+            "cargo" => throw new InvalidOperationException("Verified tool installation source required."),
+            "dotnet" => throw new InvalidOperationException("Verified tool installation source required."),
             "composer" => ("cmd.exe", $"/c composer global update \"{id}\""),
             _ => throw new ArgumentException("Unsupported package provider.", nameof(source)),
         };
@@ -869,7 +869,7 @@ namespace OptimizerWpf.Services
                 var m = Regex.Match(line.Trim(), @"\A([A-Za-z0-9_-]+)\s+v([^\s:]+):\z");
                 if (!m.Success) { incomplete(); continue; }
                 var id = m.Groups[1].Value; var installed = m.Groups[2].Value;
-                if (!IsStableToolVersion(installed, out var current) ||
+                if (!IsSafePackageId(id, "cargo") || !IsStableToolVersion(installed, out var current) ||
                     !CargoHasPublicOrigin(metadata, id, installed) || lookedUp >= ToolLookupLimit)
                 { incomplete(); continue; }
                 lookedUp++;
