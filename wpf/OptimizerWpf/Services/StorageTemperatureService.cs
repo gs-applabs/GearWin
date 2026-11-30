@@ -102,9 +102,10 @@ internal static class StorageTemperatureService
             if (bus == null || !DriveTypeService.IsDirectStorageBus(bus.Value)) return null;
             var temperature = QueryProperty(disk, 52);
             var reading = temperature == null ? null : ParseDescriptor(temperature);
-            if (reading.HasValue) return reading;
+            if (reading.HasValue) return ResolveDiskNumber(drive) == number ? reading : null;
             if (ResolveDiskNumber(drive) != number) return null;
-            return SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
+            var fallback = SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
+            return ResolveDiskNumber(drive) == number ? fallback : null;
         }
         catch { return null; }
     }
@@ -118,8 +119,11 @@ internal static class StorageTemperatureService
                 new ObjectQuery($"SELECT * FROM MSFT_Disk WHERE Number = {number}"),
                 new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true });
             using var disks = searcher.Get();
+            int diskCount = 0;
+            int? reading = null;
             foreach (ManagementObject disk in disks)
             {
+                diskCount++;
                 using (disk)
                 using (var counters = disk.GetRelated("MSFT_StorageReliabilityCounter", "MSFT_DiskToStorageReliabilityCounter", null, null, null, null, false,
                     new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true }))
@@ -138,9 +142,10 @@ internal static class StorageTemperatureService
                             }
                         }
                     }
-                    return count == 1 ? temperature : null;
+                    reading = count == 1 ? temperature : null;
                 }
             }
+            return diskCount == 1 ? reading : null;
         }
         catch { }
         return null;
@@ -160,15 +165,19 @@ internal static class StorageTemperatureService
         uint version = BinaryPrimitives.ReadUInt32LittleEndian(data);
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(4));
         int count = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(12));
-        if (version < header || size > data.Length || size < header || count == 0 ||
+        if (version < header + item || version > size || size > data.Length || size < header || count == 0 ||
             count > (size - header) / item) return null;
+        int? reading = null;
+        bool found = false;
         for (int i = 0; i < count; i++)
         {
             var entry = data.Slice(header + i * item, item);
             if (BinaryPrimitives.ReadUInt16LittleEndian(entry) != 0) continue;
             int value = BinaryPrimitives.ReadInt16LittleEndian(entry.Slice(2));
-            return SensorService.IsValidTemperature(value) ? value : null;
+            if (found) return null;
+            found = true;
+            reading = SensorService.IsValidTemperature(value) ? value : null;
         }
-        return null;
+        return reading;
     }
 }
