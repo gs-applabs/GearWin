@@ -53,4 +53,31 @@ public class SharedTelemetryTests
         Assert.Equal(0, GpuInfoService.AggregateEngineUsage(new (string, float)[] { (instance, 0) }));
     }
 
+    [Theory]
+    [InlineData(1000L, 0L, false)]
+    [InlineData(2000L, 1000L, true)]
+    [InlineData(3000L, 1000L, true)]
+    [InlineData(3001L, 1000L, false)]
+    [InlineData(999L, 1000L, false)]
+    public void GovernorRequiresContinuousSampleWindow(long now, long previous, bool expected) =>
+        Assert.Equal(expected, PerformanceProfileService.ContinuousSampleWindow(now, previous));
+
+    [Fact]
+    public void CpuCounterResetAndOverflowAreUnknown()
+    {
+        Assert.Equal(50.0, PerformanceProfileService.CpuCounterDelta(100, 200, 300, 150, 260, 340));
+        Assert.Equal(-1.0, PerformanceProfileService.CpuCounterDelta(100, 200, 300, 99, 260, 340));
+        Assert.Equal(-1.0, PerformanceProfileService.CpuCounterDelta(100, 200, 300, 150, 199, 340));
+        Assert.Equal(-1.0, PerformanceProfileService.CpuCounterDelta(100, 200, 300, 150, 260, 299));
+        Assert.Equal(-1.0, PerformanceProfileService.CpuCounterDelta(0, 0, 0, 0, ulong.MaxValue, 1));
+    }
+
+    [Fact]
+    public void SettingsWriteLimitUsesUtf8BytesNotCharacterCount()
+    {
+        Assert.True(AppSettingsService.FitsSettings(new string('a', AppSettingsService.MaxSettingsBytes)));
+        Assert.False(AppSettingsService.FitsSettings(new string('a', AppSettingsService.MaxSettingsBytes + 1)));
+        Assert.False(AppSettingsService.FitsSettings(new string('α', AppSettingsService.MaxSettingsBytes / 2 + 1)));
+    }
+
 }
