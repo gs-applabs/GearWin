@@ -116,11 +116,11 @@ Historical: E02/E03/E05/M06; RQ02/08/10/18; P3.01–04; WMT02/05/09/10/14.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
-| T01 | 2 | Unified Quick Find keyboard, filters/group/state | MainWindow, CustomMenuSafetyTests | 6e53f19 full audit/installer PASS; exact card/native state expansion T02. |
-| T02 | 1 | Direct exact card navigation, grouped presets, actual native settings status | MainWindow, TweakService, TweakRowVm | Current Quick Find preference/monitor only, no duplicate engine. |
-| T03 | 1 | Unified navigation/menu/tab/shortcut/tray/status scopes | TabLayout, MainWindow, StatusService | Ctrl+1–9, all skins, stale scopes, back navigation and simultaneous ops. |
-| T04 | 1 | OpsisUI6 actual shared token adoption | Themes/OpsisUI6Midnight.xaml, ThemeManager | Upstream exporter/inputs missing; all screens adopt without loss of skin identity. |
-| T05 | 1 | Normal + 5 skins; 25 palette entries/light-dark, 20 themes | SkinCatalog, ThemeManager | Verify exact catalog rather than double count; PC Manager, Classic, Win11, Gaming, Office. |
+| G01 | 2 | Unified Quick Find keyboard, filters/group/state | MainWindow, CustomMenuSafetyTests | 6e53f19 full audit/installer PASS; exact card/native state expansion T02. |
+| G02 | 1 | Direct exact card navigation, grouped presets, actual native settings status | MainWindow, TweakService, TweakRowVm | Current Quick Find preference/monitor only, no duplicate engine. |
+| G03 | 1 | Unified navigation/menu/tab/shortcut/tray/status scopes | TabLayout, MainWindow, StatusService | Ctrl+1–9, all skins, stale scopes, back navigation and simultaneous ops. |
+| G04 | 1 | OpsisUI6 actual shared token adoption | Themes/OpsisUI6Midnight.xaml, ThemeManager | Upstream exporter/inputs missing; all screens adopt without loss of skin identity. |
+| G05 | 1 | Normal + 5 skins; 25 palette entries/light-dark, 20 themes | SkinCatalog, ThemeManager | Verify exact catalog rather than double count; PC Manager, Classic, Win11, Gaming, Office. |
 | G06 | 1 | Window geometry, opacity, resize, snap, native chrome, animations | WindowOpacityService, WindowCornerService, MainWindow | WMT10, opt-out and multi-monitor/DPI, no legacy WinForms port. |
 | G07 | 1 | All controls spacing, icons, tooltips, accessibility, RTL | ButtonAutoFit, HeaderGlyphIcon, Views | Actual click-through in T05, not construction alone. |
 | G08 | 1 | 14 languages, merge supplemental catalog, new EL/EN strings | LanguageService, TransferLocalization, HelpWindow | Full catalog audit, no untranslated labels; installer Turkish parity. |
@@ -144,7 +144,7 @@ Historical: H01; RQ06/12; P2.05; issue #1, PR #2.
 | H08 | 1 | Driver export/restore manifest and native same-OS recovery | DriverService, RecoveryCards | No transplant Windows drivers to Linux; signature/device readback and partial failures. |
 | H09 | 1 | Metadata preservation, ACL/ADS/timestamps, secure ancestor traversal | FileTransfer, LinuxTransferFile, TransferFileAccess | Content-only now; safe semantics and supported FS/architectures/distro limits. |
 
-### I — Backup, cloning, bare-metal restore (7/12 implementation points)
+### I — Backup, cloning, bare-metal restore (8/12 implementation points)
 Historical: H02; RQ03/04/07; P2.05.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
@@ -319,3 +319,5 @@ All original docs remain retrievable at exact parent SHA. Read these only for a 
 - 2026-11-30 — C13/F01/A08: SelfUpdateService shares GitHubReleaseClient metadata and SuiteInstallerService bounded streaming downloader. Validate release tag, asset filename/URL, digest and newer candidate; no blanket cleanup of other updates. Protected per-download directory, recheck hash with read lock before direct installer launch, argument list. Invalid metadata no longer means up-to-date. Regression fixtures added. Prior suite focused run 46504834536 was in progress at inspection. Actual in-app upgrade, stale staging retention, other executable provider trust and final installer gate remain open. No score change.
 
 - 2026-11-30 — C13/D05/I06: CI 46504834536 PASS, 46505377132 FAIL CS7036 App.xaml.cs test-only launcher still used old signature. Fixed CI fixture path to require explicit expected SHA256 and same protected launch boundary; updated e2e script without running full installer matrix. Added individual memory sensor observations to existing My Device snapshot and export, with real provider IDs, ambiguous/invalid values rejected, no inferred DIMM slots. I06 completed documentation acceptance matrix R01–R07 (execution stays final gates): 114/184 = 62.0% implementation, 49.6% FINAL. D05 partial credit only after focused CI, then 115/184 = 62.5% and 50.0% FINAL. New CI pending; no invented PASS.
+
+- 2026-11-30 — Ledger integrity check: corrected G01–G05 identifiers accidentally renamed to T01–T05 by historical cross-reference cleanup; 92 unique implementation IDs and 10 separate final gates. Recomputed group subtotals from rows. No scope or scoring changes. Source 746614f, focused CI [46506353922](https://github.com/gs-applabs/GearWin/actions/runs/46506353922) queued at inspection.
