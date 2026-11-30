@@ -515,10 +515,11 @@ namespace OptimizerWpf.Views
             _ = RefreshDiskTemperatureAsync();
             if (_temperatureReading) return;
             _temperatureReading = true;
+            var topology = HomeDiskMetadataService.TopologyGeneration;
             try
             {
                 var sample = await SensorService.ReadHomeTemperaturesAsync().WaitAsync(ViewToken);
-                if (_unloaded || !IsVisible) return;
+                if (_unloaded || !IsVisible || topology != HomeDiskMetadataService.TopologyGeneration) return;
                 SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
                 SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
                 SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
@@ -585,6 +586,8 @@ namespace OptimizerWpf.Views
             HomeDiskMetadataService.InvalidateTopology();
             _diskSelectionGeneration++;
             _diskTopologyDirty = true;
+            TxtCpuTemp.Text = TxtGpuTemp.Text = TxtRamTemp.Text = TxtDiskTemp.Text = "—";
+            TxtCpuTemp.ToolTip = TxtGpuTemp.ToolTip = TxtRamTemp.ToolTip = TxtDiskTemp.ToolTip = null;
             TxtDiskSmart.Visibility = Visibility.Collapsed;
             _analysisCts?.Cancel();
         }

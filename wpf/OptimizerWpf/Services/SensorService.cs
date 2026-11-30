@@ -24,6 +24,8 @@ namespace OptimizerWpf.Services
         private static readonly System.Collections.Generic.HashSet<string> FailedHardware = new();
         private static readonly object SensorGate = new();
         private static long _lastRefresh;
+        private static long _computerGeneration = -1;
+        private static long _temperatureTaskGeneration = -1;
         private static bool _closed;
         private static int _releasePending;
         private static readonly ResourceDemand Demand = new(ScheduleIdleRelease);
@@ -40,12 +42,17 @@ namespace OptimizerWpf.Services
         {
             lock (SnapshotGate)
             {
-                if (_temperatureTask is { IsCompleted: false }) return _temperatureTask;
+                var generation = HomeDiskMetadataService.TopologyGeneration;
+                if (_temperatureTask is { IsCompleted: false })
+                    return _temperatureTaskGeneration == generation ? _temperatureTask :
+                        System.Threading.Tasks.Task.FromResult<(int? Cpu, int? Gpu, int? Ram, string? Pawn)>((null, null, null, null));
+                _temperatureTaskGeneration = generation;
                 return _temperatureTask = System.Threading.Tasks.Task.Run(() =>
                 {
                     using var demand = Subscribe();
-                    return (GetCpuTemperatureCelsius(), GetGpuTemperatureCelsius(),
+                    var sample = (GetCpuTemperatureCelsius(), GetGpuTemperatureCelsius(),
                         GetRamTemperatureCelsius(), GetPawnIoVersion());
+                    return generation == HomeDiskMetadataService.TopologyGeneration ? sample : (null, null, null, null);
                 });
             }
         }
@@ -114,9 +121,22 @@ namespace OptimizerWpf.Services
             });
         }
 
+        // Existing device-change/resume generation, observed only on demand.
+        // Never block the UI hook on a vendor driver or start another poller.
+        private static void RefreshTopology()
+        {
+            long generation = HomeDiskMetadataService.TopologyGeneration;
+            if (_computerGeneration == generation) return;
+            ReleaseComputer();
+            _computerGeneration = generation;
+            _openFailedAt = _nvidiaUnavailableAt = _amdUnavailableAt = 0;
+        }
+
         private static Computer? GetComputer()
         {
-            if (_closed || (_openFailedAt != 0 && Environment.TickCount64 - _openFailedAt < 60000)) return null;
+            if (_closed) return null;
+            RefreshTopology();
+            if (_openFailedAt != 0 && Environment.TickCount64 - _openFailedAt < 60000) return null;
             if (_computer != null) return _computer;
             try
             {
@@ -187,7 +207,7 @@ namespace OptimizerWpf.Services
             !name.Contains("target", StringComparison.OrdinalIgnoreCase);
 
         private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "CPU Die", "Tdie", "Tctl", "Core Average", "Core Max", "Core #" };
-        private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
+        private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "GPU Hot Spot", "Hot Spot", "GPU Junction", "Junction" };
         private static readonly string[] GpuVoltageNames = { "GPU Core", "GPU Voltage", "Core Voltage", "VDDC" };
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "CPU temp δεν φαίνεται, η Gigabyte έχει εφαρμογή που τη μετράει") -
@@ -254,6 +274,7 @@ namespace OptimizerWpf.Services
             lock (SensorGate)
             {
                 if (_closed) return null;
+                RefreshTopology();
                 long now = Environment.TickCount64;
                 if (_gpuTemperatureAt != 0 && !RefreshDue(now, _gpuTemperatureAt)) return _gpuTemperature;
                 var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ?? ReadVendorTemperature(GetNvidiaTemperatureViaNvml, ref _nvidiaUnavailableAt);
@@ -589,20 +610,56 @@ namespace OptimizerWpf.Services
         private static int? PickTemperature(IHardware hw, string[]? preferredNames)
         {
             if (FailedHardware.Contains(hw.Identifier.ToString())) return null;
-            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && IsValidTemperature(s.Value.Value) && IsLiveTemperatureName(s.Name)).ToList();
-            if (sensors.Count == 0) return null;
+            return SelectTemperature(hw.HardwareType, hw.Sensors.Where(sensor =>
+                sensor.SensorType == SensorType.Temperature && sensor.Value.HasValue)
+                .Select(sensor => (sensor.Name, (double)sensor.Value!.Value)), preferredNames);
+        }
 
-            if (preferredNames != null)
+        internal static int? SelectTemperature(HardwareType type,
+            System.Collections.Generic.IEnumerable<(string Name, double Value)> readings, string[]? preferredNames)
+        {
+            var sensors = readings.Where(s => IsValidTemperature(s.Value) &&
+                !string.IsNullOrWhiteSpace(s.Name) && IsLiveTemperatureName(s.Name)).ToArray();
+            if (sensors.Length == 0) return null;
+            bool IsGpu = type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
+            bool Contains(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
+            bool Eligible(string name)
             {
-                foreach (var name in preferredNames)
-                {
-                    var matches = sensors.Where(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
-                    if (matches.Length != 0) return (int)Math.Round(matches.Max(s => s.Value!.Value));
-                }
+                if (type == HardwareType.Cpu || IsGpu)
+                    if (new[] { "VRM", "SoC", "Memory", "VRAM", "DIMM", "Board", "Ambient", "Liquid", "Coolant", "Power" }
+                        .Any(part => Contains(name, part))) return false;
+                return true;
             }
+            sensors = sensors.Where(s => Eligible(s.Name)).ToArray();
+            if (sensors.Length == 0) return null;
+            if (preferredNames == null)
+                return (int)Math.Round(sensors.Max(s => s.Value));
 
-            if (preferredNames != null) return null;
-            return (int)Math.Round(sensors.Max(s => s.Value!.Value));
+            bool Match(string name, string preferred)
+            {
+                var value = name.Trim();
+                if (string.Equals(value, preferred, StringComparison.OrdinalIgnoreCase)) return true;
+                if (type == HardwareType.Cpu)
+                {
+                    if (preferred is "Tdie" or "Tctl")
+                        return Contains(value, "(" + preferred + ")") ||
+                            Contains(value, "(Tctl/Tdie)") || Contains(value, "(Tdie/Tctl)");
+                    if (preferred == "Core #")
+                        return System.Text.RegularExpressions.Regex.IsMatch(value, @"\ACore #[0-9]+(?: \([^)]*\))?\z",
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    return value.StartsWith(preferred + " (", StringComparison.OrdinalIgnoreCase);
+                }
+                if (IsGpu) return value.StartsWith(preferred + " (", StringComparison.OrdinalIgnoreCase);
+                // Storage fallback: prefer explicit composite or main sensor,
+                // never a controller limit or unrelated temperature by substring.
+                return value.StartsWith(preferred + " (", StringComparison.OrdinalIgnoreCase);
+            }
+            foreach (var name in preferredNames)
+            {
+                var matches = sensors.Where(sensor => Match(sensor.Name, name)).ToArray();
+                if (matches.Length != 0) return (int)Math.Round(matches.Max(sensor => sensor.Value));
+            }
+            return null;
         }
     }
 }

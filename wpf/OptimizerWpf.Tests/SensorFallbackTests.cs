@@ -170,4 +170,21 @@ public class SensorFallbackTests
         Row(4, -1, 1002, 1);
         Assert.Empty(SensorService.ParseAdlAdapterIndices(data));
     }
+
+    [Fact]
+    public void CpuAndGpuSelectionRejectUnrelatedThermalZones()
+    {
+        var cpu = new[] { "CPU Package", "CPU Die", "Tdie", "Tctl", "Core #" };
+        var gpu = new[] { "GPU Core", "Core", "GPU Hot Spot", "Hot Spot", "GPU Junction", "Junction" };
+        Assert.Equal(57, SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.Cpu,
+            new[] { ("SoC Package", 90.0), ("CPU Package", 57.0), ("Core #0", 65.0) }, cpu));
+        Assert.Equal(61, SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.Cpu,
+            new[] { ("Core (Tctl/Tdie)", 61.0), ("CPU Die Offset", 90.0) }, cpu));
+        Assert.Null(SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.Cpu,
+            new[] { ("VRM Core", 60.0), ("Package Power", 40.0) }, cpu));
+        Assert.Equal(67, SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd,
+            new[] { ("GPU Memory Junction", 92.0), ("GPU Core", 67.0) }, gpu));
+        Assert.Null(SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia,
+            new[] { ("GPU Memory Junction", 92.0), ("VRM Core", 80.0) }, gpu));
+    }
 }
