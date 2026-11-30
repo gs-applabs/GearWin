@@ -1013,11 +1013,13 @@ try {
         public static async Task<IReadOnlyList<DriverStoreEntry>> ScanStoreAsync()
         {
             const string script = @"
-$ErrorActionPreference = 'Continue'
-$drivers = Get-WindowsDriver -Online -ErrorAction SilentlyContinue | Where-Object { -not $_.Inbox }
+$ErrorActionPreference = 'Stop'
+$drivers = Get-WindowsDriver -Online -ErrorAction Stop | Where-Object { -not $_.Inbox }
 # WMT 6.6: πακέτο ""σε χρήση"" = το InfName που είναι δεσμευμένο σε κάποια συσκευή (Win32_PnPSignedDriver).
 $inUse = @{}
-Get-CimInstance Win32_PnPSignedDriver -ErrorAction SilentlyContinue | ForEach-Object { if ($_.InfName) { $inUse[([string]$_.InfName).ToLowerInvariant()] = 1 } }
+$bindings = @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction Stop)
+if ($bindings.Count -eq 0) { throw 'Driver usage inventory unavailable' }
+$bindings | ForEach-Object { if ($_.InfName) { $inUse[([string]$_.InfName).ToLowerInvariant()] = 1 } }
 $result = @($drivers | ForEach-Object {
     [PSCustomObject]@{
         Driver           = $_.Driver
@@ -1040,6 +1042,9 @@ $result | ConvertTo-Json -Depth 4 -Compress
                 var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
                 foreach (var d in elements)
                 {
+                    if (!d.TryGetProperty("InUse", out var usage) ||
+                        usage.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return Array.Empty<DriverStoreEntry>();
                     entries.Add(new DriverStoreEntry(
                         d.GetProperty("Driver").GetString() ?? "",
                         d.GetProperty("OriginalFileName").GetString() ?? "",
@@ -1086,7 +1091,13 @@ $result | ConvertTo-Json -Depth 4 -Compress
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(driverOemName ?? "", @"^oem\d+\.inf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 return Task.FromResult(false);
-            return GearWinCore.RunAsync(CoreWork.SoftwareChange, () => RunProcessAsync("pnputil.exe", $"/delete-driver {driverOemName}", TimeSpan.FromMinutes(2)));
+            return GearWinCore.RunAsync(CoreWork.SoftwareChange, async () =>
+            {
+                var inventory = await ScanStoreAsync();
+                var matches = inventory.Where(d => string.Equals(d.Driver, driverOemName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length != 1 || matches[0].InUse) return false;
+                return await RunProcessAsync("pnputil.exe", $"/delete-driver {driverOemName}", TimeSpan.FromMinutes(2));
+            });
         }
 
         private static async Task<string> RunPowerShellScriptAsync(string script, TimeSpan timeout)
