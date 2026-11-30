@@ -558,5 +558,45 @@ namespace OptimizerWpf.Tests
             var bad = new VerifiedInstaller(new ReleaseAsset("..\\x.exe", "https://github.com/o/r/releases/download/v1/x.exe", 1, null), new string('a', 64));
             await Assert.ThrowsAsync<InvalidOperationException>(() => SuiteInstallerService.DownloadAsync(bad, Path.GetTempPath(), new FakeHandler(_ => new HttpResponseMessage())));
         }
+
+        [Fact]
+        public async Task SuiteTextRejectsRedirectBeforeConnectingAndBoundsUnknownLengthBody()
+        {
+            int calls = 0;
+            var redirect = new FakeHandler(_ =>
+            {
+                calls++;
+                var resp = new HttpResponseMessage(HttpStatusCode.Redirect);
+                resp.Headers.Location = new Uri("https://evil.example/redirect");
+                return resp;
+            });
+            Assert.Null(await SuiteCatalogService.FetchSmallTextAsync("https://github.com/gs-applabs/GearWin/releases/download/v1/test.sha256", redirect));
+            Assert.Equal(1, calls);
+            var oversized = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new MemoryStream(new byte[4097]))
+            });
+            Assert.Null(await SuiteCatalogService.FetchSmallTextAsync("https://github.com/gs-applabs/GearWin/releases/download/v1/test.sha256", oversized));
+            Assert.Null(SuiteInstallerService.ParseChecksumFile(new string('a', 64) + "\n" + new string('b', 64)));
+        }
+
+        [Fact]
+        public async Task SuiteDownloadPreservesExistingPartFile()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_part_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var (app, rel, bytes) = Fixture();
+                var old = Path.Combine(dir, rel.Assets.Single().Name + ".part");
+                File.WriteAllText(old, "existing");
+                var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+                var item = await SuiteInstallerService.ResolveAsync(app, rel, handler);
+                Assert.NotNull(item);
+                Assert.True(File.Exists(await SuiteInstallerService.DownloadAsync(item!, dir, handler)));
+                Assert.Equal("existing", File.ReadAllText(old));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

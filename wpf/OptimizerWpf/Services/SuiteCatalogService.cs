@@ -183,46 +183,79 @@ namespace OptimizerWpf.Services
         }
 
         // Μικρό αρχείο κειμένου (π.χ. .sha256 ενός release) από github.com - ίδιο όριο: ως 4 KB.
-        public static async Task<string?> FetchSmallTextAsync(string url, HttpMessageHandler? handler, CancellationToken ct = default)
+        public static Task<string?> FetchSmallTextAsync(string url, HttpMessageHandler? handler, CancellationToken ct = default) =>
+            FetchTextAsync(url, handler, TimeSpan.FromSeconds(10), 4096, true, ct);
+
+        public static Task<string?> FetchAsync(string url, HttpMessageHandler? handler, TimeSpan timeout, CancellationToken ct = default) =>
+            FetchTextAsync(url, handler, timeout, MaxBytes, false, ct);
+
+        internal static HttpClient CreateDownloadClient(HttpMessageHandler? handler)
         {
-            if (!IsAllowedUrl(url)) return null;
-            try
-            {
-                using var http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
-                http.Timeout = TimeSpan.FromSeconds(10);
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-Suite/1.0");
-                using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (!resp.IsSuccessStatusCode || resp.Content.Headers.ContentLength is > 4096) return null;
-                var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
-                return bytes.Length > 4096 ? null : Encoding.UTF8.GetString(bytes);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException) { return null; }
+            // Validate every hop BEFORE issuing the request. Default automatic
+            // redirects would connect to an untrusted host before inspection.
+            var http = handler != null ? new HttpClient(handler, disposeHandler: false) :
+                new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+            http.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-Suite/1.0");
+            return http;
         }
 
-        // Ασφαλής λήψη: μόνο επιτρεπόμενος host, όριο μεγέθους ήδη κατά τη λήψη, timeout, σιωπηλή αποτυχία (null).
-        public static async Task<string?> FetchAsync(string url, HttpMessageHandler? handler, TimeSpan timeout, CancellationToken ct = default)
+        internal static async Task<HttpResponseMessage> GetTrustedResponseAsync(HttpClient http,
+            string url, bool assetRedirects, CancellationToken ct, string? etag = null)
         {
-            if (!IsAllowedUrl(url)) return null;
+            if (!IsAllowedUrl(url)) throw new InvalidOperationException("untrusted-url");
+            var uri = new Uri(url);
+            for (int hop = 0; hop <= 5; hop++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!IsAllowedUrl(uri.AbsoluteUri, assetRedirects))
+                    throw new InvalidOperationException("untrusted-redirect");
+                using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+                if (hop == 0 && !string.IsNullOrEmpty(etag)) req.Headers.TryAddWithoutValidation("If-None-Match", etag);
+                var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                var responseUri = resp.RequestMessage?.RequestUri;
+                if (responseUri != null && !IsAllowedUrl(responseUri.AbsoluteUri, assetRedirects))
+                { resp.Dispose(); throw new InvalidOperationException("untrusted-redirect"); }
+                if ((int)resp.StatusCode is not (301 or 302 or 303 or 307 or 308)) return resp;
+                using (resp)
+                {
+                    if (hop == 5 || resp.Headers.Location == null)
+                        throw new InvalidOperationException("redirect-limit");
+                    uri = new Uri(uri, resp.Headers.Location);
+                }
+            }
+            throw new InvalidOperationException("redirect-limit");
+        }
+
+        internal static async Task<string?> ReadBoundedTextAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
+        {
+            if (response.Content.Headers.ContentLength is long length && (length < 0 || length > maxBytes)) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var ms = new MemoryStream();
+            var buffer = new byte[8192];
+            while (true)
+            {
+                int read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, maxBytes - (int)ms.Length + 1)), ct).ConfigureAwait(false);
+                if (read == 0) break;
+                if (read > maxBytes - ms.Length) return null;
+                ms.Write(buffer, 0, read);
+            }
+            return Encoding.UTF8.GetString(ms.ToArray());
+        }
+
+        private static async Task<string?> FetchTextAsync(string url, HttpMessageHandler? handler,
+            TimeSpan timeout, int maxBytes, bool assetRedirects, CancellationToken ct)
+        {
             try
             {
-                using var http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
-                http.Timeout = timeout;
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-Suite/1.0");
-                using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (!resp.IsSuccessStatusCode) return null;
-                if (resp.Content.Headers.ContentLength is > MaxBytes) return null;
-                await using var stream = await resp.Content.ReadAsStreamAsync(ct);
-                using var ms = new MemoryStream();
-                var buf = new byte[8192];
-                int n;
-                while ((n = await stream.ReadAsync(buf, ct)) > 0)
-                {
-                    ms.Write(buf, 0, n);
-                    if (ms.Length > MaxBytes) return null;
-                }
-                return Encoding.UTF8.GetString(ms.ToArray());
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(timeout);
+                using var http = CreateDownloadClient(handler);
+                using var resp = await GetTrustedResponseAsync(http, url, assetRedirects, deadline.Token).ConfigureAwait(false);
+                return resp.IsSuccessStatusCode
+                    ? await ReadBoundedTextAsync(resp, maxBytes, deadline.Token).ConfigureAwait(false) : null;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException) { return null; }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException or UriFormatException) { return null; }
         }
     }
 }
