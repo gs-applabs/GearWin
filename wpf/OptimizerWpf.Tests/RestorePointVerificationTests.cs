@@ -42,4 +42,26 @@ public sealed class RestorePointVerificationTests
         Assert.True(RestoreGuardService.HasNewRecentPoint(new[] { existing }, new[] { fresh }, now, age));
         Assert.False(RestoreGuardService.HasNewRecentPoint(new[] { existing }, new[] { existing with { CreationTime = now } }, now, age));
     }
+
+    private sealed class NonPumpingContext : System.Threading.SynchronizationContext
+    {
+        public override void Post(System.Threading.SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task RestoreInventoryDoesNotWaitForCallerDispatcher()
+    {
+        var completion = new System.Threading.Tasks.TaskCompletionSource<(bool Success, string Output)>(
+            System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        var previous = System.Threading.SynchronizationContext.Current;
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RestorePointInfo>> read;
+        try
+        {
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new NonPumpingContext());
+            read = SystemService.ListRestorePointsAsync(System.Threading.CancellationToken.None, _ => completion.Task);
+        }
+        finally { System.Threading.SynchronizationContext.SetSynchronizationContext(previous); }
+        completion.SetResult((true, "[]"));
+        Assert.Empty(await read.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
 }

@@ -547,9 +547,17 @@ namespace OptimizerWpf.Services
         public static Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync() =>
             ListRestorePointsAsync(System.Threading.CancellationToken.None);
 
-        internal static async Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync(System.Threading.CancellationToken ct)
+        internal static Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync(System.Threading.CancellationToken ct) =>
+            ListRestorePointsAsync(ct, RecoveryMetadataProbe.RestorePointsAsync);
+
+        // A core lease must never depend on the caller's WPF dispatcher pumping.
+        // Keep this service continuation independent of the UI synchronization context.
+        internal static async Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync(
+            System.Threading.CancellationToken ct,
+            Func<System.Threading.CancellationToken, Task<(bool Success, string Output)>> query)
         {
-            var result = await RecoveryMetadataProbe.RestorePointsAsync(ct);
+            var result = await query(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             if (!result.Success) throw new IOException(result.Output);
             return ParseRestorePoints(result.Output);
         }

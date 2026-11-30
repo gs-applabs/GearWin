@@ -43,7 +43,7 @@ internal static class RecoveryMetadataProbe
             "Select-Object SequenceNumber, Description, @{N='CreationTime';E={if ($_.CreationTime -is [datetime]) {$_.CreationTime.ToString('o')} else {$_.ConvertToDateTime($_.CreationTime).ToString('o')}}}); " +
             "ConvertTo-Json -InputObject $items -Compress";
         var info = Create(@"WindowsPowerShell\v1.0\powershell.exe");
-        info.Arguments = PowerShellArgs.Command(script);
+        info.Arguments = "-NonInteractive " + PowerShellArgs.Command(script);
         info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         return info;
     }
