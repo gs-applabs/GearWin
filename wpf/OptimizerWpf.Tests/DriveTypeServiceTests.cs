@@ -103,4 +103,32 @@ public class DriveTypeServiceTests
     {
         Assert.Equal(PhysicalDriveKind.Nvme, DriveTypeService.GuessFromModelName("samsung nvme 970 evo"));
     }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, null)]
+    [InlineData(null, false, null)]
+    [InlineData(true, null, null)]
+    public void SmartPredictionRequiresActiveProvider(bool? active, bool? failure, bool? expected) =>
+        Assert.Equal(expected, DriveTypeService.InterpretSmartPrediction(active, failure));
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(5, null)]
+    [InlineData(null, null)]
+    public void StorageHealthDoesNotTreatUnknownAsHealthy(int? status, bool? expected) =>
+        Assert.Equal(expected, DriveTypeService.InterpretStorageHealth(status));
+
+    [Fact]
+    public void ReusedDiskNumberDoesNotProveSameIdentity()
+    {
+        Assert.True(DriveTypeService.SameDiskIdentity(1, 1, "DISK-A", "disk-a"));
+        Assert.False(DriveTypeService.SameDiskIdentity(1, 1, "DISK-A", "DISK-B"));
+        Assert.False(DriveTypeService.SameDiskIdentity(1, 2, "DISK-A", "DISK-A"));
+        Assert.False(DriveTypeService.SameDiskIdentity(1, 1, null, null));
+    }
+
 }
