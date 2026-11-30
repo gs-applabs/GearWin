@@ -483,17 +483,31 @@ namespace OptimizerWpf.Services
         // αυτό, ώστε ένας απρόσβατος υποφάκελος να παραλείπεται αντί να ρίχνει όλη τη σάρωση.
         private static IEnumerable<string> SafeEnumerateFiles(string root)
         {
-            // 6.9.8: τεμπέλικη απαρίθμηση με στοίβα φακέλων (δεν κρατά λίστα όλων των διαδρομών στη μνήμη)· ίδια προστασία ανά φάκελο
+            // Do not traverse junctions, symbolic links or cloud reparse files.
+            // Keep the existing per-directory error boundary.
             var pending = new Stack<string>();
             pending.Push(root);
+            var options = new System.IO.EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                RecurseSubdirectories = false
+            };
             while (pending.Count > 0)
             {
                 var dir = pending.Pop();
                 string[] files;
-                try { files = Directory.GetFiles(dir); } catch { continue; }
-                foreach (var f in files) yield return f;
                 string[] subdirs;
-                try { subdirs = Directory.GetDirectories(dir); } catch { continue; }
+                try
+                {
+                    if ((File.GetAttributes(dir) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                        continue;
+                    files = Directory.GetFiles(dir, "*", options);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var f in files) yield return f;
+                try { subdirs = Directory.GetDirectories(dir, "*", options); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                 foreach (var sub in subdirs) pending.Push(sub);
             }
         }
