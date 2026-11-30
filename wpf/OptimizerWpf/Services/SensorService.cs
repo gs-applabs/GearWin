@@ -70,7 +70,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        internal static bool RefreshDue(long now, long last) => last == 0 || now - last >= 3000;
+        internal static bool RefreshDue(long now, long last) => last == 0 || now < last || now - last >= 3000;
 
         public static void Close()
         {
@@ -184,6 +184,7 @@ namespace OptimizerWpf.Services
 
         private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "Tctl", "Tdie", "CPU Die", "Core Average", "Core Max", "Core #" };
         private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
+        private static readonly string[] GpuVoltageNames = { "GPU Core", "Core Voltage", "VDDC" };
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "CPU temp δεν φαίνεται, η Gigabyte έχει εφαρμογή που τη μετράει") -
         // επιβεβαιώθηκε ζωντανά ότι το Memory Integrity/VBS/HVCI είναι ενεργό σε αυτό το μηχάνημα
@@ -250,11 +251,12 @@ namespace OptimizerWpf.Services
                 if (_closed) return null;
                 long now = Environment.TickCount64;
                 if (_gpuTemperatureAt != 0 && now - _gpuTemperatureAt < 3000) return _gpuTemperature;
-                _gpuTemperature = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames) ??
-                    GetTemperature(HardwareType.GpuAmd, GpuCoreNames) ??
-                    GetTemperature(HardwareType.GpuIntel, GpuCoreNames) ??
-                    GetNvidiaTemperatureViaNvml() ??
-                    GetAmdTemperatureViaAdl();
+                _gpuTemperature = HighestTemperature(
+                    GetTemperature(HardwareType.GpuNvidia, GpuCoreNames),
+                    GetTemperature(HardwareType.GpuAmd, GpuCoreNames),
+                    GetTemperature(HardwareType.GpuIntel, GpuCoreNames));
+                if (!_gpuTemperature.HasValue)
+                    _gpuTemperature = HighestTemperature(GetNvidiaTemperatureViaNvml(), GetAmdTemperatureViaAdl());
                 _gpuTemperatureAt = Environment.TickCount64;
                 return _gpuTemperature;
             }
@@ -266,10 +268,12 @@ namespace OptimizerWpf.Services
         // δεν εκθέτει άμεσα GPU core voltage, και το αντίστοιχο ADL call θα χρειαζόταν ξεχωριστό δομημένο
         // P/Invoke (ADL_Overdrive5_CurrentActivity_Get) εκτός πεδίου εδώ - όταν το VBS/HVCI μπλοκάρει το
         // LibreHardwareMonitorLib, δείχνει τίμια "--" (ίδιο σκεπτικό ειλικρίνειας με όλα τα sensors εδώ).
+        internal static int? HighestTemperature(params int?[] readings) => readings.Where(v => v.HasValue && IsValidTemperature(v.Value)).Max();
+
         public static double? GetGpuVoltageVolts() =>
-            GetVoltage(HardwareType.GpuNvidia, GpuCoreNames) ??
-            GetVoltage(HardwareType.GpuAmd, GpuCoreNames) ??
-            GetVoltage(HardwareType.GpuIntel, GpuCoreNames);
+            GetVoltage(HardwareType.GpuNvidia, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuAmd, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuIntel, GpuVoltageNames);
 
         private static double? GetVoltage(HardwareType type, string[]? preferredNames)
         {
@@ -295,7 +299,8 @@ namespace OptimizerWpf.Services
 
         private static double? PickVoltage(IHardware hw, string[]? preferredNames)
         {
-            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Voltage && s.Value.HasValue && s.Value.Value > 0).ToList();
+            if (FailedHardware.Contains(hw.Identifier.ToString())) return null;
+            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Voltage && s.Value.HasValue && float.IsFinite(s.Value.Value) && s.Value.Value > 0 && IsLiveTemperatureName(s.Name)).ToList();
             if (sensors.Count == 0) return null;
 
             if (preferredNames != null)
@@ -307,7 +312,7 @@ namespace OptimizerWpf.Services
                 }
             }
 
-            return Math.Round(sensors[0].Value!.Value, 3);
+            return preferredNames == null ? Math.Round(sensors[0].Value!.Value, 3) : null;
         }
 
         private static int? GetAmdTemperatureViaAdl()
