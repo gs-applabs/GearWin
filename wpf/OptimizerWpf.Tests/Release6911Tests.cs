@@ -38,6 +38,7 @@ namespace OptimizerWpf.Tests
             Assert.Equal(versions.OrderByDescending(v => v).ToList(), versions);
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
+            Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
             if (parsed.IsPrerelease)
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
@@ -70,6 +71,14 @@ namespace OptimizerWpf.Tests
                 Assert.Equal(14, Regex.Matches(source, Regex.Escape("[\"" + key + "\"]")).Count);
             }
         }
+
+        [Theory]
+        [InlineData("v7.1.0", "7.1.0-rc.1", true)]
+        [InlineData("v7.1.0", "7.1.0", false)]
+        [InlineData("v7.0.0", "7.1.0-rc.1", false)]
+        [InlineData("v7.2.0-rc.1", "7.1.0", false)]
+        public void PublishedUpdateComparisonPreservesPrereleaseIdentity(string tag, string current, bool expected) =>
+            Assert.Equal(expected, SelfUpdateService.IsPublishedUpdateNewer(tag, ReleaseVersion.ParseOrNull(current)!));
 
         [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()

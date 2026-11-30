@@ -21,3 +21,7 @@ Updated 2026-11-30. Repository: gs-applabs/GearWin. **Only active development br
 - Every pass must first check the current FINAL tree, existing UI routes, tests, and source changes against the requirements. Update one ROADMAP and one current entry point. Do not reimplement or count completed work twice.
 - All previous E01–E05, M01–M06, H01–H04, F01, RQ01–RQ24, DUP01–DUP09 and X01 scope decisions survive. Keep initial requirements, proposals, partial work, bugs, integrations, assets, documentation, build/CI/tests, installers, blockers. No new release or installer claim until exact-SHA functional certification.
 - CI for `b576cc42e49d34d2be651cbbd4e0644671eb0cf4` at inspection: installer 46351985781 pending, audit 46351985703 queued, distro 46351985702 queued, recovery 46351985744 queued. These are not verified results; later commits require their own evidence.
+
+## Current P0 stabilization gate
+
+Windows compile confirmed on `4281a70e` with 1179/1183 desktop tests passing; four failures addressed by `04d07c17` and the prerelease comparison follow-up. Read the [stabilization register](docs/FINAL-DEVELOPMENT-HANDOFF.md#stabilization-gate--2026-11-30). Confirm live exact-SHA CI before additional reconciliation or feature work. All acceptance and residual IDs retained; no final installer certified.

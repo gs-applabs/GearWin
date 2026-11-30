@@ -99,7 +99,7 @@ namespace OptimizerWpf.Services
             {
                 if (!AppSettingsService.Current.SelfUpdateCheckEnabled) return;
                 var store = new OncePerVersionStore(OncePerVersionStore.DefaultPath());
-                var outcome = await CheckAsync(store, ReleaseVersion.FromVersion(SelfUpdateService.Current), ct: request.Token);
+                var outcome = await CheckAsync(store, SelfUpdateService.CurrentReleaseVersion, ct: request.Token);
                 if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
                 store.MarkSeen(KeyBalloon, outcome.Latest);

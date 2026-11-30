@@ -4,6 +4,8 @@
 
 ## P0 — source reconciliation before further implementation (2026-11-30)
 
+**Stabilization gate:** Windows compiled at 4281a70e; 1179/1183 desktop tests passed, four failures addressed in 04d07c17 and prerelease update comparison follow-up. Check the [stabilization register](docs/FINAL-DEVELOPMENT-HANDOFF.md#stabilization-gate--2026-11-30), re-run current exact-SHA CI; do not close P0 until build/test/installer and required functional gates pass.
+
 Full-tree comparison and concrete cleanup completed in part; refer to the current source-consolidation register in the FINAL development handoff. Preserve all original backlog IDs below; the older checkpoints are historical and must not override the single active branch or trigger duplicate development. Before another GIGA PASS, reconcile remaining ULTRA-only behavior and tests into FINAL; distinguish already equivalent behavior from unmerged improvements. No requirements are closed without current evidence.
 
 ## SINGLE ACTIVE BACKLOG — all remaining work, easiest to hardest (2026-11-28)

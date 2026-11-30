@@ -43,6 +43,16 @@ namespace OptimizerWpf.Services
 
         public static Version Current { get; } = ReadCurrent();
 
+        // AssemblyVersion intentionally has no prerelease suffix. Use the same
+        // semantic comparison as release notifications and suite version checks.
+        public static ReleaseVersion CurrentReleaseVersion { get; } =
+            ReleaseVersion.ParseOrNull(typeof(SelfUpdateService).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion)
+            ?? ReleaseVersion.FromVersion(Current);
+
+        internal static bool IsPublishedUpdateNewer(string? tag, ReleaseVersion current) =>
+            TryParseTag(tag, out _) && ReleaseVersion.TryParse(tag, out var candidate) && candidate > current;
+
         private static Version ReadCurrent()
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
@@ -104,7 +114,7 @@ namespace OptimizerWpf.Services
                 using var resp = await Http.GetAsync($"https://api.github.com/repos/{Owner}/{Repo}/releases/latest", ct);
                 if (!resp.IsSuccessStatusCode) return (null, $"HTTP {(int)resp.StatusCode}");
                 var info = ParseRelease(await resp.Content.ReadAsStringAsync(ct));
-                return info != null && IsNewer(info.Version, Current) ? (info, null) : (null, null);
+                return info != null && IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
             {
