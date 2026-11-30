@@ -207,9 +207,15 @@ namespace OptimizerWpf.Views
             var ram = d.Ram;
             ListRamInfo.ItemsSource = new[]
             {
-                new InfoRow(LanguageService.T("Sys_RamTotal"), $"{ram.TotalGb} GB"),
-                new InfoRow(LanguageService.T("Sys_RamModules"), ram.Modules.Count.ToString()),
-            }.Concat(ram.Modules.Select(m => new InfoRow(m.Location, $"{m.CapacityGb} GB, {S(m.Type)}, {m.SpeedMhz:0} MHz{(m.Manufacturer != null ? $", {m.Manufacturer}" : "")}"))).ToList();
+                new InfoRow(LanguageService.T("Sys_RamTotal"), ram.InventoryComplete ? $"{ram.TotalGb} GB" : na),
+                new InfoRow(LanguageService.T("Sys_RamModules"), ram.InventoryComplete ? ram.Modules.Count.ToString() : na),
+            }.Concat(ram.Modules.Select(m => new InfoRow(m.Location,
+                $"{(m.CapacityBytes.HasValue ? $"{m.CapacityGb} GB" : na)}, {S(m.Type)}" +
+                $" | {(LanguageService.Current == "el" ? "Ονομαστική" : "Rated")}: {(m.SpeedMhz > 0 ? $"{m.SpeedMhz:0} MHz" : na)}" +
+                $" | {(LanguageService.Current == "el" ? "Ρυθμισμένη" : "Configured")}: {(m.ConfiguredSpeed.HasValue ? $"{m.ConfiguredSpeed:0} MHz" : na)}" +
+                (m.Manufacturer != null ? $" | {m.Manufacturer}" : "") +
+                (m.Bank != null && m.Bank != m.Location ? $" | {m.Bank}" : "") +
+                (m.PartNumber != null ? $" | {m.PartNumber}" : "")))).ToList();
 
             // ΝΕΟ - roadmap "Σήμανση ξεπερασμένων drivers" - απλή ηλικία-βασισμένη σημείωση (>18 μήνες
             // από το DriverDate) απευθείας στην κάρτα υλικού, όχι αυστηρή σύγκριση με "τελευταία

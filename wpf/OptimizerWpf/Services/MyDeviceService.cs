@@ -40,8 +40,17 @@ namespace OptimizerWpf.Services
 
     public record BatteryInfo(bool Present, int? ChargePercent, string? Status, string? PowerPlan);
 
-    public record MemoryModuleInfo(string Location, double CapacityGb, string? Type, double SpeedMhz, string? Manufacturer);
-    public record RamInfo(double TotalGb, IReadOnlyList<MemoryModuleInfo> Modules);
+    public record MemoryModuleInfo(string Location, double CapacityGb, string? Type, double SpeedMhz, string? Manufacturer)
+    {
+        public double? ConfiguredSpeed { get; init; }
+        public string? Bank { get; init; }
+        public string? PartNumber { get; init; }
+        internal ulong? CapacityBytes { get; init; }
+    }
+    public record RamInfo(double TotalGb, IReadOnlyList<MemoryModuleInfo> Modules)
+    {
+        public bool InventoryComplete { get; init; }
+    }
 
     public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution);
 
@@ -485,27 +494,69 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
+        internal static string? MemoryType(int code) => code switch
+        {
+            20 => "DDR", 21 => "DDR2", 22 => "DDR2 FB-DIMM", 24 => "DDR3",
+            26 => "DDR4", 27 => "LPDDR", 28 => "LPDDR2", 29 => "LPDDR3",
+            30 => "LPDDR4", 34 => "DDR5", 35 => "LPDDR5", _ => null
+        };
+
+        internal static MemoryModuleInfo ParseMemoryModule(object? capacity, object? speed,
+            object? configuredSpeed, object? type, string? manufacturer, string? location,
+            string? bank, string? partNumber)
+        {
+            static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ||
+                value.Trim() is "Unknown" or "Not Specified" or "To Be Filled By O.E.M." ? null : value.Trim();
+            var bytes = StorageTemperatureService.ReadUnsignedCounter(capacity);
+            if (bytes == 0) bytes = null;
+            var nominal = StorageTemperatureService.ReadUnsignedCounter(speed);
+            var configured = StorageTemperatureService.ReadUnsignedCounter(configuredSpeed);
+            var code = StorageTemperatureService.ReadUnsignedCounter(type);
+            return new MemoryModuleInfo(Clean(location) ?? Clean(bank) ?? "?",
+                bytes.HasValue ? Math.Round(bytes.Value / 1073741824.0, 2) : 0,
+                code is > 0 and <= int.MaxValue ? MemoryType((int)code.Value) : null,
+                nominal is > 0 and <= 100000 ? nominal.Value : 0, Clean(manufacturer))
+            {
+                CapacityBytes = bytes,
+                ConfiguredSpeed = configured is > 0 and <= 100000 ? configured.Value : null,
+                Bank = Clean(bank),
+                PartNumber = Clean(partNumber)
+            };
+        }
+
+        internal static RamInfo SummarizeMemory(IReadOnlyList<MemoryModuleInfo> modules, bool completed)
+        {
+            var known = modules.Count > 0 && modules.All(m => m.CapacityBytes.HasValue);
+            // Sum raw bytes before rounding; a partially read inventory must
+            // not look like the machine's total installed memory.
+            return new RamInfo(Math.Round(modules.Sum(m => (double)(m.CapacityBytes ?? 0)) / 1073741824.0, 2), modules)
+                { InventoryComplete = completed && known };
+        }
+
         private static RamInfo GetRam()
         {
-            double total = 0;
             var modules = new List<MemoryModuleInfo>();
+            bool completed = false;
             try
             {
-                using var s = new ManagementObjectSearcher("SELECT Capacity, Speed, SMBIOSMemoryType, Manufacturer, DeviceLocator FROM Win32_PhysicalMemory");
-                foreach (var m in s.Get().Cast<ManagementBaseObject>())
+                using var s = new ManagementObjectSearcher(
+                    new ManagementScope(@"root\CIMV2"),
+                    new ObjectQuery("SELECT Capacity, Speed, ConfiguredClockSpeed, SMBIOSMemoryType, Manufacturer, DeviceLocator, BankLabel, PartNumber FROM Win32_PhysicalMemory"),
+                    new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
+                using var rows = s.Get();
+                foreach (ManagementBaseObject m in rows)
                 {
-                    var capGb = m["Capacity"] is { } cap ? Math.Round(Convert.ToDouble(cap) / 1024.0 / 1024.0 / 1024.0, 1) : 0;
-                    total += capGb;
-                    var typeCode = m["SMBIOSMemoryType"] is { } tc ? Convert.ToInt32(tc) : 0;
-                    var type = typeCode switch { 26 => "DDR4", 34 => "DDR5", 24 => "DDR3", 21 => "DDR2", 20 => "DDR", _ => null };
-                    var speed = m["Speed"] is { } sp ? Convert.ToDouble(sp) : 0;
-                    var mfr = m["Manufacturer"]?.ToString()?.Trim();
-                    var loc = m["DeviceLocator"]?.ToString() ?? "?";
-                    modules.Add(new MemoryModuleInfo(loc, capGb, type, speed, mfr));
+                    using (m)
+                    {
+                        if (modules.Count >= 256) return SummarizeMemory(modules, false);
+                        modules.Add(ParseMemoryModule(m["Capacity"], m["Speed"], m["ConfiguredClockSpeed"], m["SMBIOSMemoryType"],
+                            m["Manufacturer"] as string, m["DeviceLocator"] as string, m["BankLabel"] as string, m["PartNumber"] as string));
+                    }
                 }
+                completed = true;
             }
             catch { }
-            return new RamInfo(Math.Round(total, 1), modules);
+            return SummarizeMemory(modules, completed);
         }
 
         private static IReadOnlyList<GpuFullInfo> GetGpus()

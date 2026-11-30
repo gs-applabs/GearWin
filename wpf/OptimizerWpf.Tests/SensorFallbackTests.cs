@@ -187,4 +187,25 @@ public class SensorFallbackTests
         Assert.Null(SensorService.SelectTemperature(LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia,
             new[] { ("GPU Memory Junction", 92.0), ("VRM Core", 80.0) }, gpu));
     }
+
+    [Fact]
+    public void MemoryInventorySeparatesConfiguredSpeedAndUnknownCapacity()
+    {
+        var a = MyDeviceService.ParseMemoryModule(17179869184UL, 5600U, 4800U, (ushort)34,
+            "Vendor", "DIMM A1", "BANK 0", "Part 123 ");
+        Assert.Equal(16, a.CapacityGb);
+        Assert.Equal("DDR5", a.Type);
+        Assert.Equal(5600, a.SpeedMhz);
+        Assert.Equal(4800, a.ConfiguredSpeed);
+        Assert.Equal("Part 123", a.PartNumber);
+        var b = MyDeviceService.ParseMemoryModule(null, 0U, uint.MaxValue, (ushort)35, null, null, "BANK 1", null);
+        Assert.Null(b.CapacityBytes);
+        Assert.Null(b.ConfiguredSpeed);
+        Assert.Equal("LPDDR5", b.Type);
+        Assert.Equal("BANK 1", b.Location);
+        Assert.False(MyDeviceService.SummarizeMemory(new[] { a, b }, true).InventoryComplete);
+        Assert.False(MyDeviceService.SummarizeMemory(new[] { a }, false).InventoryComplete);
+        Assert.True(MyDeviceService.SummarizeMemory(new[] { a }, true).InventoryComplete);
+        Assert.Equal(16, MyDeviceService.SummarizeMemory(new[] { a }, true).TotalGb);
+    }
 }

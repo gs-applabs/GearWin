@@ -42,6 +42,7 @@ jobs:
             'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
             'Winget|Store|Update' = @('StoreUpdateRoutingTests','UpdateFlowTests','WingetServiceTests','WingetExitCodeTests','UpdaterStateTests')
             'Disk|Storage|Duplicate|SystemService' = @('StorageResultRowTests','UpdateFlowTests','DriveTypeServiceTests')
+            'Sensor|GpuInfo|MyDevice|SharedTelemetry|HomeDiskMetadata|HomeView|SystemView' = @('SensorFallbackTests','SharedTelemetryTests','DriveMetadataSlotTests','DriveTypeServiceTests')
             'Settings|LogoCache|Performance|Resource|Lifecycle' = @('PerformanceProfileTests','ResourceDemandTests','FeatureReconciliationTests','StatusLifecycleTests')
             'MainWindow|ClassicMenu|AppearanceSettings' = @('CustomMenuSafetyTests','TabLayoutTests','HeaderLayoutTests','AccessibleNamesTests')
             'Clean|Registry|Tweak' = @('QuickCleanServiceTests','RecycleBinInventoryRegressionTests','TweakRegistryJournalTests')
