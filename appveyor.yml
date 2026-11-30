@@ -3,6 +3,7 @@ image: Visual Studio 2022
 branches:
   only:
     - release/7.1.0-ultra
+    - release/7.1.0-final
 build: off
 
 test_script:
@@ -14,13 +15,12 @@ test_script:
       & $script -Version '11.0.100' -InstallDir $sdkDir -NoPath
       $env:PATH = "$sdkDir;$env:PATH"
       if ((dotnet --version) -notmatch '^11\.') { throw 'Required .NET 11 SDK unavailable' }
-      dotnet test wpf/OptimizerWpf.Tests -c Release
-      if ($LASTEXITCODE -ne 0) { throw 'Windows desktop tests failed' }
-      dotnet test migration/GearWin.Migration.Tests -c Release
-      if ($LASTEXITCODE -ne 0) { throw 'Migration tests failed' }
+      ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$PWD/test-results"
       ./tools/ci-install-inno.ps1
       ./tools/build-setup-ci.ps1
       ./tools/e2e-installer.ps1 -Scenario fresh -NewSetup "$PWD/installer/Output/GearWin-Setup.exe" -Repository 'gs-applabs/GearWin' -Out "$PWD/e2e"
 
 artifacts:
-  - path: installer/Output/GearWin-Setup-7.0.0.exe
+  - path: installer/Output/GearWin-Setup.exe
+  - path: installer/Output/GearWin-Setup.exe.sha256
+  - path: test-results\**\*

@@ -270,7 +270,7 @@ namespace OptimizerWpf.Services
                 ValidateSettingsPath(path + ".bak");
                 return ParseSettings(ReadSettingsFile(path + ".bak"));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             { return null; }
         }
 

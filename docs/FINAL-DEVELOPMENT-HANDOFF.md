@@ -160,3 +160,11 @@ Reference: https://github.com/Chaython/Windows-Maintenance-Tool/releases and pul
 - WMT-13: CleanerML approval, SQLite background maintenance, Xbox/Steam cache, shortcut cleanup, backup-before-delete and partial results; audit existing cleanup implementation, never silently delete user data.
 - WMT-14: DISM 3010/Sysnative, taskbar identity, native chrome/icon behavior, bounded diagnostics, provenance and CI; review current code and tests.
 - Windows certification remains blocked by desktop test hangs at 4d940b0; migration 98/98 in installer run, Linux passed, installer E2E skipped. Subsequent uninstall early rejection d0a7571, bounded Git fixture b802f32 and disk changes are not certified. Do not equate commits with passing tests. No installer produced in these passes.
+
+
+### Follow-up integration checkpoint — 2026-11-30
+- WMT-07: aac47c5 connects scoped INF model identity to Driver Store selection and rechecks before deletion; retains active and newest packages; unsupported syntax remains unknown. Actual native applicability, restore protection and UI status coverage open.
+- a587fd3: restore inventory service no longer captures caller dispatcher; non-interactive metadata query and non-pumping synchronization-context test. Prior CI identified LoadRestorePointsAsync holding Diagnostics; exact-SHA certification still required.
+- WMT-04: 36b2ba7 retains previous valid settings, read-only recovery, explicit corrupt archive and external-edit detection. No timer; extra backup write only on real save. Missing-file recovery, concurrent external write race, UI recovery status and endurance remain open.
+- WMT-03: low-tier logo cache evicts completed entries on demand and existing profile transition, retains live control references and in-flight work. This is not a full memory/caches certification or a CleanerML implementation.
+- Independent VM: AppVeyor config now includes FINAL and existing shared test runner; provider registration/actual execution not verified. No paid resources authorized. All prior E/M/H/F, WMT and acceptance IDs retained; no release certified.

@@ -51,8 +51,29 @@ namespace OptimizerWpf.Services
         {
             var source = SourceFor(key);
             if (source == null) return Task.FromResult<ImageSource?>(null);
-            return Images.GetOrAdd(source.Id, id => new Lazy<Task<ImageSource?>>(
+            var task = Images.GetOrAdd(source.Id, id => new Lazy<Task<ImageSource?>>(
                 () => Task.Run(() => Decode(id)))).Value;
+            if (PerformanceProfileService.Current.Tier == PerformanceTier.Low)
+                TrimCompletedImages(source.Id);
+            return task;
+        }
+
+        // Keep frozen images already held by visible controls valid. Drop only
+        // cache references, never in-flight decodes or embedded source assets.
+        static LogoCacheService() => PerformanceProfileService.Changed += OnProfileChanged;
+
+        private static void OnProfileChanged()
+        {
+            if (PerformanceProfileService.Current.Tier == PerformanceTier.Low)
+                TrimCompletedImages(null);
+        }
+
+        private static void TrimCompletedImages(string? keep)
+        {
+            foreach (var pair in Images)
+                if (!string.Equals(pair.Key, keep, StringComparison.OrdinalIgnoreCase) &&
+                    pair.Value.IsValueCreated && pair.Value.Value.IsCompleted)
+                    ((ICollection<KeyValuePair<string, Lazy<Task<ImageSource?>>>>)Images).Remove(pair);
         }
 
         private static ImageSource? Decode(string id)
