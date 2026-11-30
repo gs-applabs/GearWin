@@ -1033,16 +1033,23 @@ $result = @($drivers | ForEach-Object {
 $result | ConvertTo-Json -Depth 4 -Compress
 ";
             var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3));
+            return ParseStoreInventory(output);
+        }
+
+        internal static IReadOnlyList<DriverStoreEntry> ParseStoreInventory(string output)
+        {
             if (string.IsNullOrWhiteSpace(output)) return Array.Empty<DriverStoreEntry>();
 
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                if (root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object)) return Array.Empty<DriverStoreEntry>();
                 var entries = new List<DriverStoreEntry>();
                 var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
                 foreach (var d in elements)
                 {
-                    if (!d.TryGetProperty("InUse", out var usage) ||
+                    if (d.ValueKind != JsonValueKind.Object || !d.TryGetProperty("InUse", out var usage) ||
                         usage.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                         return Array.Empty<DriverStoreEntry>();
                     entries.Add(new DriverStoreEntry(
@@ -1053,9 +1060,12 @@ $result | ConvertTo-Json -Depth 4 -Compress
                         d.TryGetProperty("ClassName", out var c) ? c.GetString() : null,
                         d.TryGetProperty("InUse", out var iu) && iu.ValueKind == JsonValueKind.True));
                 }
+                if (entries.Any(e => !System.Text.RegularExpressions.Regex.IsMatch(e.Driver, @"\Aoem\d+\.inf\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) ||
+                    entries.Select(e => e.Driver).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
+                    return Array.Empty<DriverStoreEntry>();
                 return entries;
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
             {
                 return Array.Empty<DriverStoreEntry>();
             }
