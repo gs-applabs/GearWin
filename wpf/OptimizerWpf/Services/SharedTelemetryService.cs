@@ -19,6 +19,8 @@ internal static class SharedTelemetryService
     private static long _lastSampleAt;
     private static int? _lastGpu;
     private static Task<int?>? _inFlight;
+    private static int _inFlightGeneration;
+    private static int _counterGeneration;
     private static int _releasePending;
 
     private sealed class Consumer : IDisposable
@@ -56,10 +58,12 @@ internal static class SharedTelemetryService
         lock (Gate)
         {
             if (_stopped || _consumers == 0) return Task.FromResult<int?>(null);
-            if (_inFlight is { IsCompleted: false }) return _inFlight;
+            if (_inFlight is { IsCompleted: false })
+                return _inFlightGeneration == _generation ? _inFlight : Task.FromResult<int?>(null);
             if (_lastSampleAt != 0 && IsFresh(Environment.TickCount64, _lastSampleAt, 1500))
                 return Task.FromResult(_lastGpu);
             int generation = _generation;
+            _inFlightGeneration = generation;
             return _inFlight = Task.Run(() => SampleGpu(generation));
         }
     }
@@ -73,14 +77,20 @@ internal static class SharedTelemetryService
             int? value = null;
             var now = Environment.TickCount64;
             // Engines are process-dependent; periodically renew only while demanded.
-            if (_counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
+            if (_counterGeneration != generation || _counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
             {
                 DisposeCounters();
                 _gpuCounters = GpuInfoService.CreateUsageCounters();
                 _counterCreated = now;
+                _counterGeneration = generation;
             }
             else if (_gpuCounters != null)
+            {
                 value = GpuInfoService.SampleUsagePercent(_gpuCounters);
+                // A failed sample may mean a process exited. Renew on next demand,
+                // rather than publishing a partial total for another 30 seconds.
+                if (!value.HasValue) DisposeCounters();
+            }
 
             lock (Gate)
             {

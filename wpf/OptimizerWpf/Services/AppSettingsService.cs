@@ -244,12 +244,25 @@ namespace OptimizerWpf.Services
             catch (DirectoryNotFoundException) { }
         }
 
+        internal const int MaxSettingsBytes = 16 * 1024 * 1024;
+
+        internal static bool FitsSettings(string json) => System.Text.Encoding.UTF8.GetByteCount(json) <= MaxSettingsBytes;
+
         internal static string ReadSettingsFile(string path)
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > 16 * 1024 * 1024) throw new InvalidDataException("Settings file exceeds 16 MiB.");
+            if (stream.Length > MaxSettingsBytes) throw new InvalidDataException("Settings file exceeds 16 MiB.");
             using var reader = new StreamReader(stream);
-            return reader.ReadToEnd();
+            var buffer = new char[8192];
+            var text = new System.Text.StringBuilder();
+            int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) != 0)
+            {
+                if (text.Length > MaxSettingsBytes - read || stream.Position > MaxSettingsBytes)
+                    throw new InvalidDataException("Settings file exceeds 16 MiB.");
+                text.Append(buffer, 0, read);
+            }
+            return text.ToString();
         }
 
         internal static bool WriteIfChanged(string path, string json, string? lastPersisted)
@@ -280,7 +293,7 @@ namespace OptimizerWpf.Services
             {
                 var json = JsonSerializer.Serialize(Current);
                 // Never replace an unreadable original with default settings.
-                if (_loadFailed) return false;
+                if (_loadFailed || !FitsSettings(json)) return false;
                 ValidateStorePath();
                 WriteIfChanged(StorePath, json, _lastPersisted);
                 _lastPersisted = json;
@@ -325,6 +338,7 @@ namespace OptimizerWpf.Services
                     var settings = JsonSerializer.Deserialize<AppSettings>(text);
                     if (settings == null || Array.IndexOf(SupportedLanguages, settings.Language) < 0) return false;
                     var json = JsonSerializer.Serialize(settings);
+                    if (!FitsSettings(json)) return false;
                     ValidateStorePath();
                     WriteIfChanged(StorePath, json, null);
                     _cache = null;
