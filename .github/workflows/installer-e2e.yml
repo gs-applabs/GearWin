@@ -31,10 +31,14 @@ jobs:
       - name: Test Windows desktop and migration
         shell: pwsh
         run: |
-          dotnet test wpf/OptimizerWpf.Tests -c Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet test migration/GearWin.Migration.Tests -c Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-test-results
+          path: ${{ runner.temp }}/gearwin-test-results
+          retention-days: 30
+          if-no-files-found: warn
       - name: Inno Setup (free)
         shell: pwsh
         run: ./tools/ci-install-inno.ps1
