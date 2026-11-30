@@ -139,6 +139,8 @@ public static partial class PackagePlanner
 
         if (source is null)
             return manifest.Applications.Select(ForRequest).ToArray();
+        if (source.OperatingSystem is not ("windows" or "linux"))
+            throw new ArgumentException("Source inventory must describe Windows or Linux.");
         if (source.SchemaVersion != SchemaVersion)
             throw new ArgumentException($"Unsupported inventory schema version {source.SchemaVersion}.");
 

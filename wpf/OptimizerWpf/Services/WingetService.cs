@@ -767,15 +767,113 @@ namespace OptimizerWpf.Services
             return list;
         }
 
+        // Public lookup is allowed only for a locally recorded public origin.
+        // Never send unknown/private package identities to public registries.
+        private const int ToolLookupLimit = 8;
+        private const string NuGetPublicSource = "https://api.nuget.org/v3/index.json";
+        private const string CargoPublicIndex = "https://github.com/rust-lang/crates.io-index";
+
+        internal static bool IsStableToolVersion(string value, out Version? version)
+        {
+            version = null;
+            return Regex.IsMatch(value, @"\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?\z") &&
+                Version.TryParse(value, out version);
+        }
+
+        internal static string? ExactToolSearchVersion(string output, string id, string source)
+        {
+            var versions = new List<string>();
+            foreach (var line in output.Split('\n'))
+            {
+                var m = source == "cargo"
+                    ? Regex.Match(line, @"^\s*([A-Za-z0-9_-]+)\s*=\s*""([^""]+)""(?:\s|$)")
+                    : Regex.Match(line, @"^\s*([A-Za-z0-9._-]+)\s+(\S+)(?:\s|$)");
+                if (m.Success && string.Equals(m.Groups[1].Value, id,
+                    source == "cargo" ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) &&
+                    IsStableToolVersion(m.Groups[2].Value, out _))
+                    versions.Add(m.Groups[2].Value);
+            }
+            return versions.Count == 1 ? versions[0] : null;
+        }
+
+        private static string? ReadToolMetadata(string path)
+        {
+            try
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (input.Length > 1024 * 1024) return null;
+                using var reader = new StreamReader(input);
+                var buffer = new char[1024 * 1024 + 1];
+                int count = reader.ReadBlock(buffer, 0, buffer.Length);
+                return count < buffer.Length ? new string(buffer, 0, count) : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
+
+        internal static bool CargoHasPublicOrigin(string? metadata, string id, string version)
+        {
+            if (metadata == null) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(metadata);
+                return doc.RootElement.TryGetProperty("installs", out var installs) &&
+                    installs.ValueKind == JsonValueKind.Object &&
+                    installs.TryGetProperty($"{id} {version} (registry+{CargoPublicIndex})", out _);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return false; }
+        }
+
+        internal static bool DotnetHasPublicOrigin(string? metadata)
+        {
+            if (metadata == null) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(metadata);
+                return doc.RootElement.TryGetProperty("source", out var source) &&
+                    source.ValueKind == JsonValueKind.String &&
+                    string.Equals(source.GetString(), NuGetPublicSource, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return false; }
+        }
+
+        private static string? CargoMetadata()
+        {
+            var home = Environment.GetEnvironmentVariable("CARGO_HOME");
+            if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cargo");
+            return ReadToolMetadata(Path.Combine(home, ".crates2.json"));
+        }
+
+        private static bool DotnetPublicOrigin(string id, string version)
+        {
+            if (!Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9._-]*\z") || !IsStableToolVersion(version, out _)) return false;
+            id = id.ToLowerInvariant();
+            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "tools", ".store");
+            return DotnetHasPublicOrigin(ReadToolMetadata(Path.Combine(root, id, version, id, version, ".nupkg.metadata")));
+        }
+
         private static async Task<List<WingetUpdate>> ScanCargoAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cargo.exe", "install --list");
             if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
-            foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+            var metadata = CargoMetadata();
+            int lookedUp = 0;
+            foreach (var line in output.Split('\n'))
             {
-                var m = Regex.Match(line, @"^([a-zA-Z0-9_\-]+)\s+v([\d\.]+):");
-                if (m.Success) list.Add(new WingetUpdate(m.Groups[1].Value, m.Groups[1].Value, m.Groups[2].Value, "?", "cargo"));
+                ActiveScanToken.Value.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(line) || char.IsWhiteSpace(line[0])) continue;
+                var m = Regex.Match(line.Trim(), @"\A([A-Za-z0-9_-]+)\s+v([^\s:]+):\z");
+                if (!m.Success) { incomplete(); continue; }
+                var id = m.Groups[1].Value; var installed = m.Groups[2].Value;
+                if (!IsSafePackageId(id, "cargo") || !IsStableToolVersion(installed, out var current) ||
+                    !CargoHasPublicOrigin(metadata, id, installed) || lookedUp >= ToolLookupLimit)
+                { incomplete(); continue; }
+                lookedUp++;
+                var result = await RunToolAsync("cargo.exe", $"search --registry crates-io --limit 10 \"{id}\"", TimeSpan.FromSeconds(5), closeInput: true);
+                var available = result.Started && result.ExitCode == 0 ? ExactToolSearchVersion(result.Output, id, "cargo") : null;
+                if (available == null || !IsStableToolVersion(available, out var target)) { incomplete(); continue; }
+                if (target > current) list.Add(new WingetUpdate(id, id, installed, available, "cargo"));
             }
             return list;
         }
@@ -785,13 +883,25 @@ namespace OptimizerWpf.Services
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("dotnet.exe", "tool list --global");
             if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
-            foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+            int lookedUp = 0;
+            bool header = false;
+            foreach (var rawLine in output.Split('\n'))
             {
+                ActiveScanToken.Value.ThrowIfCancellationRequested();
                 var line = rawLine.Trim();
-                if (string.IsNullOrWhiteSpace(line) || Regex.IsMatch(line, @"^Package\s+Id", RegexOptions.IgnoreCase) || line.StartsWith("-")) continue;
-                var parts = Regex.Split(line, @"\s+").Where(p => p != "").ToArray();
-                if (parts.Length >= 2) list.Add(new WingetUpdate(parts[0], parts[0], parts[1], "?", "dotnet"));
+                if (Regex.IsMatch(line, @"^Package\s+Id\s+Version", RegexOptions.IgnoreCase)) { header = true; continue; }
+                if (!header || string.IsNullOrWhiteSpace(line) || line.StartsWith("-")) continue;
+                var parts = Regex.Split(line, @"\s+");
+                if (parts.Length < 3 || !IsStableToolVersion(parts[1], out var current) ||
+                    !DotnetPublicOrigin(parts[0], parts[1]) || lookedUp >= ToolLookupLimit)
+                { incomplete(); continue; }
+                lookedUp++;
+                var result = await RunToolAsync("dotnet.exe", $"tool search \"{parts[0]}\" --take 10", TimeSpan.FromSeconds(5), closeInput: true);
+                var available = result.Started && result.ExitCode == 0 ? ExactToolSearchVersion(result.Output, parts[0], "dotnet") : null;
+                if (available == null || !IsStableToolVersion(available, out var target)) { incomplete(); continue; }
+                if (target > current) list.Add(new WingetUpdate(parts[0], parts[0], parts[1], available, "dotnet"));
             }
+            if (!header) incomplete();
             return list;
         }
 

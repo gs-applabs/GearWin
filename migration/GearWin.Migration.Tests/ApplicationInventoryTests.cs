@@ -199,6 +199,20 @@ public sealed class ApplicationInventoryTests
         Assert.Equal(PlanStatus.CommandPreview, plan.Single(a => a.Source!.Kind == InventorySource.WindowsPackagedApp).Status);
     }
 
+    [Theory]
+    [InlineData(true, "linux", InventorySource.WindowsRegistry)]
+    [InlineData(true, "windows", InventorySource.LinuxDesktop)]
+    [InlineData(false, "linux", InventorySource.WindowsRegistry)]
+    [InlineData(false, "windows", InventorySource.LinuxDesktop)]
+    public void MixedOsIdentityIsRejected(bool source, string os, InventorySource kind)
+    {
+        var target = new PackageProfile(os, "x64", null, null, null, [], null);
+        var inventory = new ApplicationInventory(1, os, [new(kind, "example", "Example")], []);
+        var manifest = new PackageManifest(1, []);
+        Assert.Throws<ArgumentException>(() => PackagePlanner.CreatePlan(target, manifest,
+            source: source ? inventory : null, destination: source ? null : inventory));
+    }
+
     private static string Entry(string name) => $"[Desktop Entry]\nType=Application\nName={name}\n";
 
     private static void WriteEntry(string dataDirectory, string relativePath, string content)

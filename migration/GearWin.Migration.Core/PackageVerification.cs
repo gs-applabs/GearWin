@@ -151,6 +151,7 @@ public static partial class PackageVerifier
         string? nativeArchitecture = RuntimeInformation.OSArchitecture switch
         {
             Architecture.X64 => "x86_64",
+            Architecture.X86 => "i686",
             Architecture.Arm64 => "aarch64",
             Architecture.S390x => "s390x",
             Architecture.Ppc64le => "ppc64le",
@@ -289,7 +290,7 @@ public static partial class PackageVerifier
     public static PackageVerification ParseLocalMetadata(PackageCandidate candidate, string output, string? nativeArchitecture = null) =>
         candidate.Manager switch
         {
-            PackageManager.Apt or PackageManager.Pacman => ParseFields(candidate, output),
+            PackageManager.Apt or PackageManager.Pacman => ParseFields(candidate, output, nativeArchitecture),
             PackageManager.Dnf => ParseDnf(candidate, output, nativeArchitecture),
             PackageManager.Zypper => ParseZypper(candidate, output, nativeArchitecture),
             PackageManager.Apk => ParseApk(candidate, output, nativeArchitecture),
@@ -298,10 +299,20 @@ public static partial class PackageVerifier
             _ => throw new ArgumentException("No local metadata parser for this backend.")
         };
 
-    private static PackageVerification ParseFields(PackageCandidate candidate, string output)
+    private static PackageVerification ParseFields(PackageCandidate candidate, string output, string? nativeArchitecture)
     {
         string[] requested = candidate.PackageId.Split(':', 2);
         string nameKey = candidate.Manager == PackageManager.Apt ? "Package" : "Name";
+        string? expectedArchitecture = requested.Length == 2 ? requested[1] :
+            candidate.Manager == PackageManager.Apt ? nativeArchitecture switch
+            {
+                "x86_64" => "amd64",
+                "aarch64" => "arm64",
+                "i686" => "i386",
+                "ppc64le" => "ppc64el",
+                _ => nativeArchitecture
+            } : nativeArchitecture;
+        string independentArchitecture = candidate.Manager == PackageManager.Apt ? "all" : "any";
 
         foreach (string record in output.Replace("\r\n", "\n", StringComparison.Ordinal).Split("\n\n"))
         {
@@ -316,7 +327,7 @@ public static partial class PackageVerifier
             string? version = fields.GetValueOrDefault("Version");
             string? arch = fields.GetValueOrDefault("Architecture");
             if (fields.GetValueOrDefault(nameKey) == requested[0] && !string.IsNullOrWhiteSpace(version) &&
-                !string.IsNullOrWhiteSpace(arch) && (requested.Length == 1 || requested[1] == arch || arch == "all"))
+                !string.IsNullOrWhiteSpace(arch) && (expectedArchitecture is null || expectedArchitecture == arch || independentArchitecture == arch))
                 return Found(version, arch);
         }
         return Missing();
