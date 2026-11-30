@@ -30,4 +30,27 @@ public class SharedTelemetryTests
     [InlineData(1000L, 2000L, 0.0)]
     public void NetworkRatesUseActualElapsedWindow(long now, long previous, double expected)
         => Assert.Equal(expected, NetworkTrafficService.ElapsedWindowSeconds(now, previous));
+
+    [Fact]
+    public void GpuUsageUsesBusiestPhysicalEngine()
+    {
+        Assert.Equal(70, GpuInfoService.AggregateEngineUsage(new (string, float)[]
+        {
+            ("pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 40),
+            ("pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30),
+            ("pid_1_luid_0x0_0x1_phys_0_eng_1_engtype_VideoDecode", 50),
+            ("pid_3_luid_0x0_0x2_phys_0_eng_0_engtype_3D", 60)
+        }));
+    }
+
+    [Fact]
+    public void GpuUsageRejectsIncompleteOrAmbiguousSamples()
+    {
+        const string instance = "pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D";
+        Assert.Null(GpuInfoService.AggregateEngineUsage(new (string, float)[] { (instance, float.NaN) }));
+        Assert.Null(GpuInfoService.AggregateEngineUsage(new (string, float)[] { (instance, 50), (instance, 50) }));
+        Assert.Null(GpuInfoService.AggregateEngineUsage(new (string, float)[] { ("unknown", 40) }));
+        Assert.Equal(0, GpuInfoService.AggregateEngineUsage(new (string, float)[] { (instance, 0) }));
+    }
+
 }
