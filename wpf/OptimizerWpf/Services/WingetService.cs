@@ -439,19 +439,41 @@ namespace OptimizerWpf.Services
                 : null;
         }
 
-        private static async Task<WingetUpdate?> ResolveStoreProductAsync(WingetUpdate update)
+        // A successful installed inventory with ambiguous identity is not a
+        // reason to guess using another provider or an interactive title.
+        private static async Task<(WingetUpdate? Row, bool Ambiguous)> ResolveStoreProductAsync(WingetUpdate update)
         {
-            if (!SafeStoreLookupTitle(update.Name)) return null;
+            if (!SafeStoreLookupTitle(update.Name)) return (null, true);
             var (output, exitCode, started) = await RunToolAsync("winget.exe",
                 $"list --name \"{update.Name.Trim()}\" --exact --source msstore --accept-source-agreements --disable-interactivity",
                 TimeSpan.FromSeconds(30));
-            var resolved = started && exitCode == 0 ? ResolveInstalledStoreRow(update, output) : null;
-            if (resolved != null) return resolved;
+            if (started && exitCode == 0)
+            {
+                var candidates = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "msstore");
+                if (HasAmbiguousStoreTitle(update.Name, candidates)) return (null, true);
+                var resolved = ResolveInstalledStoreRow(update, output);
+                if (resolved != null) return (resolved, false);
+            }
             var storeCli = StoreCliAlias();
-            if (storeCli == null) return null;
+            if (storeCli == null) return (null, false);
             var native = await RunToolAsync(storeCli, "installed", TimeSpan.FromSeconds(30), closeInput: true);
-            return native.Started && native.ExitCode == 0 ? ResolveNativeInstalledStoreRow(update, native.Output) : null;
+            if (!native.Started || native.ExitCode != 0) return (null, false);
+            if (HasAmbiguousStoreTitle(update.Name, ParseNativeStoreTable(native.Output, updates: false)))
+                return (null, true);
+            return (ResolveNativeInstalledStoreRow(update, native.Output), false);
         }
+
+        internal static bool HasAmbiguousStoreTitle(string title, IEnumerable<WingetUpdate> rows) =>
+            rows.Where(r => string.Equals(r.Name.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Take(2).Count() > 1;
+
+        // Microsoft WinGet returnCodes.md: only pre-install selection failures.
+        // Never retry on policy, security, generic errors, timeout, or accepted
+        // work. A separately verified exact installed version must be unchanged.
+        internal static bool CanUseStoreFallbackAfterWinGet(int exitCode, string? before, string? after) =>
+            unchecked((uint)exitCode) is 0x8A150014 or 0x8A15002B &&
+            Version.TryParse(before, out var previous) && Version.TryParse(after, out var current) &&
+            previous == current;
 
         internal static WingetUpdate? ResolveNativeInstalledStoreRow(WingetUpdate requested, string output)
         {
@@ -533,7 +555,8 @@ namespace OptimizerWpf.Services
                 if (!HasStoreProductId(update))
                 {
                     var resolved = await ResolveStoreProductAsync(update);
-                    if (resolved != null) update = resolved;
+                    if (resolved.Ambiguous) return StoreUpdateOutcome.Unconfirmed;
+                    if (resolved.Row != null) update = resolved.Row;
                 }
                 if (HasStoreProductId(update))
                 {
@@ -585,12 +608,27 @@ namespace OptimizerWpf.Services
                         if (await VerifyStoreAfterAttemptAsync(update, before, storeCli, attempt.ExitCode, ct))
                             return StoreUpdateOutcome.Updated;
                         log?.Invoke("WinGet Store update not verified: " + (DescribeExitCode(attempt.ExitCode) ?? attempt.ExitCode.ToString()));
-                        // A nonzero result can still leave queued Store deployment. Rescan instead of dispatching another mutation.
-                        return StoreUpdateOutcome.Unconfirmed;
+                        // Only a documented pre-install selection failure plus
+                        // unchanged readback permits the already-consented UI path.
+                        // Re-resolve the exact product from the title first.
+                        if (!allowUiFallback || !SafeStoreLookupTitle(update.Name) ||
+                            unchecked((uint)attempt.ExitCode) is not (0x8A150014 or 0x8A15002B))
+                            return StoreUpdateOutcome.Unconfirmed;
+                        var after = await ReadStoreVersionAsync(update.Id, storeCli);
+                        if (!CanUseStoreFallbackAfterWinGet(attempt.ExitCode, before, after))
+                            return StoreUpdateOutcome.Unconfirmed;
+                        log?.Invoke("Microsoft Store: direct route found no applicable update; checking selected Store row.");
                     }
                 }
-                if (!allowUiFallback || string.IsNullOrWhiteSpace(update.Name))
+                if (!allowUiFallback || !SafeStoreLookupTitle(update.Name))
                     return StoreUpdateOutcome.Unconfirmed;
+                if (HasStoreProductId(update))
+                {
+                    var verified = await ResolveStoreProductAsync(update);
+                    if (verified.Ambiguous || verified.Row == null ||
+                        !string.Equals(verified.Row.Id, update.Id, StringComparison.OrdinalIgnoreCase))
+                        return StoreUpdateOutcome.Unconfirmed;
+                }
                 return await StoreGuiUpdateService.UpdateAsync(update.Name, log, ct);
             }
             finally { ActiveScanToken.Value = prior; }

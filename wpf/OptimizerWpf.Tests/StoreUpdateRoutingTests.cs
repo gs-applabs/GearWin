@@ -183,4 +183,26 @@ public sealed class StoreUpdateRoutingTests
 
     [Fact]
     public void NightlyUpdatesExcludeStore() => Assert.Contains("--source winget", WingetService.NightlyWingetArguments);
+
+    [Theory]
+    [InlineData(unchecked((int)0x8A150014), "1.0", "1.0", true)]
+    [InlineData(unchecked((int)0x8A15002B), "1.0", "1.0", true)]
+    [InlineData(unchecked((int)0x8A15001B), "1.0", "1.0", false)]
+    [InlineData(unchecked((int)0x8A150011), "1.0", "1.0", false)]
+    [InlineData(-1, "1.0", "1.0", false)]
+    [InlineData(0, "1.0", "1.0", false)]
+    [InlineData(unchecked((int)0x8A15002B), "1.0", "1.1", false)]
+    [InlineData(unchecked((int)0x8A15002B), "Unknown", "1.0", false)]
+    [InlineData(unchecked((int)0x8A15002B), "1.0", null, false)]
+    public void FallbackOnlyFollowsDocumentedSelectionFailureAndUnchangedReadback(int code, string before, string? after, bool expected) =>
+        Assert.Equal(expected, WingetService.CanUseStoreFallbackAfterWinGet(code, before, after));
+
+    [Fact]
+    public void AmbiguousInstalledTitleBlocksFallbackEvenWithOneExplicitId()
+    {
+        var a = new WingetUpdate("Example", "9NBLGGH4NNS1", "1.0", "2.0", "msstore");
+        var b = new WingetUpdate(" example ", "Example", "1.0", "2.0", "msstore");
+        Assert.True(WingetService.HasAmbiguousStoreTitle("Example", new[] { a, b }));
+        Assert.False(WingetService.HasAmbiguousStoreTitle("Example", new[] { a }));
+    }
 }
