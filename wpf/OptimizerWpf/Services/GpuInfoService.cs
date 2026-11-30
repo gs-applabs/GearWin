@@ -69,34 +69,52 @@ namespace OptimizerWpf.Services
             return selected.Length == 0 || selected.Length > MaxUsageCounters ? null : selected;
         }
 
+        // WDDM process counters must be summed per physical engine, not across
+        // different engines/adapters. Unknown instance formats fail closed.
+        internal static string? EngineKey(string name)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(name,
+                @"\Apid_[0-9]+_(luid_0x[0-9a-f]+_0x[0-9a-f]+_phys_[0-9]+_eng_[0-9]+)_engtype_[^#]+(?:#[0-9]+)?\z",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+        }
+
+        internal static int? AggregateEngineUsage(System.Collections.Generic.IEnumerable<(string Instance, float Value)> readings)
+        {
+            var engines = new System.Collections.Generic.Dictionary<string, double>();
+            var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            foreach (var (instance, value) in readings)
+            {
+                var key = EngineKey(instance);
+                if (key == null || !seen.Add(instance) || !float.IsFinite(value) || value < 0 || value > 100)
+                    return null;
+                engines[key] = (engines.TryGetValue(key, out var previous) ? previous : 0) + value;
+            }
+            return engines.Count == 0 ? null : (int)System.Math.Round(System.Math.Min(100, engines.Values.Max()));
+        }
+
         public static PerformanceCounter[]? CreateUsageCounters()
         {
+            var counters = new System.Collections.Generic.List<PerformanceCounter>();
             try
             {
                 if (!PerformanceCounterCategory.Exists("GPU Engine")) return null;
                 var category = new PerformanceCounterCategory("GPU Engine");
-                var instances = SelectEngineInstances(category.GetInstanceNames());
-                if (instances == null) return null;
-
-                var counters = instances
-                    .Select(n =>
-                    {
-                        PerformanceCounter? c = null;
-                        try
-                        {
-                            c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true);
-                            c.NextValue(); // πρώτη κλήση πάντα 0 - προθέρμανση
-                            return c;
-                        }
-                        catch { c?.Dispose(); return null; }
-                    })
-                    .Where(c => c != null)
-                    .Cast<PerformanceCounter>()
-                    .ToArray();
-                return counters.Length > 0 ? counters : null;
+                var instances = category.GetInstanceNames().Distinct(System.StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxUsageCounters + 1).ToArray();
+                if (instances.Length == 0 || instances.Length > MaxUsageCounters || instances.Any(n => EngineKey(n) == null))
+                    return null;
+                foreach (var name in instances)
+                {
+                    var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", name, true);
+                    counters.Add(counter);
+                    counter.NextValue();
+                }
+                return counters.ToArray();
             }
             catch
             {
+                foreach (var counter in counters) try { counter.Dispose(); } catch { }
                 return null;
             }
         }
@@ -116,12 +134,13 @@ namespace OptimizerWpf.Services
 
         public static int? SampleUsagePercent(PerformanceCounter[] counters)
         {
-            var values = new System.Collections.Generic.List<float>(counters.Length);
+            var values = new System.Collections.Generic.List<(string Instance, float Value)>(counters.Length);
             foreach (var c in counters)
             {
-                try { values.Add(c.NextValue()); } catch { /* instance can disappear mid-run */ }
+                try { values.Add((c.InstanceName, c.NextValue())); }
+                catch { return null; }
             }
-            return AggregateUsage(values);
+            return AggregateEngineUsage(values);
         }
     }
 }
