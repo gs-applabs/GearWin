@@ -220,7 +220,7 @@ namespace OptimizerWpf.Services
             }
             if (source == "windowsupdate")
             {
-                var (ok, reboot, error) = await WindowsUpdateService.InstallAsync(id);
+                var (ok, reboot, error) = await WindowsUpdateService.InstallCoordinatedAsync(id, CorePriority.User, ct);
                 if (reboot) RestartRequiredAfterUpdates = true;
                 return (ok, ok ? null : error);
             }
@@ -293,8 +293,9 @@ namespace OptimizerWpf.Services
         // έκδοση, π.χ. συμβατότητα). Λειτουργεί ΜΟΝΟ για πακέτα από την πηγή winget (--id).
         public static async Task<bool> PinAsync(string id)
         {
+            if (!IsSafePackageId(id, "winget")) return false;
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-            var (_, exitCode, started) = await RunToolAsync("winget.exe", $"pin add --id \"{id}\" --accept-source-agreements", TimeSpan.FromSeconds(30));
+            var (_, exitCode, started) = await RunToolAsync("winget.exe", $"pin add --id \"{id}\" --exact --source winget --accept-source-agreements --disable-interactivity", TimeSpan.FromSeconds(30));
             return started && exitCode == 0;
         }
 

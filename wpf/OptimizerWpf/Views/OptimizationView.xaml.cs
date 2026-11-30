@@ -481,10 +481,16 @@ namespace OptimizerWpf.Views
             }
             catch (OperationCanceledException)
             {
+                _appScanConfirmed = _windowsScanConfirmed = false;
+                UpdatesHubService.ReportAppScan(null);
+                UpdatesHubService.ReportWindowsUpdateScan(null);
                 AppScan.SetStatus(LanguageService.T("Health_ToolCancelled"));
             }
             catch (Exception ex)
             {
+                _appScanConfirmed = _windowsScanConfirmed = false;
+                UpdatesHubService.ReportAppScan(null);
+                UpdatesHubService.ReportWindowsUpdateScan(null);
                 AppScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{ex.Message}");
             }
             finally

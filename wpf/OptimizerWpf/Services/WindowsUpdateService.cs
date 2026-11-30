@@ -151,8 +151,8 @@ namespace OptimizerWpf.Services
         // ResultCode WUA: 2 = επιτυχία, 3 = επιτυχία με σφάλματα. Εκτελείται ΜΟΝΟ μετά από ρητή επιλογή του χρήστη.
         public static Task<(bool Ok, bool RebootRequired, string? Error)> InstallAsync(string rowId) => InstallCoordinatedAsync(rowId, CorePriority.User);
 
-        internal static Task<(bool Ok, bool RebootRequired, string? Error)> InstallCoordinatedAsync(string rowId, CorePriority priority) =>
-            GearWinCore.RunAsync(CoreWork.SoftwareChange, () => InstallCoreAsync(rowId, 1, CancellationToken.None), priority);
+        internal static Task<(bool Ok, bool RebootRequired, string? Error)> InstallCoordinatedAsync(string rowId, CorePriority priority, CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.SoftwareChange, () => InstallCoreAsync(rowId, 1, ct), priority, ct);
 
         // The driver UI supplies the exact scanned revision and handles recovery prerequisites.
         internal static Task<(bool Ok, bool RebootRequired, string? Error)> InstallDriverAsync(string rowId, CancellationToken ct) =>

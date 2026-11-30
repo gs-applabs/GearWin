@@ -212,4 +212,28 @@ public class WingetServiceTests
         Assert.False(result.Ok);
     }
 
+    [Theory]
+    [InlineData("--all")]
+    [InlineData("Vendor.App\\")]
+    [InlineData("Vendor.App\"")]
+    public async System.Threading.Tasks.Task InvalidPinNeverStartsProvider(string id) =>
+        Assert.False(await WingetService.PinAsync(id));
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledWindowsUpdateNeverEntersServicing()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<System.OperationCanceledException>(() =>
+            WingetService.UpgradeDetailedAsync(new WingetUpdate("Test", "01234567-89ab-cdef-0123-456789abcdef|1", "1", "2", "windowsupdate"), cts.Token));
+    }
+
+    [Fact]
+    public void WinGetUninstallStaysSourceRestricted()
+    {
+        var command = WingetService.GetUninstallCommandForSource("winget", "Microsoft.PowerToys");
+        Assert.NotNull(command);
+        Assert.Contains("--exact --source winget", command.Value.Arguments);
+    }
+
 }

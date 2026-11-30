@@ -383,7 +383,9 @@ namespace OptimizerWpf.Views
         private async void CheckTransfer_Click(object sender, RoutedEventArgs e)
         {
             if (_transferCheck != null) { _transferCheck.Cancel(); return; }
-            using var cancel = new System.Threading.CancellationTokenSource();
+            if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
+            int generation = _viewGeneration;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
@@ -394,6 +396,7 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = Translation("Έλεγχος φακέλων…", "Checking folders…");
                 var result = await TransferPreflight.InspectAsync(from, to, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = (result.Ready
                     ? Translation("Έλεγχος ολοκληρώθηκε: ", "Preflight passed: ")
                     : Translation("Ο έλεγχος δεν ολοκληρώθηκε: ", "Preflight blocked: ")) +
@@ -402,9 +405,9 @@ namespace OptimizerWpf.Views
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
             }
-            catch (System.Exception ex) { TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
             {
                 _transferCheck = null;
@@ -429,7 +432,9 @@ namespace OptimizerWpf.Views
                 Translation("Θα αντιγραφούν τα περιεχόμενα σε νέο φάκελο στον προορισμό χωρίς αντικατάσταση αρχείων. Δεν μεταφέρονται δικαιώματα, χρονικές σημάνσεις, ρυθμίσεις εφαρμογών ή σύστημα εκκίνησης. Συνέχεια;",
                     "Copy file contents into a new destination folder without overwriting existing files? ACLs, timestamps, app settings and boot state are not migrated."),
                 Translation("Μεταφορά αρχείων", "File transfer"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            using var cancel = new System.Threading.CancellationTokenSource();
+            if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
+            int generation = _viewGeneration;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
             _transferCopyActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
@@ -438,6 +443,7 @@ namespace OptimizerWpf.Views
             {
                 TxtTransferStatus.Text = Translation("Αντιγραφή και επαλήθευση…", "Copying and verifying…");
                 var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
+                if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = (result.Complete
                     ? Translation("Ολοκληρώθηκε: ", "Completed: ")
                     : Translation("Μη ολοκληρωμένη μεταφορά: ", "Incomplete transfer: ")) +
@@ -445,9 +451,9 @@ namespace OptimizerWpf.Views
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                TxtTransferStatus.Text = Translation("Η μεταφορά ακυρώθηκε.", "Transfer canceled.");
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = Translation("Η μεταφορά ακυρώθηκε.", "Transfer canceled.");
             }
-            catch (System.Exception ex) { TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
             {
                 _transferCheck = null;
@@ -477,7 +483,9 @@ namespace OptimizerWpf.Views
                 Translation("Θα αντιγραφούν μόνο οι φάκελοι που επιλέξατε, σε νέο πακέτο. Ελέγξτε για προσωπικά δεδομένα ή κωδικούς. Δεν θα εισαχθούν αυτόματα ρυθμίσεις στον νέο υπολογιστή. Συνέχεια;",
                     "Only explicitly selected folders are copied into a new bundle. Review for personal data or credentials. Settings are not automatically imported on the new computer. Continue?"),
                 "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            using var cancel = new System.Threading.CancellationTokenSource();
+            if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
+            int generation = _viewGeneration;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
             _profileBundleActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
@@ -487,11 +495,11 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = Translation("Δημιουργία και επαλήθευση πακέτου…", "Creating and verifying bundle…");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
-                if (IsLoaded) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
-            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = ex.Message; }
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
             {
                 _transferCheck = null;
