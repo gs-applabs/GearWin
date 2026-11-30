@@ -28,6 +28,9 @@ namespace OptimizerWpf.Views
         private bool _cleanupInventoryComplete;
         private CancellationTokenSource? _scanCancellation;
         private CancellationToken ScanToken => _scanCancellation?.Token ?? CancellationToken.None;
+        private bool CanOptimize => _hasCompleteScan && _results.Any(r => r.CanSelect);
+        internal static bool IsMemoryInventoryComplete(MemoryCleanerService.MemoryStats memory) =>
+            memory.TotalBytes > 0 && memory.AvailableBytes >= 0 && memory.AvailableBytes <= memory.TotalBytes;
         private int _eligibleTraceCount;
         private MemoryCleanerService.MemoryStats _memory;
 
@@ -102,7 +105,7 @@ namespace OptimizerWpf.Views
             {
                 _scanCancellation = null;
                 _scanning = false;
-                if (!_cancelled) BtnOptimizeNow.IsEnabled = _hasCompleteScan;
+                if (!_cancelled) BtnOptimizeNow.IsEnabled = CanOptimize;
             }
         }
 
@@ -178,7 +181,7 @@ namespace OptimizerWpf.Views
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
             _hasCompleteScan = true;
-            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete)
+            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete && IsMemoryInventoryComplete(_memory))
             {
                 AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
                 AppSettingsService.Save();
@@ -221,7 +224,8 @@ namespace OptimizerWpf.Views
 
         private void BuildResults()
         {
-            bool memoryPressure = MemoryCleanerService.NeedsMaintenance(_memory);
+            bool memoryKnown = IsMemoryInventoryComplete(_memory);
+            bool memoryPressure = memoryKnown && MemoryCleanerService.NeedsMaintenance(_memory);
             var anyIssue = _spaceFreeableBytes > 1024 * 1024 || _tracesCount > 0 || memoryPressure || (_scoreResult?.Issues.Count ?? 0) > 0;
             bool greek = LanguageService.Current == "el";
             TxtResultHeadline.Text = LanguageService.T(anyIssue ? "HealthCheck_HeadlineIssues" : "HealthCheck_HeadlineGood");
@@ -230,7 +234,7 @@ namespace OptimizerWpf.Views
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
             ScoreBadge.Background = new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtScoreLine.Text = _scoreResult?.IsComplete != true ? (greek ? "Βαθμολογία μη διαθέσιμη" : "Score unavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
-            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete) TxtResultHeadline.Text = greek ? "Ο έλεγχος δεν ολοκληρώθηκε πλήρως" : "Check incomplete";
+            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete || !memoryKnown) TxtResultHeadline.Text = greek ? "Ο έλεγχος δεν ολοκληρώθηκε πλήρως" : "Check incomplete";
 
             _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
                 LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? (greek ? " Ελλιπής απογραφή καθαρισμού." : " Cleanup inventory incomplete.") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
@@ -239,9 +243,10 @@ namespace OptimizerWpf.Views
             _results.Add(new ResultCardVm("Browser", (greek ? "Cache περιηγητών: " : "Browser cache: ") + QuickCleanService.FormatSize(_browserCacheBytes),
                 greek ? "Προαιρετικός καθαρισμός μόνο επιτρεπόμενων φακέλων cache." : "Optional cleanup of allowlisted cache folders only.",
                 false, canSelect: _cleanupInventoryComplete && _browserCacheBytes > 0, isSelected: false, actionLabel: null));
-            _results.Add(new ResultCardVm("Memory", (greek ? "Διαθέσιμη RAM: " : "Available RAM: ") + $"{_memory.AvailableGb:0.0} GB",
+            _results.Add(new ResultCardVm("Memory", (greek ? "Διαθέσιμη RAM: " : "Available RAM: ") +
+                (memoryKnown ? $"{_memory.AvailableGb:0.0} GB" : LanguageService.T("Opt_Unknown")),
                 greek ? "Προαιρετική συντήρηση μόνο όταν υπάρχει πίεση μνήμης." : "Optional maintenance only under memory pressure.",
-                memoryPressure, canSelect: memoryPressure, isSelected: false, actionLabel: null));
+                memoryPressure || !memoryKnown, canSelect: memoryPressure, isSelected: false, actionLabel: null));
 
             _results.Add(new ResultCardVm("Traces", $"{_tracesCount} {LanguageService.T("HealthCheck_CardTracesTitleSuffix")}",
                 LanguageService.T("HealthCheck_CardTracesDesc") + " " +
@@ -330,7 +335,7 @@ namespace OptimizerWpf.Views
         {
             // ΝΕΟ (6.1.0) - dry-run/προεπισκόπηση: πριν αλλάξει οτιδήποτε, ο χρήστης βλέπει ακριβώς τι θα
             // γίνει (επιλεγμένες κάρτες + μεγέθη/πλήθη από την ήδη ολοκληρωμένη σάρωση) και επιβεβαιώνει.
-            if (_applying || _scanning || _cancelled || !_hasCompleteScan) return;
+            if (_applying || _scanning || _cancelled || !CanOptimize) return;
             var planned = _results.Where(r => r.IsSelected && r.CanSelect && r.Key is "Space" or "Browser" or "Memory").ToList();
             if (planned.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("HealthCheck_NothingSelected"); return; }
             if (planned.Count > 0)
@@ -371,7 +376,10 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtOptimizeResult.Text = (LanguageService.Current == "el" ? "Η βελτιστοποίηση δεν ολοκληρώθηκε: " : "Optimization incomplete: ") + ex.Message;
+                var partial = ex is PartialCleanupException p
+                    ? " · " + string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(p.BytesRemoved))
+                    : "";
+                TxtOptimizeResult.Text = (LanguageService.Current == "el" ? "Η βελτιστοποίηση δεν ολοκληρώθηκε: " : "Optimization incomplete: ") + ex.Message + partial;
                 _hasCompleteScan = false;
                 ScanPanel.Visibility = Visibility.Visible;
                 ResultPanel.Visibility = Visibility.Collapsed;
@@ -381,7 +389,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 _applying = false;
-                BtnOptimizeNow.IsEnabled = _hasCompleteScan;
+                BtnOptimizeNow.IsEnabled = CanOptimize;
             }
         }
 

@@ -212,35 +212,23 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                var scope = new ManagementScope(@"root\default");
-                scope.Connect();
-                using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CreationTime FROM SystemRestore"));
-                using var results = searcher.Get();
-                var creationTimes = new List<DateTime>();
-                foreach (ManagementBaseObject rp in results)
-                {
-                    using (rp)
-                    {
-                        if (rp["CreationTime"] is not string value || string.IsNullOrWhiteSpace(value))
-                            return Unknown("Restore points", "Σημεία επαναφοράς");
-                        var created = ManagementDateTimeConverter.ToDateTime(value);
-                        if (created > DateTime.Now) return Unknown("Restore points", "Σημεία επαναφοράς");
-                        creationTimes.Add(created);
-                    }
-                }
-
-                if (creationTimes.Count > 0)
-                {
-                    var lastRp = creationTimes.Max();
-                    if ((DateTime.Now - lastRp).TotalDays > 30)
-                        return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
-                }
-                else
-                {
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
-                }
+                // Reuse the same bounded, dispatcher-independent inventory used by
+                // recovery tools. No duplicate WMI provider connection or empty-on-error.
+                var points = SystemService.ListRestorePointsAsync().GetAwaiter().GetResult();
+                return EvaluateRestoreInventory(points, DateTime.Now);
             }
             catch { return Unknown("Restore points", "Σημεία επαναφοράς"); }
+        }
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateRestoreInventory(
+            IReadOnlyList<RestorePointInfo> points, DateTime now)
+        {
+            if (points.Any(p => p.CreationTime == default || p.CreationTime > now))
+                return Unknown("Restore points", "Σημεία επαναφοράς");
+            if (points.Count == 0)
+                return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
+            if ((now - points.Max(p => p.CreationTime)).TotalDays > 30)
+                return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
             return (0, null);
         }
     }
