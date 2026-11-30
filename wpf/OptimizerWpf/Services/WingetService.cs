@@ -75,7 +75,7 @@ namespace OptimizerWpf.Services
             }
 
             // 10 επιπλέον package managers - καθένας best-effort, ανεξάρτητος.
-            var otherScans = new (string Source, Func<Task<List<WingetUpdate>>>)[]
+            var otherScans = new (string Source, Func<Action, Task<List<WingetUpdate>>>)[]
             {
                 ("pip", ScanPipAsync),
                 ("npm", ScanNpmAsync),
@@ -92,11 +92,12 @@ namespace OptimizerWpf.Services
             {
                 ActiveScanToken.Value.ThrowIfCancellationRequested();
                 List<WingetUpdate> found;
-                try { found = await scan(); }
+                try { found = await scan(() => appConfirmed = false); }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { appConfirmed = false; CrashLogService.Write("Update scan provider '" + providerName + "' failed", ex); continue; }   // 6.9.1: όχι πια σιωπηλά
                 foreach (var u in found)
                 {
+                    if (!IsVerifiedProviderRow(u)) { appConfirmed = false; continue; }
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
                 }
             }
@@ -644,12 +645,30 @@ namespace OptimizerWpf.Services
         // ===== 10 άλλοι πάροχοι πακέτων - καθένας best-effort, ίδια λογική ανίχνευσης/parsing με το
         // αντίστοιχο block μέσα στο $wingetScriptContent του ps1 (~11439-11585). =====
 
-        private static async Task<List<WingetUpdate>> ScanPipAsync()
+        // Missing executable is not applicable; a started process with an
+        // unexpected result is unknown (including wrapper/timeout failures).
+        internal static bool ProviderScanSucceeded(bool started, int exitCode, Action incomplete, params int[] accepted)
+        {
+            if (!started) return false;
+            if (accepted.Contains(exitCode)) return true;
+            incomplete();
+            return false;
+        }
+
+        internal static bool IsVerifiedProviderRow(WingetUpdate row) =>
+            IsSafePackageId(row.Id, row.Source) &&
+            !string.IsNullOrWhiteSpace(row.CurrentVersion) &&
+            !string.IsNullOrWhiteSpace(row.AvailableVersion) &&
+            row.CurrentVersion != "?" && row.AvailableVersion != "?" &&
+            !string.Equals(row.CurrentVersion.Trim(), row.AvailableVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        private static async Task<List<WingetUpdate>> ScanPipAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("python.exe",
                 "-m pip --disable-pip-version-check --no-input --timeout 20 --retries 1 list --outdated --format=json");
-            if (!started || (exitCode != 0) || !output.TrimStart().StartsWith("[")) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
+            if (!output.TrimStart().StartsWith("[")) { incomplete(); return list; }
             using var document = JsonDocument.Parse(output);
             foreach (var el in document.RootElement.EnumerateArray())
             {
@@ -659,18 +678,19 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanNpmAsync()
+        private static async Task<List<WingetUpdate>> ScanNpmAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated -g --json", "npm (global)"));
+            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated -g --json", "npm (global)", incomplete));
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source)
+        private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source, Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("{")) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
             using var document = JsonDocument.Parse(output);
             foreach (var prop in document.RootElement.EnumerateObject())
             {
@@ -681,18 +701,19 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanPnpmAsync()
+        private static async Task<List<WingetUpdate>> ScanPnpmAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated -g --format json", "pnpm (global)"));
+            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated -g --format json", "pnpm (global)", incomplete));
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source)
+        private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source, Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("[")) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("[")) { incomplete(); return list; }
             using var document = JsonDocument.Parse(output);
             foreach (var el in document.RootElement.EnumerateArray())
             {
@@ -704,11 +725,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanChocolateyAsync()
+        private static async Task<List<WingetUpdate>> ScanChocolateyAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("choco.exe", "outdated -r");
-            if (!started || (exitCode != 0 && exitCode != 2)) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 2)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -718,11 +739,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanScoopAsync()
+        private static async Task<List<WingetUpdate>> ScanScoopAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c scoop status");
-            if (!started || (exitCode != 0)) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -734,11 +755,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanGemAsync()
+        private static async Task<List<WingetUpdate>> ScanGemAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c gem outdated");
-            if (!started || (exitCode != 0)) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^(\S+)\s+\(([\d\.]+)\s+<\s+([\d\.]+)\)");
@@ -747,11 +768,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanCargoAsync()
+        private static async Task<List<WingetUpdate>> ScanCargoAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cargo.exe", "install --list");
-            if (!started || (exitCode != 0)) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^([a-zA-Z0-9_\-]+)\s+v([\d\.]+):");
@@ -760,11 +781,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanDotnetToolsAsync()
+        private static async Task<List<WingetUpdate>> ScanDotnetToolsAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("dotnet.exe", "tool list --global");
-            if (!started || (exitCode != 0)) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -839,7 +860,7 @@ namespace OptimizerWpf.Services
                 ? (true, null) : (false, "PowerShell module update not verified; check scope, repository trust and installed version.");
         }
 
-        private static async Task<List<WingetUpdate>> ScanPsModuleAsync()
+        private static async Task<List<WingetUpdate>> ScanPsModuleAsync(Action incomplete)
         {
             string script = PsGalleryGuard + "\n" + """
                 $out = @()
@@ -854,22 +875,23 @@ namespace OptimizerWpf.Services
                 """;
             var (output, exitCode, started) = await RunToolAsync(WindowsPowerShellPath,
                 EncodedPowerShellArguments(script), TimeSpan.FromSeconds(45), closeInput: true);
-            return started && exitCode == 0 ? ParsePsModuleUpdates(output) : new List<WingetUpdate>();
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return new();
+            return ParsePsModuleUpdates(output, incomplete);
         }
 
-        internal static List<WingetUpdate> ParsePsModuleUpdates(string output)
+        internal static List<WingetUpdate> ParsePsModuleUpdates(string output, Action? incomplete = null)
         {
             var list = new List<WingetUpdate>();
             try
             {
                 using var document = JsonDocument.Parse(output);
-                if (document.RootElement.ValueKind != JsonValueKind.Array) return list;
+                if (document.RootElement.ValueKind != JsonValueKind.Array) { incomplete?.Invoke(); return list; }
                 foreach (var el in document.RootElement.EnumerateArray())
                 {
                     if (el.ValueKind != JsonValueKind.Object ||
                         !el.TryGetProperty("Name", out var n) || n.ValueKind != JsonValueKind.String ||
                         !el.TryGetProperty("Version", out var v) || v.ValueKind != JsonValueKind.String ||
-                        !el.TryGetProperty("Available", out var a) || a.ValueKind != JsonValueKind.String) continue;
+                        !el.TryGetProperty("Available", out var a) || a.ValueKind != JsonValueKind.String) { incomplete?.Invoke(); continue; }
                     var name = n.GetString()!;
                     if (!IsSafePackageId(name, "psmodule") ||
                         !Version.TryParse(v.GetString(), out var current) ||
@@ -877,18 +899,19 @@ namespace OptimizerWpf.Services
                     list.Add(new WingetUpdate(name, name, current.ToString(), available.ToString(), "psmodule"));
                 }
             }
-            catch (JsonException) { }
+            catch (JsonException) { incomplete?.Invoke(); }
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanComposerAsync()
+        private static async Task<List<WingetUpdate>> ScanComposerAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
-            if (!started || (exitCode != 0 && exitCode != 1) || !output.TrimStart().StartsWith("{")) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
             using var document = JsonDocument.Parse(output);
             var root = document.RootElement;
-            if (!root.TryGetProperty("installed", out var installed)) return list;
+            if (!root.TryGetProperty("installed", out var installed) || installed.ValueKind != JsonValueKind.Array) { incomplete(); return list; }
             foreach (var pkg in installed.EnumerateArray())
             {
                 var name = pkg.GetProperty("name").GetString() ?? "";
