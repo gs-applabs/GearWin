@@ -102,12 +102,12 @@ public partial class App : Application
         // 6.9.9: δοκιμή installer-e2e της ΠΡΑΓΜΑΤΙΚΗΣ διαδρομής ενημέρωσης (LaunchInstallerAfterExit) πάνω σε τρέχουσα εφαρμογή. Μόνο σε GitHub runner
         // (GITHUB_ACTIONS=true) και μόνο για αρχείο μέσα στον προστατευμένο φάκελο ενημέρωσης (εγγράψιμος μόνο από admin) - όχι gadget ανύψωσης.
         var e2eIdx = Array.IndexOf(e.Args, "--e2e-self-update");
-        if (e2eIdx >= 0 && e2eIdx + 1 < e.Args.Length && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        if (e2eIdx >= 0 && e2eIdx + 2 < e.Args.Length && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
             var file = System.IO.Path.GetFullPath(e.Args[e2eIdx + 1]);
             if (file.StartsWith(System.IO.Path.GetFullPath(Services.SelfUpdateService.UpdateDir) + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(file))
             {
-                Services.SelfUpdateService.LaunchInstallerAfterExit(file);
+                Services.SelfUpdateService.LaunchCiFixture(file, e.Args[e2eIdx + 2]);
                 // όπως η πραγματική ροή, η εφαρμογή μένει ζωντανή λίγο: ο installer πρέπει να τη βρει και να την κλείσει ο ίδιος
                 var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(180) };
                 t.Tick += (_, _) => Shutdown();

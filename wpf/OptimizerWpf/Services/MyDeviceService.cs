@@ -50,6 +50,8 @@ namespace OptimizerWpf.Services
     public record RamInfo(double TotalGb, IReadOnlyList<MemoryModuleInfo> Modules)
     {
         public bool InventoryComplete { get; init; }
+        internal IReadOnlyList<SensorService.MemoryThermalReading> ThermalReadings { get; init; } =
+            Array.Empty<SensorService.MemoryThermalReading>();
     }
 
     public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution);
@@ -146,7 +148,7 @@ namespace OptimizerWpf.Services
             var net = GetNetworkAdapters();
             var cpu = GetCpu();
             var battery = GetBattery();
-            var ram = GetRam();
+            var ram = GetRam() with { ThermalReadings = SensorService.ReadMemoryTemperatures() };
             var gpus = GetGpus();
             return new DeviceSummary(mb, drives, os, net, cpu, battery, ram, gpus);
         }

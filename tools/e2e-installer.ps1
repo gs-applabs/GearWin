@@ -144,7 +144,8 @@ if ($Scenario -eq 'in-app') {
     $upLog = Join-Path $updateDir 'last-update.log'
     Remove-Item $upLog -ErrorAction SilentlyContinue
     $env:GEARWIN_FORCE_TIER = ''
-    $app = Start-Process -FilePath $exe -ArgumentList '--e2e-self-update', "`"$staged`"" -PassThru
+    $fixtureHash = (Get-FileHash -LiteralPath $NewSetup -Algorithm SHA256).Hash
+    $app = Start-Process -FilePath $exe -ArgumentList '--e2e-self-update', "`"$staged`"", $fixtureHash -PassThru
     $done = $false
     for ($i = 0; $i -lt 150; $i++) {
         Start-Sleep -Seconds 2

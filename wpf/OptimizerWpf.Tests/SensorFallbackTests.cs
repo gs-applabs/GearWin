@@ -242,4 +242,21 @@ public class SensorFallbackTests
         Assert.Null(StorageTemperatureService.ParseNvmeHealthDescriptor(buffer));
         Assert.Null(StorageTemperatureService.ParseNvmeHealthLog(new byte[512]));
     }
+
+    [Fact]
+    public void MemoryThermalsPreserveHardwareIdentityAndRejectLimitsAndAmbiguousNames()
+    {
+        var rows = SensorService.SelectMemoryReadings(new[]
+        {
+            ("/ram/0", "DIMM", "Temperature", 42.0),
+            ("/ram/1", "DIMM", "Temperature", 51.0),
+            ("/ram/1", "DIMM", "Temperature Limit", 85.0),
+            ("/ram/2", "DIMM", "Temperature", 0.0),
+            ("/ram/3", "DIMM", "Temperature", 40.0),
+            ("/ram/3", "DIMM", "Temperature", 43.0)
+        });
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("/ram/0", rows[0].HardwareId);
+        Assert.Equal(51, rows[1].Celsius);
+    }
 }

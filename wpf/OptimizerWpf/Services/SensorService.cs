@@ -517,6 +517,47 @@ namespace OptimizerWpf.Services
         // εμφανιστεί) - αλλιώς δείχνει τίμια "—" σαν τα υπόλοιπα, όχι πια τίποτα.
         public static int? GetRamTemperatureCelsius() => GetTemperature(HardwareType.Memory, null);
 
+        internal record MemoryThermalReading(string HardwareId, string HardwareName, string SensorName, int Celsius);
+
+        internal static System.Collections.Generic.IReadOnlyList<MemoryThermalReading> SelectMemoryReadings(
+            System.Collections.Generic.IEnumerable<(string HardwareId, string HardwareName, string SensorName, double Value)> source)
+        {
+            // Keep hardware identities separate even when labels are identical.
+            // Never infer a physical motherboard slot from an enumeration index.
+            return source.Where(x => !string.IsNullOrWhiteSpace(x.HardwareId) &&
+                    !string.IsNullOrWhiteSpace(x.SensorName) && IsLiveTemperatureName(x.SensorName) &&
+                    IsValidTemperature(x.Value))
+                .GroupBy(x => (x.HardwareId, x.SensorName))
+                .Where(group => group.Count() == 1)
+                .Select(group => group.First())
+                .Take(256)
+                .Select(x => new MemoryThermalReading(x.HardwareId, x.HardwareName, x.SensorName, (int)Math.Round(x.Value)))
+                .ToArray();
+        }
+
+        internal static System.Collections.Generic.IReadOnlyList<MemoryThermalReading> ReadMemoryTemperatures()
+        {
+            using var demand = Subscribe();
+            if (demand == null) return Array.Empty<MemoryThermalReading>();
+            lock (SensorGate)
+            {
+                var generation = HomeDiskMetadataService.TopologyGeneration;
+                var computer = GetComputer();
+                if (computer == null) return Array.Empty<MemoryThermalReading>();
+                try
+                {
+                    RefreshAll(computer);
+                    var readings = SelectMemoryReadings(computer.Hardware.SelectMany(HardwareTree)
+                        .Where(hw => hw.HardwareType == HardwareType.Memory &&
+                            !FailedHardware.Contains(hw.Identifier.ToString()))
+                        .SelectMany(hw => hw.Sensors.Where(sensor => sensor.SensorType == SensorType.Temperature && sensor.Value.HasValue)
+                            .Select(sensor => (hw.Identifier.ToString(), hw.Name, sensor.Name, (double)sensor.Value!.Value))));
+                    return generation == HomeDiskMetadataService.TopologyGeneration ? readings : Array.Empty<MemoryThermalReading>();
+                }
+                catch { return Array.Empty<MemoryThermalReading>(); }
+            }
+        }
+
         // Δεν υπάρχει άμεση αντιστοίχιση "γράμμα δίσκου -> LibreHardwareMonitor storage hardware" -
         // ταιριάζει με βάση το ήδη γνωστό μοντέλο δίσκου (DriveTypeService.GetDiskModel), ίδιο μοτίβο
         // με το πώς ο ίδιος ο Task Manager/CrystalDiskInfo συσχετίζουν οθόνη <-> φυσικό δίσκο (μέσω

@@ -215,7 +215,12 @@ namespace OptimizerWpf.Views
                 $" | {(LanguageService.Current == "el" ? "Ρυθμισμένη" : "Configured")}: {(m.ConfiguredSpeed.HasValue ? $"{m.ConfiguredSpeed:0} MHz" : na)}" +
                 (m.Manufacturer != null ? $" | {m.Manufacturer}" : "") +
                 (m.Bank != null && m.Bank != m.Location ? $" | {m.Bank}" : "") +
-                (m.PartNumber != null ? $" | {m.PartNumber}" : "")))).ToList();
+                (m.PartNumber != null ? $" | {m.PartNumber}" : ""))))
+                .Concat(new[] { new InfoRow(LanguageService.Current == "el" ? "Αισθητήρες μνήμης (στιγμιότυπο, μη αντιστοιχισμένες θέσεις)" : "Memory sensors (snapshot, slots not mapped)",
+                    ram.ThermalReadings.Count == 0 ? na : ram.ThermalReadings.Count.ToString()) })
+                .Concat(ram.ThermalReadings.Select(sensor => new InfoRow(
+                    $"{sensor.HardwareName} · {sensor.SensorName} [{sensor.HardwareId}]", $"{sensor.Celsius} °C")))
+                .ToList();
 
             // ΝΕΟ - roadmap "Σήμανση ξεπερασμένων drivers" - απλή ηλικία-βασισμένη σημείωση (>18 μήνες
             // από το DriverDate) απευθείας στην κάρτα υλικού, όχι αυστηρή σύγκριση με "τελευταία

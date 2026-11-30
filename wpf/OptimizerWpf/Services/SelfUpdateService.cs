@@ -134,8 +134,27 @@ namespace OptimizerWpf.Services
         // (σιωπηλή εγκατάσταση: InitializeSetup + /CLOSEAPPLICATIONS) και, με /RELAUNCH=1, την ξανανοίγει όταν τελειώσει. Μετά το κάλεσμα η εφαρμογή πρέπει να τερματίσει.
         public static void LaunchInstallerAfterExit(string installerPath, SelfUpdateInfo info)
         {
-            if (!CanDownload(info) || !MaintenancePaths.IsWithin(UpdateDir, installerPath) ||
-                !string.Equals(Path.GetFileName(installerPath), info.AssetName, StringComparison.OrdinalIgnoreCase) ||
+            if (!CanDownload(info) ||
+                !string.Equals(Path.GetFileName(installerPath), info.AssetName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("untrusted-installer");
+            LaunchVerifiedInstaller(installerPath, info.Sha256!);
+        }
+
+        // Test harness uses a locally built fixture, not a published release.
+        // Keep the identical ACL/hash/process-launch boundary; the only bypass
+        // is the published version comparison, for disposable CI machines.
+        internal static void LaunchCiFixture(string installerPath, string expectedHash)
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+                !AdminService.IsElevated || !InstallerName.IsMatch(Path.GetFileName(installerPath)) ||
+                expectedHash.Length != 64 || !System.Linq.Enumerable.All(expectedHash, Uri.IsHexDigit))
+                throw new InvalidOperationException("invalid-ci-fixture");
+            LaunchVerifiedInstaller(installerPath, expectedHash);
+        }
+
+        private static void LaunchVerifiedInstaller(string installerPath, string expectedHash)
+        {
+            if (!MaintenancePaths.IsWithin(UpdateDir, installerPath) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(UpdateDir) ||
                 !SecureStorage.IsProtectedExecutable(installerPath))
                 throw new InvalidOperationException("untrusted-installer");
@@ -144,7 +163,7 @@ namespace OptimizerWpf.Services
                 throw new IOException("untrusted-update-log");
             using var file = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var actual = Convert.ToHexString(SHA256.HashData(file));
-            if (!string.Equals(actual, info.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("hash-mismatch");
             var psi = new ProcessStartInfo(installerPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installerPath)! };
             foreach (var arg in new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1", "/LOG=" + log })

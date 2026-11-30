@@ -36,3 +36,19 @@ sectors*, including unused SSD space, so ordinary SSD migrations should use the
 official Clonezilla filesystem-aware procedure instead. Physical UEFI clone boot
 remains an unverified acceptance criterion. Reagentc /info offers a read-only WinRE
 status in GearWin; Microsoft full-system recovery is run from Windows Recovery.
+
+## Final acceptance matrix — disposable machines only
+
+This is the test plan, not completed certification. Pin the exact candidate SHA, installer SHA-256, recovery-kit hash, Windows/Linux build, VM provider and firmware configuration before testing. Use synthetic data, never a user's production disks. Keep the original source disconnected at the first restored boot; never confuse a successful backup command with a successful recovery.
+
+| Case | Fixture and acceptance evidence |
+|---|---|
+| R01 | UEFI/GPT Windows 11 with EFI, MSR, OS, WinRE and separate data volume; record disk identifiers and partition layout before backup. Verify catalog entry and independently read a sample file manifest. |
+| R02 | Reject image target on the same physical disk, ambiguous identifiers, disconnected volume and insufficient space. Record unchanged source and destination; no unexpected writes. |
+| R03 | Restore the image to a new blank disk in WinRE; source disconnected. Capture firmware boot, login, partition layout, WinRE status and SHA-256 of synthetic files. |
+| R04 | Offline raw clone to equal/larger disposable disk; reject smaller target and mounted disk. Compare copied bytes and boot destination independently. Test Partclone separately on supported filesystems. |
+| R05 | BitLocker-enabled disposable fixture with recovery key stored outside the guest; document expected unlock/recovery behavior and verify access. Never expose the key in artifacts. Do not promise encryption preservation without evidence. |
+| R06 | Fault injection: disconnect target, interrupt staging/verification, corrupt image or manifest; demonstrate explicit failure or unconfirmed status, no source modification, no automatic destructive retry. |
+| R07 | Repeat representative scenarios on independent free VM provider (if registered and available), and spare physical UEFI device for actual controller/firmware coverage. Record unavailable infrastructure as BLOCKED, never as PASS. |
+
+Evidence per case: candidate SHA, fixture identifiers (redacted), before/after hashes and layout, commands/results, boot and login evidence, elapsed time, logical write counters and explicit PASS/FAIL/BLOCKED/NOT RUN. Retain reports with the final certification artifact. No paid resources without user approval. Existing GitHub Windows hosted and Linux loop tests cannot prove bare-metal boot or physical controller behavior. This plan satisfies documentation scope I06; actual execution remains T03/T06/T07 and missing implementation I04.
