@@ -73,7 +73,7 @@
                                         <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold">
                                                         <Run Text="{Binding Update.Name, Mode=OneWay}"/>
@@ -89,6 +89,7 @@
                                                         <Run Text="{Binding Update.AvailableVersion, Mode=OneWay}"/>
                                                         <Run Text=" &#x00B7; "/>
                                                         <Run Text="{Binding Update.Source, Mode=OneWay}" FontStyle="Italic"/>
+                                                        <Run Text=" "/><Run Text="{Binding ManualUpdateNote, Mode=OneWay}"/>
                                                     </TextBlock>
                                                 </StackPanel>
                                                 <!-- ΝΕΟ - roadmap "winget pin" - μόνο για πακέτα με πηγή winget (το "winget pin"

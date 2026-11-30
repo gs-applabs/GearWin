@@ -88,4 +88,48 @@ public class WingetServiceTests
     [Fact]
     public void ParseWingetTable_NoHeaderReturnsEmpty() =>
         Assert.Empty(WingetService.ParseWingetTable("No installed package found matching input criteria."));
+    [Theory]
+    [InlineData(true, 0, true, false)]
+    [InlineData(true, 1, true, false)]
+    [InlineData(true, -1, false, true)]
+    [InlineData(true, 9009, false, true)]
+    [InlineData(false, -1, false, false)]
+    public void ProviderExitEvidenceIsNotAConfirmedEmptyScan(bool started, int code, bool accepted, bool incompleteExpected)
+    {
+        bool incomplete = false;
+        Assert.Equal(accepted, WingetService.ProviderScanSucceeded(started, code, () => incomplete = true, 0, 1));
+        Assert.Equal(incompleteExpected, incomplete);
+    }
+
+    [Theory]
+    [InlineData("winget", "--all", false)]
+    [InlineData("winget", "Vendor.App\\", false)]
+    [InlineData("unknown", "example", false)]
+    [InlineData("pip", "example", true)]
+    [InlineData("windowsupdate", "------------------------------------|1", false)]
+    [InlineData("windowsupdate", "01234567-89ab-cdef-0123-456789abcdef|1", true)]
+    public void UpdateArgumentsMustHaveKnownSourceAndLiteralIdentity(string source, string id, bool expected) =>
+        Assert.Equal(expected, WingetService.IsSafePackageId(id, source));
+
+    [Theory]
+    [InlineData("cargo", "?", false)]
+    [InlineData("dotnet", "?", false)]
+    [InlineData("pip", "1.0", false)]
+    [InlineData("pip", "2.0", true)]
+    public void InstalledOnlyRowsAreNotAvailableUpdates(string source, string target, bool expected) =>
+        Assert.Equal(expected, WingetService.IsVerifiedProviderRow(new("example", "example", "1.0", target, source)));
+
+    [Theory]
+    [InlineData("npm")]
+    [InlineData("pnpm")]
+    [InlineData("cargo")]
+    [InlineData("dotnet")]
+    [InlineData("psmodule")]
+    public async System.Threading.Tasks.Task UnverifiedScopeCannotStartMutation(string source)
+    {
+        var result = await WingetService.UpgradeDetailedAsync("example", source);
+        Assert.False(result.Ok);
+        Assert.NotNull(result.Reason);
+    }
+
 }

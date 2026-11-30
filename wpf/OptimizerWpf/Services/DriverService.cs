@@ -511,8 +511,8 @@ namespace OptimizerWpf.Services
             }
         }
         public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
-        internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority) =>
-            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanCoreAsync, priority);
+        internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanCoreAsync, priority, ct);
 
         private static async Task<DriverScanResult> ScanCoreAsync()
         {

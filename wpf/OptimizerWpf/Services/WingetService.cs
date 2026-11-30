@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 namespace OptimizerWpf.Services
 {
     public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
+    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed);
 
     // Πλήρης C# port του Optimizer.ps1's Complete-WingetListLoad/Get-UpgradeCommandForSource
     // (~11112-11760): πέρα από το βασικό "winget upgrade", σαρώνει ΚΑΙ το επίσημο Microsoft Store CLI
@@ -31,39 +32,51 @@ namespace OptimizerWpf.Services
         public static Task<IReadOnlyList<WingetUpdate>> ScanAsync() =>
             ScanCoordinatedAsync(ScanToken, true, CorePriority.User);
 
-        internal static Task<IReadOnlyList<WingetUpdate>> ScanCoordinatedAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
+        internal static async Task<IReadOnlyList<WingetUpdate>> ScanCoordinatedAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
+            (await ScanWithEvidenceAsync(ct, includeWindows, priority)).Rows;
+
+        internal static Task<UpdateScanEvidence> ScanWithEvidenceAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct, includeWindows), priority, ct);
 
-        private static async Task<IReadOnlyList<WingetUpdate>> ScanCoreAsync(CancellationToken ct, bool includeWindows)
+        private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
             ActiveScanToken.Value = ct;
             ct.ThrowIfCancellationRequested();
             var results = new List<WingetUpdate>();
-            var seenIds = new HashSet<string>();
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool appConfirmed = true, windowsConfirmed = !includeWindows;
 
             // Windows Update (μηχανισμός WMT 6.7, βλ. WindowsUpdateService): ανεξάρτητο από το winget - πριν, οι ενημερώσεις
             // Windows δεν εμφανίζονταν ΠΟΥΘΕΝΑ στη λίστα (μόνο ένας αριθμός στην Αρχική από το background check).
-            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync())
+            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync(ok => windowsConfirmed = ok))
                 if (seenIds.Add($"windowsupdate:{wu.Id}")) results.Add(wu);
 
-            var (wingetOutput, _, wingetStarted) = await RunToolAsync("winget.exe",
+            var (wingetOutput, wingetExitCode, wingetStarted) = await RunToolAsync("winget.exe",
                 "upgrade --include-unknown --accept-source-agreements --disable-interactivity");
             // A missing WinGet must not suppress the independent Store and other providers.
-            if (wingetStarted)
-                foreach (var u in ParseWingetTable(wingetOutput))
+            if (wingetStarted && wingetExitCode == 0)
+            {
+                var parsed = ParseWingetTable(wingetOutput, requireExplicitSource: true);
+                if (parsed.Count != ParseWingetTable(wingetOutput).Count) appConfirmed = false;
+                foreach (var u in parsed)
+                {
+                    if (!IsSafePackageId(u.Id, u.Source)) { appConfirmed = false; continue; }
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
+                }
+            }
+            else appConfirmed = false;
 
             // Microsoft Store CLI ("store updates") - αντικατέστησε το παλιό "winget upgrade --source
             // msstore" στο ps1 (v1.9.6): τεκμηριωμένα πιο αξιόπιστο, το ΙΔΙΟ εργαλείο που χρησιμοποιεί
             // το Store εσωτερικά.
             ActiveScanToken.Value.ThrowIfCancellationRequested();
-            foreach (var u in AdditionalStoreRows(results, await ScanMsStoreAsync()))
+            foreach (var u in AdditionalStoreRows(results, await ScanMsStoreAsync(() => appConfirmed = false)))
             {
                 if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
             }
 
             // 10 επιπλέον package managers - καθένας best-effort, ανεξάρτητος.
-            var otherScans = new (string Source, Func<Task<List<WingetUpdate>>>)[]
+            var otherScans = new (string Source, Func<Action, Task<List<WingetUpdate>>>)[]
             {
                 ("pip", ScanPipAsync),
                 ("npm", ScanNpmAsync),
@@ -80,11 +93,12 @@ namespace OptimizerWpf.Services
             {
                 ActiveScanToken.Value.ThrowIfCancellationRequested();
                 List<WingetUpdate> found;
-                try { found = await scan(); }
+                try { found = await scan(() => appConfirmed = false); }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { CrashLogService.Write("Update scan provider '" + providerName + "' failed", ex); continue; }   // 6.9.1: όχι πια σιωπηλά
+                catch (Exception ex) { appConfirmed = false; CrashLogService.Write("Update scan provider '" + providerName + "' failed", ex); continue; }   // 6.9.1: όχι πια σιωπηλά
                 foreach (var u in found)
                 {
+                    if (!IsVerifiedProviderRow(u)) { appConfirmed = false; continue; }
                     if (seenIds.Add($"{u.Source}:{u.Id}")) results.Add(u);
                 }
             }
@@ -97,17 +111,19 @@ namespace OptimizerWpf.Services
                     foreach (var u in await GitRepoUpdateService.ScanAsync(roots))
                         if (seenIds.Add($"git:{u.Id}")) results.Add(u);
             }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
-
-            return results;
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { appConfirmed = false; System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
+            ct.ThrowIfCancellationRequested();
+            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed);
         }
 
-        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync()
+        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool> report)
         {
             var list = new List<WingetUpdate>();
             try
             {
                 var scan = await WindowsUpdateService.ScanWithinLeaseAsync();
+                report(scan.Success);
                 if (!scan.Success) return list;
                 foreach (var u in scan.Updates)
                 {
@@ -119,7 +135,8 @@ namespace OptimizerWpf.Services
                     list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate"));
                 }
             }
-            catch { /* best-effort όπως οι υπόλοιποι πάροχοι */ }
+            catch (OperationCanceledException) { throw; }
+            catch { report(false); }
             return list;
         }
 
@@ -200,6 +217,8 @@ namespace OptimizerWpf.Services
                 if (reboot) RestartRequiredAfterUpdates = true;
                 return (ok, ok ? null : error);
             }
+            if (source is "npm" or "pnpm" or "cargo" or "dotnet" or "psmodule")
+                return (false, "Verified package source and scope are required; automatic update not available.");
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
@@ -215,13 +234,14 @@ namespace OptimizerWpf.Services
         // (κλήση χωρίς shell, ids όπως "ARP\Machine\X64\{GUID}" ή με κενά) αρκεί να μην υπάρχουν εισαγωγικά/χαρακτήρες ελέγχου.
         public static bool IsSafePackageId(string? id, string source)
         {
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 200) return false;
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 200 || id != id.Trim() || id.StartsWith("-")) return false;
             if (source == "windowsupdate") // "UpdateID|Revision" όπως το επιστρέφει το WUA
-                return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[0-9a-fA-F-]{36}\|\d{1,6}$");
+                return Regex.IsMatch(id, @"\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\|[0-9]{1,6}\z");
             if (source == GitRepoUpdateService.Source) return GitRepoUpdateService.IsSafeRepoPath(id);
             if (source is "winget" or "msstore")
-                return !id.Any(c => c == '"' || char.IsControl(c));
-            return System.Text.RegularExpressions.Regex.IsMatch(id, @"^[A-Za-z0-9._@/+~\-]+$");
+                return !id.EndsWith("\\") && !id.Any(c => c == '"' || char.IsControl(c));
+            if (source is not ("pip" or "npm" or "npm (global)" or "pnpm" or "pnpm (global)" or "chocolatey" or "scoop" or "gem" or "cargo" or "dotnet" or "psmodule" or "composer")) return false;
+            return Regex.IsMatch(id, @"\A[A-Za-z0-9._@/+~\-]+\z");
         }
 
         // Υποσύνολο του $ErrorCodes του WMT 6.7 (winget AppInstallerErrors.h + συνήθεις MSI/Windows κωδικοί).
@@ -295,7 +315,7 @@ namespace OptimizerWpf.Services
         // (π.χ. Windows Update, Microsoft Store). Ο id ελέγχεται ΠΡΙΝ με IsSafePackageId (ίδιο whitelist με τις αναβαθμίσεις).
         public static (string FileName, string Arguments)? GetUninstallCommandForSource(string source, string id) => source switch
         {
-            "winget" => ("winget.exe", $"uninstall --id \"{id}\" --exact --silent --accept-source-agreements --disable-interactivity"),
+            "winget" => ("winget.exe", $"uninstall --id \"{id}\" --exact --source winget --silent --accept-source-agreements --disable-interactivity"),
             "pip" => ("python.exe", $"-m pip --disable-pip-version-check --no-input uninstall -y \"{id}\""),
             "npm (global)" => ("cmd.exe", $"/c npm uninstall -g \"{id}\""),
             "pnpm (global)" => ("cmd.exe", $"/c pnpm remove -g \"{id}\""),
@@ -314,7 +334,7 @@ namespace OptimizerWpf.Services
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             var (_, exitCode, started) = await RunToolAsync("winget.exe",
-                "install --id " + SdioPackageId + " --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity", TimeSpan.FromMinutes(10));
+                "install --id " + SdioPackageId + " --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity", TimeSpan.FromMinutes(10));
             if (!started) return (false, null);
             return exitCode == 0 ? (true, null) : (false, DescribeExitCode(exitCode));
         }
@@ -332,7 +352,7 @@ namespace OptimizerWpf.Services
 
         private static (string FileName, string Arguments) GetUpgradeCommandForSource(string source, string id) => source switch
         {
-            "winget" => ("winget.exe", $"upgrade --id \"{id}\" --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
+            "winget" => ("winget.exe", $"upgrade --id \"{id}\" --exact --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
             "msstore" => throw new InvalidOperationException("Use the verified Store update path."),
             "pip" => ("python.exe", $"-m pip --disable-pip-version-check --no-input install --upgrade \"{id}\""),
             "npm (global)" => ("cmd.exe", $"/c npm install -g \"{id}@latest\""),
@@ -345,7 +365,7 @@ namespace OptimizerWpf.Services
             "cargo" => ("cargo.exe", $"install \"{id}\" --force"),
             "dotnet" => ("dotnet.exe", $"tool update --global \"{id}\""),
             "composer" => ("cmd.exe", $"/c composer global update \"{id}\""),
-            _ => ("winget.exe", $"upgrade --id \"{id}\" --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity"),
+            _ => throw new InvalidOperationException("Unsupported update provider."),
         };
 
         // Store CLI rows currently use the title as a synthetic ID. Only a
@@ -566,15 +586,15 @@ namespace OptimizerWpf.Services
         }
 
         // ===== Microsoft Store CLI ("store updates") =====
-        private static async Task<List<WingetUpdate>> ScanMsStoreAsync()
+        private static async Task<List<WingetUpdate>> ScanMsStoreAsync(Action incomplete)
         {
             var storeCli = StoreCliAlias();
-            if (storeCli == null) return new();
+            if (storeCli == null) { incomplete(); return new(); }
             // The scan command may offer a bulk apply prompt. Explicitly
             // decline; only the selected update workflow may mutate packages.
             var result = await RunToolAsync(storeCli, "updates", TimeSpan.FromSeconds(60), stdinResponse: "n");
-            return result.Started && result.ExitCode == 0
-                ? ParseNativeStoreTable(result.Output, updates: true) : new();
+            if (!result.Started || result.ExitCode != 0) { incomplete(); return new(); }
+            return ParseNativeStoreTable(result.Output, updates: true);
         }
 
         internal static List<WingetUpdate> ParseNativeStoreTable(string raw, bool updates)
@@ -626,13 +646,30 @@ namespace OptimizerWpf.Services
         // ===== 10 άλλοι πάροχοι πακέτων - καθένας best-effort, ίδια λογική ανίχνευσης/parsing με το
         // αντίστοιχο block μέσα στο $wingetScriptContent του ps1 (~11439-11585). =====
 
-        private static async Task<List<WingetUpdate>> ScanPipAsync()
+        internal static bool ProviderScanSucceeded(bool started, int code, Action incomplete, params int[] accepted)
+        {
+            if (!started) return false;
+            if (accepted.Contains(code)) return true;
+            incomplete();
+            return false;
+        }
+
+        internal static bool IsVerifiedProviderRow(WingetUpdate row) =>
+            IsSafePackageId(row.Id, row.Source) &&
+            !string.IsNullOrWhiteSpace(row.CurrentVersion) &&
+            !string.IsNullOrWhiteSpace(row.AvailableVersion) &&
+            row.CurrentVersion != "?" && row.AvailableVersion != "?" &&
+            !string.Equals(row.CurrentVersion.Trim(), row.AvailableVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        private static async Task<List<WingetUpdate>> ScanPipAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("python.exe",
+            var (output, exitCode, started) = await RunToolAsync("python.exe",
                 "-m pip --disable-pip-version-check --no-input --timeout 20 --retries 1 list --outdated --format=json");
-            if (!started || !output.TrimStart().StartsWith("[")) return list;
-            foreach (var el in JsonDocument.Parse(output).RootElement.EnumerateArray())
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
+            if (!output.TrimStart().StartsWith("[")) { incomplete(); return list; }
+            using var document = JsonDocument.Parse(output);
+            foreach (var el in document.RootElement.EnumerateArray())
             {
                 var name = el.GetProperty("name").GetString() ?? "";
                 list.Add(new WingetUpdate(name, name, el.GetProperty("version").GetString() ?? "", el.GetProperty("latest_version").GetString() ?? "", "pip"));
@@ -640,20 +677,21 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanNpmAsync()
+        private static async Task<List<WingetUpdate>> ScanNpmAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated --json", "npm"));
-            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated -g --json", "npm (global)"));
+            list.AddRange(await ParseNpmOutdatedAsync("/c npm outdated -g --json", "npm (global)", incomplete));
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source)
+        private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source, Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || !output.TrimStart().StartsWith("{")) return list;
-            foreach (var prop in JsonDocument.Parse(output).RootElement.EnumerateObject())
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
+            using var document = JsonDocument.Parse(output);
+            foreach (var prop in document.RootElement.EnumerateObject())
             {
                 var current = prop.Value.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
                 var latest = prop.Value.TryGetProperty("latest", out var l) ? l.GetString() ?? "" : "";
@@ -662,20 +700,21 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanPnpmAsync()
+        private static async Task<List<WingetUpdate>> ScanPnpmAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated --format json", "pnpm"));
-            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated -g --format json", "pnpm (global)"));
+            list.AddRange(await ParsePnpmOutdatedAsync("/c pnpm outdated -g --format json", "pnpm (global)", incomplete));
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source)
+        private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source, Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", args);
-            if (!started || !output.TrimStart().StartsWith("[")) return list;
-            foreach (var el in JsonDocument.Parse(output).RootElement.EnumerateArray())
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("[")) { incomplete(); return list; }
+            using var document = JsonDocument.Parse(output);
+            foreach (var el in document.RootElement.EnumerateArray())
             {
                 var name = el.GetProperty("name").GetString() ?? "";
                 var current = el.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
@@ -685,11 +724,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanChocolateyAsync()
+        private static async Task<List<WingetUpdate>> ScanChocolateyAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("choco.exe", "outdated -r");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("choco.exe", "outdated -r");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 2)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -699,11 +738,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanScoopAsync()
+        private static async Task<List<WingetUpdate>> ScanScoopAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c scoop status");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c scoop status");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -715,11 +754,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanGemAsync()
+        private static async Task<List<WingetUpdate>> ScanGemAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c gem outdated");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c gem outdated");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^(\S+)\s+\(([\d\.]+)\s+<\s+([\d\.]+)\)");
@@ -728,11 +767,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanCargoAsync()
+        private static async Task<List<WingetUpdate>> ScanCargoAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cargo.exe", "install --list");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("cargo.exe", "install --list");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var m = Regex.Match(line, @"^([a-zA-Z0-9_\-]+)\s+v([\d\.]+):");
@@ -741,11 +780,11 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanDotnetToolsAsync()
+        private static async Task<List<WingetUpdate>> ScanDotnetToolsAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("dotnet.exe", "tool list --global");
-            if (!started) return list;
+            var (output, exitCode, started) = await RunToolAsync("dotnet.exe", "tool list --global");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
             {
                 var line = rawLine.Trim();
@@ -759,7 +798,7 @@ namespace OptimizerWpf.Services
         // PSGallery version lookup (Find-Module) είναι εγγενώς PowerShell tooling - όπως και το
         // GetUpgradeCommandForSource ήδη περνάει από powershell.exe για το ίδιο provider, η σάρωση
         // κάνει το ίδιο αντί να ξαναϋλοποιήσει τη λογική σύγκρισης εκδόσεων του PSGallery σε C#.
-        private static async Task<List<WingetUpdate>> ScanPsModuleAsync()
+        private static async Task<List<WingetUpdate>> ScanPsModuleAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
             const string script = @"
@@ -776,15 +815,16 @@ if (Get-Command Get-InstalledModule -ErrorAction SilentlyContinue) {
     }
 }
 $out | ConvertTo-Json -Compress";
-            var (output, _, started) = await RunToolAsync("powershell.exe",
+            var (output, exitCode, started) = await RunToolAsync("powershell.exe",
                 $"-NoProfile -Command \"{script.Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ")}\"",
                 TimeSpan.FromSeconds(45));
-            if (!started) return list;
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
             var trimmed = output.Trim();
-            if (trimmed.Length == 0) return list;
+            if (trimmed.Length == 0) { incomplete(); return list; }
             try
             {
-                var root = JsonDocument.Parse(trimmed).RootElement;
+                using var document = JsonDocument.Parse(trimmed);
+                var root = document.RootElement;
                 IEnumerable<JsonElement> elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root };
                 foreach (var el in elements)
                 {
@@ -794,17 +834,19 @@ $out | ConvertTo-Json -Compress";
                     list.Add(new WingetUpdate(name, name, version, available, "psmodule"));
                 }
             }
-            catch (JsonException) { }
+            catch (JsonException) { incomplete(); }
             return list;
         }
 
-        private static async Task<List<WingetUpdate>> ScanComposerAsync()
+        private static async Task<List<WingetUpdate>> ScanComposerAsync(Action incomplete)
         {
             var list = new List<WingetUpdate>();
-            var (output, _, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
-            if (!started || !output.TrimStart().StartsWith("{")) return list;
-            var root = JsonDocument.Parse(output).RootElement;
-            if (!root.TryGetProperty("installed", out var installed)) return list;
+            var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
+            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
+            using var document = JsonDocument.Parse(output);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("installed", out var installed)) { incomplete(); return list; }
             foreach (var pkg in installed.EnumerateArray())
             {
                 var name = pkg.GetProperty("name").GetString() ?? "";

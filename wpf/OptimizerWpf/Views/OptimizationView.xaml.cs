@@ -89,6 +89,7 @@ namespace OptimizerWpf.Views
         }
         // 6.9.1: οι ενημερώσεις Windows (πηγή "windowsupdate") σε δικό τους πλαίσιο
         private static readonly ObservableCollection<WingetUpdateRow> _windowsUpdates = new();
+        private static bool _appScanConfirmed, _windowsScanConfirmed;
         private static bool IsWindowsSource(WingetUpdate u) => string.Equals(u.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
         private static readonly ObservableCollection<UnifiedDriverRow> _driverUpdates = new();
         private static readonly ObservableCollection<DriverStoreEntry> _driverStoreEntries = new();
@@ -462,16 +463,20 @@ namespace OptimizerWpf.Views
             {
                 _scanCts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(8));   // συνολικό όριο χρόνου
                 BtnCancelAppScan.Visibility = Visibility.Visible;
-                var results = await WingetService.ScanCoordinatedAsync(_scanCts.Token, includeWindows: true, priority: CorePriority.User);
+                var evidence = await WingetService.ScanWithEvidenceAsync(_scanCts.Token, includeWindows: true, priority: CorePriority.User);
                 _scanCts.Token.ThrowIfCancellationRequested();
-                ReplaceUpdates(results);
+                ReplaceUpdates(evidence.Rows);
+                _appScanConfirmed = evidence.AppSourcesConfirmed;
+                _windowsScanConfirmed = evidence.WindowsConfirmed;
 
-                AppScan.SetStatus(((_updates.Count + _windowsUpdates.Count) == 0
-                    ? LanguageService.T("Opt_NoUpdatesFound")
-                    : $"{LanguageService.T("Opt_UpdatesFoundPrefix")}{_updates.Count + _windowsUpdates.Count}{LanguageService.T("Opt_UpdatesFoundSuffix")}")
+                AppScan.SetStatus((!_appScanConfirmed || !_windowsScanConfirmed
+                    ? (LanguageService.Current == "el" ? "Μερικός έλεγχος · εντοπίστηκαν: " : "Partial scan · found: ") + (_updates.Count + _windowsUpdates.Count)
+                    : ((_updates.Count + _windowsUpdates.Count) == 0
+                        ? LanguageService.T("Opt_NoUpdatesFound")
+                        : $"{LanguageService.T("Opt_UpdatesFoundPrefix")}{_updates.Count + _windowsUpdates.Count}{LanguageService.T("Opt_UpdatesFoundSuffix")}"))
                     + " · " + string.Format(LanguageService.T("Opt_LastScanned"), DateTime.Now.ToString("HH:mm:ss")));
-                UpdatesHubService.ReportAppScan(_updates.Count);
-                UpdatesHubService.ReportWindowsUpdateScan(_windowsUpdates.Count);
+                UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+                UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
                 RefreshIgnoredButton();
             }
             catch (OperationCanceledException)
@@ -522,7 +527,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             _updates.Remove(row);
             _ignoredRows.Add(row);
-            UpdatesHubService.ReportAppScan(_updates.Count);
+            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -535,7 +540,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             foreach (var r in _ignoredRows) _updates.Add(r);
             _ignoredRows.Clear();
-            UpdatesHubService.ReportAppScan(_updates.Count);
+            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -555,8 +560,8 @@ namespace OptimizerWpf.Views
         {
             if (!_updates.Remove(row)) _windowsUpdates.Remove(row);
             // 6.9.8: τα πεδία ενημερώσεων της Αρχικής ενημερώνονται και μετά από εγκατάσταση, όχι μόνο μετά από σάρωση
-            UpdatesHubService.ReportAppScan(_updates.Count);
-            UpdatesHubService.ReportWindowsUpdateScan(_windowsUpdates.Count);
+            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
         }
 
         /// <summary>Αντικαθιστά τη λίστα ενημερώσεων με τα νέα αποτελέσματα, χωρίς διπλότυπα (κλειδί: πηγή + id, χωρίς διάκριση πεζών-κεφαλαίων).</summary>
@@ -592,7 +597,7 @@ namespace OptimizerWpf.Views
         private void ChkSelectAll_Click(object sender, RoutedEventArgs e)
         {
             var selectAll = ChkSelectAll.IsChecked == true;
-            foreach (var row in _updates.Concat(_windowsUpdates)) row.IsSelected = selectAll;
+            foreach (var row in _updates.Concat(_windowsUpdates)) row.IsSelected = selectAll && row.CanSelect;
             foreach (var d in _driverUpdates.Where(x => x.CanSelect)) d.IsSelected = selectAll;
         }
 
@@ -615,7 +620,7 @@ namespace OptimizerWpf.Views
         private async void BtnUpgradeSelected_Click(object sender, RoutedEventArgs e)
         {
             if (AppScan.Busy || DriverScan.Busy) return;
-            var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected).ToList();
+            var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
             var selWindows = selected.Count(r => IsWindowsSource(r.Update));
@@ -1447,12 +1452,14 @@ namespace OptimizerWpf.Views
         // 6.9.3: κατασκευαστής για το φίλτρο: πρόθεμα του winget id ("Mozilla.Firefox" -> "Mozilla")
         public string? Vendor => string.Equals(Update.Source, "winget", StringComparison.OrdinalIgnoreCase) && Update.Id.IndexOf('.') is var i and > 0 && i < 30 ? Update.Id[..i] : null;
         public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
+        public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet" or "psmodule");
+        public string ManualUpdateNote => CanSelect ? "" : (LanguageService.Current == "el" ? "Απαιτείται χειροκίνητη ενημέρωση" : "Manual update required");
 
         private bool _isSelected;
         public bool IsSelected
         {
             get => _isSelected;
-            set { _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+            set { _isSelected = value && CanSelect; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
         }
 
         // ΝΕΟ - roadmap "winget pin": μονόδρομη ένδειξη (καμία σάρωση τρέχουσας κατάστασης pin -
