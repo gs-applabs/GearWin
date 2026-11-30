@@ -223,7 +223,9 @@ namespace OptimizerWpf.Services
                     {
                         if (rp["CreationTime"] is not string value || string.IsNullOrWhiteSpace(value))
                             return Unknown("Restore points", "Σημεία επαναφοράς");
-                        creationTimes.Add(ManagementDateTimeConverter.ToDateTime(value));
+                        var created = ManagementDateTimeConverter.ToDateTime(value);
+                        if (created > DateTime.Now) return Unknown("Restore points", "Σημεία επαναφοράς");
+                        creationTimes.Add(created);
                     }
                 }
 

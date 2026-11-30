@@ -24,6 +24,8 @@ namespace OptimizerWpf.Views
         private bool _scanning;
         private bool _applying;
         private bool _hasCompleteScan;
+        private bool _initialScanStarted;
+        private bool _cleanupInventoryComplete;
         private CancellationTokenSource? _scanCancellation;
         private CancellationToken ScanToken => _scanCancellation?.Token ?? CancellationToken.None;
         private int _eligibleTraceCount;
@@ -49,7 +51,12 @@ namespace OptimizerWpf.Views
             ThemeManager.AttachWindow(this);
             ListScanChecklist.ItemsSource = _checklist;
             ListResultCards.ItemsSource = _results;
-            Loaded += async (_, _) => await RunScanAsync();
+            Loaded += async (_, _) =>
+            {
+                if (_initialScanStarted) return;
+                _initialScanStarted = true;
+                await RunScanAsync();
+            };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
             Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
@@ -66,6 +73,9 @@ namespace OptimizerWpf.Views
         {
             if (_scanning || _applying || _cancelled) return;
             _hasCompleteScan = false;
+            _cleanupInventoryComplete = false;
+            _spaceFreeableBytes = _browserCacheBytes = 0;
+            _tracesCount = _eligibleTraceCount = _restorableCount = _appsCount = 0;
             BtnOptimizeNow.IsEnabled = false;
             BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
             ScanPanel.Visibility = Visibility.Visible;
@@ -157,7 +167,7 @@ namespace OptimizerWpf.Views
             // Services/HealthScoreDailyHistoryService.cs (ΞΕΧΩΡΙΣΤΟ από το ήδη υπάρχον, in-memory
             // HealthScoreHistoryService που τροφοδοτεί το sparkline της Αρχικής), ίδιο μοτίβο με το
             // Disk Trend (Health tab).
-            if (_scoreResult?.IsComplete == true) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
+            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
             _memory = await Task.Run(MemoryCleanerService.Snapshot);
             if (_cancelled) return;
             _results.Clear();
@@ -168,7 +178,7 @@ namespace OptimizerWpf.Views
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
             _hasCompleteScan = true;
-            if (_scoreResult?.IsComplete == true)
+            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete)
             {
                 AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
                 AppSettingsService.Save();
@@ -188,7 +198,8 @@ namespace OptimizerWpf.Views
 
         private async Task ScanSpaceAsync()
         {
-            _spaceItems = await QuickCleanService.ScanAsync(ScanToken);
+            _spaceItems = await QuickCleanService.ScanHealthCheckAsync(ScanToken);
+            _cleanupInventoryComplete = _spaceItems.All(i => i.IsComplete);
             _browserCacheBytes = _spaceItems.FirstOrDefault(i => i.Key == "BrowserCache")?.SizeBytes ?? 0;
             _spaceFreeableBytes = _spaceItems.Where(i => SystemMaintenanceService.BuildCleanupPlan(new[] { i }, true, false).Count > 0).Sum(i => i.SizeBytes);
         }
@@ -219,15 +230,15 @@ namespace OptimizerWpf.Views
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
             ScoreBadge.Background = new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtScoreLine.Text = _scoreResult?.IsComplete != true ? (greek ? "Βαθμολογία μη διαθέσιμη" : "Score unavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
-            if (_scoreResult?.IsComplete != true) TxtResultHeadline.Text = greek ? "Ο έλεγχος δεν ολοκληρώθηκε πλήρως" : "Check incomplete";
+            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete) TxtResultHeadline.Text = greek ? "Ο έλεγχος δεν ολοκληρώθηκε πλήρως" : "Check incomplete";
 
             _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
-                LanguageService.T("HealthCheck_CardSpaceDesc"), _spaceFreeableBytes > 1024 * 1024, canSelect: _spaceFreeableBytes > 0, isSelected: _spaceFreeableBytes > 1024 * 1024,
+                LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? (greek ? " Ελλιπής απογραφή καθαρισμού." : " Cleanup inventory incomplete.") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
                 actionLabel: null));
 
             _results.Add(new ResultCardVm("Browser", (greek ? "Cache περιηγητών: " : "Browser cache: ") + QuickCleanService.FormatSize(_browserCacheBytes),
                 greek ? "Προαιρετικός καθαρισμός μόνο επιτρεπόμενων φακέλων cache." : "Optional cleanup of allowlisted cache folders only.",
-                false, canSelect: _browserCacheBytes > 0, isSelected: false, actionLabel: null));
+                false, canSelect: _cleanupInventoryComplete && _browserCacheBytes > 0, isSelected: false, actionLabel: null));
             _results.Add(new ResultCardVm("Memory", (greek ? "Διαθέσιμη RAM: " : "Available RAM: ") + $"{_memory.AvailableGb:0.0} GB",
                 greek ? "Προαιρετική συντήρηση μόνο όταν υπάρχει πίεση μνήμης." : "Optional maintenance only under memory pressure.",
                 memoryPressure, canSelect: memoryPressure, isSelected: false, actionLabel: null));

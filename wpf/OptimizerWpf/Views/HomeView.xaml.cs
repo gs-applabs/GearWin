@@ -851,22 +851,37 @@ namespace OptimizerWpf.Views
             try
             {
                 var result = await HealthScoreService.ComputeAsync(fresh: true);
+                var handled = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var issue in result.Issues)
                 {
-                    switch (issue.FixType)
+                    if (issue.FixType is "Storage" or "RestorePoint" && !handled.Add(issue.FixType)) continue;
+                    try
                     {
-                        case "Storage":
-                            var freed = await SystemMaintenanceService.QuickCleanAsync();
-                            done.Add(string.Format(LanguageService.T("Home_FixAllSpace"), QuickCleanService.FormatSize(freed)));
-                            break;
-                        case "RestorePoint":
-                            if (await SystemService.CreateRestorePointAsync()) done.Add(LanguageService.T("Home_FixAllRestorePoint"));
-                            else manual.Add(issue.Title);
-                            break;
-                        default:
-                            manual.Add(issue.Title);
-                            break;
+                        switch (issue.FixType)
+                        {
+                            case "Storage":
+                                var freed = await SystemMaintenanceService.QuickCleanAsync();
+                                if (freed > 0) done.Add(string.Format(LanguageService.T("Home_FixAllSpace"), QuickCleanService.FormatSize(freed)));
+                                else manual.Add(issue.Title);
+                                break;
+                            case "RestorePoint":
+                                if (await SystemService.CreateRestorePointAsync()) done.Add(LanguageService.T("Home_FixAllRestorePoint"));
+                                else manual.Add(issue.Title);
+                                break;
+                            default:
+                                manual.Add(issue.Title);
+                                break;
+                        }
                     }
+                    catch (Exception ex) { manual.Add(issue.Title + ": " + ex.Message); }
+                }
+                // A cleanup can remove bytes without resolving low disk space.
+                // A fresh score is evidence of remaining issues, not the action's return value.
+                if (handled.Count > 0)
+                {
+                    var after = await HealthScoreService.ComputeAsync(fresh: true);
+                    foreach (var issue in after.Issues)
+                        if (!manual.Contains(issue.Title, StringComparer.Ordinal)) manual.Add(issue.Title);
                 }
             }
             catch (Exception ex) { manual.Add(ex.Message); }

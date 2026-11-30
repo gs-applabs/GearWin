@@ -56,6 +56,97 @@ public class QuickCleanServiceTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void LocalPathClassificationSeparatesMissingAndExcludedPaths()
+    {
+        var root = Directory.CreateTempSubdirectory("gw_classify_").FullName;
+        try
+        {
+            Assert.Equal(MaintenancePaths.PathStatus.Ordinary, MaintenancePaths.ClassifyLocalPath(root));
+            Assert.Equal(MaintenancePaths.PathStatus.Missing, MaintenancePaths.ClassifyLocalPath(Path.Combine(root, "absent")));
+            Assert.Equal(MaintenancePaths.PathStatus.Excluded, MaintenancePaths.ClassifyLocalPath("relative"));
+            Assert.False(MaintenancePaths.IsOrdinaryLocalPath(Path.Combine(root, "absent")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AbsentCacheRootIsNotAnIncompleteTraversal()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "gw_absent_" + Guid.NewGuid().ToString("N"));
+        bool incomplete = false;
+        Assert.Equal(0L, MaintenancePaths.MeasureFiles(missing, TimeSpan.Zero, incomplete: () => incomplete = true));
+        Assert.False(incomplete);
+    }
+
+    [Fact]
+    public void LockedCleanupFileReportsIncompleteAndPreservesConfirmedBytes()
+    {
+        var root = Directory.CreateTempSubdirectory("gw_partial_").FullName;
+        try
+        {
+            var locked = Path.Combine(root, "locked.bin");
+            var removable = Path.Combine(root, "removable.bin");
+            File.WriteAllBytes(locked, new byte[11]);
+            File.WriteAllBytes(removable, new byte[23]);
+            File.SetLastWriteTimeUtc(locked, DateTime.UtcNow.AddDays(-3));
+            File.SetLastWriteTimeUtc(removable, DateTime.UtcNow.AddDays(-3));
+            int incomplete = 0;
+            using (var stream = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var removed = MaintenancePaths.CleanFiles(root, TimeSpan.FromDays(2),
+                    incomplete: () => incomplete++);
+                Assert.Equal(23L, removed);
+                Assert.True(incomplete > 0);
+                Assert.True(File.Exists(locked));
+                Assert.False(File.Exists(removable));
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void PartialCleanupExceptionRetainsConfirmedLogicalBytes()
+    {
+        var error = new PartialCleanupException(4096);
+        Assert.Equal(4096L, error.BytesRemoved);
+        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+    }
+
+    [Fact]
+    public void HealthCheckOnlyRequestsDisplayedCleanupCategories()
+    {
+        Assert.Equal(new[] { "UserTemp", "ThumbnailCache", "BrowserCache" },
+            QuickCleanService.HealthCheckCategories());
+    }
+
+    [Fact]
+    public void CanceledMeasurementNeverReturnsAnAuthoritativeZero()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            MaintenancePaths.MeasureFiles("unused", TimeSpan.Zero, ct: cancel.Token));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledHealthScanDoesNotEnterCleanupLane()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            QuickCleanService.ScanHealthCheckAsync(cancel.Token));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledRegistryInventoryDoesNotEnterRegistryLane()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            HealthCleanupService.ScanRegistryAsync(cancel.Token));
+    }
+
     [Theory]
     [InlineData(0L, "0 B")]
     [InlineData(512L, "512 B")]

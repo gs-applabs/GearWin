@@ -3,12 +3,22 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended);
+    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended)
+    {
+        public bool IsComplete { get; init; } = true;
+    }
+
+    public sealed class PartialCleanupException(long bytesRemoved) : IOException(
+        (LanguageService.Current == "el" ? "Μερικός καθαρισμός. Επιβεβαιωμένο λογικό μέγεθος: " :
+            "Cleanup incomplete. Confirmed logical bytes removed: ") + QuickCleanService.FormatSize(bytesRemoved))
+    {
+        public long BytesRemoved { get; } = bytesRemoved;
+    }
 
     // ΝΕΟ - ρητό αίτημα χρήστη: "θέλω αυτόματο καθαρισμό συστήματος στο Home όπως στο PC Manager,
     // έλεγξε ποιες λειτουργίες ενσωματώνει αυτό το εργαλείο γρήγορου καθαρισμού εκτός από temp αρχεία".
@@ -58,13 +68,14 @@ namespace OptimizerWpf.Services
 
         // One rule catalog for both estimation and execution. Earlier categories own
         // overlap; selecting a later category cannot silently expand its scan estimate.
-        private static IEnumerable<CleanupRule> RulesFor(string category)
+        private static IEnumerable<CleanupRule> RulesFor(string category, Action? incomplete = null)
         {
             var age = TimeSpan.FromDays(2);
             switch (category)
             {
                 case "UserTemp":
                     if (MaintenancePaths.VerifiedUserTemp() is string temp) yield return new(category, temp, age);
+                    else incomplete?.Invoke();
                     break;
                 case "ThumbnailCache":
                     yield return new(category, ExplorerCacheDir, age, false, "thumbcache_*.db");
@@ -80,7 +91,7 @@ namespace OptimizerWpf.Services
                     foreach (var root in LauncherCacheDirs()) yield return new(category, root, age);
                     break;
                 case "BrowserCache":
-                    foreach (var root in HealthCleanupService.AllBrowserCacheDirectories(HealthCleanupService.DetectBrowsers()))
+                    foreach (var root in HealthCleanupService.AllBrowserCacheDirectories(HealthCleanupService.DetectBrowsers(incomplete), incomplete))
                         yield return new(category, root, age);
                     break;
             }
@@ -105,7 +116,7 @@ namespace OptimizerWpf.Services
                 ? string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsWithin(earlier.Root, later.Root)
                 : !later.Recursive && string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase));
 
-        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default)
+        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default, HashSet<string>? incomplete = null)
         {
             var totals = new Dictionary<string, long>(StringComparer.Ordinal);
             var prior = new List<CleanupRule>();
@@ -117,17 +128,38 @@ namespace OptimizerWpf.Services
                 string category = Categories[i];
                 bool run = selected.Contains(category);
                 long bytes = 0;
+                void MarkIncomplete() => incomplete?.Add(category);
                 if (category == "RecycleBin" && run)
                 {
-                    var before = RecycleBinSize();
-                    if (clean) { EmptyRecycleBin(); bytes = Math.Max(0, before - RecycleBinSize()); }
-                    else bytes = before;
+                    try
+                    {
+                        var before = QueryRecycleBin();
+                        if (clean && before.Count > 0)
+                        {
+                            EmptyRecycleBin();
+                            var after = QueryRecycleBin();
+                            bytes = Math.Max(0, before.Bytes - after.Bytes);
+                            if (after.Count != 0) MarkIncomplete();
+                        }
+                        else bytes = clean ? 0 : before.Bytes;
+                    }
+                    catch (IOException) { MarkIncomplete(); }
                 }
-                foreach (var raw in RulesFor(category))
+                foreach (var raw in RulesFor(category, run ? MarkIncomplete : null))
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (!Path.IsPathFullyQualified(raw.Root) || !MaintenancePaths.IsOrdinaryLocalPath(raw.Root) ||
-                        MaintenancePaths.IsProtectedMaintenancePath(raw.Root) || !Directory.Exists(raw.Root)) continue;
+                    if (MaintenancePaths.IsProtectedMaintenancePath(raw.Root)) continue;
+                    var status = MaintenancePaths.ClassifyLocalPath(raw.Root);
+                    if (status != MaintenancePaths.PathStatus.Ordinary)
+                    {
+                        if (run && status == MaintenancePaths.PathStatus.Unavailable) MarkIncomplete();
+                        continue;
+                    }
+                    if (!Directory.Exists(raw.Root))
+                    {
+                        if (run) MarkIncomplete();
+                        continue;
+                    }
                     var rule = raw with { Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw.Root)) };
                     if (prior.Any(earlier => CoversRule(earlier, rule))) continue;
                     if (run)
@@ -139,8 +171,8 @@ namespace OptimizerWpf.Services
                             return overlapping.Any(earlier => OwnsFile(earlier, file, modified, now));
                         };
                         bytes += clean
-                            ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now)
-                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct);
+                            ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, MarkIncomplete)
+                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct, MarkIncomplete);
                     }
                     prior.Add(rule);
                 }
@@ -151,15 +183,27 @@ namespace OptimizerWpf.Services
         }
 
         public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => ScanAsync(default);
-        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync(CancellationToken ct) => ScanCoreAsync(false, ct);
-        internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() => ScanCoreAsync(true, default);
-        private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(bool recommendedOnly, CancellationToken ct) => GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
-        {
-            var selected = Categories.Where(category => !recommendedOnly || Recommended(category)).ToHashSet(StringComparer.Ordinal);
-            var totals = RunPlan(selected, clean: false, ct: ct);
-            return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
-                .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category))).ToArray();
-        }, ct), ct: ct);
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync(CancellationToken ct) => ScanCoreAsync(Categories, ct);
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() =>
+            ScanCoreAsync(Categories.Where(Recommended), default);
+
+        // Health Check displays only these three categories and must not enumerate unrelated files
+        // or depend on the availability of the Recycle Bin API.
+        internal static IReadOnlyList<string> HealthCheckCategories() =>
+            Categories.Where(category => Recommended(category) || category == "BrowserCache").ToArray();
+
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanHealthCheckAsync(CancellationToken ct = default) =>
+            ScanCoreAsync(HealthCheckCategories(), ct);
+
+        private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(IEnumerable<string> categories, CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
+            {
+                var selected = categories.ToHashSet(StringComparer.Ordinal);
+                var incomplete = new HashSet<string>(StringComparer.Ordinal);
+                var totals = RunPlan(selected, clean: false, ct, incomplete);
+                return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
+                    .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category)) { IsComplete = !incomplete.Contains(category) }).ToArray();
+            }, ct), ct: ct);
 
         // The weekly task bypasses the GUI's single-instance mutex. Use a user-specific
         // mutex spanning processes in the interactive session. Acquire/release on the same thread.
@@ -178,18 +222,28 @@ namespace OptimizerWpf.Services
             }
             finally
             {
-                if (acquired) { HealthScoreService.Invalidate(); mutex.ReleaseMutex(); }
+                if (acquired)
+                {
+                    try { HealthScoreService.Invalidate(); }
+                    finally { mutex.ReleaseMutex(); }
+                }
             }
         }), priority);
 
         public static Task<long> CleanAsync(IReadOnlyList<string> keys)
         {
-            var selected = keys.Distinct(StringComparer.Ordinal).ToArray();
+            var selected = keys.Where(key => Categories.Contains(key, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
+            if (selected.Length == 0) return Task.FromResult(0L);
             return RunExclusiveAsync(() => CleanCore(selected));
         }
 
-        private static long CleanCore(IReadOnlyList<string> keys) =>
-            RunPlan(keys.ToHashSet(StringComparer.Ordinal), clean: true).Values.Sum();
+        private static long CleanCore(IReadOnlyList<string> keys)
+        {
+            var incomplete = new HashSet<string>(StringComparer.Ordinal);
+            var removed = RunPlan(keys.ToHashSet(StringComparer.Ordinal), clean: true, incomplete: incomplete).Values.Sum();
+            if (incomplete.Count > 0) throw new PartialCleanupException(removed);
+            return removed;
+        }
 
         // ===== Κάδος Ανακύκλωσης μέσω shell32.dll - καμία διαθέσιμη διαχειριζόμενη API για
         // μέγεθος/άδειασμα, ίδιο μοτίβο P/Invoke με τα ήδη υπάρχοντα Win32 calls της εφαρμογής. =====
@@ -211,14 +265,25 @@ namespace OptimizerWpf.Services
         private const uint SHERB_NOPROGRESSUI = 0x00000002;
         private const uint SHERB_NOSOUND = 0x00000004;
 
-        private static long RecycleBinSize()
+        internal static (long Bytes, long Count) ValidateRecycleBinQuery(int result, long bytes, long count)
         {
-            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO)) };
-            return SHQueryRecycleBin(null, ref info) == 0 ? info.i64Size : 0;
+            if (result != 0 || bytes < 0 || count < 0)
+                throw new IOException($"Recycle Bin inventory unavailable (0x{unchecked((uint)result):X8}).");
+            return (bytes, count);
         }
 
-        private static void EmptyRecycleBin() =>
-            SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+        private static (long Bytes, long Count) QueryRecycleBin()
+        {
+            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO)) };
+            int result = SHQueryRecycleBin(null, ref info);
+            return ValidateRecycleBinQuery(result, info.i64Size, info.i64NumItems);
+        }
+
+        private static void EmptyRecycleBin()
+        {
+            int result = SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+            if (result != 0) throw new IOException($"Recycle Bin cleanup not confirmed (0x{unchecked((uint)result):X8}).");
+        }
 
         public static string FormatSize(long bytes)
         {
