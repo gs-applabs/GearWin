@@ -62,5 +62,24 @@ namespace OptimizerWpf.Tests
         [InlineData("v6")]
         [InlineData("")]
         public void RejectsNonVersionTags(string tag) => Assert.False(SelfUpdateService.TryParseTag(tag, out _));
+
+        [Theory]
+        [InlineData("GearWin-Setup-6.5.1.exe", "https://github.com/gs-applabs/GearWin/releases/download/v6.5.0/GearWin-Setup-6.5.1.exe")]
+        [InlineData("GearWin-Setup-6.5.0.exe", "https://github.com/gs-applabs/GearWin/releases/download/v6.5.1/GearWin-Setup-6.5.0.exe")]
+        [InlineData("GearWin-Setup-6.5.0.exe", "https://github.com/gs-applabs/GearWin/releases/download/v6.5.0/other.exe")]
+        [InlineData("GearWin-Setup-6.5.0.exe", "https://github.com/gs-applabs/GearWin/releases/download/v6.5.0/GearWin-Setup-6.5.0.exe?foo=bar")]
+        public void RejectsMismatchedReleaseIdentity(string name, string url) =>
+            Assert.Null(SelfUpdateService.ParseRelease(Release(asset: name, url: url)));
+
+        [Fact]
+        public void DownloadRequiresNewerReleaseAndValidDigest()
+        {
+            var valid = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;
+            Assert.True(SelfUpdateService.CanDownload(valid));
+            Assert.False(SelfUpdateService.CanDownload(valid with { Sha256 = new string('z', 64) }));
+            Assert.False(SelfUpdateService.CanDownload(valid with { AssetName = "../other.exe" }));
+            Assert.False(SelfUpdateService.CanDownload(valid with { Size = long.MaxValue }));
+            Assert.False(SelfUpdateService.CanDownload(SelfUpdateService.ParseRelease(Release())!));
+        }
     }
 }

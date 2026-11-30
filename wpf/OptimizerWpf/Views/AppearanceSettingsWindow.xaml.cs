@@ -251,7 +251,7 @@ namespace OptimizerWpf.Views
                 var path = await SelfUpdateService.DownloadAsync(info, progress);
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
                 ChangeJournalService.Record(string.Format(LanguageService.T("SelfUpdate_Journal"), info.Version), (Action?)null);
-                SelfUpdateService.LaunchInstallerAfterExit(path);
+                SelfUpdateService.LaunchInstallerAfterExit(path, info);
                 TrayIconService.ExitApplication();
             }
             catch (System.IO.InvalidDataException)

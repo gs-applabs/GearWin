@@ -27,19 +27,7 @@ namespace OptimizerWpf.Services
     {
         public const string Owner = SuiteCatalogService.Owner;
         public const string Repo = "GearWin";
-        private static readonly string DownloadPrefix = $"https://github.com/{Owner}/{Repo}/releases/download/";
-        private static readonly string LegacyDownloadPrefix = $"https://github.com/{SuiteCatalogService.LegacyOwner}/{Repo}/releases/download/";
-        private static readonly Regex InstallerName = new(@"^GearWin-Setup-\d+\.\d+\.\d+(\.\d+)?\.exe$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-        private static readonly HttpClient Http = CreateClient();
-
-        private static HttpClient CreateClient()
-        {
-            var c = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-SelfUpdate/1.0");
-            c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            return c;
-        }
+        private static readonly Regex InstallerName = new(@"\AGearWin-Setup-\d+\.\d+\.\d+(\.\d+)?\.exe\z", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static Version Current { get; } = ReadCurrent();
 
@@ -72,10 +60,21 @@ namespace OptimizerWpf.Services
         public static bool IsNewer(Version candidate, Version current) => candidate > current;
 
         public static bool IsTrustedDownloadUrl(string? url) =>
-            Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
-            && (url!.StartsWith(DownloadPrefix, StringComparison.Ordinal) || url.StartsWith(LegacyDownloadPrefix, StringComparison.Ordinal)) && u.Host == "github.com" && string.IsNullOrEmpty(u.UserInfo);
+            GitHubReleaseClient.IsRepoDownloadUrl(url, Owner, Repo);
 
-        // "sha256:ABC..." -> "abc..." (64 hex) ή null.
+        internal static bool MatchesAsset(string tag, string name, string url)
+        {
+            if (!TryParseTag(tag, out var version) || !InstallerName.IsMatch(name) ||
+                !IsTrustedDownloadUrl(url)) return false;
+            var assetVersion = name["GearWin-Setup-".Length..^4];
+            if (!Version.TryParse(assetVersion, out var parsed) ||
+                new Version(parsed.Major, parsed.Minor, parsed.Build) != version) return false;
+            var uri = new Uri(url);
+            string suffix = "/releases/download/" + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name);
+            return uri.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) &&
+                string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
+        }
+
         public static string? ParseDigest(string? digest)
         {
             if (string.IsNullOrWhiteSpace(digest) || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
@@ -86,40 +85,26 @@ namespace OptimizerWpf.Services
         // Καθαρή συνάρτηση (δοκιμάζεται χωρίς δίκτυο): JSON του releases/latest -> πληροφορίες ή null αν δεν υπάρχει έγκυρο installer.
         public static SelfUpdateInfo? ParseRelease(string json)
         {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("tag_name", out var tagEl) || !TryParseTag(tagEl.GetString(), out var version)) return null;
-            if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
-            if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
-            var notes = root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
-            var page = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : $"https://github.com/{Owner}/{Repo}/releases";
-            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
-            foreach (var a in assets.EnumerateArray())
-            {
-                var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                var url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-                if (!InstallerName.IsMatch(name) || !IsTrustedDownloadUrl(url)) continue;
-                var size = a.TryGetProperty("size", out var s) && s.TryGetInt64(out var sz) ? sz : 0;
-                var digest = ParseDigest(a.TryGetProperty("digest", out var dg) ? dg.GetString() : null);
-                return new SelfUpdateInfo(version, tagEl.GetString()!, notes, page, name, url!, size, digest);
-            }
-            return null;
+            var release = GitHubReleaseClient.Parse(json, Owner, Repo);
+            if (release == null || !TryParseTag(release.Tag, out var version)) return null;
+            var candidates = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(release.Assets,
+                asset => MatchesAsset(release.Tag, asset.Name, asset.Url) && asset.Size >= 0 &&
+                    asset.Size <= 600L * 1024 * 1024));
+            if (candidates.Length != 1) return null;
+            var a = candidates[0];
+            return new SelfUpdateInfo(version, release.Tag, release.Notes, release.PageUrl,
+                a.Name, a.Url, a.Size, a.Sha256);
         }
 
-        // (Info, Error): Info = νεότερη έκδοση ή null αν είστε ενημερωμένοι· Error μη-κενό αν ο έλεγχος απέτυχε.
         public static async Task<(SelfUpdateInfo? Info, string? Error)> CheckAsync(CancellationToken ct = default)
         {
-            try
-            {
-                using var resp = await Http.GetAsync($"https://api.github.com/repos/{Owner}/{Repo}/releases/latest", ct);
-                if (!resp.IsSuccessStatusCode) return (null, $"HTTP {(int)resp.StatusCode}");
-                var info = ParseRelease(await resp.Content.ReadAsStringAsync(ct));
-                return info != null && IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
-            {
-                return (null, ex.Message);
-            }
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, ct: ct);
+            ct.ThrowIfCancellationRequested();
+            if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
+                return (null, "Release metadata unavailable");
+            var info = ParseRelease(result.Release.Json);
+            if (info == null) return (null, "No unique matching release installer");
+            return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
 
         public static string UpdateDir => Path.Combine(SecureStorage.RootDir, "Update");
@@ -127,47 +112,44 @@ namespace OptimizerWpf.Services
         // Κατεβάζει στον προστατευμένο φάκελο και επιστρέφει τη διαδρομή ΜΟΝΟ αν το SHA-256 ταιριάζει. Εξαίρεση σε κάθε άλλη περίπτωση.
         public static async Task<string> DownloadAsync(SelfUpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
         {
-            if (info.Sha256 == null) throw new InvalidOperationException("no-digest");
-            if (!IsTrustedDownloadUrl(info.AssetUrl)) throw new InvalidOperationException("untrusted-url");
+            if (!CanDownload(info)) throw new InvalidOperationException("untrusted-update");
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct).ConfigureAwait(false);
             SecureStorage.SecureDirectory(UpdateDir);
-            foreach (var old in Directory.GetFiles(UpdateDir)) { if (Path.GetFileName(old).Equals("last-update.log", StringComparison.OrdinalIgnoreCase)) continue; try { File.Delete(old); } catch { } }
-            var path = Path.Combine(UpdateDir, info.AssetName);
-
-            using var resp = await Http.GetAsync(info.AssetUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
-            var total = resp.Content.Headers.ContentLength ?? info.Size;
-            using var sha = SHA256.Create();
-            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var dst = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                var buffer = new byte[81920];
-                long read = 0;
-                int n;
-                while ((n = await src.ReadAsync(buffer, ct)) > 0)
-                {
-                    await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                    sha.TransformBlock(buffer, 0, n, null, 0);
-                    read += n;
-                    if (total > 0) progress?.Report(Math.Min(1.0, read / (double)total));
-                }
-                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-            }
-            var actual = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
-            if (actual != info.Sha256)
-            {
-                try { File.Delete(path); } catch { }
-                throw new InvalidDataException("hash-mismatch");
-            }
-            return path;
+            var dir = Path.Combine(UpdateDir, "release-" + Guid.NewGuid().ToString("N"));
+            SecureStorage.SecureDirectory(dir);
+            var asset = new ReleaseAsset(info.AssetName, info.AssetUrl, info.Size, info.Sha256);
+            return await SuiteInstallerService.DownloadAsync(new VerifiedInstaller(asset, info.Sha256!), dir,
+                progress: progress, ct: ct).ConfigureAwait(false);
         }
+
+        internal static bool CanDownload(SelfUpdateInfo info) =>
+            info.Sha256 != null && info.Sha256.Length == 64 &&
+            System.Linq.Enumerable.All(info.Sha256, Uri.IsHexDigit) &&
+            MatchesAsset(info.Tag, info.AssetName, info.AssetUrl) &&
+            TryParseTag(info.Tag, out var version) && version == info.Version &&
+            IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) &&
+            info.Size >= 0 && info.Size <= 600L * 1024 * 1024;
 
         // 6.9.7: ο installer ξεκινά ΑΠΕΥΘΕΙΑΣ (όχι κρυφό PowerShell με -ExecutionPolicy Bypass). Ο installer κλείνει μόνος του την εφαρμογή που τρέχει
         // (σιωπηλή εγκατάσταση: InitializeSetup + /CLOSEAPPLICATIONS) και, με /RELAUNCH=1, την ξανανοίγει όταν τελειώσει. Μετά το κάλεσμα η εφαρμογή πρέπει να τερματίσει.
-        public static void LaunchInstallerAfterExit(string installerPath)
+        public static void LaunchInstallerAfterExit(string installerPath, SelfUpdateInfo info)
         {
-            // 6.9.9: το log του installer μένει στον προστατευμένο φάκελο ενημέρωσης (last-update.log) ώστε μια αποτυχημένη εγκατάσταση να είναι διαγνώσιμη
+            if (!CanDownload(info) || !MaintenancePaths.IsWithin(UpdateDir, installerPath) ||
+                !string.Equals(Path.GetFileName(installerPath), info.AssetName, StringComparison.OrdinalIgnoreCase) ||
+                !SecureStorage.IsDirectoryAdminOnlyWritable(UpdateDir) ||
+                !SecureStorage.IsProtectedExecutable(installerPath))
+                throw new InvalidOperationException("untrusted-installer");
             var log = Path.Combine(UpdateDir, "last-update.log");
-            Process.Start(new ProcessStartInfo(installerPath, $"/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1 /LOG=\"{log}\"") { UseShellExecute = true });
+            if (File.Exists(log) && !SecureStorage.IsProtectedFile(log))
+                throw new IOException("untrusted-update-log");
+            using var file = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var actual = Convert.ToHexString(SHA256.HashData(file));
+            if (!string.Equals(actual, info.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("hash-mismatch");
+            var psi = new ProcessStartInfo(installerPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installerPath)! };
+            foreach (var arg in new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1", "/LOG=" + log })
+                psi.ArgumentList.Add(arg);
+            using var process = Process.Start(psi) ?? throw new IOException("installer-not-started");
         }
     }
 }
