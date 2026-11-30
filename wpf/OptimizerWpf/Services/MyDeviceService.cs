@@ -206,28 +206,23 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<StorageDriveInfo> GetDrives()
         {
             var result = new List<StorageDriveInfo>();
+            var physical = new Dictionary<(uint Number, string Pnp), DriveTypeService.PhysicalObservation>();
             foreach (var drive in System.IO.DriveInfo.GetDrives().Where(d => d.IsReady && (d.DriveType == System.IO.DriveType.Fixed || d.DriveType == System.IO.DriveType.Removable)))
             {
                 try
                 {
                     var letter = drive.Name.TrimEnd('\\').TrimEnd(':');
-                    var model = DriveTypeService.GetDiskModel(drive.Name) ?? "?";
-                    // ΝΕΟ v3.3.0 - το πραγματικό BusType (SATA/USB/NVMe/...) από τη Storage Management
-                    // WMI API απευθείας, όχι το χονδρικό 4-τιμών PhysicalDriveKind enum που
-                    // χρησιμοποιείται αλλού στην εφαρμογή για το εικονίδιο του πλακιδίου.
-                    var busType = DriveTypeService.GetBusTypeName(drive.Name) ?? "?";
-                    // ΔΙΟΡΘΩΣΗ (roadmap "Τάση υγείας δίσκου") - το Health ήταν hardcoded "Healthy",
-                    // ΠΟΤΕ δεν άλλαζε - τώρα πραγματικό SMART predictive-failure query (root\WMI), με
-                    // ρητή "Άγνωστη" τιμή όταν δεν μπορεί να επιβεβαιωθεί (π.χ. συχνά σε NVMe) αντί για
-                    // ψευδές "Healthy".
-                    var smartHealthy = DriveTypeService.GetSmartHealthy(drive.Name);
+                    var observation = DriveTypeService.ReadPhysicalObservation(drive.Name, physical);
+                    var model = observation.Model ?? "?";
+                    var busType = observation.Bus ?? "?";
+                    var smartHealthy = observation.Healthy;
                     var health = smartHealthy switch { true => "Healthy", false => "Warning", null => "Unknown" };
                     result.Add(new StorageDriveInfo(
                         letter, string.IsNullOrWhiteSpace(drive.VolumeLabel) ? "(No label)" : drive.VolumeLabel,
                         model, health, busType, drive.DriveFormat, "?", "?", "Online",
                         Math.Round(drive.AvailableFreeSpace / 1024.0 / 1024.0 / 1024.0, 1),
                         Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1))
-                    { Reliability = DriveTypeService.ReadDriveReliability(drive.Name) });
+                    { Reliability = observation.Reliability });
                 }
                 catch { }
             }
