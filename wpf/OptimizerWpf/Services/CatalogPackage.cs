@@ -116,11 +116,18 @@ internal static class CatalogPackage
     // Conservative INF manufacturer/model parser. Only exact hardware IDs
     // on declared model-section rows qualify; no substring search or wildcard.
     // Architecture/driver ranking is still enforced by Windows PnPUtil.
-    internal static bool MatchesInf(string text, string hardwareId)
+    internal static bool MatchesInf(string text, string hardwareId) =>
+        IsLiteralHardwareId(hardwareId) && DeclaredModelIds(text)?.Contains(hardwareId) == true;
+
+    private static bool IsLiteralHardwareId(string id) =>
+        !string.IsNullOrWhiteSpace(id) && id.Length <= 512 &&
+        !id.Any(c => char.IsControl(c) || c is ',' or '"' or ';' or '%' or '?');
+
+    // Unknown or unsupported syntax must not produce partial identity evidence.
+    internal static HashSet<string>? DeclaredModelIds(string text)
     {
-        if (string.IsNullOrWhiteSpace(hardwareId) || hardwareId.Length > 512 ||
-            hardwareId.Any(c => char.IsControl(c) || c is ',' or '"' or ';') ||
-            text.Length > 1024 * 1024) return false;
+        if (text.Length > 1024 * 1024) return null;
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         List<string>? current = null;
         foreach (var raw in text.Split('\n'))
@@ -130,34 +137,39 @@ internal static class CatalogPackage
             if (line.StartsWith("[") && line.EndsWith("]"))
             {
                 var name = line[1..^1].Trim();
-                if (sections.ContainsKey(name)) return false;
+                if (sections.ContainsKey(name)) return null;
                 sections[name] = current = new();
             }
             else current?.Add(line);
         }
-        if (!sections.TryGetValue("Manufacturer", out var manufacturers)) return false;
+        if (!sections.TryGetValue("Manufacturer", out var manufacturers)) return null;
         foreach (var row in manufacturers)
         {
             int eq = row.IndexOf('=');
-            if (eq < 0) continue;
+            if (eq < 0) return null;
             var parts = row[(eq + 1)..].Split(',').Select(s => s.Trim().Trim('"')).ToArray();
-            if (parts.Length == 0 || parts[0].Length == 0) continue;
+            if (parts.Any(p => p.Length == 0 || p.Contains('%'))) return null;
             var names = parts.Length == 1 ? new[] { parts[0] } : parts.Skip(1)
                 .Where(x => x.Length != 0).Select(x => parts[0] + "." + x).ToArray();
             foreach (string name in names)
             {
-                if (!sections.TryGetValue(name, out var models)) continue;
+                if (!sections.TryGetValue(name, out var models)) return null;
                 foreach (string model in models)
                 {
                     int split = model.IndexOf('=');
-                    if (split < 0) continue;
+                    if (split < 0) return null;
                     var fields = model[(split + 1)..].Split(',');
-                    if (fields.Length >= 2 && fields.Skip(1).Any(x =>
-                        string.Equals(x.Trim().Trim('"'), hardwareId, StringComparison.OrdinalIgnoreCase))) return true;
+                    if (fields.Length < 2 || string.IsNullOrWhiteSpace(fields[0])) return null;
+                    foreach (var field in fields.Skip(1))
+                    {
+                        var id = field.Trim().Trim('"');
+                        if (!IsLiteralHardwareId(id)) return null;
+                        ids.Add(id);
+                    }
                 }
             }
         }
-        return false;
+        return ids.Count == 0 ? null : ids;
     }
 
     // Conservative structural preflight based on MS-CAB (CFHEADER, CFFOLDER,
