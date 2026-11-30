@@ -91,6 +91,46 @@ public class SensorFallbackTests
         => Assert.Equal(expected, SensorService.RefreshDue(now, last));
 
     [Fact]
+    public void ReliabilityCountersPreserveUnsignedValuesAndUnknownFields()
+    {
+        var reading = StorageTemperatureService.ParseReliabilityReading((byte)42, (byte)12, (ushort)4200, 0UL, 15UL);
+        Assert.Equal(42, reading.Temperature);
+        Assert.Equal(12, reading.WearPercent);
+        Assert.Equal(4200UL, reading.PowerOnHours);
+        Assert.Equal(0UL, reading.ReadErrorsUncorrected);
+        Assert.Equal(15UL, reading.WriteErrorsUncorrected);
+        var unknown = StorageTemperatureService.ParseReliabilityReading(null, (byte)101, ushort.MaxValue, ulong.MaxValue, -1);
+        Assert.Null(unknown.Temperature);
+        Assert.Null(unknown.WearPercent);
+        Assert.Null(unknown.PowerOnHours);
+        Assert.Null(unknown.ReadErrorsUncorrected);
+        Assert.Null(unknown.WriteErrorsUncorrected);
+    }
+
+    [Fact]
+    public void ReliabilityCountersDoNotConvertTextOrSignedValues()
+    {
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter("0"));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(0));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(0.0));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(byte.MaxValue));
+        Assert.Null(StorageTemperatureService.ReadUnsignedCounter(uint.MaxValue));
+        Assert.Equal(0UL, StorageTemperatureService.ReadUnsignedCounter((byte)0));
+    }
+
+    [Fact]
+    public void ReliabilityDisplayDistinguishesUnavailableAndZero()
+    {
+        var reading = new StorageTemperatureService.ReliabilityReading(null, 0, null, 0, null);
+        var display = OptimizerWpf.Views.SystemView.FormatReliability(reading, false, "N/A");
+        Assert.Contains("Temperature: N/A", display);
+        Assert.Contains("Wear: 0%", display);
+        Assert.Contains("Power-on hours: N/A", display);
+        Assert.Contains("0 / N/A", display);
+        Assert.Contains("N/A", OptimizerWpf.Views.SystemView.FormatReliability(null, true, "N/A"));
+    }
+
+    [Fact]
     public void VolumeExtentMappingRejectsMultipleDisksAndShortBuffers()
     {
         var extents = new byte[32];
