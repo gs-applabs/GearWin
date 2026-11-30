@@ -49,15 +49,21 @@ namespace OptimizerWpf.Tests
             var psi = new ProcessStartInfo("git.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = dir };
             foreach (var a in new[] { "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false" }.Concat(args)) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi)!;
-            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
-            p.WaitForExit();
-            return p.ExitCode;
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            try
+            {
+                if (!p.WaitForExit(30000)) throw new TimeoutException("Git fixture process timed out.");
+                Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                return p.ExitCode;
+            }
+            finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
         }
 
         [Fact]
         public async Task DetectsAndFastForwardsARealRepo()
         {
-            try { Process.Start(new ProcessStartInfo("git.exe", "--version") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!.WaitForExit(); }
+            try { Assert.Equal(0, Git(Path.GetTempPath(), "--version")); }
             catch (System.ComponentModel.Win32Exception) { return; }   // git is not installed on this machine: nothing to verify
 
             var root = Temp();
