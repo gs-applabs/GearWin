@@ -24,7 +24,11 @@ namespace OptimizerWpf.Services
     {
         public bool ScanSucceeded { get; init; } = true;
     }
-    public record DriverStoreEntry(string Driver, string OriginalFileName, string? Version, string? Date, string? Class, bool InUse = false, string? KeptInfo = null);
+    public record DriverStoreEntry(string Driver, string OriginalFileName, string? Version, string? Date, string? Class, bool InUse = false, string? KeptInfo = null)
+    {
+        public string? Provider { get; init; }
+        public string? ModelIdentity { get; init; }
+    }
     public record PnpDeviceInfo(string DeviceName, string HardwareId, Version CurrentVersion, DateTime CurrentDate)
     {
         public string PnpClass { get; init; } = "";
@@ -1024,16 +1028,40 @@ $result = @($drivers | ForEach-Object {
     [PSCustomObject]@{
         Driver           = $_.Driver
         OriginalFileName = [System.IO.Path]::GetFileName($_.OriginalFileName)
-        Version          = $_.Version
+        Version          = [string]$_.Version
+        ProviderName     = [string]$_.ProviderName
         Date             = if ($_.Date) { $_.Date.ToString('yyyy-MM-dd') } else { $null }
         ClassName        = $_.ClassName
         InUse            = $inUse.ContainsKey(([string]$_.Driver).ToLowerInvariant())
     }
 })
-$result | ConvertTo-Json -Depth 4 -Compress
+ConvertTo-Json -InputObject $result -Depth 4 -Compress
 ";
             var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3));
-            return ParseStoreInventory(output);
+            if (string.IsNullOrWhiteSpace(output)) throw new IOException("Driver inventory unavailable.");
+            var rows = ParseStoreInventory(output);
+            if (rows.Count == 0 && output.Trim() != "[]")
+                throw new IOException("Driver inventory invalid or unavailable.");
+            return await Task.Run(() => (IReadOnlyList<DriverStoreEntry>)rows.Select(row =>
+                row with { ModelIdentity = ReadStoreModelIdentity(row.Driver) }).ToArray()).ConfigureAwait(false);
+        }
+
+        private static string? ReadStoreModelIdentity(string oemName)
+        {
+            try
+            {
+                if (!Regex.IsMatch(oemName, @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase)) return null;
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", oemName);
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length is <= 0 or > 1024 * 1024) return null;
+                using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: true);
+                var buffer = new char[1024 * 1024 + 1];
+                var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                return count >= buffer.Length ? null : CatalogPackage.StoreModelIdentity(new string(buffer, 0, count));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            { return null; }
         }
 
         internal static IReadOnlyList<DriverStoreEntry> ParseStoreInventory(string output)
@@ -1058,7 +1086,8 @@ $result | ConvertTo-Json -Depth 4 -Compress
                         d.TryGetProperty("Version", out var v) ? v.GetString() : null,
                         d.TryGetProperty("Date", out var dt) ? dt.GetString() : null,
                         d.TryGetProperty("ClassName", out var c) ? c.GetString() : null,
-                        d.TryGetProperty("InUse", out var iu) && iu.ValueKind == JsonValueKind.True));
+                        d.TryGetProperty("InUse", out var iu) && iu.ValueKind == JsonValueKind.True)
+                    { Provider = d.TryGetProperty("ProviderName", out var p) ? p.GetString() : null });
                 }
                 if (entries.Any(e => !System.Text.RegularExpressions.Regex.IsMatch(e.Driver, @"\Aoem\d+\.inf\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) ||
                     entries.Select(e => e.Driver).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
@@ -1079,14 +1108,24 @@ $result | ConvertTo-Json -Depth 4 -Compress
         {
             static Version V(string? s) => Version.TryParse(s, out var v) ? v : new Version(0, 0);
             var result = new List<DriverStoreEntry>();
-            foreach (var g in all.GroupBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            // No filename-only fallback: unknown model/provider/class evidence cannot
+            // authorize removal. Keep active packages AND the newest known version.
+            var eligible = all.Where(d => !string.IsNullOrWhiteSpace(d.Provider) &&
+                !string.IsNullOrWhiteSpace(d.Class) && !string.IsNullOrWhiteSpace(d.ModelIdentity) &&
+                Version.TryParse(d.Version, out _) &&
+                DateTime.TryParseExact(d.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out _));
+            foreach (var g in eligible.GroupBy(d => (d.Provider!.Trim().ToUpperInvariant(),
+                d.Class!.Trim().ToUpperInvariant(), d.ModelIdentity!)).Where(g => g.Count() > 1))
             {
-                var ordered = g.OrderByDescending(d => d.InUse).ThenByDescending(d => V(d.Version))
-                    .ThenByDescending(d => d.Date ?? "", StringComparer.Ordinal).ToList();
+                var ordered = g.OrderByDescending(d => V(d.Version))
+                    .ThenByDescending(d => d.Date, StringComparer.Ordinal).ToList();
                 var keeper = ordered[0];
                 var info = string.Format(LanguageService.T("Opt_DriverKeptInfo"), keeper.Driver, keeper.Version ?? "?");
                 foreach (var d in ordered.Skip(1))
-                    if (!d.InUse) result.Add(d with { KeptInfo = info });
+                    if (!d.InUse && (V(d.Version) < V(keeper.Version) ||
+                        V(d.Version) == V(keeper.Version) && string.CompareOrdinal(d.Date, keeper.Date) < 0))
+                        result.Add(d with { KeptInfo = info });
             }
             return result;
         }
@@ -1103,8 +1142,10 @@ $result | ConvertTo-Json -Depth 4 -Compress
                 return Task.FromResult(false);
             return GearWinCore.RunAsync(CoreWork.SoftwareChange, async () =>
             {
-                var inventory = await ScanStoreAsync();
-                var matches = inventory.Where(d => string.Equals(d.Driver, driverOemName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                IReadOnlyList<DriverStoreEntry> inventory;
+                try { inventory = await ScanStoreAsync(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+                var matches = SelectOldDrivers(inventory).Where(d => string.Equals(d.Driver, driverOemName, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (matches.Length != 1 || matches[0].InUse) return false;
                 return await RunProcessAsync("pnputil.exe", $"/delete-driver {driverOemName}", TimeSpan.FromMinutes(2));
             });

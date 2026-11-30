@@ -124,7 +124,24 @@ internal static class CatalogPackage
         !id.Any(c => char.IsControl(c) || c is ',' or '"' or ';' or '%' or '?');
 
     // Unknown or unsupported syntax must not produce partial identity evidence.
-    internal static HashSet<string>? DeclaredModelIds(string text)
+    internal static HashSet<string>? DeclaredModelIds(string text) => ReadModelEvidence(text, scoped: false);
+
+    // Cleanup must compare full ordered model rows within their actual sections,
+    // not the union of IDs across architectures. Unsupported syntax fails closed.
+    internal static string? StoreModelIdentity(string text)
+    {
+        if (text.Length > 1024 * 1024 || text.Contains("\\\n") ||
+            text.Contains("\\\r\n") || text.Split('\n').Any(line =>
+                line.TrimStart().StartsWith("AddService", StringComparison.OrdinalIgnoreCase) &&
+                System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*AddService\s*=\s*,", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+            return null;
+        var rows = ReadModelEvidence(text, scoped: true);
+        if (rows == null) return null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Join("\n", rows.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Select(x => x.ToUpperInvariant())))));
+    }
+
+    private static HashSet<string>? ReadModelEvidence(string text, bool scoped)
     {
         if (text.Length > 1024 * 1024) return null;
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -160,12 +177,17 @@ internal static class CatalogPackage
                     if (split < 0) return null;
                     var fields = model[(split + 1)..].Split(',');
                     if (fields.Length < 2 || string.IsNullOrWhiteSpace(fields[0])) return null;
-                    foreach (var field in fields.Skip(1))
+                    var modelIds = fields.Skip(1).Select(field => field.Trim().Trim('"')).ToArray();
+                    if (modelIds.Any(id => !IsLiteralHardwareId(id))) return null;
+                    if (scoped)
                     {
-                        var id = field.Trim().Trim('"');
-                        if (!IsLiteralHardwareId(id)) return null;
-                        ids.Add(id);
+                        // Require literal section/install names and ordered primary/compatible IDs.
+                        if (name.Any(c => char.IsControl(c) || c is '|' or '%' or '"') ||
+                            fields[0].Any(c => char.IsControl(c) || c is '|' or '%' or '"') ||
+                            modelIds.Any(id => id.Contains('|'))) return null;
+                        ids.Add(name + "|" + fields[0].Trim() + "|" + string.Join("|", modelIds));
                     }
+                    else foreach (var id in modelIds) ids.Add(id);
                 }
             }
         }

@@ -170,4 +170,16 @@ public class CatalogPackageTests
         Assert.Null(CatalogPackage.DeclaredModelIds(inf));
         Assert.False(CatalogPackage.MatchesInf(inf, @"PCI\VEN_1234"));
     }
+
+    [Fact]
+    public void StoreModelIdentityDistinguishesArchitectureAndPrimaryId()
+    {
+        const string inf = "[Manufacturer]\n%Vendor%=Models,NTamd64\n[Models.NTamd64]\n%Device%=Install,PCI\\VEN_1234,PCI\\VEN_5678";
+        var id = CatalogPackage.StoreModelIdentity(inf);
+        Assert.NotNull(id);
+        Assert.Equal(id, CatalogPackage.StoreModelIdentity(inf.ToLowerInvariant()));
+        Assert.NotEqual(id, CatalogPackage.StoreModelIdentity(inf.Replace("NTamd64", "NTarm64")));
+        Assert.NotEqual(id, CatalogPackage.StoreModelIdentity(inf.Replace("PCI\\VEN_1234,PCI\\VEN_5678", "PCI\\VEN_5678,PCI\\VEN_1234")));
+        Assert.Null(CatalogPackage.StoreModelIdentity(inf + "\n[Install.Services]\nAddService=,2"));
+    }
 }
