@@ -85,6 +85,42 @@ public class PackageProviderBoundaryRegressionTests
     public void SelectedModuleTargetMustBeAStableVersion(string value, bool expected)
         => Assert.Equal(expected, WingetService.TryModuleTarget(value, out _));
 
+    [Theory]
+    [InlineData(false, -1, false, false)]
+    [InlineData(true, 0, true, false)]
+    [InlineData(true, 1, true, false)]
+    [InlineData(true, -1, false, true)]
+    [InlineData(true, 9009, false, true)]
+    public void ProviderExitEvidenceDoesNotConflateFailureWithAbsence(bool started, int code,
+        bool accepted, bool incompleteExpected)
+    {
+        bool incomplete = false;
+        Assert.Equal(accepted, WingetService.ProviderScanSucceeded(started, code, () => incomplete = true, 0, 1));
+        Assert.Equal(incompleteExpected, incomplete);
+    }
+
+    [Theory]
+    [InlineData("cargo", "example", "1.0", "?", false)]
+    [InlineData("dotnet", "example", "1.0", "?", false)]
+    [InlineData("pip", "example", "1.0", "1.0", false)]
+    [InlineData("pip", "example", "", "2.0", false)]
+    [InlineData("pip", "--all", "1.0", "2.0", false)]
+    [InlineData("pip", "example", "1.0", "2.0", true)]
+    public void ProviderRowRequiresExplicitVersionEvidence(string source, string id, string current,
+        string available, bool expected) =>
+        Assert.Equal(expected, WingetService.IsVerifiedProviderRow(new(id, id, current, available, source)));
+
+    [Fact]
+    public void MalformedModuleInventoryIsNotAnAuthoritativeEmptyResult()
+    {
+        bool incomplete = false;
+        Assert.Empty(WingetService.ParsePsModuleUpdates("[", () => incomplete = true));
+        Assert.True(incomplete);
+        incomplete = false;
+        Assert.Empty(WingetService.ParsePsModuleUpdates("[]", () => incomplete = true));
+        Assert.False(incomplete);
+    }
+
     [Fact]
     public void WinGetUninstallIsSourceRestricted()
     {
