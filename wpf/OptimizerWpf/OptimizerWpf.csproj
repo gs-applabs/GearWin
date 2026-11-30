@@ -79,17 +79,6 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
-  <!-- ΝΕΟ - roadmap "Ταχύτερη εκκίνηση εφαρμογής" - ReadyToRun (AOT-compiled native code μαζί με το IL,
-       ΜΙΚΡΟΤΕΡΟΣ κίνδυνος JIT-κόστους στην πρώτη εκκίνηση) ενεργό ΜΟΝΟ σε Release+win-x64 publish (δεν
-       επηρεάζει Debug F5). ΣΚΟΠΙΜΑ ΧΩΡΙΣ PublishTrimmed: το WPF βασίζεται πολύ σε reflection-based XAML
-       loading (BAML) - το trimming είναι επίσημα μόνο μερικώς υποστηριγμένο για WPF και ρίσκο
-       MissingMethodException σε τυχαία σημεία της εφαρμογής χωρίς εξαντλητικό έλεγχο κάθε παραθύρου -
-       εκτός scope για ένα γρήγορο πέρασμα. Το ReadyToRun από μόνο του είναι πολύ χαμηλότερου ρίσκου
-       (καμία αφαίρεση κώδικα, μόνο προ-μεταγλωττισμένος IL) και το πιο ασφαλές πρώτο βήμα. -->
-  <PropertyGroup Condition="'$(Configuration)'=='Release' AND '$(RuntimeIdentifier)'!=''">
-    <PublishReadyToRun>true</PublishReadyToRun>
-  </PropertyGroup>
-
   <ItemGroup>
     <!-- Πρόταση βελτίωσης που εγκρίθηκε ("κάνε τα όλα" - βασικά unit tests) - επιτρέπει στο νέο
          OptimizerWpf.Tests project να βλέπει internal μέλη (π.χ. DriverService.IsDateNewer) χωρίς να

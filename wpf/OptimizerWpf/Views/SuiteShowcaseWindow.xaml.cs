@@ -52,7 +52,11 @@ namespace OptimizerWpf.Views
         {
             try
             {
-                var uri = new Uri($"pack://application:,,,/{typeof(SuiteIcon).Assembly.GetName().Name};component/Assets/suite/{appId}.ico", UriKind.Absolute);
+                // GearWin already embeds AppIcon.ico for its window and executable.
+                // Reuse it instead of keeping a second byte-identical resource.
+                var resource = string.Equals(appId, "gearwin", StringComparison.OrdinalIgnoreCase)
+                    ? "AppIcon.ico" : $"Assets/suite/{appId}.ico";
+                var uri = new Uri($"pack://application:,,,/{typeof(SuiteIcon).Assembly.GetName().Name};component/{resource}", UriKind.Absolute);
                 var dec = BitmapDecoder.Create(uri, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                 var best = dec.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault(f => f.PixelWidth <= 256) ?? dec.Frames.FirstOrDefault();
                 best?.Freeze();

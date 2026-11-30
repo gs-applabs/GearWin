@@ -25,13 +25,13 @@ namespace OptimizerWpf.Services
             Changed?.Invoke();
         }
 
-        public static void ReportAppScan(int count)
+        public static void ReportAppScan(int? count)
         {
             AppUpdatesAvailable = count;
             Changed?.Invoke();
         }
 
-        public static void ReportWindowsUpdateScan(int count)
+        public static void ReportWindowsUpdateScan(int? count)
         {
             WindowsUpdatesAvailable = count;
             Changed?.Invoke();

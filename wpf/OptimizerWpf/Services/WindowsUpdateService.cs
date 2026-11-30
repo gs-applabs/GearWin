@@ -32,8 +32,8 @@ namespace OptimizerWpf.Services
             ScanDetailedAsync().ContinueWith(t => (t.Result.Success, t.Result.Updates, t.Result.Error));
 
         public static Task<WindowsUpdateScanResult> ScanDetailedAsync() => ScanCoordinatedAsync(CorePriority.User);
-        internal static Task<WindowsUpdateScanResult> ScanCoordinatedAsync(CorePriority priority) =>
-            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanWithinLeaseAsync, priority);
+        internal static Task<WindowsUpdateScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanWithinLeaseAsync, priority, ct);
 
         // Only called by a caller that owns the UpdateScan lease or by the public wrapper.
         internal static Task<WindowsUpdateScanResult> ScanWithinLeaseAsync() => Task.Run(() =>
