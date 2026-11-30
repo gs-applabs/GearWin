@@ -68,4 +68,50 @@ public class SafePersistenceAndRepairTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void MissingPrimaryRecoversBackupWithoutImplicitOverwrite()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gw_missing_settings_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "AppSettings.json");
+        try
+        {
+            Assert.Null(AppSettingsService.RecoverMissingPrimary(path, out var blocked));
+            Assert.False(blocked);
+            var prior = "{\"Language\":\"en\"}";
+            File.WriteAllText(path + ".bak", prior);
+            var recovered = AppSettingsService.RecoverMissingPrimary(path, out blocked);
+            Assert.True(blocked);
+            Assert.Equal("en", recovered!.Language);
+            Assert.Throws<IOException>(() => AppSettingsService.WriteSettingsWithBackup(path, "{\"Language\":\"el\"}", null));
+            Assert.False(File.Exists(path));
+            Assert.Equal(prior, File.ReadAllText(path + ".bak"));
+            Assert.True(AppSettingsService.WriteSettingsWithBackup(path, prior, null, explicitRepair: true));
+            Assert.Equal(prior, File.ReadAllText(path));
+            File.Delete(path);
+            File.WriteAllText(path + ".bak", "corrupt");
+            Assert.Null(AppSettingsService.RecoverMissingPrimary(path, out blocked));
+            Assert.True(blocked);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void MissingPreviouslyPersistedPrimaryIsNotSilentlyRecreated()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gw_deleted_settings_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "AppSettings.json");
+        try
+        {
+            Assert.Throws<IOException>(() => AppSettingsService.WriteSettingsWithBackup(path, "{\"Language\":\"el\"}", "{\"Language\":\"en\"}"));
+            Assert.False(File.Exists(path));
+            File.WriteAllText(path, "external");
+            Assert.Throws<IOException>(() => AppSettingsService.WriteIfChanged(path, "new", null, overwrite: false));
+            Assert.Equal("external", File.ReadAllText(path));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

@@ -207,10 +207,15 @@ namespace OptimizerWpf.Services
                         System.Diagnostics.Trace.TraceError("Settings read failed: " + ex.Message);
                         if (ex is JsonException or InvalidDataException) _cache = TryRecoverSettings(StorePath);
                     }
+                    if (missing)
+                    {
+                        _cache = RecoverMissingPrimary(StorePath, out bool blockWrites);
+                        _loadFailed = blockWrites;
+                    }
                     if (_cache == null)
                     {
                         _cache = new AppSettings();
-                        if (missing) _cache.Language = DetectSystemLanguage();
+                        if (missing && !_loadFailed) _cache.Language = DetectSystemLanguage();
                     }
                     return _cache;
                 }
@@ -274,12 +279,38 @@ namespace OptimizerWpf.Services
             { return null; }
         }
 
+        // A missing primary is not necessarily a first run: preserve an existing
+        // backup (even an unreadable one), and wait for explicit repair.
+        internal static AppSettings? RecoverMissingPrimary(string path, out bool blockWrites)
+        {
+            blockWrites = true;
+            try
+            {
+                ValidateSettingsPath(path + ".bak");
+                _ = File.GetAttributes(path + ".bak");
+                return TryRecoverSettings(path);
+            }
+            catch (FileNotFoundException) { blockWrites = false; return null; }
+            catch (DirectoryNotFoundException) { blockWrites = false; return null; }
+            catch { return null; }
+        }
+
         internal static bool WriteSettingsWithBackup(string path, string json, string? lastPersisted, bool explicitRepair = false)
         {
             ValidateSettingsPath(path);
             _ = ParseSettings(json);
             if (!FitsSettings(json)) throw new InvalidDataException("Settings size exceeded.");
-            if (!File.Exists(path)) return WriteIfChanged(path, json, null);
+            if (!File.Exists(path))
+            {
+                if (!explicitRepair)
+                {
+                    _ = RecoverMissingPrimary(path, out bool backupPresent);
+                    if (lastPersisted != null || backupPresent)
+                        throw new IOException("Settings disappeared or require recovery; explicit import required.");
+                }
+                // Refuse to overwrite a file created concurrently after our check.
+                return WriteIfChanged(path, json, null, overwrite: false);
+            }
             var prior = ReadSettingsFile(path);
             // Do not silently overwrite independent external edits. Compare the
             // normalized snapshot, not formatting differences.
@@ -325,7 +356,7 @@ namespace OptimizerWpf.Services
             return text.ToString();
         }
 
-        internal static bool WriteIfChanged(string path, string json, string? lastPersisted)
+        internal static bool WriteIfChanged(string path, string json, string? lastPersisted, bool overwrite = true)
         {
             if (string.Equals(json, lastPersisted, StringComparison.Ordinal) && File.Exists(path)) return false;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -340,7 +371,7 @@ namespace OptimizerWpf.Services
                         writer.Write(json);
                     stream.Flush(flushToDisk: true);
                 }
-                File.Move(tmp, path, overwrite: true);
+                File.Move(tmp, path, overwrite: overwrite);
                 ownsStage = false;
                 return true;
             }
