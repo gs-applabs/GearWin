@@ -1,5 +1,7 @@
 # GEARWIN CONTINUITY — READ FIRST
 
+> **2026-11-30 — single development authority:** use `release/7.1.0-final` only. ULTRA at `6d439f4cba1790dd1369512dd5ccc0c42768a1ae` is preserved for reconciliation, not a second development target. The two histories diverged from `54b0f9203be1e80e9351cb938b6ebb9d3f476b06`. Do not implement from an old chat or merge PR #6 wholesale. See [START_HERE.md](START_HERE.md) and [docs/FINAL-DEVELOPMENT-HANDOFF.md](docs/FINAL-DEVELOPMENT-HANDOFF.md#source-consolidation--2026-11-30). No certified FINAL release yet.
+
 Read [START_HERE.md](START_HERE.md) before any work. The active branch and current requirements are defined there and in [ROADMAP.md](ROADMAP.md). Update the same checkpoint and cumulative evidence in each meaningful implementation pass. Do not rely on conversation memory alone. Do not create new competing handoff/status files. Preserve historical requirements, safety decisions, exact commit/run references and known failed/NOT RUN tests. Before changing session or losing context, provide links to the exact current source and handoff, or an available verified offline copy; never claim an unbuilt installer exists. The historical instructions below apply only where consistent with current roadmap.
 
 ---

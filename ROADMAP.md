@@ -1,5 +1,11 @@
 # ROADMAP
 
+> **2026-11-30 — single development authority:** use `release/7.1.0-final` only. ULTRA at `6d439f4cba1790dd1369512dd5ccc0c42768a1ae` is preserved for reconciliation, not a second development target. The two histories diverged from `54b0f9203be1e80e9351cb938b6ebb9d3f476b06`. Do not implement from an old chat or merge PR #6 wholesale. See [START_HERE.md](START_HERE.md) and [docs/FINAL-DEVELOPMENT-HANDOFF.md](docs/FINAL-DEVELOPMENT-HANDOFF.md#source-consolidation--2026-11-30). No certified FINAL release yet.
+
+## P0 — source reconciliation before further implementation (2026-11-30)
+
+Full-tree comparison and concrete cleanup completed in part; refer to the current source-consolidation register in the FINAL development handoff. Preserve all original backlog IDs below; the older checkpoints are historical and must not override the single active branch or trigger duplicate development. Before another GIGA PASS, reconcile remaining ULTRA-only behavior and tests into FINAL; distinguish already equivalent behavior from unmerged improvements. No requirements are closed without current evidence.
+
 ## SINGLE ACTIVE BACKLOG — all remaining work, easiest to hardest (2026-11-28)
 
 M04/M01/M05: extract existing bounded pipe reader into a common BoundedProcessOutput and reuse from packaged app scanner and WinGet/provider runner. All provider stdout limited to 4 Mi characters, stderr to 64 Ki characters; drain both concurrently, reject truncated result as unconfirmed, check cancellation before process start and during reads, observe late pipe faults. Existing timeout and kill policy unchanged; no new polling, timer or disk writes. Two additional deterministic cases (776 cumulative authored, not passed on this candidate). Native provider output/locale, scan completeness propagation and real install acceptance remain open.
