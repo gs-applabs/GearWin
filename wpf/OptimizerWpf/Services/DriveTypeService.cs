@@ -167,6 +167,15 @@ namespace OptimizerWpf.Services
             return suffix.Length > 1 && suffix[0] == '_' && suffix[1..].All(char.IsAsciiDigit);
         }
 
+        internal static bool? InterpretSmartPrediction(bool? active, bool? predictFailure) =>
+            active == true && predictFailure.HasValue ? !predictFailure.Value : null;
+
+        internal static bool? InterpretStorageHealth(int? health) => health switch { 0 => true, 1 or 2 => false, _ => null };
+
+        internal static bool SameDiskIdentity(uint? before, uint? after, string? pnpBefore, string? pnpAfter) =>
+            before.HasValue && before == after && !string.IsNullOrWhiteSpace(pnpBefore) &&
+            string.Equals(pnpBefore, pnpAfter, StringComparison.OrdinalIgnoreCase);
+
         public static bool? GetSmartHealthy(string driveLetter)
         {
             try
@@ -176,11 +185,14 @@ namespace OptimizerWpf.Services
                 var traits = StorageTemperatureService.ReadDeviceTraits(number.Value);
                 if (traits == null || !IsDirectStorageBus(traits.Value.Bus)) return null;
                 var pnp = ReadIdentity(number.Value)?.Pnp;
+                if (string.IsNullOrWhiteSpace(pnp)) return null;
+                bool StillSameDisk() => SameDiskIdentity(number, StorageTemperatureService.ResolveDiskNumber(driveLetter),
+                    pnp, ReadIdentity(number.Value)?.Pnp);
                 if (!string.IsNullOrWhiteSpace(pnp))
                 {
                     try
                     {
-                        using var searcher = Query(@"root\WMI", "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus");
+                        using var searcher = Query(@"root\WMI", "SELECT InstanceName, Active, PredictFailure FROM MSStorageDriver_FailurePredictStatus");
                         using var rows = searcher.Get();
                         int matched = 0, count = 0;
                         bool? healthy = null;
@@ -191,10 +203,10 @@ namespace OptimizerWpf.Services
                                 if (++count > 4096) return null;
                                 if (!MatchesSmartInstance(pnp, row["InstanceName"]?.ToString())) continue;
                                 if (++matched != 1) return null;
-                                if (row["PredictFailure"] is bool failure) healthy = !failure;
+                                healthy = InterpretSmartPrediction(row["Active"] as bool?, row["PredictFailure"] as bool?);
                             }
                         }
-                        if (matched == 1) return StorageTemperatureService.ResolveDiskNumber(driveLetter) == number ? healthy : null;
+                        if (matched == 1 && healthy.HasValue) return StillSameDisk() ? healthy : null;
                     }
                     catch { /* try only an explicit storage association below */ }
                 }
@@ -218,12 +230,12 @@ namespace OptimizerWpf.Services
                             {
                                 if (++count != 1) return null;
                                 if (row["HealthStatus"] is object value)
-                                    result = Convert.ToInt32(value) switch { 0 => true, 1 or 2 => false, _ => null };
+                                    result = InterpretStorageHealth(Convert.ToInt32(value));
                             }
                         }
                     }
                 }
-                return StorageTemperatureService.ResolveDiskNumber(driveLetter) == number ? result : null;
+                return StillSameDisk() ? result : null;
             }
             catch { return null; }
         }
