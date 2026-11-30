@@ -231,6 +231,47 @@ public class MaintenanceSafetyTests
         finally { System.IO.Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void SettingsBackupPreservesPreviousValidVersionAndDetectsExternalEdit()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var path = System.IO.Path.Combine(root, "settings.json");
+            var first = System.Text.Json.JsonSerializer.Serialize(new AppSettings { Language = "el" });
+            var second = System.Text.Json.JsonSerializer.Serialize(new AppSettings { Language = "en" });
+            Assert.True(AppSettingsService.WriteSettingsWithBackup(path, first, null));
+            Assert.True(AppSettingsService.WriteSettingsWithBackup(path, second, first));
+            Assert.Equal(first, System.IO.File.ReadAllText(path + ".bak"));
+            Assert.False(AppSettingsService.WriteSettingsWithBackup(path, second, second));
+            System.IO.File.WriteAllText(path, first);
+            Assert.Throws<System.IO.IOException>(() => AppSettingsService.WriteSettingsWithBackup(path, second, second));
+            Assert.Equal(first, System.IO.File.ReadAllText(path));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void SettingsRecoveryPreservesCorruptOriginalAndValidBackup()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var path = System.IO.Path.Combine(root, "settings.json");
+            var good = System.Text.Json.JsonSerializer.Serialize(new AppSettings { Language = "en" });
+            System.IO.File.WriteAllText(path, "{broken");
+            System.IO.File.WriteAllText(path + ".bak", good);
+            Assert.Equal("en", AppSettingsService.TryRecoverSettings(path)!.Language);
+            Assert.Equal("{broken", System.IO.File.ReadAllText(path));
+            Assert.True(AppSettingsService.WriteSettingsWithBackup(path, good, null, explicitRepair: true));
+            Assert.Equal("{broken", System.IO.File.ReadAllText(Assert.Single(System.IO.Directory.GetFiles(root, "*.corrupt.*"))));
+            Assert.Equal(good, System.IO.File.ReadAllText(path + ".bak"));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
     [Theory]
     [InlineData(0L, 0L, false)]
     [InlineData(8589934592L, 4294967296L, false)]

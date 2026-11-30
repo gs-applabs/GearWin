@@ -196,8 +196,7 @@ namespace OptimizerWpf.Services
                     {
                         ValidateStorePath();
                         var text = ReadSettingsFile(StorePath);
-                        _cache = JsonSerializer.Deserialize<AppSettings>(text);
-                        if (_cache == null) throw new InvalidDataException("Null settings.");
+                        _cache = ParseSettings(text);
                         _lastPersisted = JsonSerializer.Serialize(_cache);
                     }
                     catch (FileNotFoundException) { missing = true; }
@@ -206,6 +205,7 @@ namespace OptimizerWpf.Services
                     {
                         _loadFailed = true;
                         System.Diagnostics.Trace.TraceError("Settings read failed: " + ex.Message);
+                        if (ex is JsonException or InvalidDataException) _cache = TryRecoverSettings(StorePath);
                     }
                     if (_cache == null)
                     {
@@ -217,10 +217,12 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static void ValidateStorePath()
+        private static void ValidateStorePath() => ValidateSettingsPath(StorePath);
+
+        private static void ValidateSettingsPath(string path)
         {
-            if (!Path.IsPathFullyQualified(StorePath)) throw new IOException("Relative settings path.");
-            var full = Path.GetFullPath(StorePath);
+            if (!Path.IsPathFullyQualified(path)) throw new IOException("Relative settings path.");
+            var full = Path.GetFullPath(path);
             // Check every existing ancestor before any directory creation.
             for (var dir = new DirectoryInfo(Path.GetDirectoryName(full)!); dir != null; dir = dir.Parent)
             {
@@ -242,6 +244,64 @@ namespace OptimizerWpf.Services
             }
             catch (FileNotFoundException) { }
             catch (DirectoryNotFoundException) { }
+        }
+
+        internal static AppSettings ParseSettings(string json)
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Invalid settings object.");
+            var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in document.RootElement.EnumerateObject())
+                if (!names.Add(property.Name)) throw new InvalidDataException("Ambiguous settings properties.");
+            var settings = JsonSerializer.Deserialize<AppSettings>(json);
+            if (settings == null || Array.IndexOf(SupportedLanguages, settings.Language) < 0)
+                throw new InvalidDataException("Invalid settings language.");
+            return settings;
+        }
+
+        // Recovery is read-only. Retain the corrupt original, and suppress automatic
+        // writes until explicit import repairs it. Never overwrite a valid backup
+        // with malformed data.
+        internal static AppSettings? TryRecoverSettings(string path)
+        {
+            try
+            {
+                ValidateSettingsPath(path + ".bak");
+                return ParseSettings(ReadSettingsFile(path + ".bak"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            { return null; }
+        }
+
+        internal static bool WriteSettingsWithBackup(string path, string json, string? lastPersisted, bool explicitRepair = false)
+        {
+            ValidateSettingsPath(path);
+            _ = ParseSettings(json);
+            if (!FitsSettings(json)) throw new InvalidDataException("Settings size exceeded.");
+            if (!File.Exists(path)) return WriteIfChanged(path, json, null);
+            var prior = ReadSettingsFile(path);
+            // Do not silently overwrite independent external edits. Compare the
+            // normalized snapshot, not formatting differences.
+            try
+            {
+                var old = ParseSettings(prior);
+                var normalized = JsonSerializer.Serialize(old);
+                if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted))
+                    throw new IOException("Settings changed outside GearWin.");
+                if (normalized == json) return false;
+                var backup = path + ".bak";
+                ValidateSettingsPath(backup);
+                // Only write backup on a real change; no timer or idle writes.
+                WriteIfChanged(backup, prior, null);
+            }
+            catch (Exception ex) when (explicitRepair && ex is (JsonException or InvalidDataException))
+            {
+                // Preserve malformed original separately before explicit repair.
+                var archive = path + ".corrupt." + Guid.NewGuid().ToString("N");
+                WriteIfChanged(archive, prior, null);
+            }
+            return WriteIfChanged(path, json, null);
         }
 
         internal const int MaxSettingsBytes = 16 * 1024 * 1024;
@@ -295,7 +355,7 @@ namespace OptimizerWpf.Services
                 // Never replace an unreadable original with default settings.
                 if (_loadFailed || !FitsSettings(json)) return false;
                 ValidateStorePath();
-                WriteIfChanged(StorePath, json, _lastPersisted);
+                WriteSettingsWithBackup(StorePath, json, _lastPersisted);
                 _lastPersisted = json;
                 return true;
             }
@@ -335,12 +395,11 @@ namespace OptimizerWpf.Services
                     using var document = JsonDocument.Parse(text);
                     if (document.RootElement.ValueKind != JsonValueKind.Object ||
                         !document.RootElement.TryGetProperty(nameof(AppSettings.Language), out _)) return false;
-                    var settings = JsonSerializer.Deserialize<AppSettings>(text);
-                    if (settings == null || Array.IndexOf(SupportedLanguages, settings.Language) < 0) return false;
+                    var settings = ParseSettings(text);
                     var json = JsonSerializer.Serialize(settings);
                     if (!FitsSettings(json)) return false;
                     ValidateStorePath();
-                    WriteIfChanged(StorePath, json, null);
+                    WriteSettingsWithBackup(StorePath, json, null, explicitRepair: true);
                     _cache = null;
                     _lastPersisted = null;
                     _loadFailed = false;
