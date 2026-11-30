@@ -1031,7 +1031,7 @@ $result | ConvertTo-Json -Depth 4 -Compress
             {
                 var psi = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
                     Arguments = scriptFile == null ? PowerShellArgs.Command(script) : $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptFile}\"",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -1041,12 +1041,26 @@ $result | ConvertTo-Json -Depth 4 -Compress
                 };
                 using var process = Process.Start(psi);
                 if (process == null) return "";
-                var stdoutTask = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync(); // drain — αλλιώς το PowerShell μπλοκάρει όταν γεμίσει το stderr pipe
-                using var cts = new System.Threading.CancellationTokenSource(timeout);
-                try { await process.WaitForExitAsync(cts.Token); }
+                using var cts = new CancellationTokenSource(timeout);
+                var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, cts.Token);
+                var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, cts.Token);
+                var pipes = Task.WhenAll(stdout, stderr);
+                try
+                {
+                    await process.WaitForExitAsync(cts.Token);
+                    var output = await pipes.WaitAsync(cts.Token);
+                    if (process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded)
+                        return "";
+                    return output[0].Text;
+                }
                 catch (OperationCanceledException) { try { process.Kill(true); } catch { } return ""; }
-                return await stdoutTask;
+                catch (IOException) { try { process.Kill(true); } catch { } return ""; }
+                finally
+                {
+                    _ = pipes.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
             }
             finally
             {
