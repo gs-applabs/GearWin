@@ -135,7 +135,7 @@ namespace OptimizerWpf.Services
 
             using var searcher = new ManagementObjectSearcher(new ManagementScope(@"root\Microsoft\Windows\Storage"),
                 new ObjectQuery("SELECT DiskNumber, DriveLetter, IsBoot, IsSystem FROM MSFT_Partition"),
-                new EnumerationOptions { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true });
+                new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true });
             using var partitions = searcher.Get();
             var criticalDisks = new HashSet<uint>();
             uint? targetDisk = null;
