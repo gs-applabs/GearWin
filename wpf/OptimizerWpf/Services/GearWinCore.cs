@@ -18,8 +18,11 @@ internal sealed class OperationCoordinator
     {
         internal readonly CoreWork Kind;
         internal readonly CorePriority Priority;
+        internal readonly string Origin;
+        internal readonly long EnqueuedAt = Environment.TickCount64;
+        internal long AdmittedAt;
         internal readonly TaskCompletionSource<IDisposable> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal Request(CoreWork kind, CorePriority priority) { Kind = kind; Priority = priority; }
+        internal Request(CoreWork kind, CorePriority priority, string origin = "") { Kind = kind; Priority = priority; Origin = origin; }
     }
 
     private sealed class Lease : IDisposable
@@ -84,17 +87,18 @@ internal sealed class OperationCoordinator
         if (!Monitor.TryEnter(_gate, TimeSpan.FromMilliseconds(100))) return "Coordinator gate busy.";
         try
         {
-            return "Active: [" + string.Join(", ", _active.Select(r => r.Kind + "/" + r.Priority)) +
-                "]; Pending: [" + string.Join(", ", _pending.Select(r => r.Kind + "/" + r.Priority)) +
+            long now = Environment.TickCount64;
+            return "Active: [" + string.Join(", ", _active.Select(r => $"{r.Kind}/{r.Priority} {r.Origin} ({now - r.AdmittedAt}ms)")) +
+                "]; Pending: [" + string.Join(", ", _pending.Select(r => $"{r.Kind}/{r.Priority} {r.Origin} ({now - r.EnqueuedAt}ms)")) +
                 "]; Stopping: " + _stopping;
         }
         finally { Monitor.Exit(_gate); }
     }
 
-    internal Task<IDisposable> AcquireAsync(CoreWork kind, CorePriority priority, CancellationToken ct = default)
+    internal Task<IDisposable> AcquireAsync(CoreWork kind, CorePriority priority, CancellationToken ct = default, string origin = "")
     {
         if (ct.IsCancellationRequested) return Task.FromCanceled<IDisposable>(ct);
-        var request = new Request(kind, priority);
+        var request = new Request(kind, priority, origin);
         lock (_gate)
         {
             if (_stopping) return Task.FromCanceled<IDisposable>(new CancellationToken(true));
@@ -140,6 +144,7 @@ internal sealed class OperationCoordinator
                 _active.Any(a => Conflicts(a.Kind, kind)) ||
                 _pending.Any(p => p.Priority == CorePriority.User || Conflicts(p.Kind, kind))) return null;
             var request = new Request(kind, CorePriority.Background);
+            request.AdmittedAt = Environment.TickCount64;
             _active.Add(request);
             return new Lease(this, request);
         }
@@ -195,6 +200,7 @@ internal sealed class OperationCoordinator
                     (Conflicts(p.Kind, r.Kind) || IsSnapshot(p.Kind) == IsSnapshot(r.Kind))));
             if (next == null) return;
             _pending.Remove(next);
+            next.AdmittedAt = Environment.TickCount64;
             _active.Add(next);
             next.Completion.TrySetResult(new Lease(this, next));
         }
@@ -262,14 +268,15 @@ internal static class GearWinCore
     };
 
     // Track pending and running work from admission to disposal, including exceptions.
-    internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default)
+    internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
         var label = WorkLabel(kind);
         var status = StatusService.BeginScope(label + (LanguageService.Current == "el" ? " (αναμονή)" : " (waiting)"));
         IDisposable? local = null, process = null;
         try
         {
-            local = await Coordinator.AcquireAsync(kind, priority, ct).ConfigureAwait(false);
+            local = await Coordinator.AcquireAsync(kind, priority, ct, origin).ConfigureAwait(false);
             if (OperationCoordinator.IsHeavyMutation(kind))
             {
                 process = await CoreProcessLease.AcquireAsync(CoreProcessLease.Name, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
@@ -289,16 +296,18 @@ internal static class GearWinCore
 
     internal static bool TryStopWhenSafe() => Coordinator.TryStopWhenSafe();
 
-    internal static async Task RunAsync(CoreWork kind, Func<Task> work, CorePriority priority = CorePriority.User, CancellationToken ct = default)
+    internal static async Task RunAsync(CoreWork kind, Func<Task> work, CorePriority priority = CorePriority.User, CancellationToken ct = default,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        using var lease = await EnterAsync(kind, priority, ct).ConfigureAwait(false);
+        using var lease = await EnterAsync(kind, priority, ct, origin).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         await work().ConfigureAwait(false);
     }
 
-    internal static async Task<T> RunAsync<T>(CoreWork kind, Func<Task<T>> work, CorePriority priority = CorePriority.User, CancellationToken ct = default)
+    internal static async Task<T> RunAsync<T>(CoreWork kind, Func<Task<T>> work, CorePriority priority = CorePriority.User, CancellationToken ct = default,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        using var lease = await EnterAsync(kind, priority, ct).ConfigureAwait(false);
+        using var lease = await EnterAsync(kind, priority, ct, origin).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return await work().ConfigureAwait(false);
     }
