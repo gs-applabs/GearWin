@@ -352,10 +352,10 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Ok, string? Reason)> UninstallAsync(string id, string source)
         {
-            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
             var cmd = GetUninstallCommandForSource(source, id);
             if (cmd == null) return (false, null);
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             var (_, exitCode, started) = await RunToolAsync(cmd.Value.FileName, cmd.Value.Arguments, TimeSpan.FromMinutes(5));
             if (!started) return (false, null);
             return exitCode == 0 ? (true, null) : (false, DescribeExitCode(exitCode));
