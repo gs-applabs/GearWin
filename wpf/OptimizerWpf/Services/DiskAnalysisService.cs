@@ -107,8 +107,8 @@ namespace OptimizerWpf.Services
         // φάκελο της κατηγορίας, αθροίζει το μέγεθος ΚΑΘΕ ΑΜΕΣΟΥ υποφακέλου (recursive άθροισμα
         // αρχείων μέσα του) - όχι το βαθύτερο δέντρο ξανά, μόνο ένα επίπεδο "πόσο χώρο πιάνει το
         // καθένα" - ταξινομημένο φθίνουσα, μέχρι 40 αποτελέσματα, ίδιο όριο με το ps1.
-        public static Task<IReadOnlyList<DiskSubfolderSize>> DrilldownAsync(IReadOnlyList<string> roots) =>
-            Task.Run(() => Drilldown(roots));
+        public static Task<IReadOnlyList<DiskSubfolderSize>> DrilldownAsync(IReadOnlyList<string> roots, System.Threading.CancellationToken ct = default) =>
+            Task.Run(() => { _ct = ct; try { return Drilldown(roots); } finally { _ct = default; } }, ct);
 
         private static IReadOnlyList<DiskSubfolderSize> Drilldown(IReadOnlyList<string> roots)
         {
@@ -140,25 +140,63 @@ namespace OptimizerWpf.Services
         // Get-ChildItem -Recurse -ErrorAction SilentlyContinue's equivalent - individual
         // access-denied subfolders (many exist under Program Files/Windows) must not abort the
         // whole scan, matching the PowerShell version's -ErrorAction SilentlyContinue.
+        private static readonly EnumerationOptions ScanOptions = new()
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            RecurseSubdirectories = false
+        };
+
         private static IEnumerable<string> SafeEnumerateFiles(string root)
         {
             var stack = new Stack<string>();
             stack.Push(root);
             while (stack.Count > 0)
             {
+                _ct.ThrowIfCancellationRequested();
                 var dir = stack.Pop();
-                IEnumerable<string> files = Array.Empty<string>();
-                IEnumerable<string> subDirs = Array.Empty<string>();
-                try { files = Directory.EnumerateFiles(dir); } catch { }
-                try { subDirs = Directory.EnumerateDirectories(dir); } catch { }
-                foreach (var f in files) yield return f;
-                foreach (var d in subDirs) stack.Push(d);
+                if (!IsOrdinaryDirectory(dir)) continue;
+                foreach (var file in EnumerateSafely(() => Directory.EnumerateFiles(dir, "*", ScanOptions)))
+                {
+                    _ct.ThrowIfCancellationRequested();
+                    yield return file;
+                }
+                foreach (var sub in SafeEnumerateDirectories(dir))
+                {
+                    _ct.ThrowIfCancellationRequested();
+                    stack.Push(sub);
+                }
             }
         }
 
-        private static IEnumerable<string> SafeEnumerateDirectories(string root)
+        private static bool IsOrdinaryDirectory(string path)
         {
-            try { return Directory.EnumerateDirectories(root); } catch { return Array.Empty<string>(); }
+            try { return (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
+
+        private static IEnumerable<string> EnumerateSafely(Func<IEnumerable<string>> source)
+        {
+            IEnumerator<string> iterator;
+            try { iterator = source().GetEnumerator(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+            using (iterator)
+            {
+                while (true)
+                {
+                    _ct.ThrowIfCancellationRequested();
+                    bool more;
+                    try { more = iterator.MoveNext(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+                    if (!more) yield break;
+                    yield return iterator.Current;
+                }
+            }
+        }
+
+        private static IEnumerable<string> SafeEnumerateDirectories(string root) =>
+            IsOrdinaryDirectory(root)
+                ? EnumerateSafely(() => Directory.EnumerateDirectories(root, "*", ScanOptions))
+                : Array.Empty<string>();
     }
 }
