@@ -98,5 +98,32 @@ namespace OptimizerWpf.Tests
             }
             finally { Directory.Delete(dir, true); }
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task SharedDuplicateScanPreservesGroupsAndDeduplicatesOverlappingRoots()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_dup_shared_" + Guid.NewGuid().ToString("N"));
+            var child = Path.Combine(dir, "child");
+            Directory.CreateDirectory(child);
+            try
+            {
+                var a = new byte[128 * 1024]; new Random(2).NextBytes(a);
+                var b = (byte[])a.Clone(); b[^1] ^= 1;
+                File.WriteAllBytes(Path.Combine(dir, "a.bin"), a);
+                File.WriteAllBytes(Path.Combine(child, "a2.bin"), a);
+                File.WriteAllBytes(Path.Combine(child, "b.bin"), b);
+                var group = Assert.Single(await AwaitWithCoreEvidence(
+                    DuplicateFileService.ScanRootsAsync(new[] { dir, child, dir }, a.Length)));
+                Assert.Equal(2, group.Paths.Count);
+                Assert.Equal(a.Length, group.SizeBytes);
+                Assert.DoesNotContain(group.Paths, p => p.EndsWith("b.bin"));
+                Assert.Empty(await AwaitWithCoreEvidence(
+                    DuplicateFileService.ScanRootsAsync(new[] { dir }, a.Length - 1)));
+                var cancelled = new System.Threading.CancellationToken(true);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    DuplicateFileService.ScanAsync(dir, ct: cancelled));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

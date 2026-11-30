@@ -362,30 +362,23 @@ namespace OptimizerWpf.Services
         // που δεν υπάρχει, επαναχρησιμοποιούνται τα ΗΔΗ υπάρχοντα εργαλεία εύρεσης διπλότυπων/μεγάλων
         // αρχείων, με πεδίο σάρωσης τον τοπικό φάκελο συγχρονισμού του καθενός - ο χρήστης βλέπει τι
         // πιάνει χώρο και το διαγράφει ο ίδιος (η διαγραφή συγχρονίζεται φυσιολογικά στο cloud μετά).
-        private static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInAsync(IEnumerable<string> roots) => GearWinCore.RunAsync(CoreWork.Diagnostics, () => Task.Run(() =>
+        private static async Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInAsync(IEnumerable<string> roots)
         {
-            var files = roots.SelectMany(SafeEnumerateFiles)
-                .Select(f => new FileInfo(f))
-                .Where(fi => { try { return fi.Length is > 0 and < 500L * 1024 * 1024; } catch { return false; } })
-                .ToList();
-
-            var byLength = files.GroupBy(f => f.Length).Where(g => g.Count() > 1);
+            var groups = await DuplicateFileService.ScanRootsAsync(roots, 500L * 1024 * 1024 - 1).ConfigureAwait(false);
             var results = new List<(string, double, DateTime)>();
-            foreach (var group in byLength)
-            {
-                // 6.9.8: πρώτα φθηνός έλεγχος (hash των πρώτων 64 KB), πλήρες SHA-256 μόνο για όσα ταιριάζουν
-                var byPartial = group.GroupBy(f => ComputeHash(f.FullName, 64 * 1024)).Where(g => g.Key != null && g.Count() > 1);
-                foreach (var partialGroup in byPartial)
+            foreach (var group in groups)
+                foreach (var path in group.Paths)
                 {
-                    var byHash = partialGroup.GroupBy(f => ComputeHash(f.FullName)).Where(g => g.Key != null && g.Count() > 1);
-                    foreach (var hashGroup in byHash)
+                    try
                     {
-                        foreach (var f in hashGroup) results.Add((f.FullName, Math.Round(f.Length / 1024.0 / 1024.0, 2), f.LastWriteTime));
+                        var info = new FileInfo(path);
+                        if (info.Exists && info.Length == group.SizeBytes)
+                            results.Add((path, Math.Round(group.SizeBytes / 1024.0 / 1024.0, 2), info.LastWriteTime));
                     }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
-            }
-            return (IReadOnlyList<(string, double, DateTime)>)results;
-        }));
+            return results;
+        }
 
         private static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindLargeFilesInAsync(IEnumerable<string> roots) => GearWinCore.RunAsync(CoreWork.Diagnostics, () => Task.Run(() =>
         {
@@ -455,23 +448,6 @@ namespace OptimizerWpf.Services
         public static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInFolderAsync(string root) => FindDuplicatesInAsync(new[] { root });
         public static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindLargeFilesInFolderAsync(string root) => FindLargeFilesInAsync(new[] { root });
 
-        private static string? ComputeHash(string path, int maxBytes = 0)
-        {
-            try
-            {
-                using var stream = File.OpenRead(path);
-                using var sha = System.Security.Cryptography.SHA256.Create();
-                if (maxBytes > 0)
-                {
-                    var buf = new byte[maxBytes];
-                    var n = stream.Read(buf, 0, buf.Length);
-                    return Convert.ToBase64String(sha.ComputeHash(buf, 0, n));
-                }
-                return Convert.ToBase64String(sha.ComputeHash(stream));
-            }
-            catch { return null; }
-        }
-
         // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε κατά τη δοκιμή του "AI"-στυλ scoring σε πραγματικό
         // σύστημα): Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories) είναι ΤΕΜΠΕΛΗΣ
         // (lazy) - ένα UnauthorizedAccessException από απαγορευμένο/junction υποφάκελο (π.χ. "Η
@@ -481,7 +457,7 @@ namespace OptimizerWpf.Services
         // Εύρεση Διπλότυπων/Μεγάλων Αρχείων έτρεχε. ΙΔΙΟ μοτίβο διόρθωσης με το QuickCleanService's
         // DirSize αλλού στην εφαρμογή - αναδρομικός, ΑΝΑ-ΦΑΚΕΛΟ προστατευμένος περίπατος αντί για
         // αυτό, ώστε ένας απρόσβατος υποφάκελος να παραλείπεται αντί να ρίχνει όλη τη σάρωση.
-        private static IEnumerable<string> SafeEnumerateFiles(string root)
+        internal static IEnumerable<string> SafeEnumerateFiles(string root)
         {
             // Do not traverse junctions, symbolic links or cloud reparse files.
             // Keep the existing per-directory error boundary.
