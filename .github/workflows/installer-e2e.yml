@@ -7,9 +7,9 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
+  # Full certification runs only when a frozen candidate is promoted.
   push:
-    branches: [main, master, release/7.0.0-validation, release/7.1.0-ultra, release/7.1.0-rc1, release/7.1.0-final]
-    paths-ignore: ['docs/**', '**/*.md']
+    branches: [release/7.1.0-certification]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}

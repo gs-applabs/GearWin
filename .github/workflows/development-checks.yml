@@ -1,0 +1,84 @@
+name: GearWin focused development checks
+on:
+  push:
+    branches: [release/7.1.0-final]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gearwin-dev-focused-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  focused:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Compile and run focused regression and security tests
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $base = $env:BEFORE
+          if (-not $base -or $base -match '^0+$') { $base = 'HEAD^' }
+          $changed = @(git diff --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot determine changed files' }
+          $changed | Set-Content (Join-Path $out 'changed.txt')
+          $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
+            [void]$classes.Add($name)
+          }
+          $groups = [ordered]@{
+            'Health|Restore|RecoveryMetadata|MemoryCleaner' = @('HealthTimelineTests','RestorePointVerificationTests','RecoveryMetadataProbeTests','MemoryCleanerTests')
+            'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
+            'Winget|Store|Update' = @('StoreUpdateRoutingTests','UpdateFlowTests','WingetServiceTests','WingetExitCodeTests','UpdaterStateTests')
+            'Disk|Storage|Duplicate|SystemService' = @('StorageResultRowTests','UpdateFlowTests','DriveTypeServiceTests')
+            'Settings|LogoCache|Performance|Resource|Lifecycle' = @('PerformanceProfileTests','ResourceDemandTests','FeatureReconciliationTests','StatusLifecycleTests')
+            'MainWindow|ClassicMenu|AppearanceSettings' = @('CustomMenuSafetyTests','TabLayoutTests','HeaderLayoutTests','AccessibleNamesTests')
+            'Clean|Registry|Tweak' = @('QuickCleanServiceTests','RecycleBinInventoryRegressionTests','TweakRegistryJournalTests')
+            'installer/|build-setup|ci-install-inno' = @('InstallerScriptTests','SelfUpdateTests')
+          }
+          foreach ($path in $changed) {
+            if ($path -match '^wpf/OptimizerWpf.Tests/([A-Za-z0-9_]+Tests)\.cs$') { [void]$classes.Add($Matches[1]) }
+            foreach ($pattern in $groups.Keys) {
+              if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) } }
+            }
+          }
+          $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
+          $filter | Set-Content (Join-Path $out 'filter.txt')
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter $filter --logger 'console;verbosity=normal' --logger 'trx;LogFileName=focused.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Focused regression failure' }
+          if ($changed -match '^migration/|^tools/recovery/') {
+            dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+            if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
+            python -m unittest discover -s tools/recovery/tests -v
+            if ($LASTEXITCODE -ne 0) { throw 'Recovery fixture failure' }
+          }
+          if ($changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
+            foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
+              $report = & dotnet list $project package --vulnerable --include-transitive 2>&1
+              $code = $LASTEXITCODE
+              $report | Out-String | Add-Content (Join-Path $out 'dependency-audit.txt')
+              if ($code -ne 0 -or ($report -match '\bHigh\b|\bCritical\b|NU1900|NU1903|NU1904')) { throw "Dependency audit failed: $project" }
+            }
+          }
+          if ($changed -match '^installer/|^tools/(build-setup-ci|ci-install-inno)\.ps1$') {
+            ./tools/ci-install-inno.ps1
+            ./tools/build-setup-ci.ps1
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-development-evidence
+          path: ${{ runner.temp }}/gearwin-focused
+          retention-days: 7
+          if-no-files-found: warn

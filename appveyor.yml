@@ -2,8 +2,7 @@ version: '7.1.0-validation.{build}'
 image: Visual Studio 2022
 branches:
   only:
-    - release/7.1.0-ultra
-    - release/7.1.0-final
+    - release/7.1.0-certification
 build: off
 
 test_script:
