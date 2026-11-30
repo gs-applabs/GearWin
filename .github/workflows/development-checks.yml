@@ -6,9 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: gearwin-dev-focused-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   focused:
     runs-on: windows-2022
@@ -24,14 +25,30 @@ jobs:
         shell: pwsh
         env:
           BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $base = $env:BEFORE
-          if (-not $base -or $base -match '^0+$') { $base = 'HEAD^' }
+          $base = $null
+          try {
+            $branch = [Uri]::EscapeDataString($env:GITHUB_REF_NAME)
+            $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/development-checks.yml/runs?branch=$branch&status=success&per_page=30"
+            $runs = Invoke-RestMethod -Uri $url -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            foreach ($run in $runs.workflow_runs) {
+              if ($run.head_sha -notmatch '^[0-9a-f]{40}$') { continue }
+              git merge-base --is-ancestor $run.head_sha HEAD
+              if ($LASTEXITCODE -eq 0) { $base = $run.head_sha; break }
+            }
+          } catch { Write-Warning 'No verified successful focused baseline; select all regression groups.' }
+          $fallback = -not $base
+          if ($fallback) {
+            $base = $env:BEFORE
+            if (-not $base -or $base -match '^0+$') { $base = 'HEAD^' }
+          }
           $changed = @(git diff --name-only $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine changed files' }
+          "Baseline: $base; fallback: $fallback" | Set-Content (Join-Path $out 'baseline.txt')
           $changed | Set-Content (Join-Path $out 'changed.txt')
           $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
@@ -55,6 +72,9 @@ jobs:
             foreach ($pattern in $groups.Keys) {
               if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) } }
             }
+          }
+          if ($fallback) {
+            foreach ($group in $groups.Values) { foreach ($name in $group) { [void]$classes.Add($name) } }
           }
           $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
           $filter | Set-Content (Join-Path $out 'filter.txt')

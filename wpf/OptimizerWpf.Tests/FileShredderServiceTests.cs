@@ -78,4 +78,20 @@ public class FileShredderServiceTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public async Task DetailedShredDistinguishesRejectionAndConfirmedRemoval()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "gw_shred_result_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.Equal(FileShredderService.ShredOutcome.Rejected, await FileShredderService.ShredDetailedAsync(path));
+            File.WriteAllText(path, "fixture");
+            Assert.Equal(FileShredderService.ShredOutcome.Rejected, await FileShredderService.ShredDetailedAsync(path, 0));
+            Assert.Equal("fixture", File.ReadAllText(path));
+            Assert.Equal(FileShredderService.ShredOutcome.Removed, await FileShredderService.ShredDetailedAsync(path));
+            Assert.False(File.Exists(path));
+        }
+        finally { File.Delete(path); }
+    }
 }

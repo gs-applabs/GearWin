@@ -431,15 +431,27 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             button.IsEnabled = false;
-            StatusService.SetBusy($"{LanguageService.T("Sys_Shredding")}{row.Path}...");
-            var ok = await FileShredderService.ShredFileAsync(row.Path);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            if (ok) _storage.Remove(row);
-            else
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_Shredding")}{row.Path}...");
+            try
             {
-                button.IsEnabled = true;
-                ThemedMessageBox.Show(LanguageService.T("Sys_ShredFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                var outcome = await FileShredderService.ShredDetailedAsync(row.Path);
+                if (outcome == FileShredderService.ShredOutcome.Removed) { _storage.Remove(row); return; }
+                bool greek = LanguageService.Current == "el";
+                string message = outcome switch
+                {
+                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => greek
+                        ? "Το περιεχόμενο ενδέχεται να έχει ήδη αλλοιωθεί. Η διαγραφή δεν επιβεβαιώθηκε. Ελέγξτε το αρχείο πριν από οποιαδήποτε νέα ενέργεια."
+                        : "The contents may already have changed. Deletion was not confirmed. Inspect the file before taking any further action.",
+                    FileShredderService.ShredOutcome.RemovalUnconfirmed => greek
+                        ? "Η διαγραφή ζητήθηκε, αλλά η απουσία του αρχείου δεν επιβεβαιώθηκε. Απαιτείται νέα σάρωση."
+                        : "Deletion was requested, but the file's absence was not verified. Rescan before proceeding.",
+                    _ => LanguageService.T("Sys_ShredFailed")
+                };
+                if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);
+                ThemedMessageBox.Show(message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            catch (Exception ex) { StatusService.Report(ex.Message); }
+            finally { button.IsEnabled = true; }
         }
 
         // ΝΕΟ - roadmap "κατανάλωση ενέργειας ανά εφαρμογή" - βλ. σχόλιο στο XAML: παραπομπή στην

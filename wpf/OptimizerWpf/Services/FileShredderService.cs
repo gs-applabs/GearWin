@@ -100,18 +100,24 @@ namespace OptimizerWpf.Services
         }
 
         // A single overwrite limits avoidable writes. This is not a guarantee of erasure on SSDs.
-        public static Task<bool> ShredFileAsync(string path, int passes = 1)
+        internal enum ShredOutcome { Rejected, Removed, ContentsPossiblyChanged, RemovalUnconfirmed }
+
+        public static async Task<bool> ShredFileAsync(string path, int passes = 1) =>
+            await ShredDetailedAsync(path, passes).ConfigureAwait(false) == ShredOutcome.Removed;
+
+        internal static Task<ShredOutcome> ShredDetailedAsync(string path, int passes = 1)
         {
             // Bind the request to a snapshot before admission. Do not overwrite
             // a replacement or modified file that appeared while queued.
-            if (passes < 1 || passes > 3 || !IsAllowedTarget(path)) return Task.FromResult(false);
+            if (passes < 1 || passes > 3 || !IsAllowedTarget(path)) return Task.FromResult(ShredOutcome.Rejected);
             string full = Path.GetFullPath(path);
-            if (!TrySnapshot(full, out var expected)) return Task.FromResult(false);
+            if (!TrySnapshot(full, out var expected)) return Task.FromResult(ShredOutcome.Rejected);
             return GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
             {
+                bool writeAttempted = false;
                 try
                 {
-                    if (!IsAllowedTarget(full)) return false;
+                    if (!IsAllowedTarget(full)) return ShredOutcome.Rejected;
                     // Request delete access before modifying anything. Refuse a
                     // final-component link and keep exclusive ownership until
                     // marking this SAME open file for deletion.
@@ -120,7 +126,7 @@ namespace OptimizerWpf.Services
                     {
                         if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var identity) ||
                             !SafeIdentity(identity) || !SameSnapshot(expected, identity) ||
-                            !MatchesResolvedPath(handle, full)) return false;
+                            !MatchesResolvedPath(handle, full)) return ShredOutcome.Rejected;
                         using var stream = new FileStream(handle, FileAccess.Write, 81920, false);
                         var length = stream.Length;
                         var buffer = new byte[81920];
@@ -132,21 +138,22 @@ namespace OptimizerWpf.Services
                             {
                                 int chunk = (int)Math.Min(buffer.Length, remaining);
                                 RandomNumberGenerator.Fill(buffer.AsSpan(0, chunk));
+                                writeAttempted = true; // even a throwing write may change bytes
                                 stream.Write(buffer, 0, chunk);
                                 remaining -= chunk;
                             }
                             stream.Flush(flushToDisk: true);
                         }
                         if (!GetFileInformationByHandle(handle, out var current) ||
-                            !SafeIdentity(current) || !SameIdentity(expected, current)) return false;
+                            !SafeIdentity(current) || !SameIdentity(expected, current)) return writeAttempted ? ShredOutcome.ContentsPossiblyChanged : ShredOutcome.Rejected;
                         byte remove = 1;
-                        if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1)) return false;
+                        if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1)) return writeAttempted ? ShredOutcome.ContentsPossiblyChanged : ShredOutcome.Rejected;
                     }
                     // If another file now occupies the original name, never
                     // delete it by path. Report the ambiguous outcome instead.
-                    return MaintenancePaths.ClassifyLocalPath(full) == MaintenancePaths.PathStatus.Missing;
+                    return MaintenancePaths.ClassifyLocalPath(full) == MaintenancePaths.PathStatus.Missing ? ShredOutcome.Removed : ShredOutcome.RemovalUnconfirmed;
                 }
-                catch { return false; }
+                catch { return writeAttempted ? ShredOutcome.ContentsPossiblyChanged : ShredOutcome.Rejected; }
             }));
         }
     }
