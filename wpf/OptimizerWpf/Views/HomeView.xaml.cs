@@ -987,7 +987,7 @@ namespace OptimizerWpf.Views
                     label,
                     $"{label} - {c.SizeGb:0.0} GB ({pct}%)",
                     new SolidColorBrush(CategoryColors.GetValueOrDefault(c.Name, Color.FromRgb(150, 150, 150))),
-                    c.Roots);
+                    c.Roots) { ExcludedRoots = c.ExcludedRoots };
             }).ToList();
         }
 
@@ -996,7 +996,7 @@ namespace OptimizerWpf.Views
         private void DiskLegendItem_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button { Tag: DiskLegendRow row } || row.Roots.Count == 0) return;
-            var window = new DiskDrilldownWindow(row.CategoryLabel, row.Roots) { Owner = System.Windows.Window.GetWindow(this) };
+            var window = new DiskDrilldownWindow(row.CategoryLabel, row.Roots, row.ExcludedRoots) { Owner = System.Windows.Window.GetWindow(this) };
             window.Show();
         }
 
@@ -1073,7 +1073,10 @@ namespace OptimizerWpf.Views
     public record HealthIssueRow(string Title, Brush DotColor);
 
     // Bindable row for the Disk Analysis legend (WrapPanel below the single segmented bar).
-    public record DiskLegendRow(string CategoryLabel, string LegendText, Brush BarColor, IReadOnlyList<string> Roots);
+    public record DiskLegendRow(string CategoryLabel, string LegendText, Brush BarColor, IReadOnlyList<string> Roots)
+    {
+        public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
+    }
 
     internal static class NativeMethods
     {

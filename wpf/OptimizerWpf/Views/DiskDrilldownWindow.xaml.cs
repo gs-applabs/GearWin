@@ -12,15 +12,17 @@ namespace OptimizerWpf.Views
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
         private readonly IReadOnlyList<string> _roots;
+        private readonly IReadOnlyList<string> _excludedRoots;
         private CancellationTokenSource? _scan;
         private bool _closed;
 
-        public DiskDrilldownWindow(string categoryLabel, IReadOnlyList<string> roots)
+        public DiskDrilldownWindow(string categoryLabel, IReadOnlyList<string> roots, IReadOnlyList<string>? excludedRoots = null)
         {
             InitializeComponent();
             ThemeManager.AttachWindow(this);
             Title = $"{LanguageService.T("Drilldown_Title")}: {categoryLabel}";
             _roots = roots;
+            _excludedRoots = excludedRoots ?? Array.Empty<string>();
             Loaded += async (_, _) => await RunScanAsync();
             Closed += (_, _) => { _closed = true; _scan?.Cancel(); };
         }
@@ -35,8 +37,8 @@ namespace OptimizerWpf.Views
             _scan = scan;
             try
             {
-                using var lease = await GearWinCore.EnterAsync(CoreWork.Diagnostics, ct: scan.Token);
-                var results = await DiskAnalysisService.DrilldownAsync(_roots, scan.Token);
+                var results = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => DiskAnalysisService.DrilldownAsync(_roots, scan.Token, _excludedRoots), ct: scan.Token);
                 if (_closed || scan.IsCancellationRequested) return;
                 if (results.Count == 0)
                 {

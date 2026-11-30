@@ -10,7 +10,10 @@ namespace OptimizerWpf.Services
     // ps1's $categories[$k].Roots - τα root φακέλους της κατηγορίας, ώστε το drilldown παράθυρο να
     // μπορεί να σαρώσει ΤΟΥΣ ΙΔΙΟΥΣ φακέλους (π.χ. τα Steam/Epic/... roots για "Games") αντί να
     // μαντεύει. "Other" δεν έχει roots (δεν αντιστοιχεί σε συγκεκριμένο φάκελο) - ίδιο με το ps1.
-    public record DiskCategory(string Name, double SizeGb, IReadOnlyList<string> Roots);
+    public record DiskCategory(string Name, double SizeGb, IReadOnlyList<string> Roots)
+    {
+        public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
+    }
     public record DiskAnalysisResult(double TotalUsedGb, IReadOnlyList<DiskCategory> Categories);
     public record DiskSubfolderSize(string Name, double SizeGb);
 
@@ -51,38 +54,33 @@ namespace OptimizerWpf.Services
                 Path.Combine(driveRoot, "Program Files (x86)", "Battle.net"),
             }.Where(Directory.Exists).Distinct().ToList();
 
-            var gamesSize = gameRoots.Sum(GetFolderSizeBytes);
-            foreach (var r in gameRoots) usedRoots.Add(r);
-            categories.Add(new DiskCategory("Games", gamesSize / 1_073_741_824.0, gameRoots));
-
-            var appsSize = 0L;
-            var appRoots = new List<string>();
-            foreach (var pf in new[] { Path.Combine(driveRoot, "Program Files"), Path.Combine(driveRoot, "Program Files (x86)") })
+            void AddCategory(string name, IEnumerable<string> roots)
             {
-                if (!Directory.Exists(pf)) continue;
-                appRoots.Add(pf);
-                foreach (var sub in SafeEnumerateDirectories(pf))
-                {
-                    if (usedRoots.Contains(sub)) continue;
-                    appsSize += GetFolderSizeBytes(sub);
-                }
+                var canonical = CanonicalRoots(roots);
+                var excluded = usedRoots.ToArray();
+                var bytes = canonical.Sum(root => GetFolderSizeBytes(root, excluded));
+                categories.Add(new DiskCategory(name, bytes / 1_073_741_824.0, canonical)
+                    { ExcludedRoots = excluded });
+                foreach (var root in canonical) usedRoots.Add(root);
             }
-            categories.Add(new DiskCategory("Apps", appsSize / 1_073_741_824.0, appRoots));
+
+            AddCategory("Games", gameRoots);
+            AddCategory("Apps", new[] { Path.Combine(driveRoot, "Program Files"),
+                Path.Combine(driveRoot, "Program Files (x86)") }.Where(Directory.Exists));
 
             var picturesPath = UserFolderOnDrive(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), driveRoot);
             var videosPath = UserFolderOnDrive(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), driveRoot);
             var docsPath = UserFolderOnDrive(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), driveRoot);
             var dlPath = UserFolderOnDrive(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), driveRoot);
 
-            categories.Add(new DiskCategory("Photos", GetFolderSizeBytes(picturesPath) / 1_073_741_824.0, RootsOf(picturesPath)));
-            categories.Add(new DiskCategory("Videos", GetFolderSizeBytes(videosPath) / 1_073_741_824.0, RootsOf(videosPath)));
-            categories.Add(new DiskCategory("Documents", GetFolderSizeBytes(docsPath) / 1_073_741_824.0, RootsOf(docsPath)));
-            categories.Add(new DiskCategory("Downloads", GetFolderSizeBytes(dlPath) / 1_073_741_824.0, RootsOf(dlPath)));
+            AddCategory("Photos", RootsOf(picturesPath));
+            AddCategory("Videos", RootsOf(videosPath));
+            AddCategory("Documents", RootsOf(docsPath));
+            AddCategory("Downloads", RootsOf(dlPath));
 
             var isSystemDrive = string.Equals(driveRoot.TrimEnd('\\'), Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
             var winPath = isSystemDrive ? Path.Combine(driveRoot, "Windows") : null;
-            var winSize = winPath != null ? GetFolderSizeBytes(winPath) : 0;
-            categories.Add(new DiskCategory("Windows", winSize / 1_073_741_824.0, RootsOf(winPath)));
+            AddCategory("Windows", RootsOf(winPath));
 
             var drive = new DriveInfo(driveRoot);
             var totalUsedBytes = drive.TotalSize - drive.TotalFreeSpace;
@@ -107,29 +105,44 @@ namespace OptimizerWpf.Services
         // φάκελο της κατηγορίας, αθροίζει το μέγεθος ΚΑΘΕ ΑΜΕΣΟΥ υποφακέλου (recursive άθροισμα
         // αρχείων μέσα του) - όχι το βαθύτερο δέντρο ξανά, μόνο ένα επίπεδο "πόσο χώρο πιάνει το
         // καθένα" - ταξινομημένο φθίνουσα, μέχρι 40 αποτελέσματα, ίδιο όριο με το ps1.
-        public static Task<IReadOnlyList<DiskSubfolderSize>> DrilldownAsync(IReadOnlyList<string> roots, System.Threading.CancellationToken ct = default) =>
-            Task.Run(() => { _ct = ct; try { return Drilldown(roots); } finally { _ct = default; } }, ct);
+        public static Task<IReadOnlyList<DiskSubfolderSize>> DrilldownAsync(IReadOnlyList<string> roots, System.Threading.CancellationToken ct = default,
+            IReadOnlyList<string>? excludedRoots = null) =>
+            Task.Run(() => { _ct = ct; try { return Drilldown(roots, excludedRoots ?? Array.Empty<string>()); } finally { _ct = default; } }, ct);
 
-        private static IReadOnlyList<DiskSubfolderSize> Drilldown(IReadOnlyList<string> roots)
+        internal static IReadOnlyList<string> CanonicalRoots(IEnumerable<string> roots)
+        {
+            var result = new List<string>();
+            foreach (var root in roots.Select(Path.GetFullPath).Select(Path.TrimEndingDirectorySeparator)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p.Length))
+                if (!IsExcluded(root, result)) result.Add(root);
+            return result;
+        }
+
+        private static bool IsExcluded(string path, IReadOnlyList<string> excluded) =>
+            excluded.Any(root => string.Equals(Path.TrimEndingDirectorySeparator(path), root, StringComparison.OrdinalIgnoreCase)
+                || MaintenancePaths.IsWithin(root, path));
+
+        private static IReadOnlyList<DiskSubfolderSize> Drilldown(IReadOnlyList<string> roots, IReadOnlyList<string> excluded)
         {
             var results = new List<DiskSubfolderSize>();
-            foreach (var root in roots)
+            foreach (var root in CanonicalRoots(roots))
             {
-                if (!Directory.Exists(root)) continue;
+                if (!Directory.Exists(root) || IsExcluded(root, excluded)) continue;
                 foreach (var sub in SafeEnumerateDirectories(root))
                 {
-                    var sizeGb = GetFolderSizeBytes(sub) / 1_073_741_824.0;
-                    results.Add(new DiskSubfolderSize(Path.GetFileName(sub), Math.Round(sizeGb, 2)));
+                    if (IsExcluded(sub, excluded)) continue;
+                    var sizeGb = GetFolderSizeBytes(sub, excluded) / 1_073_741_824.0;
+                    results.Add(new DiskSubfolderSize(Path.GetFileName(sub), sizeGb));
                 }
             }
             return results.OrderByDescending(r => r.SizeGb).Take(40).ToList();
         }
 
-        private static long GetFolderSizeBytes(string? path)
+        internal static long GetFolderSizeBytes(string? path, IReadOnlyList<string>? excluded = null)
         {
             if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return 0;
             long sum = 0;
-            foreach (var file in SafeEnumerateFiles(path))
+            foreach (var file in SafeEnumerateFiles(path, excluded ?? Array.Empty<string>()))
             {
                 _ct.ThrowIfCancellationRequested();
                 try { sum += new FileInfo(file).Length; } catch { /* file can vanish mid-scan */ }
@@ -147,7 +160,7 @@ namespace OptimizerWpf.Services
             RecurseSubdirectories = false
         };
 
-        private static IEnumerable<string> SafeEnumerateFiles(string root)
+        private static IEnumerable<string> SafeEnumerateFiles(string root, IReadOnlyList<string> excluded)
         {
             var stack = new Stack<string>();
             stack.Push(root);
@@ -155,7 +168,7 @@ namespace OptimizerWpf.Services
             {
                 _ct.ThrowIfCancellationRequested();
                 var dir = stack.Pop();
-                if (!IsOrdinaryDirectory(dir)) continue;
+                if (!IsOrdinaryDirectory(dir) || IsExcluded(dir, excluded)) continue;
                 foreach (var file in EnumerateSafely(() => Directory.EnumerateFiles(dir, "*", ScanOptions)))
                 {
                     _ct.ThrowIfCancellationRequested();

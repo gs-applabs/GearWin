@@ -57,4 +57,24 @@ public class StorageResultRowTests
         Assert.Equal("#FF4CAF50", Row(@"C:\Temp\old.tmp", 400).SafetyColor);   // Υψηλή -> πράσινο
         Assert.Equal("#FF9E9E9E", Row(@"C:\Program Files\app.exe", 1).SafetyColor); // Χαμηλή -> γκρι
     }
+
+    [Fact]
+    public void DiskCategoryExcludesNestedGameRootsAndPreservesSiblingPrefixes()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        var game = System.IO.Path.Combine(root, "Steam", "games");
+        var sibling = game + "2";
+        System.IO.Directory.CreateDirectory(game);
+        System.IO.Directory.CreateDirectory(sibling);
+        try
+        {
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(game, "game.bin"), new byte[100]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(sibling, "app.bin"), new byte[200]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.bin"), new byte[50]);
+            Assert.Equal(250L, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root, new[] { game }));
+            Assert.Equal(350L, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root));
+            Assert.Single(OptimizerWpf.Services.DiskAnalysisService.CanonicalRoots(new[] { game, root, sibling }));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
 }
