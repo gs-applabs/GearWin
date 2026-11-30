@@ -86,4 +86,32 @@ public class CustomMenuSafetyTests
         Assert.Single(MainWindow.FindSearchResults(new[] { row }, "netwrok"));
         Assert.Empty(MainWindow.FindSearchResults(new[] { row }, "z"));
     }
+
+    [Fact]
+    public void QuickFindDistinguishesPreferenceFromMonitorAndUnknown()
+    {
+        var settings = new AppSettings { DesktopWidgetEnabled = true, UpdateNotificationsEnabled = false };
+        Assert.Equal("Setting: On · Monitor: Stopped",
+            MainWindow.FormatSearchState("Appr_DesktopWidget", settings, false, "en"));
+        Assert.Equal("Setting: Off", MainWindow.FormatSearchState("Appr_UpdateNotifications", settings, null, "en"));
+        Assert.Equal("", MainWindow.FormatSearchState("System_Storage", settings, true, "en"));
+        settings.DesktopWidgetEnabled = false;
+        Assert.Equal("Ρύθμιση: Ανενεργή · Μηχανισμός: Σε λειτουργία",
+            MainWindow.FormatSearchState("Appr_DesktopWidget", settings, true, "el"));
+    }
+
+    [Theory]
+    [InlineData("el")][InlineData("en")][InlineData("de")][InlineData("fr")][InlineData("es")]
+    [InlineData("it")][InlineData("ru")][InlineData("zh")][InlineData("ja")][InlineData("pt")]
+    [InlineData("ko")][InlineData("tr")][InlineData("ar")][InlineData("hi")]
+    public void QuickFindStateLabelsDistinguishOnOffInEveryLanguage(string language)
+    {
+        var settings = new AppSettings { SidebarEnabled = true };
+        var on = MainWindow.FormatSearchState("Appr_SidebarEnabled", settings, null, language);
+        settings.SidebarEnabled = false;
+        var off = MainWindow.FormatSearchState("Appr_SidebarEnabled", settings, null, language);
+        Assert.NotEmpty(on);
+        Assert.NotEmpty(off);
+        Assert.NotEqual(on, off);
+    }
 }

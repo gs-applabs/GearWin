@@ -506,8 +506,23 @@ public partial class MainWindow : Window
                 var text = LanguageService.T(key);
                 if (string.IsNullOrWhiteSpace(text) || text == key) continue;
                 var label = $"{tab.Label} › {text}";
-                rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
+                rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))) { SettingKey = key });
             }
+        }
+        // Settings results navigate directly to their existing settings tab.
+        foreach (var (key, tabIndex) in new (string Key, int TabIndex)[]
+        {
+            ("Appr_DesktopWidget", 0), ("Appr_UpdateNotifications", 0),
+            ("Appr_SelfUpdateCheckBox", 0), ("Appr_LowDiskNotifications", 0),
+            ("Appr_LaunchToTray", 0), ("Appr_AnimatedBg", 1),
+            ("Appr_NativeFrame", 1), ("Appr_SidebarEnabled", 2)
+        })
+        {
+            var label = LanguageService.T(key);
+            if (string.IsNullOrWhiteSpace(label) || label == key) continue;
+            var group = LanguageService.T("Menu_Settings");
+            rows.Add(new SearchResultRow("", label, group, new MenuLeaf("", label,
+                new MenuAction(null, "AppearanceSettings:" + tabIndex))) { SettingKey = key });
         }
         // Include recently implemented actions in the same localized index;
         // selecting a result navigates to its existing card, never executes it.
@@ -1133,10 +1148,73 @@ public partial class MainWindow : Window
     {
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var results = FindSearchResults(_searchIndex, query);
+        var settings = AppSettingsService.Current;
+        var results = FindSearchResults(_searchIndex, query)
+            .Select(row => row with { StateText = FormatSearchState(row.SettingKey, settings,
+                SearchMonitorState(row.SettingKey, settings), LanguageService.Current) }).ToList();
         ListSearchResults.SelectedIndex = -1;
         ListSearchResults.ItemsSource = results;
         SearchPopup.IsOpen = results.Count > 0 && SearchBox.Visibility == Visibility.Visible;
+    }
+
+    // Snapshot existing in-process preference and monitor ownership only. No
+    // service starts, registry polling, OS writes or promise of native success.
+    internal static bool? SearchPreference(string? key, AppSettings settings) => key switch
+    {
+        "Appr_DesktopWidget" => settings.DesktopWidgetEnabled,
+        "Appr_UpdateNotifications" => settings.UpdateNotificationsEnabled,
+        "Appr_SelfUpdateCheckBox" => settings.SelfUpdateCheckEnabled,
+        "Appr_LowDiskNotifications" => settings.LowDiskNotificationsEnabled,
+        "Appr_LaunchToTray" => settings.LaunchWithWindowsToTray,
+        "Appr_AnimatedBg" => settings.AnimatedBackgrounds,
+        "Appr_NativeFrame" => settings.NativeWindowFrame,
+        "Appr_SidebarEnabled" => settings.SidebarEnabled,
+        "Opt_AutoGamingMode" => settings.AutoGamingModeEnabled,
+        "Opt_ScheduledMaintenance" => settings.ScheduledMaintenanceEnabled,
+        "Opt_NightlyUpdates" => settings.NightlyUpdatesEnabled,
+        _ => null
+    };
+
+    private static bool? SearchMonitorState(string? key, AppSettings settings) => key switch
+    {
+        "Appr_DesktopWidget" => DesktopWidgetService.IsRunning,
+        "Appr_SelfUpdateCheckBox" => ReleaseCheckService.IsRunning,
+        "Opt_AutoGamingMode" => AutoGamingModeService.IsRunning,
+        // The timer is shared: a disabled preference is not proof that the
+        // other feature's timer stopped, so report ownership only when enabled.
+        "Appr_UpdateNotifications" when settings.UpdateNotificationsEnabled => UpdateNotificationService.IsRunning,
+        "Appr_LowDiskNotifications" when settings.LowDiskNotificationsEnabled => UpdateNotificationService.IsRunning,
+        _ => null
+    };
+
+    // Localized status captions for the existing 14-language search. Preference
+    // is deliberately separate from monitor lifecycle and from OS-side state.
+    private static readonly IReadOnlyDictionary<string, (string Preference, string On, string Off, string Monitor, string Running, string Stopped)> SearchStateLabels =
+        new Dictionary<string, (string, string, string, string, string, string)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["el"] = ("Ρύθμιση", "Ενεργή", "Ανενεργή", "Μηχανισμός", "Σε λειτουργία", "Σταματημένος"),
+            ["en"] = ("Setting", "On", "Off", "Monitor", "Running", "Stopped"),
+            ["de"] = ("Einstellung", "Ein", "Aus", "Überwachung", "Aktiv", "Gestoppt"),
+            ["fr"] = ("Paramètre", "Activé", "Désactivé", "Surveillance", "En cours", "Arrêtée"),
+            ["es"] = ("Ajuste", "Activado", "Desactivado", "Monitor", "En ejecución", "Detenido"),
+            ["it"] = ("Impostazione", "Attiva", "Disattiva", "Monitor", "In esecuzione", "Fermo"),
+            ["ru"] = ("Настройка", "Вкл.", "Выкл.", "Мониторинг", "Работает", "Остановлен"),
+            ["zh"] = ("设置", "开启", "关闭", "监控", "运行中", "已停止"),
+            ["ja"] = ("設定", "オン", "オフ", "監視", "動作中", "停止中"),
+            ["pt"] = ("Definição", "Ativada", "Desativada", "Monitor", "Em execução", "Parado"),
+            ["ko"] = ("설정", "켜짐", "꺼짐", "모니터", "실행 중", "중지됨"),
+            ["tr"] = ("Ayar", "Açık", "Kapalı", "İzleyici", "Çalışıyor", "Durduruldu"),
+            ["ar"] = ("الإعداد", "مفعّل", "معطّل", "المراقبة", "قيد التشغيل", "متوقفة"),
+            ["hi"] = ("सेटिंग", "चालू", "बंद", "निगरानी", "चल रही है", "रुकी हुई है"),
+        };
+
+    internal static string FormatSearchState(string? key, AppSettings settings, bool? monitor, string language)
+    {
+        if (SearchPreference(key, settings) is not bool enabled) return "";
+        var text = SearchStateLabels.TryGetValue(language, out var labels) ? labels : SearchStateLabels["en"];
+        var result = text.Preference + ": " + (enabled ? text.On : text.Off);
+        if (monitor is bool running) result += " · " + text.Monitor + ": " + (running ? text.Running : text.Stopped);
+        return result;
     }
 
     // Search opens destinations only, not exit or immediate mutations.
@@ -1220,13 +1298,50 @@ public partial class MainWindow : Window
         return prev[b.Length];
     }
 
-    private void ListSearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ActivateSearchResult(SearchResultRow? row)
     {
-        if (ListSearchResults.SelectedItem is not SearchResultRow row || !SearchPopup.IsOpen ||
-            !IsSearchDestination(row)) return;
+        if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
         HandleLeafClick(row.Leaf);
+    }
+
+    private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!SearchPopup.IsOpen) return;
+        if (e.Key == Key.Escape)
+        {
+            SearchPopup.IsOpen = false;
+            TxtSearch.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch))
+        {
+            if (ListSearchResults.Items.Count > 0)
+            {
+                ListSearchResults.SelectedIndex = 0;
+                ListSearchResults.Focus();
+                if (ListSearchResults.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem item) item.Focus();
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Enter)
+        {
+            var row = ListSearchResults.SelectedItem as SearchResultRow ??
+                ListSearchResults.Items.OfType<SearchResultRow>().FirstOrDefault();
+            e.Handled = true;
+            ActivateSearchResult(row);
+        }
+    }
+
+    private void ListSearchResults_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(ListSearchResults, source) is ListBoxItem { DataContext: SearchResultRow row })
+        {
+            e.Handled = true;
+            ActivateSearchResult(row);
+        }
     }
 
     // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: εκσυγχρονισμός searchbar) - κουμπί καθαρισμού (X), ορατό μόνο με κείμενο.
@@ -1269,6 +1384,8 @@ public partial class MainWindow : Window
 // μενού) μαζί με την ομάδα του, για εμφάνιση στο popup προεπισκόπησης.
 public record SearchResultRow(string Icon, string Label, string GroupHeader, MenuLeaf Leaf)
 {
+    public string? SettingKey { get; init; }
+    public string StateText { get; init; } = "";
     public GlyphKind IconKind => NavItems.All.FirstOrDefault(n => n.Tag == Leaf.Action.NavigateTag?.Split('#')[0])?.IconKind
         ?? GlyphKind.Document;
 }
