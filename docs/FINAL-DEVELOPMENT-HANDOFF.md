@@ -172,3 +172,29 @@ Reference: https://github.com/Chaython/Windows-Maintenance-Tool/releases and pul
 
 ### Development vs final certification policy — 2026-11-30
 User directs: no repeated full VM/installer certifications during feature implementation. The active release/7.1.0-final branch now uses a focused compile/regression/security gate. Full UMP01, installer E2E, recovery VM, distro, endurance and snapshots run on the frozen release/7.1.0-certification branch, or explicitly via supported workflow dispatch. Promote exactly one immutable candidate SHA only after all implementation work; do not treat focused checks as full certification. AppVeyor configuration follows the certification branch; actual provider availability remains unverified. Keep previous successful evidence and all unresolved requirement IDs. If a final certification fails, fix the failure, then certify the corrected SHA; no final status by inference. The published-release security scan remains separate; candidate dependency/security tests are checked before promotion. No paid VMs or release publication are authorized by this policy.
+
+
+### FINAL progress baseline — 2026-11-30
+Estimate only, not a counted requirement completion percentage. Equal sub-item weighting is not justified by the historical grouped register. Use fixed release-effort weights (sum 100) and conservative implementation assessments until a finer acceptance checklist is evidenced. Count final gates as 0 until exact frozen candidate evidence exists; previous passing CI is regression evidence only. Excluded X01 has zero weight; all RQ/DUP/WMT items remain mapped to their parent group. Scores are judgment, not test coverage.
+
+| Group | Weight | Estimated fraction complete (%) | Weighted points |
+|---|---:|---:|---:|
+| E01 | 6 | 80 | 4.8 |
+| E02 | 5 | 60 | 3.0 |
+| E03 | 4 | 75 | 3.0 |
+| E04 | 3 | 80 | 2.4 |
+| E05 | 4 | 70 | 2.8 |
+| M01 | 9 | 80 | 7.2 |
+| M02 | 6 | 75 | 4.5 |
+| M03 | 8 | 80 | 6.4 |
+| M04 | 8 | 80 | 6.4 |
+| M05 | 9 | 70 | 6.3 |
+| M06 | 8 | 65 | 5.2 |
+| H01 | 9 | 65 | 5.85 |
+| H02 | 8 | 60 | 4.8 |
+| H03 | 7 | 0 | 0 |
+| H04 | 4 | 0 | 0 |
+| F01 | 2 | 0 | 0 |
+| Total | 100 | — | 62.65 |
+
+Rounded baseline: 63% toward FINAL; implementation-only estimate 62.65/87 = 72%. No percentage increment based merely on number of commits. Current evidence: focused checks on 66ed524 (46422708711), 7a0ec8f (46421769792), c08c773 (46417823721), bf9f996 (46417303893) passed; older 6b0e47a installer/audit passed, not final SHA. New disk analyzer uses bounded lists, one traversal, filters and JSON export, with in-window child navigation and read-only context actions added in the progress-baseline commit. No full matrix triggered; physical NVMe/GPU, locale coverage, true allocated size, actual UI and low-RAM cache/endurance remain open. No external CleanerML/Winapp cache implementation found by filename in current tracked tree; do not claim those features complete or invent a second cleanup engine.

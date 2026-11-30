@@ -106,4 +106,17 @@ public class StorageResultRowTests
         }
         finally { System.IO.Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void DiskNavigationCannotEscapeCurrentRootsOrEnterExcludedSubtrees()
+    {
+        var roots = new[] { @"C:\Data" };
+        var excluded = new[] { @"C:\Data\Games" };
+        Assert.True(DiskDrilldownWindow.IsChildScope(@"C:\Data\Photos", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data2", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data\Games\Steam", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data\..\Windows", roots, excluded));
+        Assert.True(DiskDrilldownWindow.IsChildScope(@"C:\Data\Games2", roots, excluded));
+    }
 }

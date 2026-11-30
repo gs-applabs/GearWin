@@ -11,7 +11,9 @@ namespace OptimizerWpf.Views
     {
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
-        private readonly IReadOnlyList<string> _roots;
+        private IReadOnlyList<string> _roots;
+        private readonly Stack<IReadOnlyList<string>> _history = new();
+        private const int MaxDepth = 32;
         private readonly IReadOnlyList<string> _excludedRoots;
         private CancellationTokenSource? _scan;
         private bool _closed;
@@ -31,6 +33,15 @@ namespace OptimizerWpf.Views
             System.Windows.Automation.AutomationProperties.SetName(FilterText, Greek ? "Φίλτρο" : "Filter");
             System.Windows.Automation.AutomationProperties.SetName(Mode, Greek ? "Κατηγορία αποτελεσμάτων" : "Result category");
             ExportButton.Content = Greek ? "Εξαγωγή JSON" : "Export JSON";
+            BackButton.Content = Greek ? "Πίσω" : "Back";
+            OpenFolderItem.Header = Greek ? "Ανάλυση υποφακέλου" : "Analyze subfolder";
+            CopyPathItem.Header = Greek ? "Αντιγραφή διαδρομής" : "Copy path";
+            ListResults.ContextMenu.Opened += (_, _) =>
+            {
+                var row = ListResults.SelectedItem as DiskSubfolderSize;
+                OpenFolderItem.IsEnabled = CanNavigate(row);
+                CopyPathItem.IsEnabled = row != null && !string.IsNullOrEmpty(row.FullPath);
+            };
             Mode.SelectedIndex = 0;
             Loaded += async (_, _) => await RunScanAsync();
             Closed += (_, _) => { _closed = true; _scan?.Cancel(); };
@@ -44,6 +55,14 @@ namespace OptimizerWpf.Views
             if (_closed || _scan != null) return;
             using var scan = new CancellationTokenSource();
             _scan = scan;
+            _snapshot = null;
+            _visible = Array.Empty<DiskSubfolderSize>();
+            ListResults.ItemsSource = _visible;
+            FilterPanel.IsEnabled = false;
+            BackButton.IsEnabled = false;
+            TxtScope.Text = string.Join(" · ", _roots);
+            TxtStatus.Text = LanguageService.T("Drilldown_InProgress");
+            DrawMap();
             try
             {
                 var limit = PerformanceProfileService.Current.Tier == PerformanceTier.Low ? 40 : 100;
@@ -61,7 +80,11 @@ namespace OptimizerWpf.Views
                 if (!_closed) TxtStatus.Text = LanguageService.Current == "el"
                     ? "Η ανάλυση δεν ολοκληρώθηκε." : "Analysis did not complete.";
             }
-            finally { _scan = null; }
+            finally
+            {
+                _scan = null;
+                if (!_closed) BackButton.IsEnabled = _history.Count > 0;
+            }
         }
 
         private void FiltersChanged(object sender, RoutedEventArgs e) => RefreshResults();
@@ -112,10 +135,86 @@ namespace OptimizerWpf.Views
                     Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis,
                     Foreground = (System.Windows.Media.Brush)FindResource("TextBrush"), Margin = new Thickness(4)
                 };
+                if (Mode.SelectedIndex == 0)
+                {
+                    block.Cursor = System.Windows.Input.Cursors.Hand;
+                    block.MouseLeftButtonUp += async (_, e) =>
+                    {
+                        e.Handled = true;
+                        await NavigateAsync(row);
+                    };
+                }
                 System.Windows.Controls.Canvas.SetLeft(block, left);
                 MapCanvas.Children.Add(block);
                 left += width;
             }
+        }
+
+        internal static bool IsChildScope(string? candidate, IReadOnlyList<string> roots, IReadOnlyList<string> excluded)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
+            try
+            {
+                var full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(candidate));
+                return roots.Any(root => MaintenancePaths.IsWithin(root, full) &&
+                        !string.Equals(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root)), full, StringComparison.OrdinalIgnoreCase)) &&
+                    !excluded.Any(root => string.Equals(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root)), full, StringComparison.OrdinalIgnoreCase) ||
+                        MaintenancePaths.IsWithin(root, full));
+            }
+            catch { return false; }
+        }
+
+        private bool CanNavigate(DiskSubfolderSize? row) =>
+            !_closed && _scan == null && _snapshot != null && Mode.SelectedIndex == 0 &&
+            row != null && _visible.Contains(row) && _history.Count < MaxDepth &&
+            IsChildScope(row.FullPath, _roots, _excludedRoots);
+
+        private async System.Threading.Tasks.Task NavigateAsync(DiskSubfolderSize? row)
+        {
+            if (!CanNavigate(row)) return;
+            if (!MaintenancePaths.IsOrdinaryLocalPath(row!.FullPath, allowRemovable: true) ||
+                !System.IO.Directory.Exists(row.FullPath))
+            {
+                TxtStatus.Text = Greek ? "Ο φάκελος δεν είναι διαθέσιμος." : "Folder unavailable.";
+                return;
+            }
+            _history.Push(_roots);
+            _roots = new[] { row.FullPath };
+            FilterText.Clear();
+            await RunScanAsync();
+        }
+
+        private async void Back_Click(object sender, RoutedEventArgs e)
+        {
+            if (_closed || _scan != null || _history.Count == 0) return;
+            _roots = _history.Pop();
+            FilterText.Clear();
+            await RunScanAsync();
+        }
+
+        private async void OpenFolder_Click(object sender, RoutedEventArgs e) =>
+            await NavigateAsync(ListResults.SelectedItem as DiskSubfolderSize);
+
+        private async void Results_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source &&
+                System.Windows.Controls.ItemsControl.ContainerFromElement(ListResults, source) is System.Windows.Controls.ListBoxItem item)
+                await NavigateAsync(item.DataContext as DiskSubfolderSize);
+        }
+
+        private void Results_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source &&
+                System.Windows.Controls.ItemsControl.ContainerFromElement(ListResults, source) is System.Windows.Controls.ListBoxItem item)
+                ListResults.SelectedItem = item.DataContext;
+            else ListResults.SelectedIndex = -1;
+        }
+
+        private void CopyPath_Click(object sender, RoutedEventArgs e)
+        {
+            if (ListResults.SelectedItem is not DiskSubfolderSize row || string.IsNullOrEmpty(row.FullPath)) return;
+            try { Clipboard.SetText(row.FullPath); }
+            catch (Exception ex) { TxtStatus.Text = ex.Message; }
         }
 
         private void Export_Click(object sender, RoutedEventArgs e)
