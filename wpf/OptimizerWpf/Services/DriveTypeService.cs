@@ -114,13 +114,15 @@ namespace OptimizerWpf.Services
             var number = StorageTemperatureService.ResolveDiskNumber(driveLetter);
             if (number == null) return null;
             var traits = StorageTemperatureService.ReadDeviceTraits(number.Value);
-            return traits?.Bus switch
+            return BusName(traits?.Bus);
+        }
+
+        private static string? BusName(int? bus) => bus switch
             {
                 1 => "SCSI", 2 => "ATAPI", 3 => "ATA", 7 => "USB", 8 => "RAID", 9 => "iSCSI",
                 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "MMC", 14 => "Virtual", 15 => "File-backed virtual",
                 16 => "Storage Spaces", 17 => "NVMe", _ => null
             };
-        }
 
         private static ManagementObjectSearcher Query(string scope, string wql) =>
             new(new ManagementScope(scope), new ObjectQuery(wql),
@@ -196,6 +198,40 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
+        internal sealed record PhysicalObservation(string? Model, string? Bus, bool? Healthy,
+            StorageTemperatureService.ReliabilityReading? Reliability);
+
+        // Cache belongs to a single explicit inventory, never to the process.
+        // Recheck identity even on a hit, since a disk number can be recycled.
+        internal static PhysicalObservation ReadPhysicalObservation(string driveLetter,
+            System.Collections.Generic.Dictionary<(uint Number, string Pnp), PhysicalObservation> cache)
+        {
+            var unknown = new PhysicalObservation(null, null, null, null);
+            try
+            {
+                var number = StorageTemperatureService.ResolveDiskNumber(driveLetter);
+                if (!number.HasValue) return unknown;
+                var identity = ReadIdentity(number.Value);
+                var pnp = identity?.Pnp;
+                if (string.IsNullOrWhiteSpace(pnp)) return unknown;
+                var key = (number.Value, pnp.ToUpperInvariant());
+                if (!cache.TryGetValue(key, out var observation))
+                {
+                    var traits = StorageTemperatureService.ReadDeviceTraits(number.Value);
+                    if (traits == null) return unknown;
+                    observation = IsDirectStorageBus(traits.Value.Bus)
+                        ? new PhysicalObservation(identity?.Model, BusName(traits.Value.Bus),
+                            ReadSmartHealth(number.Value, pnp), StorageTemperatureService.ReadReliability(number.Value))
+                        : new PhysicalObservation(null, BusName(traits.Value.Bus), null, null);
+                }
+                if (!SameDiskIdentity(number, StorageTemperatureService.ResolveDiskNumber(driveLetter),
+                    pnp, ReadIdentity(number.Value)?.Pnp)) return unknown;
+                cache[key] = observation;
+                return observation;
+            }
+            catch { return unknown; }
+        }
+
         public static bool? GetSmartHealthy(string driveLetter)
         {
             try
@@ -206,8 +242,17 @@ namespace OptimizerWpf.Services
                 if (traits == null || !IsDirectStorageBus(traits.Value.Bus)) return null;
                 var pnp = ReadIdentity(number.Value)?.Pnp;
                 if (string.IsNullOrWhiteSpace(pnp)) return null;
-                bool StillSameDisk() => SameDiskIdentity(number, StorageTemperatureService.ResolveDiskNumber(driveLetter),
-                    pnp, ReadIdentity(number.Value)?.Pnp);
+                var health = ReadSmartHealth(number.Value, pnp);
+                return SameDiskIdentity(number, StorageTemperatureService.ResolveDiskNumber(driveLetter),
+                    pnp, ReadIdentity(number.Value)?.Pnp) ? health : null;
+            }
+            catch { return null; }
+        }
+
+        private static bool? ReadSmartHealth(uint number, string pnp)
+        {
+            try
+            {
                 if (!string.IsNullOrWhiteSpace(pnp))
                 {
                     try
@@ -226,13 +271,13 @@ namespace OptimizerWpf.Services
                                 healthy = InterpretSmartPrediction(row["Active"] as bool?, row["PredictFailure"] as bool?);
                             }
                         }
-                        if (matched == 1 && healthy.HasValue) return StillSameDisk() ? healthy : null;
+                        if (matched == 1 && healthy.HasValue) return healthy;
                     }
                     catch { /* try only an explicit storage association below */ }
                 }
                 // Provider health is a summary, not raw SMART attributes. Use
                 // only an explicit one-to-one association, never equal-number guesses.
-                using var diskQuery = Query(@"root\Microsoft\Windows\Storage", $"SELECT * FROM MSFT_Disk WHERE Number = {number.Value}");
+                using var diskQuery = Query(@"root\Microsoft\Windows\Storage", $"SELECT * FROM MSFT_Disk WHERE Number = {number}");
                 using var disks = diskQuery.Get();
                 int diskCount = 0;
                 bool? result = null;
@@ -255,7 +300,7 @@ namespace OptimizerWpf.Services
                         }
                     }
                 }
-                return StillSameDisk() ? result : null;
+                return result;
             }
             catch { return null; }
         }
