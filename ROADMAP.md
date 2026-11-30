@@ -22,7 +22,7 @@ Historical: P1.01–06; RQ19; DUP09; UMP03/05/06.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
-| A01 | 2 | Ενιαίος πυρήνας εισδοχής και συμβατών εργασιών | GearWinCore, CoreProcessLease | Ενσωματωμένος, regression evidence; τελική συμβατότητα G01. |
+| A01 | 2 | Ενιαίος πυρήνας εισδοχής και συμβατών εργασιών | GearWinCore, CoreProcessLease | Ενσωματωμένος, regression evidence; τελική συμβατότητα T01. |
 | A02 | 1 | Ενεργοποίηση μόνο επιλεγμένων υπηρεσιών και υποκαρτελών | CoreFeatureLifecycle, ResourceDemand, MainWindow | Έλεγχος όλων των trigger/hidden views, stop/re-enable και imports. |
 | A03 | 1 | Resource claims ανά πραγματικό δίσκο, registry, servicing, power | GearWinCore | Σήμερα κοινές συντηρητικές κατηγορίες· ακριβής ταυτότητα, reader/writer, lock order. |
 | A04 | 1 | Fairness, user priority, bounded backpressure, πολλαπλά εργαλεία | GearWinCore, StatusService | Έλεγχος starvation, cancellation, status ανά ID και ουρές. |
@@ -39,7 +39,7 @@ Historical: E01; RQ16; P2.02; WMT01/08/13/14; UMP04.
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
 | B01 | 2 | Unified Health Check/Boost/Fix All/Tray Quick Clean | SystemMaintenanceService, QuickCleanService, HealthCheckWindow | 6b0e47a audit/installer PASS, διατήρηση επιλογής και review. |
-| B02 | 2 | Ασφαλή temp/thumbnail/browser κοινά scan/plan/apply | MaintenancePaths, QuickCleanService, HealthCleanupService | Προηγούμενα tests· πραγματική partial/rollback G01. |
+| B02 | 2 | Ασφαλή temp/thumbnail/browser κοινά scan/plan/apply | MaintenancePaths, QuickCleanService, HealthCleanupService | Προηγούμενα tests· πραγματική partial/rollback T01. |
 | B03 | 1 | Registry cleaner, κατηγορίες, backups, exact readback/review | HealthCleanupService, TweakBackupService | Ολοκλήρωση restore UI, shared existence helper, category correctness. |
 | B04 | 1 | Broken shortcuts, startup impact, προστασία προσωπικών hotkeys/tweaks | StartupDelayService, SystemService, HealthScoreService | Native evidence, ακριβής κατάσταση, χωρίς reset. |
 | B05 | 2 | Pressure-aware RAM boost χωρίς μαζικό standby purge | MemoryCleanerService | Regression suite· τελική πραγματική πίεση. |
@@ -56,19 +56,19 @@ Historical: M01; E04; RQ05/13/15; P2.03; WMT06/07/12; DUP01/02/05/08.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
-| C01 | 2 | WinGet exact source, επιτυχία με readback, retries | WingetService, OptimizationView | 15dabca focused PASS· real client G02. |
+| C01 | 2 | WinGet exact source, επιτυχία με readback, retries | WingetService, OptimizationView | 15dabca focused PASS· real client T02. |
 | C02 | 2 | Microsoft Store native/WinGet, selected fallback και unknown | WingetService, StoreGuiUpdateService | 15dabca focused PASS· χωρίς bulk/διπλή μετάλλαξη. |
 | C03 | 1 | Όλοι οι providers pip/npm/pnpm/Chocolatey/Scoop/gem/Cargo/.NET/PSGallery/Composer | WingetService | Πλήρης format/absence/provenance, επιλογή project και manual scopes. |
 | C04 | 1 | Git repo update/cancellation και ασφαλές fast-forward | GitRepoUpdateService | Timeout fixture υπάρχει· production cancellation/identity audit. |
-| C05 | 2 | Ενιαίο Windows Update exact revision και outcomes | WindowsUpdateService, AutoUpdateService | Shared WUA, παλιές επιτυχείς δοκιμές· native G02. |
+| C05 | 2 | Ενιαίο Windows Update exact revision και outcomes | WindowsUpdateService, AutoUpdateService | Shared WUA, παλιές επιτυχείς δοκιμές· native T02. |
 | C06 | 1 | Driver engine WUA/Catalog/AMD/NVIDIA/Intel/OEM/SDIO headless | DriverService, SdioService, CatalogPackage | Intel/HP/Lenovo/Dell πραγματική υποστήριξη, provider trust, όχι Snappy παράθυρο. |
-| C07 | 2 | Driver Store conservative exact model identity, active/newest retention | DriverService, CatalogPackage | aac47c5 compiled and later audit green· native G02. |
+| C07 | 2 | Driver Store conservative exact model identity, active/newest retention | DriverService, CatalogPackage | aac47c5 compiled and later audit green· native T02. |
 | C08 | 1 | Driver refresh selection, unknown, per-device errors, signature/install/readback | DriverService, OptimizationView | WMT05/06/07, restore/export guards, signed catalog/CAB real test. |
 | C09 | 1 | Update Manager progress/cancel/retry/reboot και update presets | OptimizationView, UpdatesHubService, UpdateNotificationService | Πραγματικά αποτελέσματα ανά source, not started/partial, native client. |
-| C10 | 2 | Bloatware usage review με συναίνεση | AppUsageReview, BloatwareView | Υλοποιημένο opt-in· native UserAssist G02. |
+| C10 | 2 | Bloatware usage review με συναίνεση | AppUsageReview, BloatwareView | Υλοποιημένο opt-in· native UserAssist T02. |
 | C11 | 1 | Shared installed inventory, WinGet/MSI/UWP uninstall, icons/exe | BloatwareService, InstalledAppDetector, RecommendedInventoryService, migration/ApplicationInventory | DUP02/08 διαφορετικά trust/ID· safe sharing. |
 | C12 | 1 | 29 recommended apps/31 icons, attribution | RecommendedInventoryService, Assets/RECOMMENDED-ICON-NOTICES.md | Πλήρης source/logo/rights και σωστή εμφάνιση. |
-| C13 | 1 | Self-update GitHub, prerelease/stable, checksum, release notification | SelfUpdateService, ReleaseVersion, ReleaseCheckService | Native installer upgrade G04, συμβατότητα suite. |
+| C13 | 1 | Self-update GitHub, prerelease/stable, checksum, release notification | SelfUpdateService, ReleaseVersion, ReleaseCheckService | Native installer upgrade T04, συμβατότητα suite. |
 
 ### D — Hardware, sensors, device info (10/16 implementation points)
 Historical: M03; RQ17; P2.01; WMT06/08.
@@ -76,11 +76,11 @@ Historical: M03; RQ17; P2.01; WMT06/08.
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
 | D01 | 1 | CPU package/die με HVCI, υποστηριζόμενη πρόσβαση | SensorService | Μην παρακάμπτεις security· φυσικά Intel/AMD/PawnIO, αιτία unavailable. |
-| D02 | 2 | GPU multi-vendor/multi-adapter ADL/NVML, accurate sensor names | SensorService | ed502bd/bf9f996· focused cumulative PASS, actual ADL layout/hardware G03. |
+| D02 | 2 | GPU multi-vendor/multi-adapter ADL/NVML, accurate sensor names | SensorService | ed502bd/bf9f996· focused cumulative PASS, actual ADL layout/hardware T03. |
 | D03 | 1 | Per-GPU identity, VRAM 64-bit, usage/voltage correlation | GpuInfoService, MyDeviceService, SensorService | Win32_VideoController AdapterRAM 32-bit limitation, per-device matching, PDH. |
 | D04 | 2 | RAM/DIMM inventory DDR/LPDDR, configured clock/bank/part | MyDeviceService, SystemView | c08c773 focused PASS. |
 | D05 | 0 | Θερμοκρασία ανά DIMM και σαφής αντιστοίχιση SPD sensors | SensorService | Aggregate διαθέσιμο· per-DIMM missing, supported hardware only. |
-| D06 | 2 | SSD/NVMe native SMART/log, temperature, wear/hours/errors | StorageTemperatureService, DriveTypeService | 7a0ec8f focused PASS· hardware G03. |
+| D06 | 2 | SSD/NVMe native SMART/log, temperature, wear/hours/errors | StorageTemperatureService, DriveTypeService | 7a0ec8f focused PASS· hardware T03. |
 | D07 | 1 | SATA/USB/NVMe physical identity, hotplug/reused disk IDs | DriveTypeService, HomeDiskMetadataService, SensorService | Generation guards υπάρχουν· same-handle/PNP identity, removable/resume. |
 | D08 | 1 | My Device πλήρης απογραφή CPU/GPU/OS/network/battery/SMART | MyDeviceService, SystemView, SystemReportService | Partial/missing values, fresh device cache, full localization. |
 
@@ -89,14 +89,14 @@ Historical: M02; RQ14; P2.04; WMT11/12; DUP07.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
-| E01 | 2 | Manual/Auto Gaming ownership, per-game profiles/journal | GameProfileService, AutoGameProfileJournal, GamingTweaksService | Υπάρχουν exact identity/rollback· native G02. |
+| E01 | 2 | Manual/Auto Gaming ownership, per-game profiles/journal | GameProfileService, AutoGameProfileJournal, GamingTweaksService | Υπάρχουν exact identity/rollback· native T02. |
 | E02 | 1 | Office/Gaming/Ultimate και κοινή αποκατάσταση | PowerModeService, UltimatePlanJournal, PowerIndexJournal | Typed snapshots, crash/partial, manual override. |
 | E03 | 1 | Tweak registry groups, startup/service/background app | TweakRegistryJournal, ServiceStartJournal, BackgroundAppJournal | Αποκατάσταση exact type/absence, rollback readback όλων. |
 | E04 | 1 | Pagefile, battery/USB/PCIe power shortcuts | PowerModeService, PowerToolsCards | WMT11· reuse reversible journal, status and safe scope. |
 | E05 | 1 | Game launcher discovery Steam UTF8, Xbox/Epic/GOG/Ubisoft | GameLibraryService, GameSaveBackupService | Κοινό parser/metadata, όχι ξεχωριστός provider manager. |
 | E06 | 1 | Per-game GPU preference, DirectX settings, overlay FPS | GameProfileService, GameOverlayService, GamesMediaView | Native GPU/FPS, fullscreen/restore, lifecycle, DPI. |
 | E07 | 1 | DNS/network/firewall/open ports, HIBP/privacy | NetworkService, SecurityStatusService, NetworkView | Πλήρης safe audit, current state, no security downgrade from Boost. |
-| E08 | 1 | Εργαλεία συστήματος/ViVeTool/WSL/RGB/USB/benchmarks | AdvancedToolsService, ViveToolService, WslService, RgbConflictService | Actual controls and results, consent, native G02. |
+| E08 | 1 | Εργαλεία συστήματος/ViVeTool/WSL/RGB/USB/benchmarks | AdvancedToolsService, ViveToolService, WslService, RgbConflictService | Actual controls and results, consent, native T02. |
 
 ### F — Ασφάλεια και προστασία δεδομένων (7/14 implementation points)
 Historical: M05; P0.02–05; P2.06; UMP02.
@@ -116,13 +116,13 @@ Historical: E02/E03/E05/M06; RQ02/08/10/18; P3.01–04; WMT02/05/09/10/14.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
-| G01 | 2 | Unified Quick Find keyboard, filters/group/state | MainWindow, CustomMenuSafetyTests | 6e53f19 full audit/installer PASS; exact card/native state expansion G02. |
-| G02 | 1 | Direct exact card navigation, grouped presets, actual native settings status | MainWindow, TweakService, TweakRowVm | Current Quick Find preference/monitor only, no duplicate engine. |
-| G03 | 1 | Unified navigation/menu/tab/shortcut/tray/status scopes | TabLayout, MainWindow, StatusService | Ctrl+1–9, all skins, stale scopes, back navigation and simultaneous ops. |
-| G04 | 1 | OpsisUI6 actual shared token adoption | Themes/OpsisUI6Midnight.xaml, ThemeManager | Upstream exporter/inputs missing; all screens adopt without loss of skin identity. |
-| G05 | 1 | Normal + 5 skins; 25 palette entries/light-dark, 20 themes | SkinCatalog, ThemeManager | Verify exact catalog rather than double count; PC Manager, Classic, Win11, Gaming, Office. |
+| T01 | 2 | Unified Quick Find keyboard, filters/group/state | MainWindow, CustomMenuSafetyTests | 6e53f19 full audit/installer PASS; exact card/native state expansion T02. |
+| T02 | 1 | Direct exact card navigation, grouped presets, actual native settings status | MainWindow, TweakService, TweakRowVm | Current Quick Find preference/monitor only, no duplicate engine. |
+| T03 | 1 | Unified navigation/menu/tab/shortcut/tray/status scopes | TabLayout, MainWindow, StatusService | Ctrl+1–9, all skins, stale scopes, back navigation and simultaneous ops. |
+| T04 | 1 | OpsisUI6 actual shared token adoption | Themes/OpsisUI6Midnight.xaml, ThemeManager | Upstream exporter/inputs missing; all screens adopt without loss of skin identity. |
+| T05 | 1 | Normal + 5 skins; 25 palette entries/light-dark, 20 themes | SkinCatalog, ThemeManager | Verify exact catalog rather than double count; PC Manager, Classic, Win11, Gaming, Office. |
 | G06 | 1 | Window geometry, opacity, resize, snap, native chrome, animations | WindowOpacityService, WindowCornerService, MainWindow | WMT10, opt-out and multi-monitor/DPI, no legacy WinForms port. |
-| G07 | 1 | All controls spacing, icons, tooltips, accessibility, RTL | ButtonAutoFit, HeaderGlyphIcon, Views | Actual click-through in G05, not construction alone. |
+| G07 | 1 | All controls spacing, icons, tooltips, accessibility, RTL | ButtonAutoFit, HeaderGlyphIcon, Views | Actual click-through in T05, not construction alone. |
 | G08 | 1 | 14 languages, merge supplemental catalog, new EL/EN strings | LanguageService, TransferLocalization, HelpWindow | Full catalog audit, no untranslated labels; installer Turkish parity. |
 | G09 | 1 | Help/History, FAQ, guide, snapshots, user documentation | HelpWindow, WelcomeGuideWindow, README, CHANGELOG | Historical requirements and all new UI, translated version history. |
 | G10 | 1 | Font preview/codec diagnostics/media integration | FontSuggestionService, MultimediaServices, GamesMediaView | Do not reintroduce converter/downloader; native diagnostics and suite route. |
