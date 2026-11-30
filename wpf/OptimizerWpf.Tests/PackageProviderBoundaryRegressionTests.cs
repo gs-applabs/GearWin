@@ -121,6 +121,54 @@ public class PackageProviderBoundaryRegressionTests
         Assert.False(incomplete);
     }
 
+    [Theory]
+    [InlineData("1.2.3", true)]
+    [InlineData("1.2.3.4", true)]
+    [InlineData("1.2.3-beta", false)]
+    [InlineData("1.02.3", false)]
+    [InlineData("?", false)]
+    [InlineData("1.2", false)]
+    public void PublicToolLookupUsesStableNumericVersions(string value, bool expected) =>
+        Assert.Equal(expected, WingetService.IsStableToolVersion(value, out _));
+
+    [Fact]
+    public void ToolSearchRequiresExactlyOneMatchingPackage()
+    {
+        Assert.Equal("2.0.0", WingetService.ExactToolSearchVersion(
+            "example-extra = \"9.0.0\"\nexample = \"2.0.0\" # Description", "example", "cargo"));
+        Assert.Null(WingetService.ExactToolSearchVersion("example-extra = \"9.0.0\"", "example", "cargo"));
+        Assert.Null(WingetService.ExactToolSearchVersion("example = \"2.0.0\"\nexample = \"3.0.0\"", "example", "cargo"));
+        Assert.Equal("2.0.0", WingetService.ExactToolSearchVersion(
+            "Package ID Latest Version Authors\nExample.Tool 2.0.0 Author", "example.tool", "dotnet"));
+        Assert.Null(WingetService.ExactToolSearchVersion("example.tool 3.0.0-preview Author", "example.tool", "dotnet"));
+    }
+
+    [Fact]
+    public void PrivateOriginsDoNotAuthorizePublicLookups()
+    {
+        const string cargo = """
+            {"installs":{"example 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)":{},
+            "private 1.0.0 (registry+https://private.example/index)":{}}}
+            """;
+        Assert.True(WingetService.CargoHasPublicOrigin(cargo, "example", "1.0.0"));
+        Assert.False(WingetService.CargoHasPublicOrigin(cargo, "example", "2.0.0"));
+        Assert.False(WingetService.CargoHasPublicOrigin(cargo, "private", "1.0.0"));
+        Assert.False(WingetService.CargoHasPublicOrigin("[]", "example", "1.0.0"));
+        Assert.True(WingetService.DotnetHasPublicOrigin("""{"source":"https://api.nuget.org/v3/index.json"}"""));
+        Assert.False(WingetService.DotnetHasPublicOrigin("""{"source":"https://private.example/v3/index.json"}"""));
+        Assert.False(WingetService.DotnetHasPublicOrigin("{}"));
+    }
+
+    [Theory]
+    [InlineData("cargo")]
+    [InlineData("dotnet")]
+    public async Task PublicToolDiscoveryDoesNotAuthorizeUnverifiedMutation(string source)
+    {
+        var result = await WingetService.UpgradeDetailedAsync(new("example", "example", "1.0.0", "2.0.0", source), default);
+        Assert.False(result.Ok);
+        Assert.NotNull(result.Reason);
+    }
+
     [Fact]
     public void WinGetUninstallIsSourceRestricted()
     {
