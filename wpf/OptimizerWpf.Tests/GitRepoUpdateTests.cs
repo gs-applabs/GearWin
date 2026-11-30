@@ -88,5 +88,16 @@ namespace OptimizerWpf.Tests
             Assert.Equal("2", File.ReadAllText(Path.Combine(clones, "tool", "a.txt")));
             Assert.Empty(await GitRepoUpdateService.ScanAsync(new[] { clones }));
         }
+
+        [Fact]
+        public async Task CancelledGitOperationsDoNotStartProcesses()
+        {
+            using var cts = new System.Threading.CancellationTokenSource();
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                GitRepoUpdateService.ScanAsync(Array.Empty<string>(), cts.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                GitRepoUpdateService.PullAsync("invalid", cts.Token));
+        }
     }
 }

@@ -41,8 +41,10 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("GearWin - Complete PC Care", v.ProductName);
                 Assert.Contains("gs-applabs", v.LegalCopyright);
                 Assert.False(string.IsNullOrWhiteSpace(v.FileDescription));
-                Assert.Matches(@"^\d+\.\d+\.\d+\.0$", v.FileVersion);
-                Assert.StartsWith(v.FileVersion!.Substring(0, v.FileVersion.Length - 2), v.ProductVersion);
+                Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", v.FileVersion);
+                var expected = typeof(OptimizerWpf.MainWindow).Assembly.GetName().Version!;
+                Assert.Equal(expected, Version.Parse(v.FileVersion!));
+                Assert.StartsWith(expected.ToString(3), v.ProductVersion);
             }
         }
 

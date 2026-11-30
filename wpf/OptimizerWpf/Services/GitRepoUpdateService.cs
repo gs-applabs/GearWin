@@ -28,6 +28,7 @@ namespace OptimizerWpf.Services
                     if (depth >= maxDepth) return;
                     foreach (var sub in Directory.EnumerateDirectories(dir))
                     {
+                        if (found.Count >= maxRepos) break;
                         var name = Path.GetFileName(sub);
                         if (name.StartsWith('.') || name is "node_modules" or "bin" or "obj") continue;
                         if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;   // όχι junctions/symlinks
@@ -36,7 +37,7 @@ namespace OptimizerWpf.Services
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
-            if (Directory.Exists(root)) Walk(root, 0);
+            if (MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true) && Directory.Exists(root)) Walk(root, 0);
             return found;
         }
 
@@ -49,10 +50,13 @@ namespace OptimizerWpf.Services
 
         public static bool IsSafeRepoPath(string? path) =>
             !string.IsNullOrWhiteSpace(path) && path.Length < 260 && !path.Any(c => c == '"' || char.IsControl(c))
-            && Path.IsPathRooted(path) && Directory.Exists(Path.Combine(path, ".git"));
+            && Path.IsPathFullyQualified(path) && MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true)
+            && Directory.Exists(Path.Combine(path, ".git")) &&
+            MaintenancePaths.IsOrdinaryLocalPath(Path.Combine(path, ".git"), allowRemovable: true);
 
         private static async Task<(bool Started, int Exit, string Output)> GitAsync(string repo, CancellationToken ct, params string[] args)
         {
+            ct.ThrowIfCancellationRequested();
             var psi = new ProcessStartInfo("git.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             psi.ArgumentList.Add("-C"); psi.ArgumentList.Add(repo);
             foreach (var a in args) psi.ArgumentList.Add(a);
@@ -64,29 +68,49 @@ namespace OptimizerWpf.Services
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(CmdTimeout);
-                var outTask = p.StandardOutput.ReadToEndAsync(cts.Token);
-                var errTask = p.StandardError.ReadToEndAsync(cts.Token);
-                try { await p.WaitForExitAsync(cts.Token); }
-                catch (OperationCanceledException) { try { p.Kill(true); } catch { } return (true, -2, "timeout"); }
-                var o = await outTask; var e = await errTask;
-                return (true, p.ExitCode, p.ExitCode == 0 ? o : o + e);
+                var outTask = BoundedProcessOutput.ReadAsync(p.StandardOutput, BoundedProcessOutput.ErrorChars, cts.Token);
+                var errTask = BoundedProcessOutput.ReadAsync(p.StandardError, BoundedProcessOutput.ErrorChars, cts.Token);
+                var exitTask = p.WaitForExitAsync(cts.Token);
+                try
+                {
+                    await Task.WhenAll(exitTask, outTask, errTask).WaitAsync(cts.Token).ConfigureAwait(false);
+                    var o = await outTask.ConfigureAwait(false);
+                    var e = await errTask.ConfigureAwait(false);
+                    if (o.Exceeded || e.Exceeded) return (true, -3, "Git output exceeded the safe limit; result unconfirmed");
+                    return (true, p.ExitCode, p.ExitCode == 0 ? o.Text : o.Text + e.Text);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { if (!p.HasExited) p.Kill(true); } catch { }
+                    ct.ThrowIfCancellationRequested();
+                    return (true, -2, "Git timed out; result unconfirmed");
+                }
+                catch (IOException)
+                {
+                    try { if (!p.HasExited) p.Kill(true); } catch { }
+                    return (true, -3, "Git output unavailable; result unconfirmed");
+                }
             }
         }
 
-        public static async Task<List<WingetUpdate>> ScanAsync(IEnumerable<string> roots, CancellationToken ct = default)
+        public static async Task<List<WingetUpdate>> ScanAsync(IEnumerable<string> roots, CancellationToken ct = default, Action? incomplete = null)
         {
+            ct.ThrowIfCancellationRequested();
             var list = new List<WingetUpdate>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var root in roots.Take(10))
             {
                 foreach (var repo in FindRepos(root))
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (!IsSafeRepoPath(repo)) continue;
+                    if (!IsSafeRepoPath(repo)) { incomplete?.Invoke(); continue; }
+                    if (!seen.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(repo)))) continue;
                     var fetch = await GitAsync(repo, ct, "fetch", "--quiet");
-                    if (!fetch.Started) return list;   // git δεν είναι εγκατεστημένο
-                    if (fetch.Exit != 0) continue;
+                    if (!fetch.Started) { incomplete?.Invoke(); return list; }
+                    if (fetch.Exit != 0) { incomplete?.Invoke(); continue; }
                     var behind = await GitAsync(repo, ct, "rev-list", "--count", "HEAD..@{u}");
                     var n = behind.Exit == 0 ? ParseBehindCount(behind.Output) : null;
+                    if (!n.HasValue) { incomplete?.Invoke(); continue; }
                     if (n is > 0)
                     {
                         var head = await GitAsync(repo, ct, "rev-parse", "--short", "HEAD");
@@ -100,8 +124,11 @@ namespace OptimizerWpf.Services
         // Μόνο fast-forward: αν υπάρχουν τοπικές αλλαγές/αποκλίσεις το git αρνείται και εμφανίζεται ο λόγος.
         public static async Task<(bool Ok, string? Reason)> PullAsync(string repo, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             if (!IsSafeRepoPath(repo)) return (false, "Unsafe repository path rejected");
-            var r = await GitAsync(repo, ct, "pull", "--ff-only");
+            // User cancellation is honored before mutation; do not interrupt a
+            // checkout already running just because its caller stopped waiting.
+            var r = await GitAsync(repo, CancellationToken.None, "pull", "--ff-only");
             if (!r.Started) return (false, "git not found");
             if (r.Exit == 0) return (true, null);
             var line = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0);

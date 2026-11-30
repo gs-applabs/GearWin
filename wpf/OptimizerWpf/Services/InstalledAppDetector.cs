@@ -33,6 +33,7 @@ namespace OptimizerWpf.Services
                 string path;
                 try { path = probe.Expand(raw); } catch { continue; }
                 if (string.IsNullOrWhiteSpace(path) || path.Contains('%')) continue;
+                if (RequiresOpsisExe(app) && !string.Equals(Path.GetFileName(path), "Opsis.exe", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!probe.FileExists(path)) continue;
                 var v = ReleaseVersion.ParseOrNull(probe.FileVersion(path));
                 return new InstalledInfo(true, v ?? UninstallVersion(app, probe), path);
@@ -47,14 +48,18 @@ namespace OptimizerWpf.Services
                     foreach (var p in app.Paths)
                     {
                         var file = Path.GetFileName(p);
+                        if (RequiresOpsisExe(app) && !string.Equals(file, "Opsis.exe", StringComparison.OrdinalIgnoreCase)) continue;
                         var candidate = Path.Combine(entry.InstallLocation.Trim('"'), file);
                         if (probe.FileExists(candidate)) { exe = candidate; break; }
                     }
                 }
+                if (RequiresOpsisExe(app) && exe == null) return new InstalledInfo(false, null, null);
                 return new InstalledInfo(true, ReleaseVersion.ParseOrNull(entry.DisplayVersion), exe);
             }
             return new InstalledInfo(false, null, null);
         }
+
+        private static bool RequiresOpsisExe(SuiteApp app) => string.Equals(app.Id, "opsis", StringComparison.OrdinalIgnoreCase);
 
         private static UninstallEntry? FindEntry(SuiteApp app, IInstallProbe probe) =>
             probe.UninstallEntries().FirstOrDefault(e => string.Equals(e.DisplayName?.Trim(), app.UninstallDisplayName, StringComparison.OrdinalIgnoreCase));

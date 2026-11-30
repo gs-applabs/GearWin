@@ -236,4 +236,15 @@ public class WingetServiceTests
         Assert.Contains("--exact --source winget", command.Value.Arguments);
     }
 
+
+    [Theory]
+    [InlineData("cargo")]
+    [InlineData("dotnet")]
+    public async Task SelectedPublicToolRowDoesNotAuthorizeUnverifiedMutation(string source)
+    {
+        var result = await WingetService.UpgradeDetailedAsync(
+            new WingetUpdate("example", "example", "1.0.0", "2.0.0", source), System.Threading.CancellationToken.None);
+        Assert.False(result.Ok);
+        Assert.NotNull(result.Reason);
+    }
 }

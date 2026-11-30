@@ -108,7 +108,7 @@ namespace OptimizerWpf.Services
             {
                 var roots = AppSettingsService.Current.GitRepoRoots;
                 if (roots.Count > 0)
-                    foreach (var u in await GitRepoUpdateService.ScanAsync(roots))
+                    foreach (var u in await GitRepoUpdateService.ScanAsync(roots, ct, () => appConfirmed = false))
                         if (seenIds.Add($"git:{u.Id}")) results.Add(u);
             }
             catch (OperationCanceledException) { throw; }
@@ -229,7 +229,7 @@ namespace OptimizerWpf.Services
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
-            if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id);
+            if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id, ct);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5));
             if (!started) return (false, null);

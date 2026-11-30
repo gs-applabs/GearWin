@@ -59,7 +59,7 @@ Historical: M01; E04; RQ05/13/15; P2.03; WMT06/07/12; DUP01/02/05/08.
 | C01 | 2 | WinGet exact source, επιτυχία με readback, retries | WingetService, OptimizationView | 15dabca focused PASS· real client T02. |
 | C02 | 2 | Microsoft Store native/WinGet, selected fallback και unknown | WingetService, StoreGuiUpdateService | 15dabca focused PASS· χωρίς bulk/διπλή μετάλλαξη. |
 | C03 | 1 | Όλοι οι providers pip/npm/pnpm/Chocolatey/Scoop/gem/Cargo/.NET/PSGallery/Composer | WingetService | Πλήρης format/absence/provenance, επιλογή project και manual scopes. |
-| C04 | 1 | Git repo update/cancellation και ασφαλές fast-forward | GitRepoUpdateService | Timeout fixture υπάρχει· production cancellation/identity audit. |
+| C04 | 1 | Git repo update/cancellation και ασφαλές fast-forward | GitRepoUpdateService | Bounded output and scan cancellation integrated; actual git executable/config trust, hooks and post-pull readback remain. |
 | C05 | 2 | Ενιαίο Windows Update exact revision και outcomes | WindowsUpdateService, AutoUpdateService | Shared WUA, παλιές επιτυχείς δοκιμές· native T02. |
 | C06 | 1 | Driver engine WUA/Catalog/AMD/NVIDIA/Intel/OEM/SDIO headless | DriverService, SdioService, CatalogPackage | Intel/HP/Lenovo/Dell πραγματική υποστήριξη, provider trust, όχι Snappy παράθυρο. |
 | C07 | 2 | Driver Store conservative exact model identity, active/newest retention | DriverService, CatalogPackage | aac47c5 compiled and later audit green· native T02. |
@@ -126,7 +126,7 @@ Historical: E02/E03/E05/M06; RQ02/08/10/18; P3.01–04; WMT02/05/09/10/14.
 | G08 | 1 | 14 languages, merge supplemental catalog, new EL/EN strings | LanguageService, TransferLocalization, HelpWindow | Full catalog audit, no untranslated labels; installer Turkish parity. |
 | G09 | 1 | Help/History, FAQ, guide, snapshots, user documentation | HelpWindow, WelcomeGuideWindow, README, CHANGELOG | Historical requirements and all new UI, translated version history. |
 | G10 | 1 | Font preview/codec diagnostics/media integration | FontSuggestionService, MultimediaServices, GamesMediaView | Do not reintroduce converter/downloader; native diagnostics and suite route. |
-| G11 | 1 | Suite detection/install compatibility with Opsis | InstalledAppDetector, SuiteCatalogService | PR #4 verify exact Opsis.exe, PR #8 metadata gate, other suite versions including development. |
+| G11 | 1 | Suite detection/install compatibility with Opsis | InstalledAppDetector, SuiteCatalogService | PR #4 exact Opsis.exe detection ported; PR #8 metadata test ported. Actual suite versions and native integration remain. |
 | G12 | 0 | Optional per-app Spectrum intro at end of installer, skippable | PR #7 (b15d835) | IntroWindow/assets absent in inspected FINAL tree. Compare PR; use correct GearWin logo/slogan, transitions, no foreign app name; silent install skip, WebView2 missing safe. |
 
 ### H — Migration and portability (12/18 implementation points)
@@ -163,7 +163,7 @@ Historical: E04/E05; RQ01/02/09/10/19/24; P0.01; P5.
 |---|---:|---|---|---|
 | J01 | 2 | .NET 11 WPF source and CI | global.json, OptimizerWpf.csproj, workflows | Focused build PASS at 63796ab. |
 | J02 | 2 | Inno Setup dark theme and numeric version fix | installer/OptimizerWpf.iss | 3313e70/6b0e47a installer PASS, final version still RC. |
-| J03 | 1 | Resolve remaining master/ULTRA/RC2 diffs and open PRs without overwrite | PR #2/#4/#6/#7/#8/#9 | Compare each exact file to FINAL. PR9 missing legacy test file; port applicable case only. No wholesale merge. |
+| J03 | 1 | Resolve remaining master/ULTRA/RC2 diffs and open PRs without overwrite | PR #2/#4/#6/#7/#8/#9 | Compare each exact file to FINAL. PR #4/#8 changes selectively ported; PR #9 case adapted into existing WingetServiceTests (explicit overload). No wholesale merge; remaining #2/#6/#7 reconciliation. |
 | J04 | 1 | Source hygiene, duplicate paths, assets and generators | tools/audit, installer/make_wizard_images.py | Prior zero duplicate blob; current tree inspect, original upstream OpsisUI exporter missing, preserve licenses. |
 | J05 | 1 | Version metadata, help/history, splash and actual installer intro | ReleaseVersion, ReleaseHygieneTests, installer | PR8 RC2 test semantics; align 7.1.0 final and higher file version, no false release. |
 | J06 | 2 | Focused development checks instead of repetitive full certification | development-checks.yml | a1fdbae plus 63796ab PASS; full workflows only freeze branch or dispatch. |
@@ -305,3 +305,5 @@ All original docs remain retrievable at exact parent SHA. Read these only for a 
 
 ## 9. Change log of this register (append only short evidence, not full old reports)
 - 2026-11-30: consolidated old active statuses into this register, re-estimated all work packages, reviewed repository Markdown index and open issues/PRs, preserved pinned originals. New percentage replaces prior 63% group estimate; not directly comparable. Some historical paragraphs have not been independently validated against every source method or control; do not close unresolved scope. All final gates remain open. Next: J03/F/A/B targeted priorities.
+
+- 2026-11-30 — P0 pass C04/A08/J03/G11/J05: bounded Git stdout/stderr using existing reader, cancellation and incomplete provider reporting, reject reparse root/.git, avoid duplicate repo scan; active pull is not interrupted by user cancellation (existing process timeout remains). Git repo configuration/hook/executable provenance under elevation and actual readback remain open; do not run untrusted repositories. Ported PR #4 Opsis.exe-only detection and #8 exact assembly version assertion; adapted PR #9 regression case to existing WingetServiceTests, no duplicate test file. Added focused test selection. Source change awaiting targeted CI; no score increase or final certification.
