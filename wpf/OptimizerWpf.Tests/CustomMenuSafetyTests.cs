@@ -61,4 +61,29 @@ public class CustomMenuSafetyTests
             Assert.StartsWith(@"Software\Classes\*\shell\" + Id, v.Path);
         });
     }
+
+    [Fact]
+    public void QuickFindRanksExactCardAndExcludesExit()
+    {
+        SearchResultRow Row(string title, string group, string? tag, string? key = null) =>
+            new("", title, group, new MenuLeaf("", title, new MenuAction(tag, key)));
+        var exact = Row("System › Restore", "System", "System#1");
+        var partial = Row("Restore history", "System", "System#1");
+        var exit = Row("Restore", "System", null, "App_Exit");
+        var results = MainWindow.FindSearchResults(new[] { partial, exit, exact }, "restore");
+        Assert.Equal(exact, results[0]);
+        Assert.DoesNotContain(exit, results);
+        Assert.Empty(MainWindow.FindSearchResults(new[] { exact }, new string('a', 129)));
+        Assert.Empty(MainWindow.FindSearchResults(new[] { exact }, " "));
+    }
+
+    [Fact]
+    public void QuickFindMatchesGroupAndCorrectsBoundedTypo()
+    {
+        var row = new SearchResultRow("", "Network", "Settings",
+            new MenuLeaf("", "Network", new MenuAction("Network", null)));
+        Assert.Single(MainWindow.FindSearchResults(new[] { row }, "settings network"));
+        Assert.Single(MainWindow.FindSearchResults(new[] { row }, "netwrok"));
+        Assert.Empty(MainWindow.FindSearchResults(new[] { row }, "z"));
+    }
 }

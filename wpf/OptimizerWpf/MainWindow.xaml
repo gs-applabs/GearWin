@@ -221,7 +221,7 @@
                                Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center" Margin="10,0,4,0" IsHitTestVisible="False"/>
                     <TextBox x:Name="TxtSearch" Grid.Column="1" BorderThickness="0" Background="Transparent"
                              Foreground="{DynamicResource TextBrush}" VerticalContentAlignment="Center" Padding="0,0,4,0"
-                             ToolTip="{local:Tr Main_SearchPlaceholder}" TextChanged="TxtSearch_TextChanged"/>
+                             ToolTip="{local:Tr Main_SearchPlaceholder}" MaxLength="128" TextChanged="TxtSearch_TextChanged"/>
                     <Button x:Name="BtnClearSearch" Grid.Column="2" Width="24" Height="24" Margin="0,0,5,0" Padding="0"
                             Background="Transparent" BorderThickness="0" Cursor="Hand" Visibility="Collapsed"
                             Click="BtnClearSearch_Click" ToolTip="{local:Tr Cancel}">
@@ -231,15 +231,16 @@
             </Border>
             <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=TxtSearch}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
                 <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
-                    <ListBox x:Name="ListSearchResults" BorderThickness="0" Background="Transparent" Width="260" MaxHeight="300"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionChanged="ListSearchResults_SelectionChanged">
+                    <ListBox x:Name="ListSearchResults" BorderThickness="0" Background="Transparent" Width="320" MaxHeight="380"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="ListSearchResults_SelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Margin="4">
                                     <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}"/>
-                                        <TextBlock Text="{Binding GroupHeader}" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                    <StackPanel Width="260">
+                                        <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding GroupHeader}" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </StackPanel>
                             </DataTemplate>

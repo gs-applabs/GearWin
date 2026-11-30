@@ -318,6 +318,7 @@ public partial class MainWindow : Window
 
         PopulateClassicMenu();
         _searchIndex = BuildSearchIndex();
+        if (SearchPopup.IsOpen || TxtSearch.Text.Length > 0) RefreshSearchResults();
         ConfigureRail();
         NameTabButtonsForAutomation();
 
@@ -519,7 +520,7 @@ public partial class MainWindow : Window
         foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit, TransferText.EditorImport })
             AddTransferAction("System#1", key);
         AddTransferAction("GamesMedia#0", TransferText.GameSaves);
-        return rows.GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
+        return rows.Where(IsSearchDestination).GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
             .Select(g => g.First()).ToList();
     }
 
@@ -1124,32 +1125,55 @@ public partial class MainWindow : Window
     // λέξεων ταίριασμα, ρητό αίτημα χρήστη), όχι μόνο ταίριασμα με την αρχή της ετικέτας.
     private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (ListSearchResults == null || SearchPopup == null || BtnClearSearch == null) return;
+        RefreshSearchResults();
+    }
+
+    private void RefreshSearchResults()
+    {
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (query.Length == 0) { SearchPopup.IsOpen = false; return; }
-
-        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var results = _searchIndex
-            .Where(r => words.All(w => r.Label.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .Take(8)
-            .ToList();
-
-        // ΝΕΟ - βελτίωση: fallback σε fuzzy (Levenshtein) matching ΜΟΝΟ όταν το ακριβές substring
-        // matching παραπάνω δεν βρίσκει τίποτα - πιάνει μικρά τυπογραφικά λάθη (π.χ. "netwrok" ->
-        // "network") χωρίς να αλλοιώνει τα ήδη γρήγορα/ακριβή αποτελέσματα του συνηθισμένου path.
-        if (results.Count == 0)
-        {
-            results = _searchIndex
-                .Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
-                .Where(x => x.Score < int.MaxValue)
-                .OrderBy(x => x.Score)
-                .Select(x => x.Row)
-                .Take(8)
-                .ToList();
-        }
-
+        var results = FindSearchResults(_searchIndex, query);
+        ListSearchResults.SelectedIndex = -1;
         ListSearchResults.ItemsSource = results;
-        SearchPopup.IsOpen = results.Count > 0;
+        SearchPopup.IsOpen = results.Count > 0 && SearchBox.Visibility == Visibility.Visible;
+    }
+
+    // Search opens destinations only, not exit or immediate mutations.
+    internal static bool IsSearchDestination(SearchResultRow row) =>
+        row.Leaf.Action.NavigateTag != null ||
+        row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
+        !key.StartsWith("Lang:", StringComparison.Ordinal);
+
+    internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
+    {
+        query = query.Trim();
+        if (query.Length == 0 || query.Length > 128) return Array.Empty<SearchResultRow>();
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 12) return Array.Empty<SearchResultRow>();
+        var candidates = index.Where(IsSearchDestination).ToArray();
+        // Culture-aware matching permits unaccented Greek/French input; rank
+        // exact card titles ahead of category-only or partial matches.
+        var comparer = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        const System.Globalization.CompareOptions options =
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        bool Contains(string value, string term) => comparer.IndexOf(value, term, options) >= 0;
+        string CardTitle(SearchResultRow row) => row.Label.Split('›').Last().Trim();
+        int Rank(SearchResultRow row)
+        {
+            var title = CardTitle(row);
+            if (comparer.Compare(title, query, options) == 0) return 0;
+            if (comparer.IsPrefix(title, query, options)) return 1;
+            if (words.All(w => Contains(title, w))) return 2;
+            if (words.All(w => Contains(row.Label, w))) return 3;
+            return 4;
+        }
+        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader, w)))
+            .OrderBy(Rank).ThenBy(r => r.Label.Length).Take(12).ToList();
+        if (exact.Count > 0 || words.Any(w => w.Length < 3)) return exact;
+        return candidates.Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
+            .Where(x => x.Score < int.MaxValue).OrderBy(x => x.Score).ThenBy(x => x.Row.Label.Length)
+            .Select(x => x.Row).Take(12).ToList();
     }
 
     // Κάθε λέξη του query πρέπει να ταιριάζει (κατά προσέγγιση) με ΤΟΥΛΑΧΙΣΤΟΝ μία λέξη της ετικέτας -
@@ -1198,7 +1222,8 @@ public partial class MainWindow : Window
 
     private void ListSearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ListSearchResults.SelectedItem is not SearchResultRow row) return;
+        if (ListSearchResults.SelectedItem is not SearchResultRow row || !SearchPopup.IsOpen ||
+            !IsSearchDestination(row)) return;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
         HandleLeafClick(row.Leaf);
