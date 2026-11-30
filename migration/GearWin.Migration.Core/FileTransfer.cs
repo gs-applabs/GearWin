@@ -29,13 +29,33 @@ namespace GearWin.Migration
             return a.Equals(b, comparison) || a.StartsWith(Path.EndsInDirectorySeparator(b) ? b : b + Path.DirectorySeparatorChar, comparison);
         }
 
-        internal static long AvailableBytes(string target)
+        // Conservative portable component policy: reject Windows device aliases,
+        // alternate-stream syntax and names that normalize differently on Windows.
+        internal static bool IsPortableName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name is "." or ".." || name.EndsWith(' ') || name.EndsWith('.') ||
+                name.Length > 255) return false;
+            foreach (char ch in name)
+                if (char.IsControl(ch) || "<>:\"/\\|?*".Contains(ch)) return false;
+            string stem = name.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+            if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$") return false;
+            if (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                stem.StartsWith("LPT", StringComparison.Ordinal)) && "123456789¹²³".Contains(stem[3])) return false;
+            return true;
+        }
+
+        internal static bool FitsDestinationFileSystem(long bytes, string format) =>
+            bytes >= 0 && (!string.Equals(format, "FAT32", StringComparison.OrdinalIgnoreCase) || bytes <= uint.MaxValue);
+
+        private static DriveInfo DestinationVolume(string target)
         {
             var volume = DriveInfo.GetDrives().Where(d => Under(target, d.Name))
                 .OrderByDescending(d => d.Name.Length).FirstOrDefault();
             if (volume is null || !volume.IsReady) throw new IOException("Unknown or unavailable destination volume.");
-            return volume.AvailableFreeSpace;
+            return volume;
         }
+
+        internal static long AvailableBytes(string target) => DestinationVolume(target).AvailableFreeSpace;
 
         public static TransferCheck Inspect(string sourcePath, string targetPath, int maxEntries = 100000, CancellationToken ct = default)
         {
@@ -56,7 +76,9 @@ namespace GearWin.Migration
                 if (!HasUnredirectedAncestors(source) || !HasUnredirectedAncestors(target))
                     return Fail("Linked folder roots or ancestors are not permitted.");
 
+                var format = DestinationVolume(target).DriveFormat;
                 var stack = new Stack<string>();
+                var relativeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 stack.Push(source);
                 long files = 0, bytes = 0;
                 int entries = 0, skipped = 0;
@@ -72,6 +94,8 @@ namespace GearWin.Migration
                             return new(false, files, bytes, skipped, "Scan limit reached. Inspect the folder manually.");
                         var attributes = File.GetAttributes(path);
                         if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
+                        if (!IsPortableName(Path.GetFileName(path)) || !relativeNames.Add(Path.GetRelativePath(source, path)))
+                            return new(false, files, bytes, skipped, "Source names are not portable or collide on a case-insensitive destination.");
                         bool isDirectory = (attributes & FileAttributes.Directory) != 0;
                         if ((attributes & FileAttributes.Device) != 0 ||
                             (OperatingSystem.IsLinux() && (!LinuxTransferFile.Supported || !LinuxTransferFile.IsExpectedType(path, isDirectory))))
@@ -79,8 +103,11 @@ namespace GearWin.Migration
                         if (isDirectory) stack.Push(path);
                         else
                         {
+                            var length = new FileInfo(path).Length;
+                            if (!FitsDestinationFileSystem(length, format) || (attributes & (FileAttributes.Encrypted | FileAttributes.Offline)) != 0)
+                                return new(false, files, bytes, skipped, "File exceeds destination limits or requires manual encrypted/offline transfer.");
                             files = checked(files + 1);
-                            bytes = checked(bytes + new FileInfo(path).Length);
+                            bytes = checked(bytes + length);
                         }
                     }
                 }
@@ -88,7 +115,10 @@ namespace GearWin.Migration
                 // Recheck target ancestors after the potentially long source enumeration.
                 if (!Directory.Exists(target) || !HasUnredirectedAncestors(target))
                     return new(false, files, bytes, skipped, "Destination folder changed or redirected during scan.");
-                var free = AvailableBytes(target);
+                var destination = DestinationVolume(target);
+                if (!string.Equals(format, destination.DriveFormat, StringComparison.OrdinalIgnoreCase))
+                    return new(false, files, bytes, skipped, "Destination filesystem changed during scan.");
+                var free = destination.AvailableFreeSpace;
                 ct.ThrowIfCancellationRequested();
                 if (bytes > free)
                     return new(false, files, bytes, skipped, "Insufficient available destination space.");
@@ -129,6 +159,8 @@ namespace GearWin.Migration
                 if (Directory.Exists(candidate) || File.Exists(candidate)) throw new IOException("Output folder already exists.");
                 Directory.CreateDirectory(candidate);
                 output = candidate;
+                var format = DestinationVolume(target).DriveFormat;
+                var relativeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var pending = new Stack<(string From, string To)>();
                 pending.Push((source, output));
                 var buffer = new byte[128 * 1024];
@@ -145,6 +177,8 @@ namespace GearWin.Migration
                         if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
                             (OperatingSystem.IsLinux() && !LinuxTransferFile.IsExpectedType(path, (attrs & FileAttributes.Directory) != 0)))
                             throw new IOException("Linked or device entry encountered.");
+                        if (!IsPortableName(Path.GetFileName(path)) || !relativeNames.Add(Path.GetRelativePath(source, path)))
+                            throw new IOException("Source name is not portable or collides on the destination.");
                         var dest = Path.Combine(folder.To, Path.GetFileName(path));
                         if (!HasUnredirectedAncestors(folder.To)) throw new IOException("Destination redirected.");
                         if ((attrs & FileAttributes.Directory) != 0)
@@ -156,6 +190,8 @@ namespace GearWin.Migration
                         }
                         var before = new FileInfo(path);
                         long size = before.Length;
+                        if (!FitsDestinationFileSystem(size, format) || (attrs & (FileAttributes.Encrypted | FileAttributes.Offline)) != 0)
+                            throw new IOException("File exceeds destination limits or requires manual encrypted/offline transfer.");
                         DateTime modified = before.LastWriteTimeUtc;
                         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
                         long copied = 0;
@@ -171,6 +207,7 @@ namespace GearWin.Migration
                                 writer.Write(buffer, 0, count);
                                 hash.AppendData(buffer, 0, count);
                             }
+                            writer.Flush(flushToDisk: true);
                         }
                         before.Refresh();
                         if (copied != size || before.Length != size || before.LastWriteTimeUtc != modified)
