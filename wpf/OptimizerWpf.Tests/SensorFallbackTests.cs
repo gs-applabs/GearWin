@@ -57,6 +57,40 @@ public class SensorFallbackTests
     }
 
     [Fact]
+    public void StorageDescriptorRejectsConflictingPrimarySensorAndInvalidVersion()
+    {
+        var duplicate = new byte[56];
+        Descriptor(42).CopyTo(duplicate, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(duplicate.AsSpan(4), 56);
+        BinaryPrimitives.WriteUInt16LittleEndian(duplicate.AsSpan(12), 2);
+        BinaryPrimitives.WriteInt16LittleEndian(duplicate.AsSpan(42), 60);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(duplicate));
+        BinaryPrimitives.WriteUInt16LittleEndian(duplicate.AsSpan(40), 1);
+        Assert.Equal(42, StorageTemperatureService.ParseDescriptor(duplicate));
+        var invalid = Descriptor(42);
+        BinaryPrimitives.WriteUInt32LittleEndian(invalid, 41);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(invalid));
+        BinaryPrimitives.WriteUInt32LittleEndian(invalid, 24);
+        Assert.Null(StorageTemperatureService.ParseDescriptor(invalid));
+    }
+
+    [Fact]
+    public void AggregateTemperatureIgnoresUnknownReadingsAndVendorOrder()
+    {
+        Assert.Equal(75, SensorService.HighestTemperature(40, null, 75, 0, 999));
+        Assert.Equal(75, SensorService.HighestTemperature(75, 40));
+        Assert.Null(SensorService.HighestTemperature(null, 0, 999));
+    }
+
+    [Theory]
+    [InlineData(1000L, 0L, true)]
+    [InlineData(3000L, 1000L, false)]
+    [InlineData(4000L, 1000L, true)]
+    [InlineData(900L, 1000L, true)]
+    public void SensorRefreshRecoversFromClockDiscontinuity(long now, long last, bool expected)
+        => Assert.Equal(expected, SensorService.RefreshDue(now, last));
+
+    [Fact]
     public void VolumeExtentMappingRejectsMultipleDisksAndShortBuffers()
     {
         var extents = new byte[32];
