@@ -31,4 +31,51 @@ public class FileShredderServiceTests
         Assert.True(work.IsCompletedSuccessfully, "Missing target should never queue behind maintenance.");
         Assert.False(await work);
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CreateHardLink(string link, string existing, IntPtr reserved);
+
+    [Fact]
+    public async Task ShredRejectsHardLinksWithoutChangingEitherName()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "gw_hardlink_" + Guid.NewGuid().ToString("N"));
+        var alias = path + ".alias";
+        try
+        {
+            File.WriteAllText(path, "preserve contents");
+            Assert.True(CreateHardLink(alias, path, IntPtr.Zero),
+                "NTFS hardlink fixture must be available on the Windows runner.");
+            Assert.False(await FileShredderService.ShredFileAsync(path));
+            Assert.Equal("preserve contents", File.ReadAllText(path));
+            Assert.Equal("preserve contents", File.ReadAllText(alias));
+        }
+        finally { File.Delete(alias); File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task ShredRejectsReadOnlyAndProtectedSuiteFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gw_protected_" + Guid.NewGuid().ToString("N"));
+        var suite = Path.Combine(dir, "GearWin");
+        Directory.CreateDirectory(suite);
+        var path = Path.Combine(dir, "readonly.txt");
+        var protectedPath = Path.Combine(suite, "settings.txt");
+        try
+        {
+            File.WriteAllText(path, "original");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            File.WriteAllText(protectedPath, "settings");
+            Assert.False(await FileShredderService.ShredFileAsync(path));
+            Assert.False(await FileShredderService.ShredFileAsync(protectedPath));
+            Assert.Equal("original", File.ReadAllText(path));
+            Assert.Equal("settings", File.ReadAllText(protectedPath));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+    }
 }

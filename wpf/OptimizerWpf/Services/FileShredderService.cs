@@ -26,11 +26,66 @@ namespace OptimizerWpf.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileIdentity info);
 
+        private const uint ReadAttributes = 0x80, GenericWrite = 0x40000000, DeleteAccess = 0x10000;
+        private const uint OpenExisting = 3, OpenReparsePoint = 0x00200000;
+        private const int FileDispositionInfo = 4;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+        private static extern SafeFileHandle CreateFile(string path, uint access, uint share,
+            IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFinalPathNameByHandleW")]
+        private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle,
+            System.Text.StringBuilder path, uint capacity, uint flags);
+
+        // FILE_DISPOSITION_INFO is a single native BOOLEAN, not Win32 BOOL.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle handle,
+            int infoClass, ref byte deleteFile, uint size);
+
+        private static bool SafeIdentity(FileIdentity info) =>
+            info.Links == 1 && (info.Attributes & (uint)(FileAttributes.Directory | FileAttributes.ReparsePoint |
+                FileAttributes.ReadOnly | FileAttributes.System | FileAttributes.Offline)) == 0;
+
+        private static bool SameIdentity(FileIdentity a, FileIdentity b) =>
+            a.VolumeSerial == b.VolumeSerial && a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow &&
+            a.CreationHigh == b.CreationHigh && a.CreationLow == b.CreationLow;
+
+        private static bool SameSnapshot(FileIdentity a, FileIdentity b) =>
+            SameIdentity(a, b) && a.SizeHigh == b.SizeHigh && a.SizeLow == b.SizeLow &&
+            a.WriteHigh == b.WriteHigh && a.WriteLow == b.WriteLow;
+
+        private static bool MatchesResolvedPath(SafeFileHandle handle, string expected)
+        {
+            var buffer = new System.Text.StringBuilder(32768);
+            uint count = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
+            if (count == 0 || count >= buffer.Capacity) return false;
+            var actual = buffer.ToString();
+            if (!actual.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
+            actual = actual[4..];
+            return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) && IsAllowedTarget(actual);
+        }
+
+        private static bool TrySnapshot(string path, out FileIdentity identity)
+        {
+            identity = default;
+            try
+            {
+                using var handle = CreateFile(path, ReadAttributes, 7, IntPtr.Zero,
+                    OpenExisting, OpenReparsePoint, IntPtr.Zero);
+                return !handle.IsInvalid && GetFileInformationByHandle(handle, out identity) &&
+                    SafeIdentity(identity) && MatchesResolvedPath(handle, path);
+            }
+            catch { return false; }
+        }
+
         internal static bool IsAllowedTarget(string path)
         {
             try
             {
-                if (!MaintenancePaths.IsOrdinaryLocalPath(path) || !File.Exists(path)) return false;
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path) || !File.Exists(path) ||
+                    MaintenancePaths.IsProtectedMaintenancePath(path)) return false;
                 var full = Path.GetFullPath(path);
                 foreach (var special in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System,
                     Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
@@ -47,45 +102,51 @@ namespace OptimizerWpf.Services
         // A single overwrite limits avoidable writes. This is not a guarantee of erasure on SSDs.
         public static Task<bool> ShredFileAsync(string path, int passes = 1)
         {
-            // Invalid requests must not wait behind unrelated maintenance.
-            // Revalidate after admission before opening or modifying the target.
+            // Bind the request to a snapshot before admission. Do not overwrite
+            // a replacement or modified file that appeared while queued.
             if (passes < 1 || passes > 3 || !IsAllowedTarget(path)) return Task.FromResult(false);
+            string full = Path.GetFullPath(path);
+            if (!TrySnapshot(full, out var expected)) return Task.FromResult(false);
             return GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
-        {
-            try
             {
-                if (passes < 1 || passes > 3 || !IsAllowedTarget(path)) return false;
-
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+                try
                 {
-                    // Overwriting one hard link would modify all names of the same file.
-                    if (!GetFileInformationByHandle(stream.SafeFileHandle, out var identity) || identity.Links != 1)
-                        return false;
-                    var length = stream.Length;
-                    var buffer = new byte[81920];
-                    for (var pass = 0; pass < passes; pass++)
+                    if (!IsAllowedTarget(full)) return false;
+                    // Request delete access before modifying anything. Refuse a
+                    // final-component link and keep exclusive ownership until
+                    // marking this SAME open file for deletion.
+                    using (var handle = CreateFile(full, GenericWrite | ReadAttributes | DeleteAccess, 0,
+                        IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero))
                     {
-                        stream.Seek(0, SeekOrigin.Begin);
-                        long remaining = length;
-                        while (remaining > 0)
+                        if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var identity) ||
+                            !SafeIdentity(identity) || !SameSnapshot(expected, identity) ||
+                            !MatchesResolvedPath(handle, full)) return false;
+                        using var stream = new FileStream(handle, FileAccess.Write, 81920, false);
+                        var length = stream.Length;
+                        var buffer = new byte[81920];
+                        for (var pass = 0; pass < passes; pass++)
                         {
-                            var chunk = (int)Math.Min(buffer.Length, remaining);
-                            RandomNumberGenerator.Fill(buffer.AsSpan(0, chunk));
-                            stream.Write(buffer, 0, chunk);
-                            remaining -= chunk;
+                            stream.Seek(0, SeekOrigin.Begin);
+                            long remaining = length;
+                            while (remaining > 0)
+                            {
+                                int chunk = (int)Math.Min(buffer.Length, remaining);
+                                RandomNumberGenerator.Fill(buffer.AsSpan(0, chunk));
+                                stream.Write(buffer, 0, chunk);
+                                remaining -= chunk;
+                            }
+                            stream.Flush(flushToDisk: true);
                         }
-                        stream.Flush(flushToDisk: true);
+                        if (!GetFileInformationByHandle(handle, out var current) ||
+                            !SafeIdentity(current) || !SameIdentity(expected, current)) return false;
+                        byte remove = 1;
+                        if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1)) return false;
                     }
+                    // If another file now occupies the original name, never
+                    // delete it by path. Report the ambiguous outcome instead.
+                    return MaintenancePaths.ClassifyLocalPath(full) == MaintenancePaths.PathStatus.Missing;
                 }
-
-                if (!IsAllowedTarget(path)) return false;
-                File.Delete(path);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+                catch { return false; }
             }));
         }
     }
