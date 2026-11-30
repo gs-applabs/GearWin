@@ -340,14 +340,22 @@ namespace OptimizerWpf.Services
                 if (Adl.ADL_Main_Control_Create(AdlAlloc, 1) != 0) return null;
                 try
                 {
-                    if (Adl.ADL_Adapter_NumberOfAdapters_Get(out var count) != 0 || count <= 0) return null;
-                    for (var i = 0; i < count; i++)
+                    if (Adl.ADL_Adapter_NumberOfAdapters_Get(out var count) != 0 || count is <= 0 or > 64) return null;
+                    // AdapterInfo is the native Windows ADL SDK layout, not an
+                    // ordinal adapter number. Each record contains its own index.
+                    var bytes = new byte[count * AdlAdapterInfoSize];
+                    for (int i = 0; i < count; i++)
+                        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(i * AdlAdapterInfoSize), AdlAdapterInfoSize);
+                    if (Adl.ADL_Adapter_AdapterInfo_Get(bytes, bytes.Length) != 0) return null;
+                    int? highest = null;
+                    foreach (var adapterIndex in ParseAdlAdapterIndices(bytes))
                     {
                         var temp = new AdlTemperature { iSize = System.Runtime.InteropServices.Marshal.SizeOf<AdlTemperature>() };
-                        if (Adl.ADL_Overdrive5_Temperature_Get(i, 0, ref temp) == 0 && IsValidTemperature(temp.iTemperature / 1000.0))
-                            return temp.iTemperature / 1000; // millidegrees -> whole °C
+                        if (Adl.ADL_Overdrive5_Temperature_Get(adapterIndex, 0, ref temp) == 0 &&
+                            IsValidTemperature(temp.iTemperature / 1000.0))
+                            highest = HighestTemperature(highest, (int)Math.Round(temp.iTemperature / 1000.0));
                     }
-                    return null;
+                    return highest;
                 }
                 finally
                 {
@@ -362,6 +370,31 @@ namespace OptimizerWpf.Services
             {
                 return null;
             }
+        }
+
+        // Windows ADL AdapterInfo: six 256-byte char arrays and nine int32 fields.
+        // https://gpuopen-librariesandsdks.github.io/adl/adl__structures_8h_source.html
+        internal const int AdlAdapterInfoSize = 1572;
+
+        internal static int[] ParseAdlAdapterIndices(ReadOnlySpan<byte> data)
+        {
+            if (data.Length == 0 || data.Length % AdlAdapterInfoSize != 0 ||
+                data.Length / AdlAdapterInfoSize > 64) return Array.Empty<int>();
+            var indices = new System.Collections.Generic.HashSet<int>();
+            for (int offset = 0; offset < data.Length; offset += AdlAdapterInfoSize)
+            {
+                var row = data.Slice(offset, AdlAdapterInfoSize);
+                int size = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(row);
+                int index = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(row[4..]);
+                int vendor = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(row[276..]);
+                int exists = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(row[796..]);
+                if (size != AdlAdapterInfoSize || index < 0 || exists is not (0 or 1))
+                    return Array.Empty<int>();
+                // ADL reports vendor as 1002 on its legacy Windows interface;
+                // also accept the numeric PCI vendor ID representation.
+                if (exists == 1 && vendor is 1002 or 0x1002) indices.Add(index);
+            }
+            return indices.OrderBy(x => x).ToArray();
         }
 
         // ADL_MAIN_MALLOC_CALLBACK - το ADL απαιτεί ένα callback για δέσμευση μνήμης εσωτερικά·
@@ -387,6 +420,10 @@ namespace OptimizerWpf.Services
             [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
             [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
             public static extern int ADL_Adapter_NumberOfAdapters_Get(out int numAdapters);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
+            public static extern int ADL_Adapter_AdapterInfo_Get([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] byte[] info, int inputSize);
 
             [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
             [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]

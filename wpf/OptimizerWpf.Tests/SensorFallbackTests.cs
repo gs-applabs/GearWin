@@ -146,4 +146,28 @@ public class SensorFallbackTests
         BinaryPrimitives.WriteUInt32LittleEndian(extents, 2);
         Assert.Null(StorageTemperatureService.ParseDiskNumber(extents));
     }
+
+    [Fact]
+    public void AdlInventoryUsesActualIndicesAndRejectsAbsentOrForeignAdapters()
+    {
+        const int size = SensorService.AdlAdapterInfoSize;
+        var data = new byte[size * 5];
+        void Row(int row, int index, int vendor, int exists)
+        {
+            var span = data.AsSpan(row * size, size);
+            BinaryPrimitives.WriteInt32LittleEndian(span, size);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], index);
+            BinaryPrimitives.WriteInt32LittleEndian(span[276..], vendor);
+            BinaryPrimitives.WriteInt32LittleEndian(span[796..], exists);
+        }
+        Row(0, 7, 1002, 1);
+        Row(1, 21, 0x1002, 1);
+        Row(2, 7, 1002, 1);
+        Row(3, 35, 1002, 0);
+        Row(4, 90, 0x8086, 1);
+        Assert.Equal(new[] { 7, 21 }, SensorService.ParseAdlAdapterIndices(data));
+        Assert.Empty(SensorService.ParseAdlAdapterIndices(data.AsSpan(1)));
+        Row(4, -1, 1002, 1);
+        Assert.Empty(SensorService.ParseAdlAdapterIndices(data));
+    }
 }
