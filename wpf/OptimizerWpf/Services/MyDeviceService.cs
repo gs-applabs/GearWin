@@ -77,16 +77,39 @@ namespace OptimizerWpf.Services
             lock (_gate) { _generation++; _cachedSummary = null; }
         }
 
-        public static Task<DeviceSummary> GetSummaryAsync()
+        private static int _inflightGeneration;
+        private static string? _inflightLanguage;
+
+        public static async Task<DeviceSummary> GetSummaryAsync()
         {
-            lock (_gate)
+            while (true)
             {
-                if (_inflight is { IsCompleted: false }) return _inflight;
-                var language = LanguageService.Current;
-                if (_cachedSummary != null && _cachedLanguage == language &&
-                    Environment.TickCount64 - _cachedAt < 120000)
-                    return Task.FromResult(_cachedSummary);
-                return _inflight = RunSharedAsync(_generation, language);
+                Task<DeviceSummary> request;
+                int generation;
+                string language;
+                lock (_gate)
+                {
+                    generation = _generation;
+                    language = LanguageService.Current;
+                    if (_cachedSummary != null && _cachedLanguage == language &&
+                        SharedTelemetryService.IsFresh(Environment.TickCount64, _cachedAt, 120000))
+                        return _cachedSummary;
+                    if (_inflight is { IsCompleted: false }) request = _inflight;
+                    else
+                    {
+                        _inflightGeneration = generation;
+                        _inflightLanguage = language;
+                        request = _inflight = RunSharedAsync(generation, language);
+                    }
+                    generation = _inflightGeneration;
+                    language = _inflightLanguage!;
+                }
+                var result = await request.ConfigureAwait(false);
+                lock (_gate)
+                    if (generation == _generation && LanguageService.Current == language)
+                        return result;
+                // Invalidated while reading: wait for the same worker to finish,
+                // then share a new observation, never publish its stale result.
             }
         }
 
