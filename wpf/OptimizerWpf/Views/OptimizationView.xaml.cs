@@ -711,8 +711,9 @@ namespace OptimizerWpf.Views
                 }
 
                 bool ok; string? reason = null;
-                try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update.Id, row.Update.Source); }
-                catch { ok = false; } // ένα προβληματικό πακέτο δεν πρέπει να σταματά τα υπόλοιπα
+                try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update, installCts.Token); }
+                catch (OperationCanceledException) when (installCts.IsCancellationRequested) { break; }
+                catch (Exception ex) { ok = false; reason = ex.Message; }
                 if (ok) { Ok(row, row.Update.Name); RemoveUpdateRow(row); }
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
@@ -1452,7 +1453,8 @@ namespace OptimizerWpf.Views
         // 6.9.3: κατασκευαστής για το φίλτρο: πρόθεμα του winget id ("Mozilla.Firefox" -> "Mozilla")
         public string? Vendor => string.Equals(Update.Source, "winget", StringComparison.OrdinalIgnoreCase) && Update.Id.IndexOf('.') is var i and > 0 && i < 30 ? Update.Id[..i] : null;
         public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
-        public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet" or "psmodule");
+        public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
+            (Update.Source != "psmodule" || WingetService.TryModuleTarget(Update.AvailableVersion, out _));
         public string ManualUpdateNote => CanSelect ? "" : (LanguageService.Current == "el" ? "Απαιτείται χειροκίνητη ενημέρωση" : "Manual update required");
 
         private bool _isSelected;

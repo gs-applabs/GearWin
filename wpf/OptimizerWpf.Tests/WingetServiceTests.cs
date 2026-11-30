@@ -171,4 +171,45 @@ public class WingetServiceTests
     }
 
 
+    [Theory]
+    [InlineData("example-module", true)]
+    [InlineData("Example.Module", true)]
+    [InlineData("example/module", false)]
+    [InlineData("@scope", false)]
+    [InlineData("example'bad", false)]
+    public void GalleryModuleIdentityIsLiteral(string id, bool expected) =>
+        Assert.Equal(expected, WingetService.IsSafePackageId(id, "psmodule"));
+
+    [Fact]
+    public void GalleryUpdateRequiresSelectedVersionAndCurrentUser()
+    {
+        var script = WingetService.BuildPsModuleUpdateScript("Example.Module", "2.0.0");
+        Assert.Contains("https://www.powershellgallery.com/api/v2", script);
+        Assert.Contains("$target = [version]'2.0.0'", script);
+        Assert.Contains("-RequiredVersion ($target.ToString()) -Scope CurrentUser", script);
+        Assert.Contains("GEARWIN_MODULE_VERIFIED", script);
+        Assert.DoesNotContain("Set-PSRepository", script);
+        Assert.Throws<System.ArgumentException>(() => WingetService.BuildPsModuleUpdateScript("Example.Module", "?"));
+    }
+
+    [Fact]
+    public void GalleryInventoryDistinguishesEmptyAndMalformed()
+    {
+        bool incomplete = false;
+        Assert.Empty(WingetService.ParsePsModuleUpdates("[]", () => incomplete = true));
+        Assert.False(incomplete);
+        Assert.Empty(WingetService.ParsePsModuleUpdates("[", () => incomplete = true));
+        Assert.True(incomplete);
+        incomplete = false;
+        Assert.Single(WingetService.ParsePsModuleUpdates("""[{"Name":"Example.Module","Version":"1.0.0","Available":"2.0.0"}]""", () => incomplete = true));
+        Assert.False(incomplete);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task MissingSelectedGalleryVersionCannotMutate()
+    {
+        var result = await WingetService.UpgradeDetailedAsync(new WingetUpdate("Example.Module", "Example.Module", "1.0.0", "?", "psmodule"), default);
+        Assert.False(result.Ok);
+    }
+
 }

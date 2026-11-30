@@ -200,14 +200,21 @@ namespace OptimizerWpf.Services
         // Όπως το WMT 6.7 (Winget failure logs / ErrorCodes): επιστρέφει ΚΑΙ τον πραγματικό λόγο αποτυχίας
         // από τον exit code (HRESULT του winget), ώστε το UI να λέει π.χ. "άλλη τεχνολογία εγκατάστασης"
         // αντί για μια αόριστη αποτυχία.
-        public static async Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(string id, string source)
+        public static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(string id, string source) =>
+            UpgradeDetailedCoreAsync(id, source, null, CancellationToken.None);
+
+        internal static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(WingetUpdate update, CancellationToken ct) =>
+            UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
+
+        private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
             if (string.Equals(source, "msstore", StringComparison.OrdinalIgnoreCase))
             {
                 // Legacy entry point has no reliable display title. Never treat a URI launch as success.
                 var outcome = await UpgradeStoreAsync(new WingetUpdate("", id, "", "", "msstore"),
-                    CancellationToken.None, allowUiFallback: false);
+                    ct, allowUiFallback: false);
                 return (outcome is StoreUpdateOutcome.Updated or StoreUpdateOutcome.AlreadyCurrent,
                     outcome is StoreUpdateOutcome.Updated or StoreUpdateOutcome.AlreadyCurrent ? null : "Store update not verified: " + outcome);
             }
@@ -217,9 +224,11 @@ namespace OptimizerWpf.Services
                 if (reboot) RestartRequiredAfterUpdates = true;
                 return (ok, ok ? null : error);
             }
-            if (source is "npm" or "pnpm" or "cargo" or "dotnet" or "psmodule")
+            if (source is "npm" or "pnpm" or "cargo" or "dotnet" || (source == "psmodule" && !TryModuleTarget(selectedVersion, out _)))
                 return (false, "Verified package source and scope are required; automatic update not available.");
-            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
+            ct.ThrowIfCancellationRequested();
+            if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5));
@@ -240,6 +249,7 @@ namespace OptimizerWpf.Services
             if (source == GitRepoUpdateService.Source) return GitRepoUpdateService.IsSafeRepoPath(id);
             if (source is "winget" or "msstore")
                 return !id.EndsWith("\\") && !id.Any(c => c == '"' || char.IsControl(c));
+            if (source == "psmodule") return Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9._-]*\z");
             if (source is not ("pip" or "npm" or "npm (global)" or "pnpm" or "pnpm (global)" or "chocolatey" or "scoop" or "gem" or "cargo" or "dotnet" or "psmodule" or "composer")) return false;
             return Regex.IsMatch(id, @"\A[A-Za-z0-9._@/+~\-]+\z");
         }
@@ -908,43 +918,108 @@ namespace OptimizerWpf.Services
         // PSGallery version lookup (Find-Module) είναι εγγενώς PowerShell tooling - όπως και το
         // GetUpgradeCommandForSource ήδη περνάει από powershell.exe για το ίδιο provider, η σάρωση
         // κάνει το ίδιο αντί να ξαναϋλοποιήσει τη λογική σύγκρισης εκδόσεων του PSGallery σε C#.
+        private static string WindowsPowerShellPath =>
+            Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+        internal static string EncodedPowerShellArguments(string script) =>
+            "-NoLogo -NoProfile -NonInteractive -EncodedCommand " +
+            Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+
+        // Restrict this provider to existing, stable, current-user PowerShellGet
+        // registrations from the official gallery. Never bootstrap providers or
+        // change repository trust / execution policy.
+        private const string PsGalleryGuard = """
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            $repos = @(Get-PSRepository -ErrorAction Stop)
+            $repo = @($repos | Where-Object { $_.Name -eq 'PSGallery' -and $_.SourceLocation.TrimEnd('/') -eq 'https://www.powershellgallery.com/api/v2' })
+            if ($repo.Count -ne 1) { throw 'Official PSGallery is not configured.' }
+            $root = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules')).TrimEnd('\') + '\'
+            if ($root -notmatch '^[A-Za-z]:\\' -or ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))).DriveType -ne 'Fixed') { throw 'Local module root required.' }
+            function IsEligible($m) {
+                if ($m.Repository -ne 'PSGallery' -or $m.Name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' -or -not $m.InstalledLocation -or $m.InstalledLocation -notmatch '^[A-Za-z]:\\') { return $false }
+                $location = [IO.Path]::GetFullPath($m.InstalledLocation)
+                if (-not $location.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+                for ($d = Get-Item -LiteralPath $location -ErrorAction Stop; $null -ne $d; $d = $d.Parent) {
+                    if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+                }
+                $parsed = $null
+                return [version]::TryParse([string]$m.Version, [ref]$parsed)
+            }
+            """;
+
+        internal static bool TryModuleTarget(string? value, out Version? version) => Version.TryParse(value, out version);
+
+        internal static string BuildPsModuleUpdateScript(string id, string selectedVersion)
+        {
+            if (!IsSafePackageId(id, "psmodule")) throw new ArgumentException("Unsafe module identifier.", nameof(id));
+            if (!TryModuleTarget(selectedVersion, out var target)) throw new ArgumentException("Invalid module target version.", nameof(selectedVersion));
+            return PsGalleryGuard + "\n$name = '" + id + "'\n$target = [version]'" + target!.ToString() + "'\n" + """
+                if ($repos.Count -ne 1 -or $repo[0].InstallationPolicy -ne 'Trusted') { throw 'Review repository configuration in PowerShell first.' }
+                $installed = @(Get-InstalledModule -Name $name -AllVersions -ErrorAction Stop)
+                if ($installed.Count -eq 0 -or @($installed | Where-Object { $_.Name -ne $name -or -not (IsEligible $_) }).Count -ne 0) { throw 'Module scope or identity is not eligible.' }
+                $before = ($installed | Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1).Version
+                if ($target -gt [version]$before) {
+                    $found = @(Find-Module -Name $name -Repository PSGallery -RequiredVersion ($target.ToString()) -ErrorAction Stop)
+                    if ($found.Count -ne 1 -or $found[0].Name -ne $name -or [version]$found[0].Version -ne $target) { throw 'Exact selected gallery version unavailable.' }
+                    if (-not (Get-Command Update-Module -ErrorAction Stop).Parameters.ContainsKey('Scope')) { throw 'CurrentUser update scope is unavailable.' }
+                    Update-Module -Name $name -RequiredVersion ($target.ToString()) -Scope CurrentUser -ErrorAction Stop
+                }
+                $after = @(Get-InstalledModule -Name $name -AllVersions -ErrorAction Stop | Where-Object { $_.Name -eq $name -and (IsEligible $_) -and [version]$_.Version -ge $target })
+                if ($after.Count -eq 0) { throw 'Installed version not verified.' }
+                [Console]::WriteLine('GEARWIN_MODULE_VERIFIED')
+                """;
+        }
+
+        private static async Task<(bool Ok, string? Reason)> UpgradePsModuleWithinLeaseAsync(string id, string selectedVersion)
+        {
+            var (output, exitCode, started) = await RunToolAsync(WindowsPowerShellPath,
+                EncodedPowerShellArguments(BuildPsModuleUpdateScript(id, selectedVersion)), TimeSpan.FromMinutes(5), closeInput: true);
+            return started && exitCode == 0 && output.Split('\n').Any(line => line.Trim() == "GEARWIN_MODULE_VERIFIED")
+                ? (true, null) : (false, "PowerShell module update not verified; check scope, repository trust and installed version.");
+        }
+
         private static async Task<List<WingetUpdate>> ScanPsModuleAsync(Action incomplete)
         {
+            string script = PsGalleryGuard + "\n" + """
+                $out = @()
+                foreach ($mod in @(Get-InstalledModule -ErrorAction Stop)) {
+                    if (-not (IsEligible $mod)) { [Console]::Error.WriteLine('Unsupported module scope'); throw 'Module inventory incomplete.' }
+                    $found = @(Find-Module -Name $mod.Name -Repository PSGallery -ErrorAction Stop)
+                    if ($found.Count -eq 1 -and $found[0].Name -eq $mod.Name -and [version]$found[0].Version -gt [version]$mod.Version) {
+                        $out += [PSCustomObject]@{ Name = $mod.Name; Version = [string]$mod.Version; Available = [string]$found[0].Version }
+                    }
+                }
+                ConvertTo-Json -InputObject @($out) -Compress
+                """;
+            var (output, exitCode, started) = await RunToolAsync(WindowsPowerShellPath,
+                EncodedPowerShellArguments(script), TimeSpan.FromSeconds(45), closeInput: true);
+            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return new();
+            return ParsePsModuleUpdates(output, incomplete);
+        }
+
+        internal static List<WingetUpdate> ParsePsModuleUpdates(string output, Action? incomplete = null)
+        {
             var list = new List<WingetUpdate>();
-            const string script = @"
-$ErrorActionPreference = 'SilentlyContinue'
-$out = New-Object System.Collections.ArrayList
-if (Get-Command Get-InstalledModule -ErrorAction SilentlyContinue) {
-    foreach ($mod in @(Get-InstalledModule -ErrorAction SilentlyContinue)) {
-        try {
-            $found = Find-Module -Name $mod.Name -Repository PSGallery -ErrorAction SilentlyContinue
-            if ($found -and ([version]$found.Version -gt [version]$mod.Version)) {
-                [void]$out.Add([PSCustomObject]@{ Name = $mod.Name; Version = [string]$mod.Version; Available = [string]$found.Version })
-            }
-        } catch {}
-    }
-}
-$out | ConvertTo-Json -Compress";
-            var (output, exitCode, started) = await RunToolAsync("powershell.exe",
-                $"-NoProfile -Command \"{script.Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ")}\"",
-                TimeSpan.FromSeconds(45));
-            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
-            var trimmed = output.Trim();
-            if (trimmed.Length == 0) { incomplete(); return list; }
             try
             {
-                using var document = JsonDocument.Parse(trimmed);
-                var root = document.RootElement;
-                IEnumerable<JsonElement> elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root };
-                foreach (var el in elements)
+                using var document = JsonDocument.Parse(output);
+                if (document.RootElement.ValueKind != JsonValueKind.Array) { incomplete?.Invoke(); return list; }
+                foreach (var el in document.RootElement.EnumerateArray())
                 {
-                    var name = el.GetProperty("Name").GetString() ?? "";
-                    var version = el.GetProperty("Version").GetString() ?? "";
-                    var available = el.GetProperty("Available").GetString() ?? "";
-                    list.Add(new WingetUpdate(name, name, version, available, "psmodule"));
+                    if (el.ValueKind != JsonValueKind.Object ||
+                        !el.TryGetProperty("Name", out var n) || n.ValueKind != JsonValueKind.String ||
+                        !el.TryGetProperty("Version", out var v) || v.ValueKind != JsonValueKind.String ||
+                        !el.TryGetProperty("Available", out var a) || a.ValueKind != JsonValueKind.String) { incomplete?.Invoke(); continue; }
+                    var name = n.GetString()!;
+                    if (!IsSafePackageId(name, "psmodule") ||
+                        !Version.TryParse(v.GetString(), out var current) ||
+                        !Version.TryParse(a.GetString(), out var available) || available <= current) { incomplete?.Invoke(); continue; }
+                    list.Add(new WingetUpdate(name, name, current.ToString(), available.ToString(), "psmodule"));
                 }
             }
-            catch (JsonException) { incomplete(); }
+            catch (JsonException) { incomplete?.Invoke(); }
             return list;
         }
 

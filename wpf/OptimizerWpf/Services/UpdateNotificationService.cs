@@ -150,9 +150,20 @@ namespace OptimizerWpf.Services
             // A second requester awaits the real existing scan instead of returning early.
             lock (ScanGate)
             {
-                if (_activeScan is { IsCompleted: false }) return _activeScan;
+                if (_activeScan is { IsCompleted: false } active)
+                    return !background && _automaticScanCancellation != null
+                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce) : active;
                 return _activeScan = RunCoordinatedAsync(announce, background);
             }
+        }
+
+        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce)
+        {
+            await active;
+            // Do not complete an explicit user request with an invalidated
+            // automatic scan. Admission still goes through the shared gate.
+            if (generation != _generation || token.IsCancellationRequested)
+                await RunCheckAsync(announce, background: false);
         }
 
         private static async Task RunCoordinatedAsync(bool announce, bool background)
