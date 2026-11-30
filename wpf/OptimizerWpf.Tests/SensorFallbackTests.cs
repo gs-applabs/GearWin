@@ -24,6 +24,11 @@ public class SensorFallbackTests
     [InlineData("Critical Temperature", false)]
     [InlineData("Thermal Sensor High Limit", false)]
     [InlineData("Temperature Sensor Resolution", false)]
+    [InlineData("Core Distance to TjMax", false)]
+    [InlineData("CPU Temperature Offset", false)]
+    [InlineData("CPU Target Temperature", false)]
+    [InlineData("CPU Die (average)", true)]
+    [InlineData("Core (Tctl/Tdie)", true)]
     public void LiveSensorIsNotConfusedWithLimit(string name, bool expected)
         => Assert.Equal(expected, SensorService.IsLiveTemperatureName(name));
 
