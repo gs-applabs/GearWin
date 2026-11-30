@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Management;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
@@ -131,57 +131,74 @@ namespace OptimizerWpf.Services
             return (0, null);
         }
 
+        // Fixed read-only query. An unavailable provider is not evidence that
+        // protection is disabled. Share the existing bounded metadata runner.
+        private const string AntivirusQuery = @"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$defender = @(Get-CimInstance -Namespace 'root\Microsoft\Windows\Defender' -ClassName MSFT_MpComputerStatus -ErrorAction Stop)
+if ($defender.Count -ne 1 -or $defender[0].RealTimeProtectionEnabled -isnot [bool]) { throw 'Defender status unavailable' }
+$other = $null
+if (-not $defender[0].RealTimeProtectionEnabled) {
+    try {
+        $other = @(Get-CimInstance -Namespace 'root\SecurityCenter2' -ClassName AntiVirusProduct -ErrorAction Stop |
+            Select-Object displayName, productState)
+    } catch { $other = $null }
+}
+ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $defender[0].RealTimeProtectionEnabled; Products = $other }) -Depth 4 -Compress
+";
+
         private static (int Delta, HealthIssue? Issue) CheckDefender()
         {
             try
             {
-                var defenderScope = new ManagementScope(@"root\Microsoft\Windows\Defender");
-                defenderScope.Connect();
-                using var searcher = new ManagementObjectSearcher(defenderScope, new ObjectQuery("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"));
-                using var results = searcher.Get();
-                using var status = results.Cast<ManagementBaseObject>().FirstOrDefault();
-                if (status == null || status["RealTimeProtectionEnabled"] is not bool realTimeOn) return Unknown("Antivirus protection", "Προστασία antivirus");
-                if (realTimeOn) return (0, null);
-
-                // Real-time protection is off - check whether another active AV explains it (Windows
-                // Security Center only allows one active real-time AV at a time by design).
-                string? otherAvName = null;
-                bool securityCenterRead = false;
-                try
-                {
-                    var scScope = new ManagementScope(@"root\SecurityCenter2");
-                    scScope.Connect();
-                    using var scSearcher = new ManagementObjectSearcher(scScope, new ObjectQuery("SELECT displayName, productState FROM AntiVirusProduct"));
-                    using var avResults = scSearcher.Get();
-                    foreach (ManagementBaseObject av in avResults)
-                    {
-                        using var product = av;
-                        var name = av["displayName"]?.ToString() ?? "";
-                        if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        if (av["productState"] is null) continue;
-                        var productState = Convert.ToInt32(av["productState"]);
-                        var stateHex = productState.ToString("X6");
-                        var middleByte = stateHex.Substring(2, 2);
-                        if (middleByte is "10" or "11") { otherAvName = name; break; }
-                    }
-                    securityCenterRead = true;
-                }
-                catch { }
-
-                if (otherAvName != null)
-                {
-                    return (-5, new HealthIssue(
-                        $"{LanguageService.T("HealthScore_DefenderOtherAvPrefix")}{otherAvName}{LanguageService.T("HealthScore_DefenderOtherAvSuffix")}",
-                        "DefenderOtherAV"));
-                }
-
-                if (!securityCenterRead) return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
-                return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
+                var query = RecoveryMetadataProbe.ReadPowerShellQueryAsync(AntivirusQuery,
+                    TimeSpan.FromSeconds(25), 32768).GetAwaiter().GetResult();
+                return query.Success ? EvaluateAntivirusInventory(query.Output) :
+                    Unknown("Antivirus protection", "Προστασία antivirus");
             }
             catch { return Unknown("Antivirus protection", "Προστασία antivirus"); }
+        }
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateAntivirusInventory(string json)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("RealTimeProtectionEnabled", out var enabled) ||
+                    enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return Unknown("Antivirus protection", "Προστασία antivirus");
+                if (enabled.GetBoolean()) return (0, null);
+                if (!root.TryGetProperty("Products", out var products) || products.ValueKind != JsonValueKind.Array)
+                    return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+
+                string? active = null;
+                foreach (var product in products.EnumerateArray())
+                {
+                    if (product.ValueKind != JsonValueKind.Object ||
+                        !product.TryGetProperty("displayName", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
+                        !product.TryGetProperty("productState", out var stateValue) || !stateValue.TryGetInt32(out int state) ||
+                        state < 0 || state > 0xFFFFFF)
+                        return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+                    var name = nameValue.GetString();
+                    if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
+                        return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+                    if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase)) continue;
+                    // Retain the existing Security Center registration heuristic.
+                    // This is a reported state, not independent proof of AV efficacy.
+                    if (((state >> 8) & 0xFF) is 0x10 or 0x11) active ??= name;
+                }
+
+                if (active != null)
+                    return (-5, new HealthIssue(
+                        LanguageService.T("HealthScore_DefenderOtherAvPrefix") + active +
+                        LanguageService.T("HealthScore_DefenderOtherAvSuffix"), "DefenderOtherAV"));
+                return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+            { return Unknown("Antivirus protection", "Προστασία antivirus"); }
         }
 
         private static (int Delta, HealthIssue? Issue) CheckStartupCount()

@@ -59,4 +59,23 @@ public class HealthTimelineTests
         Assert.True(OptimizerWpf.Views.HealthCheckWindow.IsMemoryInventoryComplete(
             new MemoryCleanerService.MemoryStats(100, 50, 0, 0, 0)));
     }
+
+    [Theory]
+    [InlineData("{\"RealTimeProtectionEnabled\":true,\"Products\":null}", 0, null)]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[]}", -20, "Defender")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Other AV\",\"productState\":4096}]}", -5, "DefenderOtherAV")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Microsoft Defender\",\"productState\":4096}]}", -20, "Defender")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":null}", 0, "Unknown")]
+    [InlineData("{\"RealTimeProtectionEnabled\":\"false\",\"Products\":[]}", 0, "Unknown")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Other AV\",\"productState\":\"4096\"}]}", 0, "Unknown")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Other AV\",\"productState\":-1}]}", 0, "Unknown")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[null]}", 0, "Unknown")]
+    [InlineData("{}", 0, "Unknown")]
+    [InlineData("{broken", 0, "Unknown")]
+    public void AntivirusInventoryNeverTreatsMissingEvidenceAsDisabled(string json, int delta, string? fixType)
+    {
+        var result = HealthScoreService.EvaluateAntivirusInventory(json);
+        Assert.Equal(delta, result.Delta);
+        Assert.Equal(fixType, result.Issue?.FixType);
+    }
 }
