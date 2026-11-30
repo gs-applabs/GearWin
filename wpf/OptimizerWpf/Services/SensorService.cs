@@ -149,7 +149,7 @@ namespace OptimizerWpf.Services
             if (!RefreshDue(now, _lastRefresh)) return;
             FailedHardware.Clear();
             foreach (var hw in computer.Hardware) UpdateTree(hw);
-            _lastRefresh = now;
+            _lastRefresh = Environment.TickCount64;
         }
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "η θερμοκρασία... φαίνεται η ίδια σε CPU/GPU"): "Package" από
@@ -180,9 +180,13 @@ namespace OptimizerWpf.Services
             !name.Contains("resolution", StringComparison.OrdinalIgnoreCase) &&
             !name.Contains("maximum", StringComparison.OrdinalIgnoreCase) &&
             !name.Contains("critical", StringComparison.OrdinalIgnoreCase) &&
-            !name.Contains("warning", StringComparison.OrdinalIgnoreCase);
+            !name.Contains("warning", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("distance", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("TjMax", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("offset", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("target", StringComparison.OrdinalIgnoreCase);
 
-        private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "Tctl", "Tdie", "CPU Die", "Core Average", "Core Max", "Core #" };
+        private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "CPU Die", "Tdie", "Tctl", "Core Average", "Core Max", "Core #" };
         private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
         private static readonly string[] GpuVoltageNames = { "GPU Core", "Core Voltage", "VDDC" };
 
@@ -250,13 +254,14 @@ namespace OptimizerWpf.Services
             {
                 if (_closed) return null;
                 long now = Environment.TickCount64;
-                if (_gpuTemperatureAt != 0 && now - _gpuTemperatureAt < 3000) return _gpuTemperature;
-                _gpuTemperature = HighestTemperature(
-                    GetTemperature(HardwareType.GpuNvidia, GpuCoreNames),
-                    GetTemperature(HardwareType.GpuAmd, GpuCoreNames),
-                    GetTemperature(HardwareType.GpuIntel, GpuCoreNames));
-                if (!_gpuTemperature.HasValue)
-                    _gpuTemperature = HighestTemperature(GetNvidiaTemperatureViaNvml(), GetAmdTemperatureViaAdl());
+                if (_gpuTemperatureAt != 0 && !RefreshDue(now, _gpuTemperatureAt)) return _gpuTemperature;
+                var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames);
+                var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames);
+                var intel = GetTemperature(HardwareType.GpuIntel, GpuCoreNames);
+                // A reading from one vendor must not suppress a fallback for
+                // another vendor on a hybrid GPU system.
+                _gpuTemperature = HighestTemperature(nvidia ?? GetNvidiaTemperatureViaNvml(),
+                    amd ?? GetAmdTemperatureViaAdl(), intel);
                 _gpuTemperatureAt = Environment.TickCount64;
                 return _gpuTemperature;
             }
