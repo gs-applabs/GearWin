@@ -164,7 +164,7 @@ public class PackageProviderBoundaryRegressionTests
     [InlineData("dotnet")]
     public async Task PublicToolDiscoveryDoesNotAuthorizeUnverifiedMutation(string source)
     {
-        var result = await WingetService.UpgradeDetailedAsync(new("example", "example", "1.0.0", "2.0.0", source), default);
+        var result = await WingetService.UpgradeDetailedAsync(new WingetUpdate("example", "example", "1.0.0", "2.0.0", source), System.Threading.CancellationToken.None);
         Assert.False(result.Ok);
         Assert.NotNull(result.Reason);
     }
