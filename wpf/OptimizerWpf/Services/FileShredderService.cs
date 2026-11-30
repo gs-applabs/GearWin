@@ -45,7 +45,12 @@ namespace OptimizerWpf.Services
         }
 
         // A single overwrite limits avoidable writes. This is not a guarantee of erasure on SSDs.
-        public static Task<bool> ShredFileAsync(string path, int passes = 1) => GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
+        public static Task<bool> ShredFileAsync(string path, int passes = 1)
+        {
+            // Invalid requests must not wait behind unrelated maintenance.
+            // Revalidate after admission before opening or modifying the target.
+            if (passes < 1 || passes > 3 || !IsAllowedTarget(path)) return Task.FromResult(false);
+            return GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
         {
             try
             {
@@ -81,6 +86,7 @@ namespace OptimizerWpf.Services
             {
                 return false;
             }
-        }));
+            }));
+        }
     }
 }

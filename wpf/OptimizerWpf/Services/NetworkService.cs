@@ -295,13 +295,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<string> RunPowerShellCaptureAsync(string command)
         {
-            var psi = new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-            using var process = Process.Start(psi);
-            if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return output;
+            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(command, TimeSpan.FromSeconds(15), 65536).ConfigureAwait(false);
+            return result.Success ? result.Output : "";
         }
 
         private static async Task<bool> RunPowerShellForSuccessAsync(string command)

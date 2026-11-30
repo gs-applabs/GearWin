@@ -51,6 +51,15 @@ internal static class RecoveryMetadataProbe
     internal static Task<(bool Success, string Output)> RestorePointsAsync(CancellationToken ct) =>
         ReadAsync(RestorePointsStart(), TimeSpan.FromSeconds(45), 65536, ct, stdoutOnly: true);
 
+    // Fixed read-only PowerShell metadata queries only, never servicing or mutation.
+    internal static Task<(bool Success, string Output)> ReadPowerShellQueryAsync(string script, TimeSpan deadline, int limit)
+    {
+        var info = Create(@"WindowsPowerShell\v1.0\powershell.exe");
+        info.Arguments = "-NonInteractive " + PowerShellArgs.Command("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script);
+        info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        return ReadAsync(info, deadline, limit, stdoutOnly: true);
+    }
+
     private static async Task<(bool Success, string Output)> ReadAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
         CancellationToken ct = default, bool stdoutOnly = false)
     {

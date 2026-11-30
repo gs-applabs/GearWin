@@ -79,6 +79,18 @@ internal sealed class OperationCoordinator
     internal int ActiveCount { get { lock (_gate) return _active.Count; } }
     internal int PendingCount { get { lock (_gate) return _pending.Count; } }
 
+    internal string DiagnosticState()
+    {
+        if (!Monitor.TryEnter(_gate, TimeSpan.FromMilliseconds(100))) return "Coordinator gate busy.";
+        try
+        {
+            return "Active: [" + string.Join(", ", _active.Select(r => r.Kind + "/" + r.Priority)) +
+                "]; Pending: [" + string.Join(", ", _pending.Select(r => r.Kind + "/" + r.Priority)) +
+                "]; Stopping: " + _stopping;
+        }
+        finally { Monitor.Exit(_gate); }
+    }
+
     internal Task<IDisposable> AcquireAsync(CoreWork kind, CorePriority priority, CancellationToken ct = default)
     {
         if (ct.IsCancellationRequested) return Task.FromCanceled<IDisposable>(ct);
@@ -196,6 +208,7 @@ internal static class GearWinCore
     static GearWinCore() => PerformanceProfileService.Changed += Coordinator.PolicyChanged;
 
     internal static long SoftwareEpoch => Coordinator.SoftwareEpoch;
+    internal static string DiagnosticState() => Coordinator.DiagnosticState();
     internal static void Stop() => Coordinator.StopAccepting();
     private sealed class CombinedLease : IDisposable
     {

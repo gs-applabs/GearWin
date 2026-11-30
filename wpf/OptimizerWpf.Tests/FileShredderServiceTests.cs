@@ -27,7 +27,8 @@ public class FileShredderServiceTests
     public async Task ShredFileAsync_ReturnsFalse_WhenFileDoesNotExist()
     {
         var path = Path.Combine(Path.GetTempPath(), "shred_test_missing_" + Guid.NewGuid().ToString("N") + ".txt");
-        var ok = await FileShredderService.ShredFileAsync(path);
-        Assert.False(ok);
+        var work = FileShredderService.ShredFileAsync(path);
+        Assert.True(work.IsCompletedSuccessfully, "Missing target should never queue behind maintenance.");
+        Assert.False(await work);
     }
 }

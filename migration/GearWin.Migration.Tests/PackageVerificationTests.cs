@@ -167,9 +167,21 @@ public sealed class PackageVerificationTests
         var candidate = new PackageCandidate(PackageManager.Winget, "Example.App");
         var command = new CommandPreview("winget.exe", ["install", "--id", "Example.App", "--exact"]);
         var plan = new ApplicationPlan("Example", PlanStatus.CommandPreview, candidate, command, "Preview");
-        var verified = Assert.Single(await PackageVerifier.VerifyAsync([plan]));
+        // WinGet has a Windows installed-inventory verifier; do not invoke a live provider.
+        var unsupported = plan with { Candidate = new PackageCandidate(PackageManager.Apt, "example") };
+        var verified = Assert.Single(PackageVerifier.VerifyWindowsInstalled([unsupported], []));
         Assert.Equal(VerificationStatus.Unsupported, verified.Verification?.Status);
         Assert.Equal(command, verified.Command);
+        Assert.Equal(PlanStatus.CommandPreview, verified.Status);
+        var absent = Assert.Single(PackageVerifier.VerifyWindowsInstalled([plan], []));
+        Assert.Equal(VerificationStatus.NotConfirmed, absent.Verification?.Status);
+        Assert.Equal(command, absent.Command);
+        if (!OperatingSystem.IsWindows())
+        {
+            var local = Assert.Single(await PackageVerifier.VerifyAsync([plan]));
+            Assert.Equal(VerificationStatus.Unsupported, local.Verification?.Status);
+            Assert.Equal(command, local.Command);
+        }
     }
 
     [Fact]
