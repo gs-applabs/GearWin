@@ -10,6 +10,33 @@ namespace OptimizerWpf.Tests
         private static DriverStoreEntry E(string oem, string file, string ver, string date, bool inUse = false) =>
             new(oem, file, ver, date, "Net", inUse);
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("null")]
+        [InlineData("42")]
+        [InlineData("[null]")]
+        [InlineData("{\"Driver\":\"oem1.inf\",\"OriginalFileName\":\"net.inf\"}")]
+        [InlineData("{\"Driver\":\"oem1.inf\",\"OriginalFileName\":\"net.inf\",\"InUse\":\"false\"}")]
+        [InlineData("{\"Driver\":\"oem1.inf\",\"InUse\":false}")]
+        [InlineData("{\"Driver\":\"net.inf\",\"OriginalFileName\":\"net.inf\",\"InUse\":false}")]
+        [InlineData("[{\"Driver\":\"oem1.inf\",\"OriginalFileName\":\"net.inf\",\"InUse\":false},{\"Driver\":\"OEM1.INF\",\"OriginalFileName\":\"net.inf\",\"InUse\":true}]")]
+        public void InvalidInventoryCannotAuthorizeCleanup(string json)
+        {
+            Assert.Empty(DriverService.ParseStoreInventory(json));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ValidInventoryPreservesExplicitUsage(bool inUse)
+        {
+            var json = "{\"Driver\":\"oem1.inf\",\"OriginalFileName\":\"net.inf\",\"InUse\":" +
+                (inUse ? "true" : "false") + "}";
+            var row = Assert.Single(DriverService.ParseStoreInventory(json));
+            Assert.Equal(inUse, row.InUse);
+            Assert.Equal("oem1.inf", row.Driver);
+        }
+
         [Fact]
         public void HigherVersionWinsEvenWithOlderDate()
         {
