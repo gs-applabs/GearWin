@@ -79,6 +79,7 @@
                                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{Binding Details}"/>
                                         <ProgressBar Height="5" Margin="0,4,0,2" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Style="{StaticResource SubTextStyle}" Text="{Binding SpaceLine}"/>
+                                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding ReliabilityDetails}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
