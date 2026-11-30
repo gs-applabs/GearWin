@@ -147,4 +147,27 @@ public class CatalogPackageTests
         Assert.False(CatalogPackage.MatchesInf(Inf, @"PCI\VEN_1234"));
         Assert.False(CatalogPackage.MatchesInf(Inf, @"PCI\VEN_9999&DEV_0000"));
     }
+
+    [Fact]
+    public void DeclaredIdsAreCompleteAndCaseInsensitive()
+    {
+        const string inf = "[Manufacturer]\n%Vendor%=Models,NTamd64,NTarm64\n[Models.NTamd64]\n%Device%=Install,PCI\\VEN_1234,PCI\\VEN_5678\n[Models.NTarm64]\n%Device%=Install,PCI\\ven_1234";
+        var ids = CatalogPackage.DeclaredModelIds(inf);
+        Assert.NotNull(ids);
+        Assert.Equal(2, ids!.Count);
+        Assert.True(ids.Contains(@"pci\ven_1234"));
+        Assert.True(ids.Contains(@"PCI\VEN_5678"));
+        Assert.False(ids.SetEquals(new[] { @"PCI\VEN_1234" }));
+    }
+
+    [Theory]
+    [InlineData("[Manufacturer]\n%Vendor%=Models,NTamd64,NTarm64\n[Models.NTamd64]\n%Device%=Install,PCI\\VEN_1234")]
+    [InlineData("[Manufacturer]\n%Vendor%=Models\n[Models]\n%Device%=Install,PCI\\VEN_1234,%UnresolvedId%")]
+    [InlineData("[Manufacturer]\n%Vendor%=Models\n[Models]\n%Device%=Install,PCI\\VEN_1234\n[models]\n%Device%=Install,PCI\\VEN_5678")]
+    [InlineData("[Manufacturer]\n%Vendor%=Models\n[Models]\n%Device%=Install,PCI\\VEN_1234,")]
+    public void IncompleteOrAmbiguousModelEvidenceIsRejected(string inf)
+    {
+        Assert.Null(CatalogPackage.DeclaredModelIds(inf));
+        Assert.False(CatalogPackage.MatchesInf(inf, @"PCI\VEN_1234"));
+    }
 }
