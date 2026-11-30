@@ -572,7 +572,7 @@ namespace OptimizerWpf.Views
         private void ChkSelectAll_Click(object sender, RoutedEventArgs e)
         {
             var selectAll = ChkSelectAll.IsChecked == true;
-            foreach (var row in _updates.Concat(_windowsUpdates)) row.IsSelected = selectAll;
+            foreach (var row in _updates.Concat(_windowsUpdates)) row.IsSelected = selectAll && row.CanSelect;
             foreach (var d in _driverUpdates.Where(x => x.CanSelect)) d.IsSelected = selectAll;
         }
 
@@ -595,7 +595,7 @@ namespace OptimizerWpf.Views
         private async void BtnUpgradeSelected_Click(object sender, RoutedEventArgs e)
         {
             if (AppScan.Busy || DriverScan.Busy) return;
-            var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected).ToList();
+            var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
             var selWindows = selected.Count(r => IsWindowsSource(r.Update));
@@ -1417,12 +1417,14 @@ namespace OptimizerWpf.Views
         // 6.9.3: κατασκευαστής για το φίλτρο: πρόθεμα του winget id ("Mozilla.Firefox" -> "Mozilla")
         public string? Vendor => string.Equals(Update.Source, "winget", StringComparison.OrdinalIgnoreCase) && Update.Id.IndexOf('.') is var i and > 0 && i < 30 ? Update.Id[..i] : null;
         public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
+        public bool CanSelect => Update.Source is not ("cargo" or "dotnet");
+        public string ManualUpdateNote => CanSelect ? "" : (LanguageService.Current == "el" ? "Απαιτείται χειροκίνητη ενημέρωση" : "Manual update required");
 
         private bool _isSelected;
         public bool IsSelected
         {
             get => _isSelected;
-            set { _isSelected = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
+            set { _isSelected = value && CanSelect; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected))); }
         }
 
         // ΝΕΟ - roadmap "winget pin": μονόδρομη ένδειξη (καμία σάρωση τρέχουσας κατάστασης pin -
