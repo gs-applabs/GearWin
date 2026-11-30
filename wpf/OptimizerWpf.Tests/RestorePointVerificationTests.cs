@@ -20,6 +20,14 @@ public sealed class RestorePointVerificationTests
     public void IncompleteOrAmbiguousInventoryFails(string output) =>
         Assert.Throws<JsonException>(() => SystemService.ParseRestorePoints(output));
 
+    [Theory]
+    [InlineData("  ")]
+    [InlineData("[{")]
+    [InlineData("null")]
+    [InlineData("{\"SequenceNumber\":\"1\",\"CreationTime\":\"2026-11-28T07:00:00\"}")]
+    public void MalformedInventoryCannotBeUsedAsSuccessfulEmptyResult(string output) =>
+        Assert.ThrowsAny<JsonException>(() => SystemService.ParseRestorePoints(output));
+
     [Fact]
     public void ExistingOrFuturePointCannotProveNewCheckpoint()
     {

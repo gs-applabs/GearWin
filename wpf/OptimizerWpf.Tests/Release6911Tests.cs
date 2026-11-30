@@ -18,6 +18,14 @@ namespace OptimizerWpf.Tests
             return dir!.FullName;
         }
 
+        private static string ProjectVersion()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var version = Assert.Single(project.Descendants("Version")).Value;
+            Assert.True(ReleaseVersion.TryParse(version, out _), "Invalid project version metadata.");
+            return version;
+        }
+
         [Fact]
         public void HelpVersionHistoryIsNewestFirstWithoutDuplicates()
         {
@@ -28,9 +36,24 @@ namespace OptimizerWpf.Tests
             Version V(string k) => new(int.Parse(k[..1]), int.Parse(k[1..2]), int.Parse(k[2..]));
             var versions = keys.Select(V).ToList();
             Assert.Equal(versions.OrderByDescending(v => v).ToList(), versions);
-            var csproj = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
-            var current = Regex.Match(csproj, @"<Version>([\d.]+)</Version>").Groups[1].Value;
-            Assert.Equal(current.Replace(".", ""), keys[0]);
+            var current = ProjectVersion();
+            var parsed = ReleaseVersion.ParseOrNull(current)!;
+            if (parsed.IsPrerelease)
+            {
+                // Prereleases are displayed separately, not falsely recorded as published history.
+                Assert.Contains("x:Name=\"CurrentCandidateVersion\"", tab);
+                Assert.Equal(parsed.ToString(), OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
+                Assert.Equal(current, typeof(OptimizerWpf.Views.HelpWindow).Assembly
+                    .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                    .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion);
+                var stable = Regex.Matches(File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")),
+                    @"^## v(\d+\.\d+\.\d+)\s", RegexOptions.Multiline)
+                    .Select(m => Version.Parse(m.Groups[1].Value)).Max();
+                Assert.NotNull(stable);
+                Assert.Equal(stable, versions[0]);
+                Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
+            }
+            else Assert.Equal(current.Replace(".", ""), keys[0]);
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }
@@ -51,12 +74,11 @@ namespace OptimizerWpf.Tests
         [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()
         {
-            var csproj = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
-            var ver = Regex.Match(csproj, @"<Version>([\d.]+)</Version>").Groups[1].Value;
+            var ver = ProjectVersion();
             var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
             var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
             Assert.Contains($"#define MyAppVersion \"{ver}\"", installer);
-            Assert.True(changelog.Contains($"## v{ver} ") || changelog.Contains("## Unreleased "));
+            Assert.True(changelog.Contains($"## v{ver} ") || (ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ") && changelog.Contains(ver)) || (!ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ")));
         }
 
         [Fact]

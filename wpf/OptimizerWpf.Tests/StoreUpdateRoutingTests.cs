@@ -57,6 +57,22 @@ public sealed class StoreUpdateRoutingTests
     }
 
     [Fact]
+    public void SourceScopedReadbackNeverOverridesExplicitSource()
+    {
+        string Row(string name, string id, string version, string source) =>
+            name.PadRight(25) + id.PadRight(25) + version.PadRight(15) + source;
+        var header = Row("Name", "Id", "Version", "Source");
+        var prefix = header + "\n" + new string('-', header.Length) + "\n";
+        const string id = "9NBLGGH4NNS1";
+        Assert.Null(WingetService.ReadExactStoreVersion(prefix + Row("Example", id, "2.0", "winget"), id));
+        Assert.Null(WingetService.ReadExactStoreVersion(prefix + Row("Example", id, "2.0", ""), id));
+        Assert.Equal("2.0", WingetService.ReadExactStoreVersion(prefix + Row("Example", id, "2.0", "msstore"), id));
+        var noSource = "Name".PadRight(25) + "Id".PadRight(25) + "Version";
+        var sample = noSource + "\n" + new string('-', noSource.Length) + "\n" + Row("Example", id, "2.0", "");
+        Assert.Empty(WingetService.ParseWingetTable(sample, requireExplicitSource: true));
+    }
+
+    [Fact]
     public void StoreUiRequiresUniqueExactTitleAndExplicitTransition()
     {
         Assert.Equal(0, StoreGuiUpdateService.SelectUniqueTitleIndex(new[] { "Photos", "Photos Legacy" }, "Photos"));

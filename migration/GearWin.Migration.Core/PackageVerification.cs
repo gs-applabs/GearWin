@@ -42,8 +42,9 @@ public static partial class PackageVerifier
 
     public sealed record WindowsPackageRow(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
 
-    public static IReadOnlyList<WindowsPackageRow> ParseWindowsPackageTable(string rawText, bool requireExplicitSource = false)
+    public static IReadOnlyList<WindowsPackageRow> ParseWindowsPackageTable(string rawText, bool requireExplicitSource = false, string? scopedSource = null)
     {
+        if (scopedSource is not (null or "winget" or "msstore")) throw new ArgumentException("Unknown query source.", nameof(scopedSource));
         var result = new List<WindowsPackageRow>();
         var cleaned = Regex.Replace(rawText, @"\x1B\[[0-9;]*[a-zA-Z]", "");
         var lines = cleaned.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
@@ -80,14 +81,19 @@ public static partial class PackageVerifier
 
             if (fields.TryGetValue("Id", out var id) && !string.IsNullOrEmpty(id))
             {
-                if (requireExplicitSource && (!fields.TryGetValue("Source", out var explicitSource) ||
-                    explicitSource is not ("winget" or "msstore"))) continue;
+                // Only a successful, source-scoped command may supply an omitted
+                // Source column. Never override an explicit or blank Source cell.
+                bool hasSourceColumn = columns.Any(c => c.Name == "Source");
+                var source = fields.GetValueOrDefault("Source", "");
+                if (!hasSourceColumn && scopedSource != null) source = scopedSource;
+                if (scopedSource != null && source != scopedSource) continue;
+                if (requireExplicitSource && source is not ("winget" or "msstore")) continue;
                 result.Add(new WindowsPackageRow(
                     fields.GetValueOrDefault("Name", ""),
                     id,
                     fields.GetValueOrDefault("Version", ""),
                     fields.GetValueOrDefault("Available", ""),
-                    fields.GetValueOrDefault("Source", "winget")));
+                    hasSourceColumn || scopedSource != null ? source : "winget"));
             }
         }
 

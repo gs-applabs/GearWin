@@ -400,7 +400,7 @@ namespace OptimizerWpf.Services
         internal static WingetUpdate? ResolveInstalledStoreRow(WingetUpdate requested, string output)
         {
             if (!SafeStoreLookupTitle(requested.Name)) return null;
-            var rows = ParseWingetTable(output, requireExplicitSource: true).Where(row =>
+            var rows = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "msstore").Where(row =>
                 string.Equals(row.Name.Trim(), requested.Name.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 HasStoreProductId(row)).Take(2).ToArray();
             return rows.Length == 1
@@ -432,7 +432,7 @@ namespace OptimizerWpf.Services
 
         internal static string? ReadExactStoreVersion(string output, string productId)
         {
-            var matches = ParseWingetTable(output, requireExplicitSource: true).Where(row => row.Source == "msstore" && string.Equals(row.Id, productId, StringComparison.OrdinalIgnoreCase))
+            var matches = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "msstore").Where(row => HasStoreProductId(row) && row.Source == "msstore" && string.Equals(row.Id, productId, StringComparison.OrdinalIgnoreCase))
                 .Take(2).ToArray();
             return matches.Length == 1 && Version.TryParse(matches[0].CurrentVersion, out _) ? matches[0].CurrentVersion : null;
         }
@@ -947,8 +947,8 @@ $out | ConvertTo-Json -Compress";
         // internal (όχι private) - ίδιο μοτίβο InternalsVisibleTo με το ThemedMessageBox.TxtMessage
         // (βλ. OptimizerWpf.csproj), ώστε το OptimizerWpf.Tests να μπορεί να το δοκιμάσει απευθείας
         // χωρίς πραγματική κλήση winget.exe (βλ. WingetServiceTests.cs).
-        internal static IReadOnlyList<WingetUpdate> ParseWingetTable(string rawText, bool requireExplicitSource = false) =>
-            GearWin.Migration.PackageVerifier.ParseWindowsPackageTable(rawText, requireExplicitSource)
+        internal static IReadOnlyList<WingetUpdate> ParseWingetTable(string rawText, bool requireExplicitSource = false, string? scopedSource = null) =>
+            GearWin.Migration.PackageVerifier.ParseWindowsPackageTable(rawText, requireExplicitSource, scopedSource)
                 .Select(row => new WingetUpdate(row.Name, row.Id, row.CurrentVersion, row.AvailableVersion, row.Source)).ToArray();
     }
 }

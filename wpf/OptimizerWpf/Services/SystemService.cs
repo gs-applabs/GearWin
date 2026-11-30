@@ -542,6 +542,7 @@ namespace OptimizerWpf.Services
 
         internal static IReadOnlyList<RestorePointInfo> ParseRestorePoints(string output)
         {
+            if (string.IsNullOrWhiteSpace(output)) throw new JsonException("Missing restore point inventory.");
             using var document = JsonDocument.Parse(output);
             var root = document.RootElement;
             if (root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object))
@@ -552,7 +553,7 @@ namespace OptimizerWpf.Services
             foreach (var e in elements)
             {
                 if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("SequenceNumber", out var id) ||
-                    !id.TryGetInt32(out int sequence) || sequence <= 0 || !seen.Add(sequence) ||
+                    id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out int sequence) || sequence <= 0 || !seen.Add(sequence) ||
                     !e.TryGetProperty("CreationTime", out var time) || time.ValueKind != JsonValueKind.String ||
                     !DateTime.TryParse(time.GetString(), out var dt))
                     throw new JsonException("Incomplete or ambiguous restore point inventory.");

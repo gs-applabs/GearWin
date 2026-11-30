@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Reflection;
+using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views
 {
@@ -14,9 +16,18 @@ namespace OptimizerWpf.Views
         {
             InitializeComponent();
             ThemeManager.AttachWindow(this);
+            var candidate = CandidateHistoryLabel(typeof(HelpWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+            if (candidate != null)
+            {
+                CurrentCandidateVersion.Text = candidate;
+                CurrentCandidateVersion.Visibility = Visibility.Visible;
+            }
             // Three existing tabs: instructions, license, version history.
             MainTabs.SelectedIndex = initialTabIndex >= 0 && initialTabIndex < MainTabs.Items.Count ? initialTabIndex : 0;
         }
+
+        internal static string? CandidateHistoryLabel(string? version) =>
+            ReleaseVersion.TryParse(version, out var parsed) && parsed.IsPrerelease ? parsed.ToString() : null;
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
