@@ -137,6 +137,7 @@ namespace OptimizerWpf.Views
             ListDrivesInfo.ItemsSource = d.Drives.Select(dr => new DriveRow(
                 $"{dr.Letter}: {(dr.Label == "(No label)" ? "" : dr.Label)}".Trim(), HealthText(dr.Health), HealthColor(dr.Health),
                 $"{S(dr.Model)} | {dr.BusType} | {dr.FileSystem}",
+                FormatReliability(dr.Reliability, LanguageService.Current == "el", na),
                 $"{dr.FreeGb:0.#} GB {LanguageService.T("Sys_DrivesFreeOf")} {dr.TotalGb:0.#} GB",
                 dr.TotalGb > 0 ? (dr.TotalGb - dr.FreeGb) / dr.TotalGb * 100 : 0)).ToList();
 
@@ -273,7 +274,21 @@ namespace OptimizerWpf.Views
         }
 
         private record InfoRow(string Label, string Value);
-        private record DriveRow(string Header, string Health, string HealthColor, string Details, string SpaceLine, double UsedPercent);
+        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, bool greek, string unavailable)
+        {
+            if (reading == null) return (greek ? "Μετρητές αξιοπιστίας: " : "Reliability counters: ") + unavailable;
+            string Number(ulong? value) => value?.ToString("N0") ?? unavailable;
+            string Temperature(int? value) => value.HasValue ? $"{value.Value} °C" : unavailable;
+            string Wear(int? value) => value.HasValue ? $"{value.Value}%" : unavailable;
+            return (greek ? "Μετρητές αξιοπιστίας Windows" : "Windows reliability counters") + "\n" +
+                (greek ? "Θερμοκρασία: " : "Temperature: ") + Temperature(reading.Temperature) + " · " +
+                (greek ? "Φθορά: " : "Wear: ") + Wear(reading.WearPercent) + "\n" +
+                (greek ? "Ώρες λειτουργίας: " : "Power-on hours: ") + Number(reading.PowerOnHours) + "\n" +
+                (greek ? "Μη διορθωμένα σφάλματα ανάγνωσης / εγγραφής: " : "Uncorrected read / write errors: ") +
+                Number(reading.ReadErrorsUncorrected) + " / " + Number(reading.WriteErrorsUncorrected);
+        }
+
+        private record DriveRow(string Header, string Health, string HealthColor, string Details, string ReliabilityDetails, string SpaceLine, double UsedPercent);
         private record GpuRow(string Name, string Details, bool IsOutdated = false, string OutdatedHint = "");
 
         // ΝΕΟ - roadmap "Ιστορικό χρήσης πόρων" - κάθε ανανέωση καταγράφει ένα δείγμα μνήμης ανά
