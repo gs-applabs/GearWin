@@ -176,6 +176,26 @@ namespace OptimizerWpf.Services
             before.HasValue && before == after && !string.IsNullOrWhiteSpace(pnpBefore) &&
             string.Equals(pnpBefore, pnpAfter, StringComparison.OrdinalIgnoreCase);
 
+        // Same physical mapping and identity checks as the health summary;
+        // never infer wear or hours from a volume label or model name.
+        internal static StorageTemperatureService.ReliabilityReading? ReadDriveReliability(string driveLetter)
+        {
+            try
+            {
+                var number = StorageTemperatureService.ResolveDiskNumber(driveLetter);
+                if (!number.HasValue) return null;
+                var traits = StorageTemperatureService.ReadDeviceTraits(number.Value);
+                if (traits == null || !IsDirectStorageBus(traits.Value.Bus)) return null;
+                var pnp = ReadIdentity(number.Value)?.Pnp;
+                if (string.IsNullOrWhiteSpace(pnp)) return null;
+                var reading = StorageTemperatureService.ReadReliability(number.Value);
+                if (reading == null) return null;
+                return SameDiskIdentity(number, StorageTemperatureService.ResolveDiskNumber(driveLetter),
+                    pnp, ReadIdentity(number.Value)?.Pnp) ? reading : null;
+            }
+            catch { return null; }
+        }
+
         public static bool? GetSmartHealthy(string driveLetter)
         {
             try
