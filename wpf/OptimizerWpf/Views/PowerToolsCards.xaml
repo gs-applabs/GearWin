@@ -83,51 +83,6 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
-                <StackPanel>
-
-                    <Grid Margin="0,0,0,4">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Document" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}"/>
-                    </Grid>
-                    <TextBlock Text="{tr:Tr Advanced_DuplicateFinderDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="TxtDuplicateFolder" Grid.Column="0" IsReadOnly="True" Margin="0,0,10,0" VerticalContentAlignment="Center"
-                                 Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Advanced_ChooseFolder}" Style="{StaticResource FlatButtonStyle}" Width="160" Margin="0,0,10,0" Click="BtnChooseDuplicateFolder_Click"/>
-                        <Button Grid.Column="2" x:Name="BtnScanDuplicates" Content="{tr:Tr Advanced_ScanDuplicates}" Style="{StaticResource AccentButtonStyle}" Width="160" IsEnabled="False" Click="BtnScanDuplicates_Click"/>
-                    </Grid>
-                    <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="60" MaxHeight="320" Padding="4">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
-                            <ItemsControl x:Name="ListDuplicateGroups">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="6,6">
-                                            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,2"/>
-                                            <ItemsControl ItemsSource="{Binding Files}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <StackPanel Orientation="Horizontal" Margin="12,1,0,1">
-                                                            <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                                            <TextBlock Text="{Binding Path}" Style="{StaticResource SubTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
-                    <Button x:Name="BtnDeleteDuplicates" Content="{tr:Tr Advanced_DeleteSelectedDuplicates}" Style="{StaticResource FlatButtonStyle}" Background="#FFD12424"
-                            Width="240" HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="False" Click="BtnDeleteDuplicates_Click"/>
-                </StackPanel>
-            </Border>
-
             <!-- ΝΕΟ - roadmap "Κλείδωμα φακέλων με κωδικούς" (ρητό αίτημα χρήστη). Βλ. FolderLockService
                  για την πλήρη τεκμηρίωση του μηχανισμού (AES-256-GCM, όχι BitLocker/VHD - λειτουργεί
                  και σε Windows Home). -->

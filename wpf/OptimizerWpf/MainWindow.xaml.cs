@@ -1304,6 +1304,55 @@ public partial class MainWindow : Window
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
         HandleLeafClick(row.Leaf);
+        if (row.SettingKey is not { Length: > 0 } key || row.Leaf.Action.NavigateTag == null ||
+            ContentHost.Content is not FrameworkElement host) return;
+        // The view was just selected. Wait for its visual tree/layout, and
+        // discard navigation if the user switches page before the callback.
+        int page = (host as CompositeTabView)?.CurrentPage ?? -1;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!ReferenceEquals(ContentHost.Content, host) ||
+                ((host as CompositeTabView)?.CurrentPage ?? -1) != page) return;
+            var target = FindSearchAnchor(host, key);
+            if (target == null) return; // still on the selected page, no false exact match
+            target.BringIntoView();
+        }), DispatcherPriority.Loaded);
+    }
+
+    internal static FrameworkElement? FindSearchAnchor(DependencyObject root, string key, bool visibleOnly = true)
+    {
+        // TrExtension uses a stable LanguageService indexer binding. Search
+        // the actual retained visual/logical tree, not localized label text.
+        // On unmounted test views use the logical tree; live calls require
+        // visibility and stay within the currently selected page.
+        var found = new List<FrameworkElement>();
+        var seen = new HashSet<DependencyObject>();
+        void Visit(DependencyObject node)
+        {
+            if (!seen.Add(node)) return;
+            if (node is FrameworkElement element)
+            {
+                if (element.Visibility != Visibility.Visible || visibleOnly && !element.IsVisible) return;
+                DependencyProperty? property = element switch
+                {
+                    TextBlock => TextBlock.TextProperty,
+                    HeaderedContentControl => HeaderedContentControl.HeaderProperty,
+                    ContentControl => ContentControl.ContentProperty,
+                    _ => null
+                };
+                if (property != null &&
+                    System.Windows.Data.BindingOperations.GetBinding(element, property) is { } binding &&
+                    ReferenceEquals(binding.Source, LanguageService.Instance) &&
+                    binding.Path?.Path == "[" + key + "]")
+                    found.Add(element);
+            }
+            if (node is Visual || node is System.Windows.Media.Media3D.Visual3D)
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Visit(VisualTreeHelper.GetChild(node, i));
+            if (node is FrameworkElement || node is FrameworkContentElement)
+                foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>()) Visit(child);
+        }
+        Visit(root);
+        return found.Count == 1 ? found[0] : null;
     }
 
     private void Search_PreviewKeyDown(object sender, KeyEventArgs e)

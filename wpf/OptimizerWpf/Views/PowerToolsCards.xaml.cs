@@ -17,12 +17,6 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<StartupRow> _startup = new();
         private readonly ObservableCollection<ServiceRowVm> _services = new();
 
-        // ===== Εύρεση διπλότυπων αρχείων (ενοποιημένη - μετακινήθηκε εδώ από την καρτέλα Προηγμένα
-        // Εργαλεία, ρητό αίτημα χρήστη - ίδια καρτέλα με το υπόλοιπο "Αποθηκευτικός Χώρος") =====
-        private static readonly ObservableCollection<DuplicateGroupVm> _duplicateGroups = new();
-        private static string? s_duplicateFolder;
-        private static string? s_duplicateStatusCache;
-
         // ΝΕΟ - roadmap "Lazy πρώτη φόρτωση καρτελών" - το DriveInfo.GetDrives() (I/O σε κάθε
         // μονάδα δίσκου) γινόταν σύγχρονα μέσα στον constructor, πριν καν εμφανιστεί το πρώτο frame
         // της καρτέλας - μετακινήθηκε στο ήδη καθιερωμένο Task.Run+async μοτίβο της υπόλοιπης
@@ -90,91 +84,6 @@ namespace OptimizerWpf.Views
                 row.IsEnabled = !row.IsEnabled;
                 ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-        }
-
-        // ===== Εύρεση διπλότυπων αρχείων (βλ. σχόλιο στο XAML) =====
-
-        private void BtnChooseDuplicateFolder_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = LanguageService.T("Advanced_ChooseFolder") };
-            if (dialog.ShowDialog() != true) return;
-            s_duplicateFolder = dialog.FolderName;
-            TxtDuplicateFolder.Text = s_duplicateFolder;
-            BtnScanDuplicates.IsEnabled = true;
-        }
-
-        private System.Threading.CancellationTokenSource? _duplicateCts;
-
-        // Το κουμπί σάρωσης λειτουργεί ως "Ακύρωση" όσο τρέχει η σάρωση.
-        private async void BtnScanDuplicates_Click(object sender, RoutedEventArgs e)
-        {
-            if (_duplicateCts != null) { _duplicateCts.Cancel(); return; }
-            if (s_duplicateFolder == null) return;
-            var scanLabel = BtnScanDuplicates.Content;
-            BtnScanDuplicates.Content = LanguageService.T("Cancel");
-            BtnDeleteDuplicates.IsEnabled = false;
-            _duplicateGroups.Clear();
-            TxtDuplicateStatus.Text = LanguageService.T("Advanced_ScanningDuplicates");
-            StatusService.SetBusy(LanguageService.T("Advanced_ScanningDuplicates"));
-            _duplicateCts = new System.Threading.CancellationTokenSource();
-
-            IReadOnlyList<DuplicateGroup> groups;
-            try { groups = await DuplicateFileService.ScanAsync(s_duplicateFolder, null, _duplicateCts.Token); }
-            catch (OperationCanceledException)
-            {
-                TxtDuplicateStatus.Text = LanguageService.T("Health_ToolCancelled");
-                s_duplicateStatusCache = TxtDuplicateStatus.Text;
-                return;
-            }
-            finally
-            {
-                StatusService.SetIdle(LanguageService.T("Ready"));
-                _duplicateCts.Dispose();
-                _duplicateCts = null;
-                BtnScanDuplicates.Content = scanLabel;
-            }
-
-            foreach (var g in groups) _duplicateGroups.Add(new DuplicateGroupVm(g));
-            TxtDuplicateStatus.Text = groups.Count == 0
-                ? LanguageService.T("Advanced_NoDuplicatesFound")
-                : string.Format(LanguageService.T("Advanced_DuplicatesFoundPrefix"), groups.Count);
-            BtnDeleteDuplicates.IsEnabled = groups.Count > 0;
-            s_duplicateStatusCache = TxtDuplicateStatus.Text;
-        }
-
-        private async void BtnDeleteDuplicates_Click(object sender, RoutedEventArgs e)
-        {
-            // ΑΣΦΑΛΕΙΑ ΔΕΔΟΜΕΝΩΝ: αν ο χρήστης έχει επιλέξει ΟΛΑ τα αντίγραφα μιας ομάδας, η διαγραφή θα έσβηνε και το
-            // τελευταίο αντίτυπο (η διαγραφή είναι μόνιμη). Σε κάθε τέτοια ομάδα κρατάμε πάντα το πρώτο αρχείο.
-            var selected = new List<string>();
-            foreach (var g in _duplicateGroups)
-            {
-                var picked = g.Files.Where(f => f.IsSelected).Select(f => f.Path).ToList();
-                if (picked.Count == g.Files.Count && picked.Count > 0) picked.RemoveAt(0);
-                selected.AddRange(picked);
-            }
-            if (selected.Count == 0)
-            {
-                ThemedMessageBox.Show(LanguageService.T("Health_NoSelectionMsg"), LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Advanced_DeleteDuplicatesConfirm"), selected.Count),
-                    LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-
-            BtnDeleteDuplicates.IsEnabled = false;
-            StatusService.SetBusy(LanguageService.T("Advanced_DeletingDuplicates"));
-            var deleted = await DuplicateFileService.DeleteAsync(selected);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-
-            var deletedSet = new HashSet<string>(selected);
-            foreach (var g in _duplicateGroups.ToList())
-            {
-                foreach (var f in g.Files.Where(f => deletedSet.Contains(f.Path)).ToList()) g.Files.Remove(f);
-                if (g.Files.Count < 2) _duplicateGroups.Remove(g);
-            }
-            TxtDuplicateStatus.Text = string.Format(LanguageService.T("Advanced_DuplicatesDeletedPrefix"), deleted);
-            BtnDeleteDuplicates.IsEnabled = _duplicateGroups.Count > 0;
-            s_duplicateStatusCache = TxtDuplicateStatus.Text;
         }
 
         // ΝΕΟ - roadmap "Κλείδωμα φακέλων με κωδικούς" (ρητό αίτημα χρήστη) - βλ. FolderLockService για
@@ -326,16 +235,6 @@ namespace OptimizerWpf.Views
             BtnLockFolder.Content = LanguageService.Current == "el" ? "Κρυπτογράφηση αντιγράφου" : "Encrypt copy";
             ListStartup.ItemsSource = _startup;
             ListServices.ItemsSource = _services;
-            ListDuplicateGroups.ItemsSource = _duplicateGroups;
-
-            if (s_duplicateFolder != null)
-            {
-                TxtDuplicateFolder.Text = s_duplicateFolder;
-                BtnScanDuplicates.IsEnabled = true;
-            }
-            if (s_duplicateStatusCache != null) TxtDuplicateStatus.Text = s_duplicateStatusCache;
-            BtnDeleteDuplicates.IsEnabled = _duplicateGroups.Count > 0;
-
             _ = LoadBenchmarkDrivesAsync();
             _ = LoadStartupAsync();
             _ = LoadServicesAsync();

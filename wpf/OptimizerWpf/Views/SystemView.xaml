@@ -237,6 +237,7 @@
                         <Button x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
                         <Button x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
                     </WrapPanel>
+                    <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
                     <WrapPanel Margin="0,0,0,8">
                         <Button x:Name="BtnFindDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
                         <Button x:Name="BtnCancelDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>

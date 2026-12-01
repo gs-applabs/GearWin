@@ -60,6 +60,7 @@ jobs:
             [void]$classes.Add($name)
           }
           $groups = [ordered]@{
+            'MainWindow|TabLayout|PowerToolsCards|SystemView' = @('TabLayoutTests','AccessibleNamesTests')
             'LogoCacheService' = @('RecommendedIconTests')
             'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')
             'ProtectedOperationJournal' = @('SafePersistenceAndRepairTests','AutoGameProfileJournalTests','BackgroundAppJournalTests','BuiltInShellJournalTests','PowerIndexJournalTests','ServiceStartJournalTests','TweakRegistryJournalTests','UltimatePlanJournalTests')

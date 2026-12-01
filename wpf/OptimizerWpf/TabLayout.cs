@@ -40,7 +40,7 @@ namespace OptimizerWpf
             {
                 new TabSubPage("Sub_Repair", new TabPart("Health", "Repair"), new TabPart("System", "Timeline")),
                 new TabSubPage("Sub_Performance", new TabPart("Optimization", "Modes"), new TabPart("System", "Processes"), new TabPart("Advanced", "Benchmark")),
-                new TabSubPage("Sub_Cleanup", new TabPart("Health", "Cleanup"), new TabPart("System", "Storage"), new TabPart("Advanced", "Duplicates")),
+                new TabSubPage("Sub_Cleanup", new TabPart("Health", "Cleanup"), new TabPart("System", "Storage")),
                 new TabSubPage("Sub_Startup", new TabPart("Advanced", "Startup")),
             },
             ["Network"] = new[]
@@ -79,7 +79,7 @@ namespace OptimizerWpf
         private static readonly IReadOnlyDictionary<string, string?[]> NestedSections = new Dictionary<string, string?[]>
         {
             ["@Recovery"] = new[] { "Backups", "Backups", "Backups" },
-            ["@PowerTools"] = new[] { "Startup", "Startup", "Duplicates", "Security", "Benchmark" },
+            ["@PowerTools"] = new[] { "Startup", "Startup", "Security", "Benchmark" },
         };
 
         public static IReadOnlyList<TabSubPage>? SubPages(string tag) => Pages.TryGetValue(tag, out var p) ? p : null;

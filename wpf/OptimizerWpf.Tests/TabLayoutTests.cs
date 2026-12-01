@@ -207,5 +207,33 @@ namespace OptimizerWpf.Tests
                 Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
             });
         }
+
+        [Fact]
+        public void DuplicateFinderExistsExactlyOnceAndSearchResolvesItsActualHeader()
+        {
+            RunSta(() =>
+            {
+                var page = new CompositeTabView("Health", 2);
+                var header = Assert.IsType<TextBlock>(MainWindow.FindSearchAnchor(page, "Advanced_DuplicateFinder", visibleOnly: false));
+                Assert.Equal(LanguageService.T("Advanced_DuplicateFinder"), header.Text);
+                var host = Assert.IsType<StackPanel>(page.FindName("PageHost"));
+                Assert.DoesNotContain(host.Children.OfType<UserControl>(), view => view is AdvancedView);
+                Assert.Null(MainWindow.FindSearchAnchor(new CompositeTabView("Health", 3), "Advanced_DuplicateFinder", visibleOnly: false));
+            });
+        }
+
+        [Theory]
+        [InlineData("System", 0, "Sys_RamTitle")]
+        [InlineData("Health", 2, "System_Storage")]
+        [InlineData("Bloatware", 0, "Optimization_Drivers")]
+        [InlineData("Network", 1, "Network_QuickDns")]
+        [InlineData("System", 1, "Backup_Title")]
+        public void SearchResolvesRetainedTranslatedHeaderOnSelectedPage(string tag, int page, string key)
+        {
+            RunSta(() =>
+            {
+                Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView(tag, page), key, visibleOnly: false));
+            });
+        }
     }
 }
