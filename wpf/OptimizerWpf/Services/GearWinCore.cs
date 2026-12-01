@@ -38,6 +38,8 @@ internal sealed class OperationCoordinator
     private readonly List<Request> _pending = new();
     private readonly Func<int> _capacity;
     private const int MaxPending = 32;
+    // Optional queued work must never occupy all admission slots reserved for user actions.
+    internal const int MaxPendingBackground = 8;
     private bool _stopping;
     private long _softwareEpoch;
     internal long SoftwareEpoch => Interlocked.Read(ref _softwareEpoch);
@@ -104,6 +106,8 @@ internal sealed class OperationCoordinator
             if (_stopping) return Task.FromCanceled<IDisposable>(new CancellationToken(true));
             if (_pending.Count >= MaxPending)
                 return Task.FromException<IDisposable>(new InvalidOperationException("Maintenance queue is full."));
+            if (priority == CorePriority.Background && _pending.Count(p => p.Priority == CorePriority.Background) >= MaxPendingBackground)
+                return Task.FromException<IDisposable>(new InvalidOperationException("Background maintenance queue is full."));
             _pending.Add(request);
             Dispatch();
         }
