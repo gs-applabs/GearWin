@@ -22,6 +22,36 @@ public class MaintenanceSafetyTests
     public void UncertainPathsAreNeverClassifiedAsMissing(string path)
         => Assert.False(HealthCleanupService.IsConfirmedMissingLocalPath(path));
 
+    [Fact]
+    public void MissingRegistryPathRejectsAmbiguousNamesBeforeMissingAncestor()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gw_missing_" + System.Guid.NewGuid().ToString("N"));
+        Assert.True(HealthCleanupService.IsConfirmedMissingLocalPath(System.IO.Path.Combine(root, "app.exe")));
+        Assert.False(HealthCleanupService.IsConfirmedMissingLocalPath(System.IO.Path.Combine(root, "app.exe:stream")));
+        Assert.False(HealthCleanupService.IsConfirmedMissingLocalPath(System.IO.Path.Combine(root, "*.exe")));
+    }
+
+    [Theory]
+    [InlineData("{\"Name\":\"C:\\\\Old\\\\App.exe.FriendlyAppName\",\"Value\":\"Example\"}", true)]
+    [InlineData("{\"Name\":\"C:\\\\Old\\\\App.exe.FriendlyAppName\",\"Value\":null}", false)]
+    [InlineData("{\"Name\":\"C:\\\\Old\\\\App.exe.FriendlyAppName\",\"Value\":\"One\",\"Value\":\"Two\"}", false)]
+    [InlineData("{\"Name\":\"C:\\\\Old\\\\App.exe.FriendlyAppName\",\"Value\":\"One\",\"Extra\":true}", false)]
+    [InlineData("{\"Name\":\"Unknown\",\"Value\":\"One\"}", false)]
+    [InlineData("[]", false)]
+    public void RegistryBackupParserRejectsMalformedOrAmbiguousRecords(string json, bool valid)
+    {
+        using var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        if (valid) Assert.Equal("Example", HealthCleanupService.ParseMuiBackup(stream).Value);
+        else Assert.Throws<System.IO.InvalidDataException>(() => HealthCleanupService.ParseMuiBackup(stream));
+    }
+
+    [Fact]
+    public void RegistryBackupParserRejectsOversizedInput()
+    {
+        using var stream = new System.IO.MemoryStream(new byte[1024 * 1024 + 1]);
+        Assert.Throws<System.IO.InvalidDataException>(() => HealthCleanupService.ParseMuiBackup(stream));
+    }
+
     [Theory]
     [InlineData(true, 1, 1, true)]
     [InlineData(true, 0, 1, false)]
