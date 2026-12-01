@@ -110,6 +110,9 @@
     <Resource Include="Assets\nvme-icon.png" />
     <Resource Include="Assets\ssd-icon.png" />
     <PackageReference Include="System.Management" Version="11.0.0" />
+    <!-- Approved per-app intro: unchanged binary master, no new browser dependency. -->
+    <None Update="Assets\intro\intro.webm;Assets\intro\poster-clean.png;Assets\intro\README.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Θερμοκρασίες CPU/GPU/Δίσκου (ρητό αίτημα χρήστη, μετά από έρευνα - βλ. HANDOFF.md): καμία
          WMI κλάση δεν είναι αξιόπιστη σε όλο το hardware (επιβεβαιώθηκε ζωντανά - το
          MSFT_PhysicalDisk.GetStorageReliabilityCounter επέστρεψε τίποτα για NVMe δίσκο σε αυτό το

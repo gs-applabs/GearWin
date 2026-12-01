@@ -48,5 +48,29 @@ namespace OptimizerWpf.Tests
             Assert.Contains("UninstallSilent", body);
             Assert.True(body.IndexOf("UninstallSilent", StringComparison.Ordinal) < body.IndexOf("MsgBox", StringComparison.Ordinal), "the silent check must come before the MsgBox");
         }
+
+        [Fact]
+        public void IntroIsOptionalSilentSafeAndUsesThePinnedMaster()
+        {
+            var iss = Iss();
+            var intro = iss.Split('\n').Single(line => line.Contains("Parameters: \"--installer-intro"));
+            Assert.Contains("postinstall", intro);
+            Assert.Contains("skipifsilent", intro);
+            Assert.Contains("unchecked", intro);
+            Assert.DoesNotContain("nowait", intro);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var folder = Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "Assets", "intro");
+            using var video = File.OpenRead(Path.Combine(folder, "intro.webm"));
+            Assert.Equal(OptimizerWpf.IntroWindow.VideoSha256,
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(video)).ToLowerInvariant());
+            Assert.True(File.Exists(Path.Combine(folder, "poster-clean.png")));
+            Assert.Equal("Παράλειψη", OptimizerWpf.IntroWindow.SkipLabel("greek"));
+            Assert.Equal("Skip", OptimizerWpf.IntroWindow.SkipLabel("unknown"));
+            var langs = iss.Split('\n').Where(line => line.StartsWith("Name: ") && line.Contains("MessagesFile:"))
+                .Select(line => line.Split('"')[1]);
+            foreach (var lang in langs) Assert.Contains(lang + ".IntroDescription=", iss);
+        }
     }
 }

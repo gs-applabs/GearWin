@@ -134,6 +134,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
+ ; Optional local video, unchecked by default; skip all silent installs.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:IntroDescription}"; Flags: postinstall skipifsilent unchecked runascurrentuser
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -162,6 +164,20 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMa
 ; πραγματικά αλλαγμένα αρχεία (όχι όλα) σε αυτό το σενάριο.
 
 [CustomMessages]
+greek.IntroDescription=Προβολή εισαγωγής GearWin
+english.IntroDescription=Watch the GearWin introduction
+german.IntroDescription=GearWin-Einführung ansehen
+french.IntroDescription=Voir l’introduction GearWin
+arabic.IntroDescription=مشاهدة مقدمة GearWin
+hindi.IntroDescription=GearWin परिचय देखें
+spanish.IntroDescription=Ver la introducción de GearWin
+italian.IntroDescription=Guarda l’introduzione GearWin
+russian.IntroDescription=Посмотреть вступление GearWin
+chinese.IntroDescription=观看 GearWin 简介
+japanese.IntroDescription=GearWin のイントロを見る
+portuguese.IntroDescription=Ver a introdução do GearWin
+korean.IntroDescription=GearWin 소개 보기
+
 greek.ResetPromptText=Το {#MyAppName} άλλαξε ορισμένες ρυθμίσεις των Windows (π.χ. απόρρητο, εκκίνηση, δίκτυο, απόδοση). Θέλετε να επαναφερθούν όλες αυτές οι αλλαγές στις προηγούμενες τιμές τους πριν ολοκληρωθεί η απεγκατάσταση;
 english.ResetPromptText={#MyAppName} changed some Windows settings (e.g. privacy, startup, network, performance). Do you want to restore all of these changes to their previous values before uninstalling?
 german.ResetPromptText={#MyAppName} hat einige Windows-Einstellungen geändert (z. B. Datenschutz, Autostart, Netzwerk, Leistung). Möchten Sie alle diese Änderungen vor der Deinstallation auf ihre vorherigen Werte zurücksetzen?

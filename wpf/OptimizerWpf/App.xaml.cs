@@ -91,6 +91,19 @@ public partial class App : Application
         // πρέπει να τρέξει η κανονική εκκίνηση (tray, ενημερώσεις, single-instance mutex). Πριν, με ήδη τρέχον GearWin το
         // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
         if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
+        // Installer-only playback, before main application startup or services.
+        var intro = Array.IndexOf(e.Args, "--installer-intro");
+        if (intro >= 0)
+        {
+            try
+            {
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
+                MainWindow.Show();
+            }
+            catch { Shutdown(); }
+            return;
+        }
         Services.CrashLogService.Install();
 
         // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.

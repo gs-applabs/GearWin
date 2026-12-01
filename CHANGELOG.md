@@ -6,6 +6,9 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased — 7.1.0
+- Optional GearWin introduction at the end of interactive setup: original Spectrum R5 master, local native player, skip and reduced-motion behavior; silent setup never plays it. Real WebM/audio playback remains pending.
+
 ## Unreleased — GearWin 7.1.0 integration candidate
 
 - Demand-driven feature lifecycle, bounded work coordination, registry/service/power recovery journals, driver signer checks, and recovery safeguards. See ROADMAP.md and the cumulative pass log for exact scope and limitations.
