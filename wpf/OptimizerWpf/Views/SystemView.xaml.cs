@@ -33,6 +33,10 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListProcesses.ItemsSource = _processes;
             ListStorageResults.ItemsSource = _storage;
+            BtnFindDuplicates.Content = DupText("Εύρεση διπλοτύπων…", "Find duplicates…");
+            BtnCancelDuplicates.Content = DupText("Ακύρωση σάρωσης", "Cancel scan");
+            BtnCopyDuplicatePaths.Content = DupText("Αντιγραφή διαδρομών ομάδας", "Copy group paths");
+            TxtDuplicateStatus.Text = DupText("Επιλέξτε τοπικό φάκελο. Η σάρωση είναι μόνο για ανάγνωση.", "Choose a local folder. Scan is read-only.");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
 
@@ -362,6 +366,77 @@ namespace OptimizerWpf.Views
             else ThemedMessageBox.Show($"{LanguageService.T("Sys_KillFailedPrefix")}{row.Row.Name}{LanguageService.T("Sys_KillConfirmMid")}{row.Row.Pid}{LanguageService.T("Sys_KillFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
+        private System.Threading.CancellationTokenSource? _duplicateScan;
+        private static string DupText(string el, string en) => LanguageService.Current == "el" ? el : en;
+
+        private void BtnCancelDuplicates_Click(object sender, RoutedEventArgs e) => _duplicateScan?.Cancel();
+
+        private async void BtnFindDuplicates_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateScan != null || _viewLifetime == null || !IsLoaded) return;
+            var picker = new Microsoft.Win32.OpenFolderDialog { Multiselect = false,
+                Title = DupText("Επιλέξτε φάκελο για σάρωση", "Choose folder to scan") };
+            if (picker.ShowDialog() != true) return;
+            var lifetime = _viewLifetime;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            _duplicateScan = cancel;
+            ListDuplicateGroups.ItemsSource = null;
+            BtnCopyDuplicatePaths.IsEnabled = false;
+            BtnFindDuplicates.IsEnabled = false;
+            BtnCancelDuplicates.IsEnabled = true;
+            TxtDuplicateStatus.Text = DupText("Σάρωση διπλοτύπων…", "Scanning duplicates…");
+            using var busy = StatusService.BeginScope(TxtDuplicateStatus.Text);
+            try
+            {
+                var progress = new Progress<int>(count =>
+                {
+                    if (ReferenceEquals(_duplicateScan, cancel) && ReferenceEquals(_viewLifetime, lifetime) && IsLoaded)
+                        TxtDuplicateStatus.Text = DupText($"Εξετάστηκαν {count:N0} αρχεία…", $"Observed {count:N0} files…");
+                });
+                var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
+                if (cancel.IsCancellationRequested || !IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                // Keep the visual tree bounded; retain no hidden duplicate
+                // list across navigation. Nothing is selected for deletion.
+                var groups = result.Groups.Take(200).Select(group => new DuplicateGroupVm(group)).ToArray();
+                ListDuplicateGroups.ItemsSource = groups;
+                BtnCopyDuplicatePaths.IsEnabled = groups.Length > 0;
+                TxtDuplicateStatus.Text = DupText(
+                    $"Ομάδες: {result.Groups.Count:N0} · Αρχεία που εξετάστηκαν: {result.ObservedFiles:N0}. Εμφανίζονται έως 200 ομάδες. Λογικά μεγέθη, όχι εγγυημένος ελεύθερος χώρος.",
+                    $"Groups: {result.Groups.Count:N0} · Files observed: {result.ObservedFiles:N0}. Showing up to 200 groups. Logical sizes, not guaranteed reclaimed disk space.");
+                if (result.Incomplete)
+                    TxtDuplicateStatus.Text += DupText(" Μερική σάρωση: όριο, μη προσβάσιμα ή μη επιβεβαιωμένα αρχεία.", " Partial scan: limit, inaccessible or unverified files.");
+                if (result.LimitReached)
+                    TxtDuplicateStatus.Text += DupText(" Όριο 50.000 αρχείων.", " 50,000-file limit.");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = DupText("Η σάρωση ακυρώθηκε.", "Scan canceled.");
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+            }
+            finally
+            {
+                _duplicateScan = null;
+                BtnFindDuplicates.IsEnabled = true;
+                BtnCancelDuplicates.IsEnabled = false;
+            }
+        }
+
+        private void BtnCopyDuplicatePaths_Click(object sender, RoutedEventArgs e)
+        {
+            if (ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group) return;
+            try
+            {
+                Clipboard.SetText(string.Join(Environment.NewLine, group.Files.Select(f => f.Path)));
+                TxtDuplicateStatus.Text = DupText("Αντιγράφηκαν οι διαδρομές της ομάδας για χειροκίνητο έλεγχο. Επαληθεύστε τα αρχεία πριν από διαγραφή.",
+                    "Group paths copied for manual review. Revalidate files before deletion.");
+            }
+            catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
+        }
+
         private async void BtnFindLarge_Click(object sender, RoutedEventArgs e)
         {
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
@@ -550,12 +625,12 @@ namespace OptimizerWpf.Views
         public string Header { get; }
         public ObservableCollection<DuplicateFileRow> Files { get; }
 
-        // ΠΡΟ-επιλεγμένα όλα ΕΚΤΟΣ από το πρώτο - βλ. σχόλιο στο XAML.
+        // Read-only review: no file is preselected for removal.
         public DuplicateGroupVm(DuplicateGroup group)
         {
             Header = $"{QuickCleanService.FormatSize(group.SizeBytes)} × {group.Paths.Count}";
             Files = new ObservableCollection<DuplicateFileRow>(
-                group.Paths.Select((p, i) => new DuplicateFileRow(p, i > 0)));
+                group.Paths.Select(p => new DuplicateFileRow(p, false)));
         }
     }
 

@@ -26,6 +26,10 @@ namespace OptimizerWpf.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileIdentity info);
 
+        internal static bool IsSingleLinkRegularFile(SafeFileHandle handle) =>
+            GetFileInformationByHandle(handle, out var info) && info.Links == 1 &&
+            (info.Attributes & (uint)(FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline)) == 0;
+
         private const uint ReadAttributes = 0x80, GenericWrite = 0x40000000, DeleteAccess = 0x10000;
         private const uint OpenExisting = 3, OpenReparsePoint = 0x00200000;
         private const int FileDispositionInfo = 4;

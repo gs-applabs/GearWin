@@ -237,6 +237,28 @@
                         <Button x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
                         <Button x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
                     </WrapPanel>
+                    <WrapPanel Margin="0,0,0,8">
+                        <Button x:Name="BtnFindDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
+                        <Button x:Name="BtnCancelDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
+                        <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ListBox x:Name="ListDuplicateGroups" MaxHeight="270" Margin="0,0,0,8" AutomationProperties.Name="Duplicate file groups"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Header}" FontWeight="SemiBold"/>
+                                    <ItemsControl ItemsSource="{Binding Files}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate><TextBlock Text="{Binding Path}" TextWrapping="Wrap" FontSize="11"/></DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="280" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">

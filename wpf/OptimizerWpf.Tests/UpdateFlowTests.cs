@@ -125,5 +125,29 @@ namespace OptimizerWpf.Tests
             }
             finally { Directory.Delete(dir, true); }
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task DuplicateDetailedScanReportsLimitAndReviewNeverPreselectsDeletion()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_dup_limit_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                foreach (var name in new[] { "a.bin", "b.bin", "c.bin" })
+                    File.WriteAllText(Path.Combine(dir, name), "identical");
+                var limited = await AwaitWithCoreEvidence(DuplicateFileService.ScanDetailedAsync(
+                    new[] { dir }, 100, maxObserved: 2));
+                Assert.True(limited.LimitReached);
+                Assert.True(limited.Incomplete);
+                Assert.Equal(2, limited.ObservedFiles);
+                var group = Assert.Single(limited.Groups);
+                var vm = new OptimizerWpf.Views.DuplicateGroupVm(group);
+                Assert.All(vm.Files, row => Assert.False(row.IsSelected));
+                var full = await AwaitWithCoreEvidence(DuplicateFileService.ScanDetailedAsync(new[] { dir }, 100));
+                Assert.False(full.Incomplete);
+                Assert.Equal(3, Assert.Single(full.Groups).Paths.Count);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

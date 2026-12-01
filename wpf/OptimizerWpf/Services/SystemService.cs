@@ -457,7 +457,7 @@ namespace OptimizerWpf.Services
         // Εύρεση Διπλότυπων/Μεγάλων Αρχείων έτρεχε. ΙΔΙΟ μοτίβο διόρθωσης με το QuickCleanService's
         // DirSize αλλού στην εφαρμογή - αναδρομικός, ΑΝΑ-ΦΑΚΕΛΟ προστατευμένος περίπατος αντί για
         // αυτό, ώστε ένας απρόσβατος υποφάκελος να παραλείπεται αντί να ρίχνει όλη τη σάρωση.
-        internal static IEnumerable<string> SafeEnumerateFiles(string root)
+        internal static IEnumerable<string> SafeEnumerateFiles(string root, Action? incomplete = null)
         {
             // Do not traverse junctions, symbolic links or cloud reparse files.
             // Keep the existing per-directory error boundary.
@@ -465,7 +465,7 @@ namespace OptimizerWpf.Services
             pending.Push(root);
             var options = new System.IO.EnumerationOptions
             {
-                IgnoreInaccessible = true,
+                IgnoreInaccessible = incomplete == null,
                 AttributesToSkip = FileAttributes.ReparsePoint,
                 RecurseSubdirectories = false
             };
@@ -477,13 +477,13 @@ namespace OptimizerWpf.Services
                 try
                 {
                     if ((File.GetAttributes(dir) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                        continue;
+                        { incomplete?.Invoke(); continue; }
                     files = Directory.GetFiles(dir, "*", options);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete?.Invoke(); continue; }
                 foreach (var f in files) yield return f;
                 try { subdirs = Directory.GetDirectories(dir, "*", options); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete?.Invoke(); continue; }
                 foreach (var sub in subdirs) pending.Push(sub);
             }
         }
