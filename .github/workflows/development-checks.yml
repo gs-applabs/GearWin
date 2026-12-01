@@ -59,6 +59,7 @@ jobs:
             'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
             'Winget|Store|Update' = @('StoreUpdateRoutingTests','UpdateFlowTests','WingetServiceTests','WingetExitCodeTests','UpdaterStateTests','GitRepoUpdateTests')
             'Suite|InstalledAppDetector|ReleaseHygiene' = @('RegistryTraversalTests','InstalledAppDetectorTests','SuiteCatalogTests','ReleaseAndInstallerTests','ReleaseHygieneTests')
+            'Bloatware|RecommendedInventory|AppIconService|InstalledAppDetector' = @('RecommendedIconTests','PackagedInventoryTests','SafeUninstallTests','RegistryTraversalTests','UpdateFlowTests')
             'Disk|Storage|Duplicate|SystemService' = @('StorageResultRowTests','UpdateFlowTests','DriveTypeServiceTests')
             'FileShredder|MaintenancePaths' = @('FileShredderServiceTests','UpdateFlowTests','MaintenanceSafetyTests')
             'Sensor|GpuInfo|MyDevice|SharedTelemetry|HomeDiskMetadata|HomeView|SystemView' = @('SensorFallbackTests','SharedTelemetryTests','DriveMetadataSlotTests','DriveTypeServiceTests')

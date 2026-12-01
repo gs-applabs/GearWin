@@ -92,10 +92,24 @@ namespace OptimizerWpf.Services
         }
 
         public IEnumerable<UninstallEntry> UninstallEntries() =>
-            ReadRegistrations((hive, name, key) =>
-                key.GetValue("DisplayName") is string dn && dn.Length > 0
-                    ? new UninstallEntry(dn, key.GetValue("DisplayVersion") as string, key.GetValue("InstallLocation") as string)
-                    : null, userFirst: true, strict: false);
+            ReadInstalledRecords(userFirst: true).Select(row =>
+                new UninstallEntry(row.Title, row.Version, row.Location));
+
+        // Metadata only: a registration never authorizes execution or removal.
+        internal sealed record InstalledRecord(RegistryHive Hive, string KeyName, string Title,
+            string? Version, string? Location, string? Publisher, string? Uninstall,
+            string? DisplayIcon, bool SystemComponent, bool WindowsInstaller);
+
+        internal static IEnumerable<InstalledRecord> ReadInstalledRecords(bool userFirst = false, bool strict = false) =>
+            ReadRegistrations<InstalledRecord>((hive, name, key) =>
+            {
+                if (key.GetValue("DisplayName") is not string title || string.IsNullOrWhiteSpace(title)) return null;
+                return new InstalledRecord(hive, name, title.Trim(),
+                    key.GetValue("DisplayVersion") as string, key.GetValue("InstallLocation") as string,
+                    key.GetValue("Publisher") as string, key.GetValue("UninstallString") as string,
+                    key.GetValue("DisplayIcon") as string, key.GetValue("SystemComponent") != null,
+                    key.GetValue("WindowsInstaller") is int flag && flag == 1);
+            }, userFirst, strict);
 
         // Only registry traversal is shared. Each consumer chooses its own
         // evidence and trust policy. No registry handles escape the projection.

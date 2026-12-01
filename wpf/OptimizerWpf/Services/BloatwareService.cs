@@ -310,19 +310,26 @@ try {{
         {
             // Preserve the existing machine-first display-name selection and
             // strict scan failure; a partial registry read must not look complete.
-            var entries = SystemInstallProbe.ReadRegistrations<InstalledApp>((hive, name, sub) =>
-            {
-                var displayName = sub.GetValue("DisplayName") as string;
-                var uninstallString = sub.GetValue("UninstallString") as string;
-                if (string.IsNullOrEmpty(displayName) || string.IsNullOrEmpty(uninstallString) ||
-                    sub.GetValue("SystemComponent") != null) return null;
-                var product = SafeUninstallService.MatchMachineMsi(name, uninstallString,
-                    hive == RegistryHive.LocalMachine, sub.GetValue("WindowsInstaller") is int flag && flag == 1);
-                return new InstalledApp(displayName, sub.GetValue("Publisher") as string, uninstallString)
-                    { MachineProductCode = product, UsageExecutable = AppUsageReview.ParseDisplayIcon(sub.GetValue("DisplayIcon") as string) };
-            }, strict: true);
-            return (IReadOnlyList<InstalledApp>)entries.DistinctBy(app => app.DisplayName).OrderBy(a => a.DisplayName).ToList();
+            return ProjectInstalledApps(SystemInstallProbe.ReadInstalledRecords(strict: true));
         });
+
+        internal static IReadOnlyList<InstalledApp> ProjectInstalledApps(IEnumerable<SystemInstallProbe.InstalledRecord> records)
+        {
+            return records.Where(row => !row.SystemComponent && !string.IsNullOrEmpty(row.Uninstall))
+                .GroupBy(row => row.Title, StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                {
+                    var row = group.First();
+                    var unique = group.Count() == 1;
+                    var product = unique ? SafeUninstallService.MatchMachineMsi(row.KeyName, row.Uninstall!,
+                        row.Hive == RegistryHive.LocalMachine, row.WindowsInstaller) : null;
+                    return new InstalledApp(row.Title, row.Publisher, row.Uninstall!)
+                    {
+                        MachineProductCode = product,
+                        UsageExecutable = unique ? AppUsageReview.ParseDisplayIcon(row.DisplayIcon) : null
+                    };
+                }).OrderBy(row => row.DisplayName).ToList();
+        }
 
         // Exact-name candidates are advisory only, never automatic deletion targets.
         internal static bool IsResidualNameMatch(string appName, string folderName) =>

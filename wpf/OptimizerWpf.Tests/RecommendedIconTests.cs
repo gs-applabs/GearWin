@@ -89,4 +89,27 @@ public class RecommendedIconTests
     [InlineData("Visual C++ Microsoft.VCRedist.2015+.x64 14.51 winget", "Microsoft.VCRedist.2015+.x64", true)]
     public void InstalledPackageResultRequiresExactId(string output, string id, bool expected)
         => Assert.Equal(expected, BloatwareService.OutputContainsPackageId(output, id));
+
+    [Fact]
+    public void RegistrationCanConfirmPresenceWithoutAnIconAndUnknownRemainsUnknown()
+    {
+        var apps = new[] { new RecommendedApp("Browsers", "Google Chrome", "Google.Chrome"),
+            new RecommendedApp("Browsers", "Firefox", "Mozilla.Firefox") };
+        var ids = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = RecommendedInventoryService.BuildStates(apps, ids, false, new[] { "Google Chrome" });
+        Assert.Equal(true, result["Google.Chrome"]);
+        Assert.Null(result["Mozilla.Firefox"]);
+        Assert.Equal(false, RecommendedInventoryService.BuildStates(apps, ids, true, Array.Empty<string>())["Google.Chrome"]);
+    }
+
+    [Fact]
+    public void DuplicateDisplayNameCannotAuthorizeMachineMsiRemoval()
+    {
+        const string product = "{00000000-0000-0000-0000-000000000001}";
+        var machine = new SystemInstallProbe.InstalledRecord(Microsoft.Win32.RegistryHive.LocalMachine,
+            product, "Example", "1.0", null, "Example", "msiexec /x " + product, null, false, true);
+        Assert.Equal(product, Assert.Single(BloatwareService.ProjectInstalledApps(new[] { machine })).MachineProductCode);
+        var user = machine with { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Title = "example" };
+        Assert.Null(Assert.Single(BloatwareService.ProjectInstalledApps(new[] { machine, user })).MachineProductCode);
+    }
 }

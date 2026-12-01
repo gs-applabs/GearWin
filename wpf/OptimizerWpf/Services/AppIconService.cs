@@ -103,16 +103,14 @@ namespace OptimizerWpf.Services
 
         internal static IReadOnlyList<(string Title, string Path)> ReadInstalledIconEntries(string? appTitle = null)
         {
-            var entries = SystemInstallProbe.ReadRegistrations<IconEvidence>((hive, name, key) =>
+            var entries = SystemInstallProbe.ReadInstalledRecords().Select(row =>
             {
-                var title = key.GetValue("DisplayName") as string;
-                if (string.IsNullOrWhiteSpace(title) ||
-                    appTitle != null && !MatchesInstalledTitle(title, appTitle)) return null;
-                var path = ParseInstalledIconPath(key.GetValue("DisplayIcon") as string);
+                if (appTitle != null && !MatchesInstalledTitle(row.Title, appTitle)) return null;
+                var path = ParseInstalledIconPath(row.DisplayIcon);
                 if (path == null || !MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true) ||
                     !File.Exists(path)) return null;
-                return new IconEvidence(title, path);
-            });
+                return new IconEvidence(row.Title, path);
+            }).OfType<IconEvidence>();
             if (appTitle != null) entries = entries.Take(1);
             return entries.Select(row => (row.Title, row.Path)).ToArray();
         }

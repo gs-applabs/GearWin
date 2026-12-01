@@ -10,7 +10,8 @@ namespace OptimizerWpf.Services;
 internal static class RecommendedInventoryService
 {
     private static readonly object Gate = new();
-    private static Task<IReadOnlyDictionary<string, bool?>>? _active;
+    private sealed record Observation(IReadOnlyDictionary<string, bool?> Rows, int Generation, long Epoch);
+    private static Task<Observation>? _active;
     private static IReadOnlyDictionary<string, bool?>? _cached;
     private static long _cachedAt;
     private static long _cachedSoftwareEpoch;
@@ -21,34 +22,52 @@ internal static class RecommendedInventoryService
         lock (Gate) { _generation++; _cached = null; }
     }
 
-    internal static Task<IReadOnlyDictionary<string, bool?>> GetAsync(bool refresh = false)
+    internal static async Task<IReadOnlyDictionary<string, bool?>> GetAsync(bool refresh = false)
     {
-        lock (Gate)
+        while (true)
         {
-            if (_active is { IsCompleted: false }) return _active;
-            if (!refresh && _cached != null && _cachedSoftwareEpoch == GearWinCore.SoftwareEpoch && Environment.TickCount64 - _cachedAt < 120000)
-                return Task.FromResult(_cached);
-            return _active = ReadAsync(_generation);
+            Task<Observation> request;
+            lock (Gate)
+            {
+                if (_active is { IsCompleted: false }) request = _active;
+                else if (!refresh && _cached != null && _cachedSoftwareEpoch == GearWinCore.SoftwareEpoch &&
+                    SharedTelemetryService.IsFresh(Environment.TickCount64, _cachedAt, 120000))
+                    return _cached;
+                else request = _active = ReadAsync(_generation);
+            }
+            var observation = await request.ConfigureAwait(false);
+            lock (Gate)
+            {
+                if (observation.Generation == _generation && observation.Epoch == GearWinCore.SoftwareEpoch)
+                    return observation.Rows;
+            }
+            refresh = false;
         }
     }
 
-    private static async Task<IReadOnlyDictionary<string, bool?>> ReadAsync(int generation)
+    private static async Task<Observation> ReadAsync(int generation)
     {
         using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan).ConfigureAwait(false);
         var epoch = GearWinCore.SoftwareEpoch;
         var (output, exitCode, started) = await WingetService.ListInstalledWithinLeaseAsync().ConfigureAwait(false);
         var (ids, complete) = ParseInventory(output, started && exitCode == 0);
-        // Read uninstall titles once. Registry matches are positive corroboration only.
-        var titles = await Task.Run(() => AppIconService.ReadInstalledIconEntries().Select(row => row.Title).ToArray()).ConfigureAwait(false);
-        var result = BloatwareService.RecommendedApps.ToDictionary(a => a.WingetId,
-            a => ids.Contains(a.WingetId) || titles.Any(t => AppIconService.MatchesInstalledTitle(t, a.Title))
-                ? (bool?)true : complete ? false : null, StringComparer.OrdinalIgnoreCase);
+        // Registry titles corroborate presence, independently of icon resources.
+        var titles = await Task.Run(() => SystemInstallProbe.ReadInstalledRecords()
+            .Where(row => !row.SystemComponent).Select(row => row.Title).ToArray()).ConfigureAwait(false);
+        var result = BuildStates(BloatwareService.RecommendedApps, ids, complete, titles);
         lock (Gate)
         {
-            if (generation == _generation) { _cached = result; _cachedAt = Environment.TickCount64; _cachedSoftwareEpoch = epoch; }
+            if (generation == _generation && epoch == GearWinCore.SoftwareEpoch)
+            { _cached = result; _cachedAt = Environment.TickCount64; _cachedSoftwareEpoch = epoch; }
         }
-        return result;
+        return new Observation(result, generation, epoch);
     }
+
+    internal static IReadOnlyDictionary<string, bool?> BuildStates(IEnumerable<RecommendedApp> apps,
+        HashSet<string> ids, bool complete, IReadOnlyList<string> titles) =>
+        apps.ToDictionary(a => a.WingetId,
+            a => ids.Contains(a.WingetId) || titles.Any(t => AppIconService.MatchesInstalledTitle(t, a.Title))
+                ? (bool?)true : complete ? false : null, StringComparer.OrdinalIgnoreCase);
 
     internal static (HashSet<string> Ids, bool Complete) ParseInventory(string output, bool success)
     {
