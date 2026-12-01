@@ -106,6 +106,45 @@ public class GearWinCoreTests
     }
 
     [Fact]
+    public async Task BackgroundQueueCannotConsumeReservedUserSlots()
+    {
+        var core = new OperationCoordinator(() => 1);
+        using var active = await core.AcquireAsync(CoreWork.Repair, CorePriority.User);
+        var waiting = new Task<IDisposable>[OperationCoordinator.MaxPendingBackground];
+        for (int i = 0; i < waiting.Length; i++)
+            waiting[i] = core.AcquireAsync(CoreWork.UpdateScan, CorePriority.Background);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            core.AcquireAsync(CoreWork.UpdateScan, CorePriority.Background));
+        var user = core.AcquireAsync(CoreWork.Cleanup, CorePriority.User);
+        Assert.Equal(waiting.Length + 1, core.PendingCount);
+        active.Dispose();
+        using var cleanup = await user.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(waiting.Length, core.PendingCount);
+        foreach (var task in waiting) Assert.False(task.IsCompleted);
+        core.StopAccepting();
+        foreach (var task in waiting)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
+    [Fact]
+    public async Task CancellingBackgroundWaitRestoresReservedBackgroundCapacity()
+    {
+        var core = new OperationCoordinator(() => 1);
+        using var active = await core.AcquireAsync(CoreWork.Repair, CorePriority.User);
+        using var cancel = new CancellationTokenSource();
+        var first = core.AcquireAsync(CoreWork.UpdateScan, CorePriority.Background, cancel.Token);
+        for (int i = 1; i < OperationCoordinator.MaxPendingBackground; i++)
+            _ = core.AcquireAsync(CoreWork.UpdateScan, CorePriority.Background);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        var replacement = core.AcquireAsync(CoreWork.UpdateScan, CorePriority.Background);
+        Assert.False(replacement.IsCompleted);
+        Assert.Equal(OperationCoordinator.MaxPendingBackground, core.PendingCount);
+        core.StopAccepting();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => replacement);
+    }
+
+    [Fact]
     public async Task QueueIsBounded()
     {
         var core = new OperationCoordinator(() => 1);
