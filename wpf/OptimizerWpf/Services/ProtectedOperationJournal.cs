@@ -30,15 +30,37 @@ internal static class ProtectedOperationJournal
         if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted operation journal.");
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > 65536) throw new InvalidDataException("Oversized operation journal.");
-        using var doc = JsonDocument.Parse(stream);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException("Expected operation journal object.");
-        var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-        foreach (var prop in doc.RootElement.EnumerateObject())
-            if (!keys.Add(prop.Name)) throw new InvalidDataException("Duplicate journal field.");
-        var value = doc.RootElement.Deserialize<T>(Options);
-        if (value == null || !validate(value)) throw new InvalidDataException("Invalid operation journal.");
-        return value;
+        return Parse(stream, validate);
+    }
+
+    internal static T Parse<T>(Stream stream, Func<T, bool> validate) where T : class
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(stream);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Expected operation journal object.");
+            RejectDuplicateFields(doc.RootElement);
+            var value = doc.RootElement.Deserialize<T>(Options);
+            if (value == null || !validate(value)) throw new InvalidDataException("Invalid operation journal.");
+            return value;
+        }
+        catch (JsonException ex) { throw new InvalidDataException("Invalid operation journal JSON.", ex); }
+    }
+
+    private static void RejectDuplicateFields(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (!keys.Add(prop.Name)) throw new InvalidDataException("Duplicate journal field.");
+                RejectDuplicateFields(prop.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+            foreach (var item in element.EnumerateArray()) RejectDuplicateFields(item);
     }
 
     internal static void Save<T>(string path, T value, Func<T, bool> validate, bool replace = false) where T : class

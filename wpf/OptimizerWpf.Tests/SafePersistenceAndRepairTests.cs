@@ -114,4 +114,27 @@ public class SafePersistenceAndRepairTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    public sealed record FixtureValue(int Value);
+    public sealed record FixtureJournal(FixtureValue[] Items);
+
+    [Theory]
+    [InlineData("{\"Items\":[{\"Value\":1,\"Value\":2}]}")]
+    [InlineData("{\"Items\":[],\"Items\":[{\"Value\":1}]}")]
+    [InlineData("{\"Items\":[{\"Value\":1,\"Unknown\":2}]}")]
+    [InlineData("{not-json}")]
+    public void ProtectedJournalRejectsAmbiguousNestedData(string json)
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        Assert.Throws<InvalidDataException>(() => ProtectedOperationJournal.Parse<FixtureJournal>(
+            stream, v => v.Items != null && v.Items.Length == 1));
+    }
+
+    [Fact]
+    public void ProtectedJournalAcceptsValidNestedData()
+    {
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{\"Items\":[{\"Value\":42}]}"));
+        Assert.Equal(42, Assert.Single(ProtectedOperationJournal.Parse<FixtureJournal>(
+            stream, v => v.Items != null && v.Items.Length == 1).Items).Value);
+    }
 }

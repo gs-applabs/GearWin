@@ -112,4 +112,16 @@ public class RecommendedIconTests
         var user = machine with { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Title = "example" };
         Assert.Null(Assert.Single(BloatwareService.ProjectInstalledApps(new[] { machine, user })).MachineProductCode);
     }
+
+    [Fact]
+    public void LogoCacheBudgetsPreserveActiveDecodesAndMostRecentCompletedImages()
+    {
+        Assert.Equal(4, LogoCacheService.CacheBudget(PerformanceTier.Low));
+        Assert.Equal(24, LogoCacheService.CacheBudget(PerformanceTier.Balanced));
+        var entries = new[] { ("old", 1L, true), ("active", 2L, false),
+            ("newer", 3L, true), ("current", 4L, true) };
+        Assert.Equal(new[] { "old" }, LogoCacheService.SelectEvictions(entries, 2, null));
+        Assert.Equal(new[] { "newer" }, LogoCacheService.SelectEvictions(entries, 2, "old"));
+        Assert.Empty(LogoCacheService.SelectEvictions(entries, 3, null));
+    }
 }
