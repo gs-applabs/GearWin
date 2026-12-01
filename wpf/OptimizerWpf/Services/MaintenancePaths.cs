@@ -151,12 +151,24 @@ internal static class MaintenancePaths
         {
             try
             {
+                var full = Path.GetFullPath(file);
                 long length;
-                using (var probe = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
-                    length = probe.Length;
-                if (!IsOrdinaryLocalPath(file) || IsProtectedMaintenancePath(file) || File.GetLastWriteTimeUtc(file) > cutoff || (exclude != null && exclude(file))) { incomplete?.Invoke(); continue; }
-                File.Delete(file);
-                if (!File.Exists(file)) removed += length;
+                bool requested;
+                using (var handle = FileShredderService.OpenDuplicateReviewHandle(full, true))
+                {
+                    if (handle.IsInvalid ||
+                        !FileShredderService.GetFileInformationByHandle(handle, out var identity) ||
+                        !FileShredderService.SafeIdentity(identity) ||
+                        !FileShredderService.ResolvedPathEquals(handle, full))
+                    { incomplete?.Invoke(); continue; }
+                    var writeTime = DateTime.FromFileTimeUtc(((long)identity.WriteHigh << 32) | identity.WriteLow);
+                    if (writeTime > cutoff || (exclude != null && exclude(full)))
+                    { incomplete?.Invoke(); continue; }
+                    length = checked((long)(((ulong)identity.SizeHigh << 32) | identity.SizeLow));
+                    requested = FileShredderService.RemoveMaintenanceFile(handle, full, root, identity);
+                }
+                // Do not count delete-pending, replacement, inaccessible or unknown paths.
+                if (requested && ClassifyLocalPath(full) == PathStatus.Missing) removed += length;
                 else incomplete?.Invoke();
             }
             catch { incomplete?.Invoke(); /* inaccessible or active: leave intact */ }
