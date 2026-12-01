@@ -106,6 +106,44 @@ public class QuickCleanServiceTests
     }
 
     [Fact]
+    public void SharedCleanupRejectsReadOnlyAndHardlinkedFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("gw_nativeclean_").FullName;
+        try
+        {
+            var ordinary = Path.Combine(root, "ordinary.bin");
+            var readOnly = Path.Combine(root, "readonly.bin");
+            var linked = Path.Combine(root, "linked.bin");
+            var alias = Path.Combine(root, "alias.bin");
+            File.WriteAllBytes(ordinary, new byte[23]);
+            File.WriteAllBytes(readOnly, new byte[11]);
+            File.WriteAllBytes(linked, new byte[17]);
+            Assert.True(CreateCleanupHardLink(alias, linked, IntPtr.Zero));
+            foreach (var path in new[] { ordinary, readOnly, linked, alias })
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-3));
+            File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+            bool incomplete = false;
+            Assert.Equal(23L, MaintenancePaths.CleanFiles(root, TimeSpan.FromDays(2), incomplete: () => incomplete = true));
+            Assert.True(incomplete);
+            Assert.False(File.Exists(ordinary));
+            Assert.True(File.Exists(readOnly));
+            Assert.True(File.Exists(linked));
+            Assert.True(File.Exists(alias));
+            Assert.Equal(17, File.ReadAllBytes(linked).Length);
+        }
+        finally
+        {
+            foreach (var path in Directory.GetFiles(root)) File.SetAttributes(path, FileAttributes.Normal);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CreateCleanupHardLink(string newPath, string existingPath, IntPtr reserved);
+
+    [Fact]
     public void PartialCleanupExceptionRetainsConfirmedLogicalBytes()
     {
         var error = new PartialCleanupException(4096);
