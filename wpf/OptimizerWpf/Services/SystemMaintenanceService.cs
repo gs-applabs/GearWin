@@ -46,6 +46,9 @@ internal static class SystemMaintenanceService
 
     internal static Task<long> ScheduledCleanAsync() => QuickCleanService.RunExclusiveAsync(() =>
     {
+        // Check after admission: a queued task must not run using a revoked preference.
+        if (!AppSettingsService.ScheduledMaintenanceOptedIn())
+            throw new OperationCanceledException("Scheduled maintenance is not opted in.");
         if (MaintenancePaths.VerifiedUserTemp() is not string temp)
             throw new PartialCleanupException(0);
         bool incomplete = false;
