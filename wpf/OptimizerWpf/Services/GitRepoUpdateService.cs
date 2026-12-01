@@ -17,27 +17,47 @@ namespace OptimizerWpf.Services
         private static readonly TimeSpan CmdTimeout = TimeSpan.FromSeconds(40);
 
         public static IReadOnlyList<string> FindRepos(string root, int maxDepth = 3, int maxRepos = 60)
+            => FindReposBounded(root, maxDepth, maxRepos, 4000, CancellationToken.None, null);
+
+        internal static IReadOnlyList<string> FindReposBounded(string root, int maxDepth, int maxRepos,
+            int maxDirectories, CancellationToken ct, Action? incomplete)
         {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxDepth);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRepos);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDirectories);
             var found = new List<string>();
+            int visited = 0;
+            bool truncated = false;
             void Walk(string dir, int depth)
             {
-                if (found.Count >= maxRepos) return;
+                ct.ThrowIfCancellationRequested();
+                if (found.Count >= maxRepos || visited >= maxDirectories) { truncated = true; return; }
+                visited++;
                 try
                 {
                     if (Directory.Exists(Path.Combine(dir, ".git"))) { found.Add(dir); return; }   // repo: δεν κατεβαίνουμε μέσα του
                     if (depth >= maxDepth) return;
                     foreach (var sub in Directory.EnumerateDirectories(dir))
                     {
-                        if (found.Count >= maxRepos) break;
+                        ct.ThrowIfCancellationRequested();
+                        if (found.Count >= maxRepos || visited >= maxDirectories) { truncated = true; break; }
+                        // Count excluded directories too, so very large shallow trees are bounded.
                         var name = Path.GetFileName(sub);
-                        if (name.StartsWith('.') || name is "node_modules" or "bin" or "obj") continue;
-                        if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;   // όχι junctions/symlinks
+                        if (name.StartsWith('.') || name is "node_modules" or "bin" or "obj")
+                        {
+                            visited++;
+                            continue;
+                        }
+                        if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) { visited++; continue; } // no junctions/symlinks
                         Walk(sub, depth + 1);
                     }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { truncated = true; }
             }
+            ct.ThrowIfCancellationRequested();
             if (MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true) && Directory.Exists(root)) Walk(root, 0);
+            else truncated = true;
+            if (truncated) incomplete?.Invoke();
             return found;
         }
 
@@ -98,9 +118,11 @@ namespace OptimizerWpf.Services
             ct.ThrowIfCancellationRequested();
             var list = new List<WingetUpdate>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var root in roots.Take(10))
+            var selectedRoots = roots.Take(11).ToArray();
+            if (selectedRoots.Length > 10) incomplete?.Invoke();
+            foreach (var root in selectedRoots.Take(10))
             {
-                foreach (var repo in FindRepos(root))
+                foreach (var repo in FindReposBounded(root, 3, 60, 4000, ct, incomplete))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (!IsSafeRepoPath(repo)) { incomplete?.Invoke(); continue; }
