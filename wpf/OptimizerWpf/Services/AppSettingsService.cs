@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -220,6 +221,27 @@ namespace OptimizerWpf.Services
                     return _cache;
                 }
             }
+        }
+
+        // Unattended mutations require a fresh primary file, never recovered
+        // or cached preferences from an earlier opt-in.
+        internal static bool ScheduledMaintenanceOptedIn() => ScheduledMaintenanceOptedIn(StorePath);
+
+        internal static bool ScheduledMaintenanceOptedIn(string path)
+        {
+            try
+            {
+                ValidateSettingsPath(path);
+                using var document = JsonDocument.Parse(ReadSettingsFile(path));
+                if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+                var matches = document.RootElement.EnumerateObject()
+                    .Where(p => string.Equals(p.Name, nameof(AppSettings.ScheduledMaintenanceEnabled), StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                return matches.Length == 1 &&
+                    matches[0].Name == nameof(AppSettings.ScheduledMaintenanceEnabled) &&
+                    matches[0].Value.ValueKind == JsonValueKind.True;
+            }
+            catch { return false; }
         }
 
         private static void ValidateStorePath() => ValidateSettingsPath(StorePath);
