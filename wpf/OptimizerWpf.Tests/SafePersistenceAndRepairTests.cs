@@ -115,6 +115,43 @@ public class SafePersistenceAndRepairTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void ScheduledMaintenanceRequiresFreshExplicitPrimaryOptIn()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_scheduled_").FullName;
+        var path = Path.Combine(dir, "AppSettings.json");
+        try
+        {
+            File.WriteAllText(path + ".bak", "{\"ScheduledMaintenanceEnabled\":true}");
+            Assert.False(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+            File.WriteAllText(path, "{\"ScheduledMaintenanceEnabled\":true}");
+            Assert.True(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+            File.WriteAllText(path, "{\"ScheduledMaintenanceEnabled\":false}");
+            Assert.False(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+            File.WriteAllText(path, "{\"ScheduledMaintenanceEnabled\":true,\"ScheduledMaintenanceEnabled\":false}");
+            Assert.False(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+            File.WriteAllText(path, "{\"ScheduledMaintenanceEnabled\":true,\"scheduledmaintenanceenabled\":true}");
+            Assert.False(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+            File.WriteAllText(path, "corrupt");
+            Assert.False(AppSettingsService.ScheduledMaintenanceOptedIn(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData(false, true, true, 0)]
+    [InlineData(true, false, false, 2)]
+    [InlineData(true, false, true, 2)]
+    [InlineData(true, true, false, 0)]
+    [InlineData(true, true, true, 1)]
+    public void ScheduledMaintenanceRequiresCompleteHealthAndStorageIssue(bool optedIn, bool complete, bool storage, int expected)
+    {
+        var issues = new System.Collections.Generic.List<HealthIssue>();
+        if (!complete) issues.Add(new HealthIssue("unknown", "Unknown"));
+        if (storage) issues.Add(new HealthIssue("disk", "Storage"));
+        Assert.Equal(expected, AdvancedToolsService.ScheduledMaintenanceDecision(optedIn, new HealthResult(75, issues)));
+    }
+
     public sealed record FixtureValue(int Value);
     public sealed record FixtureJournal(FixtureValue[] Items);
 
