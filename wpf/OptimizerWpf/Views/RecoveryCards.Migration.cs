@@ -11,6 +11,13 @@ namespace OptimizerWpf.Views
 {
     public partial class RecoveryCards
     {
+        private sealed record MigrationInstallChoice(ApplicationPlan Plan)
+        {
+            public string Label => Plan.Candidate!.PackageId + " [winget]";
+        }
+        private int _migrationInstallGeneration = -1;
+        private System.Threading.CancellationTokenSource? _migrationInstallStop;
+
         private void TranslateMigrationPlanUi()
         {
             TxtMigrationPlanHelp.Text = LanguageService.T("Migration_PlanHelp");
@@ -18,6 +25,10 @@ namespace OptimizerWpf.Views
             BtnCreateMigrationPlan.Content = LanguageService.T("Migration_CreatePlan");
             ChkCompareDestination.Content = LanguageService.T("Migration_CompareDestination");
             ChkVerifyLocalWindows.Content = LanguageService.T("Migration_VerifyLocalWindows");
+            BtnInstallMigrationSelected.Content = Translation("Εγκατάσταση επιλεγμένων (WinGet)", "Install selected (WinGet)");
+            BtnStopMigrationInstall.Content = Translation("Διακοπή μετά την τρέχουσα εγκατάσταση", "Stop after current installation");
+            TxtMigrationInstallHelp.Text = Translation("Επιλέξτε έως 20 ακριβή IDs από το τοπικό σχέδιο. Store και Linux παραμένουν χειροκίνητα. Δεν γίνεται αποδοχή νέων όρων αυτόματα.",
+                "Select up to 20 exact IDs from the local plan. Store and Linux remain manual. New agreements are not accepted automatically.");
         }
 
         private static string? SelectMigrationInput(string title)
@@ -83,6 +94,12 @@ namespace OptimizerWpf.Views
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
             ListMigrationPreview.ItemsSource = null;
             ListMigrationPreview.Visibility = Visibility.Collapsed;
+            _migrationInstallGeneration = -1;
+            ListMigrationInstall.ItemsSource = null;
+            ListMigrationInstall.Visibility = Visibility.Collapsed;
+            ListMigrationInstallResults.ItemsSource = null;
+            BtnInstallMigrationSelected.IsEnabled = false;
+            int planGeneration = _viewGeneration;
             try
             {
                 var fullOutput = Path.GetFullPath(output);
@@ -145,9 +162,93 @@ namespace OptimizerWpf.Views
                     lines.Add(Translation("Διαβάστε τις προειδοποιήσεις στο πλήρες JSON.", "Read inventory warnings in the full JSON."));
                 ListMigrationPreview.ItemsSource = lines;
                 ListMigrationPreview.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (verifyLocal && IsLoaded && planGeneration == _viewGeneration &&
+                    report.Target.OperatingSystem == "windows")
+                {
+                    var choices = report.Applications.Where(WingetService.IsMigrationInstallCandidate)
+                        .Where(a => a.Verification?.Status != VerificationStatus.InstalledOnDestination)
+                        .DistinctBy(a => a.Candidate!.PackageId, StringComparer.OrdinalIgnoreCase)
+                        .Take(200).Select(a => new MigrationInstallChoice(a)).ToArray();
+                    _migrationInstallGeneration = planGeneration;
+                    ListMigrationInstall.ItemsSource = choices;
+                    ListMigrationInstall.Visibility = choices.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                    BtnInstallMigrationSelected.IsEnabled = choices.Length > 0;
+                    if (choices.Length == 200)
+                        TxtMigrationPlanStatus.Text += Translation(" · Εμφανίζονται έως 200 υποψήφια πακέτα.", " · Up to 200 candidate packages displayed.");
+                }
             }
             catch (Exception ex) { TxtMigrationPlanStatus.Text = ex.Message; }
             finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
+        }
+
+        private void StopMigrationInstall_Click(object sender, RoutedEventArgs e) => _migrationInstallStop?.Cancel();
+
+        private async void InstallMigrationSelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _viewLifetime == null || _migrationInstallStop != null ||
+                _migrationInstallGeneration != _viewGeneration || !BtnInstallMigrationSelected.IsEnabled) return;
+            var selected = ListMigrationInstall.SelectedItems.OfType<MigrationInstallChoice>().ToArray();
+            if (selected.Length == 0 || selected.Length > 20)
+            {
+                TxtMigrationPlanStatus.Text = Translation("Επιλέξτε 1–20 πακέτα.", "Select 1–20 packages.");
+                return;
+            }
+            var detail = string.Join("\n", selected.Select(row => row.Label));
+            if (ThemedMessageBox.Show(Translation("Να εγκατασταθούν οι παρακάτω εφαρμογές από WinGet στον παρόντα υπολογιστή; Ελέγξτε τα IDs. Δεν επανεγκαθίστανται ήδη εγκατεστημένες εφαρμογές.\n\n",
+                    "Install these applications from WinGet on this PC? Review the exact IDs. Already installed applications will not be upgraded.\n\n") + detail,
+                    "GearWin — Migration", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            int generation = _viewGeneration;
+            using var stop = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
+            _migrationInstallStop = stop;
+            BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
+            ListMigrationInstall.IsEnabled = false;
+            BtnStopMigrationInstall.IsEnabled = true;
+            var results = new System.Collections.ObjectModel.ObservableCollection<string>();
+            ListMigrationInstallResults.ItemsSource = results;
+            ListMigrationInstallResults.Visibility = Visibility.Visible;
+            int next = 0;
+            try
+            {
+                if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed &&
+                    ThemedMessageBox.Show(Translation("Δεν επιβεβαιώθηκε σημείο επαναφοράς. Συνέχεια;", "A restore point was not confirmed. Continue?"),
+                        "GearWin — Migration", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                for (; next < selected.Length;)
+                {
+                    if (stop.IsCancellationRequested || generation != _viewGeneration) break;
+                    var item = selected[next];
+                    TxtMigrationPlanStatus.Text = $"{next + 1}/{selected.Length}: {item.Label}";
+                    var result = await WingetService.InstallMigrationPackageAsync(item.Plan, stop.Token);
+                    var label = result.Outcome switch
+                    {
+                        WingetService.MigrationInstallOutcome.Installed => Translation("Επιβεβαιωμένη εγκατάσταση", "Installation confirmed"),
+                        WingetService.MigrationInstallOutcome.AlreadyInstalled => Translation("Ήδη εγκατεστημένο", "Already installed"),
+                        WingetService.MigrationInstallOutcome.RestartRequired => Translation("Απαιτείται επανεκκίνηση", "Restart required"),
+                        WingetService.MigrationInstallOutcome.Rejected => Translation("Απορρίφθηκε", "Rejected"),
+                        WingetService.MigrationInstallOutcome.NotStarted => Translation("Δεν ξεκίνησε", "Not started"),
+                        _ => Translation("Μη επιβεβαιωμένο — απαιτείται έλεγχος", "Not confirmed — review required")
+                    };
+                    results.Add($"{item.Label}: {label}" + (result.ExitCode.HasValue ? $" (0x{unchecked((uint)result.ExitCode.Value):X8})" : ""));
+                    next++;
+                    // Uncertain mutation and restart stop the batch. No blind retries.
+                    if (result.Outcome is not (WingetService.MigrationInstallOutcome.Installed or WingetService.MigrationInstallOutcome.AlreadyInstalled)) break;
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            catch (Exception ex) { results.Add(ex.Message); }
+            finally
+            {
+                for (; next < selected.Length; next++)
+                    results.Add($"{selected[next].Label}: " + Translation("Δεν εκτελέστηκε / μη επιβεβαιωμένο", "Not attempted / unconfirmed"));
+                _migrationInstallStop = null;
+                _migrationInstallGeneration = -1;
+                ListMigrationInstall.ItemsSource = null;
+                ListMigrationInstall.IsEnabled = true;
+                ListMigrationInstall.Visibility = Visibility.Collapsed;
+                BtnStopMigrationInstall.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
+                BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true;
+                TxtMigrationPlanStatus.Text = Translation("Η παρτίδα ολοκληρώθηκε ή διακόπηκε. Για νέα προσπάθεια δημιουργήστε νέο τοπικό σχέδιο.",
+                    "Batch ended or stopped. Create a fresh local plan before another attempt.");
+            }
         }
     }
 }

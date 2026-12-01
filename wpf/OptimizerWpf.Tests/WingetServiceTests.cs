@@ -247,4 +247,41 @@ public class WingetServiceTests
         Assert.False(result.Ok);
         Assert.NotNull(result.Reason);
     }
+
+    [Theory]
+    [InlineData("Vendor.App", "winget", true)]
+    [InlineData("Vendor.App", null, true)]
+    [InlineData("Vendor.App", "msstore", false)]
+    [InlineData("-force", "winget", false)]
+    [InlineData("Vendor.App\" --force", "winget", false)]
+    [InlineData("Vendor.App\nOther", "winget", false)]
+    public void MigrationInstallAcceptsOnlyLiteralCommunityPackageIds(string id, string? source, bool allowed)
+    {
+        var entry = new GearWin.Migration.ApplicationPlan("Example", GearWin.Migration.PlanStatus.CommandPreview,
+            new GearWin.Migration.PackageCandidate(GearWin.Migration.PackageManager.Winget, id, source),
+            new GearWin.Migration.CommandPreview("untrusted.exe", new[] { "--force" }), "Fixture");
+        Assert.Equal(allowed, WingetService.IsMigrationInstallCandidate(entry));
+        if (allowed)
+        {
+            var args = WingetService.MigrationInstallArguments(id);
+            Assert.Contains("--no-upgrade", args);
+            Assert.Contains("--source winget", args);
+            Assert.DoesNotContain("--force", args);
+            Assert.DoesNotContain("--accept-package-agreements", args);
+        }
+        Assert.False(WingetService.IsMigrationInstallCandidate(entry with { Status = GearWin.Migration.PlanStatus.Manual }));
+    }
+
+    [Fact]
+    public void MigrationInstallDistinguishesAbsenceFromUnverifiedOutput()
+    {
+        var id = "Vendor.App";
+        Assert.Equal(WingetService.MigrationPresence.Unknown, WingetService.InterpretMigrationPresence(id, "", 0, true));
+        Assert.Equal(WingetService.MigrationPresence.Unknown, WingetService.InterpretMigrationPresence(id, "", -1, false));
+        Assert.Equal(WingetService.MigrationPresence.Absent, WingetService.InterpretMigrationPresence(id, "", unchecked((int)0x8a150014u), true));
+        var header = Row("Name", "Id", "Version", "Available", "Source");
+        var good = header + "\n" + new string('-', header.Length) + "\n" + Row("Example", id, "1.0", "", "winget");
+        Assert.Equal(WingetService.MigrationPresence.Present, WingetService.InterpretMigrationPresence(id, good, 0, true));
+        Assert.Equal(WingetService.MigrationPresence.Unknown, WingetService.InterpretMigrationPresence(id, good + "\n" + Row("Example", id, "1.0", "", "winget"), 0, true));
+    }
 }

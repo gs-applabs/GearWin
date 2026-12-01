@@ -1108,6 +1108,70 @@ namespace OptimizerWpf.Services
             }, ct: ct);
         }
 
+        internal enum MigrationInstallOutcome { Rejected, AlreadyInstalled, Installed, NotConfirmed, RestartRequired, NotStarted }
+        internal enum MigrationPresence { Absent, Present, Unknown }
+
+        internal static bool IsMigrationInstallCandidate(GearWin.Migration.ApplicationPlan entry) =>
+            entry.Status == GearWin.Migration.PlanStatus.CommandPreview &&
+            entry.Candidate is { Manager: GearWin.Migration.PackageManager.Winget } candidate &&
+            (candidate.Source is null or "winget") &&
+            candidate.PackageId is { Length: > 0 and <= 200 } id &&
+            Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9._+-]*\z", RegexOptions.CultureInvariant) &&
+            entry.Source?.Kind != GearWin.Migration.InventorySource.WindowsSelectedExecutable;
+
+        internal static MigrationPresence InterpretMigrationPresence(string id, string output, int exitCode, bool started)
+        {
+            if (!started) return MigrationPresence.Unknown;
+            if (unchecked((uint)exitCode) == 0x8a150014u && string.IsNullOrWhiteSpace(output))
+                return MigrationPresence.Absent;
+            if (unchecked((uint)exitCode) == 0x8a150014u)
+                return ParseWingetTable(output, requireExplicitSource: true, scopedSource: "winget").Count == 0
+                    ? MigrationPresence.Absent : MigrationPresence.Unknown;
+            if (exitCode != 0) return MigrationPresence.Unknown;
+            var rows = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "winget");
+            return rows.Count == 1 && string.Equals(rows[0].Id, id, StringComparison.OrdinalIgnoreCase)
+                ? MigrationPresence.Present : MigrationPresence.Unknown;
+        }
+
+        internal static string MigrationInstallArguments(string id)
+        {
+            if (id.Length > 200 || !Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9._+-]*\z", RegexOptions.CultureInvariant))
+                throw new ArgumentException("Invalid package identity.", nameof(id));
+            // No imported commands, manifests, override arguments, force, silent
+            // agreement acceptance, or existing-version upgrade.
+            return $"install --id \"{id}\" --exact --source winget --no-upgrade --disable-interactivity";
+        }
+
+        internal static async Task<(MigrationInstallOutcome Outcome, int? ExitCode)> InstallMigrationPackageAsync(
+            GearWin.Migration.ApplicationPlan entry, CancellationToken stop)
+        {
+            if (!IsMigrationInstallCandidate(entry)) return (MigrationInstallOutcome.Rejected, null);
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: stop).ConfigureAwait(false);
+            var prior = ActiveScanToken.Value;
+            try
+            {
+                string id = entry.Candidate!.PackageId;
+                ActiveScanToken.Value = stop;
+                var args = $"list --id \"{id}\" --exact --source winget --disable-interactivity";
+                var before = await RunToolAsync("winget.exe", args, TimeSpan.FromSeconds(60), closeInput: true).ConfigureAwait(false);
+                var state = InterpretMigrationPresence(id, before.Output, before.ExitCode, before.Started);
+                if (state == MigrationPresence.Present) return (MigrationInstallOutcome.AlreadyInstalled, before.ExitCode);
+                if (state != MigrationPresence.Absent) return (MigrationInstallOutcome.NotConfirmed, before.ExitCode);
+                stop.ThrowIfCancellationRequested();
+                // Stop applies between transactions, never to an active installer
+                // due to tab navigation or the user's stop-after-current request.
+                ActiveScanToken.Value = CancellationToken.None;
+                var attempt = await RunToolAsync("winget.exe", MigrationInstallArguments(id),
+                    TimeSpan.FromMinutes(20), closeInput: true).ConfigureAwait(false);
+                if (!attempt.Started) return (MigrationInstallOutcome.NotStarted, null);
+                if (attempt.ExitCode is 3010 or 1641) return (MigrationInstallOutcome.RestartRequired, attempt.ExitCode);
+                var after = await RunToolAsync("winget.exe", args, TimeSpan.FromSeconds(60), closeInput: true).ConfigureAwait(false);
+                return (attempt.ExitCode == 0 && InterpretMigrationPresence(id, after.Output, after.ExitCode, after.Started) == MigrationPresence.Present
+                    ? MigrationInstallOutcome.Installed : MigrationInstallOutcome.NotConfirmed, attempt.ExitCode);
+            }
+            finally { ActiveScanToken.Value = prior; }
+        }
+
         private static Task<(string Output, int ExitCode, bool Started)> RunToolAsync(string fileName, string arguments) =>
             RunToolAsync(fileName, arguments, TimeSpan.FromSeconds(30));
 

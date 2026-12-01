@@ -61,6 +61,7 @@ jobs:
           }
           $groups = [ordered]@{
             'LogoCacheService' = @('RecommendedIconTests')
+            'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')
             'ProtectedOperationJournal' = @('SafePersistenceAndRepairTests','AutoGameProfileJournalTests','BackgroundAppJournalTests','BuiltInShellJournalTests','PowerIndexJournalTests','ServiceStartJournalTests','TweakRegistryJournalTests','UltimatePlanJournalTests')
             'Health|Restore|RecoveryMetadata|MemoryCleaner' = @('HealthTimelineTests','RestorePointVerificationTests','RecoveryMetadataProbeTests','MemoryCleanerTests')
             'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
