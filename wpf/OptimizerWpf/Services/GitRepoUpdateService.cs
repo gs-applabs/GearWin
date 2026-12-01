@@ -105,7 +105,7 @@ namespace OptimizerWpf.Services
                     ct.ThrowIfCancellationRequested();
                     if (!IsSafeRepoPath(repo)) { incomplete?.Invoke(); continue; }
                     if (!seen.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(repo)))) continue;
-                    var fetch = await GitAsync(repo, ct, "fetch", "--quiet");
+                    var fetch = await GitAsync(repo, ct, "fetch", "--quiet", "--no-recurse-submodules");
                     if (!fetch.Started) { incomplete?.Invoke(); return list; }
                     if (fetch.Exit != 0) { incomplete?.Invoke(); continue; }
                     var behind = await GitAsync(repo, ct, "rev-list", "--count", "HEAD..@{u}");
@@ -121,18 +121,48 @@ namespace OptimizerWpf.Services
             return list;
         }
 
-        // Μόνο fast-forward: αν υπάρχουν τοπικές αλλαγές/αποκλίσεις το git αρνείται και εμφανίζεται ο λόγος.
+        internal static bool IsVerifiedRevision(string? head, string? upstream)
+        {
+            var h = head?.Trim();
+            var u = upstream?.Trim();
+            return h != null && (h.Length == 40 || h.Length == 64) &&
+                h.All(Uri.IsHexDigit) && string.Equals(h, u, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Fast-forward only. A successful process exit does not prove that the
+        // selected repository reached its upstream (e.g. a local-ahead branch).
         public static async Task<(bool Ok, string? Reason)> PullAsync(string repo, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
             if (!IsSafeRepoPath(repo)) return (false, "Unsafe repository path rejected");
-            // User cancellation is honored before mutation; do not interrupt a
-            // checkout already running just because its caller stopped waiting.
-            var r = await GitAsync(repo, CancellationToken.None, "pull", "--ff-only");
+
+            var status = await GitAsync(repo, ct, "status", "--porcelain=v1", "--untracked-files=normal");
+            if (!status.Started) return (false, "git not found");
+            if (status.Exit != 0) return (false, "Repository status unavailable; update not started");
+            if (!string.IsNullOrWhiteSpace(status.Output))
+                return (false, "Repository has local changes; update not started");
+
+            var ahead = await GitAsync(repo, ct, "rev-list", "--count", "@{u}..HEAD");
+            if (ahead.Exit != 0 || ParseBehindCount(ahead.Output) is not 0)
+                return (false, "Local commits or unknown upstream; update not started");
+
+            ct.ThrowIfCancellationRequested();
+            // Do not interrupt a checkout because its caller stopped waiting.
+            // Override configured rebase/autostash and recursive submodule updates.
+            var r = await GitAsync(repo, CancellationToken.None, "pull", "--ff-only", "--no-rebase",
+                "--no-autostash", "--no-recurse-submodules");
             if (!r.Started) return (false, "git not found");
-            if (r.Exit == 0) return (true, null);
-            var line = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0);
-            return (false, line);
+            if (r.Exit != 0)
+            {
+                var line = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0);
+                return (false, line ?? "Git update failed; result unconfirmed");
+            }
+
+            var head = await GitAsync(repo, CancellationToken.None, "rev-parse", "--verify", "HEAD");
+            var upstream = await GitAsync(repo, CancellationToken.None, "rev-parse", "--verify", "@{u}");
+            if (head.Exit != 0 || upstream.Exit != 0 || !IsVerifiedRevision(head.Output, upstream.Output))
+                return (false, "Git update result unconfirmed: HEAD does not match verified upstream");
+            return (true, null);
         }
     }
 }
