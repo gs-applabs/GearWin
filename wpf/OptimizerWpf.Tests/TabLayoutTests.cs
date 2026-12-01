@@ -235,5 +235,59 @@ namespace OptimizerWpf.Tests
                 Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView(tag, page), key, visibleOnly: false));
             });
         }
+
+        [Theory]
+        [InlineData("Optimization_Drivers", "ChipDrivers", "drivers")]
+        [InlineData("Opt_WindowsUpdatesCardTitle", "ChipWindows", "windows")]
+        public void SearchSelectsUnifiedUpdaterFilterRatherThanHiddenLegacyCard(string key, string name, string filter)
+        {
+            RunSta(() =>
+            {
+                var page = new CompositeTabView("Bloatware", 0);
+                var target = Assert.IsType<RadioButton>(MainWindow.FindSearchAnchor(page, key, visibleOnly: false));
+                Assert.Equal(name, target.Name);
+                Assert.Equal(filter, target.Tag);
+                Assert.True(MainWindow.NavigateToSearchAnchor(page, key, visibleOnly: false));
+                Assert.True(target.IsChecked == true);
+            });
+        }
+
+        [Theory]
+        [InlineData("Transfer_Title", "TxtTransferTitle")]
+        [InlineData("Transfer_Check", "BtnTransferCheck")]
+        [InlineData("Transfer_ExportApps", "BtnAppsExport")]
+        [InlineData("Transfer_ExportSelected", "BtnAppsExportPortable")]
+        [InlineData("TransferAction:Copy", "BtnTransferCopy")]
+        [InlineData("TransferAction:Bundle", "BtnProfileBundle")]
+        [InlineData("TransferAction:Verify", "BtnVerifyProfile")]
+        [InlineData("TransferAction:Stage", "BtnStageProfile")]
+        [InlineData("TransferAction:OfflineKit", "BtnOfflineRecoveryKit")]
+        [InlineData("TransferAction:EditorImport", "BtnEditorImport")]
+        public void MigrationSearchTargetsActualNamedControls(string key, string name)
+        {
+            RunSta(() =>
+            {
+                var page = new CompositeTabView("System", 1);
+                var anchor = MainWindow.FindSearchAnchor(page, key, visibleOnly: false);
+                Assert.NotNull(anchor);
+                Assert.Equal(name, anchor!.Name);
+            });
+        }
+
+        [Fact]
+        public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
+        {
+            RunSta(() =>
+            {
+                var home = new PcManagerHomeView();
+                Assert.Equal("TxtScore", MainWindow.FindSearchAnchor(home, "Home_HealthScore", visibleOnly: false)?.Name);
+                Assert.Null(MainWindow.FindSearchAnchor(home, "Home_PerfMonitoring", visibleOnly: false));
+                var row = new SearchResultRow("", "Monitoring", "Home",
+                    new MenuLeaf("", "Monitoring", new MenuAction("Home", null))) { SettingKey = "Home_PerfMonitoring" };
+                Assert.True(MainWindow.IsSearchRowAvailable(row, false));
+                Assert.False(MainWindow.IsSearchRowAvailable(row, true));
+                Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = "Home_HealthScore" }, true));
+            });
+        }
     }
 }

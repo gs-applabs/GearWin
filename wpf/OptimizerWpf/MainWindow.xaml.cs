@@ -530,7 +530,8 @@ public partial class MainWindow : Window
         {
             if (!tabs.TryGetValue(tag.Split('#')[0], out var tab)) return;
             var label = $"{tab.Label} › {TransferLocalization.T(key)}";
-            rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
+            rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null)))
+                { SettingKey = "TransferAction:" + key });
         }
         foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit, TransferText.EditorImport })
             AddTransferAction("System#1", key);
@@ -1052,7 +1053,9 @@ public partial class MainWindow : Window
     // είναι σταθερό LanguageService key name (π.χ. "Vive_Title"), ΟΧΙ μεταφρασμένο κείμενο - πριν
     // γινόταν match σε literal ελληνικό κείμενο, που θα έσπαγε τη δρομολόγηση σε κάθε άλλη γλώσσα
     // μετά τη μετάφραση των μενού (ClassicMenuModel.cs/SidebarShortcuts.cs).
-    private void OpenDestination(string key)
+    private void OpenDestination(string key) => OpenDestination(key, null);
+
+    private void OpenDestination(string key, string? anchorKey)
     {
         // 6.1.0 - γλώσσα από το κλασικό μενού (Ρυθμίσεις > Γλώσσα).
         if (key == "App_Exit") { TrayIconService.ExitApplication(); return; }
@@ -1107,7 +1110,17 @@ public partial class MainWindow : Window
             ClipboardHistoryWindow.ShowFor(this);
             return;
         }
-        if (window != null) window.ShowDialog();
+        if (window != null)
+        {
+            if (anchorKey != null && window is AppearanceSettingsWindow)
+            {
+                window.Loaded += (_, _) => window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (window.IsVisible) FindSearchAnchor(window, anchorKey)?.BringIntoView();
+                }), DispatcherPriority.Loaded);
+            }
+            window.ShowDialog();
+        }
         else ThemedMessageBox.Show($"{LanguageService.T("Main_NotPortedPrefix")}{LanguageService.T(key)}{LanguageService.T("Main_NotPortedSuffix")}",
             LanguageService.T("Main_NotPortedTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -1149,7 +1162,8 @@ public partial class MainWindow : Window
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var settings = AppSettingsService.Current;
-        var results = FindSearchResults(_searchIndex, query)
+        var results = FindSearchResults(_searchIndex.Where(row =>
+            IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query)
             .Select(row => row with { StateText = FormatSearchState(row.SettingKey, settings,
                 SearchMonitorState(row.SettingKey, settings), LanguageService.Current) }).ToList();
         ListSearchResults.SelectedIndex = -1;
@@ -1298,11 +1312,22 @@ public partial class MainWindow : Window
         return prev[b.Length];
     }
 
+    internal static bool IsSearchRowAvailable(SearchResultRow row, bool heroHome) =>
+        !heroHome || row.Leaf.Action.NavigateTag != "Home" ||
+        row.SettingKey == null || row.SettingKey == "Home_HealthScore";
+
     private void ActivateSearchResult(SearchResultRow? row)
     {
         if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
+        if (row.SettingKey is { Length: > 0 } settingsKey &&
+            row.Leaf.Action.DestinationKey is string destination &&
+            destination.StartsWith("AppearanceSettings:", StringComparison.Ordinal))
+        {
+            OpenDestination(destination, settingsKey);
+            return;
+        }
         HandleLeafClick(row.Leaf);
         if (row.SettingKey is not { Length: > 0 } key || row.Leaf.Action.NavigateTag == null ||
             ContentHost.Content is not FrameworkElement host) return;
@@ -1313,14 +1338,47 @@ public partial class MainWindow : Window
         {
             if (!ReferenceEquals(ContentHost.Content, host) ||
                 ((host as CompositeTabView)?.CurrentPage ?? -1) != page) return;
-            var target = FindSearchAnchor(host, key);
-            if (target == null) return; // still on the selected page, no false exact match
-            target.BringIntoView();
+            NavigateToSearchAnchor(host, key);
+
         }), DispatcherPriority.Loaded);
+    }
+
+    // Explicit aliases for merged updater filters and dynamically translated
+    // controls. Do not locate by text or invoke an action button.
+    internal static string? SearchControlName(string key) => key switch
+    {
+        "Optimization_Drivers" => "ChipDrivers",
+        "Opt_WindowsUpdatesCardTitle" => "ChipWindows",
+        "Transfer_Title" => "TxtTransferTitle",
+        "Transfer_Check" => "BtnTransferCheck",
+        "Transfer_ExportApps" => "BtnAppsExport",
+        "Transfer_ExportSelected" => "BtnAppsExportPortable",
+        "TransferAction:Copy" => "BtnTransferCopy",
+        "TransferAction:Bundle" => "BtnProfileBundle",
+        "TransferAction:Verify" => "BtnVerifyProfile",
+        "TransferAction:Stage" => "BtnStageProfile",
+        "TransferAction:OfflineKit" => "BtnOfflineRecoveryKit",
+        "TransferAction:EditorImport" => "BtnEditorImport",
+        "TransferAction:GameSaves" => "BtnRecoverSaves",
+        _ => null
+    };
+
+    internal static bool NavigateToSearchAnchor(DependencyObject root, string key, bool visibleOnly = true)
+    {
+        var target = FindSearchAnchor(root, key, visibleOnly);
+        if (target == null) return false;
+        // Only these two allowlisted radio buttons are view filters. Their
+        // Checked handler rebuilds the existing list; it does not scan/install.
+        if (key is "Optimization_Drivers" or "Opt_WindowsUpdatesCardTitle" && target is RadioButton filter)
+            filter.IsChecked = true;
+        if (visibleOnly) target.BringIntoView();
+        return true;
     }
 
     internal static FrameworkElement? FindSearchAnchor(DependencyObject root, string key, bool visibleOnly = true)
     {
+        string? namedTarget = SearchControlName(key);
+        if (root is PcManagerHomeView && key == "Home_HealthScore") namedTarget = "TxtScore";
         // TrExtension uses a stable LanguageService indexer binding. Search
         // the actual retained visual/logical tree, not localized label text.
         // On unmounted test views use the logical tree; live calls require
@@ -1340,10 +1398,12 @@ public partial class MainWindow : Window
                     ContentControl => ContentControl.ContentProperty,
                     _ => null
                 };
-                if (property != null &&
-                    System.Windows.Data.BindingOperations.GetBinding(element, property) is { } binding &&
-                    ReferenceEquals(binding.Source, LanguageService.Instance) &&
-                    binding.Path?.Path == "[" + key + "]")
+                if (namedTarget != null
+                    ? element.Name == namedTarget
+                    : property != null &&
+                      System.Windows.Data.BindingOperations.GetBinding(element, property) is { } binding &&
+                      ReferenceEquals(binding.Source, LanguageService.Instance) &&
+                      binding.Path?.Path == "[" + key + "]")
                     found.Add(element);
             }
             if (node is Visual || node is System.Windows.Media.Media3D.Visual3D)
