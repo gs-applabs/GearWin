@@ -8,7 +8,11 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record DuplicateGroup(long SizeBytes, IReadOnlyList<string> Paths);
+    public record DuplicateGroup(long SizeBytes, IReadOnlyList<string> Paths)
+    {
+        internal string? Digest { get; init; }
+        internal IReadOnlyDictionary<string, FileShredderService.FileIdentity>? Evidence { get; init; }
+    }
     internal sealed record DuplicateScanResult(IReadOnlyList<DuplicateGroup> Groups, int ObservedFiles,
         bool Incomplete, bool LimitReached);
 
@@ -19,7 +23,10 @@ namespace OptimizerWpf.Services
         private const long MaxFileSizeBytes = 2L * 1024 * 1024 * 1024;
         private const int PrefixBytes = 64 * 1024;
         private const int MaxObservedFiles = 50000;
-        private sealed record Candidate(string Path, long Size, DateTime WriteUtc);
+        private sealed record Candidate(string Path, long Size, DateTime WriteUtc)
+        {
+            public FileShredderService.FileIdentity? Identity { get; set; }
+        }
 
         public static Task<IReadOnlyList<DuplicateGroup>> ScanAsync(string rootFolder,
             IProgress<int>? progress = null, CancellationToken ct = default) =>
@@ -95,13 +102,18 @@ namespace OptimizerWpf.Services
                     foreach (var exact in group.GroupBy(f => Hash(f, false, ct, MarkIncomplete))
                         .Where(x => x.Key != null && x.Count() > 1))
                     {
-                        var paths = exact.Where(f =>
+                        var verified = exact.Where(f =>
                             {
                                 if (IsUnchanged(f)) return true;
                                 MarkIncomplete(); return false;
-                            }).Select(f => f.Path)
-                            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
-                        if (paths.Length > 1) result.Add(new DuplicateGroup(size, paths));
+                            }).Where(f => f.Identity.HasValue)
+                            .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+                        if (verified.Length > 1)
+                            result.Add(new DuplicateGroup(size, verified.Select(f => f.Path).ToArray())
+                            {
+                                Digest = exact.Key,
+                                Evidence = verified.ToDictionary(f => f.Path, f => f.Identity!.Value, StringComparer.OrdinalIgnoreCase)
+                            });
                     }
                 }
             }
@@ -130,7 +142,8 @@ namespace OptimizerWpf.Services
                 using var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read,
                     PrefixBytes, FileOptions.SequentialScan);
                 if (stream.Length != file.Size ||
-                    !FileShredderService.IsSingleLinkRegularFile(stream.SafeFileHandle))
+                    !FileShredderService.IsSingleLinkRegularFile(stream.SafeFileHandle) ||
+                    !FileShredderService.GetFileInformationByHandle(stream.SafeFileHandle, out var initial))
                 { incomplete(); return null; }
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 var buffer = new byte[PrefixBytes];
@@ -143,25 +156,110 @@ namespace OptimizerWpf.Services
                     hash.AppendData(buffer, 0, n);
                     remaining -= n;
                 }
-                if (!IsUnchanged(file)) { incomplete(); return null; }
+                if (!IsUnchanged(file) ||
+                    !FileShredderService.GetFileInformationByHandle(stream.SafeFileHandle, out var after) ||
+                    !FileShredderService.SameSnapshot(initial, after) ||
+                    !FileShredderService.IsSingleLinkRegularFile(stream.SafeFileHandle))
+                { incomplete(); return null; }
+                if (!prefix) file.Identity = after;
                 return Convert.ToHexString(hash.GetHashAndReset());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete(); return null; }
         }
 
-        // Explicit caller selection only. Never count a missing path as a
-        // deletion and never permanently delete from a stale duplicate list.
-        public static Task<int> DeleteAsync(IReadOnlyList<string> paths) =>
-            GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
+        internal const string ReviewExtension = ".gearwin-review";
+
+        internal static string ReviewDestination(string original) =>
+            Path.GetFullPath(original) + "." + Guid.NewGuid().ToString("N") + ReviewExtension;
+
+        internal static bool IsReviewDestination(string original, string destination)
+        {
+            try
             {
-                int deleted = 0;
-                foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+                if (!Path.IsPathFullyQualified(original) || !Path.IsPathFullyQualified(destination)) return false;
+                string prefix = Path.GetFullPath(original) + ".";
+                string full = Path.GetFullPath(destination);
+                return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                    full.EndsWith(ReviewExtension, StringComparison.OrdinalIgnoreCase) &&
+                    full.Length == prefix.Length + 32 + ReviewExtension.Length &&
+                    Guid.TryParseExact(full.Substring(prefix.Length, 32), "N", out _) &&
+                    string.Equals(Path.GetDirectoryName(original), Path.GetDirectoryName(full), StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        internal enum ReviewOutcome { Rejected, Renamed, RenameUnconfirmed }
+
+        internal static Task<ReviewOutcome> MoveForReviewAsync(DuplicateGroup group, string keep, string target,
+            string destination, CancellationToken ct = default)
+        {
+            if (string.Equals(keep, target, StringComparison.OrdinalIgnoreCase) ||
+                group.Digest is not { Length: 64 } || group.Evidence == null ||
+                !group.Evidence.TryGetValue(keep, out var keepExpected) ||
+                !group.Evidence.TryGetValue(target, out var targetExpected) ||
+                FileShredderService.SameIdentity(keepExpected, targetExpected) ||
+                !IsReviewDestination(target, destination))
+                return Task.FromResult(ReviewOutcome.Rejected);
+
+            return GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
+            {
+                bool renamed = false;
+                try
                 {
-                    if (!FileShredderService.IsAllowedTarget(path) ||
-                        MaintenancePaths.IsProtectedMaintenancePath(path)) continue;
-                    if (SystemService.SendToRecycleBin(path) && !File.Exists(path)) deleted++;
+                    ct.ThrowIfCancellationRequested();
+                    if (!FileShredderService.IsAllowedTarget(keep) || !FileShredderService.IsAllowedTarget(target) ||
+                        MaintenancePaths.ClassifyLocalPath(destination) != MaintenancePaths.PathStatus.Missing)
+                        return ReviewOutcome.Rejected;
+                    using var keepHandle = FileShredderService.OpenDuplicateReviewHandle(keep, false);
+                    using var targetHandle = FileShredderService.OpenDuplicateReviewHandle(target, true);
+                    if (keepHandle.IsInvalid || targetHandle.IsInvalid ||
+                        !Valid(keepHandle, keep, keepExpected) || !Valid(targetHandle, target, targetExpected))
+                        return ReviewOutcome.Rejected;
+                    using var first = new FileStream(keepHandle, FileAccess.Read);
+                    using var second = new FileStream(targetHandle, FileAccess.Read);
+                    if (first.Length != group.SizeBytes || second.Length != group.SizeBytes ||
+                        Digest(first, ct) != group.Digest || Digest(second, ct) != group.Digest ||
+                        !Valid(keepHandle, keep, keepExpected) || !Valid(targetHandle, target, targetExpected))
+                        return ReviewOutcome.Rejected;
+                    ct.ThrowIfCancellationRequested();
+                    // Keep the surviving file read-locked until the same-handle
+                    // rename finishes. All alternate streams and file metadata
+                    // remain with the renamed file; no bytes are overwritten.
+                    renamed = FileShredderService.RenameDuplicateForReview(targetHandle, target, destination);
+                    if (!renamed) return ReviewOutcome.Rejected;
+                    return FileShredderService.ResolvedPathEquals(targetHandle, destination) &&
+                        FileShredderService.GetFileInformationByHandle(targetHandle, out var moved) &&
+                        FileShredderService.SameIdentity(moved, targetExpected) &&
+                        Valid(keepHandle, keep, keepExpected)
+                        ? ReviewOutcome.Renamed : ReviewOutcome.RenameUnconfirmed;
                 }
-                return deleted;
-            }));
+                catch (OperationCanceledException) when (!renamed) { throw; }
+                catch { return renamed ? ReviewOutcome.RenameUnconfirmed : ReviewOutcome.Rejected; }
+            }, ct), ct: ct);
+        }
+
+        private static bool Valid(Microsoft.Win32.SafeHandles.SafeFileHandle handle, string path,
+            FileShredderService.FileIdentity expected) =>
+            FileShredderService.GetFileInformationByHandle(handle, out var now) &&
+            FileShredderService.SafeIdentity(now) && FileShredderService.SameSnapshot(now, expected) &&
+            FileShredderService.MatchesResolvedPath(handle, path);
+
+        private static string Digest(Stream stream, CancellationToken ct)
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[PrefixBytes];
+            int n;
+            while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                hash.AppendData(buffer, 0, n);
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+
+        // Old path-only API has no keeper or scan identity, so fail closed.
+        [Obsolete("Use explicit duplicate-group review with a verified keeper.")]
+        public static Task<int> DeleteAsync(IReadOnlyList<string> paths) =>
+            Task.FromException<int>(new InvalidOperationException("Duplicate group evidence and a keeper are required."));
     }
 }

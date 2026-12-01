@@ -384,7 +384,7 @@ namespace OptimizerWpf.Services
         {
             // 6.9.8: streaming - κρατά μόνο τα 50 μεγαλύτερα (όχι λίστα όλων των διαδρομών/FileInfo + πλήρης ταξινόμηση)
             var top = new List<FileInfo>(51);
-            foreach (var f in roots.SelectMany(SafeEnumerateFiles))
+            foreach (var f in roots.SelectMany(root => SafeEnumerateFiles(root)))
             {
                 FileInfo fi; long len;
                 try { fi = new FileInfo(f); len = fi.Length; } catch { continue; }

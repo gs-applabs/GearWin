@@ -94,4 +94,59 @@ public class FileShredderServiceTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public async Task DuplicateReviewRenamesOnlyExplicitCopyAndPreservesBothContents()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gw_review_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var keep = Path.Combine(dir, "keep.txt");
+        var target = Path.Combine(dir, "review.txt");
+        try
+        {
+            File.WriteAllText(keep, "identical fixture");
+            File.WriteAllText(target, "identical fixture");
+            var group = Assert.Single((await DuplicateFileService.ScanFolderDetailedAsync(dir)).Groups);
+            string destination = DuplicateFileService.ReviewDestination(target);
+            Assert.True(MaintenancePaths.IsProtectedMaintenancePath(destination));
+            Assert.Equal(DuplicateFileService.ReviewOutcome.Rejected,
+                await DuplicateFileService.MoveForReviewAsync(group, keep, keep, destination));
+            Assert.Equal(DuplicateFileService.ReviewOutcome.Renamed,
+                await DuplicateFileService.MoveForReviewAsync(group, keep, target, destination));
+            Assert.False(File.Exists(target));
+            Assert.Equal("identical fixture", File.ReadAllText(keep));
+            Assert.Equal("identical fixture", File.ReadAllText(destination));
+            File.Move(destination, target);
+            Assert.Equal("identical fixture", File.ReadAllText(target));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task DuplicateReviewRejectsStaleContentAndExistingDestination()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gw_review_stale_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var keep = Path.Combine(dir, "keep.txt");
+        var target = Path.Combine(dir, "review.txt");
+        try
+        {
+            File.WriteAllText(keep, "original");
+            File.WriteAllText(target, "original");
+            var group = Assert.Single((await DuplicateFileService.ScanFolderDetailedAsync(dir)).Groups);
+            string destination = DuplicateFileService.ReviewDestination(target);
+            File.WriteAllText(destination, "existing");
+            Assert.Equal(DuplicateFileService.ReviewOutcome.Rejected,
+                await DuplicateFileService.MoveForReviewAsync(group, keep, target, destination));
+            Assert.Equal("existing", File.ReadAllText(destination));
+            File.Delete(destination);
+            File.WriteAllText(target, "modified");
+            Assert.Equal(DuplicateFileService.ReviewOutcome.Rejected,
+                await DuplicateFileService.MoveForReviewAsync(group, keep, target, destination));
+            Assert.Equal("modified", File.ReadAllText(target));
+            Assert.Equal("original", File.ReadAllText(keep));
+            Assert.False(File.Exists(destination));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

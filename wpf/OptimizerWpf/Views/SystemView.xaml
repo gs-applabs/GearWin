@@ -259,6 +259,15 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <TextBlock x:Name="TxtKeepDuplicate" Style="{StaticResource SubTextStyle}" Margin="0,4,0,2"/>
+                    <ComboBox x:Name="CmbKeepDuplicate" ItemsSource="{Binding SelectedItem.Files, ElementName=ListDuplicateGroups}"
+                              DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtKeepDuplicate}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtReviewDuplicate" Style="{StaticResource SubTextStyle}" Margin="0,4,0,2"/>
+                    <ComboBox x:Name="CmbReviewDuplicate" ItemsSource="{Binding SelectedItem.Files, ElementName=ListDuplicateGroups}"
+                              DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtReviewDuplicate}" Margin="0,0,0,6"/>
+                    <Button x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                            HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
+                    <TextBlock x:Name="TxtReviewHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="280" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">

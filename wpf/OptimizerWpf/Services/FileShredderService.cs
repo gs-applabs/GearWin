@@ -16,7 +16,7 @@ namespace OptimizerWpf.Services
     public static class FileShredderService
     {
         [StructLayout(LayoutKind.Sequential)]
-        private struct FileIdentity
+        internal struct FileIdentity
         {
             public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh;
             public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
@@ -24,7 +24,7 @@ namespace OptimizerWpf.Services
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileIdentity info);
+        internal static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileIdentity info);
 
         internal static bool IsSingleLinkRegularFile(SafeFileHandle handle) =>
             GetFileInformationByHandle(handle, out var info) && info.Links == 1 &&
@@ -48,19 +48,22 @@ namespace OptimizerWpf.Services
         private static extern bool SetFileInformationByHandle(SafeFileHandle handle,
             int infoClass, ref byte deleteFile, uint size);
 
-        private static bool SafeIdentity(FileIdentity info) =>
+        internal static bool SafeIdentity(FileIdentity info) =>
             info.Links == 1 && (info.Attributes & (uint)(FileAttributes.Directory | FileAttributes.ReparsePoint |
                 FileAttributes.ReadOnly | FileAttributes.System | FileAttributes.Offline)) == 0;
 
-        private static bool SameIdentity(FileIdentity a, FileIdentity b) =>
+        internal static bool SameIdentity(FileIdentity a, FileIdentity b) =>
             a.VolumeSerial == b.VolumeSerial && a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow &&
             a.CreationHigh == b.CreationHigh && a.CreationLow == b.CreationLow;
 
-        private static bool SameSnapshot(FileIdentity a, FileIdentity b) =>
+        internal static bool SameSnapshot(FileIdentity a, FileIdentity b) =>
             SameIdentity(a, b) && a.SizeHigh == b.SizeHigh && a.SizeLow == b.SizeLow &&
             a.WriteHigh == b.WriteHigh && a.WriteLow == b.WriteLow;
 
-        private static bool MatchesResolvedPath(SafeFileHandle handle, string expected)
+        internal static bool MatchesResolvedPath(SafeFileHandle handle, string expected) =>
+            ResolvedPathEquals(handle, expected) && IsAllowedTarget(expected);
+
+        internal static bool ResolvedPathEquals(SafeFileHandle handle, string expected)
         {
             var buffer = new System.Text.StringBuilder(32768);
             uint count = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Capacity, 0);
@@ -68,7 +71,47 @@ namespace OptimizerWpf.Services
             var actual = buffer.ToString();
             if (!actual.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
             actual = actual[4..];
-            return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) && IsAllowedTarget(actual);
+            return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Read/rename rights without write-content rights. The rename target
+        // is the same open file, not a later File.Move(path) lookup.
+        internal static SafeFileHandle OpenDuplicateReviewHandle(string path, bool rename) =>
+            CreateFile(path, 0x80000000u | ReadAttributes | (rename ? DeleteAccess : 0u),
+                rename ? 0u : 1u, IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RenameLayout
+        {
+            public uint Flags;
+            public IntPtr RootDirectory;
+            public uint NameBytes;
+            public ushort FirstChar;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetFileRenameInformation(SafeFileHandle handle, int infoClass,
+            IntPtr buffer, uint size);
+
+        internal static bool RenameDuplicateForReview(SafeFileHandle handle, string original, string destination)
+        {
+            if (!DuplicateFileService.IsReviewDestination(original, destination) ||
+                !MatchesResolvedPath(handle, original)) return false;
+            // FILE_RENAME_INFO, ReplaceIfExists=FALSE; absolute sibling path.
+            // No fallback to a path-based copy/delete or overwrite.
+            var bytes = System.Text.Encoding.Unicode.GetBytes(destination);
+            int offset = (int)Marshal.OffsetOf<RenameLayout>(nameof(RenameLayout.FirstChar));
+            int size = Math.Max(Marshal.SizeOf<RenameLayout>(), checked(offset + bytes.Length + 2));
+            var buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.Copy(new byte[size], 0, buffer, size);
+                Marshal.WriteInt32(buffer, (int)Marshal.OffsetOf<RenameLayout>(nameof(RenameLayout.NameBytes)), bytes.Length);
+                Marshal.Copy(bytes, 0, IntPtr.Add(buffer, offset), bytes.Length);
+                return SetFileRenameInformation(handle, 3, buffer, (uint)size);
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
         }
 
         private static bool TrySnapshot(string path, out FileIdentity identity)

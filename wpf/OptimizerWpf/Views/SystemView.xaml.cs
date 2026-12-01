@@ -36,6 +36,11 @@ namespace OptimizerWpf.Views
             BtnFindDuplicates.Content = DupText("Εύρεση διπλοτύπων…", "Find duplicates…");
             BtnCancelDuplicates.Content = DupText("Ακύρωση σάρωσης", "Cancel scan");
             BtnCopyDuplicatePaths.Content = DupText("Αντιγραφή διαδρομών ομάδας", "Copy group paths");
+            TxtKeepDuplicate.Text = DupText("Αντίγραφο που θα παραμείνει:", "Copy to keep:");
+            TxtReviewDuplicate.Text = DupText("Αντίγραφο για μετονομασία:", "Copy to rename:");
+            BtnReviewDuplicate.Content = DupText("Μετονομασία για έλεγχο", "Rename for review");
+            TxtReviewHelp.Text = DupText("Αναστρέψιμη μετονομασία, όχι διαγραφή. Δεν ελευθερώνει χώρο. Τα αρχεία .gearwin-review εξαιρούνται από τον καθαρισμό.",
+                "Reversible rename, not deletion. Does not free space. .gearwin-review files are excluded from cleanup.");
             TxtDuplicateStatus.Text = DupText("Επιλέξτε τοπικό φάκελο. Η σάρωση είναι μόνο για ανάγνωση.", "Choose a local folder. Scan is read-only.");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
@@ -367,13 +372,14 @@ namespace OptimizerWpf.Views
         }
 
         private System.Threading.CancellationTokenSource? _duplicateScan;
+        private bool _duplicateReviewBusy;
         private static string DupText(string el, string en) => LanguageService.Current == "el" ? el : en;
 
         private void BtnCancelDuplicates_Click(object sender, RoutedEventArgs e) => _duplicateScan?.Cancel();
 
         private async void BtnFindDuplicates_Click(object sender, RoutedEventArgs e)
         {
-            if (_duplicateScan != null || _viewLifetime == null || !IsLoaded) return;
+            if (_duplicateScan != null || _duplicateReviewBusy || _viewLifetime == null || !IsLoaded) return;
             var picker = new Microsoft.Win32.OpenFolderDialog { Multiselect = false,
                 Title = DupText("Επιλέξτε φάκελο για σάρωση", "Choose folder to scan") };
             if (picker.ShowDialog() != true) return;
@@ -382,6 +388,7 @@ namespace OptimizerWpf.Views
             _duplicateScan = cancel;
             ListDuplicateGroups.ItemsSource = null;
             BtnCopyDuplicatePaths.IsEnabled = false;
+            BtnReviewDuplicate.IsEnabled = false;
             BtnFindDuplicates.IsEnabled = false;
             BtnCancelDuplicates.IsEnabled = true;
             TxtDuplicateStatus.Text = DupText("Σάρωση διπλοτύπων…", "Scanning duplicates…");
@@ -400,6 +407,7 @@ namespace OptimizerWpf.Views
                 var groups = result.Groups.Take(200).Select(group => new DuplicateGroupVm(group)).ToArray();
                 ListDuplicateGroups.ItemsSource = groups;
                 BtnCopyDuplicatePaths.IsEnabled = groups.Length > 0;
+                BtnReviewDuplicate.IsEnabled = groups.Length > 0;
                 TxtDuplicateStatus.Text = DupText(
                     $"Ομάδες: {result.Groups.Count:N0} · Αρχεία που εξετάστηκαν: {result.ObservedFiles:N0}. Εμφανίζονται έως 200 ομάδες. Λογικά μεγέθη, όχι εγγυημένος ελεύθερος χώρος.",
                     $"Groups: {result.Groups.Count:N0} · Files observed: {result.ObservedFiles:N0}. Showing up to 200 groups. Logical sizes, not guaranteed reclaimed disk space.");
@@ -435,6 +443,50 @@ namespace OptimizerWpf.Views
                     "Group paths copied for manual review. Revalidate files before deletion.");
             }
             catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
+        }
+
+        private async void BtnReviewDuplicate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateReviewBusy || _duplicateScan != null || _viewLifetime == null ||
+                ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group ||
+                CmbKeepDuplicate.SelectedItem is not DuplicateFileRow keep ||
+                CmbReviewDuplicate.SelectedItem is not DuplicateFileRow target) return;
+            if (string.Equals(keep.Path, target.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                TxtDuplicateStatus.Text = DupText("Επιλέξτε δύο διαφορετικά αντίγραφα.", "Choose two different copies.");
+                return;
+            }
+            string destination = DuplicateFileService.ReviewDestination(target.Path);
+            if (ThemedMessageBox.Show(DupText("Διατήρηση: ", "Keep: ") + keep.Path +
+                "\n" + DupText("Μετονομασία: ", "Rename: ") + target.Path + "\n→ " + destination +
+                "\n\n" + DupText("Δεν διαγράφεται περιεχόμενο ούτε ελευθερώνεται χώρος. Για επαναφορά, αφαιρέστε τη νέα κατάληξη εφόσον το αρχικό όνομα είναι ελεύθερο.",
+                    "No content is deleted and no space is reclaimed. To undo, remove the appended suffix if the original name is free."),
+                "GearWin — Duplicates", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            _duplicateReviewBusy = true;
+            var token = _viewLifetime.Token;
+            BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
+            using var busy = StatusService.BeginScope(DupText("Επαλήθευση αντιγράφων…", "Verifying copies…"));
+            try
+            {
+                var outcome = await DuplicateFileService.MoveForReviewAsync(group.Group, keep.Path, target.Path, destination, token);
+                TxtDuplicateStatus.Text = outcome switch
+                {
+                    DuplicateFileService.ReviewOutcome.Renamed => DupText("Μετονομάστηκε: ", "Renamed: ") + destination,
+                    DuplicateFileService.ReviewOutcome.RenameUnconfirmed => DupText("Η μετονομασία δεν επιβεβαιώθηκε. Ελέγξτε: ", "Rename not confirmed. Inspect: ") + destination,
+                    _ => DupText("Απορρίφθηκε: απαιτείται νέα σάρωση ή χειροκίνητος έλεγχος.", "Rejected: rescan or review manually.")
+                };
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            { TxtDuplicateStatus.Text = DupText("Η ενέργεια ακυρώθηκε. Ελέγξτε τον φάκελο.", "Canceled. Inspect the folder."); }
+            catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
+            finally
+            {
+                // Invalidate all old group evidence after an attempted action.
+                ListDuplicateGroups.ItemsSource = null;
+                BtnCopyDuplicatePaths.IsEnabled = false;
+                _duplicateReviewBusy = false;
+                BtnFindDuplicates.IsEnabled = true;
+            }
         }
 
         private async void BtnFindLarge_Click(object sender, RoutedEventArgs e)
@@ -623,11 +675,13 @@ namespace OptimizerWpf.Views
     public class DuplicateGroupVm
     {
         public string Header { get; }
+        internal DuplicateGroup Group { get; }
         public ObservableCollection<DuplicateFileRow> Files { get; }
 
         // Read-only review: no file is preselected for removal.
         public DuplicateGroupVm(DuplicateGroup group)
         {
+            Group = group;
             Header = $"{QuickCleanService.FormatSize(group.SizeBytes)} × {group.Paths.Count}";
             Files = new ObservableCollection<DuplicateFileRow>(
                 group.Paths.Select(p => new DuplicateFileRow(p, false)));

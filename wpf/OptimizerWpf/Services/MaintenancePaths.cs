@@ -69,7 +69,8 @@ internal static class MaintenancePaths
                 StringSplitOptions.RemoveEmptyEntries).Any(ProtectedComponents.Contains) ||
                 Path.GetExtension(full).Equals(".lnk", StringComparison.OrdinalIgnoreCase) ||
                 Path.GetExtension(full).Equals(".url", StringComparison.OrdinalIgnoreCase) ||
-                Path.GetExtension(full).Equals(".website", StringComparison.OrdinalIgnoreCase);
+                Path.GetExtension(full).Equals(".website", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetExtension(full).Equals(DuplicateFileService.ReviewExtension, StringComparison.OrdinalIgnoreCase);
         }
         catch { return true; }
     }
