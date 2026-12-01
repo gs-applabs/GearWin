@@ -53,7 +53,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine changed files' }
           "Baseline: $base; fallback: $fallback" | Set-Content (Join-Path $out 'baseline.txt')
           $changed | Set-Content (Join-Path $out 'changed.txt')
-          $recoveryRequired = $fallback -or [bool]($changed -match '^tools/recovery/|^\.github/workflows/development-checks\.yml
+          $recoveryRequired = $fallback -or [bool]($changed -match '^tools/recovery/') -or ($changed -contains '.github/workflows/development-checks.yml')
+          "recovery_required=$($recoveryRequired.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
           $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
             [void]$classes.Add($name)
@@ -90,64 +91,6 @@ jobs:
           if ($fallback -or ($changed -match '^migration/')) {
             dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
             if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
-          }
-          if ($changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
-            foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
-              $report = & dotnet list $project package --vulnerable --include-transitive 2>&1
-              $code = $LASTEXITCODE
-              $report | Out-String | Add-Content (Join-Path $out 'dependency-audit.txt')
-              if ($code -ne 0 -or ($report -match '\bHigh\b|\bCritical\b|NU1900|NU1903|NU1904')) { throw "Dependency audit failed: $project" }
-            }
-          }
-          if ($changed -match '^installer/|^tools/(build-setup-ci|ci-install-inno)\.ps1$') {
-            ./tools/ci-install-inno.ps1
-            ./tools/build-setup-ci.ps1
-          }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: focused-development-evidence
-          path: ${{ runner.temp }}/gearwin-focused
-          retention-days: 7
-          if-no-files-found: warn
-)
-          "recovery_required=$($recoveryRequired.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
-          $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-          foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
-            [void]$classes.Add($name)
-          }
-          $groups = [ordered]@{
-            'Health|Restore|RecoveryMetadata|MemoryCleaner' = @('HealthTimelineTests','RestorePointVerificationTests','RecoveryMetadataProbeTests','MemoryCleanerTests')
-            'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
-            'Winget|Store|Update' = @('StoreUpdateRoutingTests','UpdateFlowTests','WingetServiceTests','WingetExitCodeTests','UpdaterStateTests','GitRepoUpdateTests')
-            'Suite|InstalledAppDetector|ReleaseHygiene' = @('RegistryTraversalTests','InstalledAppDetectorTests','SuiteCatalogTests','ReleaseAndInstallerTests','ReleaseHygieneTests')
-            'Bloatware|RecommendedInventory|AppIconService|InstalledAppDetector|WindowsRegistrationInventory|ApplicationInventory' = @('RecommendedIconTests','PackagedInventoryTests','SafeUninstallTests','RegistryTraversalTests','UpdateFlowTests')
-            'Disk|Storage|Duplicate|SystemService' = @('StorageResultRowTests','UpdateFlowTests','DriveTypeServiceTests')
-            'FileShredder|MaintenancePaths' = @('FileShredderServiceTests','UpdateFlowTests','MaintenanceSafetyTests')
-            'Sensor|GpuInfo|MyDevice|SharedTelemetry|HomeDiskMetadata|HomeView|SystemView' = @('SensorFallbackTests','SharedTelemetryTests','DriveMetadataSlotTests','DriveTypeServiceTests')
-            'Settings|LogoCache|Performance|Resource|Lifecycle' = @('PerformanceProfileTests','ResourceDemandTests','FeatureReconciliationTests','StatusLifecycleTests')
-            'MainWindow|ClassicMenu|AppearanceSettings' = @('CustomMenuSafetyTests','TabLayoutTests','HeaderLayoutTests','AccessibleNamesTests')
-            'Clean|Registry|Tweak' = @('QuickCleanServiceTests','RecycleBinInventoryRegressionTests','TweakRegistryJournalTests')
-            'installer/|build-setup|ci-install-inno' = @('InstallerScriptTests','SelfUpdateTests')
-          }
-          foreach ($path in $changed) {
-            if ($path -match '^wpf/OptimizerWpf.Tests/([A-Za-z0-9_]+Tests)\.cs$') { [void]$classes.Add($Matches[1]) }
-            foreach ($pattern in $groups.Keys) {
-              if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) } }
-            }
-          }
-          if ($fallback) {
-            foreach ($group in $groups.Values) { foreach ($name in $group) { [void]$classes.Add($name) } }
-          }
-          $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
-          $filter | Set-Content (Join-Path $out 'filter.txt')
-          dotnet test wpf/OptimizerWpf.Tests -c Release --filter $filter --logger 'console;verbosity=normal' --logger 'trx;LogFileName=focused.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
-          if ($LASTEXITCODE -ne 0) { throw 'Focused regression failure' }
-          if ($changed -match '^migration/|^tools/recovery/') {
-            dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
-            if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
-            python -m unittest discover -s tools/recovery/tests -v
-            if ($LASTEXITCODE -ne 0) { throw 'Recovery fixture failure' }
           }
           if ($changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
             foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
