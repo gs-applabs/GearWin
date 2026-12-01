@@ -87,6 +87,38 @@ namespace OptimizerWpf.Tests
             Assert.True(ok, reason);
             Assert.Equal("2", File.ReadAllText(Path.Combine(clones, "tool", "a.txt")));
             Assert.Empty(await GitRepoUpdateService.ScanAsync(new[] { clones }));
+
+            var clone = Path.Combine(clones, "tool");
+            // Already up to date is a verified no-op, not an unconfirmed exit.
+            Assert.True((await GitRepoUpdateService.PullAsync(clone)).Ok);
+            File.WriteAllText(Path.Combine(clone, "local.txt"), "preserve");
+            var dirty = await GitRepoUpdateService.PullAsync(clone);
+            Assert.False(dirty.Ok);
+            Assert.Contains("local changes", dirty.Reason!);
+            Assert.Equal("preserve", File.ReadAllText(Path.Combine(clone, "local.txt")));
+            File.Delete(Path.Combine(clone, "local.txt"));
+
+            File.WriteAllText(Path.Combine(clone, "a.txt"), "local edit");
+            Assert.False((await GitRepoUpdateService.PullAsync(clone)).Ok);
+            Assert.Equal("local edit", File.ReadAllText(Path.Combine(clone, "a.txt")));
+            Assert.Equal(0, Git(clone, "commit", "-q", "-am", "local commit"));
+            var ahead = await GitRepoUpdateService.PullAsync(clone);
+            Assert.False(ahead.Ok);
+            Assert.Contains("Local commits", ahead.Reason!);
+            Assert.Equal("local edit", File.ReadAllText(Path.Combine(clone, "a.txt")));
+        }
+
+        [Fact]
+        public void RevisionVerificationRequiresExactFullObjectId()
+        {
+            var sha1 = new string('a', 40);
+            var sha256 = new string('b', 64);
+            Assert.True(GitRepoUpdateService.IsVerifiedRevision(sha1 + "\n", sha1));
+            Assert.True(GitRepoUpdateService.IsVerifiedRevision(sha256, sha256));
+            Assert.False(GitRepoUpdateService.IsVerifiedRevision("abc", "abc"));
+            Assert.False(GitRepoUpdateService.IsVerifiedRevision(sha1, new string('b', 40)));
+            Assert.False(GitRepoUpdateService.IsVerifiedRevision(new string('z', 40), new string('z', 40)));
+            Assert.False(GitRepoUpdateService.IsVerifiedRevision(null, null));
         }
 
         [Fact]
