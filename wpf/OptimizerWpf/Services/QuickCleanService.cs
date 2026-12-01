@@ -64,6 +64,114 @@ namespace OptimizerWpf.Services
             "DeliveryOptimization", "ShaderCache", "LauncherCache", "BrowserCache"
         };
 
+        // Separate opt-in diagnostics review. Do not add to automatic health,
+        // scheduled maintenance or generic category-key based CleanAsync.
+        internal sealed record DiagnosticDump(string Path, long Bytes, FileShredderService.FileIdentity Identity)
+        {
+            public string Size => FormatSize(Bytes);
+        }
+        internal sealed record DiagnosticPreview(string Root, DateTime CutoffUtc,
+            IReadOnlyList<DiagnosticDump> Files, bool Incomplete)
+        {
+            public long Bytes => Files.Sum(f => f.Bytes);
+        }
+        private const int DiagnosticPreviewLimit = 200;
+        internal static string DiagnosticDumpRoot => Path.Combine(LocalAppData, "CrashDumps");
+
+        // Microsoft's WER LocalDumps default folder. Do not follow a custom
+        // registry DumpFolder, user-provided path, recursive wildcard or ADS.
+        internal static CleanupRule DiagnosticRule(string root) =>
+            new("DiagnosticDumps", Path.GetFullPath(root), TimeSpan.FromDays(30), false, "*.dmp");
+
+        internal static bool IsMinidump(Stream stream)
+        {
+            if (stream.Length < 32) return false;
+            Span<byte> header = stackalloc byte[4];
+            stream.ReadExactly(header);
+            return header.SequenceEqual("MDMP"u8);
+        }
+
+        internal static Task<DiagnosticPreview> ScanDiagnosticDumpsAsync(CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan,
+                () => Task.Run(() => PreviewDiagnosticRule(DiagnosticRule(DiagnosticDumpRoot), DateTime.UtcNow, ct), ct), ct: ct);
+
+        internal static DiagnosticPreview PreviewDiagnosticRule(CleanupRule rule, DateTime now, CancellationToken ct = default)
+        {
+            var files = new List<DiagnosticDump>();
+            bool incomplete = false;
+            var cutoff = now - rule.MinAge;
+            int observed = 0;
+            foreach (var path in MaintenancePaths.Candidates(rule.Root, cutoff, rule.Recursive, rule.Pattern,
+                null, ct, () => incomplete = true))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (++observed > DiagnosticPreviewLimit) { incomplete = true; break; }
+                try
+                {
+                    if (!FileShredderService.IsAllowedTarget(path)) { incomplete = true; continue; }
+                    using var handle = FileShredderService.OpenDuplicateReviewHandle(path, false);
+                    if (handle.IsInvalid || !FileShredderService.GetFileInformationByHandle(handle, out var identity) ||
+                        !FileShredderService.SafeIdentity(identity) || !FileShredderService.MatchesResolvedPath(handle, path))
+                    { incomplete = true; continue; }
+                    using var stream = new FileStream(handle, FileAccess.Read);
+                    if (!IsMinidump(stream)) continue;
+                    if (!FileShredderService.GetFileInformationByHandle(handle, out var after) ||
+                        !FileShredderService.SameSnapshot(identity, after) ||
+                        !OwnsFile(rule, path, File.GetLastWriteTimeUtc(path), now))
+                    { incomplete = true; continue; }
+                    files.Add(new(path, stream.Length, after));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { incomplete = true; }
+            }
+            return new(rule.Root, cutoff, files.AsReadOnly(), incomplete);
+        }
+
+        internal static Task<long> CleanDiagnosticDumpsAsync(DiagnosticPreview preview) =>
+            RunExclusiveAsync(() => CleanDiagnosticPreview(DiagnosticRule(DiagnosticDumpRoot), preview, DateTime.UtcNow));
+
+        internal static long CleanDiagnosticPreview(CleanupRule rule, DiagnosticPreview preview, DateTime now)
+        {
+            if (preview.Incomplete || preview.Files.Count > DiagnosticPreviewLimit ||
+                !string.Equals(rule.Root, preview.Root, StringComparison.OrdinalIgnoreCase) ||
+                preview.CutoffUtc > now - rule.MinAge)
+                throw new PartialCleanupException(0);
+
+            long bytes = 0;
+            bool incomplete = false;
+            foreach (var item in preview.Files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    // Only the exact previewed file, still old enough and
+                    // matching both the rule and original native identity.
+                    if (!FileShredderService.IsAllowedTarget(item.Path) ||
+                        !OwnsFile(rule, item.Path, File.GetLastWriteTimeUtc(item.Path), preview.CutoffUtc + rule.MinAge))
+                    { incomplete = true; continue; }
+                    bool requested;
+                    using (var handle = FileShredderService.OpenDuplicateReviewHandle(item.Path, true))
+                    {
+                        if (handle.IsInvalid || !FileShredderService.GetFileInformationByHandle(handle, out var identity) ||
+                            !FileShredderService.SafeIdentity(identity) ||
+                            !FileShredderService.SameSnapshot(item.Identity, identity) ||
+                            !FileShredderService.MatchesResolvedPath(handle, item.Path))
+                        { incomplete = true; continue; }
+                        using var stream = new FileStream(handle, FileAccess.Read);
+                        if (stream.Length != item.Bytes || !IsMinidump(stream))
+                        { incomplete = true; continue; }
+                        requested = FileShredderService.RemoveReviewedFile(handle, item.Path, item.Identity);
+                    }
+                    if (requested && MaintenancePaths.ClassifyLocalPath(item.Path) == MaintenancePaths.PathStatus.Missing)
+                        bytes += item.Bytes;
+                    else incomplete = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { incomplete = true; }
+            }
+            if (incomplete) throw new PartialCleanupException(bytes);
+            return bytes;
+        }
+
         private static bool Recommended(string category) => category is "UserTemp" or "ThumbnailCache";
 
         // One rule catalog for both estimation and execution. Earlier categories own

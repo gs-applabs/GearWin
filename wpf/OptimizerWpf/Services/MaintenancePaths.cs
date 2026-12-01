@@ -77,7 +77,7 @@ internal static class MaintenancePaths
 
     // Identical traversal and age policy for estimates and execution. Estimates do
     // not open every file exclusively; in-use files can reduce actual removed bytes.
-    private static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude, CancellationToken ct, Action? incomplete)
+    internal static IEnumerable<string> Candidates(string root, DateTime cutoff, bool recursive, string pattern, Func<string, bool>? exclude, CancellationToken ct, Action? incomplete)
     {
         ct.ThrowIfCancellationRequested();
         if (IsProtectedMaintenancePath(root)) yield break;

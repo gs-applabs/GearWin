@@ -42,6 +42,11 @@ namespace OptimizerWpf.Views
             TxtReviewHelp.Text = DupText("Αναστρέψιμη μετονομασία, όχι διαγραφή. Δεν ελευθερώνει χώρο. Τα αρχεία .gearwin-review εξαιρούνται από τον καθαρισμό.",
                 "Reversible rename, not deletion. Does not free space. .gearwin-review files are excluded from cleanup.");
             TxtDuplicateStatus.Text = DupText("Επιλέξτε τοπικό φάκελο. Η σάρωση είναι μόνο για ανάγνωση.", "Choose a local folder. Scan is read-only.");
+            TxtDiagnosticTitle.Text = DupText("Προαιρετικός καθαρισμός διαγνωστικών", "Optional diagnostics cleanup");
+            TxtDiagnosticHelp.Text = DupText("Μόνο παλιά crash dumps (30+ ημερών) του τρέχοντος χρήστη. Χρήσιμα για διάγνωση σφαλμάτων· δεν καθαρίζονται αυτόματα.",
+                "Only current-user crash dumps at least 30 days old. Useful for troubleshooting; never cleaned automatically.");
+            BtnScanDiagnosticDumps.Content = DupText("Προεπισκόπηση crash dumps", "Preview crash dumps");
+            BtnCleanDiagnosticDumps.Content = DupText("Διαγραφή εμφανιζόμενων", "Delete previewed files");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
 
@@ -486,6 +491,64 @@ namespace OptimizerWpf.Views
                 BtnCopyDuplicatePaths.IsEnabled = false;
                 _duplicateReviewBusy = false;
                 BtnFindDuplicates.IsEnabled = true;
+            }
+        }
+
+        private QuickCleanService.DiagnosticPreview? _diagnosticPreview;
+        private bool _diagnosticBusy;
+
+        private async void BtnScanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
+        {
+            if (_diagnosticBusy || _viewLifetime == null || !IsLoaded) return;
+            _diagnosticBusy = true;
+            _diagnosticPreview = null;
+            ListDiagnosticDumps.ItemsSource = null;
+            BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
+            var lifetime = _viewLifetime;
+            var ct = lifetime.Token;
+            using var busy = StatusService.BeginScope(DupText("Σάρωση διαγνωστικών…", "Scanning diagnostic dumps…"));
+            try
+            {
+                var preview = await QuickCleanService.ScanDiagnosticDumpsAsync(ct);
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || ct.IsCancellationRequested) return;
+                _diagnosticPreview = preview;
+                ListDiagnosticDumps.ItemsSource = preview.Files;
+                TxtDiagnosticStatus.Text = DupText($"Αρχεία: {preview.Files.Count} · Λογικό μέγεθος: ", $"Files: {preview.Files.Count} · Logical size: ")
+                    + QuickCleanService.FormatSize(preview.Bytes);
+                if (preview.Incomplete)
+                    TxtDiagnosticStatus.Text += DupText(" · Ελλιπής σάρωση: διαγραφή μη διαθέσιμη.", " · Incomplete scan: deletion disabled.");
+                BtnCleanDiagnosticDumps.IsEnabled = !preview.Incomplete && preview.Files.Count > 0;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex) { TxtDiagnosticStatus.Text = ex.Message; }
+            finally { _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
+        }
+
+        private async void BtnCleanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
+        {
+            if (_diagnosticBusy || !IsLoaded || _viewLifetime == null ||
+                _diagnosticPreview is not { Incomplete: false } preview || preview.Files.Count == 0) return;
+            if (ThemedMessageBox.Show(DupText(
+                $"Μόνιμη διαγραφή των {preview.Files.Count} εμφανιζόμενων αρχείων crash dump; Θα χαθούν τα αντίστοιχα διαγνωστικά στοιχεία. Δεν διαγράφονται νέα αρχεία. Λογικό μέγεθος: ",
+                $"Permanently delete the {preview.Files.Count} previewed crash dumps? Their diagnostic information will be lost. New files are not included. Logical size: ")
+                + QuickCleanService.FormatSize(preview.Bytes), "GearWin — Diagnostics",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            _diagnosticPreview = null;
+            _diagnosticBusy = true;
+            BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
+            using var busy = StatusService.BeginScope(DupText("Καθαρισμός διαγνωστικών…", "Cleaning diagnostics…"));
+            try
+            {
+                var removed = await QuickCleanService.CleanDiagnosticDumpsAsync(preview);
+                TxtDiagnosticStatus.Text = DupText("Επιβεβαιωμένο λογικό μέγεθος διαγραφής: ", "Confirmed logical bytes removed: ")
+                    + QuickCleanService.FormatSize(removed);
+            }
+            catch (Exception ex) { TxtDiagnosticStatus.Text = ex.Message; }
+            finally
+            {
+                ListDiagnosticDumps.ItemsSource = null;
+                _diagnosticBusy = false;
+                BtnScanDiagnosticDumps.IsEnabled = true;
             }
         }
 

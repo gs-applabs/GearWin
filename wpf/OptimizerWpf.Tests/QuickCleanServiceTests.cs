@@ -210,4 +210,65 @@ public class QuickCleanServiceTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static void DumpFixture(string path, DateTime stamp, bool valid = true)
+    {
+        var bytes = new byte[64];
+        if (valid) { bytes[0] = 77; bytes[1] = 68; bytes[2] = 77; bytes[3] = 80; }
+        File.WriteAllBytes(path, bytes);
+        File.SetLastWriteTimeUtc(path, stamp);
+    }
+
+    [Fact]
+    public void OptionalDiagnosticsPreviewAndCleanupOnlyRemoveReviewedOldDumps()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_diagnostic_").FullName;
+        try
+        {
+            var now = DateTime.UtcNow;
+            var old = Path.Combine(dir, "old.dmp");
+            var recent = Path.Combine(dir, "recent.dmp");
+            var unrelated = Path.Combine(dir, "document.dmp");
+            var late = Path.Combine(dir, "late.dmp");
+            var nested = Directory.CreateDirectory(Path.Combine(dir, "nested")).FullName;
+            DumpFixture(old, now.AddDays(-40));
+            DumpFixture(recent, now.AddDays(-5));
+            DumpFixture(unrelated, now.AddDays(-40), false);
+            DumpFixture(Path.Combine(nested, "nested.dmp"), now.AddDays(-40));
+            var rule = QuickCleanService.DiagnosticRule(dir);
+            var preview = QuickCleanService.PreviewDiagnosticRule(rule, now);
+            Assert.False(preview.Incomplete);
+            Assert.Equal(old, Assert.Single(preview.Files).Path);
+            DumpFixture(late, now.AddDays(-40));
+            Assert.Equal(64L, QuickCleanService.CleanDiagnosticPreview(rule, preview, now));
+            Assert.False(File.Exists(old));
+            Assert.True(File.Exists(recent));
+            Assert.True(File.Exists(unrelated));
+            Assert.True(File.Exists(late));
+            Assert.True(File.Exists(Path.Combine(nested, "nested.dmp")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void OptionalDiagnosticsRejectIncompletePreviewAndReplacedFile()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_diagnostic_stale_").FullName;
+        try
+        {
+            var now = DateTime.UtcNow;
+            var path = Path.Combine(dir, "old.dmp");
+            DumpFixture(path, now.AddDays(-40));
+            var rule = QuickCleanService.DiagnosticRule(dir);
+            var preview = QuickCleanService.PreviewDiagnosticRule(rule, now);
+            Assert.Single(preview.Files);
+            Assert.Throws<PartialCleanupException>(() => QuickCleanService.CleanDiagnosticPreview(rule, preview with { Incomplete = true }, now));
+            File.Delete(path);
+            DumpFixture(path, now.AddDays(-41));
+            Assert.Throws<PartialCleanupException>(() => QuickCleanService.CleanDiagnosticPreview(rule, preview, now));
+            Assert.True(File.Exists(path));
+            Assert.DoesNotContain("DiagnosticDumps", QuickCleanService.HealthCheckCategories());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

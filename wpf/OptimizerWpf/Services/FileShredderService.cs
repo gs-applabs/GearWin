@@ -114,6 +114,17 @@ namespace OptimizerWpf.Services
             finally { Marshal.FreeHGlobal(buffer); }
         }
 
+        // Same-handle disposal for an explicitly reviewed optional cleanup item.
+        // Never reopen a path for deletion; never overwrite file contents.
+        internal static bool RemoveReviewedFile(SafeFileHandle handle, string path, FileIdentity expected)
+        {
+            if (!GetFileInformationByHandle(handle, out var current) ||
+                !SafeIdentity(current) || !SameSnapshot(expected, current) ||
+                !MatchesResolvedPath(handle, path)) return false;
+            byte remove = 1;
+            return SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1);
+        }
+
         private static bool TrySnapshot(string path, out FileIdentity identity)
         {
             identity = default;
