@@ -11,7 +11,12 @@ namespace OptimizerWpf.Services
     public record RegistryFinding(string Category, string Display, string RegPath, string? ValueName);
     public record BrowserCacheEntry(string Name, string Label, IReadOnlyList<string> Paths);
     public record WinREStatus(bool Success, bool Enabled);
-    public record RegistryBackupEntry(string FileName, string FullPath, DateTime CreatedAt, long SizeBytes);
+    public enum RegistryBackupState { Unverified, Ready, AlreadyRestored, Conflict, Legacy, Invalid }
+    public record RegistryBackupEntry(string FileName, string FullPath, DateTime CreatedAt, long SizeBytes)
+    {
+        public RegistryBackupState State { get; init; }
+        public string? TargetName { get; init; }
+    }
 
     // Port του Optimizer.ps1's Υγεία & Συντήρηση καρτέλα (~13300-13792): Registry Cleaner (ΣΚΟΠΙΜΑ
     // στενός/ασφαλής - μόνο 2 κατηγορίες), Καθαρισμός Cache Περιηγητών, WinRE.
@@ -230,19 +235,45 @@ namespace OptimizerWpf.Services
             return dir;
         }
 
+        internal static RegistryBackupState ClassifyMuiValue(string expected, object? current, RegistryValueKind? kind)
+        {
+            if (current == null) return RegistryBackupState.Ready;
+            return current is string text && kind == RegistryValueKind.String && text == expected
+                ? RegistryBackupState.AlreadyRestored : RegistryBackupState.Conflict;
+        }
+
+        private static RegistryBackupEntry InspectRegistryBackup(RegistryBackupEntry entry, RegistryKey? key)
+        {
+            if (!CanRestoreBackup(entry.FullPath)) return entry with { State = RegistryBackupState.Legacy };
+            try
+            {
+                var record = ReadTrustedMuiBackup(entry.FullPath);
+                var value = key?.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                var kind = value != null ? key!.GetValueKind(record.Name) : (RegistryValueKind?)null;
+                return entry with { State = ClassifyMuiValue(record.Value, value, kind), TargetName = record.Name };
+            }
+            catch { return entry with { State = RegistryBackupState.Invalid }; }
+        }
+
+        internal static string OpenableRegistryBackupDirectory() => EnsureBackupDirectory();
+
         public static Task<IReadOnlyList<RegistryBackupEntry>> ListRegistryBackupsAsync() => Task.Run(() =>
         {
             var dir = RegistryBackupsDir;
             var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "RegistryBackups");
             var list = new List<RegistryBackupEntry>();
+            using var key = Registry.CurrentUser.OpenSubKey(MuiPath);
             foreach (var (folder, pattern) in new[] { (dir, "*.json"), (legacy, "*.reg") })
             {
-                if (!MaintenancePaths.IsOrdinaryLocalPath(folder)) continue;
-                foreach (var path in Directory.GetFiles(folder, pattern))
+                var folderStatus = MaintenancePaths.ClassifyLocalPath(folder);
+                if (folderStatus == MaintenancePaths.PathStatus.Missing) continue;
+                if (folderStatus != MaintenancePaths.PathStatus.Ordinary || !Directory.Exists(folder))
+                    throw new IOException("Registry backup directory is unavailable.");
+                foreach (var path in Directory.EnumerateFiles(folder, pattern))
                 {
                     if (!MaintenancePaths.IsOrdinaryLocalPath(path)) continue;
                     var f = new FileInfo(path);
-                    list.Add(new RegistryBackupEntry(f.Name, f.FullName, f.LastWriteTime, f.Length));
+                    list.Add(InspectRegistryBackup(new RegistryBackupEntry(f.Name, f.FullName, f.LastWriteTime, f.Length), key));
                 }
             }
             return (IReadOnlyList<RegistryBackupEntry>)list.OrderByDescending(f => f.CreatedAt).ToList();
@@ -266,7 +297,10 @@ namespace OptimizerWpf.Services
                     if (key == null) return false;
                     // Never overwrite a value recreated by Windows or another application.
                     var existing = key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                    if (existing != null) return existing is string old && old == record.Value && key.GetValueKind(record.Name) == RegistryValueKind.String;
+                    var kind = existing != null ? key.GetValueKind(record.Name) : (RegistryValueKind?)null;
+                    var state = ClassifyMuiValue(record.Value, existing, kind);
+                    if (state == RegistryBackupState.AlreadyRestored) return true;
+                    if (state != RegistryBackupState.Ready) return false;
                     key.SetValue(record.Name, record.Value, RegistryValueKind.String);
                     return key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string restored &&
                         restored == record.Value && key.GetValueKind(record.Name) == RegistryValueKind.String;
