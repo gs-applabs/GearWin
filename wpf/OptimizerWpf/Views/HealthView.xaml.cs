@@ -261,24 +261,45 @@ namespace OptimizerWpf.Views
             await RefreshRegBackupsAsync();
         }
 
+        private int _registryBackupRefreshVersion;
+
         private async System.Threading.Tasks.Task RefreshRegBackupsAsync()
         {
+            int version = ++_registryBackupRefreshVersion;
+            _regBackups.Clear(); // stale rows must not authorize restore during refresh
+            TxtRegBackupStatus.Text = LanguageService.T("Health_ScanInProgress");
             IReadOnlyList<RegistryBackupEntry> backups;
             try { backups = await HealthCleanupService.ListRegistryBackupsAsync(); }
-            catch { return; }
-            _regBackups.Clear();
+            catch
+            {
+                if (version == _registryBackupRefreshVersion)
+                    TxtRegBackupStatus.Text = LanguageService.Current == "el"
+                        ? "Δεν ήταν δυνατή η επαλήθευση των αντιγράφων." : "Registry backups could not be verified.";
+                return;
+            }
+            if (version != _registryBackupRefreshVersion) return;
             foreach (var b in backups) _regBackups.Add(new RegistryBackupRow(b));
             TxtRegBackupStatus.Text = backups.Count == 0
                 ? LanguageService.T("Health_RegBackupEmpty")
-                : $"{backups.Count} {LanguageService.T("Health_RegBackupCountSuffix")}";
+                : $"{backups.Count} {LanguageService.T("Health_RegBackupCountSuffix")} · " +
+                    (LanguageService.Current == "el" ? "Διαθέσιμα για επαναφορά: " : "Ready to restore: ") +
+                    backups.Count(b => b.State == RegistryBackupState.Ready);
         }
 
         private async void BtnRefreshRegBackups_Click(object sender, RoutedEventArgs e) => await RefreshRegBackupsAsync();
 
         private void BtnOpenRegBackupFolder_Click(object sender, RoutedEventArgs e)
         {
-            try { Directory.CreateDirectory(HealthCleanupService.RegistryBackupsDir); } catch { return; }
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{HealthCleanupService.RegistryBackupsDir}\"") { UseShellExecute = true });
+            try
+            {
+                var folder = HealthCleanupService.OpenableRegistryBackupDirectory();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            }
+            catch
+            {
+                TxtRegBackupStatus.Text = LanguageService.Current == "el"
+                    ? "Ο ασφαλής φάκελος αντιγράφων δεν είναι διαθέσιμος." : "The protected backup folder is unavailable.";
+            }
         }
 
         private async void BtnRestoreRegBackup_Click(object sender, RoutedEventArgs e)
@@ -286,7 +307,7 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task RestoreRegistryForViewAsync(object sender)
         {
-            if (sender is not Button { Tag: RegistryBackupRow row } || !row.CanRestore) return;
+            if (sender is not Button { Tag: RegistryBackupRow row } || !row.CanRestore || !_regBackups.Contains(row)) return;
             var confirm = ThemedMessageBox.Show(
                 $"{LanguageService.T("Health_RestoreConfirmPrefix")}{row.DisplayName}{LanguageService.T("Health_RestoreConfirmSuffix")}",
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -294,7 +315,9 @@ namespace OptimizerWpf.Views
 
             using var busy = BusyScope.Begin(LanguageService.T("Health_RestoringBackup"));
             var ok = await HealthCleanupService.RestoreRegistryBackupAsync(row.FullPath);
-            TxtRegBackupStatus.Text = ok ? LanguageService.T("Health_RestoreDone") : LanguageService.T("Health_RestoreFailed");
+            await RefreshRegBackupsAsync();
+            TxtRegBackupStatus.Text = LanguageService.T(ok ? "Health_RestoreDone" : "Health_RestoreFailed") +
+                " · " + TxtRegBackupStatus.Text;
             if (ok)
             {
                 // Invalidate stale selections before attempting a fresh inventory.
@@ -397,13 +420,23 @@ namespace OptimizerWpf.Views
         public string DisplayName { get; }
         public string SubText { get; }
         public string FullPath { get; }
-        public bool CanRestore => HealthCleanupService.CanRestoreBackup(FullPath);
+        public bool CanRestore { get; }
 
         public RegistryBackupRow(RegistryBackupEntry entry)
         {
-            DisplayName = entry.FileName + (HealthCleanupService.CanRestoreBackup(entry.FullPath) ? "" : " · Legacy / review only");
+            bool el = LanguageService.Current == "el";
+            CanRestore = entry.State == RegistryBackupState.Ready;
+            var state = entry.State switch
+            {
+                RegistryBackupState.Ready => el ? "Έτοιμο για επαναφορά" : "Ready to restore",
+                RegistryBackupState.AlreadyRestored => el ? "Ήδη επαναφέρθηκε" : "Already restored",
+                RegistryBackupState.Conflict => el ? "Υπάρχει διαφορετική τιμή" : "Existing value differs",
+                RegistryBackupState.Legacy => el ? "Παλαιό / μόνο έλεγχος" : "Legacy / review only",
+                _ => el ? "Μη επαληθευμένο" : "Not verified"
+            };
+            DisplayName = (entry.TargetName ?? entry.FileName) + " · " + state;
             FullPath = entry.FullPath;
-            SubText = $"{entry.CreatedAt:yyyy-MM-dd HH:mm}  •  {QuickCleanService.FormatSize(entry.SizeBytes)}";
+            SubText = $"{entry.CreatedAt:yyyy-MM-dd HH:mm}  •  {QuickCleanService.FormatSize(entry.SizeBytes)}  •  {entry.FileName}";
         }
     }
 
