@@ -101,62 +101,19 @@ namespace OptimizerWpf.Services
             string? DisplayIcon, bool SystemComponent, bool WindowsInstaller);
 
         internal static IEnumerable<InstalledRecord> ReadInstalledRecords(bool userFirst = false, bool strict = false) =>
-            ReadRegistrations<InstalledRecord>((hive, name, key) =>
-            {
-                if (key.GetValue("DisplayName") is not string title || string.IsNullOrWhiteSpace(title)) return null;
-                return new InstalledRecord(hive, name, title.Trim(),
-                    key.GetValue("DisplayVersion") as string, key.GetValue("InstallLocation") as string,
-                    key.GetValue("Publisher") as string, key.GetValue("UninstallString") as string,
-                    key.GetValue("DisplayIcon") as string, key.GetValue("SystemComponent") != null,
-                    key.GetValue("WindowsInstaller") is int flag && flag == 1);
-            }, userFirst, strict);
+            GearWin.Migration.WindowsRegistrationInventory.Read(userFirst, strict)
+                .Select(row => new InstalledRecord(row.Hive, row.KeyName, row.Title, row.Version,
+                    row.Location, row.Publisher, row.Uninstall, row.DisplayIcon,
+                    row.SystemComponentPresent, row.WindowsInstaller));
 
-        // Only registry traversal is shared. Each consumer chooses its own
-        // evidence and trust policy. No registry handles escape the projection.
-        internal static (RegistryHive Hive, RegistryView View)[] RegistryLocations(bool is64Bit, bool userFirst)
-        {
-            var machine = is64Bit
-                ? new[] { (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32) }
-                : new[] { (RegistryHive.LocalMachine, RegistryView.Default) };
-            var user = (RegistryHive.CurrentUser, RegistryView.Default);
-            return userFirst ? machine.Prepend(user).ToArray() : machine.Append(user).ToArray();
-        }
+        internal static (RegistryHive Hive, RegistryView View)[] RegistryLocations(bool is64Bit, bool userFirst) =>
+            GearWin.Migration.WindowsRegistrationInventory.Locations(is64Bit, userFirst);
 
+        // Compatibility adapter for other desktop projections; all traversal
+        // and handle lifetime are owned by the shared core.
         internal static IEnumerable<T> ReadRegistrations<T>(Func<RegistryHive, string, RegistryKey, T?> project,
-            bool userFirst = false, bool strict = false) where T : class
-        {
-            const string sub = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-            foreach (var (hive, view) in RegistryLocations(Environment.Is64BitOperatingSystem, userFirst))
-            {
-                RegistryKey? baseKey = null, root = null;
-                try
-                {
-                    string[] names;
-                    try
-                    {
-                        baseKey = RegistryKey.OpenBaseKey(hive, view);
-                        root = baseKey.OpenSubKey(sub, writable: false);
-                        if (root == null) continue;
-                        names = root.GetSubKeyNames();
-                    }
-                    catch (Exception ex) when (!strict && IsAccessFailure(ex)) { continue; }
-                    foreach (var name in names)
-                    {
-                        T? entry = null;
-                        try
-                        {
-                            using var key = root.OpenSubKey(name, writable: false);
-                            if (key != null) entry = project(hive, name, key);
-                        }
-                        catch (Exception ex) when (!strict && IsAccessFailure(ex)) { }
-                        if (entry != null) yield return entry;
-                    }
-                }
-                finally { root?.Dispose(); baseKey?.Dispose(); }
-            }
-        }
-
-        private static bool IsAccessFailure(Exception ex) =>
-            ex is IOException or UnauthorizedAccessException or System.Security.SecurityException;
+            bool userFirst = false, bool strict = false) where T : class =>
+            GearWin.Migration.WindowsRegistrationInventory.ReadProjected(
+                (hive, view, name, key) => project(hive, name, key), userFirst, strict);
     }
 }

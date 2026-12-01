@@ -221,4 +221,42 @@ public sealed class ApplicationInventoryTests
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
     }
+
+    [Fact]
+    public void SharedRegistryProjectionRetainsIdentityAndNeverExportsCommandsOrPaths()
+    {
+        var row = new WindowsRegistration(Microsoft.Win32.RegistryHive.LocalMachine,
+            Microsoft.Win32.RegistryView.Registry64, "app-key", "Example", "1.0", @"C:\Private\Example",
+            "Publisher", "private-uninstall-command", @"C:\Private\icon.exe", false, false, false, true);
+        var duplicate = row with { View = Microsoft.Win32.RegistryView.Registry32 };
+        var otherVersion = row with { Version = "2.0" };
+        var differentPublisher = row with { Publisher = "Another publisher" };
+        var hidden = row with { KeyName = "hidden", SystemComponentPresent = true, HiddenSystemComponent = true };
+        var child = row with { KeyName = "child", HasParentKey = true };
+        var nonHiddenFlag = row with { KeyName = "visible", SystemComponentPresent = true };
+        var result = ApplicationDiscovery.ProjectWindowsRegistrations(
+            [row, duplicate, otherVersion, differentPublisher, hidden, child, nonHiddenFlag], () => true);
+        Assert.Equal(4, result.Applications.Count);
+        Assert.Equal(3, result.Applications.Count(a => a.Id == "app-key"));
+        Assert.Contains(result.Applications, a => a.Id == "visible");
+        Assert.All(result.Applications, a => Assert.Equal(InventorySource.WindowsRegistry, a.Kind));
+        Assert.Equal(2, result.Warnings.Count);
+        var json = MigrationDocuments.SerializeFile(result);
+        Assert.DoesNotContain("private-uninstall-command", json);
+        Assert.DoesNotContain("Private", json);
+        Assert.DoesNotContain("DisplayIcon", json);
+        Assert.DoesNotContain("WindowsInstaller", json);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 3)]
+    [InlineData(true, true, true, 4)]
+    [InlineData(false, true, true, 2)]
+    public void RegistryScopeKeepsDesktopAndMigrationViewPolicies(bool is64, bool userFirst, bool bothUserViews, int count)
+    {
+        var locations = WindowsRegistrationInventory.Locations(is64, userFirst, bothUserViews);
+        Assert.Equal(count, locations.Length);
+        Assert.Equal(count, locations.Distinct().Count());
+        Assert.Equal(userFirst ? Microsoft.Win32.RegistryHive.CurrentUser : Microsoft.Win32.RegistryHive.LocalMachine, locations[0].Hive);
+    }
 }

@@ -140,48 +140,30 @@ public static class ApplicationDiscovery
     [SupportedOSPlatform("windows")]
     private static ApplicationInventory InspectWindows()
     {
-        const string path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-        RegistryView[] views = Environment.Is64BitOperatingSystem
-            ? [RegistryView.Registry64, RegistryView.Registry32] : [RegistryView.Default];
-        var applications = new List<InstalledApplication>();
-        var seen = new HashSet<(string Id, string Name, string Publisher, string Version)>();
         bool incomplete = false;
+        // Keep the historical migration scope, including both registry views
+        // for the current user, while sharing the desktop reader.
+        var records = WindowsRegistrationInventory.Read(userFirst: true,
+            includeAlternateUserViews: true, incomplete: () => incomplete = true);
+        return ProjectWindowsRegistrations(records, () => incomplete);
+    }
 
-        foreach (RegistryHive hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        foreach (RegistryView view in views)
+    internal static ApplicationInventory ProjectWindowsRegistrations(
+        IEnumerable<WindowsRegistration> records, Func<bool>? incomplete = null)
+    {
+        var seen = new HashSet<(string Id, string Name, string Publisher, string Version)>();
+        var applications = new List<InstalledApplication>();
+        foreach (var row in records)
         {
-            try
-            {
-                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-                using var root = baseKey.OpenSubKey(path);
-                if (root is null)
-                    continue;
-                foreach (string id in root.GetSubKeyNames())
-                {
-                    try
-                    {
-                        using var app = root.OpenSubKey(id);
-                        if (app?.GetValue("DisplayName") is not string name || string.IsNullOrWhiteSpace(name) ||
-                            app.GetValue("SystemComponent") is 1 || app.GetValue("ParentKeyName") is string)
-                            continue;
-
-                        var version = app.GetValue("DisplayVersion") as string;
-                        var publisher = app.GetValue("Publisher") as string;
-                        if (!seen.Add(RegistrationKey(id, name, publisher, version))) continue;
-                        applications.Add(new(InventorySource.WindowsRegistry, id, name.Trim(), version, publisher));
-                    }
-                    catch (IOException) { incomplete = true; }
-                    catch (UnauthorizedAccessException) { incomplete = true; }
-                    catch (System.Security.SecurityException) { incomplete = true; }
-                }
-            }
-            catch (IOException) { incomplete = true; }
-            catch (UnauthorizedAccessException) { incomplete = true; }
-            catch (System.Security.SecurityException) { incomplete = true; }
+            if (row.HiddenSystemComponent || row.HasParentKey || string.IsNullOrWhiteSpace(row.Title)) continue;
+            if (!seen.Add(RegistrationKey(row.KeyName, row.Title, row.Publisher, row.Version))) continue;
+            // Deliberately export only the existing advisory schema. Uninstall
+            // commands, executable/icon paths, hives and ACLs stay local.
+            applications.Add(new(InventorySource.WindowsRegistry, row.KeyName, row.Title.Trim(),
+                row.Version, row.Publisher));
         }
-
         return new(PackagePlanner.SchemaVersion, "windows", Sort(applications),
-            incomplete
+            incomplete?.Invoke() == true
                 ? ["Some Windows application registrations could not be read.", WindowsRegistryScope]
                 : [WindowsRegistryScope]);
     }
