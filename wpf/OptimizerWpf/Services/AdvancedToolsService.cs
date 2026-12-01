@@ -354,40 +354,58 @@ namespace OptimizerWpf.Services
         // οθόνη) - ίδια λογική με το "Διόρθωση Όλων" κουμπί της Αρχικής (ΜΟΝΟ ο ασφαλής, αναστρέψιμος
         // καθαρισμός temp - ΠΟΤΕ αυτόματο SFC/DISM/registry σε μια απρόσεκτη, χωρίς επίβλεψη εκτέλεση),
         // με απλό αρχείο καταγραφής αφού δεν υπάρχει UI να δείξει τι έγινε.
-        public static void RunScheduledMaintenance()
+        internal static int ScheduledMaintenanceDecision(bool optedIn, HealthResult result)
+            => !optedIn ? 0 : !result.IsComplete ? 2 :
+                result.Issues.Any(issue => issue.FixType == "Storage") ? 1 : 0;
+
+        public static int RunScheduledMaintenance()
         {
-            if (!AppSettingsService.Current.ScheduledMaintenanceEnabled) return;
+            if (!AppSettingsService.ScheduledMaintenanceOptedIn()) return 0;
             var log = new System.Text.StringBuilder();
-            log.AppendLine($"=== OptimizerWpf scheduled maintenance - {DateTime.Now:yyyy-MM-dd HH:mm} ===");
+            int exit = 0;
+            log.AppendLine($"=== GearWin scheduled maintenance - {DateTime.Now:yyyy-MM-dd HH:mm} ===");
             try
             {
                 var result = HealthScoreService.ComputeAsync(priority: CorePriority.Background).GetAwaiter().GetResult();
                 log.AppendLine($"Health score before: {result.DisplayScore}");
-                if (!AppSettingsService.Current.ScheduledMaintenanceEnabled) return;
-                if (result.Issues.Any(issue => issue.FixType == "Storage"))
+                var decision = ScheduledMaintenanceDecision(AppSettingsService.ScheduledMaintenanceOptedIn(), result);
+                if (decision == 2)
                 {
-                    if (MaintenancePaths.VerifiedUserTemp() is string temp)
-                    {
-                        // Unattended cleanup is deliberately limited to old files directly in the verified user temp.
-                        var removed = SystemMaintenanceService.ScheduledCleanAsync().GetAwaiter().GetResult();
-                        log.AppendLine($"Deleted logical bytes: {removed}. Active, recent, redirected and inaccessible files skipped.");
-                    }
-                    else log.AppendLine("Skipped: user temp root could not be verified.");
+                    exit = 2;
+                    log.AppendLine("Skipped: health inventory incomplete.");
                 }
-                else log.AppendLine("No storage issue found - nothing to clean.");
+                else if (decision == 1)
+                {
+                    var removed = SystemMaintenanceService.ScheduledCleanAsync().GetAwaiter().GetResult();
+                    log.AppendLine($"Deleted logical bytes: {removed}. Active, recent, redirected and inaccessible files skipped.");
+                }
+                else log.AppendLine("No confirmed storage issue or opt-in withdrawn - no cleanup.");
             }
-            catch (Exception ex) { log.AppendLine($"Error: {ex.Message}"); }
+            catch (PartialCleanupException partial)
+            {
+                exit = 2;
+                log.AppendLine($"Partial cleanup; confirmed logical bytes removed: {partial.BytesRemoved}.");
+            }
+            catch (OperationCanceledException) { exit = 2; log.AppendLine("Maintenance not admitted or opt-in withdrawn."); }
+            catch (Exception ex) { exit = 1; log.AppendLine($"Error: {ex.GetType().Name}"); }
 
             try
             {
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf");
-                Directory.CreateDirectory(dir);
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+                var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
+                SecureStorage.SecureDirectory(dir);
+                // One bounded, protected last-result file. Preserve old user-local logs;
+                // never append to a user-writable path from an elevated scheduled process.
                 var path = Path.Combine(dir, "ScheduledMaintenanceLog.txt");
-                if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024)
-                    File.Move(path, path + ".previous", overwrite: true);
-                File.AppendAllText(path, log + "\n");
+                if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
+                    throw new IOException("Untrusted maintenance log.");
+                AppSettingsService.WriteIfChanged(path, log.ToString(), null);
+                ProtectedOperationJournal.SetTrustedOwner(path);
+                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
             }
-            catch { }
+            catch { if (exit == 0) exit = 1; }
+            return exit;
         }
 
         // ===== Προγραμματισμένες Εργασίες (roadmap "Προβολή Προγραμματισμένων Εργασιών") =====
