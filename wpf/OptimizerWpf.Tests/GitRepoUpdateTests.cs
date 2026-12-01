@@ -33,6 +33,40 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void DirectoryBudgetReportsPartialDiscoveryEvenWhenNoReposExist()
+        {
+            var root = Temp();
+            try
+            {
+                Directory.CreateDirectory(root);
+                for (int i = 0; i < 12; i++) Directory.CreateDirectory(Path.Combine(root, ".skip" + i));
+                int incomplete = 0;
+                Assert.Empty(GitRepoUpdateService.FindReposBounded(root, 3, 60, 4,
+                    System.Threading.CancellationToken.None, () => incomplete++));
+                Assert.Equal(1, incomplete);
+                incomplete = 0;
+                Assert.Empty(GitRepoUpdateService.FindReposBounded(root, 3, 60, 40,
+                    System.Threading.CancellationToken.None, () => incomplete++));
+                Assert.Equal(0, incomplete);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void DiscoveryHonorsCancellationAndMissingRoot()
+        {
+            var root = Temp();
+            using var cancel = new System.Threading.CancellationTokenSource();
+            cancel.Cancel();
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                GitRepoUpdateService.FindReposBounded(root, 3, 60, 4000, cancel.Token, null));
+            int incomplete = 0;
+            Assert.Empty(GitRepoUpdateService.FindReposBounded(root, 3, 60, 4000,
+                System.Threading.CancellationToken.None, () => incomplete++));
+            Assert.Equal(1, incomplete);
+        }
+
+        [Fact]
         public void UnsafePathsAreRejected()
         {
             var root = Temp();
