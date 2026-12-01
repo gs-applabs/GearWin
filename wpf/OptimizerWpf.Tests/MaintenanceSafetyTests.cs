@@ -46,6 +46,29 @@ public class MaintenanceSafetyTests
     }
 
     [Fact]
+    public void RegistryBackupStateRequiresExactValueAndType()
+    {
+        Assert.Equal(RegistryBackupState.Ready, HealthCleanupService.ClassifyMuiValue("saved", null, null));
+        Assert.Equal(RegistryBackupState.AlreadyRestored, HealthCleanupService.ClassifyMuiValue("saved", "saved", Microsoft.Win32.RegistryValueKind.String));
+        Assert.Equal(RegistryBackupState.Conflict, HealthCleanupService.ClassifyMuiValue("saved", "saved", Microsoft.Win32.RegistryValueKind.ExpandString));
+        Assert.Equal(RegistryBackupState.Conflict, HealthCleanupService.ClassifyMuiValue("saved", "changed", Microsoft.Win32.RegistryValueKind.String));
+        Assert.Equal(RegistryBackupState.Conflict, HealthCleanupService.ClassifyMuiValue("saved", 1, Microsoft.Win32.RegistryValueKind.DWord));
+    }
+
+    [Theory]
+    [InlineData(RegistryBackupState.Ready, true)]
+    [InlineData(RegistryBackupState.AlreadyRestored, false)]
+    [InlineData(RegistryBackupState.Conflict, false)]
+    [InlineData(RegistryBackupState.Legacy, false)]
+    [InlineData(RegistryBackupState.Invalid, false)]
+    [InlineData(RegistryBackupState.Unverified, false)]
+    public void RegistryRestoreRowUsesVerifiedStateNotFileExtension(RegistryBackupState state, bool allowed)
+    {
+        var entry = new RegistryBackupEntry("backup.json", @"C:\Backup\backup.json", System.DateTime.Now, 100) { State = state };
+        Assert.Equal(allowed, new OptimizerWpf.Views.RegistryBackupRow(entry).CanRestore);
+    }
+
+    [Fact]
     public void RegistryBackupParserRejectsOversizedInput()
     {
         using var stream = new System.IO.MemoryStream(new byte[1024 * 1024 + 1]);
