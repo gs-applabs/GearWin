@@ -148,8 +148,10 @@ public partial class App : Application
         // (βλ. OptimizationView) - ίδιο μοτίβο headless-run με το --reset-tweaks παραπάνω, καμία οθόνη.
         if (e.Args.Contains("--auto-maintenance"))
         {
-            try { Services.AdvancedToolsService.RunScheduledMaintenance(); } catch { }
-            Shutdown();
+            int exitCode;
+            try { exitCode = Services.AdvancedToolsService.RunScheduledMaintenance(); }
+            catch { exitCode = 1; }
+            Shutdown(exitCode);
             return;
         }
 
