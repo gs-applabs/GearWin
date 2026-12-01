@@ -149,7 +149,53 @@ namespace OptimizerWpf.Services
         // Uninstall trees, App Paths, startup and SharedDLL entries remain visible for review.
         private const string MuiPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
         private static readonly object RegistryGate = new();
-        private sealed record MuiBackup(string Name, string Value);
+        internal sealed record MuiBackup(string Name, string Value);
+        private const int MaxRegistryBackupBytes = 1024 * 1024;
+
+        internal static MuiBackup ParseMuiBackup(Stream stream)
+        {
+            // Share the strict journal parser: reject duplicate/unknown fields,
+            // null values and malformed records before touching the registry.
+            using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            var bytes = reader.ReadBytes(MaxRegistryBackupBytes + 1);
+            if (bytes.Length > MaxRegistryBackupBytes)
+                throw new InvalidDataException("Oversized registry backup.");
+            using var copy = new MemoryStream(bytes, writable: false);
+            return ProtectedOperationJournal.Parse<MuiBackup>(copy, record =>
+                record.Value != null &&
+                CanDeleteFinding(new RegistryFinding("ObsoleteMuiCache", "", "HKCU\\" + MuiPath, record.Name)));
+        }
+
+        private static MuiBackup ReadTrustedMuiBackup(string path)
+        {
+            if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted registry backup.");
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return ParseMuiBackup(stream);
+        }
+
+        private static void WriteTrustedMuiBackup(string dir, MuiBackup record)
+        {
+            var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(record);
+            if (bytes.Length > MaxRegistryBackupBytes) throw new InvalidDataException("Oversized registry backup.");
+            var final = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json");
+            var staging = final + ".tmp";
+            bool owned = false;
+            try
+            {
+                using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    owned = true;
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
+                }
+                ProtectedOperationJournal.SetTrustedOwner(staging);
+                if (ReadTrustedMuiBackup(staging) != record) throw new IOException("Registry backup readback failed.");
+                File.Move(staging, final, overwrite: false);
+                owned = false;
+                if (ReadTrustedMuiBackup(final) != record) throw new IOException("Registry backup readback failed.");
+            }
+            finally { if (owned) File.Delete(staging); }
+        }
 
         internal static bool CanDeleteFinding(RegistryFinding f) =>
             f.Category == "ObsoleteMuiCache" &&
@@ -214,16 +260,16 @@ namespace OptimizerWpf.Services
                     var dir = EnsureBackupDirectory();
                     var full = Path.GetFullPath(filePath);
                     if (!CanRestoreBackup(full) || !string.Equals(Path.GetDirectoryName(full), dir, StringComparison.OrdinalIgnoreCase) ||
-                        !MaintenancePaths.IsOrdinaryLocalPath(full) || new FileInfo(full).Length > 1024 * 1024) return false;
-                    var record = System.Text.Json.JsonSerializer.Deserialize<MuiBackup>(File.ReadAllText(full));
-                    if (record == null || !CanDeleteFinding(new RegistryFinding("ObsoleteMuiCache", "", "HKCU\\" + MuiPath, record.Name))) return false;
+                        !SecureStorage.IsProtectedFile(full)) return false;
+                    var record = ReadTrustedMuiBackup(full);
                     using var key = Registry.CurrentUser.CreateSubKey(MuiPath);
                     if (key == null) return false;
                     // Never overwrite a value recreated by Windows or another application.
                     var existing = key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                     if (existing != null) return existing is string old && old == record.Value && key.GetValueKind(record.Name) == RegistryValueKind.String;
                     key.SetValue(record.Name, record.Value, RegistryValueKind.String);
-                    return key.GetValue(record.Name) is string restored && restored == record.Value;
+                    return key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string restored &&
+                        restored == record.Value && key.GetValueKind(record.Name) == RegistryValueKind.String;
                 }
                 catch { return false; }
             }
@@ -249,15 +295,7 @@ namespace OptimizerWpf.Services
                             if (key.GetValue(f.ValueName!, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string value ||
                                 key.GetValueKind(f.ValueName!) != RegistryValueKind.String) return false;
                             var record = new MuiBackup(f.ValueName!, value);
-                            var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(record);
-                            if (json.Length > 1024 * 1024) return false;
-                            var path = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json");
-                            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                            {
-                                stream.Write(json);
-                                stream.Flush(flushToDisk: true);
-                            }
-                            if (System.Text.Json.JsonSerializer.Deserialize<MuiBackup>(File.ReadAllBytes(path)) != record) return false;
+                            WriteTrustedMuiBackup(dir, record);
                             staged.Add(record);
                         }
                         // Recheck identity immediately before each deletion. A partial failure is
@@ -580,20 +618,12 @@ Write-Output $brokenCount
                 if (root == null || root.Equals(full, StringComparison.OrdinalIgnoreCase)) return false;
                 var drive = new DriveInfo(root);
                 if (!drive.IsReady || drive.DriveType != DriveType.Fixed) return false;
-                // Walk ancestors before checking the final path. Never classify inaccessible or redirected paths as missing.
+                // Validate every component before probing: a missing ancestor must
+                // not make an alternate stream, wildcard or ambiguous name eligible.
                 var relative = full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-                var current = root;
-                foreach (var part in relative)
-                {
-                    current = Path.Combine(current, part);
-                    try
-                    {
-                        if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return false;
-                    }
-                    catch (FileNotFoundException) { return true; }
-                    catch (DirectoryNotFoundException) { return true; }
-                }
-                return false;
+                if (relative.Any(part => part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    part.EndsWith('.') || part.EndsWith(' '))) return false;
+                return MaintenancePaths.ClassifyLocalPath(full) == MaintenancePaths.PathStatus.Missing;
             }
             catch { return false; }
         }
