@@ -125,6 +125,21 @@ namespace OptimizerWpf.Services
             return SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1);
         }
 
+        // Cache cleanup has its own allowlisted roots (including Windows Temp).
+        // Reuse the native disposition primitive without applying the shredder's
+        // broader exclusion of all Windows/ProgramData files.
+        internal static bool RemoveMaintenanceFile(SafeFileHandle handle, string path, string root, FileIdentity expected)
+        {
+            if (!MaintenancePaths.IsWithin(root, path) ||
+                MaintenancePaths.IsProtectedMaintenancePath(path) ||
+                !MaintenancePaths.IsOrdinaryLocalPath(path) ||
+                !GetFileInformationByHandle(handle, out var current) ||
+                !SafeIdentity(current) || !SameSnapshot(expected, current) ||
+                !ResolvedPathEquals(handle, path)) return false;
+            byte remove = 1;
+            return SetFileInformationByHandle(handle, FileDispositionInfo, ref remove, 1);
+        }
+
         private static bool TrySnapshot(string path, out FileIdentity identity)
         {
             identity = default;
