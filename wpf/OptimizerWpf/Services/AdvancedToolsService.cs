@@ -274,21 +274,14 @@ namespace OptimizerWpf.Services
 
         public static async Task<System.Collections.Generic.IReadOnlyList<GhostDeviceInfo>> ScanGhostDevicesAsync()
         {
-            const string script = "Get-PnpDevice -PresentOnly:$false | Where-Object { -not $_.Present -and $_.FriendlyName } | " +
-                                   "Select-Object InstanceId, FriendlyName, Class | ConvertTo-Json -Compress";
-            var output = await RunPsCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<GhostDeviceInfo>();
-            try
-            {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                return elements.Select(e => new GhostDeviceInfo(
-                    e.GetProperty("InstanceId").GetString() ?? "",
-                    e.GetProperty("FriendlyName").GetString() ?? "",
-                    e.TryGetProperty("Class", out var c) ? c.GetString() ?? "" : "")).ToList();
-            }
-            catch (JsonException) { return Array.Empty<GhostDeviceInfo>(); }
+            const string script = "ConvertTo-Json -Compress -InputObject @(Get-PnpDevice -PresentOnly:$false | Where-Object { -not $_.Present -and $_.FriendlyName } | " +
+                                   "Select-Object InstanceId, FriendlyName, Class)";
+            return ParseGhostInventory(await RunPsCaptureAsync(script));
         }
+
+        internal static System.Collections.Generic.IReadOnlyList<GhostDeviceInfo> ParseGhostInventory(string output) =>
+            ParseInventory(output, e => new GhostDeviceInfo(RequiredInventoryText(e, "InstanceId"),
+                RequiredInventoryText(e, "FriendlyName"), OptionalInventoryText(e, "Class")));
 
         // ΔΙΟΡΘΩΣΗ (βλ. HANDOFF.md §0.4ιβ - ο ps1 original ΔΕΝ έχει confirm dialog εδώ, το πιο
         // επικίνδυνο, ανεπιβεβαίωτο σημείο όλης της καρτέλας) - το confirm dialog είναι στο UI layer.
@@ -434,26 +427,39 @@ namespace OptimizerWpf.Services
         // custom φακέλους) - εκεί βρίσκονται σχεδόν πάντα οι ύποπτες/ανεπιθύμητες καταχωρήσεις.
         public static async Task<System.Collections.Generic.IReadOnlyList<ScheduledTaskInfo>> ScanScheduledTasksAsync()
         {
-            const string script = "Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\Windows\\*' } | " +
-                                   "Select-Object TaskName, TaskPath, State, @{N='Author';E={$_.Principal.UserId}} | ConvertTo-Json -Compress";
-            var output = await RunPsCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<ScheduledTaskInfo>();
-            try
-            {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                return elements.Select(e => new ScheduledTaskInfo(
-                    e.GetProperty("TaskName").GetString() ?? "",
-                    e.GetProperty("TaskPath").GetString() ?? "\\",
-                    e.TryGetProperty("State", out var s) ? TaskStateToString(s) : "",
-                    e.TryGetProperty("Author", out var a) ? a.GetString() ?? "" : "")).ToList();
-            }
-            // ΔΙΟΡΘΩΣΗ - βλ. σχόλιο στο TaskStateToString: InvalidOperationException (GetString() σε
-            // Number element) ΔΕΝ είναι JsonException - χρειάζεται ρητά εδώ ώστε ΟΠΟΙΑΔΗΠΟΤΕ παρόμοια
-            // απρόσμενη μορφή τιμής (όχι μόνο State) να επιστρέφει honest άδεια λίστα αντί να ρίξει την
-            // εφαρμογή σε μη διαχειρίσιμη εξαίρεση.
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return Array.Empty<ScheduledTaskInfo>(); }
+            const string script = "ConvertTo-Json -Compress -InputObject @(Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\Windows\\*' } | " +
+                                   "Select-Object TaskName, TaskPath, State, @{N='Author';E={$_.Principal.UserId}})";
+            return ParseScheduledInventory(await RunPsCaptureAsync(script));
         }
+
+        internal static System.Collections.Generic.IReadOnlyList<ScheduledTaskInfo> ParseScheduledInventory(string output) =>
+            ParseInventory(output, e =>
+            {
+                var state = TaskStateToString(e.GetProperty("State"));
+                if (state is not ("Disabled" or "Queued" or "Ready" or "Running"))
+                    throw new InvalidDataException("Unknown task state.");
+                return new ScheduledTaskInfo(RequiredInventoryText(e, "TaskName"),
+                    RequiredInventoryText(e, "TaskPath"), state, OptionalInventoryText(e, "Author"));
+            });
+
+        private static System.Collections.Generic.IReadOnlyList<T> ParseInventory<T>(string output, Func<JsonElement, T> parse)
+        {
+            // The producer always emits an array. Blank/partial/malformed output is never a successful empty scan.
+            using var document = JsonDocument.Parse(output);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("Inventory is not an array.");
+            return document.RootElement.EnumerateArray().Select(parse).ToList();
+        }
+
+        private static string RequiredInventoryText(JsonElement row, string property)
+        {
+            string? value = row.GetProperty(property).GetString();
+            if (string.IsNullOrWhiteSpace(value)) throw new InvalidDataException("Missing inventory identity.");
+            return value;
+        }
+
+        private static string OptionalInventoryText(JsonElement row, string property) =>
+            row.TryGetProperty(property, out var value) ? value.GetString() ?? "" : "";
 
         // ΔΙΟΡΘΩΣΗ - ίδια ρίζα με το IsFeatureStateEnabled παραπάνω: το PowerShell's ConvertTo-Json
         // δεν σειριοποιεί πάντα το TaskState enum ως string - ζωντανά επιβεβαιωμένο ότι "The requested
@@ -485,7 +491,9 @@ namespace OptimizerWpf.Services
 
         private static async Task<string> RunPsCaptureAsync(string command)
         {
-            var (output, _) = await RunPsCaptureWithErrorAsync(command);
+            var (output, error) = await RunPsCaptureWithErrorAsync("$ErrorActionPreference = 'Stop'; " + command);
+            if (!string.IsNullOrWhiteSpace(error) || string.IsNullOrWhiteSpace(output))
+                throw new InvalidDataException("Inventory was not confirmed.");
             return output;
         }
 

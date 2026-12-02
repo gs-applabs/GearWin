@@ -18,8 +18,16 @@ namespace OptimizerWpf.Views
         // κάθε αλλαγή καρτέλας δημιουργεί ΝΕΟ AdvancedView (βλ. MainWindow.ShowTabContent).
         private static readonly ObservableCollection<GhostDeviceInfo> _ghostDevices = new();
         private static readonly ObservableCollection<ScheduledTaskRow> _scheduledTasks = new();
-        private static string? s_ghostStatusCache;
-        private static string? s_scheduledTasksStatusCache;
+        private static readonly ScanState GhostScan = new();
+        private static readonly ScanState ScheduledScan = new();
+
+        private void RefreshInventoryStatus()
+        {
+            if (GhostScan.Status != null) TxtGhostStatus.Text = GhostScan.Status;
+            if (ScheduledScan.Status != null) TxtScheduledTasksStatus.Text = ScheduledScan.Status;
+            ListGhostDevices.IsEnabled = !GhostScan.Busy;
+            ListScheduledTasks.IsEnabled = !ScheduledScan.Busy;
+        }
         // Instance (ΟΧΙ static) - φορτώνεται αυτόματα ξανά κάθε φορά (LoadWslAsync παρακάτω), ο
         // χρήστης θέλει τη φρέσκια κατάσταση των διανομών WSL, όχι παλιό στιγμιότυπο.
         private readonly ObservableCollection<WslDistroRow> _wslDistros = new();
@@ -30,8 +38,20 @@ namespace OptimizerWpf.Views
             ListGhostDevices.ItemsSource = _ghostDevices;
             ListScheduledTasks.ItemsSource = _scheduledTasks;
             ListWslDistros.ItemsSource = _wslDistros;
-            if (s_ghostStatusCache != null) TxtGhostStatus.Text = s_ghostStatusCache;
-            if (s_scheduledTasksStatusCache != null) TxtScheduledTasksStatus.Text = s_scheduledTasksStatusCache;
+            RefreshInventoryStatus();
+            Loaded += (_, _) =>
+            {
+                GhostScan.Changed -= RefreshInventoryStatus;
+                ScheduledScan.Changed -= RefreshInventoryStatus;
+                GhostScan.Changed += RefreshInventoryStatus;
+                ScheduledScan.Changed += RefreshInventoryStatus;
+                RefreshInventoryStatus();
+            };
+            Unloaded += (_, _) =>
+            {
+                GhostScan.Changed -= RefreshInventoryStatus;
+                ScheduledScan.Changed -= RefreshInventoryStatus;
+            };
             Loaded += async (_, _) =>
             {
                 try
@@ -258,14 +278,25 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
-            TxtGhostStatus.Text = LanguageService.T("Adv_Scanning");
-            StatusService.SetBusy(LanguageService.T("Adv_ScanningGhostDevices"));
-            _ghostDevices.Clear();
-            var results = await AdvancedToolsService.ScanGhostDevicesAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            foreach (var d in results) _ghostDevices.Add(d);
-            TxtGhostStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
-            s_ghostStatusCache = TxtGhostStatus.Text;
+            if (!GhostScan.TryBegin()) return;
+            using var status = StatusService.BeginScope(LanguageService.T("Adv_ScanningGhostDevices"));
+            try
+            {
+                GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                _ghostDevices.Clear();
+                var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
+                foreach (var device in results) _ghostDevices.Add(device);
+                GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
+                status.End(LanguageService.T("Ready"));
+            }
+            catch (Exception ex)
+            {
+                _ghostDevices.Clear();
+                GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
+                status.End(LanguageService.T("Adv_Failed"));
+                System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
+            }
+            finally { GhostScan.End(); }
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα από deep review §0.4ιβ - ο ps1 original δεν είχε confirm dialog εδώ):
@@ -284,14 +315,25 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanScheduledTasks_Click(object sender, RoutedEventArgs e)
         {
-            TxtScheduledTasksStatus.Text = LanguageService.T("Adv_Scanning");
-            StatusService.SetBusy(LanguageService.T("Adv_Scanning"));
-            _scheduledTasks.Clear();
-            var results = await AdvancedToolsService.ScanScheduledTasksAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            foreach (var t in results) _scheduledTasks.Add(new ScheduledTaskRow(t));
-            TxtScheduledTasksStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
-            s_scheduledTasksStatusCache = TxtScheduledTasksStatus.Text;
+            if (!ScheduledScan.TryBegin()) return;
+            using var status = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            try
+            {
+                ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                _scheduledTasks.Clear();
+                var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
+                foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
+                ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
+                status.End(LanguageService.T("Ready"));
+            }
+            catch (Exception ex)
+            {
+                _scheduledTasks.Clear();
+                ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
+                status.End(LanguageService.T("Adv_Failed"));
+                System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
+            }
+            finally { ScheduledScan.End(); }
         }
 
         private async void ToggleScheduledTask_Click(object sender, RoutedEventArgs e)

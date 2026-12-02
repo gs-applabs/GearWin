@@ -661,6 +661,8 @@ namespace OptimizerWpf.Views
     public class StartupRow : INotifyPropertyChanged
     {
         public StartupItem Item { get; private set; }
+        public string AccessibleName => string.IsNullOrWhiteSpace(Item.Name)
+            ? LanguageService.T("Center_TabStartup") : Item.Name;
         private bool _isEnabled;
         public bool IsEnabled { get => _isEnabled; set { _isEnabled = value; PropertyChanged?.Invoke(this, new(nameof(IsEnabled))); } }
 

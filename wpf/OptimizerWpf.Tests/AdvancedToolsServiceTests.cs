@@ -16,6 +16,47 @@ public class AdvancedToolsServiceTests
     private static JsonElement ParseFeature(string json) => JsonDocument.Parse(json).RootElement;
 
     [Fact]
+    public void ConfirmedEmptyInventoriesRequireAnExplicitArray()
+    {
+        Assert.Empty(AdvancedToolsService.ParseGhostInventory("[]"));
+        Assert.Empty(AdvancedToolsService.ParseScheduledInventory("[]"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("[")]
+    [InlineData("[{}]")]
+    public void InvalidInventoryCannotBeReportedAsEmpty(string json)
+    {
+        Assert.NotNull(Record.Exception(() => AdvancedToolsService.ParseGhostInventory(json)));
+        Assert.NotNull(Record.Exception(() => AdvancedToolsService.ParseScheduledInventory(json)));
+    }
+
+    [Fact]
+    public void InventoryParsersPreserveIdentityAndRecognizedNumericState()
+    {
+        var ghost = Assert.Single(AdvancedToolsService.ParseGhostInventory(
+            """[{"InstanceId":"fixture","FriendlyName":"Example device","Class":null}]"""));
+        Assert.Equal("fixture", ghost.InstanceId);
+        var task = Assert.Single(AdvancedToolsService.ParseScheduledInventory(
+            """[{"TaskName":"Fixture","TaskPath":"\\","State":3,"Author":null}]"""));
+        Assert.Equal("Ready", task.State);
+        Assert.Equal("Fixture", task.TaskName);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("99")]
+    [InlineData("\"Unknown\"")]
+    public void UnknownScheduledStateCannotBecomeAnEnabledToggle(string state)
+    {
+        var json = """[{"TaskName":"Fixture","TaskPath":"\\","State":""" + state + "}]";
+        Assert.Throws<System.IO.InvalidDataException>(() => AdvancedToolsService.ParseScheduledInventory(json));
+    }
+
+    [Fact]
     public void IsFeatureStateEnabled_StringEnabled_ReturnsTrue()
     {
         var el = ParseFeature("""{"FeatureName":"Foo","State":"Enabled"}""");

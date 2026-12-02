@@ -44,7 +44,7 @@
                                         </StackPanel>
                                         <TextBlock Text="{Binding Item.Command}" Style="{StaticResource SubTextStyle}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleStartupItem_Click" Tag="{Binding}"/>
+                                    <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleStartupItem_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleName}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
