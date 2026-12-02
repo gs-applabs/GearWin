@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   # Full certification runs only when a frozen candidate is promoted.
   push:
-    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202]
+    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202, audit/7.1.0-inapp-retry-20261202]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
@@ -18,9 +18,11 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-setup:
+    if: github.ref_name != 'audit/7.1.0-inapp-retry-20261202'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -106,7 +108,7 @@ jobs:
           retention-days: 30
 
   offline-clone-tests:
-    if: github.ref_name != 'audit/7.1.0-stability-20261202'
+    if: github.ref_name != 'audit/7.1.0-stability-20261202' && github.ref_name != 'audit/7.1.0-inapp-retry-20261202'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -192,4 +194,36 @@ jobs:
         with:
           name: candidate-security
           path: ${{ runner.temp }}/candidate-security
+          retention-days: 30
+
+  inapp-fixture-retry:
+    if: github.ref_name == 'audit/7.1.0-inapp-retry-20261202'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+          run-id: 46823563400
+          github-token: ${{ github.token }}
+      - name: Verify the original installer checksum
+        shell: pwsh
+        run: |
+          $want = ((Get-Content 'setup/GearWin-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $got = (Get-FileHash 'setup/GearWin-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want.Length -ne 64 -or $want -ne $got) { throw 'Setup integrity check failed' }
+      - name: Retry only failed in-app scenario
+        shell: pwsh
+        run: ./tools/e2e-installer.ps1 -Scenario in-app -NewSetup "$PWD/setup/GearWin-Setup.exe" -Out "${{ runner.temp }}/e2e"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inapp-retry-${{ matrix.os }}
+          path: ${{ runner.temp }}/e2e
           retention-days: 30
