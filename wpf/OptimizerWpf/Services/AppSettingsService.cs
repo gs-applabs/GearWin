@@ -354,7 +354,7 @@ namespace OptimizerWpf.Services
                 var archive = path + ".corrupt." + Guid.NewGuid().ToString("N");
                 WriteIfChanged(archive, prior, null);
             }
-            return WriteIfChanged(path, json, null);
+            return WriteIfChanged(path, json, null, expectedCurrentText: prior);
         }
 
         internal const int MaxSettingsBytes = 16 * 1024 * 1024;
@@ -378,7 +378,7 @@ namespace OptimizerWpf.Services
             return text.ToString();
         }
 
-        internal static bool WriteIfChanged(string path, string json, string? lastPersisted, bool overwrite = true)
+        internal static bool WriteIfChanged(string path, string json, string? lastPersisted, bool overwrite = true, string? expectedCurrentText = null)
         {
             if (string.Equals(json, lastPersisted, StringComparison.Ordinal) && File.Exists(path)) return false;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -393,6 +393,14 @@ namespace OptimizerWpf.Services
                         writer.Write(json);
                     stream.Flush(flushToDisk: true);
                 }
+                if (expectedCurrentText != null)
+                {
+                    ValidateSettingsPath(path);
+                    if (!string.Equals(ReadSettingsFile(path), expectedCurrentText, StringComparison.Ordinal))
+                        throw new IOException("Settings changed while preparing the replacement.");
+                }
+                // Atomic publication; the final comparison narrows but cannot
+                // eliminate a race with an unrelated noncooperating writer.
                 File.Move(tmp, path, overwrite: overwrite);
                 ownsStage = false;
                 return true;

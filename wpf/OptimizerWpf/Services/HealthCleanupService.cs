@@ -719,7 +719,8 @@ Write-Output $brokenCount
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, fileName), arguments)
+                    var psi = new ProcessStartInfo(NativeServicingPath(fileName, Environment.SystemDirectory,
+                        Environment.Is64BitOperatingSystem, Environment.Is64BitProcess), arguments)
                     {
                         UseShellExecute = false,
                         CreateNoWindow = true,
@@ -744,13 +745,32 @@ Write-Output $brokenCount
                     var output = await stdout;
                     var error = await stderr;
                     if (!string.IsNullOrWhiteSpace(error)) output += Environment.NewLine + error;
-                    return (process.ExitCode == 0, output);
+                    return DescribeServicingExit(fileName, process.ExitCode, output);
                 }
                 catch (Exception ex)
                 {
                     return (false, $"{LanguageService.T("HealthSvc_ErrorPrefix")}{ex.Message}");
                 }
             }, ct: ct);
+
+        internal static string NativeServicingPath(string fileName, string systemDirectory, bool is64BitOs, bool is64BitProcess)
+        {
+            if (fileName is not ("sfc.exe" or "Dism.exe" or "chkdsk.exe")) throw new ArgumentException("Unknown servicing executable.", nameof(fileName));
+            var directory = is64BitOs && !is64BitProcess
+                ? Path.Combine(Path.GetDirectoryName(systemDirectory)!, "Sysnative")
+                : systemDirectory;
+            return Path.Combine(directory, fileName);
+        }
+
+        internal static (bool Success, string Output) DescribeServicingExit(string fileName, int exitCode, string output)
+        {
+            // 3010 is a successful DISM transaction requiring restart, but not
+            // a confirmed completed repair. Existing bool callers must not
+            // chain SFC or display fully repaired before reboot.
+            var detail = exitCode == 3010 && string.Equals(fileName, "Dism.exe", StringComparison.OrdinalIgnoreCase)
+                ? " [ERROR_SUCCESS_REBOOT_REQUIRED]" : "";
+            return (exitCode == 0, output + Environment.NewLine + "Exit code: " + exitCode + detail);
+        }
 
         internal static async Task<string> ReadBoundedOutputAsync(TextReader reader, int limit = 32768)
         {

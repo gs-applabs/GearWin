@@ -132,6 +132,59 @@ public class SafePersistenceAndRepairTests
         finally { Directory.Delete(dir, true); }
     }
 
+
+    [Fact]
+    public void SettingsLateComparisonRefusesChangedPrimaryAndCleansStage()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_late_settings_").FullName;
+        var path = Path.Combine(dir, "settings.json");
+        try
+        {
+            File.WriteAllText(path, "{\"Language\":\"el\"}");
+            Assert.Throws<IOException>(() => AppSettingsService.WriteIfChanged(path, "{\"Language\":\"en\"}",
+                null, expectedCurrentText: "{\"Language\":\"de\"}"));
+            Assert.Equal("{\"Language\":\"el\"}", File.ReadAllText(path));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            Assert.True(AppSettingsService.WriteIfChanged(path, "{\"Language\":\"en\"}", null,
+                expectedCurrentText: "{\"Language\":\"el\"}"));
+            Assert.Equal("{\"Language\":\"en\"}", File.ReadAllText(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void SchedulerReadbackRequiresOneMatchingExecutableAndArguments()
+    {
+        var xml = TaskSchedulerService.BuildWeeklyTaskXml(@"C:\Program Files\GearWin\GearWin.exe",
+            "--scheduled-maintenance", "User", "Maintenance");
+        Assert.True(TaskSchedulerService.ActionsMatch(xml, xml));
+        Assert.False(TaskSchedulerService.ActionsMatch(xml, xml.Replace("--scheduled-maintenance", "--other")));
+        Assert.False(TaskSchedulerService.ActionsMatch(xml, xml.Replace("GearWin.exe", "Other.exe")));
+        Assert.False(TaskSchedulerService.ActionsMatch(xml, xml.Replace("</Actions>", "<Exec><Command>other.exe</Command></Exec></Actions>")));
+        Assert.False(TaskSchedulerService.ActionsMatch(xml, xml.Replace("</Exec>", "<WorkingDirectory>C:\\Other</WorkingDirectory></Exec>")));
+        Assert.False(TaskSchedulerService.ActionsMatch(xml, "<!DOCTYPE Task [<!ENTITY x 'test'>]><Task>&x;</Task>"));
+    }
+
+    [Theory]
+    [InlineData(true, false, @"C:\Windows\Sysnative\Dism.exe")]
+    [InlineData(true, true, @"C:\Windows\System32\Dism.exe")]
+    [InlineData(false, false, @"C:\Windows\System32\Dism.exe")]
+    public void ServicingUsesNativeSystemDirectory(bool os64, bool process64, string expected) =>
+        Assert.Equal(expected, HealthCleanupService.NativeServicingPath("Dism.exe", @"C:\Windows\System32", os64, process64));
+
+    [Theory]
+    [InlineData("Dism.exe", 0, true, false)]
+    [InlineData("Dism.exe", 3010, false, true)]
+    [InlineData("Dism.exe", 5, false, false)]
+    [InlineData("sfc.exe", 3010, false, false)]
+    public void ServicingExitDoesNotMisreportRebootAsFullyCompleted(string file, int code, bool success, bool reboot)
+    {
+        var result = HealthCleanupService.DescribeServicingExit(file, code, "output");
+        Assert.Equal(success, result.Success);
+        Assert.Contains("Exit code: " + code, result.Output);
+        Assert.Equal(reboot, result.Output.Contains("ERROR_SUCCESS_REBOOT_REQUIRED"));
+    }
+
     [Fact]
     public void ScheduledMaintenanceRequiresFreshExplicitPrimaryOptIn()
     {

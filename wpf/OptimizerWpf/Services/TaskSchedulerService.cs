@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
@@ -114,9 +115,14 @@ namespace OptimizerWpf.Services
                     using (var writer = new StreamWriter(stream, Encoding.Unicode, 4096, leaveOpen: true)) writer.Write(xml);
                     stream.Flush(flushToDisk: true);
                 }
-                return replace
+                bool created = replace
                     ? await RunAsync("/Create", "/TN", taskName, "/XML", tmp, "/F")
                     : await RunAsync("/Create", "/TN", taskName, "/XML", tmp);
+                if (!created) return false;
+                // Exit zero alone is not evidence that the registered action
+                // is the requested action. Read back the exact task XML.
+                var readback = await QueryAsync("/Query", "/TN", taskName, "/XML");
+                return readback is { } actual && ActionsMatch(xml, actual);
             }
             catch (Exception ex) { Trace.TraceError(ex.Message); return false; }
             finally
@@ -132,31 +138,75 @@ namespace OptimizerWpf.Services
 
         public static async Task<bool> ExistsAsync(string taskName) => await RunAsync("/Query", "/TN", taskName);
 
-        private static async Task<bool> RunAsync(params string[] args)
+        internal static bool ActionsMatch(string expected, string actual)
+        {
+            try
+            {
+                static (string Command, string Arguments)? ReadAction(string text)
+                {
+                    using var reader = System.Xml.XmlReader.Create(new StringReader(text),
+                        new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                            XmlResolver = null, MaxCharactersInDocument = 256 * 1024 });
+                    var root = System.Xml.Linq.XDocument.Load(reader).Root;
+                    System.Xml.Linq.XNamespace ns = Ns;
+                    if (root?.Name != ns + "Task") return null;
+                    var actions = root.Elements(ns + "Actions").ToArray();
+                    if (actions.Length != 1) return null;
+                    var entries = actions[0].Elements().ToArray();
+                    if (entries.Length != 1 || entries[0].Name != ns + "Exec") return null;
+                    var command = entries[0].Elements(ns + "Command").ToArray();
+                    var args = entries[0].Elements(ns + "Arguments").ToArray();
+                    if (command.Length != 1 || args.Length > 1 || string.IsNullOrWhiteSpace(command[0].Value)) return null;
+                    if (entries[0].Elements(ns + "WorkingDirectory").Any(e => !string.IsNullOrWhiteSpace(e.Value))) return null;
+                    return (command[0].Value, args.Length == 0 ? "" : args[0].Value);
+                }
+                var e = ReadAction(expected);
+                var a = ReadAction(actual);
+                return e.HasValue && a.HasValue &&
+                    string.Equals(e.Value.Command, a.Value.Command, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Value.Arguments, a.Value.Arguments, StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        private static async Task<bool> RunAsync(params string[] args) => (await RunCoreAsync(args)).Success;
+
+        private static async Task<string?> QueryAsync(params string[] args)
+        {
+            var result = await RunCoreAsync(args);
+            return result.Success && !result.Exceeded ? result.Output : null;
+        }
+
+        private static async Task<(bool Success, string Output, bool Exceeded)> RunCoreAsync(string[] args)
         {
             try
             {
                 var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 foreach (var a in args) psi.ArgumentList.Add(a);
                 using var p = Process.Start(psi);
-                if (p == null) return false;
-                // Αδειάζουμε τα pipes ώστε να μη μπλοκάρει η διεργασία σε μεγάλη έξοδο.
-                var o = p.StandardOutput.ReadToEndAsync();
-                var e = p.StandardError.ReadToEndAsync();
+                if (p == null) return (false, "", false);
                 using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var o = BoundedProcessOutput.ReadAsync(p.StandardOutput, 256 * 1024, timeout.Token);
+                var e = BoundedProcessOutput.ReadAsync(p.StandardError, BoundedProcessOutput.ErrorChars, timeout.Token);
                 try
                 {
                     await p.WaitForExitAsync(timeout.Token);
                     await Task.WhenAll(o, e).WaitAsync(timeout.Token);
+                    timeout.Token.ThrowIfCancellationRequested();
+                    var output = await o;
+                    var error = await e;
+                    return (p.ExitCode == 0, output.Text, output.Exceeded || error.Exceeded);
                 }
                 catch (OperationCanceledException)
                 {
+                    // This terminates the CLI client, not the registered task.
+                    // Scheduler service mutation may still have occurred.
                     try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
-                    return false;
+                    try { await Task.WhenAll(o, e); } catch { }
+                    return (false, "", false);
                 }
-                return p.ExitCode == 0;
             }
-            catch { return false; }
+            catch { return (false, "", false); }
         }
     }
 }
