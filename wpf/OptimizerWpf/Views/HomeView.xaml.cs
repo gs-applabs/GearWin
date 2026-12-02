@@ -215,12 +215,14 @@ namespace OptimizerWpf.Views
                 RefreshRecentActivity();
                 RefreshUpdatesSummary();
                 RenderHealthIssues();
+                _ = RefreshBootTrendAsync();
             }
             else
             {
                 ActionLogService.Changed -= RefreshRecentActivity;
                 UpdatesHubService.Changed -= RefreshUpdatesSummary;
                 ImpactTrackingService.Changed -= RenderHealthIssues;
+                _bootTrendPercent = null;
             }
         }
 
@@ -245,22 +247,44 @@ namespace OptimizerWpf.Views
                 ? string.Format(LanguageService.T("Home_ImpactFreedFormat"), totalGb.ToString("0.#"))
                 : LanguageService.T("Home_ImpactFreedNone");
 
-            // Ταξινόμηση ρητά κατά ημερομηνία (ΟΧΙ υπόθεση για τη σειρά επιστροφής του
-            // GetRecentBootTimes) - παλιότερος μισός έναντι πιο πρόσφατου μισού, ίδιο σκεπτικό με τα
-            // δύο μισά ενός A/B σύγκρισης.
-            var boots = AdvancedToolsService.GetRecentBootTimes(10).OrderBy(b => b.When).ToList();
-            if (boots.Count >= 2)
+            if (_bootTrendPercent is double pct)
+                yield return string.Format(
+                    LanguageService.T(pct >= 0 ? "Home_ImpactBootTrendBetter" : "Home_ImpactBootTrendWorse"),
+                    Math.Abs(pct).ToString("0"));
+        }
+
+        private double? _bootTrendPercent;
+        private System.Threading.CancellationTokenSource? _bootTrendReadingLifetime;
+
+        private async Task RefreshBootTrendAsync()
+        {
+            var lifetime = _viewLifetime;
+            if (!_liveSubscribed || lifetime == null || lifetime.IsCancellationRequested ||
+                ReferenceEquals(_bootTrendReadingLifetime, lifetime)) return;
+            var token = lifetime.Token;
+            _bootTrendReadingLifetime = lifetime;
+            try
             {
-                var half = Math.Max(1, boots.Count / 2);
-                var older = boots.Take(half).Average(b => b.Seconds);
-                var newer = boots.Skip(boots.Count - half).Average(b => b.Seconds);
-                if (older > 0.1)
+                var trend = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => Task.Run(() => AdvancedToolsService.ReadBootTrend(token), token), ct: token);
+                if (token.IsCancellationRequested || !_liveSubscribed || _unloaded ||
+                    !ReferenceEquals(lifetime, _viewLifetime)) return;
+                _bootTrendPercent = trend;
+                RenderHealthIssues();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(lifetime, _viewLifetime) && _liveSubscribed && !_unloaded)
                 {
-                    var pct = (older - newer) / older * 100.0;
-                    yield return string.Format(
-                        LanguageService.T(pct >= 0 ? "Home_ImpactBootTrendBetter" : "Home_ImpactBootTrendWorse"),
-                        Math.Abs(pct).ToString("0"));
+                    _bootTrendPercent = null;
+                    RenderHealthIssues();
                 }
+                Trace.TraceWarning("Home boot trend: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(_bootTrendReadingLifetime, lifetime)) _bootTrendReadingLifetime = null;
             }
         }
 
@@ -379,7 +403,7 @@ namespace OptimizerWpf.Views
 
         private void RefreshRecentActivity()
         {
-            var recent = ActionLogService.Entries.Reverse().Take(3).ToList();
+            var recent = ActionLogService.RecentEntries(3);
             ListRecentActivity.ItemsSource = recent;
             TxtNoRecentActivity.Visibility = recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -881,6 +905,7 @@ namespace OptimizerWpf.Views
         private async void BtnRefreshHealth_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             HealthScoreService.Invalidate();
+            _ = RefreshBootTrendAsync();
             await RefreshHealthScoreAsync();
         }
 

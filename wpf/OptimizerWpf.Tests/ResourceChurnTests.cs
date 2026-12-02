@@ -58,6 +58,16 @@ public class ResourceChurnTests
         finally { state.Changed -= Observe; }
     }
 
+    [Fact]
+    public void RecentActionLogCopiesOnlyRequestedNewestRows()
+    {
+        var source = Enumerable.Range(0, 500).Select(i => i.ToString()).ToArray();
+        Assert.Equal(new[] { "499", "498", "497" }, ActionLogService.RecentSnapshot(source, 3));
+        Assert.Empty(ActionLogService.RecentSnapshot(source, 0));
+        Assert.Empty(ActionLogService.RecentSnapshot(Array.Empty<string>(), 3));
+        Assert.Equal(500, ActionLogService.RecentSnapshot(source, 1000).Count);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2048)]

@@ -320,6 +320,38 @@ namespace OptimizerWpf.Services
             return results;
         }
 
+        // Home's optional trend must not turn a missing/disabled Event Log into a fatal
+        // UI error, nor manufacture a zero-duration boot. Advanced inventory remains strict.
+        internal static double? ReadBootTrend(System.Threading.CancellationToken ct,
+            Func<System.Threading.CancellationToken, System.Collections.Generic.IReadOnlyList<BootTimeEntry>>? read = null)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var entries = (read ?? (token => GetRecentBootTimes(10, token)))(ct);
+                ct.ThrowIfCancellationRequested();
+                return BootTrendPercent(entries);
+            }
+            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                ct.ThrowIfCancellationRequested();
+                Trace.TraceWarning("Boot trend unavailable: " + ex.GetType().Name);
+                return null;
+            }
+        }
+
+        internal static double? BootTrendPercent(System.Collections.Generic.IReadOnlyList<BootTimeEntry> entries)
+        {
+            if (entries.Count < 2 || entries.Any(b => !double.IsFinite(b.Seconds) || b.Seconds < 0)) return null;
+            var ordered = entries.OrderBy(b => b.When).ToArray();
+            int half = ordered.Length / 2;
+            var older = ordered.Take(half).Average(b => b.Seconds);
+            var newer = ordered.Skip(ordered.Length - half).Average(b => b.Seconds);
+            if (older <= 0.1) return null;
+            var percent = (older - newer) / older * 100.0;
+            return double.IsFinite(percent) ? percent : null;
+        }
+
         internal static BootTimeEntry? ParseBootTime(string xml, DateTime? when)
         {
             if (!when.HasValue) return null;

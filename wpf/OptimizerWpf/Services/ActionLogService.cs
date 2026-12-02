@@ -22,6 +22,20 @@ namespace OptimizerWpf.Services
         private static string? _lastMessage;
         private static int _refreshQueued;
         public static IReadOnlyList<string> Entries { get { lock (Lock) return _entries.ToArray(); } }
+
+        // Home needs three rows, not a 500-element snapshot plus Reverse's full buffer.
+        internal static IReadOnlyList<string> RecentEntries(int count)
+        {
+            lock (Lock) return RecentSnapshot(_entries, count);
+        }
+
+        internal static IReadOnlyList<string> RecentSnapshot(IReadOnlyList<string> entries, int count)
+        {
+            int length = Math.Clamp(count, 0, entries.Count);
+            var snapshot = new string[length];
+            for (int i = 0; i < length; i++) snapshot[i] = entries[entries.Count - 1 - i];
+            return snapshot;
+        }
         public static event Action? Changed;
 
         static ActionLogService()
