@@ -470,28 +470,28 @@ public partial class MainWindow : Window
     // κάθε καρτέλας (π.χ. "Βελτιστοποίηση › Gaming Mode") - η επιλογή ανοίγει την καρτέλα που τη φιλοξενεί.
     private static readonly (string Tag, string[] CardKeys)[] CardIndex =
     {
-        ("Home", new[] { "Home_PerfMonitoring", "Home_HealthScore", "Home_Pinned", "Home_UpdatesTitle", "Home_DiskAnalysis", "Home_RecentActivity" }),
+        ("Home", new[] { "Home_PerfMonitoring", "Home_HealthScore", "Home_Pinned", "Home_UpdatesTitle", "Home_SecurityTitle", "Home_DiskAnalysis", "Home_RecentActivity" }),
         ("Bloatware#0", new[] { "Optimization_SoftwareUpdate", "Opt_WindowsUpdatesCardTitle", "Opt_NightlyUpdates", "Optimization_Drivers", "Optimization_DriverStore", "Advanced_GhostDevices" }),
-        ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall" }),
+        ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall", "Bloatware_UsageReview" }),
         ("Health#0", new[] { "Timeline_Title" }),
         ("System#1", new[] { "Appr_FontsInstalledTitle", "Appr_FontsSuggestedTitle" }),
         ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark" }),
         ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder" }),
         ("Health#3", new[] { "Advanced_ScheduledTasks", "Advanced_BootTimeline", "System_Startup", "System_Services" }),
-        ("Health", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),
-        ("Network#0", new[] { "Network_PrivacyTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),
+        ("Health#0", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),
+        ("Network#0", new[] { "Network_PrivacyTitle", "Network_PasswordManagerTitle", "Network_WifiPasswordsTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),
         ("Network#1", new[] { "Network_TrafficPerApp", "Network_QuickDns", "Network_HostsEditor" }),
         ("Tweaks", new[] { "Tweaks_NamedProfilesTitle", "Tweaks_Main", "Tweaks_AiCopilot", "Tweaks_Performance", "Tweaks_LighterWindows", "Tweaks_Encryption", "Tweaks_VisualEffects", "Tweaks_RightClick" }),
         ("GamesMedia#0", new[] { "Games_LibraryTitle", "Games_PerGameTitle", "Games_TweaksTitle", "Games_ShaderTitle", "Games_SaveBackupTitle" }),
         ("System#0", new[] { "Media_CodecsTitle", "Media_MovedTitle" }),
         ("System#1", new[] { "Reports_Title" }),
-        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected" }),
+        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected", "Migration_ExportProfile", "Migration_CreatePlan", "Migration_CompareDestination", "Migration_VerifyLocalWindows" }),
         ("System#0", new[] { "Sys_MbTitle", "Sys_DrivesTitle", "Sys_OsTitle", "Sys_NetTitle", "Sys_CpuTitle", "Sys_BatteryTitle", "Sys_RamTitle", "Sys_GpuTitle" }),
         ("System#0", new[] { "Media_DisplaysTitle", "Media_AudioTitle", "Media_PrivacyTitle" }),
         ("System#1", new[] { "Advanced_Maintenance", "Advanced_Toolbox", "UsbHistory_Title", "Wsl_Title", "Rgb_Title" }),
     };
 
-    private static List<SearchResultRow> BuildSearchIndex()
+    internal static List<SearchResultRow> BuildSearchIndex()
     {
         var rows = ClassicMenuModel.Groups
             .SelectMany(g => g.Items.SelectMany(l => l.Children ?? new[] { l }).Select(leaf => new SearchResultRow(leaf.Icon, leaf.Label, g.Header, leaf)))
@@ -514,7 +514,10 @@ public partial class MainWindow : Window
             ("Appr_DesktopWidget", 0), ("Appr_UpdateNotifications", 0),
             ("Appr_SelfUpdateCheckBox", 0), ("Appr_LowDiskNotifications", 0),
             ("Appr_LaunchToTray", 0), ("Appr_AnimatedBg", 1),
-            ("Appr_NativeFrame", 1), ("Appr_SidebarEnabled", 2)
+            ("Appr_NativeFrame", 1), ("Appr_SidebarEnabled", 2),
+            ("Perf_Title", 0), ("Appr_SelfUpdateTitle", 0), ("Appr_BackupTitle", 0),
+            ("Appr_AppTheme", 1), ("Appr_AppSkin", 1), ("Appr_Opacity", 1), ("Appr_SetDefaultTheme", 1),
+            ("Appr_MenuMode", 2), ("Appr_SidebarPosition", 2), ("Appr_AppLanguage", 2)
         })
         {
             var label = LanguageService.T(key);
@@ -536,7 +539,7 @@ public partial class MainWindow : Window
             AddTransferAction("System#1", key);
         AddTransferAction("GamesMedia#0", TransferText.GameSaves);
         return rows.Where(IsSearchDestination).GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
-            .Select(g => g.First()).ToList();
+            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First()).ToList();
     }
 
     private List<SearchResultRow> _searchIndex = new();
@@ -1352,6 +1355,10 @@ public partial class MainWindow : Window
         "Transfer_Check" => "BtnTransferCheck",
         "Transfer_ExportApps" => "BtnAppsExport",
         "Transfer_ExportSelected" => "BtnAppsExportPortable",
+        "Migration_ExportProfile" => "BtnExportTargetProfile",
+        "Migration_CreatePlan" => "BtnCreateMigrationPlan",
+        "Migration_CompareDestination" => "ChkCompareDestination",
+        "Migration_VerifyLocalWindows" => "ChkVerifyLocalWindows",
         "TransferAction:Copy" => "BtnTransferCopy",
         "TransferAction:Bundle" => "BtnProfileBundle",
         "TransferAction:Verify" => "BtnVerifyProfile",

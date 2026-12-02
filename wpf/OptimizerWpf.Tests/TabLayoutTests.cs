@@ -274,6 +274,75 @@ namespace OptimizerWpf.Tests
             });
         }
 
+
+        [Theory]
+        [InlineData("Bloatware", 1, "Bloatware_UsageReview")]
+        [InlineData("Network", 0, "Network_PasswordManagerTitle")]
+        [InlineData("Network", 0, "Network_WifiPasswordsTitle")]
+        [InlineData("System", 1, "Migration_ExportProfile")]
+        [InlineData("System", 1, "Migration_CreatePlan")]
+        [InlineData("System", 1, "Migration_CompareDestination")]
+        [InlineData("System", 1, "Migration_VerifyLocalWindows")]
+        public void SearchIndexExposesNewlyCoveredExistingControls(string tag, int page, string key)
+        {
+            RunSta(() =>
+            {
+                var row = Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == key));
+                Assert.Equal(tag + "#" + page, row.Leaf.Action.NavigateTag);
+                var view = new CompositeTabView(tag, page);
+                var anchor = MainWindow.FindSearchAnchor(view, key, visibleOnly: false);
+                Assert.NotNull(anchor);
+                // Search only navigates: it must never toggle migration consent
+                // or invoke the underlying action control.
+                var before = (anchor as System.Windows.Controls.Primitives.ToggleButton)?.IsChecked;
+                Assert.True(MainWindow.NavigateToSearchAnchor(view, key, visibleOnly: false));
+                Assert.Equal(before, (anchor as System.Windows.Controls.Primitives.ToggleButton)?.IsChecked);
+            });
+        }
+
+        [Theory]
+        [InlineData("Perf_Title", 0)]
+        [InlineData("Appr_SelfUpdateTitle", 0)]
+        [InlineData("Appr_BackupTitle", 0)]
+        [InlineData("Appr_AppTheme", 1)]
+        [InlineData("Appr_AppSkin", 1)]
+        [InlineData("Appr_Opacity", 1)]
+        [InlineData("Appr_SetDefaultTheme", 1)]
+        [InlineData("Appr_MenuMode", 2)]
+        [InlineData("Appr_SidebarPosition", 2)]
+        [InlineData("Appr_AppLanguage", 2)]
+        public void SearchSettingsRoutesToExistingLocalizedTabAndAnchor(string key, int index)
+        {
+            var row = Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == key));
+            Assert.Equal("AppearanceSettings:" + index, row.Leaf.Action.DestinationKey);
+            Assert.Null(row.Leaf.Action.NavigateTag);
+            // Verify the exact translated control belongs to the intended tab
+            // without opening settings, triggering native scans or writing preferences.
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views", "AppearanceSettingsWindow.xaml")))
+                dir = dir.Parent;
+            Assert.NotNull(dir);
+            var xml = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "AppearanceSettingsWindow.xaml"));
+            var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var tab = xml.Descendants(ns + "TabItem").ElementAt(index);
+            var matches = tab.Descendants().Where(e => e.Attributes().Any(a =>
+                (a.Name.LocalName == "Text" || a.Name.LocalName == "Content") && a.Value == "{tr:Tr " + key + "}"));
+            Assert.Single(matches);
+        }
+
+        [Fact]
+        public void SearchHomeSecurityResolvesRegularHomeAndRepairUsesExplicitPage()
+        {
+            RunSta(() =>
+            {
+                var row = Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == "Home_SecurityTitle"));
+                Assert.True(MainWindow.IsSearchRowAvailable(row, false));
+                Assert.False(MainWindow.IsSearchRowAvailable(row, true));
+                Assert.NotNull(MainWindow.FindSearchAnchor(new HomeView(), "Home_SecurityTitle", visibleOnly: false));
+                Assert.Equal("Health#0", Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == "Health_Tools")).Leaf.Action.NavigateTag);
+            });
+        }
+
         [Fact]
         public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
         {
