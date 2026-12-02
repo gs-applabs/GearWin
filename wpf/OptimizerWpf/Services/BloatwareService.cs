@@ -218,33 +218,12 @@ try {{
 
         internal static async Task<bool?> ProbeInstalledAsync(string wingetId)
         {
-            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan);
-            if (!System.Text.RegularExpressions.Regex.IsMatch(wingetId, @"^[A-Za-z0-9._+-]{1,120}$")) return null;
+            if (WingetService.RecommendationProbeArguments(wingetId) == null) return null;
+            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan).ConfigureAwait(false);
             try
             {
-                var psi = new ProcessStartInfo("winget.exe")
-                {
-                    RedirectStandardOutput = true, RedirectStandardError = true,
-                    UseShellExecute = false, CreateNoWindow = true
-                };
-                foreach (var arg in new[] { "list", "--id", wingetId, "--exact", "--accept-source-agreements", "--disable-interactivity" })
-                    psi.ArgumentList.Add(arg);
-                using var process = Process.Start(psi);
-                if (process == null) return null;
-                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var error = process.StandardError.ReadToEndAsync(timeout.Token);
-                try
-                {
-                    await process.WaitForExitAsync(timeout.Token);
-                    await Task.WhenAll(output, error).WaitAsync(timeout.Token);
-                    return InterpretProbe(await output, process.ExitCode, wingetId);
-                }
-                catch (OperationCanceledException)
-                {
-                    try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
-                    return null;
-                }
+                var (output, exitCode, started) = await WingetService.ProbeRecommendationWithinLeaseAsync(wingetId).ConfigureAwait(false);
+                return started ? InterpretProbe(output, exitCode, wingetId) : null;
             }
             catch { return null; }
         }

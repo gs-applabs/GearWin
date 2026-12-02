@@ -98,6 +98,24 @@ public class RecommendedIconTests
     public void InstalledPackageResultRequiresExactId(string output, string id, bool expected)
         => Assert.Equal(expected, BloatwareService.OutputContainsPackageId(output, id));
 
+    [Theory]
+    [InlineData("Google.Chrome", "list --id Google.Chrome --exact --accept-source-agreements --disable-interactivity")]
+    [InlineData("Microsoft.VCRedist.2015+.x64", "list --id Microsoft.VCRedist.2015+.x64 --exact --accept-source-agreements --disable-interactivity")]
+    [InlineData("Google.Chrome --source msstore", null)]
+    [InlineData("Google.Chrome\n", null)]
+    [InlineData("", null)]
+    public void RecommendationProbeUsesOnlyExactValidatedReadOnlyArguments(string id, string? expected)
+        => Assert.Equal(expected, WingetService.RecommendationProbeArguments(id));
+
+    [Theory]
+    [InlineData("Chrome Google.Chrome 1.0 winget", 0, true)]
+    [InlineData("Chrome Google.ChromeRemoteDesktopHost 1.0 winget", 0, null)]
+    [InlineData("", -1, null)]
+    [InlineData("Chrome Google.Chrome 1.0 winget", -1, null)]
+    [InlineData("", unchecked((int)0x8a150014u), false)]
+    public void SharedProbeRetainsConfirmedPresentAbsentUnknownSemantics(string output, int exitCode, bool? expected)
+        => Assert.Equal(expected, BloatwareService.InterpretProbe(output, exitCode, "Google.Chrome"));
+
     [Fact]
     public void RegistrationCanConfirmPresenceWithoutAnIconAndUnknownRemainsUnknown()
     {

@@ -1097,6 +1097,21 @@ namespace OptimizerWpf.Services
         internal static Task<(string Output, int ExitCode, bool Started)> ListInstalledWithinLeaseAsync() =>
             RunToolAsync("winget.exe", "list --accept-source-agreements --disable-interactivity", TimeSpan.FromSeconds(60));
 
+        // Recommendation readback shares the exact same bounded provider runner
+        // as the updater and migration, but retains its own presence semantics.
+        // Caller owns the UpdateScan lease; no recursive admission.
+        internal static string? RecommendationProbeArguments(string id) =>
+            id != null && Regex.IsMatch(id, @"\A[A-Za-z0-9._+-]{1,120}\z", RegexOptions.CultureInvariant)
+                ? $"list --id {id} --exact --accept-source-agreements --disable-interactivity" : null;
+
+        internal static Task<(string Output, int ExitCode, bool Started)> ProbeRecommendationWithinLeaseAsync(string id)
+        {
+            var args = RecommendationProbeArguments(id);
+            return args == null
+                ? Task.FromResult(("", -1, false))
+                : RunToolAsync("winget.exe", args, TimeSpan.FromSeconds(30), closeInput: true);
+        }
+
         // Explicit local migration verification: one inventory query instead
         // of a process per candidate. Do not silently accept new agreements.
         internal static async Task<IReadOnlyList<GearWin.Migration.InstalledWindowsPackage>?> ReadMigrationInstalledAsync(System.Threading.CancellationToken ct)
