@@ -123,6 +123,24 @@ public class SkinCatalogTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void SharedOpsisTokensFollowAllGearWinPalettesAndSkinRadii(bool dark)
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        {
+            var palette = pair.Get(dark);
+            var resources = new System.Windows.ResourceDictionary();
+            var skin = SkinCatalog.For(pair.DisplayName);
+            OpsisThemeBridge.Apply(resources, palette, skin);
+            Assert.Equal(palette.CardBg, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["OpsisSurfaceBrush"]).Color);
+            Assert.Equal(palette.CardBorder, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["OpsisBorderBrush"]).Color);
+            Assert.Equal(palette.Accent, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["OpsisAccentBrush"]).Color);
+            Assert.Equal(new System.Windows.CornerRadius(skin?.CornerRadius ?? 10), resources["OpsisCardRadius"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void ThemeSelectionPersistsOnlyExplicitChoicesAcrossEveryPalette(bool dark)
     {
         foreach (var pair in ThemeCatalog.AllIncludingSkins)

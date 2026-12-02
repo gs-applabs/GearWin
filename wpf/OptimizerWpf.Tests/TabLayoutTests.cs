@@ -33,6 +33,25 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void DefaultCardStyleDerivesFromRealSharedOpsisStyle()
+        {
+            RunSta(() =>
+            {
+                var app = Application.Current;
+                var card = Assert.IsType<Style>(app.FindResource("CardStyle"));
+                var shared = Assert.IsType<Style>(app.FindResource("OpsisCardStyle"));
+                Assert.Same(shared, card.BasedOn);
+                var actual = new Border { Style = card };
+                var theme = ThemeManager.CurrentTheme;
+                Assert.Equal(theme.CardBg, Assert.IsType<System.Windows.Media.SolidColorBrush>(actual.Background).Color);
+                Assert.Equal(theme.CardBorder, Assert.IsType<System.Windows.Media.SolidColorBrush>(actual.BorderBrush).Color);
+                Assert.Equal(new Thickness(16), actual.Padding);
+                Assert.Equal(new Thickness(1), actual.BorderThickness);
+                Assert.Equal(new CornerRadius(ThemeManager.CurrentSkin?.CornerRadius ?? 8), actual.CornerRadius);
+            });
+        }
+
+        [Fact]
         public void SectionTablesMatchTheXamlOfEveryView()
         {
             RunSta(() =>

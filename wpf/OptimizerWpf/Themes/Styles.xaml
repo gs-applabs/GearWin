@@ -1,6 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:services="clr-namespace:OptimizerWpf.Services">
+    <ResourceDictionary.MergedDictionaries>
+        <!-- Single upstream shared style contract; the active GearWin palette
+             is supplied by OpsisThemeBridge, retaining every skin. -->
+        <ResourceDictionary Source="OpsisUI6Midnight.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
 
     <!-- Κλασικό μενού - ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε με screenshot: άσπρο/ανοιχτόχρωμο φόντο στο dark
          mode): το native Menu/MenuItem submenu Popup στο WPF κρατάει ΠΑΝΤΑ το δικό του προεπιλεγμένο
@@ -121,12 +126,10 @@
          ΝΕΟ - roadmap "Ελαφριά ανύψωση κάρτας στο hover" - ρητό DropShadowEffect (Opacity=0 by
          default, καμία ορατή επίδραση/σχεδόν μηδενικό κόστος όταν το ποντίκι δεν είναι από πάνω) +
          διακριτική ανύψωση 2px, ίδιο DropShadowEffect μοτίβο με το ήδη υπάρχον HardwareChipIcon. -->
-    <Style x:Key="CardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+    <Style x:Key="CardStyle" TargetType="Border" BasedOn="{StaticResource OpsisCardStyle}">
+        <!-- Preserve the established regular-card radius (8, or the skin's
+             own radius). Surface, border, thickness and padding are inherited. -->
         <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadius}"/>
-        <Setter Property="Padding" Value="16"/>
         <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
         <Setter Property="RenderTransform">
             <Setter.Value><TranslateTransform X="0" Y="0"/></Setter.Value>
