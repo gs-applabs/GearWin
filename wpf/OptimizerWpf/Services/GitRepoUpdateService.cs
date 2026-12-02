@@ -74,13 +74,76 @@ namespace OptimizerWpf.Services
             && Directory.Exists(Path.Combine(path, ".git")) &&
             MaintenancePaths.IsOrdinaryLocalPath(Path.Combine(path, ".git"), allowRemovable: true);
 
+        // Elevated GearWin must not resolve an executable from the current
+        // directory or an arbitrary user-writable PATH entry. This guards the
+        // Git executable, not the repository's own executable configuration.
+        internal static string? SelectGitExecutable(IEnumerable<string> candidates, Func<string, bool> trusted)
+        {
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    if (!Path.IsPathFullyQualified(candidate) ||
+                        !string.Equals(Path.GetFileName(candidate), "git.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    var full = Path.GetFullPath(candidate);
+                    if (trusted(full)) return full;
+                }
+                catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
+            }
+            return null;
+        }
+
+        private static string? ResolveGitExecutable()
+        {
+            var candidates = new List<string>();
+            foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            {
+                var root = Environment.GetFolderPath(folder);
+                if (!string.IsNullOrEmpty(root))
+                {
+                    candidates.Add(Path.Combine(root, "Git", "cmd", "git.exe"));
+                    candidates.Add(Path.Combine(root, "Git", "bin", "git.exe"));
+                }
+            }
+            foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Take(256))
+            {
+                var dir = entry.Trim().Trim('"');
+                if (Path.IsPathFullyQualified(dir)) candidates.Add(Path.Combine(dir, "git.exe"));
+            }
+            bool elevated = AdminService.IsElevated;
+            return SelectGitExecutable(candidates, path =>
+                File.Exists(path) && MaintenancePaths.IsOrdinaryLocalPath(path) &&
+                (!elevated || SecureStorage.IsProtectedExecutable(path)));
+        }
+
+        internal static ProcessStartInfo BuildGitStartInfo(string executable, string repo, params string[] args)
+        {
+            var psi = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(executable)!
+            };
+            // Ignore inherited repository redirection and command-line config
+            // injection, and avoid hooks and fsmonitor subprocesses. Local
+            // configuration (filters, credential helpers, includes, SSH, etc.)
+            // is NOT a sandbox; untrusted repositories remain out of scope.
+            foreach (var key in psi.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+                psi.Environment.Remove(key);
+            foreach (var arg in new[] { "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                "-c", "protocol.ext.allow=never", "-C", repo })
+                psi.ArgumentList.Add(arg);
+            foreach (var arg in args) psi.ArgumentList.Add(arg);
+            psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            psi.Environment["GCM_INTERACTIVE"] = "never";
+            return psi;
+        }
+
         private static async Task<(bool Started, int Exit, string Output)> GitAsync(string repo, CancellationToken ct, params string[] args)
         {
             ct.ThrowIfCancellationRequested();
-            var psi = new ProcessStartInfo("git.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            psi.ArgumentList.Add("-C"); psi.ArgumentList.Add(repo);
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            psi.Environment["GIT_TERMINAL_PROMPT"] = "0";   // ποτέ αναμονή για κωδικό
+            var executable = ResolveGitExecutable();
+            if (executable == null) return (false, -1, "Trusted Git executable unavailable");
+            var psi = BuildGitStartInfo(executable, repo, args);
             Process? p;
             try { p = Process.Start(psi); } catch (System.ComponentModel.Win32Exception) { return (false, -1, ""); }
             if (p == null) return (false, -1, "");
@@ -159,7 +222,7 @@ namespace OptimizerWpf.Services
             if (!IsSafeRepoPath(repo)) return (false, "Unsafe repository path rejected");
 
             var status = await GitAsync(repo, ct, "status", "--porcelain=v1", "--untracked-files=normal");
-            if (!status.Started) return (false, "git not found");
+            if (!status.Started) return (false, "Trusted Git executable unavailable; update not started");
             if (status.Exit != 0) return (false, "Repository status unavailable; update not started");
             if (!string.IsNullOrWhiteSpace(status.Output))
                 return (false, "Repository has local changes; update not started");
@@ -173,7 +236,7 @@ namespace OptimizerWpf.Services
             // Override configured rebase/autostash and recursive submodule updates.
             var r = await GitAsync(repo, CancellationToken.None, "pull", "--ff-only", "--no-rebase",
                 "--no-autostash", "--no-recurse-submodules");
-            if (!r.Started) return (false, "git not found");
+            if (!r.Started) return (false, "Trusted Git executable unavailable; update not started");
             if (r.Exit != 0)
             {
                 var line = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0);

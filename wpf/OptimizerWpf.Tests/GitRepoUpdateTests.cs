@@ -143,6 +143,32 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void GitExecutableSelectionRejectsRelativeAndUntrustedCandidates()
+        {
+            var expected = @"C:\Program Files\Git\cmd\git.exe";
+            var candidates = new[] { "git.exe", @"C:\Users\Public\git.exe", @"C:\Program Files\Git\cmd\other.exe", expected };
+            Assert.Equal(expected, GitRepoUpdateService.SelectGitExecutable(candidates, p => p.StartsWith(@"C:\Program Files\", StringComparison.OrdinalIgnoreCase)));
+            Assert.Null(GitRepoUpdateService.SelectGitExecutable(candidates, _ => false));
+        }
+
+        [Fact]
+        public void GitProcessUsesExplicitExecutableAndDisablesHooksAndFsmonitor()
+        {
+            var executable = @"C:\Program Files\Git\cmd\git.exe";
+            var repo = @"C:\Users\Example\My Repo";
+            var psi = GitRepoUpdateService.BuildGitStartInfo(executable, repo, "fetch", "--quiet");
+            Assert.Equal(executable, psi.FileName);
+            Assert.Equal(Path.GetDirectoryName(executable), psi.WorkingDirectory);
+            Assert.False(psi.UseShellExecute);
+            Assert.Equal(new[] { "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                "-c", "protocol.ext.allow=never", "-C", repo, "fetch", "--quiet" }, psi.ArgumentList.ToArray());
+            Assert.Equal("0", psi.Environment["GIT_TERMINAL_PROMPT"]);
+            Assert.Equal("never", psi.Environment["GCM_INTERACTIVE"]);
+            Assert.DoesNotContain(psi.Environment.Keys, key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)
+                && key != "GIT_TERMINAL_PROMPT");
+        }
+
+        [Fact]
         public void RevisionVerificationRequiresExactFullObjectId()
         {
             var sha1 = new string('a', 40);
