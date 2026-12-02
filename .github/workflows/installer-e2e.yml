@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   # Full certification runs only when a frozen candidate is promoted.
   push:
-    branches: [release/7.1.0-certification]
+    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
@@ -25,15 +25,31 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify unchanged tested application baseline for audit-only run
+        if: github.ref_name == 'audit/7.1.0-stability-20261202'
+        shell: pwsh
+        run: |
+          $base = 'f4b3396688618681667cdb4c8d9356b56ff40027'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline is not an ancestor' }
+          $allowed = @('.github/workflows/installer-e2e.yml', '.github/workflows/gearwin-endurance.yml', '.github/workflows/product-snapshots.yml', '.github/workflows/recovery-vm.yml', '.github/workflows/linux-distros.yml')
+          $changes = @(git diff --no-renames --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or @($changes | Where-Object { $_ -notin $allowed }).Count -ne 0) {
+            throw 'Audit branch changed tested application inputs; full tests required'
+          }
+          Write-Host "Application inputs unchanged from $base (full CI 46821724540 PASS)"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
       - name: Test Windows desktop and migration
+        if: github.ref_name != 'audit/7.1.0-stability-20261202'
         shell: pwsh
         run: |
           ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.ref_name != 'audit/7.1.0-stability-20261202'
         with:
           name: installer-test-results
           path: ${{ runner.temp }}/gearwin-test-results
@@ -90,6 +106,7 @@ jobs:
           retention-days: 30
 
   offline-clone-tests:
+    if: github.ref_name != 'audit/7.1.0-stability-20261202'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -124,3 +141,55 @@ jobs:
           path: ${{ runner.temp }}/e2e
           if-no-files-found: ignore
           retention-days: 7
+
+  stability-endurance:
+    if: github.ref_name == 'audit/7.1.0-stability-20261202'
+    needs: build-setup
+    uses: ./.github/workflows/gearwin-endurance.yml
+    with:
+      reuse_setup: true
+
+  candidate-security:
+    if: github.ref_name == 'audit/7.1.0-stability-20261202'
+    needs: build-setup
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+      - name: Verify exact candidate SHA256 and scan with Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'candidate-security'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $file = (Resolve-Path 'setup/GearWin-Setup.exe').Path
+          $want = ((Get-Content 'setup/GearWin-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want -notmatch '^[0-9a-f]{64}$' -or $want -ne $got) { throw 'Candidate hash mismatch' }
+          "Commit: $env:GITHUB_SHA; SHA256: $got" | Set-Content (Join-Path $out 'hash.txt')
+          try {
+            Start-Service WinDefend -ErrorAction Stop
+            Update-MpSignature -ErrorAction Stop
+            $status = Get-MpComputerStatus -ErrorAction Stop
+            if (-not $status.AntivirusEnabled) { throw 'Defender disabled' }
+            $status | Select-Object AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated |
+              ConvertTo-Json | Set-Content (Join-Path $out 'defender-status.json')
+            $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+            if (-not (Test-Path $mp)) { throw 'Defender command unavailable' }
+            $scan = & $mp -Scan -ScanType 3 -File $file -DisableRemediation 2>&1
+            $code = $LASTEXITCODE
+            $scan | Out-String | Set-Content (Join-Path $out 'defender-scan.txt')
+            if ($code -ne 0) { throw "Defender scan exit $code; detection or scan error" }
+          } catch {
+            $_ | Out-String | Set-Content (Join-Path $out 'failure.txt')
+            throw
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-security
+          path: ${{ runner.temp }}/candidate-security
+          retention-days: 30
