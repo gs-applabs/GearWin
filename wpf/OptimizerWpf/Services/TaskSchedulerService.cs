@@ -121,9 +121,7 @@ namespace OptimizerWpf.Services
                 if (!created) return false;
                 // Exit zero alone is not evidence that the registered action
                 // is the requested action. Read back the exact task XML.
-                var readback = await QueryAsync("/Query", "/TN", taskName, "/XML");
-                return readback is { } actual && ActionsMatch(xml, actual) &&
-                    (!IsWeeklyTask(xml) || WeeklyPolicyMatches(xml, actual));
+                return await VerifyRegistrationAsync(taskName, xml);
             }
             catch (Exception ex) { Trace.TraceError(ex.Message); return false; }
             finally
@@ -138,6 +136,21 @@ namespace OptimizerWpf.Services
         public static Task<bool> DeleteAsync(string taskName) => RunAsync("/Delete", "/TN", taskName, "/F");
 
         public static async Task<bool> ExistsAsync(string taskName) => await RunAsync("/Query", "/TN", taskName);
+
+        // Query only: no task creation, replacement, execution or deletion.
+        internal static async Task<bool> VerifyRegistrationAsync(string taskName, string expected)
+        {
+            try
+            {
+                var actual = await QueryAsync("/Query", "/TN", taskName, "/XML");
+                return actual != null && RegistrationMatches(expected, actual);
+            }
+            catch { return false; }
+        }
+
+        internal static bool RegistrationMatches(string expected, string actual) =>
+            ActionsMatch(expected, actual) &&
+            (!IsWeeklyTask(expected) || WeeklyPolicyMatches(expected, actual));
 
         internal static bool ActionsMatch(string expected, string actual)
         {

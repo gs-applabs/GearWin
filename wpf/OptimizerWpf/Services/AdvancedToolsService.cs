@@ -342,12 +342,29 @@ namespace OptimizerWpf.Services
             // του CLI δεν τρέχουν σε laptop με μπαταρία (προεπιλεγμένος περιορισμός).
             if (!enabled) return await TaskSchedulerService.DeleteAsync(ScheduledMaintenanceTaskName);
 
-            var exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
-            if (string.IsNullOrEmpty(exePath)) return false;
-            // Εργασία HighestAvailable χωρίς UAC: το exe πρέπει να είναι σε φάκελο που δεν τροποποιούν απλοί χρήστες (βλ. SecureStorage).
-            if (!SecureStorage.IsProtectedExecutable(exePath)) return false;
-            var xml = TaskSchedulerService.BuildWeeklyTaskXml(exePath, "--auto-maintenance", TaskSchedulerService.CurrentUserId(), "GearWin - weekly maintenance");
-            return await TaskSchedulerService.CreateAsync(ScheduledMaintenanceTaskName, xml);
+            var xml = ExpectedScheduledMaintenanceXml();
+            return xml != null && await TaskSchedulerService.CreateAsync(ScheduledMaintenanceTaskName, xml);
+        }
+
+        private static string? ExpectedScheduledMaintenanceXml()
+        {
+            var exePath = Environment.ProcessPath;
+            // HighestAvailable tasks must only target a protected executable.
+            if (string.IsNullOrWhiteSpace(exePath) || !SecureStorage.IsProtectedExecutable(exePath)) return null;
+            return TaskSchedulerService.BuildWeeklyTaskXml(exePath, "--auto-maintenance",
+                TaskSchedulerService.CurrentUserId(), "GearWin - weekly maintenance");
+        }
+
+        internal static async Task<bool> VerifyScheduledMaintenanceAsync()
+        {
+            try
+            {
+                if (!AppSettingsService.ScheduledMaintenanceOptedIn()) return false;
+                var xml = ExpectedScheduledMaintenanceXml();
+                return xml != null && await TaskSchedulerService.VerifyRegistrationAsync(ScheduledMaintenanceTaskName, xml)
+                    && AppSettingsService.ScheduledMaintenanceOptedIn();
+            }
+            catch { return false; }
         }
 
         // Καλείται ΜΟΝΟ από το App.xaml.cs όταν η εφαρμογή ξεκινά με --auto-maintenance (headless, καμία

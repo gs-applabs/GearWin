@@ -202,6 +202,41 @@ public class SafePersistenceAndRepairTests
         Assert.False(TaskSchedulerService.WeeklyPolicyMatches(xml, xml.Replace(original, replacement)));
     }
 
+    [Fact]
+    public void WeeklyRegistrationRequiresBothExactActionAndPolicy()
+    {
+        var xml = TaskSchedulerService.BuildWeeklyTaskXml(@"C:\GearWin\GearWin.exe", "--auto-maintenance", "S-1-5-18", "Maintenance");
+        Assert.True(TaskSchedulerService.RegistrationMatches(xml, xml));
+        Assert.False(TaskSchedulerService.RegistrationMatches(xml, xml.Replace("--auto-maintenance", "--other")));
+        Assert.False(TaskSchedulerService.RegistrationMatches(xml, xml.Replace("<Sunday />", "<Monday />")));
+        Assert.False(TaskSchedulerService.RegistrationMatches(xml, xml.Replace("Context=\"Author\"", "Context=\"Other\"")));
+    }
+
+    [Fact]
+    public void SettingsWriterLeaseRejectsCompetingThreadWithoutChangingFiles()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_settings_lease_").FullName;
+        var path = Path.Combine(dir, "settings.json");
+        try
+        {
+            var prior = "{\"Language\":\"el\"}";
+            File.WriteAllText(path, prior);
+            var baseline = System.Text.Json.JsonSerializer.Serialize(AppSettingsService.ParseSettings(prior));
+            using (var lease = CoreProcessLease.TryAcquire(AppSettingsService.SettingsMutexName(path)))
+            {
+                Assert.NotNull(lease);
+                var result = Task.Run(() => Record.Exception(() => AppSettingsService.WriteSettingsWithBackup(
+                    path, "{\"Language\":\"en\"}", baseline, expectedDocument: prior))).GetAwaiter().GetResult();
+                Assert.IsType<IOException>(result);
+                Assert.Equal(prior, File.ReadAllText(path));
+                Assert.False(File.Exists(path + ".bak"));
+            }
+            Assert.True(AppSettingsService.WriteSettingsWithBackup(path, "{\"Language\":\"en\"}", baseline, expectedDocument: prior));
+            Assert.Equal(prior, File.ReadAllText(path + ".bak"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData(true, false, @"C:\Windows\Sysnative\Dism.exe")]
     [InlineData(true, true, @"C:\Windows\System32\Dism.exe")]

@@ -163,6 +163,11 @@ namespace OptimizerWpf.Views
 
             ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
             UpdateScheduledMaintenanceStatusText();
+            Loaded += (_, _) => { if (IsVisible) _ = RefreshScheduledMaintenanceStatusAsync(); };
+            IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is true && IsLoaded) _ = RefreshScheduledMaintenanceStatusAsync();
+            };
             ToggleAutoGamingMode.IsChecked = AppSettingsService.Current.AutoGamingModeEnabled;
             ToggleNightlyUpdates.IsChecked = AppSettingsService.Current.NightlyUpdatesEnabled;
             ToggleNightlyWindowsUpdates.IsChecked = AppSettingsService.Current.NightlyWindowsUpdates;
@@ -210,14 +215,54 @@ namespace OptimizerWpf.Views
         }
 
         // ΝΕΟ - roadmap "Προγραμματισμένη συντήρηση".
-        private void UpdateScheduledMaintenanceStatusText() =>
-            TxtScheduledMaintenanceStatus.Text = AppSettingsService.Current.ScheduledMaintenanceEnabled
-                ? LanguageService.T("Opt_ScheduledMaintenanceOnStatus")
-                : "";
+        // Views are recreated when navigating. Serialize reads and edits
+        // across instances; never leave an old view authorizing a second edit.
+        private static readonly System.Threading.SemaphoreSlim ScheduledMaintenanceGate = new(1, 1);
+        private bool _refreshingScheduledMaintenance;
+
+        private void UpdateScheduledMaintenanceStatusText(bool? verified = null)
+        {
+            TxtScheduledMaintenanceStatus.Text = !AppSettingsService.Current.ScheduledMaintenanceEnabled
+                ? ""
+                : LanguageService.T(verified == true ? "Opt_ScheduledMaintenanceOnStatus"
+                    : verified == false ? "Opt_ScheduledMaintenanceFailed" : "Health_ScanInProgress");
+        }
+
+        private async Task RefreshScheduledMaintenanceStatusAsync()
+        {
+            if (_refreshingScheduledMaintenance || !IsLoaded || !IsVisible) return;
+            _refreshingScheduledMaintenance = true;
+            ToggleScheduledMaintenance.IsEnabled = false;
+            await ScheduledMaintenanceGate.WaitAsync();
+            try
+            {
+                if (!IsLoaded || !IsVisible) return;
+                var optedIn = AppSettingsService.Current.ScheduledMaintenanceEnabled;
+                ToggleScheduledMaintenance.IsChecked = optedIn;
+                UpdateScheduledMaintenanceStatusText();
+                if (optedIn)
+                {
+                    bool verified = await AdvancedToolsService.VerifyScheduledMaintenanceAsync();
+                    if (IsLoaded && IsVisible) UpdateScheduledMaintenanceStatusText(verified);
+                }
+            }
+            finally
+            {
+                ScheduledMaintenanceGate.Release();
+                _refreshingScheduledMaintenance = false;
+                ToggleScheduledMaintenance.IsEnabled = true;
+            }
+        }
 
         private async void ToggleScheduledMaintenance_Click(object sender, RoutedEventArgs e)
         {
             var wantEnabled = ToggleScheduledMaintenance.IsChecked == true;
+            if (!await ScheduledMaintenanceGate.WaitAsync(0))
+            {
+                ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
+                await RefreshScheduledMaintenanceStatusAsync();
+                return;
+            }
             ToggleScheduledMaintenance.IsEnabled = false;
             using var status = StatusService.BeginScope(LanguageService.T("Ready"));
             var previous = AppSettingsService.Current.ScheduledMaintenanceEnabled;
@@ -249,7 +294,9 @@ namespace OptimizerWpf.Views
             {
                 ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
                 ToggleScheduledMaintenance.IsEnabled = true;
-                UpdateScheduledMaintenanceStatusText();
+                UpdateScheduledMaintenanceStatusText(ok);
+                if (!ok) TxtScheduledMaintenanceStatus.Text = LanguageService.T("Opt_ScheduledMaintenanceFailed");
+                ScheduledMaintenanceGate.Release();
                 status.End(LanguageService.T("Ready"));
             }
             if (!ok)
