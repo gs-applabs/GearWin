@@ -45,16 +45,20 @@ namespace OptimizerWpf.Views
                 StartVisibleDetection();
             };
             foreach (var list in new[] { ListMainTweaks, ListAiTweaks, ListPerfTweaks, ListLighterWindows })
-                list.IsVisibleChanged += (_, e) => { if (e.NewValue is true && IsLoaded) StartVisibleDetection(); };
+                list.IsVisibleChanged += (_, _) => { if (IsLoaded) StartVisibleDetection(); };
             Unloaded += (_, _) =>
             {
                 var lifetime = _detectionLifetime;
                 _detectionLifetime = null;
+                _visibleDetectionRows = Array.Empty<TweakRowVm>();
+                _visibleDetection?.Cancel();
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
             };
         }
 
         private System.Threading.CancellationTokenSource? _detectionLifetime;
+        private System.Threading.CancellationTokenSource? _visibleDetection;
+        private IReadOnlyList<TweakRowVm> _visibleDetectionRows = Array.Empty<TweakRowVm>();
 
         private void StartVisibleDetection()
         {
@@ -63,7 +67,24 @@ namespace OptimizerWpf.Views
                 .Where(list => list.IsVisible)
                 .SelectMany(list => list.ItemsSource is IEnumerable<TweakRowVm> items ? items : Enumerable.Empty<TweakRowVm>())
                 .ToList();
-            _ = TweakRowVm.DetectAllAsync(rows, lifetime.Token);
+            if (_visibleDetectionRows.SequenceEqual(rows)) return;
+            _visibleDetectionRows = rows;
+            _visibleDetection?.Cancel();
+            if (rows.Count == 0) return;
+            var batch = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            _visibleDetection = batch;
+            _ = RunVisibleDetectionAsync(rows, batch);
+        }
+
+        private async System.Threading.Tasks.Task RunVisibleDetectionAsync(IReadOnlyList<TweakRowVm> rows,
+            System.Threading.CancellationTokenSource batch)
+        {
+            try { await TweakRowVm.DetectAllAsync(rows, batch.Token); }
+            finally
+            {
+                if (ReferenceEquals(_visibleDetection, batch)) _visibleDetection = null;
+                batch.Dispose();
+            }
         }
 
         // ΝΕΟ - roadmap "Αναζήτηση μέσα στη λίστα" - φιλτράρει και τις 4 λίστες tweaks ταυτόχρονα μέσω
@@ -280,20 +301,34 @@ namespace OptimizerWpf.Views
         // ιδιότητα "Tweaks" στη ρίζα του JSON - καμία απώλεια συμβατότητας με ήδη εξαγμένα αρχεία.
         // Το FullProfileData μετακινήθηκε στο Services/NamedProfileService.cs ώστε να το
         // ξαναχρησιμοποιεί ΚΑΙ το νέο, ονομασμένο-προφίλ μονοπάτι παρακάτω.
-        private FullProfileData BuildProfile()
+        private bool _savingProfile;
+
+        private async System.Threading.Tasks.Task<FullProfileData?> BuildProfileAsync()
         {
+            if (_detectionLifetime is not { IsCancellationRequested: false } lifetime) return null;
+            var token = lifetime.Token;
+            var models = AllTweakRows().Select(r => (r.PinKey, r.Tweak)).ToArray();
+            var snapshot = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                () => System.Threading.Tasks.Task.Run(() => ProfileImportPolicy.CaptureTweaks(models, token), token), ct: token);
+            token.ThrowIfCancellationRequested();
+            if (!IsLoaded || !ReferenceEquals(_detectionLifetime, lifetime)) return null;
+            if (snapshot.Unknown > 0 && ThemedMessageBox.Show(LanguageService.Current == "el"
+                ? $"Δεν ήταν δυνατή η ανάγνωση {snapshot.Unknown} ρυθμίσεων. Αποθήκευση μερικού προφίλ;"
+                : $"Could not read {snapshot.Unknown} settings. Save a partial profile?",
+                LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return null;
+            token.ThrowIfCancellationRequested();
             var settings = AppSettingsService.Current;
             return new FullProfileData
             {
-                Tweaks = AllTweakRows().Where(r => r.HasKnownState && ProfileImportPolicy.CanReplay(r.Tweak))
-                    .ToDictionary(r => r.PinKey, r => r.IsOn),
+                Tweaks = snapshot.Tweaks,
                 ThemeName = settings.ThemeName,
                 IsDarkMode = settings.IsDarkMode,
                 Language = LanguageService.Current,
                 SidebarEnabled = settings.SidebarEnabled,
                 SidebarPosition = settings.SidebarPosition,
                 MenuMode = settings.MenuMode,
-                PinnedTweakKeys = settings.PinnedTweakKeys,
+                PinnedTweakKeys = settings.PinnedTweakKeys.ToList(),
             };
         }
 
@@ -341,16 +376,22 @@ namespace OptimizerWpf.Views
             return applied;
         }
 
-        private void BtnExportTweakProfile_Click(object sender, RoutedEventArgs e)
+        private async void BtnExportTweakProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_savingProfile || sender is not Button button) return;
             var dlg = new SaveFileDialog { Filter = "App Profile (*.json)|*.json", FileName = $"AppProfile_{DateTime.Now:yyyy-MM-dd}.json" };
             if (dlg.ShowDialog() != true) return;
+            _savingProfile = true;
+            button.IsEnabled = false;
             try
             {
-                File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(BuildProfile(), new JsonSerializerOptions { WriteIndented = true }));
+                var profile = await BuildProfileAsync();
+                if (profile == null) return;
+                File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }));
                 TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportDone");
             }
-            catch { TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed"); }
+            catch { if (IsLoaded) TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed"); }
+            finally { _savingProfile = false; button.IsEnabled = true; }
         }
 
         // Μαζική αλλαγή ρυθμίσεων => πρώτα εξασφαλίζουμε πρόσφατο σημείο επαναφοράς (RestoreGuardService).
@@ -370,6 +411,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnImportTweakProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_savingProfile) return;
             var dlg = new OpenFileDialog { Filter = "App Profile (*.json)|*.json" };
             if (dlg.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(LanguageService.T("Tweaks_ProfileImportConfirm"), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -398,25 +440,33 @@ namespace OptimizerWpf.Views
             if (current != null) ListNamedProfiles.SelectedItem = current;
         }
 
-        private void BtnSaveNamedProfile_Click(object sender, RoutedEventArgs e)
+        private async void BtnSaveNamedProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_savingProfile || sender is not Button button) return;
             var dlg = new TextInputDialog(LanguageService.T("Tweaks_NamedProfileSaveTitle"), LanguageService.T("Tweaks_NamedProfileSavePrompt")) { Owner = Window.GetWindow(this) };
             if (dlg.ShowDialog() != true) return;
 
-            if (NamedProfileService.Save(dlg.Value, BuildProfile()))
+            _savingProfile = true;
+            button.IsEnabled = false;
+            try
             {
-                LoadNamedProfilesList();
-                ListNamedProfiles.SelectedItem = dlg.Value;
-                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Tweaks_NamedProfileSaved"), dlg.Value);
+                var profile = await BuildProfileAsync();
+                if (profile == null) return;
+                if (NamedProfileService.Save(dlg.Value, profile))
+                {
+                    LoadNamedProfilesList();
+                    ListNamedProfiles.SelectedItem = dlg.Value;
+                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Tweaks_NamedProfileSaved"), dlg.Value);
+                }
+                else TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed");
             }
-            else
-            {
-                TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed");
-            }
+            catch { if (IsLoaded) TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed"); }
+            finally { _savingProfile = false; button.IsEnabled = true; }
         }
 
         private async void BtnLoadNamedProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_savingProfile) return;
             if (ListNamedProfiles.SelectedItem is not string name) return;
             if (ThemedMessageBox.Show(LanguageService.T("Tweaks_ProfileImportConfirm"), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
@@ -430,6 +480,7 @@ namespace OptimizerWpf.Views
 
         private void BtnDeleteNamedProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_savingProfile) return;
             if (ListNamedProfiles.SelectedItem is not string name) return;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Tweaks_NamedProfileDeleteConfirm"), name), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
@@ -487,7 +538,7 @@ namespace OptimizerWpf.Views
                             try { result.Add(model.DetectState?.Invoke()); } catch { result.Add(null); }
                         }
                         return result;
-                    }, token), ct: token).WaitAsync(token);
+                    }, token), ct: token);
             }
             catch (Exception) { return; }
             if (token.IsCancellationRequested) return;

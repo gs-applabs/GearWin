@@ -42,6 +42,42 @@ public class ProfileImportPolicyTests
         Assert.Throws<InvalidDataException>(() => ProfileImportPolicy.Parse(new byte[ProfileImportPolicy.MaxBytes + 1]));
 
     [Fact]
+    public void CaptureUsesFreshStatesAndCountsUnknownWithoutExecutingManualTweaks()
+    {
+        bool current = false;
+        int manualReads = 0;
+        var rows = new[]
+        {
+            ("Main:A", new SimpleTweak("A", "", () => throw new Exception(), () => throw new Exception(), () => current, "A")),
+            ("Main:B", new SimpleTweak("B", "", () => { }, () => { }, () => false, "B")),
+            ("Main:C", new SimpleTweak("C", "", () => { }, () => { }, () => throw new IOException(), "C")),
+            ("Main:D", new SimpleTweak("D", "", () => { }, () => { }, null, "D")),
+            ("Main:Hibernate", new SimpleTweak("Hibernate", "", () => { }, () => { }, () => { manualReads++; return true; }, "Hibernate"))
+        };
+        current = true;
+        var snapshot = ProfileImportPolicy.CaptureTweaks(rows, default);
+        Assert.True(snapshot.Tweaks["Main:A"]);
+        Assert.False(snapshot.Tweaks["Main:B"]);
+        Assert.Equal(2, snapshot.Tweaks.Count);
+        Assert.Equal(2, snapshot.Unknown);
+        Assert.Equal(0, manualReads);
+    }
+
+    [Fact]
+    public void CaptureStopsAfterCancellationInsideDetector()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        int laterReads = 0;
+        var rows = new[]
+        {
+            ("A", new SimpleTweak("A", "", () => { }, () => { }, () => { cts.Cancel(); return true; }, "A")),
+            ("B", new SimpleTweak("B", "", () => { }, () => { }, () => { laterReads++; return true; }, "B"))
+        };
+        Assert.Throws<OperationCanceledException>(() => ProfileImportPolicy.CaptureTweaks(rows, cts.Token));
+        Assert.Equal(0, laterReads);
+    }
+
+    [Fact]
     public void HibernateIsManualOnlyEvenForNamedProfiles()
     {
         var tweak = new SimpleTweak("Hibernate", "", () => { }, () => { }, Id: "Hibernate");

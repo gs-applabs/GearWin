@@ -17,6 +17,26 @@ internal static class ProfileImportPolicy
     internal static bool RequiresOffConfirmation(SimpleTweak tweak, bool desired) =>
         tweak.Id == "Hibernate" && !desired;
 
+    // Explicit profile export reads real replayable state, never the temporary UI toggle values.
+    internal static (Dictionary<string, bool> Tweaks, int Unknown) CaptureTweaks(
+        IEnumerable<(string Key, SimpleTweak Tweak)> rows, System.Threading.CancellationToken token)
+    {
+        var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        int unknown = 0;
+        foreach (var (key, tweak) in rows)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!CanReplay(tweak)) continue;
+            bool? state;
+            try { state = tweak.DetectState?.Invoke(); }
+            catch { state = null; }
+            token.ThrowIfCancellationRequested();
+            if (state.HasValue) result.Add(key, state.Value);
+            else unknown++;
+        }
+        return (result, unknown);
+    }
+
     internal static bool ValidName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name != name.Trim() ||
