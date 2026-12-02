@@ -102,6 +102,22 @@ jobs:
           Set-Content 'wpf/OptimizerWpf.Tests/ProductCaptureTests.cs' -Value $source -Encoding utf8
           dotnet test 'wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj' -c Release --filter FullyQualifiedName~ProductCaptureTests
           if ($LASTEXITCODE -ne 0) { throw 'Rendering tests failed' }
+      - name: Verify actual main-tab selection independently of screenshot capture
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'native-routing'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -LiteralPath 'tools/audit/MainTabAutomationAuditTests.cs' -Destination 'wpf/OptimizerWpf.Tests/MainTabAutomationAuditTests.cs'
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~MainTabAutomationAuditTests --logger 'console;verbosity=normal' --logger 'trx;LogFileName=main-navigation.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Main tab automation failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-main-navigation
+          path: ${{ runner.temp }}/native-routing
+          retention-days: 30
       - name: Validate gallery for review
         shell: pwsh
         run: |
