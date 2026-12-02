@@ -14,8 +14,8 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-Home-0.png"><img src="product-snapshots/0-Home-0.png" alt="Dashboard / Πίνακας" width="100%"/></a><br/><sub>Dashboard / Πίνακας</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Home-0.png"><img src="product-snapshots/1-Home-0.png" alt="Theme 1 · Home · View 0" width="100%"/></a><br/><sub>Theme 1 · Home · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Home-0.webp"><img src="product-snapshots/0-Home-0.webp" alt="Dashboard / Πίνακας" width="100%"/></a><br/><sub>Dashboard / Πίνακας</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Home-0.webp"><img src="product-snapshots/1-Home-0.webp" alt="Theme 1 · Home · View 0" width="100%"/></a><br/><sub>Theme 1 · Home · View 0</sub></td>
 </tr>
 </table>
 
@@ -23,20 +23,20 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-Health-0.png"><img src="product-snapshots/0-Health-0.png" alt="Theme 0 · Health · View 0" width="100%"/></a><br/><sub>Theme 0 · Health · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-Health-1.png"><img src="product-snapshots/0-Health-1.png" alt="Theme 0 · Health · View 1" width="100%"/></a><br/><sub>Theme 0 · Health · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Health-0.webp"><img src="product-snapshots/0-Health-0.webp" alt="Theme 0 · Health · View 0" width="100%"/></a><br/><sub>Theme 0 · Health · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Health-1.webp"><img src="product-snapshots/0-Health-1.webp" alt="Theme 0 · Health · View 1" width="100%"/></a><br/><sub>Theme 0 · Health · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-Health-2.png"><img src="product-snapshots/0-Health-2.png" alt="Theme 0 · Health · View 2" width="100%"/></a><br/><sub>Theme 0 · Health · View 2</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-Health-3.png"><img src="product-snapshots/0-Health-3.png" alt="Theme 0 · Health · View 3" width="100%"/></a><br/><sub>Theme 0 · Health · View 3</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Health-2.webp"><img src="product-snapshots/0-Health-2.webp" alt="Theme 0 · Health · View 2" width="100%"/></a><br/><sub>Theme 0 · Health · View 2</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Health-3.webp"><img src="product-snapshots/0-Health-3.webp" alt="Theme 0 · Health · View 3" width="100%"/></a><br/><sub>Theme 0 · Health · View 3</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-Health-0.png"><img src="product-snapshots/1-Health-0.png" alt="Theme 1 · Health · View 0" width="100%"/></a><br/><sub>Theme 1 · Health · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Health-1.png"><img src="product-snapshots/1-Health-1.png" alt="Theme 1 · Health · View 1" width="100%"/></a><br/><sub>Theme 1 · Health · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Health-0.webp"><img src="product-snapshots/1-Health-0.webp" alt="Theme 1 · Health · View 0" width="100%"/></a><br/><sub>Theme 1 · Health · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Health-1.webp"><img src="product-snapshots/1-Health-1.webp" alt="Theme 1 · Health · View 1" width="100%"/></a><br/><sub>Theme 1 · Health · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-Health-2.png"><img src="product-snapshots/1-Health-2.png" alt="Theme 1 · Health · View 2" width="100%"/></a><br/><sub>Theme 1 · Health · View 2</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Health-3.png"><img src="product-snapshots/1-Health-3.png" alt="Theme 1 · Health · View 3" width="100%"/></a><br/><sub>Theme 1 · Health · View 3</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Health-2.webp"><img src="product-snapshots/1-Health-2.webp" alt="Theme 1 · Health · View 2" width="100%"/></a><br/><sub>Theme 1 · Health · View 2</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Health-3.webp"><img src="product-snapshots/1-Health-3.webp" alt="Theme 1 · Health · View 3" width="100%"/></a><br/><sub>Theme 1 · Health · View 3</sub></td>
 </tr>
 </table>
 
@@ -44,12 +44,12 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-System-0.png"><img src="product-snapshots/0-System-0.png" alt="Theme 0 · System · View 0" width="100%"/></a><br/><sub>Theme 0 · System · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-System-1.png"><img src="product-snapshots/0-System-1.png" alt="Theme 0 · System · View 1" width="100%"/></a><br/><sub>Theme 0 · System · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-System-0.webp"><img src="product-snapshots/0-System-0.webp" alt="Theme 0 · System · View 0" width="100%"/></a><br/><sub>Theme 0 · System · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-System-1.webp"><img src="product-snapshots/0-System-1.webp" alt="Theme 0 · System · View 1" width="100%"/></a><br/><sub>Theme 0 · System · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-System-0.png"><img src="product-snapshots/1-System-0.png" alt="Theme 1 · System · View 0" width="100%"/></a><br/><sub>Theme 1 · System · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-System-1.png"><img src="product-snapshots/1-System-1.png" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-System-0.webp"><img src="product-snapshots/1-System-0.webp" alt="Theme 1 · System · View 0" width="100%"/></a><br/><sub>Theme 1 · System · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-System-1.webp"><img src="product-snapshots/1-System-1.webp" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
 </tr>
 </table>
 
@@ -57,12 +57,12 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-Network-0.png"><img src="product-snapshots/0-Network-0.png" alt="Theme 0 · Network · View 0" width="100%"/></a><br/><sub>Theme 0 · Network · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-Network-1.png"><img src="product-snapshots/0-Network-1.png" alt="Theme 0 · Network · View 1" width="100%"/></a><br/><sub>Theme 0 · Network · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Network-0.webp"><img src="product-snapshots/0-Network-0.webp" alt="Theme 0 · Network · View 0" width="100%"/></a><br/><sub>Theme 0 · Network · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Network-1.webp"><img src="product-snapshots/0-Network-1.webp" alt="Theme 0 · Network · View 1" width="100%"/></a><br/><sub>Theme 0 · Network · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-Network-0.png"><img src="product-snapshots/1-Network-0.png" alt="Theme 1 · Network · View 0" width="100%"/></a><br/><sub>Theme 1 · Network · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Network-1.png"><img src="product-snapshots/1-Network-1.png" alt="Theme 1 · Network · View 1" width="100%"/></a><br/><sub>Theme 1 · Network · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Network-0.webp"><img src="product-snapshots/1-Network-0.webp" alt="Theme 1 · Network · View 0" width="100%"/></a><br/><sub>Theme 1 · Network · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Network-1.webp"><img src="product-snapshots/1-Network-1.webp" alt="Theme 1 · Network · View 1" width="100%"/></a><br/><sub>Theme 1 · Network · View 1</sub></td>
 </tr>
 </table>
 
@@ -70,20 +70,20 @@ These are development-source previews, not guaranteed to match the currently pub
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-Bloatware-0.png"><img src="product-snapshots/0-Bloatware-0.png" alt="Theme 0 · Bloatware · View 0" width="100%"/></a><br/><sub>Theme 0 · Bloatware · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-Bloatware-1.png"><img src="product-snapshots/0-Bloatware-1.png" alt="Theme 0 · Bloatware · View 1" width="100%"/></a><br/><sub>Theme 0 · Bloatware · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Bloatware-0.webp"><img src="product-snapshots/0-Bloatware-0.webp" alt="Theme 0 · Bloatware · View 0" width="100%"/></a><br/><sub>Theme 0 · Bloatware · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Bloatware-1.webp"><img src="product-snapshots/0-Bloatware-1.webp" alt="Theme 0 · Bloatware · View 1" width="100%"/></a><br/><sub>Theme 0 · Bloatware · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/0-GamesMedia-0.png"><img src="product-snapshots/0-GamesMedia-0.png" alt="Theme 0 · Games Media · View 0" width="100%"/></a><br/><sub>Theme 0 · Games Media · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/0-Tweaks-0.png"><img src="product-snapshots/0-Tweaks-0.png" alt="Theme 0 · Tweaks · View 0" width="100%"/></a><br/><sub>Theme 0 · Tweaks · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-GamesMedia-0.webp"><img src="product-snapshots/0-GamesMedia-0.webp" alt="Theme 0 · Games Media · View 0" width="100%"/></a><br/><sub>Theme 0 · Games Media · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/0-Tweaks-0.webp"><img src="product-snapshots/0-Tweaks-0.webp" alt="Theme 0 · Tweaks · View 0" width="100%"/></a><br/><sub>Theme 0 · Tweaks · View 0</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-Bloatware-0.png"><img src="product-snapshots/1-Bloatware-0.png" alt="Theme 1 · Bloatware · View 0" width="100%"/></a><br/><sub>Theme 1 · Bloatware · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Bloatware-1.png"><img src="product-snapshots/1-Bloatware-1.png" alt="Theme 1 · Bloatware · View 1" width="100%"/></a><br/><sub>Theme 1 · Bloatware · View 1</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Bloatware-0.webp"><img src="product-snapshots/1-Bloatware-0.webp" alt="Theme 1 · Bloatware · View 0" width="100%"/></a><br/><sub>Theme 1 · Bloatware · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Bloatware-1.webp"><img src="product-snapshots/1-Bloatware-1.webp" alt="Theme 1 · Bloatware · View 1" width="100%"/></a><br/><sub>Theme 1 · Bloatware · View 1</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="product-snapshots/1-GamesMedia-0.png"><img src="product-snapshots/1-GamesMedia-0.png" alt="Theme 1 · Games Media · View 0" width="100%"/></a><br/><sub>Theme 1 · Games Media · View 0</sub></td>
-<td width="50%" valign="top"><a href="product-snapshots/1-Tweaks-0.png"><img src="product-snapshots/1-Tweaks-0.png" alt="Theme 1 · Tweaks · View 0" width="100%"/></a><br/><sub>Theme 1 · Tweaks · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-GamesMedia-0.webp"><img src="product-snapshots/1-GamesMedia-0.webp" alt="Theme 1 · Games Media · View 0" width="100%"/></a><br/><sub>Theme 1 · Games Media · View 0</sub></td>
+<td width="50%" valign="top"><a href="product-snapshots/1-Tweaks-0.webp"><img src="product-snapshots/1-Tweaks-0.webp" alt="Theme 1 · Tweaks · View 0" width="100%"/></a><br/><sub>Theme 1 · Tweaks · View 0</sub></td>
 </tr>
 </table>
 

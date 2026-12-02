@@ -1,0 +1,244 @@
+{
+  "count": 39,
+  "png_bytes": 5831401,
+  "webp_bytes": 2638932,
+  "source_commit": "82337096d6319030aa186923a5b4842532c34580",
+  "pixel_comparison": "exact RGBA equality",
+  "legacy_png_retained": true,
+  "files": [
+    {
+      "source": "docs/img/el_Home.png",
+      "webp": "docs/img/el_Home.webp",
+      "png_bytes": 164338,
+      "webp_bytes": 99716
+    },
+    {
+      "source": "docs/img/en_Bloatware_0.png",
+      "webp": "docs/img/en_Bloatware_0.webp",
+      "png_bytes": 36968,
+      "webp_bytes": 15396
+    },
+    {
+      "source": "docs/img/en_GamesMedia_0.png",
+      "webp": "docs/img/en_GamesMedia_0.webp",
+      "png_bytes": 114773,
+      "webp_bytes": 48738
+    },
+    {
+      "source": "docs/img/en_Health_0.png",
+      "webp": "docs/img/en_Health_0.webp",
+      "png_bytes": 112432,
+      "webp_bytes": 42410
+    },
+    {
+      "source": "docs/img/en_Health_1.png",
+      "webp": "docs/img/en_Health_1.webp",
+      "png_bytes": 156938,
+      "webp_bytes": 63536
+    },
+    {
+      "source": "docs/img/en_Home.png",
+      "webp": "docs/img/en_Home.webp",
+      "png_bytes": 167911,
+      "webp_bytes": 104440
+    },
+    {
+      "source": "docs/img/en_Network_0.png",
+      "webp": "docs/img/en_Network_0.webp",
+      "png_bytes": 102254,
+      "webp_bytes": 40196
+    },
+    {
+      "source": "docs/img/en_System_0.png",
+      "webp": "docs/img/en_System_0.webp",
+      "png_bytes": 39216,
+      "webp_bytes": 16082
+    },
+    {
+      "source": "docs/img/en_System_1.png",
+      "webp": "docs/img/en_System_1.webp",
+      "png_bytes": 118543,
+      "webp_bytes": 51942
+    },
+    {
+      "source": "docs/img/en_Tweaks_0.png",
+      "webp": "docs/img/en_Tweaks_0.webp",
+      "png_bytes": 99372,
+      "webp_bytes": 37504
+    },
+    {
+      "source": "docs/img/en_dark_Updates.png",
+      "webp": "docs/img/en_dark_Updates.webp",
+      "png_bytes": 101956,
+      "webp_bytes": 48190
+    },
+    {
+      "source": "docs/img/icon.png",
+      "webp": "docs/img/icon.webp",
+      "png_bytes": 10352,
+      "webp_bytes": 6326
+    },
+    {
+      "source": "docs/img/social-preview.png",
+      "webp": "docs/img/social-preview.webp",
+      "png_bytes": 111854,
+      "webp_bytes": 52856
+    },
+    {
+      "source": "docs/product-snapshots/0-Bloatware-0.png",
+      "webp": "docs/product-snapshots/0-Bloatware-0.webp",
+      "png_bytes": 145525,
+      "webp_bytes": 67804
+    },
+    {
+      "source": "docs/product-snapshots/0-Bloatware-1.png",
+      "webp": "docs/product-snapshots/0-Bloatware-1.webp",
+      "png_bytes": 149378,
+      "webp_bytes": 63006
+    },
+    {
+      "source": "docs/product-snapshots/0-GamesMedia-0.png",
+      "webp": "docs/product-snapshots/0-GamesMedia-0.webp",
+      "png_bytes": 154806,
+      "webp_bytes": 68454
+    },
+    {
+      "source": "docs/product-snapshots/0-Health-0.png",
+      "webp": "docs/product-snapshots/0-Health-0.webp",
+      "png_bytes": 168371,
+      "webp_bytes": 79568
+    },
+    {
+      "source": "docs/product-snapshots/0-Health-1.png",
+      "webp": "docs/product-snapshots/0-Health-1.webp",
+      "png_bytes": 208587,
+      "webp_bytes": 86216
+    },
+    {
+      "source": "docs/product-snapshots/0-Health-2.png",
+      "webp": "docs/product-snapshots/0-Health-2.webp",
+      "png_bytes": 151083,
+      "webp_bytes": 67290
+    },
+    {
+      "source": "docs/product-snapshots/0-Health-3.png",
+      "webp": "docs/product-snapshots/0-Health-3.webp",
+      "png_bytes": 166528,
+      "webp_bytes": 72336
+    },
+    {
+      "source": "docs/product-snapshots/0-Home-0.png",
+      "webp": "docs/product-snapshots/0-Home-0.webp",
+      "png_bytes": 225312,
+      "webp_bytes": 122066
+    },
+    {
+      "source": "docs/product-snapshots/0-Network-0.png",
+      "webp": "docs/product-snapshots/0-Network-0.webp",
+      "png_bytes": 167582,
+      "webp_bytes": 75346
+    },
+    {
+      "source": "docs/product-snapshots/0-Network-1.png",
+      "webp": "docs/product-snapshots/0-Network-1.webp",
+      "png_bytes": 130637,
+      "webp_bytes": 57246
+    },
+    {
+      "source": "docs/product-snapshots/0-System-0.png",
+      "webp": "docs/product-snapshots/0-System-0.webp",
+      "png_bytes": 208305,
+      "webp_bytes": 83288
+    },
+    {
+      "source": "docs/product-snapshots/0-System-1.png",
+      "webp": "docs/product-snapshots/0-System-1.webp",
+      "png_bytes": 152855,
+      "webp_bytes": 65452
+    },
+    {
+      "source": "docs/product-snapshots/0-Tweaks-0.png",
+      "webp": "docs/product-snapshots/0-Tweaks-0.webp",
+      "png_bytes": 158198,
+      "webp_bytes": 67340
+    },
+    {
+      "source": "docs/product-snapshots/1-Bloatware-0.png",
+      "webp": "docs/product-snapshots/1-Bloatware-0.webp",
+      "png_bytes": 155393,
+      "webp_bytes": 72210
+    },
+    {
+      "source": "docs/product-snapshots/1-Bloatware-1.png",
+      "webp": "docs/product-snapshots/1-Bloatware-1.webp",
+      "png_bytes": 162271,
+      "webp_bytes": 68832
+    },
+    {
+      "source": "docs/product-snapshots/1-GamesMedia-0.png",
+      "webp": "docs/product-snapshots/1-GamesMedia-0.webp",
+      "png_bytes": 166310,
+      "webp_bytes": 73098
+    },
+    {
+      "source": "docs/product-snapshots/1-Health-0.png",
+      "webp": "docs/product-snapshots/1-Health-0.webp",
+      "png_bytes": 178424,
+      "webp_bytes": 84550
+    },
+    {
+      "source": "docs/product-snapshots/1-Health-1.png",
+      "webp": "docs/product-snapshots/1-Health-1.webp",
+      "png_bytes": 217221,
+      "webp_bytes": 90996
+    },
+    {
+      "source": "docs/product-snapshots/1-Health-2.png",
+      "webp": "docs/product-snapshots/1-Health-2.webp",
+      "png_bytes": 159303,
+      "webp_bytes": 71672
+    },
+    {
+      "source": "docs/product-snapshots/1-Health-3.png",
+      "webp": "docs/product-snapshots/1-Health-3.webp",
+      "png_bytes": 166583,
+      "webp_bytes": 73618
+    },
+    {
+      "source": "docs/product-snapshots/1-Home-0.png",
+      "webp": "docs/product-snapshots/1-Home-0.webp",
+      "png_bytes": 241299,
+      "webp_bytes": 129498
+    },
+    {
+      "source": "docs/product-snapshots/1-Network-0.png",
+      "webp": "docs/product-snapshots/1-Network-0.webp",
+      "png_bytes": 174149,
+      "webp_bytes": 79662
+    },
+    {
+      "source": "docs/product-snapshots/1-Network-1.png",
+      "webp": "docs/product-snapshots/1-Network-1.webp",
+      "png_bytes": 138881,
+      "webp_bytes": 61734
+    },
+    {
+      "source": "docs/product-snapshots/1-System-0.png",
+      "webp": "docs/product-snapshots/1-System-0.webp",
+      "png_bytes": 215600,
+      "webp_bytes": 88064
+    },
+    {
+      "source": "docs/product-snapshots/1-System-1.png",
+      "webp": "docs/product-snapshots/1-System-1.webp",
+      "png_bytes": 162203,
+      "webp_bytes": 70052
+    },
+    {
+      "source": "docs/product-snapshots/1-Tweaks-0.png",
+      "webp": "docs/product-snapshots/1-Tweaks-0.webp",
+      "png_bytes": 169690,
+      "webp_bytes": 72202
+    }
+  ]
+}

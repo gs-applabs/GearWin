@@ -20,8 +20,8 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/0-Home-0.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/1-Home-0.png"/><img src="docs/product-snapshots/1-Home-0.png" alt="GearWin — original theme-matched preview" width="100%"/></picture></a><br/><sub>Dashboard / Πίνακας</sub></td>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/1-System-1.png" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/0-Home-0.webp"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/1-Home-0.webp"/><img src="docs/product-snapshots/1-Home-0.webp" alt="GearWin — original theme-matched preview" width="100%"/></picture></a><br/><sub>Dashboard / Πίνακας</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/1-System-1.webp" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
 </tr>
 </table>
 
@@ -52,7 +52,7 @@ See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v
 
 ## Full documentation / Αναλυτική τεκμηρίωση
 
-<p align="center"><img src="docs/img/icon.png" width="96" alt="GearWin"/></p>
+<p align="center"><img src="docs/img/icon.webp" width="96" alt="GearWin"/></p>
 
 # GearWin — Complete PC Care
 
@@ -102,23 +102,23 @@ _Η τρέχουσα διάταξη (7 καρτέλες, 6.9.x), φωτεινό 
 
 <table>
 <tr>
-<td><img src="docs/img/en_Home.png" width="400"/><br/><sub>Αρχική / Home</sub></td>
+<td><img src="docs/img/en_Home.webp" width="400"/><br/><sub>Αρχική / Home</sub></td>
 <td><img src="docs/img/el_Bloatware_0.png" width="400"/><br/><sub>Ενημερώσεις & Εφαρμογές / Updates & Apps (Ελληνικά / Greek UI)</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Health_0.png" width="400"/><br/><sub>Υγεία & Επισκευή › Επισκευή / Health & Repair › Repair</sub></td>
-<td><img src="docs/img/en_Health_1.png" width="400"/><br/><sub>Υγεία & Επισκευή › Απόδοση / Health & Repair › Performance</sub></td>
+<td><img src="docs/img/en_Health_0.webp" width="400"/><br/><sub>Υγεία & Επισκευή › Επισκευή / Health & Repair › Repair</sub></td>
+<td><img src="docs/img/en_Health_1.webp" width="400"/><br/><sub>Υγεία & Επισκευή › Απόδοση / Health & Repair › Performance</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Network_0.png" width="400"/><br/><sub>Ασφάλεια & Απόρρητο / Security & Privacy</sub></td>
-<td><img src="docs/img/en_GamesMedia_0.png" width="400"/><br/><sub>Παιχνίδια & Πολυμέσα / Games & Multimedia</sub></td>
+<td><img src="docs/img/en_Network_0.webp" width="400"/><br/><sub>Ασφάλεια & Απόρρητο / Security & Privacy</sub></td>
+<td><img src="docs/img/en_GamesMedia_0.webp" width="400"/><br/><sub>Παιχνίδια & Πολυμέσα / Games & Multimedia</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Tweaks_0.png" width="400"/><br/><sub>Ρυθμίσεις Windows / Windows Tweaks</sub></td>
-<td><img src="docs/img/en_System_1.png" width="400"/><br/><sub>Σύστημα › Εργαλεία / System › Tools</sub></td>
+<td><img src="docs/img/en_Tweaks_0.webp" width="400"/><br/><sub>Ρυθμίσεις Windows / Windows Tweaks</sub></td>
+<td><img src="docs/img/en_System_1.webp" width="400"/><br/><sub>Σύστημα › Εργαλεία / System › Tools</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_dark_Updates.png" width="400"/><br/><sub>Ενημερώσεις (σκούρο θέμα) / Updates (dark theme)</sub></td>
+<td><img src="docs/img/en_dark_Updates.webp" width="400"/><br/><sub>Ενημερώσεις (σκούρο θέμα) / Updates (dark theme)</sub></td>
 <td></td>
 </tr>
 </table>
