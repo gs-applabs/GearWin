@@ -42,7 +42,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
           $out = Join-Path $env:RUNNER_TEMP 'gearwin-audit'
+          New-Item -ItemType Directory -Force $out | Out-Null
           $setup = (Resolve-Path installer/Output/GearWin-Setup.exe).Path
+          $expected = ((Get-Content 'installer/Output/GearWin-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected.Length -ne 64 -or $actual -ne $expected) { throw 'Setup integrity check failed' }
+          "Setup SHA256: $actual" | Set-Content (Join-Path $out 'setup-sha256.txt')
           $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
           if (-not $p.WaitForExit(240000) -or $p.ExitCode -ne 0) { throw 'Installer did not complete successfully' }
           $exe = Join-Path $env:ProgramFiles 'GearWin - Complete PC Care/GearWin.exe'
