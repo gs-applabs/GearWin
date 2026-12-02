@@ -703,24 +703,7 @@ namespace OptimizerWpf.Services
 
         // ===== κοινά PowerShell helpers =====
 
-        private static async Task<bool> RunPowerShellForSuccessAsync(string command)
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = PowerShellArgs.Command(command),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            // Και τα δύο pipes redirected χωρίς ανάγνωση → το PowerShell μπλοκάρει όταν γεμίσει το buffer (~4KB).
-            _ = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
+        private static Task<bool> RunPowerShellForSuccessAsync(string command) =>
+            BoundedProcessOutput.RunPowerShellMutationAsync(command);
     }
 }

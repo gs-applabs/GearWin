@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,55 @@ internal static class BoundedProcessOutput
 {
     internal const int InventoryChars = 4 * 1024 * 1024;
     internal const int ErrorChars = 64 * 1024;
+
+    // Mutation callers retain their existing admission/confirmation ownership.
+    // No query deadline, no process termination, no automatic retry.
+    internal static ProcessStartInfo PowerShellMutationStart(string command)
+    {
+        return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            "-NonInteractive " + PowerShellArgs.Command(
+                "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " + command))
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+    }
+
+    // Successful exit is command completion, not a proof of native readback.
+    // Stdout truncation is harmless here: unlike inventory it is never parsed.
+    internal static bool MutationExitAccepted(int exitCode, (string Text, bool Exceeded) stderr) =>
+        exitCode == 0 && !stderr.Exceeded && string.IsNullOrWhiteSpace(stderr.Text);
+
+    internal static async Task<bool> RunPowerShellMutationAsync(string command)
+    {
+        try
+        {
+            using var process = Process.Start(PowerShellMutationStart(command));
+            if (process == null) return false;
+            var stdout = ReadAsync(process.StandardOutput, 4096, CancellationToken.None);
+            var stderr = ReadAsync(process.StandardError, ErrorChars, CancellationToken.None);
+            var streams = Task.WhenAll(stdout, stderr);
+            // Do not release the caller's ownership early by cancelling an active
+            // servicing client. Wait for actual exit and observe both drains.
+            try
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                var output = await streams.ConfigureAwait(false);
+                return MutationExitAccepted(process.ExitCode, output[1]);
+            }
+            finally
+            {
+                _ = streams.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            Trace.TraceWarning("PowerShell mutation not confirmed: " + ex.GetType().Name);
+            return false;
+        }
+    }
 
     internal static async Task<(string Text, bool Exceeded)> ReadAsync(
         TextReader reader, int maxChars, CancellationToken token)

@@ -185,10 +185,21 @@ namespace OptimizerWpf.Services
             ("SMB1Protocol", "SMB 1.0/CIFS (legacy, ανασφαλές)"),
         };
 
-        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled) => RunPsForSuccessAsync(
-            enabled
-                ? $"Enable-WindowsOptionalFeature -Online -FeatureName {featureName} -All -NoRestart"
-                : $"Disable-WindowsOptionalFeature -Online -FeatureName {featureName} -NoRestart");
+        internal static string? FeatureMutationCommand(string featureName, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(featureName) || featureName.Length > 256 ||
+                featureName.Any(char.IsControl)) return null;
+            var literal = "'" + featureName.Replace("'", "''") + "'";
+            return enabled
+                ? $"Enable-WindowsOptionalFeature -Online -FeatureName {literal} -All -NoRestart"
+                : $"Disable-WindowsOptionalFeature -Online -FeatureName {literal} -NoRestart";
+        }
+
+        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        {
+            var command = FeatureMutationCommand(featureName, enabled);
+            return command == null ? Task.FromResult(false) : RunPsForSuccessAsync(command);
+        }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η λίστα και η από κάτω λειτουργία που είναι ακριβώς το ίδιο
         // να καταργηθεί, ενοποίησε") - πριν υπήρχαν 2 ξεχωριστές κάρτες (μια curated λίστα 6
@@ -569,14 +580,8 @@ namespace OptimizerWpf.Services
             return success ? (output, "") : ("", output);
         }
 
-        private static async Task<bool> RunPsForSuccessAsync(string command)
-        {
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { UseShellExecute = false, CreateNoWindow = true });
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
+        private static Task<bool> RunPsForSuccessAsync(string command) =>
+            BoundedProcessOutput.RunPowerShellMutationAsync(command);
     }
 
     // Ελάχιστο P/Invoke wrapper για AdjustTokenPrivileges - port του .NET custom interop type που

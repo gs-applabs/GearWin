@@ -237,6 +237,36 @@ public class SafePersistenceAndRepairTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void PowerShellMutationUsesAbsoluteExecutableAndStopOnError()
+    {
+        const string query = "Write-Output 'fixture'";
+        var start = BoundedProcessOutput.PowerShellMutationStart(query);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), start.FileName);
+        var script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(start.Arguments.Split(' ')[^1]));
+        Assert.Contains("$ErrorActionPreference='Stop'", script);
+        Assert.Contains(query, script);
+        Assert.Contains("-NonInteractive", start.Arguments);
+        Assert.False(start.UseShellExecute);
+        Assert.True(start.RedirectStandardOutput && start.RedirectStandardError);
+    }
+
+    [Theory]
+    [InlineData(0, "", false, true)]
+    [InlineData(0, "warning", false, false)]
+    [InlineData(0, "", true, false)]
+    [InlineData(1, "", false, false)]
+    public void MutationCompletionRequiresCleanErrorEvidence(int exitCode, string error, bool exceeded, bool expected) =>
+        Assert.Equal(expected, BoundedProcessOutput.MutationExitAccepted(exitCode, (error, exceeded)));
+
+    [Theory]
+    [InlineData("NetFx3", true, "Enable-WindowsOptionalFeature -Online -FeatureName 'NetFx3' -All -NoRestart")]
+    [InlineData("Example'Name", false, "Disable-WindowsOptionalFeature -Online -FeatureName 'Example''Name' -NoRestart")]
+    [InlineData("", true, null)]
+    [InlineData("bad\nname", false, null)]
+    public void FeatureNameIsAlwaysALiteralArgument(string name, bool enabled, string? expected) =>
+        Assert.Equal(expected, AdvancedToolsService.FeatureMutationCommand(name, enabled));
+
     [Theory]
     [InlineData(true, false, @"C:\Windows\Sysnative\Dism.exe")]
     [InlineData(true, true, @"C:\Windows\System32\Dism.exe")]
