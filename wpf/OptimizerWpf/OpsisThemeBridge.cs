@@ -32,15 +32,44 @@ internal static class OpsisThemeBridge
         return brush;
     }
 
-    // WCAG relative luminance, choose the better of black and white.
-    internal static Color ContrastText(Color background)
+    // WCAG relative luminance for opaque theme tokens.
+    private static double Luminance(Color color)
     {
         static double Linear(byte c)
         {
             double v = c / 255.0;
             return v <= 0.04045 ? v / 12.92 : System.Math.Pow((v + 0.055) / 1.055, 2.4);
         }
-        double l = 0.2126 * Linear(background.R) + 0.7152 * Linear(background.G) + 0.0722 * Linear(background.B);
-        return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? Colors.Black : Colors.White;
+        return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+    }
+
+    internal static double ContrastRatio(Color foreground, Color background)
+    {
+        double f = Luminance(foreground), b = Luminance(background);
+        return (System.Math.Max(f, b) + 0.05) / (System.Math.Min(f, b) + 0.05);
+    }
+
+    internal static Color ContrastText(Color background) =>
+        ContrastRatio(Colors.Black, background) >= ContrastRatio(Colors.White, background)
+            ? Colors.Black : Colors.White;
+
+    // Keep an already readable palette unchanged. Otherwise move the preferred
+    // color towards the higher-contrast endpoint until the small-text target is met.
+    // Called only during theme application, not per animation frame.
+    internal static Color ReadableStatusText(ThemeColors theme)
+    {
+        var preferred = theme.StatusText;
+        var background = theme.CardBg;
+        const double minimum = 4.5;
+        if (ContrastRatio(preferred, background) >= minimum) return preferred;
+        var endpoint = ContrastText(background);
+        for (int step = 1; step <= 100; step++)
+        {
+            byte Blend(byte a, byte b) => (byte)System.Math.Round(a + (b - a) * (step / 100.0));
+            var candidate = Color.FromRgb(Blend(preferred.R, endpoint.R),
+                Blend(preferred.G, endpoint.G), Blend(preferred.B, endpoint.B));
+            if (ContrastRatio(candidate, background) >= minimum) return candidate;
+        }
+        return endpoint;
     }
 }

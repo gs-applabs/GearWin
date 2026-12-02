@@ -44,6 +44,54 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void CatalogContainsTwentyThemesAndFiveSkinsWithoutDuplicateNames()
+    {
+        Assert.Equal(20, ThemeCatalog.All.Count);
+        Assert.Equal(5, SkinCatalog.All.Count);
+        Assert.Equal(25, ThemeCatalog.AllIncludingSkins.Count);
+        Assert.Equal(25, ThemeCatalog.AllIncludingSkins.Select(p => p.DisplayName).Distinct().Count());
+        Assert.All(ThemeCatalog.AllIncludingSkins, p =>
+        {
+            Assert.NotEqual(p.Dark.MainBg, p.Light.MainBg);
+            Assert.Same(p.Dark, p.Get(true));
+            Assert.Same(p.Light, p.Get(false));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EveryStatusPaletteIsReadableWithoutChangingAlreadyValidColors(bool dark)
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        {
+            var palette = pair.Get(dark);
+            var actual = OpsisThemeBridge.ReadableStatusText(palette);
+            Assert.True(OpsisThemeBridge.ContrastRatio(actual, palette.CardBg) >= 4.5,
+                pair.DisplayName + " status contrast");
+            if (OpsisThemeBridge.ContrastRatio(palette.StatusText, palette.CardBg) >= 4.5)
+                Assert.Equal(palette.StatusText, actual);
+        }
+    }
+
+    [Fact]
+    public void StatusContrastHandlesArbitraryWindowsAccent()
+    {
+        var palette = ThemeCatalog.Windows11Settings.Dark;
+        for (int value = 0; value < 256; value += 5)
+        {
+            byte channel = (byte)value;
+            var input = palette with
+            {
+                CardBg = System.Windows.Media.Color.FromRgb(channel, channel, channel),
+                StatusText = System.Windows.Media.Color.FromRgb(channel, 120, 212)
+            };
+            Assert.True(OpsisThemeBridge.ContrastRatio(OpsisThemeBridge.ReadableStatusText(input), input.CardBg) >= 4.5);
+        }
+        Assert.Equal(21.0, OpsisThemeBridge.ContrastRatio(System.Windows.Media.Colors.Black, System.Windows.Media.Colors.White), 6);
+    }
+
+    [Fact]
     public void WindowsAccent_FallsBackToDefaultBlue()
     {
         var c = ThemeCatalog.AccentFromDwm(null);

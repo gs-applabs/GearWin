@@ -246,7 +246,8 @@ namespace OptimizerWpf
             res["TabSelectBrush"] = new SolidColorBrush(theme.TabSelect);
             res["TextBrush"] = new SolidColorBrush(theme.Text);
             res["SubTextBrush"] = new SolidColorBrush(theme.SubText);
-            res["StatusTextBrush"] = new SolidColorBrush(theme.StatusText);
+            // MainWindow's small status text is drawn over CardBgBrush.
+            res["StatusTextBrush"] = new SolidColorBrush(OpsisThemeBridge.ReadableStatusText(theme));
             res["CardBgBrush"] = new SolidColorBrush(theme.CardBg);
             res["CardBorderBrush"] = new SolidColorBrush(theme.CardBorder);
             res["BtnDefaultBrush"] = new SolidColorBrush(theme.BtnDefault);
