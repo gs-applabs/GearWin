@@ -226,7 +226,7 @@ namespace OptimizerWpf.Services
                 // στο Bloatware tab (πραγματική διαφορετική καρτέλα, όχι εσωτερικός διπλότυπος κατάλογος).
                 var excluded = new[] { "MediaPlayback", "WindowsMediaPlayer" }.ToHashSet();
                 const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State)";
-                var (output, error) = await RunPsCaptureWithErrorAsync(script);
+                var (output, error) = await RunPsCaptureWithErrorAsync(script).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(output) || !string.IsNullOrWhiteSpace(error))
                     return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
 
@@ -279,7 +279,7 @@ namespace OptimizerWpf.Services
         {
             const string script = "ConvertTo-Json -Compress -InputObject @(Get-PnpDevice -PresentOnly:$false | Where-Object { -not $_.Present -and $_.FriendlyName } | " +
                                    "Select-Object InstanceId, FriendlyName, Class)";
-            return ParseGhostInventory(await RunPsCaptureAsync(script));
+            return ParseGhostInventory(await RunPsCaptureAsync(script).ConfigureAwait(false));
         }
 
         internal static System.Collections.Generic.IReadOnlyList<GhostDeviceInfo> ParseGhostInventory(string output) =>
@@ -479,7 +479,7 @@ namespace OptimizerWpf.Services
         {
             const string script = "ConvertTo-Json -Compress -InputObject @(Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\Windows\\*' } | " +
                                    "Select-Object TaskName, TaskPath, State, @{N='Author';E={$_.Principal.UserId}})";
-            return ParseScheduledInventory(await RunPsCaptureAsync(script));
+            return ParseScheduledInventory(await RunPsCaptureAsync(script).ConfigureAwait(false));
         }
 
         internal static System.Collections.Generic.IReadOnlyList<ScheduledTaskInfo> ParseScheduledInventory(string output) =>
@@ -541,7 +541,7 @@ namespace OptimizerWpf.Services
 
         private static async Task<string> RunPsCaptureAsync(string command)
         {
-            var (output, error) = await RunPsCaptureWithErrorAsync("$ErrorActionPreference = 'Stop'; " + command);
+            var (output, error) = await RunPsCaptureWithErrorAsync("$ErrorActionPreference = 'Stop'; " + command).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(error) || string.IsNullOrWhiteSpace(output))
                 throw new InvalidDataException("Inventory was not confirmed.");
             return output;
@@ -565,39 +565,8 @@ namespace OptimizerWpf.Services
         // bytes που γράφει να ταιριάζουν ΠΡΑΓΜΑΤΙΚΑ με αυτό που περιμένει να διαβάσει η πλευρά .NET.
         private static async Task<(string Output, string Error)> RunPsCaptureWithErrorAsync(string command)
         {
-            command = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command;
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-                StandardErrorEncoding = System.Text.Encoding.UTF8,
-            });
-            if (process == null) return ("", "");
-            // Read-only inventory only: drain both streams concurrently, never parse truncated JSON.
-            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(90));
-            var token = timeout.Token;
-            var outputTask = BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, token);
-            var errorTask = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, token);
-            try
-            {
-                await Task.WhenAll(outputTask, errorTask, process.WaitForExitAsync(token));
-                var output = await outputTask;
-                var error = await errorTask;
-                if (output.Exceeded || error.Exceeded)
-                    return ("", "PowerShell inventory exceeded the output limit.");
-                if (process.ExitCode != 0)
-                    return ("", string.IsNullOrWhiteSpace(error.Text) ? $"PowerShell exit code {process.ExitCode}." : error.Text);
-                return (output.Text, error.Text);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                // Do not kill servicing descendants or attempt to terminate a mutation.
-                try { if (!process.HasExited) process.Kill(); } catch { }
-                return ("", "PowerShell inventory timed out.");
-            }
+            var (success, output) = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(command).ConfigureAwait(false);
+            return success ? (output, "") : ("", output);
         }
 
         private static async Task<bool> RunPsForSuccessAsync(string command)

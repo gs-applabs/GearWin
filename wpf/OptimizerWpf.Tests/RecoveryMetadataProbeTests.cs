@@ -152,6 +152,43 @@ public class RecoveryMetadataProbeTests
     }
 
     [Fact]
+    public void AdvancedInventorySharesAbsoluteUtf8ReadOnlyRunner()
+    {
+        const string query = "Get-WindowsOptionalFeature -Online";
+        var info = RecoveryMetadataProbe.PowerShellInventoryStart(query);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), info.FileName);
+        var script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(info.Arguments.Split(' ')[^1]));
+        Assert.Contains(query, script);
+        Assert.Contains("[Console]::OutputEncoding", script);
+        Assert.Contains("-NonInteractive", info.Arguments);
+        Assert.False(info.UseShellExecute);
+        Assert.True(info.RedirectStandardOutput && info.RedirectStandardError);
+        Assert.Equal("utf-8", info.StandardOutputEncoding!.WebName);
+        Assert.Equal("utf-8", info.StandardErrorEncoding!.WebName);
+    }
+
+    [Fact]
+    public void FailedInventoryReturnsDiagnosticNotPartialStdout()
+    {
+        var result = RecoveryMetadataProbe.EvaluateOutput(1, ("partial JSON", false),
+            ("provider error", false), stdoutOnly: true, includeError: true);
+        Assert.False(result.Success);
+        Assert.Equal("provider error", result.Output);
+        var noError = RecoveryMetadataProbe.EvaluateOutput(2, ("partial JSON", false),
+            ("", false), stdoutOnly: true, includeError: true);
+        Assert.False(noError.Success);
+        Assert.Contains("exit code 2", noError.Output);
+        Assert.DoesNotContain("partial JSON", noError.Output);
+    }
+
+    [Theory]
+    [InlineData(0L, null, true)]
+    [InlineData(119999L, 0L, false)]
+    [InlineData(120000L, 0L, true)]
+    public void AutomaticFeatureReadDoesNotRetryOnEveryNavigation(long now, long? previous, bool due) =>
+        Assert.Equal(due, OptimizerWpf.Views.BloatwareView.AutomaticFeatureReadDue(now, previous));
+
+    [Fact]
     public void WinReOnlyReadsInfo()
     {
         var info = RecoveryMetadataProbe.WinReStart();

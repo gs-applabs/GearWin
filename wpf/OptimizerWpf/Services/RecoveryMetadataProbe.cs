@@ -82,20 +82,41 @@ internal static class RecoveryMetadataProbe
         return ReadAsync(info, deadline, limit, stdoutOnly: true);
     }
 
+    // Fixed read-only inventory scripts from AdvancedToolsService, never mutations.
+    internal static ProcessStartInfo PowerShellInventoryStart(string script)
+    {
+        var info = Create(@"WindowsPowerShell\v1.0\powershell.exe");
+        info.Arguments = "-NonInteractive " + PowerShellArgs.Command(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + script);
+        info.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        info.StandardErrorEncoding = System.Text.Encoding.UTF8;
+        return info;
+    }
+
+    internal static Task<(bool Success, string Output)> ReadPowerShellInventoryAsync(string script) =>
+        ReadAsync(PowerShellInventoryStart(script), TimeSpan.FromSeconds(90),
+            BoundedProcessOutput.InventoryChars, stdoutOnly: true, errorLimit: BoundedProcessOutput.ErrorChars,
+            includeError: true);
+
     // A literal marker in a real record is data, not evidence that a pipe exceeded its bound.
     internal static (bool Success, string Output) EvaluateOutput(int exitCode,
-        (string Text, bool Exceeded) stdout, (string Text, bool Exceeded) stderr, bool stdoutOnly)
+        (string Text, bool Exceeded) stdout, (string Text, bool Exceeded) stderr, bool stdoutOnly, bool includeError = false)
     {
         if (stdout.Exceeded || stderr.Exceeded)
             return (false, "Recovery metadata was truncated; result unknown.");
         bool success = exitCode == 0 && string.IsNullOrWhiteSpace(stderr.Text);
         if (stdoutOnly)
-            return success ? (true, stdout.Text.Trim()) : (false, "Restore point inventory failed.");
+        {
+            if (success) return (true, stdout.Text.Trim());
+            if (!includeError) return (false, "Restore point inventory failed.");
+            return (false, string.IsNullOrWhiteSpace(stderr.Text)
+                ? $"Metadata inventory failed (exit code {exitCode})." : stderr.Text.Trim());
+        }
         return (success, (stdout.Text + "\n" + stderr.Text).Trim());
     }
 
     private static async Task<(bool Success, string Output)> ReadAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
-        CancellationToken ct = default, bool stdoutOnly = false)
+        CancellationToken ct = default, bool stdoutOnly = false, int? errorLimit = null, bool includeError = false)
     {
         try
         {
@@ -105,14 +126,14 @@ internal static class RecoveryMetadataProbe
             using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timer.CancelAfter(deadline);
             var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, limit, timer.Token);
-            var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, limit, timer.Token);
+            var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, errorLimit ?? limit, timer.Token);
             var streams = Task.WhenAll(stdout, stderr);
             try
             {
                 await process.WaitForExitAsync(timer.Token).ConfigureAwait(false);
                 var output = await streams.WaitAsync(timer.Token).ConfigureAwait(false);
                 timer.Token.ThrowIfCancellationRequested();
-                return EvaluateOutput(process.ExitCode, output[0], output[1], stdoutOnly);
+                return EvaluateOutput(process.ExitCode, output[0], output[1], stdoutOnly, includeError);
             }
             catch (OperationCanceledException)
             {

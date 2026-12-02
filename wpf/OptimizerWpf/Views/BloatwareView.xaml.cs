@@ -42,6 +42,19 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _recommendedReadLifetime;
         private System.Threading.CancellationTokenSource? _featureReadLifetime;
         private static System.Threading.Tasks.Task<(IReadOnlyList<WindowsFeatureInfo>? Features, string? Error)>? s_featureRead;
+        private static long? s_lastAutomaticFeatureRead;
+
+        // A provider that is absent or repeatedly failing must not start a new
+        // expensive scan on every navigation. The Refresh button bypasses this.
+        internal static bool AutomaticFeatureReadDue(long now, long? previous) =>
+            !previous.HasValue || !SharedTelemetryService.IsFresh(now, previous.Value, 120000);
+
+        private static async System.Threading.Tasks.Task<(IReadOnlyList<WindowsFeatureInfo>? Features, string? Error)>
+            RunAutomaticFeatureReadAsync(System.IDisposable lease)
+        {
+            using (lease)
+                return await AdvancedToolsService.ScanAllFeaturesAsync().ConfigureAwait(false);
+        }
 
         private bool InventoryCurrent(System.Threading.CancellationTokenSource lifetime) =>
             ReferenceEquals(_inventoryLifetime, lifetime) && IsLoaded && !lifetime.IsCancellationRequested;
@@ -415,7 +428,18 @@ namespace OptimizerWpf.Views
                 // All view instances use the same actual read, including a
                 // request still running after its first view was unloaded.
                 if (s_featureRead is not { IsCompleted: false })
-                    s_featureRead = GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanAllFeaturesAsync);
+                {
+                    if (silent)
+                    {
+                        var now = System.Environment.TickCount64;
+                        if (!AutomaticFeatureReadDue(now, s_lastAutomaticFeatureRead)) return;
+                        var lease = GearWinCore.TryEnterBackground(CoreWork.Diagnostics);
+                        if (lease == null) return; // optional work never waits behind user work
+                        s_lastAutomaticFeatureRead = now;
+                        s_featureRead = RunAutomaticFeatureReadAsync(lease);
+                    }
+                    else s_featureRead = GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanAllFeaturesAsync);
+                }
                 var (scanned, error) = await s_featureRead.WaitAsync(ct);
                 if (!InventoryCurrent(lifetime)) return;
                 if (scanned == null)
