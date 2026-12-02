@@ -53,7 +53,7 @@ namespace OptimizerWpf.Services
             if (string.IsNullOrWhiteSpace(tag)) return false;
             var t = tag.Trim().TrimStart('v', 'V');
             if (!Version.TryParse(t, out var v) || v.Build < 0) return false;
-            version = new Version(v.Major, v.Minor, v.Build);
+            version = v;
             return true;
         }
 
@@ -68,7 +68,7 @@ namespace OptimizerWpf.Services
                 !IsTrustedDownloadUrl(url)) return false;
             var assetVersion = name["GearWin-Setup-".Length..^4];
             if (!Version.TryParse(assetVersion, out var parsed) ||
-                new Version(parsed.Major, parsed.Minor, parsed.Build) != version) return false;
+                parsed != version) return false;
             var uri = new Uri(url);
             string suffix = "/releases/download/" + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name);
             return uri.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) &&

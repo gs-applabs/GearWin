@@ -71,6 +71,18 @@ namespace OptimizerWpf.Tests
         public void RejectsMismatchedReleaseIdentity(string name, string url) =>
             Assert.Null(SelfUpdateService.ParseRelease(Release(asset: name, url: url)));
 
+        [Theory]
+        [InlineData("v99.1.2.3", "GearWin-Setup-99.1.2.3.exe", true)]
+        [InlineData("v99.1.2.3", "GearWin-Setup-99.1.2.4.exe", false)]
+        [InlineData("v99.1.2.3", "GearWin-Setup-99.1.2.exe", false)]
+        [InlineData("v99.1.2", "GearWin-Setup-99.1.2.3.exe", false)]
+        public void FourComponentReleaseCannotSelectDifferentInstallerBuild(string tag, string asset, bool accepted)
+        {
+            var result = SelfUpdateService.ParseRelease(Release(tag: tag, asset: asset));
+            Assert.Equal(accepted, result != null);
+            if (accepted) Assert.Equal(new Version(99, 1, 2, 3), result!.Version);
+        }
+
         [Fact]
         public void DownloadRequiresNewerReleaseAndValidDigest()
         {
