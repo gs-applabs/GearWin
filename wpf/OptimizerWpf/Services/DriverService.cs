@@ -58,7 +58,14 @@ namespace OptimizerWpf.Services
     public record DellScanResult(bool Installed, IReadOnlyList<DellUpdateInfo> Updates, string? Error);
     public record SdioScanResult(bool Installed, bool TimedOut, bool ReportFound, bool HasDriverPacks, string? ReportPath, string? Error);
     public record OemInfo(string OemName, int? LenovoPackageCount = null);
-    public record VendorScanResult(IReadOnlyList<AmdDriverInfo> Amd, IReadOnlyList<NvidiaDriverInfo> Nvidia, DellScanResult? Dell, SdioScanResult? Sdio, OemInfo? Oem);
+    public record VendorScanResult(IReadOnlyList<AmdDriverInfo> Amd, IReadOnlyList<NvidiaDriverInfo> Nvidia, DellScanResult? Dell, SdioScanResult? Sdio, OemInfo? Oem)
+    {
+        public bool ResponseParsed { get; init; }
+        public bool HasKnownProviderFailure => !ResponseParsed ||
+            Dell is { Error: not null } || Sdio is { TimedOut: true } ||
+            Sdio is { Error: not null } || Sdio is { Installed: true, ReportFound: false } ||
+            Oem is { OemName: "Lenovo", LenovoPackageCount: null };
+    }
 
     // Port του Optimizer.ps1's driver-ενημερώσεων συστήματος (~11847-13411) + ενσωμάτωση της τεχνικής
     // αναζήτησης στο Microsoft Update Catalog ανά Hardware ID (χρήστης παρείχε reference script
@@ -114,8 +121,9 @@ namespace OptimizerWpf.Services
             new(new ManagementScope(@"root\CIMV2"), new ObjectQuery(query),
                 new System.Management.EnumerationOptions { ReturnImmediately = true, Rewindable = false, Timeout = TimeSpan.FromSeconds(15) });
 
-        public static Task<IReadOnlyList<PnpDeviceInfo>> GetSystemDevicesAsync() => Task.Run(() =>
+        public static Task<IReadOnlyList<PnpDeviceInfo>> GetSystemDevicesAsync(CancellationToken ct = default) => Task.Run(() =>
         {
+            ct.ThrowIfCancellationRequested();
             // Fixed WQL, two queries rather than N+1 dynamically interpolated queries.
             var installed = new Dictionary<string, (Version? Version, DateTime Date)>(StringComparer.OrdinalIgnoreCase);
             using (var searcher = DeviceQuery("SELECT DeviceID, DriverVersion, DriverDate FROM Win32_PnPSignedDriver"))
@@ -126,7 +134,8 @@ namespace OptimizerWpf.Services
                 {
                     using (row)
                     {
-                        if (++count > 4096) throw new InvalidDataException("Driver inventory exceeds limit.");
+                        ct.ThrowIfCancellationRequested();
+                    if (++count > 4096) throw new InvalidDataException("Driver inventory exceeds limit.");
                         if (row["DeviceID"] is not string id || !ValidDeviceIdentity(id)) continue;
                         Version.TryParse(row["DriverVersion"] as string, out var version);
                         DateTime date = DateTime.MinValue;
@@ -145,6 +154,7 @@ namespace OptimizerWpf.Services
             {
                 using (entity)
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (++seen > 4096) throw new InvalidDataException("Device inventory exceeds limit.");
                     var name = entity["Name"] as string;
                     var hwIds = entity["HardwareID"] as string[];
@@ -156,8 +166,9 @@ namespace OptimizerWpf.Services
                     { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId! });
                 }
             }
+            ct.ThrowIfCancellationRequested();
             return (IReadOnlyList<PnpDeviceInfo>)devices;
-        });
+        }, ct);
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "για τα ρίσκα βρες λύσεις και ενσωμάτωσε") - 3 άμυνες πάνω από
         // την απλή έκδοση:
@@ -516,9 +527,9 @@ namespace OptimizerWpf.Services
         }
         public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
-            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanCoreAsync, priority, ct);
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct), priority, ct);
 
-        private static async Task<DriverScanResult> ScanCoreAsync()
+        private static async Task<DriverScanResult> ScanCoreAsync(CancellationToken ct)
         {
             const string script = @"
 $ErrorActionPreference = 'Continue'
@@ -559,7 +570,8 @@ if (-not $policyBlocked) {
 
 [PSCustomObject]@{ PolicyBlocked = $policyBlocked; ScanSucceeded = $scanSucceeded; Updates = @($updates) } | ConvertTo-Json -Depth 4 -Compress
 ";
-            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3));
+            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3), ct);
+            ct.ThrowIfCancellationRequested();
             return ParseDriverScan(output);
         }
 
@@ -640,7 +652,10 @@ if (-not $policyBlocked) {
         // τοπικό index - αντίκειτο στο "ΚΑΝΕΝΑ αυτόματο install" που ισχυριζόταν το UI. Χωρίς το flag,
         // το SDIO τρέχει αυστηρά scan-only (συγκρίνει έναντι ΚΕΝΟΥ τοπικού index, άρα πάντα Sum:0/
         // HasDriverPacks=false) - καμία λήψη/εγκατάσταση καμίας μορφής χωρίς ρητή ενέργεια χρήστη.
-        public static async Task<VendorScanResult> ScanVendorSourcesAsync()
+        public static Task<VendorScanResult> ScanVendorSourcesAsync(CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanVendorSourcesCoreAsync(ct), ct: ct);
+
+        private static async Task<VendorScanResult> ScanVendorSourcesCoreAsync(CancellationToken ct)
         {
             const string script = @"
 $ErrorActionPreference = 'Continue'
@@ -831,13 +846,20 @@ try {
 
 [PSCustomObject]@{ AmdResults = @($amdResults); NvidiaResults = @($nvidiaResults); DellResult = $dellResult; SdioResult = $sdioResult; OemResult = $oemResult } | ConvertTo-Json -Depth 6 -Compress
 ";
-            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12));
+            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12), ct);
+            ct.ThrowIfCancellationRequested();
+            return ParseVendorScan(output);
+        }
+
+        internal static VendorScanResult ParseVendorScan(string output)
+        {
             var empty = new VendorScanResult(Array.Empty<AmdDriverInfo>(), Array.Empty<NvidiaDriverInfo>(), null, null, null);
             if (string.IsNullOrWhiteSpace(output)) return empty;
 
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
 
                 var amd = new List<AmdDriverInfo>();
                 foreach (var a in root.GetProperty("AmdResults").EnumerateArray())
@@ -890,9 +912,9 @@ try {
                         or.GetProperty("OemName").GetString() ?? "",
                         or.TryGetProperty("LenovoPackageCount", out var lpc) && lpc.ValueKind == JsonValueKind.Number ? lpc.GetInt32() : null);
 
-                return new VendorScanResult(amd, nvidia, dell, sdio, oem);
+                return new VendorScanResult(amd, nvidia, dell, sdio, oem) { ResponseParsed = true };
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
             {
                 return empty;
             }
@@ -1147,18 +1169,29 @@ ConvertTo-Json -InputObject $result -Depth 4 -Compress
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
                 var matches = SelectOldDrivers(inventory).Where(d => string.Equals(d.Driver, driverOemName, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (matches.Length != 1 || matches[0].InUse) return false;
-                return await RunProcessAsync("pnputil.exe", $"/delete-driver {driverOemName}", TimeSpan.FromMinutes(2));
+                // Never kill servicing on an arbitrary deadline; require fresh inventory readback.
+                int code;
+                try { code = await RunCatalogCommandAsync("pnputil.exe", "/delete-driver", matches[0].Driver); }
+                catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) { return false; }
+                if (code != 0) return false;
+                try { return StoreRemovalVerified(matches[0].Driver, await ScanStoreAsync()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
             });
         }
 
-        private static async Task<string> RunPowerShellScriptAsync(string script, TimeSpan timeout)
+        internal static bool StoreRemovalVerified(string removed, IReadOnlyList<DriverStoreEntry> inventory) =>
+            !inventory.Any(row => string.Equals(row.Driver, removed, StringComparison.OrdinalIgnoreCase));
+
+        private static async Task<string> RunPowerShellScriptAsync(string script, TimeSpan timeout, CancellationToken ct = default)
         {
             // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs) - αρχείο μόνο αν το
             // script ξεπερνά το όριο γραμμής εντολών.
+            ct.ThrowIfCancellationRequested();
             var scriptFile = PowerShellArgs.Fits(script) ? null : SecureStorage.NewPrivateTempFile("ps", ".ps1");
-            if (scriptFile != null) File.WriteAllText(scriptFile, script);
             try
             {
+                if (scriptFile != null) File.WriteAllText(scriptFile, script);
+                ct.ThrowIfCancellationRequested();
                 var psi = new ProcessStartInfo
                 {
                     FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
@@ -1171,7 +1204,8 @@ ConvertTo-Json -InputObject $result -Depth 4 -Compress
                 };
                 using var process = Process.Start(psi);
                 if (process == null) return "";
-                using var cts = new System.Threading.CancellationTokenSource(timeout);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(timeout);
                 var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, cts.Token);
                 var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, cts.Token);
                 var pipes = Task.WhenAll(stdout, stderr);
@@ -1179,11 +1213,17 @@ ConvertTo-Json -InputObject $result -Depth 4 -Compress
                 {
                     await process.WaitForExitAsync(cts.Token);
                     var output = await pipes.WaitAsync(cts.Token);
-                    if (process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded)
+                    ct.ThrowIfCancellationRequested();
+                    if (process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded || !string.IsNullOrWhiteSpace(output[1].Text))
                         return "";
                     return output[0].Text;
                 }
-                catch (OperationCanceledException) { try { process.Kill(true); } catch { } return ""; }
+                catch (OperationCanceledException)
+                {
+                    try { if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); } } catch { }
+                    ct.ThrowIfCancellationRequested();
+                    return "";
+                }
                 catch (IOException) { try { process.Kill(true); } catch { } return ""; }
                 finally
                 {
@@ -1194,38 +1234,9 @@ ConvertTo-Json -InputObject $result -Depth 4 -Compress
             }
             finally
             {
-                if (scriptFile != null) { try { File.Delete(scriptFile); } catch { } }
+                if (scriptFile != null) { try { File.Delete(scriptFile); Directory.Delete(Path.GetDirectoryName(scriptFile)!); } catch { } }
             }
         }
 
-        private static async Task<bool> RunProcessAsync(string fileName, string arguments, TimeSpan timeout)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                using var process = Process.Start(psi);
-                if (process == null) return false;
-                // Και τα δύο pipes ήταν redirected αλλά ΠΟΤΕ δεν διαβάζονταν — pnputil/expand/wusa με πολλή έξοδο
-                // μπλόκαραν για πάντα μέχρι το timeout και αναφέρονταν ως αποτυχία.
-                _ = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync();
-                using var cts = new System.Threading.CancellationTokenSource(timeout);
-                try { await process.WaitForExitAsync(cts.Token); }
-                catch (OperationCanceledException) { try { process.Kill(true); } catch { } return false; }
-                return process.ExitCode == 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
     }
 }
