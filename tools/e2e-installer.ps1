@@ -10,9 +10,11 @@ param(
     [Parameter(Mandatory)][string]$NewSetup,
     [string]$Repository = 'gs-applabs/GearWin',
     [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'gearwin-e2e'),
-    [switch]$IAmADisposableMachine
+    [switch]$IAmADisposableMachine,
+    [switch]$InAppOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($InAppOnly -and ($Scenario -ne 'in-app' -or $env:GITHUB_ACTIONS -ne 'true')) { throw 'InAppOnly is for isolated CI retries' }
 if ($env:GITHUB_ACTIONS -ne 'true' -and -not $IAmADisposableMachine) {
     throw 'This script installs and uninstalls the program for real. Run it only on a GitHub-hosted runner or a disposable VM (-IAmADisposableMachine). Never on a PC that is in use.'
 }
@@ -109,6 +111,7 @@ if ($Scenario -eq 'from-latest') {
     Write-Host "still running after the upgrade: $($stray.Count)"
 }
 
+if (-not $InAppOnly) {
 # ---- 3. start it, once per tier ---------------------------------------------------------------------------------------------------------
 Stop-GearWin
 $log = Join-Path $DataDir 'performance.log'
@@ -135,21 +138,78 @@ if ($hasTiers -and (Test-Path $log)) {
     Copy-Item $log (Join-Path $Out 'performance.log') -ErrorAction SilentlyContinue
 }
 
+} else { $report.Add('- Prior smoke and tier evidence retained; retry targets in-app only.') ; Stop-GearWin }
+
 # ---- 3b. the REAL in-app update path: the running program starts the installer itself (child of GearWin.exe), the setup closes it, installs, relaunches ----------------------
 if ($Scenario -eq 'in-app') {
-    $updateDir = Join-Path $env:ProgramData 'GearWin\Update'
-    New-Item -ItemType Directory -Force $updateDir | Out-Null
-    $staged = Join-Path $updateDir 'GearWin-Setup-9.9.9.exe'
-    Copy-Item $NewSetup $staged -Force
+    # Match the production SecureStorage trust boundary; do not weaken the
+    # application checks to make a local CI fixture pass.
+    $admin = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+    $system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+    $users = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+    $trustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    $trusted = @($admin.Value, $system.Value, $trustedInstaller)
+    $writeRights = [System.Security.AccessControl.FileSystemRights](
+        'WriteData,AppendData,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership,WriteAttributes,WriteExtendedAttributes')
+    function Assert-ProtectedFixture([string]$path) {
+        $item = Get-Item -LiteralPath $path -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Reparse fixture rejected: $path" }
+        $acl = Get-Acl -LiteralPath $path
+        if ($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -notin $trusted) {
+            throw "Untrusted fixture owner: $path"
+        }
+        foreach ($rule in $acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])) {
+            if ($rule.AccessControlType -eq 'Allow' -and
+                -not ($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -and
+                ($rule.FileSystemRights -band $writeRights) -and $rule.IdentityReference.Value -notin $trusted) {
+                throw "Untrusted fixture writer: $path"
+            }
+        }
+    }
+    function New-ProtectedFixtureDirectory([string]$path) {
+        if (-not (Test-Path -LiteralPath $path)) {
+            $acl = [System.Security.AccessControl.DirectorySecurity]::new()
+            $acl.SetOwner($admin)
+            $acl.SetAccessRuleProtection($true,$false)
+            $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+            foreach ($sid in @($admin,$system,$users)) {
+                $rights = if ($sid -eq $users) { 'ReadAndExecute' } else { 'FullControl' }
+                $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid,[System.Security.AccessControl.FileSystemRights]$rights,$inherit,'None','Allow')
+                $acl.AddAccessRule($rule)
+            }
+            [void][System.IO.FileSystemAclExtensions]::CreateDirectory($acl,$path)
+        }
+        Assert-ProtectedFixture $path
+    }
+    $root = Join-Path $env:ProgramData 'GearWin'
+    $updateDir = Join-Path $root 'Update'
+    New-ProtectedFixtureDirectory $root
+    New-ProtectedFixtureDirectory $updateDir
+    $fixtureDir = Join-Path $updateDir ('ci-' + [Guid]::NewGuid().ToString('N'))
+    New-ProtectedFixtureDirectory $fixtureDir
+    $staged = Join-Path $fixtureDir 'GearWin-Setup-9.9.9.exe'
+    Copy-Item -LiteralPath $NewSetup -Destination $staged
+    $acl = Get-Acl -LiteralPath $staged
+    $acl.SetOwner($admin)
+    Set-Acl -LiteralPath $staged -AclObject $acl
+    Assert-ProtectedFixture $staged
+    Get-Acl -LiteralPath $staged | Select-Object Owner,Sddl | Format-List | Out-File (Join-Path $Out 'fixture-acl.txt')
     $upLog = Join-Path $updateDir 'last-update.log'
     Remove-Item $upLog -ErrorAction SilentlyContinue
     $env:GEARWIN_FORCE_TIER = ''
     $fixtureHash = (Get-FileHash -LiteralPath $NewSetup -Algorithm SHA256).Hash
+    if ((Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash -ne $fixtureHash) { throw 'Fixture copy hash mismatch' }
     $app = Start-Process -FilePath $exe -ArgumentList '--e2e-self-update', "`"$staged`"", $fixtureHash -PassThru
     $done = $false
     for ($i = 0; $i -lt 150; $i++) {
         Start-Sleep -Seconds 2
         if ((Test-Path $upLog) -and (Select-String -Path $upLog -Pattern 'Log closed' -Quiet)) { $done = $true; break }
+        $app.Refresh()
+        if ($app.HasExited -and -not (Test-Path $upLog)) {
+            Write-Host "Fixture app exited before update log (exit $($app.ExitCode))"
+            "Fixture app exit: $($app.ExitCode)" | Set-Content (Join-Path $Out 'fixture-exit.txt')
+            break
+        }
     }
     Check $done 'the in-app update started the installer and it finished (last-update.log is complete)'
     if (Test-Path $upLog) { Copy-Item $upLog (Join-Path $Out 'last-update.log') -ErrorAction SilentlyContinue }
