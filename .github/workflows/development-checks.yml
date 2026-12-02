@@ -13,7 +13,7 @@ concurrency:
 jobs:
   focused:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 45
     outputs:
       recovery_required: ${{ steps.regression.outputs.recovery_required }}
     steps:
@@ -49,12 +49,13 @@ jobs:
             $base = $env:BEFORE
             if (-not $base -or $base -match '^0+$') { $base = 'HEAD^' }
           }
-          $changed = @(git diff --name-only $base HEAD)
+          $changed = @(git diff --no-renames --name-only $base HEAD)
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine changed files' }
           "Baseline: $base; fallback: $fallback" | Set-Content (Join-Path $out 'baseline.txt')
           $changed | Set-Content (Join-Path $out 'changed.txt')
-          $recoveryRequired = $fallback -or [bool]($changed -match '^tools/recovery/') -or ($changed -contains '.github/workflows/development-checks.yml')
-          "recovery_required=$($recoveryRequired.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
+          # Explicit baseline, missing successful ancestor or workflow change.
+          $full = $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
+            ($changed -contains '.github/workflows/development-checks.yml')
           $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
             [void]$classes.Add($name)
@@ -78,23 +79,33 @@ jobs:
             'installer/|build-setup|ci-install-inno' = @('InstallerScriptTests','SelfUpdateTests')
           }
           foreach ($path in $changed) {
-            if ($path -match '^wpf/OptimizerWpf.Tests/([A-Za-z0-9_]+Tests)\.cs$') { [void]$classes.Add($Matches[1]) }
+            $mapped = $false
+            if ($path -match '^wpf/OptimizerWpf.Tests/([A-Za-z0-9_]+Tests)\.cs$') { [void]$classes.Add($Matches[1]); $mapped = $true }
             foreach ($pattern in $groups.Keys) {
-              if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) } }
+              if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) }; $mapped = $true }
+            }
+            if ($path -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|global\.json$|^wpf/OptimizerWpf/(App\.xaml|Services/GearWinCore\.cs)') { $full = $true }
+            if (-not $mapped -and $path -notmatch '^docs/|\.md$|^migration/|^tools/recovery/') { $full = $true }
+          }
+          $recoveryRequired = $full -or [bool]($changed -match '^tools/recovery/')
+          "recovery_required=$($recoveryRequired.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
+          $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
+          $mode = if ($full) { 'full' } else { 'focused' }
+          $filterEvidence = if ($full) { 'UNFILTERED' } else { $filter }
+          $filterEvidence | Set-Content (Join-Path $out 'filter.txt')
+          [ordered]@{ commit = (git rev-parse HEAD); baseline = $base; mode = $mode; changed = $changed; filter = $filterEvidence; runId = $env:GITHUB_RUN_ID } |
+            ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'scope.json')
+          if ($full) {
+            ./tools/ci-test-dotnet.ps1 -ResultsDirectory $out
+          } else {
+            dotnet test wpf/OptimizerWpf.Tests -c Release --filter $filter --logger 'console;verbosity=normal' --logger 'trx;LogFileName=focused.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+            if ($LASTEXITCODE -ne 0) { throw 'Focused regression failure' }
+            if ($full -or $changed -match '^migration/') {
+              dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+              if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
             }
           }
-          if ($fallback) {
-            foreach ($group in $groups.Values) { foreach ($name in $group) { [void]$classes.Add($name) } }
-          }
-          $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
-          $filter | Set-Content (Join-Path $out 'filter.txt')
-          dotnet test wpf/OptimizerWpf.Tests -c Release --filter $filter --logger 'console;verbosity=normal' --logger 'trx;LogFileName=focused.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
-          if ($LASTEXITCODE -ne 0) { throw 'Focused regression failure' }
-          if ($fallback -or ($changed -match '^migration/')) {
-            dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
-            if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
-          }
-          if ($changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
+          if ($full -or $changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
             foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
               $report = & dotnet list $project package --vulnerable --include-transitive 2>&1
               $code = $LASTEXITCODE
@@ -102,7 +113,7 @@ jobs:
               if ($code -ne 0 -or ($report -match '\bHigh\b|\bCritical\b|NU1900|NU1903|NU1904')) { throw "Dependency audit failed: $project" }
             }
           }
-          if ($changed -match '^installer/|^tools/(build-setup-ci|ci-install-inno)\.ps1$') {
+          if ($full -or $changed -match '^installer/|^tools/(build-setup-ci|ci-install-inno)\.ps1$') {
             ./tools/ci-install-inno.ps1
             ./tools/build-setup-ci.ps1
           }
@@ -111,8 +122,8 @@ jobs:
         with:
           name: focused-development-evidence
           path: ${{ runner.temp }}/gearwin-focused
-          retention-days: 7
-          if-no-files-found: warn
+          retention-days: 30
+          if-no-files-found: error
   recovery-fixtures:
     needs: focused
     if: needs.focused.outputs.recovery_required == 'true'
@@ -122,3 +133,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux-only offline recovery unit fixtures
         run: python3 -m unittest discover -s tools/recovery/tests -v
+      - name: Source inventory
+        run: python3 tools/audit/source_inventory.py "${{ runner.temp }}/inventory"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: development-source-inventory
+          path: ${{ runner.temp }}/inventory
+          retention-days: 30
