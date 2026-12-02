@@ -99,7 +99,7 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _toolCts;
 
-        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<(bool Success, string Output)>> action)
+        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<ServicingResult>> action)
         {
             if (_toolRunning) return;
             _toolRunning = true;
@@ -112,24 +112,31 @@ namespace OptimizerWpf.Views
                 ? "Ακυρώνει εργασία που δεν ξεκίνησε. Η ενεργή επισκευή ολοκληρώνεται με ασφάλεια."
                 : "Cancels work that has not started. An active repair is allowed to finish safely.";
             using var busy = BusyScope.Begin(busyLabel);
-            bool success; string output;
-            try { (success, output) = await action(_toolCts.Token); }
+            ServicingResult result;
+            try { result = await action(_toolCts.Token); }
             catch (OperationCanceledException) when (_toolCts.IsCancellationRequested)
             {
                 TxtHealthToolsStatus.Text = $"{busyLabel}: {LanguageService.T("Health_ToolCancelled")}";
                 return;
             }
-            catch (Exception ex) { success = false; output = ex.Message; }
+            catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, ex.Message); }
             finally
             {
                 _toolRunning = false;
                 BtnCancelHealthTool.Visibility = Visibility.Collapsed;
                 _toolCts.Dispose(); _toolCts = null;
             }
-            TxtHealthToolsStatus.Text = success ? $"{busyLabel}{LanguageService.T("Health_ToolCompletedSuffix")}" : $"{busyLabel}{LanguageService.T("Health_ToolFailedSuffix")}";
+            TxtHealthToolsStatus.Text = result.Outcome switch
+            {
+                ServicingOutcome.Completed => busyLabel + LanguageService.T("Health_ToolCompletedSuffix"),
+                ServicingOutcome.RestartRequired => busyLabel + LanguageService.T("Vive_RestartNeededSuffix"),
+                ServicingOutcome.Unconfirmed => busyLabel + ": " + LanguageService.T("PcmHome_Unknown"),
+                _ => busyLabel + LanguageService.T("Health_ToolFailedSuffix")
+            };
+            var output = result.Output;
             var shown = output.Length > 3000 ? output[..3000] + LanguageService.T("Health_OutputTruncatedSuffix") : output;
             ThemedMessageBox.Show(string.IsNullOrWhiteSpace(shown) ? LanguageService.T("Health_NoOutput") : shown, busyLabel, MessageBoxButton.OK,
-                success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
         private void BtnCancelHealthTool_Click(object sender, RoutedEventArgs e)

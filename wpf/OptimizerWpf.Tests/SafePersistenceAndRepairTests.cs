@@ -254,7 +254,21 @@ public class SafePersistenceAndRepairTests
         var result = HealthCleanupService.DescribeServicingExit(file, code, "output");
         Assert.Equal(success, result.Success);
         Assert.Contains("Exit code: " + code, result.Output);
+        Assert.Equal(reboot, result.Outcome == ServicingOutcome.RestartRequired);
         Assert.Equal(reboot, result.Output.Contains("ERROR_SUCCESS_REBOOT_REQUIRED"));
+        Assert.StartsWith("Exit code: " + code, result.Output);
+    }
+
+    [Theory]
+    [InlineData(0, ServicingOutcome.Unconfirmed)]
+    [InlineData(1, ServicingOutcome.Unconfirmed)]
+    [InlineData(3, ServicingOutcome.Failed)]
+    public void ChkdskExitAloneDoesNotProveOfflineRepair(int code, ServicingOutcome expected)
+    {
+        var result = HealthCleanupService.DescribeServicingExit("chkdsk.exe", code, new string('x', 32000));
+        Assert.Equal(expected, result.Outcome);
+        Assert.False(result.Success);
+        Assert.StartsWith("Exit code: " + code, result.Output);
     }
 
     [Fact]

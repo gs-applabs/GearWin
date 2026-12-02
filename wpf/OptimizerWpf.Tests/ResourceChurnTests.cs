@@ -40,21 +40,22 @@ public class ResourceChurnTests
     [Fact]
     public void DuplicateStatusUpdatesDoNotPublishThousandsOfEvents()
     {
-        using var scope = StatusService.BeginScope("unchanged status");
+        var state = new StatusService.State();
+        using var scope = state.BeginScope("unchanged status");
         int events = 0;
         void Observe(string message, bool busy) { events++; }
-        StatusService.Changed += Observe;
+        state.Changed += Observe;
         try
         {
             for (int i = 0; i < 10000; i++) scope.Update("unchanged status");
             Assert.Equal(0, events);
             scope.Update("different status");
             Assert.Equal(1, events);
-            StatusService.Report("notice");
+            state.Report("notice");
             scope.Update("different status"); // clears notice, so publish
             Assert.Equal(3, events);
         }
-        finally { StatusService.Changed -= Observe; }
+        finally { state.Changed -= Observe; }
     }
 
     [Theory]

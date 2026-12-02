@@ -32,7 +32,9 @@ namespace OptimizerWpf.Services
                 // Repair the component store before using it as the SFC repair source.
                 var dism = await HealthCleanupService.RunDismRestoreHealthAsync();
                 if (!dism.Success)
-                    return (false, $"Cleanup: {QuickCleanService.FormatSize(removed)}; DISM failed.\\n{dism.Output}");
+                    return (false, $"Cleanup: {QuickCleanService.FormatSize(removed)}; DISM" +
+                        (dism.Outcome == ServicingOutcome.RestartRequired ? LanguageService.T("Vive_RestartNeededSuffix") : LanguageService.T("Health_ToolFailedSuffix")) +
+                        Environment.NewLine + dism.Output);
                 var sfc = await HealthCleanupService.RunSfcScanAsync();
                 return (sfc.Success, $"Cleanup: {QuickCleanService.FormatSize(removed)}\\nDISM: {dism.Output}\\nSFC: {sfc.Output}");
             }

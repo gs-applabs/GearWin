@@ -11,6 +11,12 @@ namespace OptimizerWpf.Services
     public record RegistryFinding(string Category, string Display, string RegPath, string? ValueName);
     public record BrowserCacheEntry(string Name, string Label, IReadOnlyList<string> Paths);
     public record WinREStatus(bool Success, bool Enabled);
+    public enum ServicingOutcome { Completed, RestartRequired, Failed, Unconfirmed }
+    public sealed record ServicingResult(ServicingOutcome Outcome, string Output)
+    {
+        public bool Success => Outcome == ServicingOutcome.Completed;
+        public void Deconstruct(out bool success, out string output) { success = Success; output = Output; }
+    }
     public enum RegistryBackupState { Unverified, Ready, AlreadyRestored, Conflict, Legacy, Invalid }
     public record RegistryBackupEntry(string FileName, string FullPath, DateTime CreatedAt, long SizeBytes)
     {
@@ -496,11 +502,17 @@ namespace OptimizerWpf.Services
         // ~63), εδώ η έξοδος καταγράφεται και εμφανίζεται σε MessageBox μέσα στην ίδια την εφαρμογή -
         // πιο καθαρό WPF-native αποτέλεσμα, καμία λειτουργική διαφορά.
 
-        public static Task<(bool Success, string Output)> RunSfcScanAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct);
-        public static Task<(bool Success, string Output)> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct);
-        public static Task<(bool Success, string Output)> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct);
-        public static Task<(bool Success, string Output)> RunChkdskAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("chkdsk.exe", "C: /f", stdin: "Y\r\n", ct: ct);
-        public static Task<(bool Success, string Output)> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct);
+        public static Task<ServicingResult> RunSfcScanAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct);
+        public static Task<ServicingResult> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct);
+        public static Task<ServicingResult> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct);
+        public static Task<ServicingResult> RunChkdskAsync(System.Threading.CancellationToken ct = default)
+        {
+            var drive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd(Path.DirectorySeparatorChar);
+            if (drive == null || drive.Length != 2 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':')
+                return Task.FromResult(new ServicingResult(ServicingOutcome.Failed, LanguageService.T("PcmHome_Unknown")));
+            return RunCommandCaptureAsync("chkdsk.exe", drive + " /f", stdin: "Y\r\n", ct: ct);
+        }
+        public static Task<ServicingResult> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct);
 
         // ΝΕΟ - roadmap "Διαγνωστική αναφορά με ένα κλικ" - συμπίεση βασικών logs/πληροφοριών σε ένα
         // .zip, έτοιμο να μοιραστεί όταν κάποιος ζητά βοήθεια. Μαζεύει systeminfo (ίδια πηγή με το ήδη
@@ -712,7 +724,7 @@ Write-Output $brokenCount
         // Χρησιμοποιείται από τα εργαλεία υγείας (SFC/DISM/CHKDSK/WinSxS) - μπορεί να πάρει αρκετά
         // λεπτά (ειδικά DISM RestoreHealth), γι' αυτό Task.Run + καμία timeout εδώ (ο καλών code-behind
         // δείχνει StatusService.SetBusy όσο περιμένει).
-        private static Task<(bool Success, string Output)> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null, System.Threading.CancellationToken ct = default) =>
+        private static Task<ServicingResult> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null, System.Threading.CancellationToken ct = default) =>
             GearWinCore.RunAsync(CoreWork.Repair, async () =>
             {
                 // Cancellation is an admission decision, not a forced termination of servicing.
@@ -730,7 +742,7 @@ Write-Output $brokenCount
                         StandardOutputEncoding = System.Text.Encoding.UTF8,
                     };
                     using var process = Process.Start(psi);
-                    if (process == null) return (false, LanguageService.T("HealthSvc_ProcessStartFailed"));
+                    if (process == null) return new ServicingResult(ServicingOutcome.Failed, LanguageService.T("HealthSvc_ProcessStartFailed"));
                     var stdout = ReadBoundedOutputAsync(process.StandardOutput);
                     var stderr = ReadBoundedOutputAsync(process.StandardError);
                     if (stdin != null)
@@ -749,7 +761,7 @@ Write-Output $brokenCount
                 }
                 catch (Exception ex)
                 {
-                    return (false, $"{LanguageService.T("HealthSvc_ErrorPrefix")}{ex.Message}");
+                    return new ServicingResult(ServicingOutcome.Failed, $"{LanguageService.T("HealthSvc_ErrorPrefix")}{ex.Message}");
                 }
             }, ct: ct);
 
@@ -762,14 +774,20 @@ Write-Output $brokenCount
             return Path.Combine(directory, fileName);
         }
 
-        internal static (bool Success, string Output) DescribeServicingExit(string fileName, int exitCode, string output)
+        internal static ServicingResult DescribeServicingExit(string fileName, int exitCode, string output)
         {
-            // 3010 is a successful DISM transaction requiring restart, but not
-            // a confirmed completed repair. Existing bool callers must not
-            // chain SFC or display fully repaired before reboot.
-            var detail = exitCode == 3010 && string.Equals(fileName, "Dism.exe", StringComparison.OrdinalIgnoreCase)
-                ? " [ERROR_SUCCESS_REBOOT_REQUIRED]" : "";
-            return (exitCode == 0, output + Environment.NewLine + "Exit code: " + exitCode + detail);
+            // A successful DISM transaction requiring restart must not chain SFC.
+            // CHKDSK can schedule an offline check rather than complete it now;
+            // the command exit alone does not verify the disk or a scheduled run.
+            var outcome = exitCode == 3010 && string.Equals(fileName, "Dism.exe", StringComparison.OrdinalIgnoreCase)
+                ? ServicingOutcome.RestartRequired
+                : string.Equals(fileName, "chkdsk.exe", StringComparison.OrdinalIgnoreCase) && exitCode is 0 or 1
+                    ? ServicingOutcome.Unconfirmed
+                    : exitCode == 0 ? ServicingOutcome.Completed : ServicingOutcome.Failed;
+            var detail = outcome == ServicingOutcome.RestartRequired ? " [ERROR_SUCCESS_REBOOT_REQUIRED]" : "";
+            // Put exit evidence first so the existing bounded message box never
+            // truncates it away behind lengthy servicing output.
+            return new ServicingResult(outcome, "Exit code: " + exitCode + detail + Environment.NewLine + output);
         }
 
         internal static async Task<string> ReadBoundedOutputAsync(TextReader reader, int limit = 32768)
