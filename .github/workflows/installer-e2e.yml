@@ -220,7 +220,7 @@ jobs:
           if ($want.Length -ne 64 -or $want -ne $got) { throw 'Setup integrity check failed' }
       - name: Retry only failed in-app scenario
         shell: pwsh
-        run: ./tools/e2e-installer.ps1 -Scenario in-app -NewSetup "$PWD/setup/GearWin-Setup.exe" -Out "${{ runner.temp }}/e2e"
+        run: ./tools/e2e-installer.ps1 -InAppOnly -Scenario in-app -NewSetup "$PWD/setup/GearWin-Setup.exe" -Out "${{ runner.temp }}/e2e"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
