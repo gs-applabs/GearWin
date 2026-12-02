@@ -25,18 +25,13 @@ namespace OptimizerWpf.Tests
                     keys.Add(m.Groups[1].Value);
             Assert.True(keys.Count > 200, "XAML scan found too few keys: " + keys.Count);
 
-            var original = LanguageService.Current;
             var missing = new List<string>();
-            try
-            {
-                foreach (var code in new[] { "el", "en", "de", "fr", "es", "ko", "zh", "it", "ru", "ja", "pt", "tr", "ar", "hi" })
-                {
-                    LanguageService.SetLanguage(code);
-                    foreach (var key in keys)
-                        if (LanguageService.T(key) == key && !(code == "en" && !key.Contains('_'))) missing.Add($"{code}:{key}");
-                }
-            }
-            finally { LanguageService.SetLanguage(original); }
+            var sharedLegal = new HashSet<string> { "License_Gpl3Text", "License_MitText" };
+            foreach (var (code, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    if (!sharedLegal.Contains(key) &&
+                        (!dictionary.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value)))
+                        missing.Add($"{code}:{key}");
             Assert.True(missing.Count == 0, "Missing translations: " + string.Join(", ", missing.Take(40)));
         }
 

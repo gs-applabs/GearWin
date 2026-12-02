@@ -6,10 +6,8 @@ namespace OptimizerWpf.Tests;
 // ΝΕΟ - roadmap "Περισσότερα unit tests" - κάθε νέο UI string πρέπει να προστίθεται και στις 14
 // γλώσσες ταυτόχρονα (βλ. CONTRIBUTING.md). Αυτό το test πιάνει αυτόματα την περίπτωση που ένα κλειδί
 // ξεχάστηκε σε 1+ από τις μη-ελληνικές γλώσσες, αντί να το ανακαλύψει κάποιος χρήστης αργότερα ζωντανά.
-// Missing "el" ΔΕΝ ελέγχεται εδώ ξεχωριστά - το T() κάνει fallback σε "el" όταν λείπει η τρέχουσα
-// γλώσσα (βλ. T() στο τέλος του LanguageService.cs), οπότε ένα κλειδί που υπάρχει ΜΟΝΟ στο "el"
-// (π.χ. License_MitText - αγγλικό νομικό κείμενο, σκόπιμα κοινό/αμετάφραστο σε όλες τις γλώσσες, ίδιο
-// πνεύμα με τον τίτλο της εφαρμογής) είναι έγκυρο σχέδιο, όχι σφάλμα.
+// Only the two explicitly shared legal texts may use the common Greek dictionary entry.
+// All other catalog keys require direct nonempty entries in each of the 14 languages.
 // Όλες οι 14 γλώσσες είναι πλέον πλήρεις (el/en/de/fr/es/it/ru/zh/ja/pt/ko/tr/ar/hi).
 public class LanguageServiceCompletenessTests
 {
@@ -33,34 +31,50 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
-    public void EveryKey_IsEitherInAllLanguages_OrOnlyInGreek()
+    public void EveryCatalogKeyExistsInAllLanguagesExceptExplicitSharedLegalTexts()
     {
         var all = LanguageService.AllTranslations;
         Assert.Equal(14, all.Count);
-
-        var nonGreek = new[] { "en", "de", "fr", "es", "it", "ru", "zh", "ja", "pt", "ko", "tr", "ar", "hi" };
-        foreach (var lang in nonGreek)
-            Assert.True(all.ContainsKey(lang), $"Missing language block: {lang}");
-
-        var allKeys = new HashSet<string>();
-        foreach (var lang in all.Values)
-            foreach (var key in lang.Keys)
-                allKeys.Add(key);
-
-        // "Μερική" μετάφραση = υπάρχει σε ΤΟΥΛΑΧΙΣΤΟΝ μία από τις μη-ελληνικές γλώσσες αλλά ΟΧΙ σε
-        // όλες - αυτό είναι πάντα λάθος (ξεχασμένη γλώσσα), σε αντίθεση με "καμία από αυτές" (σκόπιμα
-        // el-only).
-        var partial = new List<string>();
-        foreach (var key in allKeys)
+        var sharedLegal = new HashSet<string> { "License_Gpl3Text", "License_MitText" };
+        var keys = all.Values.SelectMany(dictionary => dictionary.Keys).ToHashSet();
+        foreach (var key in keys)
         {
-            var presentIn = nonGreek.Where(lang => all[lang].ContainsKey(key)).ToList();
-            if (presentIn.Count > 0 && presentIn.Count < nonGreek.Length)
+            if (sharedLegal.Contains(key))
             {
-                var missingFrom = nonGreek.Except(presentIn);
-                partial.Add($"{key} missing in: {string.Join(", ", missingFrom)}");
+                Assert.True(all["el"].TryGetValue(key, out var text) && !string.IsNullOrWhiteSpace(text), key);
+                continue;
+            }
+            foreach (var (language, dictionary) in all)
+            {
+                Assert.True(dictionary.TryGetValue(key, out var value), $"{language}: {key}");
+                // These six empty sentence fragments are deliberate grammar choices.
+                // The complementary prefix/suffix contains the translated message.
+                var optionalFragment = (language, key) is
+                    ("de", "Bloatware_InstallAllConfirmPrefix") or
+                    ("zh", "Health_CacheClearedPrefix") or
+                    ("ja" or "tr", "Bloatware_ActionFailedSuffix" or "Health_CacheClearedSuffix");
+                Assert.True(optionalFragment || !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+                if (optionalFragment)
+                {
+                    var counterpart = key.EndsWith("Prefix", System.StringComparison.Ordinal)
+                        ? key.Replace("Prefix", "Suffix") : key.Replace("Suffix", "Prefix");
+                    Assert.True(dictionary.TryGetValue(counterpart, out var other) && !string.IsNullOrWhiteSpace(other),
+                        $"{language}: {counterpart}");
+                }
             }
         }
+    }
 
-        Assert.True(partial.Count == 0, $"{partial.Count} partially-translated key(s):\n{string.Join("\n", partial.Take(50))}");
+    [Fact]
+    public void EveryTransferTextUsesTheMainCatalog()
+    {
+        var keys = System.Enum.GetValues<TransferText>();
+        Assert.Equal(14, keys.Length);
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+            foreach (var key in keys)
+                Assert.True(dictionary.TryGetValue("TransferUi_" + key, out var value) && !string.IsNullOrWhiteSpace(value),
+                    $"{language}: {key}");
+        foreach (var key in keys)
+            Assert.Equal(LanguageService.T("TransferUi_" + key), TransferLocalization.T(key));
     }
 }
