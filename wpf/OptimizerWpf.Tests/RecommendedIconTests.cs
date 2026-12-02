@@ -122,6 +122,13 @@ public class RecommendedIconTests
     }
 
     [Fact]
+    public async Task CancelledRecommendedConsumerDoesNotRequestInventory()
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecommendedInventoryService.GetAsync(ct: new System.Threading.CancellationToken(true)));
+    }
+
+    [Fact]
     public void LogoCacheBudgetsPreserveActiveDecodesAndMostRecentCompletedImages()
     {
         Assert.Equal(4, LogoCacheService.CacheBudget(PerformanceTier.Low));

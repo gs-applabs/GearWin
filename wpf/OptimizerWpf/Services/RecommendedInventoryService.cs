@@ -22,10 +22,11 @@ internal static class RecommendedInventoryService
         lock (Gate) { _generation++; _cached = null; }
     }
 
-    internal static async Task<IReadOnlyDictionary<string, bool?>> GetAsync(bool refresh = false)
+    internal static async Task<IReadOnlyDictionary<string, bool?>> GetAsync(bool refresh = false, System.Threading.CancellationToken ct = default)
     {
         while (true)
         {
+            ct.ThrowIfCancellationRequested();
             Task<Observation> request;
             lock (Gate)
             {
@@ -35,7 +36,8 @@ internal static class RecommendedInventoryService
                     return _cached;
                 else request = _active = ReadAsync(_generation);
             }
-            var observation = await request.ConfigureAwait(false);
+            var observation = await request.WaitAsync(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             lock (Gate)
             {
                 if (observation.Generation == _generation && observation.Epoch == GearWinCore.SoftwareEpoch)

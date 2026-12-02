@@ -225,12 +225,15 @@ namespace OptimizerWpf.Services
                 // Εξαιρεί ΜΟΝΟ το MediaPlayback/WindowsMediaPlayer - έχει τη δική του, ειδική λογική
                 // στο Bloatware tab (πραγματική διαφορετική καρτέλα, όχι εσωτερικός διπλότυπος κατάλογος).
                 var excluded = new[] { "MediaPlayback", "WindowsMediaPlayer" }.ToHashSet();
-                const string script = "Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State | ConvertTo-Json -Compress";
+                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State)";
                 var (output, error) = await RunPsCaptureWithErrorAsync(script);
-                if (string.IsNullOrWhiteSpace(output)) return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
+                if (string.IsNullOrWhiteSpace(output) || !string.IsNullOrWhiteSpace(error))
+                    return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
 
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Array) return (null, "Invalid optional feature inventory.");
+                var elements = root.EnumerateArray();
                 var list = elements
                     .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))
                     .Where(x => x.Name != "" && !excluded.Contains(x.Name))

@@ -38,6 +38,13 @@ namespace OptimizerWpf.Views
         // ζει όσο τρέχει η εφαρμογή· ενημερώνεται ΚΑΙ από τα Install/Uninstall handlers παρακάτω ώστε
         // να μην ξεμείνει stale μέσα στην ίδια συνεδρία.
         private bool _recommendedBusy;
+        private System.Threading.CancellationTokenSource? _inventoryLifetime;
+        private System.Threading.CancellationTokenSource? _recommendedReadLifetime;
+        private System.Threading.CancellationTokenSource? _featureReadLifetime;
+        private static System.Threading.Tasks.Task<(IReadOnlyList<WindowsFeatureInfo>? Features, string? Error)>? s_featureRead;
+
+        private bool InventoryCurrent(System.Threading.CancellationTokenSource lifetime) =>
+            ReferenceEquals(_inventoryLifetime, lifetime) && IsLoaded && !lifetime.IsCancellationRequested;
 
         private readonly ObservableCollection<BuiltinAppRow> _builtin = new();
         private readonly ObservableCollection<RecommendedAppRow> _recommended = new();
@@ -67,6 +74,7 @@ namespace OptimizerWpf.Views
             UpdateAllFeaturesDisplay();
             Loaded += async (_, _) =>
             {
+                _inventoryLifetime ??= new System.Threading.CancellationTokenSource();
                 if (ListAllFeatures.IsVisible && _allFeatures.Count == 0)
                     await RefreshAllFeaturesAsync(silent: true);
             };
@@ -94,6 +102,16 @@ namespace OptimizerWpf.Views
             {
                 if (ListRecommended.IsVisible) await CheckRecommendedInstalledAsync();
             };
+            Unloaded += (_, _) =>
+            {
+                var lifetime = _inventoryLifetime;
+                _inventoryLifetime = null;
+                lifetime?.Cancel();
+                lifetime?.Dispose();
+                _recommendedReadLifetime = _featureReadLifetime = null;
+                foreach (var row in _recommended) row.Icon = null;
+                ListAllFeatures.IsEnabled = true;
+            };
         }
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "ενώ έχω εγκατεστημένο το Chrome, στις προτεινόμενες εμφανίζεται
@@ -105,21 +123,39 @@ namespace OptimizerWpf.Views
         // αν ΤΟ ΕΝΑ ΑΠΟ ΤΑ ΔΥΟ το επιβεβαιώνει, πιο ανθεκτικό από το να βασίζεται μόνο στο winget.
         private async System.Threading.Tasks.Task CheckRecommendedInstalledAsync(bool refresh = false)
         {
-            if (_recommendedBusy) return;
-            _recommendedBusy = true;
+            if (_recommendedBusy || _inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                _recommendedReadLifetime != null || !ListRecommended.IsVisible) return;
+            var ct = lifetime.Token;
+            _recommendedReadLifetime = lifetime;
             try
             {
-                await System.Threading.Tasks.Task.WhenAll(_recommended.Select(async row => row.Icon = await LogoCacheService.GetLogoAsync(row.App.WingetId)));
                 TxtRecommendedStatus.Text = LanguageService.T("Bloatware_CheckingInstalled");
-                var inventory = await RecommendedInventoryService.GetAsync(refresh);
+                // Stop requesting new decodes on navigation; the shared cache
+                // retains ownership of a decode already in progress.
+                foreach (var row in _recommended)
+                {
+                    if (!InventoryCurrent(lifetime)) return;
+                    var icon = await LogoCacheService.GetLogoAsync(row.App.WingetId).WaitAsync(ct);
+                    if (!InventoryCurrent(lifetime)) return;
+                    row.Icon = icon;
+                }
+                var inventory = await RecommendedInventoryService.GetAsync(refresh, ct);
+                if (!InventoryCurrent(lifetime)) return;
                 foreach (var row in _recommended)
                     row.InstalledState = inventory.TryGetValue(row.App.WingetId, out var state) ? state : null;
                 TxtRecommendedStatus.Text = _recommended.Any(row => row.InstalledState == null)
                     ? (LanguageService.Current == "el" ? "Ορισμένες εφαρμογές χρειάζονται επιβεβαίωση." : "Some apps need verification.")
                     : LanguageService.T("Bloatware_ReadyDot");
             }
-            catch (System.Exception ex) { TxtRecommendedStatus.Text = ex.Message; }
-            finally { _recommendedBusy = false; }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (InventoryCurrent(lifetime)) TxtRecommendedStatus.Text = ex.Message;
+            }
+            finally
+            {
+                if (ReferenceEquals(_recommendedReadLifetime, lifetime)) _recommendedReadLifetime = null;
+            }
         }
 
         private async void BtnRefreshRecommended_Click(object sender, RoutedEventArgs e)
@@ -165,7 +201,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnRecommendedToggle_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: RecommendedAppRow row } button || _recommendedBusy) return;
+            if (sender is not Button { Tag: RecommendedAppRow row } button || _recommendedBusy || _recommendedReadLifetime != null) return;
             _recommendedBusy = true;
             button.IsEnabled = false;
             using var busy = StatusService.BeginScope(row.App.Title);
@@ -193,7 +229,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnInstallGroup_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: string groupName } button || _recommendedBusy) return;
+            if (sender is not Button { Tag: string groupName } button || _recommendedBusy || _recommendedReadLifetime != null) return;
             var toInstall = _recommended.Where(r => r.App.Group == groupName && r.InstalledState == false).ToList();
             if (toInstall.Count == 0) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Bloatware_InstallAllConfirmPrefix")}{toInstall.Count}{LanguageService.T("Bloatware_InstallAllConfirmSuffix")}",
@@ -368,25 +404,53 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task RefreshAllFeaturesAsync(bool silent)
         {
-            StatusService.SetBusy(LanguageService.T("Adv_ScanningFeatures"));
-            var curatedNames = AdvancedToolsService.CuratedFeatures.ToDictionary(f => f.FeatureName, f => f.DisplayName);
-            var (scanned, error) = await AdvancedToolsService.ScanAllFeaturesAsync();
-            if (scanned == null)
+            if (_inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                _featureReadLifetime != null || !ListAllFeatures.IsVisible) return;
+            var ct = lifetime.Token;
+            _featureReadLifetime = lifetime;
+            ListAllFeatures.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Adv_ScanningFeatures"));
+            try
             {
-                var msg = string.IsNullOrWhiteSpace(error)
-                    ? LanguageService.T("Adv_FeatureScanFailed")
-                    : $"{LanguageService.T("Adv_FeatureScanFailed")}\n\n{error}";
-                StatusService.SetIdle(LanguageService.T("Adv_FeatureScanFailed"));
-                if (silent) return;   // αυτόματη φόρτωση: σιωπηλά, ο χρήστης μπορεί να πατήσει «Ανανέωση λίστας»
-                ThemedMessageBox.Show(msg, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                // All view instances use the same actual read, including a
+                // request still running after its first view was unloaded.
+                if (s_featureRead is not { IsCompleted: false })
+                    s_featureRead = GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanAllFeaturesAsync);
+                var (scanned, error) = await s_featureRead.WaitAsync(ct);
+                if (!InventoryCurrent(lifetime)) return;
+                if (scanned == null)
+                {
+                    busy.End(LanguageService.T("Adv_FeatureScanFailed"));
+                    if (!silent)
+                        ThemedMessageBox.Show(string.IsNullOrWhiteSpace(error) ? LanguageService.T("Adv_FeatureScanFailed")
+                            : $"{LanguageService.T("Adv_FeatureScanFailed")}\n\n{error}",
+                            LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var curatedNames = AdvancedToolsService.CuratedFeatures.ToDictionary(item => item.FeatureName, item => item.DisplayName);
+                _allFeatures = scanned.Select(item => new AllFeatureRow(item.FeatureName,
+                        curatedNames.TryGetValue(item.FeatureName, out var friendly) ? friendly : item.FeatureName) { IsEnabled = item.Enabled })
+                    .OrderBy(item => item.DisplayName).ToList();
+                UpdateAllFeaturesDisplay();
+                busy.End(LanguageService.T("Ready"));
             }
-            _allFeatures = scanned
-                .Select(f => new AllFeatureRow(f.FeatureName, curatedNames.TryGetValue(f.FeatureName, out var friendly) ? friendly : f.FeatureName) { IsEnabled = f.Enabled })
-                .OrderBy(f => f.DisplayName)
-                .ToList();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            UpdateAllFeaturesDisplay();
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (InventoryCurrent(lifetime))
+                {
+                    busy.End(LanguageService.T("Adv_FeatureScanFailed"));
+                    if (!silent) ThemedMessageBox.Show(ex.Message, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(_featureReadLifetime, lifetime))
+                {
+                    _featureReadLifetime = null;
+                    ListAllFeatures.IsEnabled = true;
+                }
+            }
         }
 
         private void TxtAllFeaturesSearch_TextChanged(object sender, TextChangedEventArgs e) => UpdateAllFeaturesDisplay();
