@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   # Full certification runs only when a frozen candidate is promoted.
   push:
-    branches: [release/7.1.0-certification]
+    branches: [release/7.1.0-certification, audit/7.1.0-password-display-20261202]
 permissions:
   contents: read
 concurrency:
@@ -137,3 +137,18 @@ jobs:
           name: product-snapshots
           path: ${{ runner.temp }}/product-snapshots/
           if-no-files-found: error
+
+  password-presentation:
+    if: github.ref_name == 'audit/7.1.0-password-display-20261202'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Test password display using synthetic values only
+        shell: pwsh
+        run: |
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter "FullyQualifiedName~PasswordPresentationTests|FullyQualifiedName~LanguageServiceCompletenessTests" --logger 'console;verbosity=normal'
+          if ($LASTEXITCODE -ne 0) { throw 'Password presentation tests failed' }
