@@ -10,9 +10,11 @@ param(
     [Parameter(Mandatory)][string]$NewSetup,
     [string]$Repository = 'gs-applabs/GearWin',
     [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 'gearwin-e2e'),
-    [switch]$IAmADisposableMachine
+    [switch]$IAmADisposableMachine,
+    [switch]$InAppOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($InAppOnly -and ($Scenario -ne 'in-app' -or $env:GITHUB_ACTIONS -ne 'true')) { throw 'InAppOnly is for isolated CI retries' }
 if ($env:GITHUB_ACTIONS -ne 'true' -and -not $IAmADisposableMachine) {
     throw 'This script installs and uninstalls the program for real. Run it only on a GitHub-hosted runner or a disposable VM (-IAmADisposableMachine). Never on a PC that is in use.'
 }
@@ -109,6 +111,7 @@ if ($Scenario -eq 'from-latest') {
     Write-Host "still running after the upgrade: $($stray.Count)"
 }
 
+if (-not $InAppOnly) {
 # ---- 3. start it, once per tier ---------------------------------------------------------------------------------------------------------
 Stop-GearWin
 $log = Join-Path $DataDir 'performance.log'
@@ -134,6 +137,8 @@ if ($hasTiers -and (Test-Path $log)) {
     foreach ($tier in 'Low', 'Balanced', 'High') { Check (@(Select-String -Path $log -Pattern "Performance tier: $tier \(forced\)").Count -ge 1) "performance.log shows the forced $tier tier" }
     Copy-Item $log (Join-Path $Out 'performance.log') -ErrorAction SilentlyContinue
 }
+
+} else { $report.Add('- Prior smoke and tier evidence retained; retry targets in-app only.') ; Stop-GearWin }
 
 # ---- 3b. the REAL in-app update path: the running program starts the installer itself (child of GearWin.exe), the setup closes it, installs, relaunches ----------------------
 if ($Scenario -eq 'in-app') {
@@ -172,7 +177,7 @@ if ($Scenario -eq 'in-app') {
                 $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid,[System.Security.AccessControl.FileSystemRights]$rights,$inherit,'None','Allow')
                 $acl.AddAccessRule($rule)
             }
-            [void][System.IO.FileSystemAclExtensions]::CreateDirectory([IO.DirectoryInfo]::new($path),$acl)
+            [void][System.IO.FileSystemAclExtensions]::CreateDirectory($acl,$path)
         }
         Assert-ProtectedFixture $path
     }
