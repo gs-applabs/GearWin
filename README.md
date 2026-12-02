@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin.svg" width="100%" alt="GearWin — Complete PC Care"/></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-light.svg" alt="GearWin — Complete PC Care" width="100%"/></picture></p>
 
 <p align="center"><a href="https://github.com/gs-applabs/GearWin/releases/latest"><img alt="Latest published release" src="https://img.shields.io/github/v/release/gs-applabs/GearWin?label=release"/></a> <a href="https://github.com/gs-applabs/GearWin/releases"><img alt="All release asset downloads, not unique users" src="https://img.shields.io/github/downloads/gs-applabs/GearWin/total?label=asset%20downloads"/></a> <a href="https://github.com/gs-applabs/GearWin/actions/workflows/installer-e2e.yml"><img alt="CI workflow status" src="https://github.com/gs-applabs/GearWin/actions/workflows/installer-e2e.yml/badge.svg"/></a> <a href="https://github.com/gs-applabs/GearWin/actions/workflows/product-snapshots.yml"><img alt="Screenshot workflow status" src="https://github.com/gs-applabs/GearWin/actions/workflows/product-snapshots.yml/badge.svg"/></a></p>
 
@@ -6,11 +6,13 @@
 
 <p align="center"><strong>One Windows workspace for maintenance, security, diagnostics and recovery.</strong><br/>Ο υπολογιστής σου. Υπό τον έλεγχό σου.</p>
 
-<p align="center"><a href="https://github.com/gs-applabs/GearWin/releases/latest"><img alt="Download latest published release" src="https://img.shields.io/badge/DOWNLOAD-LATEST%20RELEASE-087EA4?style=for-the-badge"/></a> <a href="docs/SHOWCASE.md"><img alt="Explore screenshots" src="https://img.shields.io/badge/EXPLORE-SCREENSHOTS-334155?style=for-the-badge"/></a></p>
+<p align="center"><a href="https://github.com/gs-applabs/GearWin/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg" alt="Download latest published release" width="170"/></picture></a> <a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg" alt="Explore screenshots" width="170"/></picture></a></p>
 
 <p align="center"><a href="#at-a-glance--με-μια-ματιά">Overview / Επισκόπηση</a> · <a href="#full-documentation--αναλυτική-τεκμηρίωση">Full documentation / Τεκμηρίωση</a> · <a href="https://github.com/gs-applabs/GearWin/issues">Support / Υποστήριξη</a> · <a href="https://github.com/gs-applabs">GS App Labs</a></p>
 
 ## Visual showcase / Οπτική παρουσίαση
+
+<sub>Adaptive artwork follows the GitHub theme; real screenshots are preserved. / Τα γραφικά προσαρμόζονται στο θέμα GitHub χωρίς αλλοίωση των στιγμιοτύπων.</sub>
 
 <table>
 <tr>
