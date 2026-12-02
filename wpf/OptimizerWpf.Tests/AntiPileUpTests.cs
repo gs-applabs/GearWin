@@ -7,21 +7,27 @@ namespace OptimizerWpf.Tests;
 
 public class AntiPileUpTests
 {
-    [Fact]
-    public void ProcessHistoryRemainsBoundedUnderHighIdentityChurn()
+    [Theory]
+    [InlineData(PerformanceTier.Low, 128)]
+    [InlineData(PerformanceTier.Balanced, 256)]
+    [InlineData(PerformanceTier.High, 512)]
+    public void ProcessHistoryRemainsBoundedUnderHighIdentityChurn(PerformanceTier tier, int expected)
     {
-        string prefix = Guid.NewGuid().ToString("N");
-        string oldest = prefix + "-oldest";
-        ProcessHistoryService.RecordSample(oldest, 1);
-        ProcessHistoryService.RecordSample(oldest, 2);
-        Assert.NotEmpty(ProcessHistoryService.GetSparkline(oldest));
+        // Same production State implementation; do not assume the CI host is High tier
+        // or modify process-global performance settings to make a test pass.
+        var history = new ProcessHistoryService.State(() => ProcessHistoryService.Budget(tier));
+        const string oldest = "oldest";
+        history.RecordSample(oldest, 1);
+        history.RecordSample(oldest, 2);
+        Assert.NotEmpty(history.GetSparkline(oldest));
         for (int i = 0; i < ProcessHistoryService.MaxProcesses * 4; i++)
-            ProcessHistoryService.RecordSample(prefix + i, 2);
-        Assert.Equal(ProcessHistoryService.MaxProcesses, ProcessHistoryService.TrackedCount);
-        Assert.Empty(ProcessHistoryService.GetSparkline(oldest));
-        string recent = prefix + "-recent";
-        for (int i = 0; i < 100; i++) ProcessHistoryService.RecordSample(recent, i);
-        Assert.Equal(20, ProcessHistoryService.GetSparkline(recent).Length);
+            history.RecordSample("fixture_" + i, 2);
+        Assert.Equal(expected, history.TrackedCount);
+        Assert.Empty(history.GetSparkline(oldest));
+        const string recent = "recent";
+        for (int i = 0; i < 100; i++) history.RecordSample(recent, i);
+        Assert.Equal(20, history.GetSparkline(recent).Length);
+        Assert.Equal(expected, history.TrackedCount);
     }
 
     [Fact]
