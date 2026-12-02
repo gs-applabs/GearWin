@@ -12,6 +12,34 @@ public class ProcessHistoryServiceTests
 {
     private static string UniqueName() => "test_proc_" + Guid.NewGuid().ToString("N");
 
+    [Theory]
+    [InlineData(PerformanceTier.Low, 128)]
+    [InlineData(PerformanceTier.Balanced, 256)]
+    [InlineData(PerformanceTier.High, 512)]
+    public void HistoryBudgetFollowsTier(PerformanceTier tier, int expected) =>
+        Assert.Equal(expected, ProcessHistoryService.Budget(tier));
+
+    [Fact]
+    public void DowngradeImmediatelyTrimsOldestAndBoundsChurn()
+    {
+        int budget = 512;
+        var state = new ProcessHistoryService.State(() => budget);
+        for (int i = 0; i < 10000; i++)
+        {
+            state.RecordSample("fixture_" + i, 1);
+            state.RecordSample("fixture_" + i, 2);
+        }
+        Assert.Equal(512, state.TrackedCount);
+        budget = 128;
+        state.Trim();
+        Assert.Equal(128, state.TrackedCount);
+        Assert.Empty(state.GetSparkline("fixture_9600"));
+        Assert.Equal("▁█", state.GetSparkline("fixture_9999"));
+        budget = 256;
+        state.RecordSample("new", 1);
+        Assert.Equal(129, state.TrackedCount);
+    }
+
     [Fact]
     public void GetSparkline_ReturnsEmpty_WhenNoSamplesRecorded()
     {

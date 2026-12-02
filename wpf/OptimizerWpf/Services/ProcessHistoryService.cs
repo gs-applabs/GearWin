@@ -12,29 +12,56 @@ namespace OptimizerWpf.Services
     {
         private const int MaxSamples = 20;
         internal const int MaxProcesses = 512;
-        private static readonly object Gate = new();
-        private static readonly LinkedList<string> Recency = new();
-        private static readonly Dictionary<string, (List<double> Samples, LinkedListNode<string> Node)> History = new(System.StringComparer.OrdinalIgnoreCase);
-        internal static int TrackedCount { get { lock (Gate) return History.Count; } }
+        internal static int Budget(PerformanceTier tier) => tier switch
+        {
+            PerformanceTier.Low => 128,
+            PerformanceTier.Balanced => 256,
+            _ => MaxProcesses
+        };
+        private static readonly State Shared = new(() => Budget(PerformanceProfileService.Current.Tier));
+        static ProcessHistoryService() => PerformanceProfileService.Changed += Shared.Trim;
+        internal static int TrackedCount => Shared.TrackedCount;
+        public static void RecordSample(string processName, double workingSetMb) => Shared.RecordSample(processName, workingSetMb);
+        public static string GetSparkline(string processName) => Shared.GetSparkline(processName);
 
-        public static void RecordSample(string processName, double workingSetMb)
+        internal sealed class State
+        {
+        private readonly System.Func<int> _budget;
+        internal State(System.Func<int> budget) => _budget = budget;
+        private readonly object Gate = new();
+        private readonly LinkedList<string> Recency = new();
+        private readonly Dictionary<string, (List<double> Samples, LinkedListNode<string> Node)> History = new(System.StringComparer.OrdinalIgnoreCase);
+        internal int TrackedCount { get { lock (Gate) return History.Count; } }
+
+        internal void RecordSample(string processName, double workingSetMb)
         {
             if (string.IsNullOrWhiteSpace(processName) || !double.IsFinite(workingSetMb) || workingSetMb < 0) return;
             lock (Gate)
             {
                 if (!History.TryGetValue(processName, out var item))
                 {
-                    if (History.Count >= MaxProcesses && Recency.First is { } oldest)
-                    {
-                        History.Remove(oldest.Value);
-                        Recency.RemoveFirst();
-                    }
+                    TrimTo(System.Math.Clamp(_budget(), 1, MaxProcesses) - 1);
                     item = (new List<double>(MaxSamples), Recency.AddLast(processName));
                     History.Add(processName, item);
                 }
                 else { Recency.Remove(item.Node); Recency.AddLast(item.Node); }
                 if (item.Samples.Count >= MaxSamples) item.Samples.RemoveAt(0);
                 item.Samples.Add(workingSetMb);
+                TrimTo(System.Math.Clamp(_budget(), 1, MaxProcesses));
+            }
+        }
+
+        internal void Trim()
+        {
+            lock (Gate) TrimTo(System.Math.Clamp(_budget(), 1, MaxProcesses));
+        }
+
+        private void TrimTo(int limit)
+        {
+            while (History.Count > limit && Recency.First is { } oldest)
+            {
+                History.Remove(oldest.Value);
+                Recency.RemoveFirst();
             }
         }
 
@@ -42,7 +69,7 @@ namespace OptimizerWpf.Services
         // απευθείας μέσα σε ένα απλό TextBlock δίπλα στο τρέχον MB της κάθε διεργασίας.
         private static readonly char[] Blocks = { '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█' };
 
-        public static string GetSparkline(string processName)
+        internal string GetSparkline(string processName)
         {
             double[] list;
             lock (Gate)
@@ -53,6 +80,7 @@ namespace OptimizerWpf.Services
             var min = list.Min(); var max = list.Max();
             if (max - min < 0.01) return new string(Blocks[3], list.Length);
             return new string(list.Select(v => Blocks[System.Math.Clamp((int)((v - min) / (max - min) * (Blocks.Length - 1)), 0, Blocks.Length - 1)]).ToArray());
+        }
         }
     }
 }

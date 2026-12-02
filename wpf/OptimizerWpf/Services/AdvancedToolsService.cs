@@ -485,11 +485,7 @@ namespace OptimizerWpf.Services
 
         private static async Task<string> RunPsCaptureAsync(string command)
         {
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 });
-            if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
+            var (output, _) = await RunPsCaptureWithErrorAsync(command);
             return output;
         }
 
@@ -522,11 +518,28 @@ namespace OptimizerWpf.Services
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
             });
             if (process == null) return ("", "");
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            await Task.WhenAll(outputTask, errorTask);
-            await process.WaitForExitAsync();
-            return (outputTask.Result, errorTask.Result);
+            // Read-only inventory only: drain both streams concurrently, never parse truncated JSON.
+            using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(90));
+            var token = timeout.Token;
+            var outputTask = BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, token);
+            var errorTask = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, token);
+            try
+            {
+                await Task.WhenAll(outputTask, errorTask, process.WaitForExitAsync(token));
+                var output = await outputTask;
+                var error = await errorTask;
+                if (output.Exceeded || error.Exceeded)
+                    return ("", "PowerShell inventory exceeded the output limit.");
+                if (process.ExitCode != 0)
+                    return ("", string.IsNullOrWhiteSpace(error.Text) ? $"PowerShell exit code {process.ExitCode}." : error.Text);
+                return (output.Text, error.Text);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Do not kill servicing descendants or attempt to terminate a mutation.
+                try { if (!process.HasExited) process.Kill(); } catch { }
+                return ("", "PowerShell inventory timed out.");
+            }
         }
 
         private static async Task<bool> RunPsForSuccessAsync(string command)
@@ -559,16 +572,25 @@ namespace OptimizerWpf.Services
         [DllImport("advapi32.dll", SetLastError = true)]
         private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES newState, uint bufLen, IntPtr prev, IntPtr ret);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
         private const uint TOKEN_ADJUST_PRIVILEGES = 0x20, TOKEN_QUERY = 0x8, SE_PRIVILEGE_ENABLED = 0x2;
 
         public static bool Enable(string privilege)
         {
             try
             {
-                if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out var token)) return false;
-                if (!LookupPrivilegeValue(null, privilege, out var luid)) return false;
-                var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Privilege = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = SE_PRIVILEGE_ENABLED } };
-                return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                using var process = Process.GetCurrentProcess();
+                if (!OpenProcessToken(process.Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out var token)) return false;
+                try
+                {
+                    if (!LookupPrivilegeValue(null, privilege, out var luid)) return false;
+                    var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Luid = luid, Attributes = SE_PRIVILEGE_ENABLED };
+                    return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero)
+                        && Marshal.GetLastWin32Error() == 0;
+                }
+                finally { CloseHandle(token); }
             }
             catch { return false; }
         }
