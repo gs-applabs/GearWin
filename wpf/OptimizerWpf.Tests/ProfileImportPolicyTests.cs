@@ -42,6 +42,20 @@ public class ProfileImportPolicyTests
         Assert.Throws<InvalidDataException>(() => ProfileImportPolicy.Parse(new byte[ProfileImportPolicy.MaxBytes + 1]));
 
     [Fact]
+    public void ProfileOperationGateRejectsOverlapAndOldLeaseCannotReleaseNewOwner()
+    {
+        var gate = new ProfileOperationGate();
+        var first = gate.TryEnter();
+        Assert.NotNull(first);
+        Assert.Null(gate.TryEnter());
+        first!.Dispose();
+        using var second = gate.TryEnter();
+        Assert.NotNull(second);
+        first.Dispose();
+        Assert.Null(gate.TryEnter());
+    }
+
+    [Fact]
     public void CaptureUsesFreshStatesAndCountsUnknownWithoutExecutingManualTweaks()
     {
         bool current = false;

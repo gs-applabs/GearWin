@@ -28,21 +28,19 @@ namespace OptimizerWpf.Views
             ListPerfTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.PerfTweaksSimple(), "Perf", startDetection: false);
             ListLighterWindows.ItemsSource = TweakRowVm.CreateDeferred(TweakService.LighterWindowsTweaksSimple(), "Lighter", startDetection: false);
             ListCustomMenu.ItemsSource = _customMenuItems;
-            foreach (var item in CustomContextMenuService.Load()) _customMenuItems.Add(item);
-            ListCustomMenu.ToolTip = CustomContextMenuService.HasLegacyEntries
-                ? "Legacy custom menus are preserved, not automatically removed. Review existing entries manually." : null;
-
-            // ΔΙΟΡΘΩΣΗ (γνωστό κενό #01 του roadmap) - τα 2 hardcoded ToggleButton δεν περνούν από
-            // TweakRowVm, οπότε διαβάζουν την πραγματική κατάσταση απευθείας εδώ.
-            ToggleTakeOwnership.IsChecked = TweakService.IsTakeOwnershipInstalled();
-            TogglePSHere.IsChecked = TweakService.IsOpenPowerShellHereInstalled();
-
-            LoadNamedProfilesList();
+            // Do not query shell registry/journal or named-profile storage while constructing a view.
+            CardShellMenu.IsEnabled = false;
+            ToggleTakeOwnership.IsChecked = null;
+            TogglePSHere.IsChecked = null;
+            CardShellMenu.IsVisibleChanged += (_, e) => { if (e.NewValue is true && IsLoaded) StartShellInventory(); };
+            ListNamedProfiles.IsVisibleChanged += (_, e) => { if (e.NewValue is true && IsLoaded) StartNamedProfileInventory(); };
             Loaded += (_, _) =>
             {
                 if (_detectionLifetime != null) return;
                 _detectionLifetime = new System.Threading.CancellationTokenSource();
                 StartVisibleDetection();
+                StartShellInventory();
+                StartNamedProfileInventory();
             };
             foreach (var list in new[] { ListMainTweaks, ListAiTweaks, ListPerfTweaks, ListLighterWindows })
                 list.IsVisibleChanged += (_, _) => { if (IsLoaded) StartVisibleDetection(); };
@@ -50,6 +48,9 @@ namespace OptimizerWpf.Views
             {
                 var lifetime = _detectionLifetime;
                 _detectionLifetime = null;
+                _shellInventoryLifetime = null;
+                _profileInventoryLifetime = null;
+                CardShellMenu.IsEnabled = false;
                 _visibleDetectionRows = Array.Empty<TweakRowVm>();
                 _visibleDetection?.Cancel();
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
@@ -57,6 +58,82 @@ namespace OptimizerWpf.Views
         }
 
         private System.Threading.CancellationTokenSource? _detectionLifetime;
+        private System.Threading.CancellationTokenSource? _shellInventoryLifetime;
+        private System.Threading.CancellationTokenSource? _profileInventoryLifetime;
+
+        private void StartShellInventory()
+        {
+            if (_detectionLifetime is not { IsCancellationRequested: false } lifetime ||
+                !CardShellMenu.IsVisible || ReferenceEquals(_shellInventoryLifetime, lifetime)) return;
+            _shellInventoryLifetime = lifetime;
+            _ = ReadShellInventoryAsync(lifetime);
+        }
+
+        private async System.Threading.Tasks.Task ReadShellInventoryAsync(System.Threading.CancellationTokenSource lifetime)
+        {
+            var token = lifetime.Token;
+            CardShellMenu.IsEnabled = false;
+            try
+            {
+                var result = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var own = TweakService.IsTakeOwnershipInstalled();
+                        token.ThrowIfCancellationRequested();
+                        var ps = TweakService.IsOpenPowerShellHereInstalled();
+                        token.ThrowIfCancellationRequested();
+                        return (Own: own, Ps: ps, Items: CustomContextMenuService.Load(),
+                            Legacy: CustomContextMenuService.HasLegacyEntries);
+                    }, token), ct: token);
+                if (token.IsCancellationRequested || !IsLoaded || !ReferenceEquals(_detectionLifetime, lifetime)) return;
+                if (!CardShellMenu.IsVisible) { _shellInventoryLifetime = null; return; }
+                ToggleTakeOwnership.IsChecked = result.Own;
+                TogglePSHere.IsChecked = result.Ps;
+                _customMenuItems.Clear();
+                foreach (var item in result.Items) _customMenuItems.Add(item);
+                ListCustomMenu.ToolTip = result.Legacy
+                    ? "Legacy custom menus are preserved, not automatically removed. Review existing entries manually." : null;
+                CardShellMenu.IsEnabled = true;
+            }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(_detectionLifetime, lifetime))
+                {
+                    _shellInventoryLifetime = null;
+                    System.Diagnostics.Trace.TraceWarning("Shell inventory: " + ex.GetType().Name);
+                }
+            }
+        }
+
+        private void StartNamedProfileInventory()
+        {
+            if (_detectionLifetime is not { IsCancellationRequested: false } lifetime ||
+                !ListNamedProfiles.IsVisible || ReferenceEquals(_profileInventoryLifetime, lifetime)) return;
+            _profileInventoryLifetime = lifetime;
+            _ = ReadNamedProfileInventoryAsync(lifetime);
+        }
+
+        private async System.Threading.Tasks.Task ReadNamedProfileInventoryAsync(System.Threading.CancellationTokenSource lifetime)
+        {
+            var token = lifetime.Token;
+            try
+            {
+                using var operation = ProfileOperations.TryEnter();
+                if (operation == null) { _profileInventoryLifetime = null; return; }
+                var names = await System.Threading.Tasks.Task.Run(NamedProfileService.ListProfiles, token);
+                if (!token.IsCancellationRequested && IsLoaded && ReferenceEquals(_detectionLifetime, lifetime))
+                {
+                    if (ListNamedProfiles.IsVisible) ListNamedProfiles.ItemsSource = names;
+                    else _profileInventoryLifetime = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(_detectionLifetime, lifetime)) _profileInventoryLifetime = null;
+                System.Diagnostics.Trace.TraceWarning("Named profile inventory: " + ex.GetType().Name);
+            }
+        }
         private System.Threading.CancellationTokenSource? _visibleDetection;
         private IReadOnlyList<TweakRowVm> _visibleDetectionRows = Array.Empty<TweakRowVm>();
 
@@ -216,8 +293,18 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                button.IsChecked = await System.Threading.Tasks.Task.Run(detect);
-                button.IsEnabled = true;
+                try
+                {
+                    button.IsChecked = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                        () => System.Threading.Tasks.Task.Run(detect));
+                    button.IsEnabled = true;
+                }
+                catch (Exception ex)
+                {
+                    button.IsChecked = null;
+                    System.Diagnostics.Trace.TraceWarning("Shell readback: " + ex.GetType().Name);
+                    // Unknown is not OFF: keep this toggle disabled until a fresh view read.
+                }
             }
         }
 
@@ -301,7 +388,7 @@ namespace OptimizerWpf.Views
         // ιδιότητα "Tweaks" στη ρίζα του JSON - καμία απώλεια συμβατότητας με ήδη εξαγμένα αρχεία.
         // Το FullProfileData μετακινήθηκε στο Services/NamedProfileService.cs ώστε να το
         // ξαναχρησιμοποιεί ΚΑΙ το νέο, ονομασμένο-προφίλ μονοπάτι παρακάτω.
-        private bool _savingProfile;
+        private static readonly ProfileOperationGate ProfileOperations = new();
 
         private async System.Threading.Tasks.Task<FullProfileData?> BuildProfileAsync()
         {
@@ -334,18 +421,20 @@ namespace OptimizerWpf.Views
 
         // Επιστρέφει πόσα tweaks πραγματικά άλλαξαν κατάσταση - καλείται ΚΑΙ από το αρχείο-βασισμένο
         // import ΚΑΙ από τη φόρτωση ονομασμένου προφίλ παρακάτω.
-        private async System.Threading.Tasks.Task<int> ApplyProfileAsync(FullProfileData full)
+        private async System.Threading.Tasks.Task<int> ApplyProfileAsync(FullProfileData full, System.Threading.CancellationToken token)
         {
             var applied = 0;
             int skipped = 0, failed = 0;
             foreach (var row in AllTweakRows().ToList())
             {
+                token.ThrowIfCancellationRequested();
                 if (!(full.Tweaks.TryGetValue(row.PinKey, out var desired) || full.Tweaks.TryGetValue(row.LegacyPinKey, out desired))) continue;
                 if (!ProfileImportPolicy.CanReplay(row.Tweak)) { skipped++; continue; }
                 try { if (await row.ApplyRequestedAsync(desired)) applied++; }
                 catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Profile tweak failed: " + ex.Message); }
             }
 
+            token.ThrowIfCancellationRequested();
             ListMainTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AllMainTweaks(), "Main", startDetection: false);
             ListAiTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AiCopilotTweaksSimple(), "Ai", startDetection: false);
             ListPerfTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.PerfTweaksSimple(), "Perf", startDetection: false);
@@ -378,10 +467,11 @@ namespace OptimizerWpf.Views
 
         private async void BtnExportTweakProfile_Click(object sender, RoutedEventArgs e)
         {
-            if (_savingProfile || sender is not Button button) return;
+            if (sender is not Button button) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
             var dlg = new SaveFileDialog { Filter = "App Profile (*.json)|*.json", FileName = $"AppProfile_{DateTime.Now:yyyy-MM-dd}.json" };
             if (dlg.ShowDialog() != true) return;
-            _savingProfile = true;
             button.IsEnabled = false;
             try
             {
@@ -391,7 +481,7 @@ namespace OptimizerWpf.Views
                 TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportDone");
             }
             catch { if (IsLoaded) TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed"); }
-            finally { _savingProfile = false; button.IsEnabled = true; }
+            finally { button.IsEnabled = true; }
         }
 
         // Μαζική αλλαγή ρυθμίσεων => πρώτα εξασφαλίζουμε πρόσφατο σημείο επαναφοράς (RestoreGuardService).
@@ -409,9 +499,33 @@ namespace OptimizerWpf.Views
             return result != RestoreGuardResult.Failed;
         }
 
+        private async System.Threading.Tasks.Task ImportProfileWithRestoreAsync(FullProfileData full)
+        {
+            if (_detectionLifetime is not { IsCancellationRequested: false } lifetime) return;
+            var token = lifetime.Token;
+            try
+            {
+                if (!await EnsureRestorePointAsync()) return;
+                token.ThrowIfCancellationRequested();
+                var applied = await ApplyProfileAsync(full, token);
+                if (IsLoaded) TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Tweaks_ProfileImportDone"), applied);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Already committed native changes are not rolled back blindly.
+                System.Diagnostics.Trace.TraceWarning("Profile import interrupted; completed changes may remain.");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Profile import: " + ex.GetType().Name);
+                if (IsLoaded) TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileImportFailed");
+            }
+        }
+
         private async void BtnImportTweakProfile_Click(object sender, RoutedEventArgs e)
         {
-            if (_savingProfile) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
             var dlg = new OpenFileDialog { Filter = "App Profile (*.json)|*.json" };
             if (dlg.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(LanguageService.T("Tweaks_ProfileImportConfirm"), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -424,9 +538,7 @@ namespace OptimizerWpf.Views
             catch { ThemedMessageBox.Show(LanguageService.T("Tweaks_ProfileImportFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (full == null) return;
 
-            if (!await EnsureRestorePointAsync()) return;
-            var applied = await ApplyProfileAsync(full);
-            TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Tweaks_ProfileImportDone"), applied);
+            await ImportProfileWithRestoreAsync(full);
         }
 
         // ΝΕΟ - roadmap "Ονομασμένα προφίλ πολλαπλών χρηστών/μηχανημάτων" - βλ. NamedProfileService.
@@ -442,11 +554,12 @@ namespace OptimizerWpf.Views
 
         private async void BtnSaveNamedProfile_Click(object sender, RoutedEventArgs e)
         {
-            if (_savingProfile || sender is not Button button) return;
+            if (sender is not Button button) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
             var dlg = new TextInputDialog(LanguageService.T("Tweaks_NamedProfileSaveTitle"), LanguageService.T("Tweaks_NamedProfileSavePrompt")) { Owner = Window.GetWindow(this) };
             if (dlg.ShowDialog() != true) return;
 
-            _savingProfile = true;
             button.IsEnabled = false;
             try
             {
@@ -461,26 +574,26 @@ namespace OptimizerWpf.Views
                 else TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed");
             }
             catch { if (IsLoaded) TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileExportFailed"); }
-            finally { _savingProfile = false; button.IsEnabled = true; }
+            finally { button.IsEnabled = true; }
         }
 
         private async void BtnLoadNamedProfile_Click(object sender, RoutedEventArgs e)
         {
-            if (_savingProfile) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
             if (ListNamedProfiles.SelectedItem is not string name) return;
             if (ThemedMessageBox.Show(LanguageService.T("Tweaks_ProfileImportConfirm"), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             var full = NamedProfileService.Load(name);
             if (full == null) { TxtTweakProfileStatus.Text = LanguageService.T("Tweaks_ProfileImportFailed"); return; }
 
-            if (!await EnsureRestorePointAsync()) return;
-            var applied = await ApplyProfileAsync(full);
-            TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Tweaks_ProfileImportDone"), applied);
+            await ImportProfileWithRestoreAsync(full);
         }
 
         private void BtnDeleteNamedProfile_Click(object sender, RoutedEventArgs e)
         {
-            if (_savingProfile) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
             if (ListNamedProfiles.SelectedItem is not string name) return;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Tweaks_NamedProfileDeleteConfirm"), name), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 

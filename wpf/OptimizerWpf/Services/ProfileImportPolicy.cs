@@ -121,3 +121,23 @@ internal static class ProfileImportPolicy
         catch (DirectoryNotFoundException) { }
     }
 }
+
+// Nonblocking process-local admission for profile dialogs, snapshots and replay.
+// A detached view cannot start another profile operation until the old one exits.
+internal sealed class ProfileOperationGate
+{
+    private int _held;
+    internal IDisposable? TryEnter() => System.Threading.Interlocked.CompareExchange(ref _held, 1, 0) == 0
+        ? new Lease(this) : null;
+
+    private sealed class Lease : IDisposable
+    {
+        private ProfileOperationGate? _owner;
+        internal Lease(ProfileOperationGate owner) => _owner = owner;
+        public void Dispose()
+        {
+            var owner = System.Threading.Interlocked.Exchange(ref _owner, null);
+            if (owner != null) System.Threading.Volatile.Write(ref owner._held, 0);
+        }
+    }
+}
