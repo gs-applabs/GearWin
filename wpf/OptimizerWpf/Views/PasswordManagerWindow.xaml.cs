@@ -134,12 +134,12 @@ namespace OptimizerWpf.Views
 
         private void BtnToggleReveal_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is System.Windows.Controls.Button { Tag: PasswordRow row }) row.IsRevealed = !row.IsRevealed;
+            if (sender is System.Windows.Controls.Button { Tag: PasswordRow row } && row.HasPassword) row.IsRevealed = !row.IsRevealed;
         }
 
         private void BtnCopyPassword_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not System.Windows.Controls.Button { Tag: PasswordRow row }) return;
+            if (sender is not System.Windows.Controls.Button { Tag: PasswordRow row } || !row.HasPassword) return;
             SecureClipboardService.SetSensitiveText(row.Password);
             StatusService.SetIdle(LanguageService.T("PwdMgr_Copied"));
         }
@@ -168,14 +168,15 @@ namespace OptimizerWpf.Views
             get => _isRevealed;
             set
             {
-                _isRevealed = value;
+                _isRevealed = value && HasPassword;
                 OnChanged(nameof(IsRevealed));
                 OnChanged(nameof(DisplayPassword));
                 OnChanged(nameof(ToggleLabel));
             }
         }
 
-        public string DisplayPassword => IsRevealed ? Password : new string('•', Math.Min(Math.Max(Password.Length, 6), 14));
+        public bool HasPassword => !string.IsNullOrEmpty(Password);
+        public string DisplayPassword => !HasPassword ? "—" : IsRevealed ? Password : new string('•', 8);
         public string ToggleLabel => IsRevealed ? LanguageService.T("PwdMgr_Hide") : LanguageService.T("PwdMgr_Show");
 
         public event PropertyChangedEventHandler? PropertyChanged;
