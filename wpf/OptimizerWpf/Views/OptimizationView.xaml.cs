@@ -937,16 +937,15 @@ namespace OptimizerWpf.Views
             var scope = StatusService.BeginScope(LanguageService.T("Opt_CheckingVendorSources"));
             s_driverScope = scope;
             try { await ScanDriversCoreAsync(s_driverCts.Token); }
-            catch (OperationCanceledException) { DriverScan.SetStatus(LanguageService.T("Health_ToolCancelled")); }
-            catch (Exception ex) { DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{ex.Message}"); }
+            catch (OperationCanceledException) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus(LanguageService.T("Health_ToolCancelled")); }
+            catch (Exception ex) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{ex.Message}"); }
             finally
             {
                 s_driverCts?.Dispose();
                 s_driverCts = null;
                 s_driverScope = null;
                 // 6.9.0: η γραμμή κατάστασης δείχνει το αποτέλεσμα όταν τελειώσει η σάρωση (όχι «παγωμένο» μήνυμα προόδου)
-                scope.End(_driverUpdates.Count == 0 ? LanguageService.T("Ready")
-                    : $"{LanguageService.T("Opt_DriverUpdatesFoundPrefix")}{_driverUpdates.Count}{LanguageService.T("Opt_DriverUpdatesFoundSuffix")}");
+                scope.End(DriverScan.Status ?? LanguageService.T("Ready"));
                 DriverScan.End();
             }
         }
@@ -965,7 +964,9 @@ namespace OptimizerWpf.Views
             // trust-overlap πριν προστεθούν τα WU αποτελέσματα.
             DriverScan.SetStatus(LanguageService.T("Opt_CheckingVendorSources"));
             s_driverScope?.Update(LanguageService.T("Opt_ScanningVendorSources"));
-            var vendor = await OrCancelAsync(DriverService.ScanVendorSourcesAsync(), ct);
+            UpdatesHubService.ReportDriverScan(null);
+            s_vendorCache = null;
+            var vendor = await DriverService.ScanVendorSourcesAsync(ct);
             var confirmedGpuNames = new List<string>();
 
             foreach (var a in vendor.Amd.Where(a => a.IsNewer))
@@ -995,7 +996,7 @@ namespace OptimizerWpf.Views
 
             DriverScan.SetStatus(LanguageService.T("Opt_CheckingWuDrivers"));
             s_driverScope?.Update(LanguageService.T("Opt_ScanningWuDrivers"));
-            var wuResult = await OrCancelAsync(DriverService.ScanAsync(), ct);
+            var wuResult = await DriverService.ScanCoordinatedAsync(CorePriority.User, ct);
             foreach (var u in wuResult.Updates)
             {
                 // Trust/stability scoring (port του Test-DriverSourceOverlap) - όταν η AMD/NVIDIA
@@ -1014,7 +1015,7 @@ namespace OptimizerWpf.Views
 
             DriverScan.SetStatus(LanguageService.T("Opt_EnumeratingDevices"));
             s_driverScope?.Update(LanguageService.T("Opt_EnumeratingDevicesShort"));
-            var devices = await OrCancelAsync(DriverService.GetSystemDevicesAsync(), ct);
+            var devices = await DriverService.GetSystemDevicesAsync(ct);
             var progress = new Progress<string>(name => s_driverScope?.Update($"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
             var (candidates, looksBlocked) = await DriverService.ScanCatalogAsync(devices, progress, ct);
             foreach (var c in candidates)
@@ -1058,7 +1059,9 @@ namespace OptimizerWpf.Views
                     (wuResult.ScanSucceeded ? "" : $" · {LanguageService.T("Opt_Unknown")}"));
             parts.Add($"Update Catalog: {candidates.Count}" + (looksBlocked
                 ? $" · {LanguageService.T("Opt_Unknown")}" : $"{LanguageService.T("Opt_CatalogUpdatesMid")}{devices.Count}{LanguageService.T("Opt_CatalogUpdatesSuffix")}"));
-            bool incomplete = looksBlocked || wuResult.PolicyBlocked || !wuResult.ScanSucceeded;
+            if (vendor.HasKnownProviderFailure) parts.Add("OEM / vendor: " + LanguageService.T("Opt_Unknown"));
+            bool incomplete = looksBlocked || wuResult.PolicyBlocked || !wuResult.ScanSucceeded || vendor.HasKnownProviderFailure;
+            ct.ThrowIfCancellationRequested();
             DriverScan.SetStatus(_driverUpdates.Count == 0
                 ? $"{LanguageService.T(incomplete ? "Opt_Unknown" : "Opt_NoDriverUpdatesFound")} {string.Join(" ", parts)}"
                 : $"{LanguageService.T("Opt_DriverUpdatesFoundPrefix")}{_driverUpdates.Count}{LanguageService.T("Opt_DriverUpdatesFoundSuffix")} {string.Join(" ", parts)}");
@@ -1079,7 +1082,7 @@ namespace OptimizerWpf.Views
             {
                 lines.Add(dell.Updates.Count > 0
                     ? $"{LanguageService.T("Opt_DellUpdatesPrefix")}{dell.Updates.Count}{LanguageService.T("Opt_DellUpdatesSuffix")}"
-                    : LanguageService.T("Opt_DellNoUpdates"));
+                    : !string.IsNullOrWhiteSpace(dell.Error) ? LanguageService.T("Opt_Unknown") : LanguageService.T("Opt_DellNoUpdates"));
                 var btnDell = new Button { Content = LanguageService.T("Opt_OpenDellCommandUpdate"), Style = (Style)FindResource("FlatButtonStyle"), Margin = new Thickness(0, 0, 10, 0) };
                 btnDell.Click += (_, __) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dcu-ui.exe") { UseShellExecute = true }); } catch { } };
                 PanelVendorExtraButtons.Children.Add(btnDell);
