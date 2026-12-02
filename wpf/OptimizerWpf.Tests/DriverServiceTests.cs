@@ -26,6 +26,35 @@ public class DriverServiceTests
     public void DriverScanDistinguishesFailureFromEmpty(string json, bool success)
         => Assert.Equal(success, DriverService.ParseDriverScan(json).ScanSucceeded);
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("{}", false)]
+    [InlineData("{\"AmdResults\":[],\"NvidiaResults\":[]}", true)]
+    [InlineData("{\"AmdResults\":[],\"NvidiaResults\":[],\"DellResult\":{\"Installed\":true,\"Error\":\"failed\"}}", false)]
+    [InlineData("{\"AmdResults\":[],\"NvidiaResults\":[],\"SdioResult\":{\"Installed\":true,\"TimedOut\":true}}", false)]
+    [InlineData("{\"AmdResults\":[],\"NvidiaResults\":[],\"OemResult\":{\"OemName\":\"Lenovo\"}}", false)]
+    public void VendorResultSeparatesKnownFailureFromParsedResponse(string json, bool noKnownFailure)
+        => Assert.Equal(noKnownFailure, !DriverService.ParseVendorScan(json).HasKnownProviderFailure);
+
+    [Fact]
+    public async Task CanceledDriverInventoryAndVendorScanDoNotStart()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DriverService.GetSystemDevicesAsync(cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DriverService.ScanVendorSourcesAsync(cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DriverService.ScanCoordinatedAsync(CorePriority.User, cts.Token));
+    }
+
+    [Fact]
+    public void DriverStoreRemovalRequiresExactAbsence()
+    {
+        var row = new DriverStoreEntry("OEM7.INF", "vendor.inf", "1.0", null, null);
+        Assert.False(DriverService.StoreRemovalVerified("oem7.inf", new[] { row }));
+        Assert.True(DriverService.StoreRemovalVerified("oem8.inf", new[] { row }));
+        Assert.True(DriverService.StoreRemovalVerified("oem7.inf", Array.Empty<DriverStoreEntry>()));
+    }
+
     [Fact]
     public void DriverScanKeepsRevisionAndRejectsDuplicateIdentity()
     {
