@@ -279,6 +279,11 @@
                         </Grid>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Lock" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Network_WifiPasswordsTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Network_WifiPasswordsDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Shield" Width="15" Height="15"/></Border>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Network_FirewallRules}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Net_FirewallRules}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
@@ -322,6 +327,11 @@
                             <TextBlock Grid.Column="1" Text="{tr:Tr Help_GamesTitle}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_GamesDesc}"/>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Games_SaveBackupTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Games_SaveBackupDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Play" Width="19" Height="19"/></Border>
@@ -422,6 +432,26 @@
                             <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Sys_InfoHeader}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Sys_MyDevice}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
                         <TextBlock Text="{tr:Tr Sub_Tools}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Backup_Title}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Backup_Desc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Transfer_Title}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Transfer_Help}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Migration_CreatePlan}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Migration_PlanHelp}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr TransferUi_Stage}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr TransferUi_ConfirmStage}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Wrench" Width="15" Height="15"/></Border>

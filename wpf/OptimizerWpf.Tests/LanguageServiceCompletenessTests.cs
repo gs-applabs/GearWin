@@ -81,6 +81,17 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void WelcomeGuideUsesTheCurrentUpdateRouteAndProtectedRegistryHelp()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            var step = dictionary["Guide_P3Desc"].Split('\n')[1];
+            Assert.Contains(dictionary["TabBloatware"] + " › " + dictionary["Sub_Updates"], step);
+            Assert.DoesNotContain(".reg", dictionary["Help_Health_RegBackup"]);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

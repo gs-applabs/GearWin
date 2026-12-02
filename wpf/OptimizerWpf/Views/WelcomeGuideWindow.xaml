@@ -5,7 +5,7 @@
         xmlns:views="clr-namespace:OptimizerWpf.Views"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ResizeMode="NoResize" KeyDown="Window_KeyDown"
-        AutomationProperties.Name="Welcome guide">
+        AutomationProperties.Name="{tr:Tr Guide_Welcome}">
     <!-- 6.6.0 - οδηγός καλωσορίσματος (4-6 σελίδες) που εμφανίζεται μία φορά ανά νέα έκδοση major.minor και από τη Βοήθεια/tray.
          Καλύπτει το περιεχόμενο του κύριου παραθύρου όπως η κουρτίνα εκκίνησης· στο κλείσιμο η κάρτα σμικρύνεται μέσα στο εικονίδιο του
          παραθύρου (βλ. OverlayCardHost). Δεν μπλοκάρει την εφαρμογή: οι σαρώσεις συνεχίζουν πίσω από αυτόν. -->
@@ -41,7 +41,7 @@
                     <TextBlock x:Name="TxtDesc" FontSize="14" Foreground="{DynamicResource SubTextBrush}" LineHeight="21" TextWrapping="Wrap"
                                TextAlignment="Center" HorizontalAlignment="Center"/>
                     <WrapPanel x:Name="PanelSetup" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed">
-                        <Button x:Name="BtnLanguage" Content="Ελληνικά / English / Deutsch / Français" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnLanguage_Click"/>
+                        <Button x:Name="BtnLanguage" Content="{tr:Tr Appr_AppLanguage}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnLanguage_Click"/>
                         <Button x:Name="BtnTheme" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnTheme_Click"/>
                         <Button x:Name="BtnFamily" Content="{tr:Tr Guide_MeetFamily}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,0,6" Click="BtnFamily_Click"/>
                     </WrapPanel>

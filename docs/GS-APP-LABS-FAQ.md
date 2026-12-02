@@ -10,6 +10,24 @@
 
 Open **System & Tools → Tools** (Σύστημα & Εργαλεία → Εργαλεία). Directly below System Image Backup are the folder-transfer preflight and application-list export. Preflight checks selected folders; it does not copy files. Export is an inventory for planning, not automatic installation on another operating system. See [backup and recovery](disk-backup-and-recovery.md) and [migration CLI](../migration/README.md). Offline clone kit requires a separately booted Linux Live environment; an installer test is not a full restore or boot test.
 
+## Does migration automatically install or overwrite everything? / Η μεταφορά εγκαθιστά ή αντικαθιστά τα πάντα;
+
+No. Inventory and planning are separate from installation. Select the destination profile and inspect the proposed package mappings; unresolved items require review. Local Windows verification is separate from the plan. Profile staging creates a new folder instead of replacing active settings. Do not treat a successful plan as a successful installation.
+
+Όχι. Η απογραφή και ο σχεδιασμός διαφέρουν από την εγκατάσταση. Ελέγξτε το προφίλ προορισμού και τις αντιστοιχίσεις πακέτων· οι ανεπίλυτες εγγραφές χρειάζονται έλεγχο. Η τοπική επαλήθευση Windows είναι ξεχωριστή. Η ανάκτηση πακέτου προφίλ δημιουργεί νέο φάκελο και δεν αντικαθιστά ενεργές ρυθμίσεις.
+
+## Where is registry backup and restore? / Πού βρίσκονται τα αντίγραφα μητρώου;
+
+Use the Registry Cleaner backup history. Protected records are checked against the current registry state; restoration must not overwrite an existing value. A conflict or invalid record is not a successful restore.
+
+Στο ιστορικό αντιγράφων του Καθαριστή Μητρώου. Οι προστατευμένες εγγραφές ελέγχονται έναντι της τρέχουσας κατάστασης και η επαναφορά δεν αντικαθιστά υπάρχουσα τιμή. Σύγκρουση ή άκυρη εγγραφή δεν σημαίνει επιτυχή επαναφορά.
+
+## Are scheduled actions automatic? / Οι προγραμματισμένες εργασίες γίνονται αυτόματα;
+
+Optional scheduled maintenance and updates can run after explicit opt-in. Review the corresponding settings and actual results; a notification or a launched updater is not proof of success.
+
+Η προαιρετική προγραμματισμένη συντήρηση και οι ενημερώσεις μπορούν να εκτελεστούν μετά από ενεργοποίηση. Ελέγξτε τις αντίστοιχες ρυθμίσεις και τα πραγματικά αποτελέσματα.
+
 ## What are the limitations? / Ποιοι είναι οι περιορισμοί;
 
 Before system repair, backup or cloning, read the operation-specific warnings and verify your recovery path. / Πριν από επισκευή, backup ή κλωνοποίηση διάβασε τις προειδοποιήσεις και έλεγξε τη δυνατότητα ανάκτησης.
