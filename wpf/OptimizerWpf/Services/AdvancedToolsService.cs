@@ -586,7 +586,7 @@ namespace OptimizerWpf.Services
                 try
                 {
                     if (!LookupPrivilegeValue(null, privilege, out var luid)) return false;
-                    var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Luid = luid, Attributes = SE_PRIVILEGE_ENABLED };
+                    var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Privilege = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = SE_PRIVILEGE_ENABLED } };
                     return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero)
                         && Marshal.GetLastWin32Error() == 0;
                 }
