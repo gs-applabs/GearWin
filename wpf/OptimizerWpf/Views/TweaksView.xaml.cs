@@ -42,8 +42,10 @@ namespace OptimizerWpf.Views
             {
                 if (_detectionLifetime != null) return;
                 _detectionLifetime = new System.Threading.CancellationTokenSource();
-                _ = TweakRowVm.DetectAllAsync(AllTweakRows().ToList(), _detectionLifetime.Token);
+                StartVisibleDetection();
             };
+            foreach (var list in new[] { ListMainTweaks, ListAiTweaks, ListPerfTweaks, ListLighterWindows })
+                list.IsVisibleChanged += (_, e) => { if (e.NewValue is true && IsLoaded) StartVisibleDetection(); };
             Unloaded += (_, _) =>
             {
                 var lifetime = _detectionLifetime;
@@ -53,6 +55,16 @@ namespace OptimizerWpf.Views
         }
 
         private System.Threading.CancellationTokenSource? _detectionLifetime;
+
+        private void StartVisibleDetection()
+        {
+            if (_detectionLifetime is not { IsCancellationRequested: false } lifetime) return;
+            var rows = new[] { ListMainTweaks, ListAiTweaks, ListPerfTweaks, ListLighterWindows }
+                .Where(list => list.IsVisible)
+                .SelectMany(list => list.ItemsSource is IEnumerable<TweakRowVm> items ? items : Enumerable.Empty<TweakRowVm>())
+                .ToList();
+            _ = TweakRowVm.DetectAllAsync(rows, lifetime.Token);
+        }
 
         // ΝΕΟ - roadmap "Αναζήτηση μέσα στη λίστα" - φιλτράρει και τις 4 λίστες tweaks ταυτόχρονα μέσω
         // CollectionView.Filter πάνω στο ήδη υπάρχον ItemsSource (χωρίς αλλαγή του underlying δεδομένου).
@@ -154,7 +166,8 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                ListLighterWindows.ItemsSource = TweakRowVm.CreateDeferred(TweakService.LighterWindowsTweaksSimple(), "Lighter");
+                ListLighterWindows.ItemsSource = TweakRowVm.CreateDeferred(TweakService.LighterWindowsTweaksSimple(), "Lighter", startDetection: false);
+                StartVisibleDetection();
                 button.IsEnabled = true;
             }
         }
@@ -298,11 +311,12 @@ namespace OptimizerWpf.Views
                 catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Profile tweak failed: " + ex.Message); }
             }
 
-            ListMainTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AllMainTweaks(), "Main");
-            ListAiTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AiCopilotTweaksSimple(), "Ai");
-            ListPerfTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.PerfTweaksSimple(), "Perf");
-            ListLighterWindows.ItemsSource = TweakRowVm.CreateDeferred(TweakService.LighterWindowsTweaksSimple(), "Lighter");
+            ListMainTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AllMainTweaks(), "Main", startDetection: false);
+            ListAiTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.AiCopilotTweaksSimple(), "Ai", startDetection: false);
+            ListPerfTweaks.ItemsSource = TweakRowVm.CreateDeferred(TweakService.PerfTweaksSimple(), "Perf", startDetection: false);
+            ListLighterWindows.ItemsSource = TweakRowVm.CreateDeferred(TweakService.LighterWindowsTweaksSimple(), "Lighter", startDetection: false);
 
+            StartVisibleDetection();
             var settings = AppSettingsService.Current;
             if (full.ThemeName != null)
             {
