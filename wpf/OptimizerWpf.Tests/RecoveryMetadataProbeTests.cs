@@ -188,6 +188,19 @@ public class RecoveryMetadataProbeTests
     public void AutomaticFeatureReadDoesNotRetryOnEveryNavigation(long now, long? previous, bool due) =>
         Assert.Equal(due, OptimizerWpf.Views.BloatwareView.AutomaticFeatureReadDue(now, previous));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SchedulerQueryUsesAbsoluteExecutableAndOnlyReadArguments(bool xml)
+    {
+        const string name = @"\GearWin\Example task";
+        var info = RecoveryMetadataProbe.TaskQueryStart(name, xml);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), info.FileName);
+        Assert.Equal(xml ? new[] { "/Query", "/TN", name, "/XML" } : new[] { "/Query", "/TN", name }, info.ArgumentList);
+        Assert.False(info.UseShellExecute);
+        Assert.True(info.RedirectStandardOutput && info.RedirectStandardError);
+    }
+
     [Fact]
     public void WinReOnlyReadsInfo()
     {

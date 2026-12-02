@@ -150,7 +150,7 @@ namespace OptimizerWpf.Services
         private static void WriteDword(RegistryKey hive, string path, string name, int value)
         {
             using var lease = UltimatePlanJournal.PowerLease();
-            if (name == "AutoGameModeEnabled") AutoGameProfileJournal.RestoreUnderPowerLease();
+            if (name == "AutoGameModeEnabled") AutoGameProfileJournal.YieldToManualOwnerUnderPowerLease();
             using var k = hive.CreateSubKey(path) ?? throw new InvalidOperationException(path);
             var current = k.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
             if (current != null && (current is not int || k.GetValueKind(name) != RegistryValueKind.DWord))
@@ -214,7 +214,7 @@ namespace OptimizerWpf.Services
         private static void SetGlobalDx(string setting, bool on)
         {
             using var lease = UltimatePlanJournal.PowerLease();
-            AutoGameProfileJournal.RestoreUnderPowerLease();
+            AutoGameProfileJournal.YieldToManualOwnerUnderPowerLease();
             using var k = Registry.CurrentUser.CreateSubKey(GpuKey) ?? throw new InvalidOperationException(GpuKey);
             WriteString(k, DxGlobalName, ReplaceOption(ReadString(k, DxGlobalName), setting, on ? "1" : "0"));
         }

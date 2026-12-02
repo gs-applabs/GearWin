@@ -58,6 +58,34 @@ public class AutoGameProfileJournalTests
     }
 
     [Fact]
+    public void ManualHandoffSuppressesOnlyCurrentForegroundSession()
+    {
+        var handoff = new AutoGamingManualHandoff();
+        handoff.Start(10);
+        Assert.False(handoff.Observe(10, "game-a"));
+        Assert.False(handoff.Suppress("game-a"));
+        Assert.True(handoff.Observe(11, "game-a"));
+        Assert.True(handoff.Suppress("game-a"));
+        Assert.False(handoff.Observe(11, "game-a"));
+        Assert.True(handoff.Suppress("game-a"));
+        Assert.False(handoff.Suppress("game-b"));
+        Assert.False(handoff.Suppress("game-a"));
+    }
+
+    [Fact]
+    public void ManualHandoffClearsAfterForegroundExitOrRestart()
+    {
+        var handoff = new AutoGamingManualHandoff();
+        handoff.Start(0);
+        Assert.True(handoff.Observe(1, "game"));
+        Assert.False(handoff.Suppress(null));
+        Assert.False(handoff.Suppress("game"));
+        Assert.True(handoff.Observe(2, "game"));
+        handoff.Start(2);
+        Assert.False(handoff.Suppress("game"));
+    }
+
+    [Fact]
     public void FailedApplyRequiresRecoveryBeforeAnotherProfile()
     {
         var state = new AutoGamingRecoveryState();

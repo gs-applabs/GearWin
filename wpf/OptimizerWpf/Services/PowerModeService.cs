@@ -171,7 +171,7 @@ namespace OptimizerWpf.Services
             lock (Gate)
             {
                 using var powerLease = UltimatePlanJournal.PowerLease();
-                AutoGameProfileJournal.RestoreUnderPowerLease();
+                AutoGameProfileJournal.YieldToManualOwnerUnderPowerLease();
                 var path = SnapshotPath();
                 var existing = Load(path);
                 if (existing != null)

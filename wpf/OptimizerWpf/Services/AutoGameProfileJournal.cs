@@ -128,17 +128,29 @@ internal static class AutoGameProfileJournal
         File.Delete(JournalPath);
     }
 
+    private static long _manualEpoch;
+    internal static long ManualEpoch => System.Threading.Interlocked.Read(ref _manualEpoch);
+
+    // Caller owns the existing power lease. Record a successful handoff even
+    // when the automatic profile had no journal because all values matched.
+    internal static void YieldToManualOwnerUnderPowerLease()
+    {
+        RestoreUnderPowerLease();
+        System.Threading.Interlocked.Increment(ref _manualEpoch);
+    }
+
     internal static void Restore()
     {
         using var lease = UltimatePlanJournal.PowerLease();
         RestoreUnderPowerLease();
     }
 
-    internal static void Apply(string executable, GameProfileData profile)
+    internal static bool Apply(string executable, GameProfileData profile, long expectedManualEpoch)
     {
         // Do not acquire PowerModeService.Gate after the power lease;
         // the protected snapshot is read directly under the same resource lease.
         using var lease = UltimatePlanJournal.PowerLease();
+        if (ManualEpoch != expectedManualEpoch) return false;
         if (PowerModeService.HasSavedProfileUnderPowerLease())
             throw new IOException("A power profile already owns gaming settings.");
         if (Read() != null) throw new IOException("Recover previous automatic gaming settings first.");
@@ -147,7 +159,7 @@ internal static class AutoGameProfileJournal
         var dx = global.ContainsKey("WindowedOpt") || global.ContainsKey("VrrOptimize") ?
             Current(DxKey, DxName, RegistryValueKind.String) : TweakValue.Missing;
         var plan = BuildPlan(executable, profile, mode, dx);
-        if (plan == null) return;
+        if (plan == null) return true;
         ProtectedOperationJournal.Save(JournalPath, plan, p => p.IsValid);
         try
         {
@@ -159,5 +171,6 @@ internal static class AutoGameProfileJournal
             RestoreUnderPowerLease();
             throw;
         }
+        return true;
     }
 }

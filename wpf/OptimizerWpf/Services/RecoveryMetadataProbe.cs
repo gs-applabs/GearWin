@@ -70,6 +70,20 @@ internal static class RecoveryMetadataProbe
     internal static Task<(bool Success, string Output)> ActivationAsync() =>
         ReadAsync(ActivationStart(), TimeSpan.FromSeconds(15), 8192, stdoutOnly: true);
 
+    internal static ProcessStartInfo TaskQueryStart(string taskName, bool xml)
+    {
+        var info = Create("schtasks.exe");
+        info.ArgumentList.Add("/Query");
+        info.ArgumentList.Add("/TN");
+        info.ArgumentList.Add(taskName);
+        if (xml) info.ArgumentList.Add("/XML");
+        return info;
+    }
+
+    internal static Task<(bool Success, string Output)> TaskQueryAsync(string taskName, bool xml) =>
+        ReadAsync(TaskQueryStart(taskName, xml), TimeSpan.FromSeconds(30), 256 * 1024,
+            stdoutOnly: true, errorLimit: BoundedProcessOutput.ErrorChars, includeError: true);
+
     internal static Task<(bool Success, string Output)> ActivePowerPlanAsync() =>
         ReadAsync(ActivePowerPlanStart(), TimeSpan.FromSeconds(10), 8192, stdoutOnly: true);
 

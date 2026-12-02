@@ -12,6 +12,7 @@ public static class AutoGamingModeService
     private static DispatcherTimer? _timer;
     internal static bool IsRunning => _timer != null;
     private static string? _candidate, _active;
+    private static readonly AutoGamingManualHandoff Handoff = new();
     private static int _stableTicks, _misses;
     private static readonly AutoGamingRecoveryState Recovery = new();
     private static bool _reportedFailure;
@@ -40,6 +41,7 @@ public static class AutoGamingModeService
         _candidate = _active = null;
         _stableTicks = _misses = 0;
         Recovery.Start();
+        Handoff.Start(AutoGameProfileJournal.ManualEpoch);
         _reportedFailure = false;
         _lastProfileProbe = _lastFailureAt = 0;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -91,6 +93,14 @@ public static class AutoGamingModeService
             bool manual = settings.GamingModeActive || settings.OfficeModeActive;
             var current = manual ? null : ForegroundGame();
             string? identity = current?.Identity;
+            long manualEpoch = AutoGameProfileJournal.ManualEpoch;
+            if (Handoff.Observe(manualEpoch, _active ?? _candidate ?? identity))
+            {
+                _active = _candidate = null;
+                _stableTicks = _misses = 0;
+                _lastProfileProbe = 0;
+            }
+            if (Handoff.Suppress(identity)) return;
             if (_candidate != identity) _lastProfileProbe = 0;
             _stableTicks = NextStableTicks(_candidate, identity, _stableTicks);
             _candidate = identity;
@@ -124,7 +134,7 @@ public static class AutoGamingModeService
                 _lastProfileProbe = 0;
                 return;
             }
-            AutoGameProfileJournal.Apply(confirmed.Value.Path, profile);
+            if (!AutoGameProfileJournal.Apply(confirmed.Value.Path, profile, manualEpoch)) return;
             _active = identity; // even a no-op remains stable until a different game
             _reportedFailure = false;
         }
@@ -189,5 +199,29 @@ internal sealed class AutoGamingRecoveryState
         restore();
         StopRequired = false;
         RequiresRecovery = true;
+    }
+}
+
+
+// Pure dispatcher-owned handoff state. The explicit manual choice wins for
+// the current foreground session; a different game may use its own profile.
+internal sealed class AutoGamingManualHandoff
+{
+    private long _epoch;
+    private string? _suppressed;
+    internal void Start(long epoch) { _epoch = epoch; _suppressed = null; }
+    internal bool Observe(long epoch, string? identity)
+    {
+        if (epoch == _epoch) return false;
+        _epoch = epoch;
+        _suppressed = identity;
+        return true;
+    }
+    internal bool Suppress(string? identity)
+    {
+        if (_suppressed == null) return false;
+        if (string.Equals(_suppressed, identity, StringComparison.Ordinal)) return true;
+        _suppressed = null;
+        return false;
     }
 }

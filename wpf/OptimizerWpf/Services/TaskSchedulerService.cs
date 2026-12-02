@@ -135,15 +135,16 @@ namespace OptimizerWpf.Services
 
         public static Task<bool> DeleteAsync(string taskName) => RunAsync("/Delete", "/TN", taskName, "/F");
 
-        public static async Task<bool> ExistsAsync(string taskName) => await RunAsync("/Query", "/TN", taskName);
+        public static async Task<bool> ExistsAsync(string taskName) =>
+            (await RecoveryMetadataProbe.TaskQueryAsync(taskName, xml: false).ConfigureAwait(false)).Success;
 
         // Query only: no task creation, replacement, execution or deletion.
         internal static async Task<bool> VerifyRegistrationAsync(string taskName, string expected)
         {
             try
             {
-                var actual = await QueryAsync("/Query", "/TN", taskName, "/XML");
-                return actual != null && RegistrationMatches(expected, actual);
+                var (success, actual) = await RecoveryMetadataProbe.TaskQueryAsync(taskName, xml: true).ConfigureAwait(false);
+                return success && RegistrationMatches(expected, actual);
             }
             catch { return false; }
         }
@@ -259,12 +260,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<bool> RunAsync(params string[] args) => (await RunCoreAsync(args)).Success;
 
-        private static async Task<string?> QueryAsync(params string[] args)
-        {
-            var result = await RunCoreAsync(args);
-            return result.Success && !result.Exceeded ? result.Output : null;
-        }
-
+        // Mutation-specific client: never reuse read-only metadata cancellation semantics
+        // for registration/deletion. A timed-out client does not prove rollback.
         private static async Task<(bool Success, string Output, bool Exceeded)> RunCoreAsync(string[] args)
         {
             try
@@ -276,10 +273,11 @@ namespace OptimizerWpf.Services
                 using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var o = BoundedProcessOutput.ReadAsync(p.StandardOutput, 256 * 1024, timeout.Token);
                 var e = BoundedProcessOutput.ReadAsync(p.StandardError, BoundedProcessOutput.ErrorChars, timeout.Token);
+                var pipes = Task.WhenAll(o, e);
                 try
                 {
-                    await p.WaitForExitAsync(timeout.Token);
-                    await Task.WhenAll(o, e).WaitAsync(timeout.Token);
+                    await p.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                    await pipes.WaitAsync(timeout.Token).ConfigureAwait(false);
                     timeout.Token.ThrowIfCancellationRequested();
                     var output = await o;
                     var error = await e;
@@ -290,8 +288,12 @@ namespace OptimizerWpf.Services
                     // This terminates the CLI client, not the registered task.
                     // Scheduler service mutation may still have occurred.
                     try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
-                    try { await Task.WhenAll(o, e); } catch { }
                     return (false, "", false);
+                }
+                finally
+                {
+                    _ = pipes.ContinueWith(task => { _ = task.Exception; }, System.Threading.CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
             catch { return (false, "", false); }
