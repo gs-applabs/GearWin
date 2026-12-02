@@ -15,6 +15,39 @@ public class AdvancedToolsServiceTests
 {
     private static JsonElement ParseFeature(string json) => JsonDocument.Parse(json).RootElement;
 
+    [Theory]
+    [InlineData("12345", 12.3)]
+    [InlineData("0", 0)]
+    public void BootDurationUsesInvariantMilliseconds(string ms, double seconds)
+    {
+        var when = new System.DateTime(2026, 12, 2);
+        var xml = "<Event xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><EventData><Data Name=\"BootTime\">" + ms + "</Data></EventData></Event>";
+        var parsed = AdvancedToolsService.ParseBootTime(xml, when);
+        Assert.NotNull(parsed);
+        Assert.Equal(when, parsed!.When);
+        Assert.Equal(seconds, parsed.Seconds);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("unavailable")]
+    public void InvalidBootDurationIsNotPresentedAsZero(string ms)
+    {
+        Assert.Null(AdvancedToolsService.ParseBootTime("<Event><Data Name=\"BootTime\">" + ms + "</Data></Event>",
+            System.DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void CancelledInventoriesNeverOpenNativeProviders()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<System.OperationCanceledException>(() => AdvancedToolsService.GetRecentBootTimes(ct: cts.Token));
+        Assert.Throws<System.OperationCanceledException>(() => UsbHistoryService.GetHistory(cts.Token));
+    }
+
     [Fact]
     public void ConfirmedEmptyInventoriesRequireAnExplicitArray()
     {

@@ -297,29 +297,44 @@ namespace OptimizerWpf.Services
         // ανά εκκίνηση, τελευταίες N φορές, ώστε να φαίνεται τάση (πιο αργή εκκίνηση με τον καιρό).
         public record BootTimeEntry(DateTime When, double Seconds);
 
-        public static System.Collections.Generic.IReadOnlyList<BootTimeEntry> GetRecentBootTimes(int max = 10)
+        public static System.Collections.Generic.IReadOnlyList<BootTimeEntry> GetRecentBootTimes(int max = 10,
+            System.Threading.CancellationToken ct = default)
         {
             var results = new System.Collections.Generic.List<BootTimeEntry>();
+            if (max <= 0) return results;
+            max = Math.Min(max, 100);
+            ct.ThrowIfCancellationRequested();
+            var query = new EventLogQuery("Microsoft-Windows-Diagnostics-Performance/Operational", PathType.LogName,
+                "*[System[(EventID=100)]]") { ReverseDirection = true };
+            using var reader = new EventLogReader(query);
+            // Bound even malformed records, and never fetch one extra native handle after the limit.
+            for (int inspected = 0; inspected < max * 20 && results.Count < max; inspected++)
+            {
+                ct.ThrowIfCancellationRequested();
+                using var entry = reader.ReadEvent();
+                if (entry == null) return results;
+                if (ParseBootTime(entry.ToXml(), entry.TimeCreated) is { } parsed) results.Add(parsed);
+            }
+            ct.ThrowIfCancellationRequested();
+            if (results.Count < max) throw new InvalidDataException("Boot event scan limit reached.");
+            return results;
+        }
+
+        internal static BootTimeEntry? ParseBootTime(string xml, DateTime? when)
+        {
+            if (!when.HasValue) return null;
             try
             {
-                var query = new EventLogQuery("Microsoft-Windows-Diagnostics-Performance/Operational", PathType.LogName, "*[System[(EventID=100)]]");
-                using var reader = new EventLogReader(query);
-                for (var e = reader.ReadEvent(); e != null && results.Count < max; e = reader.ReadEvent())
-                {
-                    try
-                    {
-                        var xml = System.Xml.Linq.XDocument.Parse(e.ToXml());
-                        var ns = xml.Root!.GetDefaultNamespace();
-                        var bootMs = xml.Descendants(ns + "Data").FirstOrDefault(d => (string?)d.Attribute("Name") == "BootTime")?.Value;
-                        if (bootMs != null && double.TryParse(bootMs, out var ms) && e.TimeCreated.HasValue)
-                            results.Add(new BootTimeEntry(e.TimeCreated.Value, Math.Round(ms / 1000.0, 1)));
-                    }
-                    catch { }
-                    finally { e.Dispose(); }
-                }
+                var document = XDocument.Parse(xml);
+                if (document.Root == null) return null;
+                var ns = document.Root.GetDefaultNamespace();
+                var value = document.Descendants(ns + "Data").FirstOrDefault(d => (string?)d.Attribute("Name") == "BootTime")?.Value;
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var ms) || !double.IsFinite(ms) || ms < 0)
+                    return null;
+                return new BootTimeEntry(when.Value, Math.Round(ms / 1000.0, 1));
             }
-            catch { /* Χρειάζεται elevation (η εφαρμογή τρέχει ήδη elevated) ή το log μπορεί να μην υπάρχει σε πολύ παλιά Windows - honest empty αντί για crash. */ }
-            return results;
+            catch (System.Xml.XmlException) { return null; }
         }
 
         // ===== Προγραμματισμένη Συντήρηση (roadmap) =====

@@ -99,9 +99,10 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr UsbHistory_Title}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshUsbHistory_Click"/>
+                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshUsbHistory" Click="BtnRefreshUsbHistory_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr UsbHistory_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtUsbHistoryStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Visibility="Collapsed"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="220" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListUsbHistory">
@@ -233,7 +234,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_BootTimeline}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshBootTimeline_Click"/>
+                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshBootTimeline" Click="BtnRefreshBootTimeline_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_BootTimelineDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <ItemsControl x:Name="ListBootTimeline">

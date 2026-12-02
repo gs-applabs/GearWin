@@ -31,6 +31,8 @@ namespace OptimizerWpf.Views
         // Instance (ΟΧΙ static) - φορτώνεται αυτόματα ξανά κάθε φορά (LoadWslAsync παρακάτω), ο
         // χρήστης θέλει τη φρέσκια κατάσταση των διανομών WSL, όχι παλιό στιγμιότυπο.
         private readonly ObservableCollection<WslDistroRow> _wslDistros = new();
+        private System.Threading.CancellationTokenSource? _inventoryLifetime;
+        private bool _bootReading, _usbReading;
 
         public AdvancedView()
         {
@@ -45,19 +47,29 @@ namespace OptimizerWpf.Views
                 ScheduledScan.Changed -= RefreshInventoryStatus;
                 GhostScan.Changed += RefreshInventoryStatus;
                 ScheduledScan.Changed += RefreshInventoryStatus;
+                _inventoryLifetime ??= new System.Threading.CancellationTokenSource();
                 RefreshInventoryStatus();
             };
             Unloaded += (_, _) =>
             {
                 GhostScan.Changed -= RefreshInventoryStatus;
                 ScheduledScan.Changed -= RefreshInventoryStatus;
+                var lifetime = _inventoryLifetime;
+                _inventoryLifetime = null;
+                lifetime?.Cancel();
+                lifetime?.Dispose();
+                _bootReading = _usbReading = false;
+                BtnRefreshBootTimeline.IsEnabled = BtnRefreshUsbHistory.IsEnabled = true;
             };
             Loaded += async (_, _) =>
             {
                 try
                 {
-                    if (ListBootTimeline.IsVisible) LoadBootTimeline();
-                    if (ListUsbHistory.IsVisible) RefreshUsbHistory();
+                    var lifetime = _inventoryLifetime;
+                    if (ListBootTimeline.IsVisible) await LoadBootTimelineAsync();
+                    if (!IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                    if (ListUsbHistory.IsVisible) await RefreshUsbHistoryAsync();
+                    if (!IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
                     if (TxtAutologonStatus.IsVisible) RefreshAutologonStatus();
                     // WSL starts collapsed intentionally. Parent membership,
                     // not visibility, distinguishes a selected WSL card.
@@ -196,16 +208,44 @@ namespace OptimizerWpf.Views
         // κάθε chip. Το AccentButtonStyle (συμπαγές accent χρώμα) είναι ΠΑΝΤΑ ορατά διαφορετικό από
         // το φόντο κάθε κάρτας σε κάθε θέμα, εξ ορισμού - ίδια λύση με τα δύο παραπάνω κουμπιά.
         // ΝΕΟ - roadmap "Χρονοδιάγραμμα εκκίνησης".
-        private void LoadBootTimeline()
+        private async System.Threading.Tasks.Task LoadBootTimelineAsync()
         {
-            var entries = AdvancedToolsService.GetRecentBootTimes()
-                .Select(b => new BootTimelineRow($"{b.When:yyyy-MM-dd HH:mm}", $"{b.Seconds:0.#}s"))
-                .ToList();
-            ListBootTimeline.ItemsSource = entries;
-            TxtNoBootTimeline.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_bootReading || _inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                !ListBootTimeline.IsVisible) return;
+            var ct = lifetime.Token;
+            _bootReading = true;
+            BtnRefreshBootTimeline.IsEnabled = false;
+            TxtNoBootTimeline.Text = LanguageService.T("Adv_Scanning");
+            TxtNoBootTimeline.Visibility = Visibility.Visible;
+            ListBootTimeline.ItemsSource = null;
+            try
+            {
+                var entries = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => AdvancedToolsService.GetRecentBootTimes(ct: ct), ct), ct: ct);
+                if (ct.IsCancellationRequested || !IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                ListBootTimeline.ItemsSource = entries.Select(b => new BootTimelineRow(
+                    $"{b.When:yyyy-MM-dd HH:mm}", $"{b.Seconds:0.#}s")).ToList();
+                TxtNoBootTimeline.Text = LanguageService.T("Advanced_BootTimelineEmpty");
+                TxtNoBootTimeline.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                    TxtNoBootTimeline.Text = LanguageService.T("Adv_Failed");
+                System.Diagnostics.Trace.TraceWarning("Boot timeline: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                {
+                    _bootReading = false;
+                    BtnRefreshBootTimeline.IsEnabled = true;
+                }
+            }
         }
 
-        private void BtnRefreshBootTimeline_Click(object sender, RoutedEventArgs e) => LoadBootTimeline();
+        private async void BtnRefreshBootTimeline_Click(object sender, RoutedEventArgs e) => await LoadBootTimelineAsync();
 
         private record BootTimelineRow(string When, string Seconds);
 
@@ -273,8 +313,41 @@ namespace OptimizerWpf.Views
         // ===== Συσκευές-Φαντάσματα =====
 
         // ΝΕΟ - roadmap "ιστορικό συσκευών USB" - βλ. UsbHistoryService, καθαρά ενημερωτικό.
-        private void RefreshUsbHistory() => ListUsbHistory.ItemsSource = Services.UsbHistoryService.GetHistory();
-        private void BtnRefreshUsbHistory_Click(object sender, RoutedEventArgs e) => RefreshUsbHistory();
+        private async System.Threading.Tasks.Task RefreshUsbHistoryAsync()
+        {
+            if (_usbReading || _inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                !ListUsbHistory.IsVisible) return;
+            var ct = lifetime.Token;
+            _usbReading = true;
+            BtnRefreshUsbHistory.IsEnabled = false;
+            TxtUsbHistoryStatus.Text = LanguageService.T("Adv_Scanning");
+            TxtUsbHistoryStatus.Visibility = Visibility.Visible;
+            ListUsbHistory.ItemsSource = null;
+            try
+            {
+                var entries = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => UsbHistoryService.GetHistory(ct), ct), ct: ct);
+                if (ct.IsCancellationRequested || !IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                ListUsbHistory.ItemsSource = entries;
+                TxtUsbHistoryStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{entries.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                    TxtUsbHistoryStatus.Text = LanguageService.T("Adv_Failed");
+                System.Diagnostics.Trace.TraceWarning("USB inventory: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                {
+                    _usbReading = false;
+                    BtnRefreshUsbHistory.IsEnabled = true;
+                }
+            }
+        }
+        private async void BtnRefreshUsbHistory_Click(object sender, RoutedEventArgs e) => await RefreshUsbHistoryAsync();
 
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
