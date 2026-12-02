@@ -16,6 +16,7 @@ namespace OptimizerWpf.Views
         private System.Windows.Threading.DispatcherOperation? _accessibilityRefresh;
 
         public int CurrentPage => _current;
+        internal long PageRevision { get; private set; }
         internal string TabTag => _tag;
 
         internal void SelectPage(int index)
@@ -78,6 +79,7 @@ namespace OptimizerWpf.Views
             PageHost.Children.Clear();
             PageScroll.ScrollToTop();
             _current = index;
+            PageRevision++;
             for (var i = 0; i < views.Count; i++)
             {
                 views[i].Margin = new Thickness(0, i == 0 ? 0 : 16, 0, 0);   // ίδιο κενό 16 px και ανάμεσα στις προβολές μιας σελίδας

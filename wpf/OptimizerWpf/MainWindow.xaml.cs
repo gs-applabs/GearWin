@@ -657,6 +657,8 @@ public partial class MainWindow : Window
 
         if (e.Key == Key.F || e.Key == Key.K)
         {
+            // Search is covered by the horizontal modern menu while expanded.
+            if (HorizModernStrip.Visibility == Visibility.Visible) HideHorizModernStrip();
             TxtSearch.Focus();
             TxtSearch.SelectAll();
             e.Handled = true;
@@ -885,16 +887,8 @@ public partial class MainWindow : Window
     // tagSpec: "Tag" ή "Tag#N" (N = υπο-σελίδα της καρτέλας, βλ. TabLayout).
     internal void SelectTab(string tagSpec)
     {
-        var hash = tagSpec.IndexOf('#');
-        var tag = hash < 0 ? tagSpec : tagSpec[..hash];
-        var sub = hash >= 0 && int.TryParse(tagSpec[(hash + 1)..], out var n) ? n : 0;
-        // 6.8.0: η καρτέλα «Καθαρισμός & Απόδοση» ενσωματώθηκε στην «Υγεία & Επισκευή» (υποσελίδες 1-3)
-        if (tag == "Optimization") { tag = "Health"; sub += 1; }
-        // 6.9.0: «Αντίγραφα & Αναφορές» -> Σύστημα › Εργαλεία· οι παλιές υποσελίδες Συσκευές/Εργαλεία του Συστήματος -> Πληροφορίες/Εργαλεία
-        else if (tag == "Advanced") { tag = "System"; sub = 1; }
-        else if (tag == "Bloatware" && sub == 2) { sub = 1; }   // 6.9.1: οι υποσελίδες Ενημερώσεις+Οδηγοί έγιναν μία
-        else if (tag == "GamesMedia" && sub == 1) { tag = "System"; sub = 0; }
-        
+        if (!TabLayout.TryResolveNavigation(tagSpec, out var tag, out var sub)) return;
+
         foreach (var child in TabStrip.Children)
         {
             if (child is not RadioButton rb || rb.Tag as string != tag) continue;
@@ -1235,8 +1229,9 @@ public partial class MainWindow : Window
 
     // Search opens destinations only, not exit or immediate mutations.
     internal static bool IsSearchDestination(SearchResultRow row) =>
-        row.Leaf.Action.NavigateTag != null ||
-        row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
+        row.Leaf.Action.NavigateTag is string route
+            ? TabLayout.TryResolveNavigation(route, out _, out _)
+            : row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
         !key.StartsWith("Lang:", StringComparison.Ordinal);
 
     internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
@@ -1331,17 +1326,19 @@ public partial class MainWindow : Window
             return;
         }
         HandleLeafClick(row.Leaf);
-        if (row.SettingKey is not { Length: > 0 } key || row.Leaf.Action.NavigateTag == null ||
-            ContentHost.Content is not FrameworkElement host) return;
-        // The view was just selected. Wait for its visual tree/layout, and
-        // discard navigation if the user switches page before the callback.
-        int page = (host as CompositeTabView)?.CurrentPage ?? -1;
+        if (row.SettingKey is not { Length: > 0 } key ||
+            !TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out var tag, out var page) ||
+            _currentTabTag != tag || ContentHost.Content is not FrameworkElement host) return;
+        var composite = host as CompositeTabView;
+        if (composite != null && composite.CurrentPage != page) return;
+        // A page can be replaced even when the user leaves and returns to the
+        // same tab/page before the dispatcher callback runs.
+        long revision = composite?.PageRevision ?? 0;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (!ReferenceEquals(ContentHost.Content, host) ||
-                ((host as CompositeTabView)?.CurrentPage ?? -1) != page) return;
+            if (!IsVisible || _currentTabTag != tag || !ReferenceEquals(ContentHost.Content, host) ||
+                (composite != null && (composite.CurrentPage != page || composite.PageRevision != revision))) return;
             NavigateToSearchAnchor(host, key);
-
         }), DispatcherPriority.Loaded);
     }
 

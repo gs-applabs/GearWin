@@ -84,6 +84,40 @@ namespace OptimizerWpf
 
         public static IReadOnlyList<TabSubPage>? SubPages(string tag) => Pages.TryGetValue(tag, out var p) ? p : null;
 
+        // One validated route for menus, tray, keyboard, rail and Quick Find.
+        // Keep documented historical aliases, but never silently clamp malformed
+        // or out-of-range destinations into an unrelated page.
+        internal static bool TryResolveNavigation(string? spec, out string tag, out int page)
+        {
+            tag = "";
+            page = 0;
+            if (string.IsNullOrEmpty(spec)) return false;
+            var hash = spec.IndexOf('#');
+            var candidate = hash < 0 ? spec : spec[..hash];
+            var index = 0;
+            if (hash >= 0 && !int.TryParse(spec[(hash + 1)..],
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out index))
+                return false;
+
+            switch (candidate)
+            {
+                case "Optimization" when index <= 2: candidate = "Health"; index++; break;
+                case "Advanced" when index <= 1: candidate = "System"; index = 1; break;
+                case "Bloatware" when index == 2: index = 1; break;
+                case "GamesMedia" when index == 1: candidate = "System"; index = 0; break;
+                case "System" when index == 2: index = 1; break; // legacy Tools
+            }
+            if (Pages.TryGetValue(candidate, out var pages))
+            {
+                if (index >= pages.Length) return false;
+            }
+            else if ((candidate != "Home" && candidate != "Tweaks") || index != 0)
+                return false;
+            tag = candidate;
+            page = index;
+            return true;
+        }
+
         public static bool IsComposite(string tag) => Pages.ContainsKey(tag);
 
         public static IReadOnlyCollection<string> CompositeTags => Pages.Keys.ToList();

@@ -343,6 +343,81 @@ namespace OptimizerWpf.Tests
             });
         }
 
+
+        [Theory]
+        [InlineData("Home", "Home", 0)]
+        [InlineData("Health#3", "Health", 3)]
+        [InlineData("Optimization", "Health", 1)]
+        [InlineData("Optimization#2", "Health", 3)]
+        [InlineData("Advanced#1", "System", 1)]
+        [InlineData("System#2", "System", 1)]
+        [InlineData("Bloatware#2", "Bloatware", 1)]
+        [InlineData("GamesMedia#1", "System", 0)]
+        [InlineData("Tweaks#0", "Tweaks", 0)]
+        public void NavigationPreservesCurrentAndLegacyDestinations(string spec, string tag, int page)
+        {
+            Assert.True(TabLayout.TryResolveNavigation(spec, out var actualTag, out var actualPage));
+            Assert.Equal(tag, actualTag);
+            Assert.Equal(page, actualPage);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("Unknown")]
+        [InlineData("Home#1")]
+        [InlineData("Health#-1")]
+        [InlineData("Health#4")]
+        [InlineData("Health#")]
+        [InlineData("Health#0#1")]
+        [InlineData("Health# 1")]
+        [InlineData("Health#2147483648")]
+        [InlineData("Optimization#3")]
+        public void MalformedRoutesAreNotSilentlyRedirected(string? route)
+        {
+            Assert.False(TabLayout.TryResolveNavigation(route, out _, out _));
+            if (route != null)
+            {
+                var row = new SearchResultRow("", "Invalid", "", new MenuLeaf("", "Invalid", new MenuAction(route, null)));
+                Assert.False(MainWindow.IsSearchDestination(row));
+            }
+        }
+
+        [Fact]
+        public void NumericShortcutsAndMenuDestinationsResolveToExistingPages()
+        {
+            for (int digit = 1; digit <= 9; digit++)
+            {
+                var route = NavItems.ShortcutDestination(digit);
+                Assert.True(TabLayout.TryResolveNavigation(route, out _, out _));
+                Assert.Equal(route, MainWindow.ShortcutDestination((System.Windows.Input.Key)((int)System.Windows.Input.Key.D0 + digit)));
+                Assert.Equal(route, MainWindow.ShortcutDestination((System.Windows.Input.Key)((int)System.Windows.Input.Key.NumPad0 + digit)));
+            }
+            foreach (var tab in NavItems.All)
+                Assert.True(TabLayout.TryResolveNavigation(tab.Tag, out _, out _));
+            foreach (var row in MainWindow.BuildSearchIndex().Where(row => row.Leaf.Action.NavigateTag != null))
+                Assert.True(TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out _, out _));
+        }
+
+        [Fact]
+        public void PageRevisionChangesOnReturnButNotOnSamePageSelection()
+        {
+            RunSta(() =>
+            {
+                var view = new CompositeTabView("Health", 0);
+                Assert.Equal(0, view.CurrentPage);
+                var first = view.PageRevision;
+                view.SelectPage(0);
+                Assert.Equal(first, view.PageRevision);
+                view.SelectPage(2);
+                Assert.Equal(2, view.CurrentPage);
+                Assert.True(view.PageRevision > first);
+                view.SelectPage(0);
+                Assert.Equal(0, view.CurrentPage);
+                Assert.Equal(first + 2, view.PageRevision);
+            });
+        }
+
         [Fact]
         public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
         {
