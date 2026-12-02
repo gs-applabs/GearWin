@@ -35,7 +35,7 @@ Development branch 7.1.0: .NET 11 and recovery validation are in progress. Publi
 | 🔧 Ρυθμίσεις Windows | Δεκάδες tweaks διεπαφής/απόδοσης/απορρήτου, με ασφαλή επαναφορά στην αρχική τιμή και ονομασμένα προφίλ |
 | 🖥 Σύστημα & Εργαλεία | Πληροφορίες (υλικό/λειτουργικό, οθόνες, ήχος, κάμερα/μικρόφωνο, κωδικοποιητές) · Εργαλεία (αναφορές, αντίγραφα και σημεία επαναφοράς, Εργαλειοθήκη Windows, UWP εφαρμογές, WSL, ιστορικό USB, γραμματοσειρές) |
 
-Η μετατροπή αρχείων δεν υπάρχει πια στο GearWin: γίνεται στο Opsis Media Player Pro (βίντεο/εικόνα) και στο Waveframe (ήχος) — δείτε το παράθυρο «Η οικογένεια Opsis».
+Η μετατροπή αρχείων δεν αποτελεί λειτουργία του GearWin. Για εργαλεία πολυμέσων δείτε το Opsis Media Suite στο παράθυρο «Η οικογένεια Opsis».
 
 Επίσης: πλήρης υποστήριξη 14 γλωσσών (Ελληνικά, Αγγλικά, Γερμανικά, Γαλλικά, Ισπανικά, Ιταλικά,
 Ρωσικά, Κινέζικα, Ιαπωνικά, Πορτογαλικά, Κορεατικά, Τουρκικά, Αραβικά, Χίντι), θέματα εμφάνισης
@@ -48,7 +48,7 @@ Development branch 7.1.0: .NET 11 and recovery validation are in progress. Publi
 
 ### Στιγμιότυπα οθόνης / Screenshots
 
-_Η τρέχουσα διάταξη (7 καρτέλες, 6.9.x), φωτεινό θέμα / The current layout (7 tabs, 6.9.x), light theme._
+_Ιστορικά στιγμιότυπα 6.9.x (7 καρτέλες), όχι πιστοποίηση 7.1.0 / Historical 6.9.x screenshots (7 tabs), not 7.1.0 certification. See also [Windows CI gallery](docs/product-snapshots/README.md)._
 
 <table>
 <tr>
@@ -142,7 +142,7 @@ The app is organized into 7 tabs (with sub-pages):
 | 🔧 Windows Tweaks | Dozens of interface/performance/privacy tweaks, safely restorable to their original value, with named profiles |
 | 🖥 System & Tools | Information (hardware/OS, displays, audio, camera/microphone, codecs) · Tools (reports, [system image backups and disk recovery](docs/disk-backup-and-recovery.md), restore points, Windows toolbox, UWP apps, WSL, USB history, fonts) |
 
-File conversion is no longer part of GearWin: it lives in Opsis Media Player Pro (video/image) and Waveframe (audio) — see "The Opsis family" window.
+File conversion is not part of GearWin. For multimedia tools, see Opsis Media Suite in "The Opsis family" window.
 
 Also: full support for 14 languages (Greek, English, German, French, Spanish, Italian, Russian,
 Chinese, Japanese, Portuguese, Korean, Turkish, Arabic, Hindi), Light/Dark appearance themes with
@@ -203,7 +203,7 @@ The final `GearWin-Setup-<version>.exe` lands in `installer/Output/`.
 
 ## Η οικογένεια Opsis / The Opsis family
 
-Άλλες εφαρμογές του ίδιου δημιουργού (Opsis, Opsis News Crawler, Opsis Appearance, Opsis Media Player Pro, Kombos, Waveframe) — ανοίξτε το «Η οικογένεια Opsis» από τη Βοήθεια ή το εικονίδιο στην περιοχή ειδοποιήσεων. / Other apps by the same author (Opsis, Opsis News Crawler, Opsis Appearance, Opsis Media Player Pro, Kombos, Waveframe) — open "The Opsis family" from Help or the tray icon.
+Άλλες εφαρμογές του ίδιου δημιουργού (Opsis, Opsis News Crawler, Χρονολόγιο, Kombos, Opsis Media Suite) — ανοίξτε το «Η οικογένεια Opsis» από τη Βοήθεια ή το εικονίδιο στην περιοχή ειδοποιήσεων. / Other apps by the same author (Opsis, Opsis News Crawler, Chronikologio, Kombos, Opsis Media Suite) — open "The Opsis family" from Help or the tray icon.
 
 ## Άδεια / License
 

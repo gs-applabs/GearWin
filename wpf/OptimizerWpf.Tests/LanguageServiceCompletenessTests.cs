@@ -66,6 +66,23 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void CurrentHelpUsesActiveMediaSuiteAndConservativeReviewPolicy()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Media_MovedDesc", "Help_MediaDesc" })
+            {
+                Assert.Contains("Opsis Media Suite", dictionary[key]);
+                Assert.DoesNotContain("Waveframe", dictionary[key]);
+                Assert.DoesNotContain("Media Player Pro", dictionary[key]);
+            }
+            Assert.Contains("MuiCache", dictionary["Help_Health_RegistryCleaner"]);
+            Assert.Contains("SSD/NVMe", dictionary["Help_Sys_Storage"]);
+            Assert.DoesNotContain("AI-style", dictionary["Help_Sys_Storage"]);
+        }
+    }
+
+    [Fact]
     public void CandidateHistoryAndCurrentAppearanceCountExistInAllLanguages()
     {
         foreach (var (language, dictionary) in LanguageService.AllTranslations)

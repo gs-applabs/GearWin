@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Shared Opsis.UI WPF card contract and common immutable palette brush aliases preserve all existing themes and skins; selected-card inventory avoids unnecessary queries in unselected subpages. CI 46880056392 passed source regressions, not final visual acceptance.
+- Current multimedia/help catalogue refers to Opsis Media Suite; registry and duplicate-review guidance now reflects conservative deletion and unknown-state policies in all 14 app languages. Historical released entries are preserved.
+
 - Demand-driven feature lifecycle, bounded work coordination, registry/service/power recovery journals, driver signer checks, and recovery safeguards. See ROADMAP.md and the cumulative pass log for exact scope and limitations.
 - .NET 11 candidate validated on Windows Server 2022/2025; Partclone and raw copy fixtures on disposable loops, six Linux userlands, and installer smoke/upgrade scenarios passed at 7960011c. No physical bare-metal restore or final 7.1.0 publication.
 - Restored version history 7.0.0 and 6.9.12 in 14 languages. Current development metadata is 7.1.0-rc.1; Help displays the actual prerelease and a localized candidate summary separately from released history. No final 7.1.0 publication until acceptance.

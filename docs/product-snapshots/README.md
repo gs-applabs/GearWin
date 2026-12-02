@@ -2,7 +2,7 @@
 
 Source commit: 0cc58e5d34cf210b1a914da62f54ae00b7bf0f56
 
-Actual WPF main pages and subpages on a disposable Windows VM, in two theme states. No maintenance or destructive commands are executed deliberately.
+Historical WPF main pages and subpages from the exact source commit above on a disposable Windows VM, in two theme states. These are not images of the latest development SHA or proof of final visual acceptance. No maintenance or destructive commands are executed deliberately.
 
 ### 0-Bloatware-0.png
 

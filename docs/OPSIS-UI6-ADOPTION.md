@@ -17,3 +17,5 @@ All six upstream WPF dictionaries were compared: their style contracts are byte-
 
 ## GIGA PASS 36 — shared palette identity
 The six legacy GearWin palette brush keys are now aliases of the exact shared Opsis token brushes, including the native application button border. Every existing screen using those keys follows the shared resource identity without changing its local templates or palette colors. Immutable brushes replace duplicated mutable objects. The inherited CardStyle and fifty palette tests passed in CI 46878142919; new alias assertions await CI. Native visual/keyboard/RTL/DPI acceptance remains T05. No global replacement of controls.
+
+PASS 36 alias and palette tests passed in CI 46880056392 (1622/1622 desktop). Shared token adoption is complete in source for the defined scope: actual upstream dictionary, global card inheritance and single immutable palette brush identity for legacy names across all screens. Local functional templates are deliberately preserved; native appearance/keyboard/RTL/DPI acceptance remains T05.

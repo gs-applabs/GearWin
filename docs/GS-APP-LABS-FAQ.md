@@ -51,3 +51,9 @@ Before system repair, backup or cloning, read the operation-specific warnings an
 Physical hardware recovery and migration acceptance testing; clearer guidance for risky operations.
 
 This is a non-binding direction, not a promised release date. / Ενδεικτική κατεύθυνση, χωρίς δεσμευτική ημερομηνία.
+
+## Which multimedia application is in the current suite? / Ποια εφαρμογή πολυμέσων υπάρχει στη σημερινή σουίτα;
+
+GearWin checks codec registration and opens Windows diagnostics/settings. It does not convert files. The current suite catalogue includes Opsis Media Suite; legacy entries in historical changelogs are not current recommendations. Unknown codec registration is not proof of absence.
+
+Το GearWin ελέγχει την καταχώριση κωδικοποιητών και ανοίγει διαγνωστικά/ρυθμίσεις Windows. Δεν μετατρέπει αρχεία. Ο σημερινός κατάλογος περιλαμβάνει το Opsis Media Suite· οι παλαιές εγγραφές του ιστορικού δεν είναι σημερινές προτάσεις. Άγνωστη καταχώριση δεν σημαίνει απουσία.
