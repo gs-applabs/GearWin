@@ -92,28 +92,30 @@ public class StatusLifecycleTests
     [Fact]
     public void LastSilentDisposalPreservesExplicitCompletionFromConcurrentScope()
     {
-        using var a = StatusService.BeginScope("explicit operation");
-        using var b = StatusService.BeginScope("silent operation");
+        var state = new StatusService.State();
+        using var a = state.BeginScope("explicit operation");
+        using var b = state.BeginScope("silent operation");
         a.End("explicit completion");
-        Assert.True(StatusService.Snapshot().Busy);
+        Assert.True(state.Snapshot().Busy);
         b.Dispose();
-        Assert.False(StatusService.Snapshot().Busy);
-        Assert.Equal("explicit completion", StatusService.Snapshot().Message);
-        using (StatusService.BeginScope("new cycle")) { }
-        Assert.Equal("", StatusService.Snapshot().Message);
+        Assert.False(state.Snapshot().Busy);
+        Assert.Equal("explicit completion", state.Snapshot().Message);
+        using (state.BeginScope("new cycle")) { }
+        Assert.Equal("", state.Snapshot().Message);
     }
 
     [Fact]
     public void UnmatchedIdleWhileBusyDoesNotReplaceOwnedCompletion()
     {
-        using var a = StatusService.BeginScope("owned operation");
-        using var b = StatusService.BeginScope("other operation");
+        var state = new StatusService.State();
+        using var a = state.BeginScope("owned operation");
+        using var b = state.BeginScope("other operation");
         a.End("owned completion");
-        StatusService.SetIdle("unmatched notice");
-        Assert.Contains("other operation", StatusService.Snapshot().Message);
+        state.SetIdle("unmatched notice");
+        Assert.Contains("other operation", state.Snapshot().Message);
         b.Dispose();
-        Assert.False(StatusService.Snapshot().Busy);
-        Assert.Equal("owned completion", StatusService.Snapshot().Message);
+        Assert.False(state.Snapshot().Busy);
+        Assert.Equal("owned completion", state.Snapshot().Message);
     }
 
     [Fact]
