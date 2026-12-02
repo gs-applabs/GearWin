@@ -703,11 +703,21 @@ namespace OptimizerWpf.Services
             return false;
         }
 
+        // A provider can return padded placeholders or corrupted version text.
+        // Such rows are incomplete evidence, never verified available updates.
+        private static bool HasProviderVersionEvidence(string? version)
+        {
+            if (string.IsNullOrWhiteSpace(version) || version.Any(char.IsControl)) return false;
+            var value = version.Trim();
+            return value != "?" &&
+                !value.Equals("unknown", StringComparison.OrdinalIgnoreCase) &&
+                !value.Equals("n/a", StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static bool IsVerifiedProviderRow(WingetUpdate row) =>
             IsSafePackageId(row.Id, row.Source) &&
-            !string.IsNullOrWhiteSpace(row.CurrentVersion) &&
-            !string.IsNullOrWhiteSpace(row.AvailableVersion) &&
-            row.CurrentVersion != "?" && row.AvailableVersion != "?" &&
+            HasProviderVersionEvidence(row.CurrentVersion) &&
+            HasProviderVersionEvidence(row.AvailableVersion) &&
             !string.Equals(row.CurrentVersion.Trim(), row.AvailableVersion.Trim(), StringComparison.OrdinalIgnoreCase);
 
         private static async Task<List<WingetUpdate>> ScanPipAsync(Action incomplete)

@@ -106,6 +106,15 @@ public class WingetServiceTests
     [InlineData("winget", "Vendor.App\\", false)]
     [InlineData("unknown", "example", false)]
     [InlineData("pip", "example", true)]
+    [InlineData("winget", "Microsoft.PowerToys", true)]
+    [InlineData("winget", @"ARP\Machine\X64\{123}", true)]
+    [InlineData("msstore", "9NBLGGH4NNS1", true)]
+    [InlineData("npm (global)", "@scope/package", true)]
+    [InlineData("pip", "--upgrade", false)]
+    [InlineData("winget", "example\"", false)]
+    [InlineData("winget", " example", false)]
+    [InlineData("npm", "example\n", false)]
+    [InlineData("npm", "example&other", false)]
     [InlineData("windowsupdate", "------------------------------------|1", false)]
     [InlineData("windowsupdate", "01234567-89ab-cdef-0123-456789abcdef|1", true)]
     public void UpdateArgumentsMustHaveKnownSourceAndLiteralIdentity(string source, string id, bool expected) =>
@@ -118,6 +127,19 @@ public class WingetServiceTests
     [InlineData("pip", "2.0", true)]
     public void InstalledOnlyRowsAreNotAvailableUpdates(string source, string target, bool expected) =>
         Assert.Equal(expected, WingetService.IsVerifiedProviderRow(new("example", "example", "1.0", target, source)));
+
+    [Theory]
+    [InlineData("1.0", " ? ", false)]
+    [InlineData(" ? ", "2.0", false)]
+    [InlineData("1.0", " Unknown ", false)]
+    [InlineData("N/A", "2.0", false)]
+    [InlineData("", "2.0", false)]
+    [InlineData("1.0", "2.0\n", false)]
+    [InlineData(" 1.0 ", "1.0", false)]
+    [InlineData("1.0", " 2.0 ", true)]
+    [InlineData("1.0", "2.0-beta.1", true)]
+    public void ProviderVersionsMustBeActualEvidence(string current, string target, bool expected) =>
+        Assert.Equal(expected, WingetService.IsVerifiedProviderRow(new("example", "example", current, target, "pip")));
 
     [Theory]
     [InlineData("npm")]
@@ -204,6 +226,31 @@ public class WingetServiceTests
         Assert.Single(WingetService.ParsePsModuleUpdates("""[{"Name":"Example.Module","Version":"1.0.0","Available":"2.0.0"}]""", () => incomplete = true));
         Assert.False(incomplete);
     }
+
+    [Fact]
+    public void GalleryMixedInventoryPreservesValidRowAndReportsIncomplete()
+    {
+        bool incomplete = false;
+        const string input = """
+            [{"Name":"Pester","Version":"5.0","Available":"5.1"},
+             {"Name":"a/b","Version":"1.0","Available":"2.0"},
+             {"Name":"Same","Version":"2.0","Available":"2.0"},
+             {"Name":"Old","Version":"2.0","Available":"1.0"},
+             {"Name":"Bad","Version":"preview","Available":"2.0"}, null, {}]
+            """;
+        var row = Assert.Single(WingetService.ParsePsModuleUpdates(input, () => incomplete = true));
+        Assert.Equal("Pester", row.Id);
+        Assert.Equal("psmodule", row.Source);
+        Assert.True(incomplete);
+    }
+
+    [Theory]
+    [InlineData("1.2.3", true)]
+    [InlineData("?", false)]
+    [InlineData("1.2.3-preview", false)]
+    [InlineData("1.2;exit", false)]
+    public void SelectedModuleTargetMustBeNumericVersion(string value, bool expected) =>
+        Assert.Equal(expected, WingetService.TryModuleTarget(value, out _));
 
     [Fact]
     public async System.Threading.Tasks.Task MissingSelectedGalleryVersionCannotMutate()
