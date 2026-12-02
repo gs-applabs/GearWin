@@ -23,7 +23,7 @@ internal sealed class IntroWindow : Window
         Stretch = Stretch.Uniform, Volume = 0.72, Visibility = Visibility.Collapsed };
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
-    private bool _closed, _started;
+    private bool _closed, _started, _posterOnly;
     private FileStream? _videoLock;
 
     internal static string SkipLabel(string? language) => language?.ToLowerInvariant() switch
@@ -55,9 +55,14 @@ internal sealed class IntroWindow : Window
         Content = root;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Finish(); } };
         _deadline.Tick += (_, _) => Finish();
-        _fallback.Tick += (_, _) => Finish();
-        _media.MediaOpened += (_, _) => { if (!_closed) _media.Visibility = Visibility.Visible; };
-        _media.MediaEnded += (_, _) => Finish();
+        _fallback.Tick += (_, _) =>
+        {
+            _fallback.Stop();
+            if (_posterOnly) Finish();
+            else ShowPosterOnly(); // Decoder never signalled MediaOpened.
+        };
+        _media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _fallback.Stop(); _media.Visibility = Visibility.Visible; } };
+        _media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
         _media.MediaFailed += (_, _) => ShowPosterOnly();
         ContentRendered += async (_, _) => await StartAsync();
         Closed += (_, _) =>
@@ -77,10 +82,13 @@ internal sealed class IntroWindow : Window
 
     private void ShowPosterOnly()
     {
-        if (_closed) return;
+        if (_closed || _posterOnly) return;
+        _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
+        _fallback.Stop();
         try { _media.Close(); } catch { }
         _media.Visibility = Visibility.Collapsed;
         if (_poster.Source == null) { Finish(); return; }
+        _fallback.Interval = TimeSpan.FromSeconds(3);
         _fallback.Start();
     }
 
@@ -117,6 +125,8 @@ internal sealed class IntroWindow : Window
             if (_closed) return;
             if (!string.Equals(actual, VideoSha256, StringComparison.OrdinalIgnoreCase)) { Finish(); return; }
             if (!SystemParameters.ClientAreaAnimation) { ShowPosterOnly(); return; }
+            _fallback.Interval = TimeSpan.FromSeconds(5);
+            _fallback.Start(); // Bound decoder startup, not normal playback.
             _media.Source = new Uri(video, UriKind.Absolute);
             _media.Play();
         }

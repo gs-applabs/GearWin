@@ -37,7 +37,7 @@ namespace OptimizerWpf.Services
         // Το παλιό όνομα λογαριασμού (πριν τη μετονομασία, 6.9.11): οι έλεγχοι trusted-URL δέχονται ΚΑΙ τα δύο (παλιές εκδόσεις/ανακατευθύνσεις GitHub).
         public const string LegacyOwner = "giorstergiopoulos-design";
         public static bool IsKnownOwner(string? o) => string.Equals(o, Owner, StringComparison.Ordinal) || string.Equals(o, LegacyOwner, StringComparison.Ordinal);
-        public const string CatalogUrl = "https://raw.githubusercontent.com/gs-applabs/Opsis/master/suite/apps.json";
+        public const string CatalogUrl = "https://raw.githubusercontent.com/gs-applabs/Opsis/main/suite/apps.json";
         public const int MaxBytes = 256 * 1024;
         public const int MaxApps = 24;
         public static readonly string[] AllowedHosts = { "github.com", "raw.githubusercontent.com", "api.github.com" };

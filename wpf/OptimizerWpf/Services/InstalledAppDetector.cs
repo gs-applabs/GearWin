@@ -33,10 +33,10 @@ namespace OptimizerWpf.Services
                 string path;
                 try { path = probe.Expand(raw); } catch { continue; }
                 if (string.IsNullOrWhiteSpace(path) || path.Contains('%')) continue;
-                if (RequiresOpsisExe(app) && !string.Equals(Path.GetFileName(path), "Opsis.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!MatchesRequiredExecutable(app, path)) continue;
                 if (!probe.FileExists(path)) continue;
                 var v = ReleaseVersion.ParseOrNull(probe.FileVersion(path));
-                return new InstalledInfo(true, v ?? UninstallVersion(app, probe), path);
+                return new InstalledInfo(true, v ?? UninstallVersion(app, probe), LaunchablePath(path));
             }
             // 2) μητρώο Uninstall (ακριβές όνομα· ΟΧΙ προθεματικό ταίριασμα - το "Opsis" δεν πρέπει να ταιριάζει με το "Opsis News Crawler")
             var entry = FindEntry(app, probe);
@@ -48,18 +48,33 @@ namespace OptimizerWpf.Services
                     foreach (var p in app.Paths)
                     {
                         var file = Path.GetFileName(p);
-                        if (RequiresOpsisExe(app) && !string.Equals(file, "Opsis.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!MatchesRequiredExecutable(app, file)) continue;
                         var candidate = Path.Combine(entry.InstallLocation.Trim('"'), file);
                         if (probe.FileExists(candidate)) { exe = candidate; break; }
                     }
                 }
-                if (RequiresOpsisExe(app) && exe == null) return new InstalledInfo(false, null, null);
-                return new InstalledInfo(true, ReleaseVersion.ParseOrNull(entry.DisplayVersion), exe);
+                if (RequiredExecutable(app) != null && exe == null) return new InstalledInfo(false, null, null);
+                return new InstalledInfo(true, (exe == null ? null : ReleaseVersion.ParseOrNull(probe.FileVersion(exe)))
+                    ?? ReleaseVersion.ParseOrNull(entry.DisplayVersion), LaunchablePath(exe));
             }
             return new InstalledInfo(false, null, null);
         }
 
-        private static bool RequiresOpsisExe(SuiteApp app) => string.Equals(app.Id, "opsis", StringComparison.OrdinalIgnoreCase);
+        // A legacy Waveframe executable is not evidence that Media Suite is installed.
+        private static string? RequiredExecutable(SuiteApp app) => app.Id.ToLowerInvariant() switch
+        {
+            "opsis" => "Opsis.exe",
+            "mediasuite" => "Opsis Media Suite.exe",
+            _ => null
+        };
+
+        private static bool MatchesRequiredExecutable(SuiteApp app, string path) =>
+            RequiredExecutable(app) is not string required ||
+            string.Equals(Path.GetFileName(path), required, StringComparison.OrdinalIgnoreCase);
+
+        // A plugin DLL can establish presence, but must never become an Open target.
+        private static string? LaunchablePath(string? path) =>
+            path != null && string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
 
         private static UninstallEntry? FindEntry(SuiteApp app, IInstallProbe probe) =>
             probe.UninstallEntries().FirstOrDefault(e => string.Equals(e.DisplayName?.Trim(), app.UninstallDisplayName, StringComparison.OrdinalIgnoreCase));

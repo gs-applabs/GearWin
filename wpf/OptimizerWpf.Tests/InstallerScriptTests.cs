@@ -91,6 +91,10 @@ namespace OptimizerWpf.Tests
             Assert.True(File.Exists(Path.Combine(folder, "poster-clean.png")));
             Assert.Equal("Παράλειψη", OptimizerWpf.IntroWindow.SkipLabel("greek"));
             Assert.Equal("Skip", OptimizerWpf.IntroWindow.SkipLabel("unknown"));
+            var player = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            Assert.Contains("if (_closed || _posterOnly) return;", player);
+            Assert.Contains("if (!_closed && !_posterOnly)", player);
+            Assert.Contains("TimeSpan.FromSeconds(5)", player);
             var langs = iss.Split('\n').Where(line => line.StartsWith("Name: ") && line.Contains("MessagesFile:"))
                 .Select(line => line.Split('"')[1]);
             var languages = langs.ToArray();

@@ -267,7 +267,7 @@ namespace OptimizerWpf.Tests
         }
 
         [Theory]
-        [InlineData("https://raw.githubusercontent.com/gs-applabs/Opsis/master/suite/apps.json", true)]
+        [InlineData("https://raw.githubusercontent.com/gs-applabs/Opsis/main/suite/apps.json", true)]
         [InlineData("https://api.github.com/repos/o/r/releases/latest", true)]
         [InlineData("https://github.com/o/r/releases", true)]
         [InlineData("http://github.com/o/r", false)]
@@ -299,6 +299,7 @@ namespace OptimizerWpf.Tests
             var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(live) });
             var (cat, isLive, source) = await SuiteCatalogService.LoadAsync(dir, h);
             Assert.True(isLive);
+            Assert.Equal("https://raw.githubusercontent.com/gs-applabs/Opsis/main/suite/apps.json", h.Requests.Single().RequestUri!.AbsoluteUri);
             Assert.Equal("live", source);
             Assert.Equal("A", cat.Apps.Single().Name);
             // second call within 24 h: no new request, uses cache
@@ -366,6 +367,47 @@ namespace OptimizerWpf.Tests
             var info = InstalledAppDetector.Detect(opsis, ok);
             Assert.True(info.Installed);
             Assert.EndsWith("Opsis.exe", info.ExePath);
+        }
+
+        [Fact]
+        public void LegacyWaveframeDoesNotCountAsMediaSuite()
+        {
+            var app = App("mediasuite", "Opsis Media Suite", @"%ProgramFiles%\Opsis Media Suite\Opsis Media Suite.exe",
+                @"%ProgramFiles%\Waveframe\Waveframe.exe");
+            var p = new FakeProbe();
+            p.Files.Add(@"C:\Program Files\Waveframe\Waveframe.exe");
+            p.Entries.Add(new UninstallEntry("Opsis Media Suite", "2.4.2", @"C:\Program Files\Waveframe"));
+            Assert.False(InstalledAppDetector.Detect(app, p).Installed);
+            p.Files.Add(@"C:\Program Files\Opsis Media Suite\Opsis Media Suite.exe");
+            p.Versions[@"C:\Program Files\Opsis Media Suite\Opsis Media Suite.exe"] = "2.4.2";
+            var found = InstalledAppDetector.Detect(app, p);
+            Assert.True(found.Installed);
+            Assert.EndsWith("Opsis Media Suite.exe", found.ExePath);
+            Assert.Equal(ReleaseVersion.ParseOrNull("2.4.2"), found.Version);
+        }
+
+        [Fact]
+        public void PluginPresenceDoesNotOfferDllLaunch()
+        {
+            var p = new FakeProbe();
+            p.Files.Add(@"C:\U\AppData\Roaming\Opsis\plugins\Crawler.dll");
+            var found = InstalledAppDetector.Detect(App("newscrawler", "Opsis News Crawler",
+                @"%AppData%\Opsis\plugins\Crawler.dll"), p);
+            Assert.True(found.Installed);
+            Assert.Null(found.ExePath);
+        }
+
+        [Fact]
+        public void RegisteredCustomLocationPrefersActualExecutableVersion()
+        {
+            var p = new FakeProbe();
+            p.Entries.Add(new UninstallEntry("Opsis Media Suite", "2.0.0", @"D:\Media"));
+            p.Files.Add(@"D:\Media\Opsis Media Suite.exe");
+            p.Versions[@"D:\Media\Opsis Media Suite.exe"] = "2.4.2";
+            var info = InstalledAppDetector.Detect(App("mediasuite", "Opsis Media Suite",
+                @"%ProgramFiles%\Opsis Media Suite\Opsis Media Suite.exe"), p);
+            Assert.True(info.Installed);
+            Assert.Equal(ReleaseVersion.ParseOrNull("2.4.2"), info.Version);
         }
 
         [Fact]
