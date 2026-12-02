@@ -418,6 +418,67 @@ namespace OptimizerWpf.Tests
             });
         }
 
+
+        [Fact]
+        public void NavigationHistoryReplaysCanonicalRoutesWithoutAppendingAndTruncatesForwardBranch()
+        {
+            var history = new NavigationHistory();
+            history.Record("Home");
+            history.Record("Optimization#1");
+            history.Record("Health#2");
+            history.Record("System#1");
+            Assert.Equal(3, history.Count);
+            Assert.True(history.TryMove(-1, route => { history.Record(route); return route == "Health#2"; }));
+            Assert.Equal("Health#2", history.Current);
+            Assert.True(history.TryMove(1, route => route == "System#1"));
+            Assert.True(history.TryMove(-1, _ => true));
+            history.Record("Network#1");
+            Assert.False(history.TryMove(1, _ => true));
+            Assert.Equal("Network#1", history.Current);
+            Assert.Equal(3, history.Count);
+        }
+
+        [Fact]
+        public void FailedHistoryReplayLeavesCursorUnchanged()
+        {
+            var history = new NavigationHistory();
+            history.Record("Home");
+            history.Record("Health#1");
+            Assert.False(history.TryMove(-1, _ => false));
+            Assert.Equal("Health#1", history.Current);
+            Assert.False(history.TryMove(0, _ => true));
+            Assert.True(history.TryMove(-1, _ => true));
+            Assert.Equal("Home#0", history.Current);
+        }
+
+        [Fact]
+        public void NavigationHistoryIsBoundedAndIgnoresInvalidRoutes()
+        {
+            var history = new NavigationHistory();
+            for (int i = 0; i < 80; i++) history.Record(i % 2 == 0 ? "Home" : "Health#1");
+            history.Record("Health#999");
+            Assert.Equal(32, history.Count);
+            int back = 0;
+            while (history.TryMove(-1, _ => true)) back++;
+            Assert.Equal(31, back);
+        }
+
+        [Fact]
+        public void CompositePageChangesPublishOnlyCommittedTransitions()
+        {
+            RunSta(() =>
+            {
+                var view = new CompositeTabView("Health", 0);
+                var seen = new List<int>();
+                view.PageChanged += () => seen.Add(view.CurrentPage);
+                view.SelectPage(0);
+                view.SelectPage(2);
+                view.SelectPage(2);
+                view.SelectPage(0);
+                Assert.Equal(new[] { 2, 0 }, seen);
+            });
+        }
+
         [Fact]
         public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
         {

@@ -24,6 +24,44 @@ namespace OptimizerWpf
     //   System        = Σύστημα & Εργαλεία        (Πληροφορίες | Εργαλεία)
     // Κάθε προβολή δηλώνει ποια ΚΑΡΤΑ ανήκει σε ποια ενότητα (Sections): ο δείκτης είναι η θέση του παιδιού στη ρίζα της προβολής.
     // Το TabLayoutTests επιβεβαιώνει ότι ο πίνακας ταιριάζει με το XAML (προστέθηκε κάρτα χωρίς ενότητα = test αποτυγχάνει).
+    // Session-local bounded route history: never retain UI objects or write settings.
+    internal sealed class NavigationHistory
+    {
+        private const int Capacity = 32;
+        private readonly List<string> _routes = new();
+        private int _cursor = -1;
+        private bool _replaying;
+        internal int Count => _routes.Count;
+        internal string? Current => _cursor >= 0 ? _routes[_cursor] : null;
+
+        internal void Record(string? route)
+        {
+            if (_replaying || !TabLayout.TryResolveNavigation(route, out var tag, out var page)) return;
+            var canonical = tag + "#" + page;
+            if (Current == canonical) return;
+            if (_cursor + 1 < _routes.Count)
+                _routes.RemoveRange(_cursor + 1, _routes.Count - _cursor - 1);
+            _routes.Add(canonical);
+            if (_routes.Count > Capacity) _routes.RemoveAt(0);
+            _cursor = _routes.Count - 1;
+        }
+
+        internal bool TryMove(int direction, Func<string, bool> navigate)
+        {
+            if (_replaying || (direction != -1 && direction != 1)) return false;
+            var next = _cursor + direction;
+            if (next < 0 || next >= _routes.Count) return false;
+            _replaying = true;
+            try
+            {
+                if (!navigate(_routes[next])) return false;
+                _cursor = next;
+                return true;
+            }
+            finally { _replaying = false; }
+        }
+    }
+
     public static class TabLayout
     {
         private static readonly IReadOnlyDictionary<string, TabSubPage[]> Pages = new Dictionary<string, TabSubPage[]>

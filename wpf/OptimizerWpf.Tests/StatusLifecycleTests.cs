@@ -88,6 +88,34 @@ public class StatusLifecycleTests
         finally { StatusService.Changed -= Fault; StatusService.Changed -= Observe; }
     }
 
+
+    [Fact]
+    public void LastSilentDisposalPreservesExplicitCompletionFromConcurrentScope()
+    {
+        using var a = StatusService.BeginScope("explicit operation");
+        using var b = StatusService.BeginScope("silent operation");
+        a.End("explicit completion");
+        Assert.True(StatusService.Snapshot().Busy);
+        b.Dispose();
+        Assert.False(StatusService.Snapshot().Busy);
+        Assert.Equal("explicit completion", StatusService.Snapshot().Message);
+        using (StatusService.BeginScope("new cycle")) { }
+        Assert.Equal("", StatusService.Snapshot().Message);
+    }
+
+    [Fact]
+    public void UnmatchedIdleWhileBusyDoesNotReplaceOwnedCompletion()
+    {
+        using var a = StatusService.BeginScope("owned operation");
+        using var b = StatusService.BeginScope("other operation");
+        a.End("owned completion");
+        StatusService.SetIdle("unmatched notice");
+        Assert.Contains("other operation", StatusService.Snapshot().Message);
+        b.Dispose();
+        Assert.False(StatusService.Snapshot().Busy);
+        Assert.Equal("owned completion", StatusService.Snapshot().Message);
+    }
+
     [Fact]
     public async Task GracefulExitRefusesHeavyWorkThenClosesAdmission()
     {

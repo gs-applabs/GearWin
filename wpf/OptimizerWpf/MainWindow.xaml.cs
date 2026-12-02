@@ -628,6 +628,11 @@ public partial class MainWindow : Window
     // ο handler είναι η πραγματική υλοποίηση πίσω από αυτό το κείμενο.
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey is Key.Left or Key.Right)
+        {
+            e.Handled = NavigateHistory(e.SystemKey == Key.Left ? -1 : 1);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
 
         if (e.Key == Key.M)
@@ -763,6 +768,23 @@ public partial class MainWindow : Window
     // Shared by the tab strip's RadioButtons AND the classic menu's "Προβολή" submenu (ρητό αίτημα
     // χρήστη) - keeps both navigation paths in sync instead of duplicating the switch logic.
     private int _pendingSubPage;
+    private readonly NavigationHistory _navigationHistory = new();
+
+    private string? CurrentNavigationRoute() => ContentHost.Content switch
+    {
+        CompositeTabView page when page.CurrentPage >= 0 => page.TabTag + "#" + page.CurrentPage,
+        HomeView or PcManagerHomeView => "Home#0",
+        TweaksView => "Tweaks#0",
+        _ => null
+    };
+
+    private void RecordNavigation() => _navigationHistory.Record(CurrentNavigationRoute());
+
+    private bool NavigateHistory(int direction) => _navigationHistory.TryMove(direction, route =>
+    {
+        SelectTab(route);
+        return CurrentNavigationRoute() == route;
+    });
 
     private void ShowTabContent(string tag, string label)
     {
@@ -772,12 +794,14 @@ public partial class MainWindow : Window
         if (ContentHost.Content is CompositeTabView current && current.TabTag == tag)
         {
             current.SelectPage(subPage);
+            RecordNavigation();
             SyncRailSelection();
             return;
         }
         // Only the Home/Optimization tabs are fully ported so far - every other tab shows a labeled
         // placeholder until it's ported in a later session (see the staged migration plan).
         // 6.5.0: οι καρτέλες που ανασυντέθηκαν (βλ. TabLayout.cs) χτίζονται από κάρτες υπαρχουσών προβολών, με υπο-σελίδες (chips).
+        if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
         ContentHost.Content = TabLayout.IsComposite(tag) ? new CompositeTabView(tag, subPage) : tag switch
         {
             "Home" => ThemeManager.CurrentSkin?.HeroHome == true ? new PcManagerHomeView() : new HomeView(),
@@ -785,6 +809,8 @@ public partial class MainWindow : Window
             "Tweaks" => new TweaksView(),
             _ => new PlaceholderView(label)
         };
+        if (ContentHost.Content is CompositeTabView next) next.PageChanged += RecordNavigation;
+        RecordNavigation();
 
         // ΝΕΟ (roadmap: "ομαλή μετάβαση καρτελών") - απαλό fade-in αντί για ακαριαία εναλλαγή
         // περιεχομένου· μικρή διάρκεια (180ms) ώστε να μην καθυστερεί αισθητά την πλοήγηση.

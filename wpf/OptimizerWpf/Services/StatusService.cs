@@ -57,7 +57,7 @@ namespace OptimizerWpf.Services
         public static void SetBusy(string message)
         {
             var entry = new Entry { Message = message, Legacy = true };
-            lock (_lock) { Prune(); _active.Add(entry); _notice = ""; }
+            lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = ""; _active.Add(entry); _notice = ""; }
             Legacy.Value = new LegacyNode(entry, Legacy.Value);
             Publish();
         }
@@ -69,9 +69,15 @@ namespace OptimizerWpf.Services
             {
                 Prune();
                 // Never complete somebody else's scope, even for an unmatched legacy call.
-                if (node != null) { _active.Remove(node.Entry); Legacy.Value = node.Parent; }
-                _idleMessage = message;
-                _notice = "";
+                bool owned = false;
+                if (node != null) { owned = _active.Remove(node.Entry); Legacy.Value = node.Parent; }
+                if (owned)
+                {
+                    if (!string.IsNullOrWhiteSpace(message)) _idleMessage = message;
+                    _notice = "";
+                }
+                else if (_active.Count == 0) _idleMessage = message;
+                else _notice = message;
             }
             Publish();
         }
@@ -115,7 +121,6 @@ namespace OptimizerWpf.Services
                     _active.Remove(_entry);
                     Prune();
                     if (!string.IsNullOrWhiteSpace(finalMessage)) _idleMessage = finalMessage;
-                    else if (_active.Count == 0) _idleMessage = "";
                     _notice = "";
                 }
                 Publish();
@@ -127,7 +132,7 @@ namespace OptimizerWpf.Services
         public static Scope BeginScope(string message)
         {
             var entry = new Entry { Message = message };
-            lock (_lock) { Prune(); _active.Add(entry); _notice = ""; }
+            lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = ""; _active.Add(entry); _notice = ""; }
             Publish();
             return new Scope(entry);
         }

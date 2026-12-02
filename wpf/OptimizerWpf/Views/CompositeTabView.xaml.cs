@@ -17,6 +17,7 @@ namespace OptimizerWpf.Views
 
         public int CurrentPage => _current;
         internal long PageRevision { get; private set; }
+        internal event Action? PageChanged;
         internal string TabTag => _tag;
 
         internal void SelectPage(int index)
@@ -86,6 +87,7 @@ namespace OptimizerWpf.Views
                 PageHost.Children.Add(views[i]);
             }
             ScheduleAccessibilityRefresh();
+            PageChanged?.Invoke();
         }
 
         private void ScheduleAccessibilityRefresh()
