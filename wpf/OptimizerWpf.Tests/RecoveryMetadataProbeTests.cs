@@ -84,6 +84,35 @@ public class RecoveryMetadataProbeTests
         });
     }
 
+    [Theory]
+    [InlineData(true, "Windows RE status: Enabled", true, true)]
+    [InlineData(true, "  Windows RE status:   Disabled\r\nWindows RE location: ", true, false)]
+    [InlineData(false, "Windows RE status: Enabled", false, false)]
+    [InlineData(true, "", false, false)]
+    [InlineData(true, "Windows RE status: Enabled pending", false, false)]
+    [InlineData(true, "Windows RE status: Enabled\nWindows RE status: Disabled", false, false)]
+    [InlineData(true, "Windows RE status: Enabled\nWindows RE status: Enabled", false, false)]
+    [InlineData(true, "Windows RE-Status: Aktiviert", false, false)]
+    public void HealthWinReStatusRequiresRecognizedSuccessfulEvidence(bool success, string output,
+        bool known, bool enabled)
+    {
+        var result = HealthCleanupService.ParseWinREStatus(success, output);
+        Assert.Equal(known, result.Success);
+        Assert.Equal(enabled, result.Enabled);
+    }
+
+    [Theory]
+    [InlineData(true, "0", 0)]
+    [InlineData(true, " 23\r\n", 23)]
+    [InlineData(false, "0", null)]
+    [InlineData(true, "", null)]
+    [InlineData(true, "-1", null)]
+    [InlineData(true, "2147483648", null)]
+    [InlineData(true, "2\n3", null)]
+    [InlineData(true, "warning", null)]
+    public void ShortcutCountDoesNotConvertFailureToZero(bool success, string output, int? expected)
+        => Assert.Equal(expected, HealthCleanupService.ParseShortcutCount(success, output));
+
     [Fact]
     public void WinReOnlyReadsInfo()
     {

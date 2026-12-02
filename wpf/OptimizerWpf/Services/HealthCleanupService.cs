@@ -465,20 +465,27 @@ namespace OptimizerWpf.Services
             return removed;
         }
 
-        public static Task<WinREStatus> GetWinREStatusAsync() => Task.Run(() =>
+        public static async Task<WinREStatus> GetWinREStatusAsync()
         {
-            try
-            {
-                var output = RunAndCapture("reagentc.exe", "/info");
-                var statusLine = output.Split('\n').FirstOrDefault(l => l.Contains("Windows RE status"));
-                var enabled = statusLine != null && statusLine.Contains("Enabled") && !statusLine.Contains("Disabled");
-                return new WinREStatus(true, enabled);
-            }
-            catch
-            {
-                return new WinREStatus(false, false);
-            }
-        });
+            var result = await RecoveryMetadataProbe.WinReAsync().ConfigureAwait(false);
+            return ParseWinREStatus(result.Success, result.Output);
+        }
+
+        // reagentc output is localized; only a recognized, unambiguous status
+        // is evidence. Unknown language/format is not evidence of Disabled.
+        internal static WinREStatus ParseWinREStatus(bool success, string output)
+        {
+            if (!success) return new(false, false);
+            var values = output.Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("Windows RE status:", StringComparison.OrdinalIgnoreCase))
+                .Select(line => line[(line.IndexOf(':') + 1)..].Trim())
+                .ToArray();
+            if (values.Length != 1) return new(false, false);
+            if (values[0].Equals("Enabled", StringComparison.OrdinalIgnoreCase)) return new(true, true);
+            if (values[0].Equals("Disabled", StringComparison.OrdinalIgnoreCase)) return new(true, false);
+            return new(false, false);
+        }
 
         public static Task<bool> EnableWinREAsync() => Task.Run(() => RunAndWait("reagentc.exe", "/enable") == 0);
 
@@ -565,33 +572,37 @@ namespace OptimizerWpf.Services
         public static Task<bool> OptimizeSsdRetrimAsync() => Task.Run(() =>
             RunAndWait("powershell.exe", "-NoProfile -Command \"Optimize-Volume -DriveLetter C -ReTrim -ErrorAction SilentlyContinue\"") == 0);
 
-        // Port του ps1's inline broken-shortcut scan (~13374) - COM WScript.Shell δεν έχει καθαρό .NET
-        // ισοδύναμο χωρίς πρόσθετη COM αναφορά, οπότε τρέχει μέσω σύντομου PowerShell script (ίδιο
-        // μοτίβο με το DriverService.cs's RunPowerShellScriptAsync).
-        public static async Task<int> FixBrokenShortcutsAsync()
+        // Read-only fixed-drive shortcut scan. An inaccessible root or
+        // failed COM/target query makes the count unknown, not zero.
+        public static async Task<int?> FixBrokenShortcutsAsync()
         {
             const string script = @"
 $shellCom = New-Object -ComObject WScript.Shell
-$searchPaths = @(""$env:USERPROFILE\Desktop"", ""$env:APPDATA\Microsoft\Windows\Start Menu"") | Where-Object { Test-Path $_ }
+$searchPaths = @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('StartMenu')) | Select-Object -Unique
 $brokenCount = 0
-Get-ChildItem -Path $searchPaths -Recurse -Include *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
-    try {
-        $shortcut = $shellCom.CreateShortcut($_.FullName)
-        # Never delete a keyboard shortcut; uncertain targets are not proof of a broken link.
-        if ($shortcut.Hotkey) { return }
+foreach ($root in $searchPaths) {
+    if ([string]::IsNullOrWhiteSpace($root)) { throw 'Shortcut root unavailable' }
+    if (-not (Test-Path -LiteralPath $root -ErrorAction Stop)) { continue }
+    foreach ($item in (Get-ChildItem -LiteralPath $root -Recurse -Filter *.lnk -File -ErrorAction Stop)) {
+        $shortcut = $shellCom.CreateShortcut($item.FullName)
+        if ($shortcut.Hotkey) { continue }
         $target = $shortcut.TargetPath
-        if ($target -notmatch '^[A-Za-z]:\\' -or ($target -match '%')) { return }
+        if ($target -notmatch '^[A-Za-z]:\\' -or ($target -match '%')) { continue }
         $drive = [IO.DriveInfo]::new($target.Substring(0,3))
-        if (-not $drive.IsReady -or $drive.DriveType -ne [IO.DriveType]::Fixed) { return }
-        # Until a per-item preview and restore flow is available, this tool is read-only.
+        if (-not $drive.IsReady -or $drive.DriveType -ne [IO.DriveType]::Fixed) { continue }
         if (-not (Test-Path -LiteralPath $target -ErrorAction Stop)) { $brokenCount++ }
-    } catch {}
+    }
 }
 Write-Output $brokenCount
 ";
-            var output = await RunPowerShellScriptAsync(script);
-            return int.TryParse(output.Trim(), out var count) ? count : 0;
+            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(script, TimeSpan.FromSeconds(45), 128)
+                .ConfigureAwait(false);
+            return ParseShortcutCount(result.Success, result.Output);
         }
+
+        internal static int? ParseShortcutCount(bool success, string output) =>
+            success && int.TryParse(output.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var count) ? count : null;
 
         // Απευθείας ανάγνωση μητρώου (ΟΧΙ shell-out σε PowerShell, πιο απλό/γρήγορο για μια απλή τιμή) -
         // port του ps1's .NET Framework version check (~13398).
@@ -698,20 +709,6 @@ Write-Output $brokenCount
             return process?.ExitCode ?? -1;
         }
 
-        private static string RunAndCapture(string fileName, string arguments)
-        {
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            });
-            var output = process?.StandardOutput.ReadToEnd() ?? "";
-            process?.WaitForExit();
-            return output;
-        }
-
         // Χρησιμοποιείται από τα εργαλεία υγείας (SFC/DISM/CHKDSK/WinSxS) - μπορεί να πάρει αρκετά
         // λεπτά (ειδικά DISM RestoreHealth), γι' αυτό Task.Run + καμία timeout εδώ (ο καλών code-behind
         // δείχνει StatusService.SetBusy όσο περιμένει).
@@ -774,32 +771,5 @@ Write-Output $brokenCount
             return output.ToString();
         }
 
-        private static async Task<string> RunPowerShellScriptAsync(string script)
-        {
-            // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs).
-            var scriptFile = PowerShellArgs.Fits(script) ? null : SecureStorage.NewPrivateTempFile("pshealth", ".ps1");
-            if (scriptFile != null) File.WriteAllText(scriptFile, script);
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = scriptFile == null ? PowerShellArgs.Command(script) : $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptFile}\"",
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    StandardOutputEncoding = System.Text.Encoding.UTF8,
-                };
-                using var process = Process.Start(psi);
-                if (process == null) return "";
-                var output = await process.StandardOutput.ReadToEndAsync();
-                await process.WaitForExitAsync();
-                return output;
-            }
-            finally
-            {
-                if (scriptFile != null) { try { File.Delete(scriptFile); Directory.Delete(Path.GetDirectoryName(scriptFile)!); } catch { } }
-            }
-        }
     }
 }

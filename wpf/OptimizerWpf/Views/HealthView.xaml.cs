@@ -172,8 +172,21 @@ namespace OptimizerWpf.Views
         {
             TxtHealthToolsStatus.Text = LanguageService.T("Health_ScanningShortcuts");
             using var busy = BusyScope.Begin(LanguageService.T("Health_FindingBrokenShortcuts"));
-            var count = await HealthCleanupService.FixBrokenShortcutsAsync();
-            TxtHealthToolsStatus.Text = $"{LanguageService.T("Health_ItemsFoundPrefix")}{count}{LanguageService.T("Health_ItemsFoundSuffix")}";
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
+            try
+            {
+                var count = await HealthCleanupService.FixBrokenShortcutsAsync();
+                TxtHealthToolsStatus.Text = count.HasValue
+                    ? $"{LanguageService.T("Health_ItemsFoundPrefix")}{count.Value}{LanguageService.T("Health_ItemsFoundSuffix")}"
+                    : LanguageService.T("PcmHome_Unknown");
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException
+                                       or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                TxtHealthToolsStatus.Text = LanguageService.T("PcmHome_Unknown");
+            }
+            finally { button.IsEnabled = true; }
         }
 
         private void BtnDotNetVersion_Click(object sender, RoutedEventArgs e) =>
@@ -372,7 +385,7 @@ namespace OptimizerWpf.Views
             catch { result = new WinREStatus(false, false); }
             if (!result.Success)
             {
-                TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusUnknownAdmin");
+                TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusUnknown");
                 TxtWinREStatus.Foreground = (Brush)FindResource("SubTextBrush");
             }
             else if (result.Enabled)
