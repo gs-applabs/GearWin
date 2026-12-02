@@ -60,6 +60,18 @@ internal static class RecoveryMetadataProbe
         return ReadAsync(info, deadline, limit, stdoutOnly: true);
     }
 
+    // A literal marker in a real record is data, not evidence that a pipe exceeded its bound.
+    internal static (bool Success, string Output) EvaluateOutput(int exitCode,
+        (string Text, bool Exceeded) stdout, (string Text, bool Exceeded) stderr, bool stdoutOnly)
+    {
+        if (stdout.Exceeded || stderr.Exceeded)
+            return (false, "Recovery metadata was truncated; result unknown.");
+        bool success = exitCode == 0 && string.IsNullOrWhiteSpace(stderr.Text);
+        if (stdoutOnly)
+            return success ? (true, stdout.Text.Trim()) : (false, "Restore point inventory failed.");
+        return (success, (stdout.Text + "\n" + stderr.Text).Trim());
+    }
+
     private static async Task<(bool Success, string Output)> ReadAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
         CancellationToken ct = default, bool stdoutOnly = false)
     {
@@ -70,20 +82,15 @@ internal static class RecoveryMetadataProbe
             if (process is null) return (false, "Metadata query did not start.");
             using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timer.CancelAfter(deadline);
-            var stdout = HealthCleanupService.ReadBoundedOutputAsync(process.StandardOutput, limit);
-            var stderr = HealthCleanupService.ReadBoundedOutputAsync(process.StandardError, limit);
+            var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, limit, timer.Token);
+            var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, limit, timer.Token);
             var streams = Task.WhenAll(stdout, stderr);
             try
             {
                 await process.WaitForExitAsync(timer.Token).ConfigureAwait(false);
                 var output = await streams.WaitAsync(timer.Token).ConfigureAwait(false);
-                if (output[0].Contains("[Output truncated]", StringComparison.Ordinal) ||
-                    output[1].Contains("[Output truncated]", StringComparison.Ordinal))
-                    return (false, "Recovery metadata was truncated; result unknown.");
-                if (stdoutOnly)
-                    return process.ExitCode == 0 && string.IsNullOrWhiteSpace(output[1])
-                        ? (true, output[0].Trim()) : (false, "Restore point inventory failed.");
-                return (process.ExitCode == 0 && string.IsNullOrWhiteSpace(output[1]), (output[0] + "\n" + output[1]).Trim());
+                timer.Token.ThrowIfCancellationRequested();
+                return EvaluateOutput(process.ExitCode, output[0], output[1], stdoutOnly);
             }
             catch (OperationCanceledException)
             {

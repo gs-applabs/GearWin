@@ -39,6 +39,51 @@ public class RecoveryMetadataProbeTests
         Assert.True(info.RedirectStandardOutput && info.RedirectStandardError);
     }
 
+    [Theory]
+    [InlineData(false, false, 0, "", false, true)]
+    [InlineData(false, false, 0, "", true, true)]
+    [InlineData(true, false, 0, "", false, false)]
+    [InlineData(false, true, 0, "", true, false)]
+    [InlineData(false, false, 1, "", false, false)]
+    [InlineData(false, false, 0, "warning", true, false)]
+    [InlineData(false, false, 0, "warning", false, false)]
+    [InlineData(false, false, 0, "  ", true, true)]
+    public void MetadataUsesExplicitOverflowExitAndErrorEvidence(bool outExceeded, bool errExceeded,
+        int exitCode, string error, bool stdoutOnly, bool expected)
+    {
+        const string literal = "Record [Output truncated]";
+        var result = RecoveryMetadataProbe.EvaluateOutput(exitCode, (literal, outExceeded),
+            (error, errExceeded), stdoutOnly);
+        Assert.Equal(expected, result.Success);
+        if (expected) Assert.Equal(literal, result.Output);
+        if (outExceeded || errExceeded)
+        {
+            Assert.Contains("result unknown", result.Output);
+            Assert.DoesNotContain(literal, result.Output);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    public async System.Threading.Tasks.Task SharedReaderDistinguishesExactLimitFromOverflow(int length, bool exceeded)
+    {
+        using var reader = new StringReader(new string('x', length));
+        var result = await BoundedProcessOutput.ReadAsync(reader, 4, System.Threading.CancellationToken.None);
+        Assert.Equal(exceeded, result.Exceeded);
+        Assert.True(result.Text.Length <= 4);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task SharedReaderHonorsPreCancelledRead()
+    {
+        using var reader = new StringReader("metadata");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await BoundedProcessOutput.ReadAsync(reader, 32, new System.Threading.CancellationToken(true));
+        });
+    }
+
     [Fact]
     public void WinReOnlyReadsInfo()
     {
