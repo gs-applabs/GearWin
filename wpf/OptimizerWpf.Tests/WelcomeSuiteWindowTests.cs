@@ -164,7 +164,9 @@ namespace OptimizerWpf.Tests
                     var s = new SuiteShowcaseWindow(main, probe, allowNetwork: false);
                     s.Show(); Pump(s); Pump(s);
                     var ctx = $"suite/{lang}";
-                    if (s.CardCount != 7) problems.Add($"{ctx}: {s.CardCount} cards");
+                    if (s.CardCount != 6) problems.Add($"{ctx}: {s.CardCount} cards");
+                    Assert.NotNull(Descendants<TextBlock>(s).FirstOrDefault(t => t.Name == "Status_mediasuite"));
+                    Assert.NotNull(Descendants<TextBlock>(s).FirstOrDefault(t => t.Name == "Status_chronikologio"));
                     problems.AddRange(UiClippingProbeTests.FindClippedButtonText(s, ctx));
                     problems.AddRange(TextProblems(s, ctx));
                     // η κάρτα της ίδιας της εφαρμογής: «Εδώ είστε», χωρίς κουμπί εγκατάστασης

@@ -175,7 +175,7 @@ namespace OptimizerWpf.Views
         private FrameworkElement BuildCard(SuiteApp app)
         {
             var self = app.Id == SelfId;
-            var info = self ? new InstalledInfo(true, ReleaseVersion.FromVersion(SelfUpdateService.Current), Environment.ProcessPath) : InstalledAppDetector.Detect(app, _probe);
+            var info = self ? new InstalledInfo(true, SelfUpdateService.CurrentReleaseVersion, Environment.ProcessPath) : InstalledAppDetector.Detect(app, _probe);
             _latest.TryGetValue(app.Id, out var latest);
             var state = InstalledAppDetector.StateFor(self, info, latest?.Version);
 

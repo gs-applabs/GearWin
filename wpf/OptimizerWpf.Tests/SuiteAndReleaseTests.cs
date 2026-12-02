@@ -223,9 +223,31 @@ namespace OptimizerWpf.Tests
         public void EmbeddedCatalogueIsValidAndComplete()
         {
             var c = SuiteCatalogService.LoadEmbedded();
-            Assert.Equal(7, c.Apps.Count);
+            Assert.Equal(new[] { "opsis", "newscrawler", "chronikologio", "gearwin", "kombos", "mediasuite" }, c.Apps.Select(a => a.Id));
             Assert.Contains(c.Apps, a => a.Id == "gearwin");
             Assert.All(c.Apps, a => { Assert.NotEmpty(a.Paths); Assert.NotEmpty(a.CapabilitiesFor("en")); Assert.NotEmpty(a.CapabilitiesFor("el")); });
+        }
+
+        [Fact]
+        public void EmbeddedSuiteMatchesPublishedInstallerContracts()
+        {
+            var c = SuiteCatalogService.LoadEmbedded();
+            var expected = new Dictionary<string, string>
+            {
+                ["opsis"] = "OpsisSetup.exe",
+                ["newscrawler"] = "OpsisNewsCrawler-Setup.exe",
+                ["chronikologio"] = "ChronikologioSetup.exe",
+                ["gearwin"] = "GearWin-Setup-7.0.0.exe",
+                ["kombos"] = "KombosSetup-4.9.9.exe",
+                ["mediasuite"] = "OpsisMediaSuite-Setup-2.4.2.exe"
+            };
+            foreach (var app in c.Apps)
+            {
+                var asset = expected[app.Id];
+                Assert.Matches(app.InstallerAssetPattern, asset);
+                if (app.ChecksumAsset != null) Assert.Equal(asset + ".sha256", app.ChecksumAsset);
+                Assert.DoesNotMatch(app.InstallerAssetPattern, asset + ".sha256");
+            }
         }
 
         [Theory]
@@ -311,12 +333,12 @@ namespace OptimizerWpf.Tests
             // failing network and empty cache: embedded
             var (cat3, _, src3) = await SuiteCatalogService.LoadAsync(Path.Combine(dir, "other"), new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
             Assert.Equal("embedded", src3);
-            Assert.Equal(7, cat3.Apps.Count);
+            Assert.Equal(6, cat3.Apps.Count);
             // an older live file never replaces the embedded one
             var old = Good.Replace("2026-10-23", "2020-01-01");
             var (cat4, _, src4) = await SuiteCatalogService.LoadAsync(Path.Combine(dir, "third"), new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(old) }));
             Assert.Equal("embedded", src4);
-            Assert.Equal(7, cat4.Apps.Count);
+            Assert.Equal(6, cat4.Apps.Count);
         }
     }
 
