@@ -11,7 +11,19 @@ internal static class HomeDiskMetadataService
     internal sealed record Snapshot(string? Model, PhysicalDriveKind Kind, bool Estimated);
     private static readonly object Gate = new();
     private static readonly DriveMetadataSlot<Snapshot> Metadata = new(drive =>
-        Task.Run(() => DriveTypeService.ReadHomeMetadata(drive)));
+        Task.Run(() => DriveTypeService.ReadHomeMetadata(drive)), ttl: MetadataCacheTtl);
+
+    // Incomplete or estimated results are useful for display but must not suppress
+    // a later successful native observation for the entire normal cache interval.
+    private static bool IsIncompleteMetadata(Snapshot sample) =>
+        sample.Kind == PhysicalDriveKind.Unknown || sample.Estimated || string.IsNullOrWhiteSpace(sample.Model);
+
+    internal static long MetadataCacheTtl(Snapshot sample) => IsIncompleteMetadata(sample) ? 10000 : 120000;
+
+    internal static bool ShouldRetryIncompleteMetadata(Snapshot sample, int previousRetries) =>
+        previousRetries is >= 0 and < 3 && IsIncompleteMetadata(sample);
+
+    internal static long SmartCacheTtl(bool? sample) => sample.HasValue ? 60000 : 10000;
 
     internal static string? NormalizeDrive(string? drive)
     {
@@ -48,15 +60,20 @@ internal static class HomeDiskMetadataService
             if (_smartTask is { IsCompleted: false })
                 return _smartDrive == key && _smartGeneration == generation ? _smartTask : Task.FromResult<bool?>(null);
             if (_smartTask is { IsCompletedSuccessfully: true } && _smartDrive == key && _smartGeneration == generation &&
-                SharedTelemetryService.IsFresh(Environment.TickCount64, _smartAt, 60000))
+                SharedTelemetryService.IsFresh(Environment.TickCount64, _smartAt, SmartCacheTtl(_smartTask.Result)))
                 return _smartTask;
             _smartDrive = key;
             _smartGeneration = generation;
-            _smartAt = Environment.TickCount64;
             return _smartTask = Task.Run(() =>
             {
                 var value = DriveTypeService.GetSmartHealthy(key);
-                return generation == TopologyGeneration ? value : null;
+                lock (Gate)
+                {
+                    if (generation != TopologyGeneration) return null;
+                    // TTL begins when the provider actually completes, not when it starts.
+                    _smartAt = Environment.TickCount64;
+                    return value;
+                }
             });
         }
     }
@@ -70,6 +87,7 @@ internal sealed class DriveMetadataSlot<T> where T : class
     private readonly Dictionary<string, (T Value, long At)> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, Task<T>> _read;
     private readonly Func<long> _clock;
+    private readonly Func<T, long> _ttl;
     private Task<T?>? _active;
     private string? _drive;
     private long _generation, _activeGeneration;
@@ -79,10 +97,11 @@ internal sealed class DriveMetadataSlot<T> where T : class
         lock (_gate) { _generation++; _cache.Clear(); }
     }
 
-    internal DriveMetadataSlot(Func<string, Task<T>> read, Func<long>? clock = null)
+    internal DriveMetadataSlot(Func<string, Task<T>> read, Func<long>? clock = null, Func<T, long>? ttl = null)
     {
         _read = read;
         _clock = clock ?? (() => Environment.TickCount64);
+        _ttl = ttl ?? (_ => 120000);
     }
 
     internal int CachedCount { get { lock (_gate) return _cache.Count; } }
@@ -94,7 +113,7 @@ internal sealed class DriveMetadataSlot<T> where T : class
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out var item) &&
-                SharedTelemetryService.IsFresh(_clock(), item.At, 120000))
+                SharedTelemetryService.IsFresh(_clock(), item.At, _ttl(item.Value)))
                 return Task.FromResult<T?>(item.Value);
             if (_active is { IsCompleted: false })
                 return _drive == key && _activeGeneration == _generation ? _active : Task.FromResult<T?>(null);

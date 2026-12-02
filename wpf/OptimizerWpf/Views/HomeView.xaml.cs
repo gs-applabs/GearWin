@@ -62,11 +62,12 @@ namespace OptimizerWpf.Views
         private readonly Queue<double> _netSamples = new();
         private const int NetSampleCap = 40;
         private long? _lastNetBytes;
-        private DateTime _lastNetTime;
+        private long _lastNetTime;
 
         public HomeView()
         {
             InitializeComponent();
+            CanvasNetworkGraph.SizeChanged += (_, _) => DrawNetworkGraph();
             PopulateDriveList();
             // ΝΕΟ - roadmap "Ταχύτερη εκκίνηση εφαρμογής" - το HomeView κατασκευάζεται συγχρονισμένα
             // ΜΕΣΑ στον constructor του MainWindow (η Αρχική είναι το μοναδικό tab που φορτώνεται
@@ -93,6 +94,7 @@ namespace OptimizerWpf.Views
                 {
                     _refreshTimer.Stop();
                     _diskRefreshTimer.Stop();
+                    ResetNetworkGraph();
                     DisposeCounters();
                     SetLiveSubscriptions(false);
                     return;
@@ -178,6 +180,7 @@ namespace OptimizerWpf.Views
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
                 _refreshTimer.Stop();
                 _diskRefreshTimer.Stop();
+                ResetNetworkGraph();
                 DisposeCounters();
                 SetLiveSubscriptions(false);
             };
@@ -414,12 +417,13 @@ namespace OptimizerWpf.Views
 
         private async Task RefreshSharedGpuAsync()
         {
-            if (_gpuReading || _gpuSubscription == null || _unloaded) return;
+            var subscription = _gpuSubscription;
+            if (_gpuReading || subscription == null || _unloaded) return;
             _gpuReading = true;
             try
             {
                 var value = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ViewToken);
-                if (_unloaded || _gpuSubscription == null) return;
+                if (_unloaded || !IsVisible || !ReferenceEquals(subscription, _gpuSubscription)) return;
                 TxtGpuPercent.Text = value.HasValue ? $"{value}%" : "—";
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
             }
@@ -455,29 +459,57 @@ namespace OptimizerWpf.Views
         // στιγμιότυπων του NetworkService.GetTotalNetworkBytes (καθαρά τοπικοί μετρητές, καμία σχέση
         // με το ping του RefreshNetworkStatusAsync). Ζωγραφίζεται χειροκίνητα με Polyline/Polygon αντί
         // για βιβλιοθήκη γραφημάτων - πολύ απλό σχήμα, δεν αξίζει νέα εξάρτηση.
+        internal static double? NetworkSampleRate(long previousBytes, long bytes, long elapsedMs, double maxGapMs)
+        {
+            if (previousBytes < 0 || bytes < previousBytes || elapsedMs <= 0 || elapsedMs > maxGapMs)
+                return null;
+            return (bytes - previousBytes) / (elapsedMs / 1000.0);
+        }
+
+        private void ResetNetworkGraph()
+        {
+            _lastNetBytes = null;
+            _lastNetTime = 0;
+            _netSamples.Clear();
+            ClearNetworkGraphPoints();
+        }
+
+        private void ClearNetworkGraphPoints()
+        {
+            if (NetworkGraphLine.Points.Count != 0) NetworkGraphLine.ClearValue(Polyline.PointsProperty);
+            if (NetworkGraphFill.Points.Count != 0) NetworkGraphFill.ClearValue(Polygon.PointsProperty);
+        }
+
         private void RefreshNetworkGraph()
         {
-            var now = DateTime.UtcNow;
+            long now = Environment.TickCount64;
             var bytes = NetworkService.GetTotalNetworkBytes();
             if (_lastNetBytes.HasValue)
             {
-                var elapsed = (now - _lastNetTime).TotalSeconds;
-                var bytesPerSec = elapsed > 0 ? Math.Max(0, (bytes - _lastNetBytes.Value) / elapsed) : 0;
-                _netSamples.Enqueue(bytesPerSec);
-                while (_netSamples.Count > NetSampleCap) _netSamples.Dequeue();
-                DrawNetworkGraph();
+                // Ignore discontinuities rather than average a hidden/suspended interval or a reset counter.
+                var rate = NetworkSampleRate(_lastNetBytes.Value, bytes, now - _lastNetTime,
+                    Math.Max(15000, _refreshTimer.Interval.TotalMilliseconds * 3));
+                if (rate.HasValue)
+                {
+                    _netSamples.Enqueue(rate.Value);
+                    while (_netSamples.Count > NetSampleCap) _netSamples.Dequeue();
+                    DrawNetworkGraph();
+                }
+                else ResetNetworkGraph();
             }
-            _lastNetBytes = bytes;
+            _lastNetBytes = bytes >= 0 ? bytes : null;
             _lastNetTime = now;
         }
 
         private void DrawNetworkGraph()
         {
-            var canvas = CanvasNetworkGraph;
-            var w = canvas.ActualWidth;
-            var h = canvas.ActualHeight;
-            canvas.Children.Clear();
-            if (w <= 0 || h <= 0 || _netSamples.Count < 2) return;
+            var w = CanvasNetworkGraph.ActualWidth;
+            var h = CanvasNetworkGraph.ActualHeight;
+            if (w <= 0 || h <= 2 || _netSamples.Count < 2)
+            {
+                ClearNetworkGraphPoints();
+                return;
+            }
 
             var samples = _netSamples.ToArray();
             // Ελάχιστη κλίμακα 64 KB/s - αποφεύγει το graph να "τρελαίνεται" σε μικροσκοπικά
@@ -498,9 +530,11 @@ namespace OptimizerWpf.Views
             }
             fillPoints.Add(new Point(startX + (samples.Length - 1) * stepX, h));
 
-            var accent = (Color)ColorConverter.ConvertFromString("#FF4CAF50")!;
-            canvas.Children.Add(new Polygon { Points = fillPoints, Fill = new SolidColorBrush(Color.FromArgb(50, accent.R, accent.G, accent.B)) });
-            canvas.Children.Add(new Polyline { Points = linePoints, Stroke = new SolidColorBrush(accent), StrokeThickness = 1.5 });
+            // Keep the visual tree and brushes stable; only replace immutable geometry data.
+            fillPoints.Freeze();
+            linePoints.Freeze();
+            NetworkGraphFill.Points = fillPoints;
+            NetworkGraphLine.Points = linePoints;
         }
 
         // Δεν αλλάζει σε δευτερόλεπτα σαν το CPU - αρκεί μία φορά στην εκκίνηση, καμία ανάγκη για
@@ -585,6 +619,7 @@ namespace OptimizerWpf.Views
         {
             HomeDiskMetadataService.InvalidateTopology();
             _diskSelectionGeneration++;
+            _diskIconIncompleteRetries = 0;
             _diskTopologyDirty = true;
             TxtCpuTemp.Text = TxtGpuTemp.Text = TxtRamTemp.Text = TxtDiskTemp.Text = "—";
             TxtCpuTemp.ToolTip = TxtGpuTemp.ToolTip = TxtRamTemp.ToolTip = TxtDiskTemp.ToolTip = null;
@@ -669,6 +704,7 @@ namespace OptimizerWpf.Views
             if (_drives.Count == 0) return;
             _driveIndex = (_driveIndex + delta + _drives.Count) % _drives.Count;
             _diskSelectionGeneration++;
+            _diskIconIncompleteRetries = 0;
             ResetDiskPresentation();
             TxtDriveLabel.Text = _drives[_driveIndex];
             RefreshDisk();
@@ -682,6 +718,7 @@ namespace OptimizerWpf.Views
         // 1-second RefreshMetrics tick.
         private bool _diskIconNeedsRetry;
         private bool _diskIconReading;
+        private int _diskIconIncompleteRetries;
 
         private async Task UpdateDiskIconAsync()
         {
@@ -702,6 +739,13 @@ namespace OptimizerWpf.Views
             {
                 _diskIconNeedsRetry = true;
                 return;
+            }
+            // Reuse the existing 20-second disk refresh for a small, bounded retry budget.
+            // Unsupported hardware must not cause perpetual metadata queries.
+            if (HomeDiskMetadataService.ShouldRetryIncompleteMetadata(snapshot, _diskIconIncompleteRetries))
+            {
+                _diskIconIncompleteRetries++;
+                _diskIconNeedsRetry = true;
             }
             var (model, kind, isGuess) = snapshot;
             // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "ζήτησα διαφορετικά εικονίδια για κάθε είδος δίσκου όταν

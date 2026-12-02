@@ -29,10 +29,16 @@ namespace OptimizerWpf.Services
             return PerformanceTier.Balanced;
         }
 
+        private static readonly PerformanceProfile LowProfile = new(PerformanceTier.Low, 1, false, false, 4);
+        private static readonly PerformanceProfile BalancedProfile = new(PerformanceTier.Balanced, 2, true, true, 2);
+        private static readonly PerformanceProfile HighProfile = new(PerformanceTier.High, 3, true, true, 1);
+
+        // These immutable records are shared; reading Current never allocates a profile.
         public static PerformanceProfile ProfileFor(PerformanceTier tier) => tier switch
         {
-            PerformanceTier.Low => new PerformanceProfile(tier, 1, false, false, 4),
-            PerformanceTier.Balanced => new PerformanceProfile(tier, 2, true, true, 2),
+            PerformanceTier.Low => LowProfile,
+            PerformanceTier.Balanced => BalancedProfile,
+            PerformanceTier.High => HighProfile,
             _ => new PerformanceProfile(tier, 3, true, true, 1),
         };
 
@@ -118,12 +124,21 @@ namespace OptimizerWpf.Services
         public const int DowngradeSeconds = 10, RecoverSeconds = 30;
 
         // Καθαρή λογική: samples = ένα δείγμα CPU % ανά δευτερόλεπτο (το νεότερο τελευταίο).
-        public static int NextDowngrade(int current, IReadOnlyList<double> samples)
+        public static int NextDowngrade(int current, IReadOnlyList<double> samples) =>
+            NextDowngrade(current, samples, 2);
+
+        internal static int NextDowngrade(int current, IReadOnlyList<double> samples, int maxDowngrade)
         {
-            if (samples.Count >= DowngradeSeconds && samples.Skip(samples.Count - DowngradeSeconds).All(c => c > HighCpu)) return Math.Min(2, current + 1);
-            if (current > 0 && samples.Count >= RecoverSeconds && samples.Skip(samples.Count - RecoverSeconds).All(c => c < LowCpu)) return current - 1;
+            int limit = Math.Clamp(maxDowngrade, 0, 2);
+            current = Math.Clamp(current, 0, limit);
+            if (current < limit && samples.Count >= DowngradeSeconds &&
+                samples.Skip(samples.Count - DowngradeSeconds).All(c => IsValidCpu(c) && c > HighCpu)) return current + 1;
+            if (current > 0 && samples.Count >= RecoverSeconds &&
+                samples.Skip(samples.Count - RecoverSeconds).All(c => IsValidCpu(c) && c < LowCpu)) return current - 1;
             return current;
         }
+
+        private static bool IsValidCpu(double value) => double.IsFinite(value) && value >= 0 && value <= 100;
 
         private static DispatcherTimer? _timer;
         private static readonly List<double> Samples = new();
@@ -155,19 +170,19 @@ namespace OptimizerWpf.Services
                     }
                 }
                 var now = Environment.TickCount64;
-                if (!ContinuousSampleWindow(now, _lastGovernorSampleAt)) Samples.Clear();
+                bool continuous = ContinuousSampleWindow(now, _lastGovernorSampleAt);
                 _lastGovernorSampleAt = now;
                 var cpu = SampleCpu();
-                if (!double.IsFinite(cpu) || cpu < 0 || cpu > 100) { Samples.Clear(); return; }
+                // Do not count the first tick after a long pause as a continuous CPU observation.
+                if (!continuous || !IsValidCpu(cpu)) { Samples.Clear(); return; }
                 Samples.Add(cpu);
                 if (Samples.Count > RecoverSeconds + 5) Samples.RemoveAt(0);
-                var next = NextDowngrade(_downgrade, Samples);
+                var next = NextDowngrade(_downgrade, Samples, (int)ConfiguredTier);
                 if (next != _downgrade)
                 {
                     // μετά από αλλαγή, νέα μέτρηση από την αρχή (υστέρηση)
                     Samples.Clear();
-                    // δεν υποβαθμίζουμε κάτω από Low
-                    if ((int)ConfiguredTier - next >= 0) SetDowngrade(next);
+                    SetDowngrade(next);
                 }
             };
             _timer.Start();
@@ -183,23 +198,32 @@ namespace OptimizerWpf.Services
             {
                 var now = Environment.TickCount64;
                 if (_cpuAt != 0 && SharedTelemetryService.IsFresh(now, _cpuAt, 750)) return _cpuValue;
+                if (!CanReuseCpuBaseline(now, _cpuAt)) _lastIdle = _lastKernel = _lastUser = 0;
                 _cpuValue = ReadCpu();
                 _cpuAt = now;
                 return _cpuValue;
             }
         }
 
+        // Covers the existing slow/inactive Home cadence, but not a suspended or stale interval.
+        internal static bool CanReuseCpuBaseline(long now, long previous) =>
+            previous != 0 && now > previous && now - previous <= 15000;
+
         private static double ReadCpu()
         {
             try
             {
-                if (!GetSystemTimes(out var idle, out var kernel, out var user)) return -1;
+                if (!GetSystemTimes(out var idle, out var kernel, out var user))
+                {
+                    _lastIdle = _lastKernel = _lastUser = 0;
+                    return -1;
+                }
                 ulong i = unchecked((ulong)idle), k = unchecked((ulong)kernel), u = unchecked((ulong)user);
                 var result = _lastKernel == 0 ? -1 : CpuCounterDelta(_lastIdle, _lastKernel, _lastUser, i, k, u);
                 _lastIdle = i; _lastKernel = k; _lastUser = u;
                 return result;
             }
-            catch { return -1; }
+            catch { _lastIdle = _lastKernel = _lastUser = 0; return -1; }
         }
 
         internal static double CpuCounterDelta(ulong oldIdle, ulong oldKernel, ulong oldUser, ulong idle, ulong kernel, ulong user)

@@ -111,6 +111,96 @@ public class DriveMetadataSlotTests
     public void SmartBadgeRequiresCurrentVisibleLifetime(long captured, long current, bool visible, bool dirty, bool canceled, bool expected) =>
         Assert.Equal(expected, OptimizerWpf.Views.HomeView.CanPublishSmartSample(captured, current, visible, dirty, canceled));
 
+    [Theory]
+    [InlineData(null, PhysicalDriveKind.Unknown, false, 10000L)]
+    [InlineData("model", PhysicalDriveKind.Unknown, false, 10000L)]
+    [InlineData("model", PhysicalDriveKind.Ssd, true, 10000L)]
+    [InlineData(null, PhysicalDriveKind.Ssd, false, 10000L)]
+    [InlineData(" ", PhysicalDriveKind.Ssd, false, 10000L)]
+    [InlineData("model", PhysicalDriveKind.Ssd, false, 120000L)]
+    [InlineData("model", PhysicalDriveKind.Nvme, false, 120000L)]
+    public void MetadataCacheDistinguishesCompleteObservations(string? model, PhysicalDriveKind kind, bool estimated, long expected)
+        => Assert.Equal(expected, HomeDiskMetadataService.MetadataCacheTtl(new(model, kind, estimated)));
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(-1, false)]
+    public void IncompleteMetadataHasBoundedRetryBudget(int retries, bool expected)
+    {
+        var unknown = new HomeDiskMetadataService.Snapshot(null, PhysicalDriveKind.Unknown, false);
+        var known = new HomeDiskMetadataService.Snapshot("synthetic model", PhysicalDriveKind.Ssd, false);
+        Assert.Equal(expected, HomeDiskMetadataService.ShouldRetryIncompleteMetadata(unknown, retries));
+        Assert.False(HomeDiskMetadataService.ShouldRetryIncompleteMetadata(known, retries));
+    }
+
+    [Theory]
+    [InlineData(null, 10000L)]
+    [InlineData(false, 60000L)]
+    [InlineData(true, 60000L)]
+    public void SmartCacheDistinguishesUnknownFromKnownHealth(bool? healthy, long expected)
+        => Assert.Equal(expected, HomeDiskMetadataService.SmartCacheTtl(healthy));
+
+    [Fact]
+    public async Task UnknownMetadataRetriesEarlierThenRetainsCompleteObservation()
+    {
+        long clock = 0;
+        int reads = 0;
+        var unknown = new HomeDiskMetadataService.Snapshot(null, PhysicalDriveKind.Unknown, false);
+        var known = new HomeDiskMetadataService.Snapshot("synthetic model", PhysicalDriveKind.Ssd, false);
+        var slot = new DriveMetadataSlot<HomeDiskMetadataService.Snapshot>(
+            _ => Task.FromResult(++reads == 1 ? unknown : known),
+            () => clock, HomeDiskMetadataService.MetadataCacheTtl);
+        Assert.Same(unknown, await slot.ReadAsync("C:"));
+        clock = 9999;
+        Assert.Same(unknown, await slot.ReadAsync("C:"));
+        Assert.Equal(1, reads);
+        clock = 10000;
+        Assert.Same(known, await slot.ReadAsync("C:"));
+        Assert.Equal(2, reads);
+        clock = 129999;
+        Assert.Same(known, await slot.ReadAsync("C:"));
+        Assert.Equal(2, reads);
+        clock = 130000;
+        Assert.Same(known, await slot.ReadAsync("C:"));
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public async Task SlowReadCacheLifetimeStartsAtCompletion()
+    {
+        long clock = 0;
+        int reads = 0;
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slot = new DriveMetadataSlot<string>(
+            _ => ++reads == 1 ? gate.Task : Task.FromResult("fresh"),
+            () => clock, _ => 10000);
+        var pending = slot.ReadAsync("D:");
+        clock = 30000;
+        gate.SetResult("first");
+        Assert.Equal("first", await pending);
+        clock = 39999;
+        Assert.Equal("first", await slot.ReadAsync("D:"));
+        clock = 40000;
+        Assert.Equal("fresh", await slot.ReadAsync("D:"));
+        Assert.Equal(2, reads);
+    }
+
+    [Fact]
+    public async Task FailedReadDoesNotBlockLaterRetryOrBecomeCached()
+    {
+        int reads = 0;
+        var slot = new DriveMetadataSlot<string>(_ => ++reads == 1
+            ? Task.FromException<string>(new InvalidOperationException("synthetic provider failure"))
+            : Task.FromResult("fresh"));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => { await slot.ReadAsync("E:"); });
+        Assert.Equal(0, slot.CachedCount);
+        Assert.Equal("fresh", await slot.ReadAsync("E:"));
+        Assert.Equal(2, reads);
+    }
+
     [Fact]
     public async Task CacheExpiresAndCannotGrowBeyondAlphabet()
     {

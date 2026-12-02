@@ -1,4 +1,5 @@
 using OptimizerWpf.Services;
+using OptimizerWpf.Views;
 
 namespace OptimizerWpf.Tests;
 
@@ -30,6 +31,22 @@ public class SharedTelemetryTests
     [InlineData(1000L, 2000L, 0.0)]
     public void NetworkRatesUseActualElapsedWindow(long now, long previous, double expected)
         => Assert.Equal(expected, NetworkTrafficService.ElapsedWindowSeconds(now, previous));
+
+    [Theory]
+    [InlineData(1000L, 3000L, 2000L, 1000.0)]
+    [InlineData(1000L, 1000L, 2000L, 0.0)]
+    [InlineData(1000L, 16000L, 15000L, 1000.0)]
+    public void HomeNetworkGraphUsesActualMonotonicInterval(long before, long after, long elapsed, double expected)
+        => Assert.Equal(expected, HomeView.NetworkSampleRate(before, after, elapsed, 15000));
+
+    [Theory]
+    [InlineData(1000L, 900L, 2000L)]
+    [InlineData(1000L, 2000L, 0L)]
+    [InlineData(1000L, 2000L, -1L)]
+    [InlineData(1000L, 2000L, 15001L)]
+    [InlineData(-1L, 1000L, 2000L)]
+    public void HomeNetworkGraphRejectsDiscontinuousSamples(long before, long after, long elapsed)
+        => Assert.Null(HomeView.NetworkSampleRate(before, after, elapsed, 15000));
 
     [Fact]
     public void GpuUsageUsesBusiestPhysicalEngine()
