@@ -155,7 +155,7 @@ namespace OptimizerWpf.Tests
         public void GitProcessUsesExplicitExecutableAndDisablesHooksAndFsmonitor()
         {
             var executable = @"C:\Program Files\Git\cmd\git.exe";
-            var repo = @"C:\Users\Example\My Repo";
+            var repo = @"C:\Users\test\My Repo";
             var psi = GitRepoUpdateService.BuildGitStartInfo(executable, repo, "fetch", "--quiet");
             Assert.Equal(executable, psi.FileName);
             Assert.Equal(Path.GetDirectoryName(executable), psi.WorkingDirectory);
