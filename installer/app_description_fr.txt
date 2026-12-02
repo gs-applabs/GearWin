@@ -1,59 +1,21 @@
-GearWin - Complete PC Care
+﻿GearWin — Complete PC Care
 
-Des outils complets pour entretenir, nettoyer et améliorer votre PC.
+Outil libre et gratuit de maintenance pour Windows 11.
 
-Un outil de maintenance et d'optimisation gratuit et open source pour Windows 11, conçu pour
-réunir en un seul endroit tout ce dont un utilisateur a besoin pour garder son PC rapide, propre,
-sécurisé et sous son propre contrôle - fini la recherche parmi des dizaines d'outils séparés ou la
-modification manuelle du registre Windows.
+* Accueil — état du système, maintenance rapide et état du réseau.
 
-L'application est organisée en 9 onglets :
+* Mises à jour et applications — mises à jour des applications, de Windows et des pilotes ; applications installées et recommandées.
 
-* Accueil - La vue d'ensemble de votre PC en un coup d'œil : score de santé du système (avec un
-  graphique de tendance et un badge d'état S.M.A.R.T. du disque), actions de maintenance rapides,
-  analyse de l'espace disque et état de la connexion réseau avec un graphique de débit en direct.
+* État et réparation — réparation, performances, nettoyage et démarrage.
 
-* Mises à jour & Applications - Recherchez en une fois les mises à jour des applications, de Windows
-  et des pilotes depuis plusieurs sources fiables, installez-les en lot, supprimez les composants
-  Windows inutiles ou installez les applications recommandées en un clic.
+* Sécurité et confidentialité — contrôles de sécurité, outils réseau et gestion locale des mots de passe.
 
-* Nettoyage & Performance - Activez le mode Bureau, Jeu ou Ultimate Performance, libérez la RAM
-  instantanément (avec un vrai chiffre avant/après), nettoyez fichiers temporaires et caches, et
-  maîtrisez ce qui démarre avec Windows.
+* Jeux et multimédia — bibliothèque de jeux, réglages par jeu et sauvegarde des parties.
 
-* Santé & Réparation - Vérifiez et réparez les fichiers système (SFC/DISM), le disque (CHKDSK) et
-  WinRE, nettoyez le registre en toute sécurité (avec une sauvegarde automatique avant chaque
-  modification) et suivez la santé du disque dans le temps.
+* Réglages Windows — interface, performances et confidentialité avec options de restauration.
 
-* Sécurité & Confidentialité - Lancez une analyse rapide avec Windows Defender, examinez les règles
-  du pare-feu et les ports ouverts, bloquez la télémétrie Microsoft, gérez localement les mots de
-  passe des navigateurs et réinitialisez ou réglez le réseau (DNS, hosts) en un clic.
+* Système et outils — informations sur les périphériques et codecs, rapports, sauvegardes système, migration et récupération.
 
-* Jeux & Multimédia - Votre bibliothèque Steam/Epic/GOG/Ubisoft/Xbox avec lancement, profils GPU/gaming par jeu et nettoyage du cache des launchers ; vérification des écrans, de l'audio et de la caméra/du micro, détection des codecs et convertisseur vidéo/audio avec conversion par lot.
+20 thèmes et 5 skins, modes clair/sombre et 14 langues d’interface. La conversion de fichiers relève des applications multimédias Opsis distinctes, pas de GearWin. Consultez les avertissements avant toute maintenance, migration ou récupération ; certaines opérations nécessitent des droits administrateur ou du matériel compatible. L’aide contient les instructions et les informations de licence.
 
-* Réglages Windows - Des dizaines de réglages d'interface/performance/confidentialité Windows,
-  activables en un clic, avec restauration sûre de la valeur d'origine, des entrées de menu
-  contextuel personnalisées, et des profils de paramètres nommés ou basés sur des fichiers que
-  vous pouvez enregistrer et changer instantanément.
-
-* Sauvegardes & Rapports - Exportez des rapports (PDF/TXT, ZIP de diagnostic, rapport de batterie,
-  pack de problème) et gérez points de restauration, sauvegardes du registre et des pilotes au même
-  endroit.
-
-* Système & Outils - Consultez une analyse complète de votre matériel dans « Mon appareil », puis
-  utilisez les outils : maintenance complète en un clic, boîte à outils Windows, WSL, historique USB
-  et plus.
-
-Extras : une icône dans la barre système avec des actions rapides (Nettoyage Rapide, Vérification
-de Santé, mini popup en direct CPU/RAM/réseau) et un widget de bureau optionnel toujours visible,
-21 thèmes visuels avec modes clair/sombre et arrière-plans animés, un skin « Windows Classic » et
-« Microsoft PC Manager », et une détection automatique de la langue d'affichage de votre Windows
-au premier lancement.
-
-Prend entièrement en charge 14 langues (grec, anglais, allemand, français, espagnol, italien,
-russe, chinois, japonais, portugais, coréen, turc, arabe, hindi), et est distribué gratuitement sous licence
-MIT. Certaines fonctionnalités individuelles reposent sur des bibliothèques open source distinctes
-sous leur propre licence (voir la page Licence de cet assistant d'installation) - détails complets
-dans l'onglet Aide > Licence de l'application elle-même.
-
-Cliquez sur « Suivant » pour continuer l'installation.
+Cliquez sur Suivant.

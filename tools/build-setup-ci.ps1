@@ -5,6 +5,17 @@ Push-Location $root
 try {
     # Release builds require the pinned application icon assets; never fetch them in the running app.
     & "$PSScriptRoot/prepare-recommended-icons.ps1"
+    # The ordinary offline regression pass may precede asset preparation.
+    # Rebuild the test project against the prepared embedded resources, and
+    # require every icon to decode before publishing the installer.
+    $previousIconRequirement = $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS
+    try {
+        $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS = '1'
+        dotnet test wpf/OptimizerWpf.Tests -c Release --filter 'FullyQualifiedName=OptimizerWpf.Tests.RecommendedIconTests.RequiredBuildContainsAllDecodableProductIcons' --logger 'console;verbosity=normal' --blame-hang-timeout 4m --blame-hang-dump-type none
+        if ($LASTEXITCODE -ne 0) { throw 'Required embedded recommendation icons failed validation' }
+    } finally {
+        $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS = $previousIconRequirement
+    }
     dotnet publish wpf/OptimizerWpf/OptimizerWpf.csproj -c Release -r win-x64 --self-contained true -o wpf/OptimizerWpf/publish/win-x64
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
     dotnet publish migration/GearWin.Migration.Cli -c Release -r win-x64 --self-contained true -o wpf/OptimizerWpf/publish/win-x64/migration

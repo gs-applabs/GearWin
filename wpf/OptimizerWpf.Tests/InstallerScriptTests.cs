@@ -50,6 +50,29 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void AllInstallerDescriptionsMatchTheSevenTabCatalog()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var installer = Path.Combine(dir!.FullName, "installer");
+            var descriptions = System.Text.RegularExpressions.Regex.Matches(Iss(), @"InfoBeforeFile: ""([^""]+)""")
+                .Select(match => match.Groups[1].Value).ToArray();
+            Assert.Equal(14, descriptions.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Equal(14, descriptions.Length);
+            foreach (var name in descriptions)
+            {
+                var body = File.ReadAllText(Path.Combine(installer, name));
+                Assert.Equal(7, body.Split('\n').Count(line => line.StartsWith("* ", StringComparison.Ordinal)));
+                Assert.Contains("20", body);
+                Assert.Contains("5", body);
+                Assert.Contains("14", body);
+                Assert.Contains("GearWin", body);
+                Assert.Contains("Opsis", body);
+            }
+        }
+
+        [Fact]
         public void IntroIsOptionalSilentSafeAndUsesThePinnedMaster()
         {
             var iss = Iss();
