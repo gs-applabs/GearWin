@@ -219,21 +219,41 @@ namespace OptimizerWpf.Views
         {
             var wantEnabled = ToggleScheduledMaintenance.IsChecked == true;
             ToggleScheduledMaintenance.IsEnabled = false;
-            StatusService.SetBusy(LanguageService.T("Ready"));
-            var ok = await AdvancedToolsService.SetScheduledMaintenanceAsync(wantEnabled);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            ToggleScheduledMaintenance.IsEnabled = true;
-            if (ok)
+            using var status = StatusService.BeginScope(LanguageService.T("Ready"));
+            var previous = AppSettingsService.Current.ScheduledMaintenanceEnabled;
+            bool ok = false;
+            try
             {
-                AppSettingsService.Current.ScheduledMaintenanceEnabled = wantEnabled;
-                AppSettingsService.Save();
+                if (!wantEnabled)
+                {
+                    // Revoke the persisted opt-in first: an orphaned scheduled
+                    // task must be unable to authorize unattended cleanup.
+                    AppSettingsService.Current.ScheduledMaintenanceEnabled = false;
+                    if (!AppSettingsService.TrySave())
+                        AppSettingsService.Current.ScheduledMaintenanceEnabled = previous;
+                    else ok = await AdvancedToolsService.SetScheduledMaintenanceAsync(false);
+                }
+                else if (await AdvancedToolsService.SetScheduledMaintenanceAsync(true))
+                {
+                    AppSettingsService.Current.ScheduledMaintenanceEnabled = true;
+                    ok = AppSettingsService.TrySave();
+                    if (!ok)
+                    {
+                        AppSettingsService.Current.ScheduledMaintenanceEnabled = previous;
+                        if (!previous) await AdvancedToolsService.SetScheduledMaintenanceAsync(false);
+                    }
+                }
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Scheduled maintenance: " + ex.GetType().Name); }
+            finally
+            {
+                ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
+                ToggleScheduledMaintenance.IsEnabled = true;
                 UpdateScheduledMaintenanceStatusText();
+                status.End(LanguageService.T("Ready"));
             }
-            else
-            {
-                ToggleScheduledMaintenance.IsChecked = !wantEnabled;
+            if (!ok)
                 ThemedMessageBox.Show(LanguageService.T("Opt_ScheduledMaintenanceFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
         }
 
         // Πλέον καλεί το ΠΛΗΡΕΣ Office/Gaming Mode (Set-OfficeMode/Disable-OfficeMode κ.λπ. του

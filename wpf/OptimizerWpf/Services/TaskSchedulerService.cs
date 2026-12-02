@@ -122,7 +122,8 @@ namespace OptimizerWpf.Services
                 // Exit zero alone is not evidence that the registered action
                 // is the requested action. Read back the exact task XML.
                 var readback = await QueryAsync("/Query", "/TN", taskName, "/XML");
-                return readback is { } actual && ActionsMatch(xml, actual);
+                return readback is { } actual && ActionsMatch(xml, actual) &&
+                    (!IsWeeklyTask(xml) || WeeklyPolicyMatches(xml, actual));
             }
             catch (Exception ex) { Trace.TraceError(ex.Message); return false; }
             finally
@@ -165,6 +166,80 @@ namespace OptimizerWpf.Services
                 return e.HasValue && a.HasValue &&
                     string.Equals(e.Value.Command, a.Value.Command, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(e.Value.Arguments, a.Value.Arguments, StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        private static System.Xml.Linq.XElement? ReadTask(string xml)
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(xml),
+                new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    XmlResolver = null, MaxCharactersInDocument = 256 * 1024 });
+            return System.Xml.Linq.XDocument.Load(reader).Root;
+        }
+
+        private static bool IsWeeklyTask(string xml)
+        {
+            System.Xml.Linq.XNamespace ns = Ns;
+            return ReadTask(xml)?.Element(ns + "Triggers")?.Element(ns + "CalendarTrigger")?.Element(ns + "ScheduleByWeek") != null;
+        }
+
+        internal static bool WeeklyPolicyMatches(string expected, string actual)
+        {
+            try
+            {
+                System.Xml.Linq.XNamespace ns = Ns;
+                var e = ReadTask(expected);
+                var a = ReadTask(actual);
+                if (e?.Name != ns + "Task" || a?.Name != ns + "Task") return false;
+                string? Value(System.Xml.Linq.XElement? root, params string[] path)
+                {
+                    foreach (var name in path)
+                    {
+                        var nodes = root?.Elements(ns + name).ToArray();
+                        if (nodes?.Length != 1) return null;
+                        root = nodes[0];
+                    }
+                    return root?.Value;
+                }
+                bool OneChild(System.Xml.Linq.XElement? root, string parent, string child)
+                {
+                    var p = root?.Elements(ns + parent).ToArray();
+                    return p?.Length == 1 && p[0].Elements().Count() == 1 && p[0].Element(ns + child) != null;
+                }
+                if (!OneChild(e, "Triggers", "CalendarTrigger") || !OneChild(a, "Triggers", "CalendarTrigger") ||
+                    !OneChild(e, "Principals", "Principal") || !OneChild(a, "Principals", "Principal")) return false;
+                var et = e.Element(ns + "Triggers")!.Element(ns + "CalendarTrigger")!;
+                var at = a.Element(ns + "Triggers")!.Element(ns + "CalendarTrigger")!;
+                if (et.Elements().Any(x => x.Name != ns + "StartBoundary" && x.Name != ns + "Enabled" && x.Name != ns + "ScheduleByWeek") ||
+                    at.Elements().Any(x => x.Name != ns + "StartBoundary" && x.Name != ns + "Enabled" && x.Name != ns + "ScheduleByWeek")) return false;
+                if (!OneChild(et.Element(ns + "ScheduleByWeek"), "DaysOfWeek", "Sunday") ||
+                    !OneChild(at.Element(ns + "ScheduleByWeek"), "DaysOfWeek", "Sunday") ||
+                    Value(et, "ScheduleByWeek", "WeeksInterval") != "1" ||
+                    Value(at, "ScheduleByWeek", "WeeksInterval") != "1" ||
+                    Value(et, "StartBoundary") != Value(at, "StartBoundary") ||
+                    Value(at, "Enabled") != "true") return false;
+                var ep = e.Element(ns + "Principals")!.Element(ns + "Principal")!;
+                var ap = a.Element(ns + "Principals")!.Element(ns + "Principal")!;
+                string? NormalizeUser(string? user)
+                {
+                    if (string.IsNullOrWhiteSpace(user)) return null;
+                    try { return new SecurityIdentifier(user).Value; } catch { }
+                    try { return ((SecurityIdentifier)new NTAccount(user).Translate(typeof(SecurityIdentifier))).Value; } catch { return user; }
+                }
+                var eu = NormalizeUser(Value(ep, "UserId"));
+                var au = NormalizeUser(Value(ap, "UserId"));
+                if (eu == null || !string.Equals(eu, au, StringComparison.OrdinalIgnoreCase) ||
+                    Value(ap, "LogonType") != "InteractiveToken" || Value(ap, "RunLevel") != "HighestAvailable" ||
+                    (string?)a.Element(ns + "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
+                foreach (var key in new[] { "MultipleInstancesPolicy", "DisallowStartIfOnBatteries",
+                    "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
+                    "Enabled", "WakeToRun", "ExecutionTimeLimit" })
+                {
+                    var wanted = Value(e, "Settings", key);
+                    if (wanted == null || Value(a, "Settings", key) != wanted) return false;
+                }
+                return true;
             }
             catch { return false; }
         }

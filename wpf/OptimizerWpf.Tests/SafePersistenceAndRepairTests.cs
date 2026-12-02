@@ -165,6 +165,43 @@ public class SafePersistenceAndRepairTests
         Assert.False(TaskSchedulerService.ActionsMatch(xml, "<!DOCTYPE Task [<!ENTITY x 'test'>]><Task>&x;</Task>"));
     }
 
+    [Fact]
+    public void SettingsExternalUnknownFieldsCannotBeSilentlyOverwritten()
+    {
+        var dir = Directory.CreateTempSubdirectory("gw_settings_document_").FullName;
+        var path = Path.Combine(dir, "settings.json");
+        try
+        {
+            var original = "{\"Language\":\"el\"}";
+            var external = "{\"Language\":\"el\",\"FutureOption\":true}";
+            File.WriteAllText(path, external);
+            var baseline = System.Text.Json.JsonSerializer.Serialize(AppSettingsService.ParseSettings(original));
+            Assert.Throws<IOException>(() => AppSettingsService.WriteSettingsWithBackup(path,
+                "{\"Language\":\"en\"}", baseline, expectedDocument: original));
+            Assert.Equal(external, File.ReadAllText(path));
+            Assert.False(File.Exists(path + ".bak"));
+            Assert.True(AppSettingsService.SameSettingsDocument(original, "{ \"Language\" : \"el\" }"));
+            Assert.Equal(AppSettingsService.SettingsMutexName(path), AppSettingsService.SettingsMutexName(path.ToUpperInvariant()));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData("<Sunday />", "<Monday />")]
+    [InlineData("<WeeksInterval>1</WeeksInterval>", "<WeeksInterval>2</WeeksInterval>")]
+    [InlineData("03:00:00", "04:00:00")]
+    [InlineData("HighestAvailable", "LeastPrivilege")]
+    [InlineData("InteractiveToken", "Password")]
+    [InlineData("<UserId>S-1-5-18</UserId>", "<UserId>S-1-5-19</UserId>")]
+    [InlineData("<StartWhenAvailable>true</StartWhenAvailable>", "<StartWhenAvailable>false</StartWhenAvailable>")]
+    [InlineData("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", "<DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>")]
+    public void WeeklySchedulerReadbackRefusesDifferentPolicy(string original, string replacement)
+    {
+        var xml = TaskSchedulerService.BuildWeeklyTaskXml(@"C:\GearWin\GearWin.exe", "--auto-maintenance", "S-1-5-18", "Maintenance");
+        Assert.True(TaskSchedulerService.WeeklyPolicyMatches(xml, xml));
+        Assert.False(TaskSchedulerService.WeeklyPolicyMatches(xml, xml.Replace(original, replacement)));
+    }
+
     [Theory]
     [InlineData(true, false, @"C:\Windows\Sysnative\Dism.exe")]
     [InlineData(true, true, @"C:\Windows\System32\Dism.exe")]

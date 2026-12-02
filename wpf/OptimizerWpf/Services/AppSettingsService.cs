@@ -183,6 +183,7 @@ namespace OptimizerWpf.Services
 
         private static readonly object PersistenceGate = new();
         private static string? _lastPersisted;
+        private static string? _lastPersistedText;
         private static bool _loadFailed;
 
         public static AppSettings Current
@@ -199,6 +200,7 @@ namespace OptimizerWpf.Services
                         var text = ReadSettingsFile(StorePath);
                         _cache = ParseSettings(text);
                         _lastPersisted = JsonSerializer.Serialize(_cache);
+                        _lastPersistedText = text;
                     }
                     catch (FileNotFoundException) { missing = true; }
                     catch (DirectoryNotFoundException) { missing = true; }
@@ -317,8 +319,13 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        internal static bool WriteSettingsWithBackup(string path, string json, string? lastPersisted, bool explicitRepair = false)
+        internal static bool WriteSettingsWithBackup(string path, string json, string? lastPersisted, bool explicitRepair = false, string? expectedDocument = null)
         {
+            ValidateSettingsPath(path);
+            // Serialize cooperating GearWin writers across processes without a
+            // permanent thread, lock file or unbounded UI wait.
+            using var lease = CoreProcessLease.TryAcquire(SettingsMutexName(path))
+                ?? throw new IOException("Settings are being written by another GearWin process.");
             ValidateSettingsPath(path);
             _ = ParseSettings(json);
             if (!FitsSettings(json)) throw new InvalidDataException("Settings size exceeded.");
@@ -340,7 +347,8 @@ namespace OptimizerWpf.Services
             {
                 var old = ParseSettings(prior);
                 var normalized = JsonSerializer.Serialize(old);
-                if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted))
+                if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted ||
+                    (expectedDocument != null && !SameSettingsDocument(expectedDocument, prior))))
                     throw new IOException("Settings changed outside GearWin.");
                 if (normalized == json) return false;
                 var backup = path + ".bak";
@@ -356,6 +364,14 @@ namespace OptimizerWpf.Services
             }
             return WriteIfChanged(path, json, null, expectedCurrentText: prior);
         }
+
+        internal static string SettingsMutexName(string path) =>
+            @"Global\GearWin.Settings.v1." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+
+        internal static bool SameSettingsDocument(string expected, string actual) =>
+            System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(expected),
+                System.Text.Json.Nodes.JsonNode.Parse(actual));
 
         internal const int MaxSettingsBytes = 16 * 1024 * 1024;
 
@@ -416,8 +432,9 @@ namespace OptimizerWpf.Services
                 // Never replace an unreadable original with default settings.
                 if (_loadFailed || !FitsSettings(json)) return false;
                 ValidateStorePath();
-                WriteSettingsWithBackup(StorePath, json, _lastPersisted);
+                bool changed = WriteSettingsWithBackup(StorePath, json, _lastPersisted, expectedDocument: _lastPersistedText);
                 _lastPersisted = json;
+                if (changed) _lastPersistedText = json;
                 return true;
             }
             catch (Exception ex)
@@ -427,9 +444,11 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static void Save()
+        public static void Save() => TrySave();
+
+        internal static bool TrySave()
         {
-            lock (PersistenceGate) SaveCore();
+            lock (PersistenceGate) return SaveCore();
         }
 
         public static bool Export(string destinationPath)
@@ -463,6 +482,7 @@ namespace OptimizerWpf.Services
                     WriteSettingsWithBackup(StorePath, json, null, explicitRepair: true);
                     _cache = null;
                     _lastPersisted = null;
+                    _lastPersistedText = null;
                     _loadFailed = false;
                     return true;
                 }
