@@ -10,6 +10,8 @@ namespace OptimizerWpf.Services;
 // Callers serialize mutations with a resource-specific cross-process lease.
 internal static class ProtectedOperationJournal
 {
+    internal const int MaxJournalBytes = 65536;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
@@ -29,7 +31,7 @@ internal static class ProtectedOperationJournal
         catch (DirectoryNotFoundException) { return null; }
         if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted operation journal.");
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > 65536) throw new InvalidDataException("Oversized operation journal.");
+        if (stream.Length > MaxJournalBytes) throw new InvalidDataException("Oversized operation journal.");
         return Parse(stream, validate);
     }
 
@@ -37,7 +39,18 @@ internal static class ProtectedOperationJournal
     {
         try
         {
-            using var doc = JsonDocument.Parse(stream);
+            // Enforce the limit on the bytes actually read, even for streams
+            // without a reliable Length or when a source changes during reading.
+            var bytes = new byte[MaxJournalBytes + 1];
+            int length = 0;
+            while (length < bytes.Length)
+            {
+                int read = stream.Read(bytes, length, bytes.Length - length);
+                if (read == 0) break;
+                length += read;
+            }
+            if (length > MaxJournalBytes) throw new InvalidDataException("Oversized operation journal.");
+            using var doc = JsonDocument.Parse(bytes.AsMemory(0, length));
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("Expected operation journal object.");
             RejectDuplicateFields(doc.RootElement);
@@ -70,7 +83,7 @@ internal static class ProtectedOperationJournal
         if (replace && Read<T>(path, validate) == null)
             throw new IOException("Cannot replace a missing operation journal.");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options);
-        if (bytes.Length > 65536) throw new InvalidDataException("Oversized operation journal.");
+        if (bytes.Length > MaxJournalBytes) throw new InvalidDataException("Oversized operation journal.");
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         bool owned = false;
         try

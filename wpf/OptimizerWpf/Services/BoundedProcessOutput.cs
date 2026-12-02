@@ -25,8 +25,9 @@ internal static class BoundedProcessOutput
         while ((count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
         {
             token.ThrowIfCancellationRequested();
-            if (count > maxChars - text.Length) exceeded = true;
-            if (!exceeded) text.Append(buffer, 0, count);
+            int take = Math.Min(count, maxChars - text.Length);
+            if (take > 0) text.Append(buffer, 0, take);
+            if (take < count) exceeded = true;
         }
         token.ThrowIfCancellationRequested();
         return (text.ToString(), exceeded);

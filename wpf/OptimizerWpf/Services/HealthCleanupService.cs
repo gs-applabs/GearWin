@@ -755,20 +755,11 @@ Write-Output $brokenCount
         internal static async Task<string> ReadBoundedOutputAsync(TextReader reader, int limit = 32768)
         {
             if (limit < 1 || limit > 65536) throw new ArgumentOutOfRangeException(nameof(limit));
-            var buffer = new char[4096];
-            var output = new System.Text.StringBuilder(Math.Min(limit, 4096));
-            bool truncated = false;
-            int count;
-            // Keep draining even when the display buffer is full so the child cannot block on its pipe.
-            while ((count = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) != 0)
-            {
-                int remaining = Math.Max(0, limit - output.Length);
-                int take = Math.Min(remaining, count);
-                if (take > 0) output.Append(buffer, 0, take);
-                if (take < count) truncated = true;
-            }
-            if (truncated) output.Append("\n[Output truncated]");
-            return output.ToString();
+            // Mutation clients retain the bounded display prefix, but never
+            // cancel or terminate a running servicing transaction.
+            var result = await BoundedProcessOutput.ReadAsync(reader, limit, System.Threading.CancellationToken.None)
+                .ConfigureAwait(false);
+            return result.Exceeded ? result.Text + "\n[Output truncated]" : result.Text;
         }
 
     }

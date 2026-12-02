@@ -31,6 +31,9 @@ public class SafePersistenceAndRepairTests
     [InlineData(10, 20)]
     [InlineData(20, 20)]
     [InlineData(100000, 20)]
+    [InlineData(4097, 4096)]
+    [InlineData(8195, 4097)]
+    [InlineData(65537, 65536)]
     public async Task RepairOutputDrainsAllDataButRetainsBoundedText(int length, int limit)
     {
         using var reader = new StringReader(new string('x', length));
@@ -39,6 +42,20 @@ public class SafePersistenceAndRepairTests
         Assert.Equal(-1, reader.Peek());
         if (length > limit) Assert.Equal(new string('x', limit) + "\n[Output truncated]", result);
         else Assert.Equal(length, result.Length);
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(5, 4)]
+    [InlineData(8195, 4097)]
+    public async Task SharedPipeReaderKeepsExactPrefixAndDrains(int length, int limit)
+    {
+        var input = new string('a', length);
+        using var reader = new StringReader(input);
+        var result = await BoundedProcessOutput.ReadAsync(reader, limit, System.Threading.CancellationToken.None);
+        Assert.Equal(input[..Math.Min(length, limit)], result.Text);
+        Assert.Equal(length > limit, result.Exceeded);
+        Assert.Equal(-1, reader.Peek());
     }
 
     [Fact]
@@ -165,6 +182,26 @@ public class SafePersistenceAndRepairTests
         using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
         Assert.Throws<InvalidDataException>(() => ProtectedOperationJournal.Parse<FixtureJournal>(
             stream, v => v.Items != null && v.Items.Length == 1));
+    }
+
+    [Theory]
+    [InlineData(65535, true)]
+    [InlineData(65536, true)]
+    [InlineData(65537, false)]
+    [InlineData(131072, false)]
+    public void ProtectedJournalBoundsActualBytesBeforeParsing(int size, bool accepted)
+    {
+        const string json = "{\"Items\":[{\"Value\":42}]}";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.PadRight(size)));
+        if (accepted)
+            Assert.Equal(42, Assert.Single(ProtectedOperationJournal.Parse<FixtureJournal>(
+                stream, v => v.Items != null && v.Items.Length == 1).Items).Value);
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => ProtectedOperationJournal.Parse<FixtureJournal>(
+                stream, v => v.Items != null && v.Items.Length == 1));
+            Assert.Equal(65537L, stream.Position);
+        }
     }
 
     [Fact]
