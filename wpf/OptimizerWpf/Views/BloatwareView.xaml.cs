@@ -157,7 +157,7 @@ namespace OptimizerWpf.Views
                 foreach (var row in _recommended)
                     row.InstalledState = inventory.TryGetValue(row.App.WingetId, out var state) ? state : null;
                 TxtRecommendedStatus.Text = _recommended.Any(row => row.InstalledState == null)
-                    ? (LanguageService.Current == "el" ? "Ορισμένες εφαρμογές χρειάζονται επιβεβαίωση." : "Some apps need verification.")
+                    ? LanguageService.T("Bloatware_SomeUnconfirmed")
                     : LanguageService.T("Bloatware_ReadyDot");
             }
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -224,7 +224,7 @@ namespace OptimizerWpf.Views
                 {
                     row.InstalledState = await BloatwareService.ProbeInstalledAsync(row.App.WingetId);
                     if (row.InstalledState == null)
-                        TxtRecommendedStatus.Text = LanguageService.Current == "el" ? "Αδυναμία επιβεβαίωσης εγκατάστασης." : "Installation state could not be verified.";
+                        TxtRecommendedStatus.Text = LanguageService.T("Bloatware_InstallStateUnconfirmed");
                     return;
                 }
                 var ok = row.IsInstalled
@@ -548,12 +548,13 @@ namespace OptimizerWpf.Views
         public bool? InstalledState
         {
             get => _installedState;
-            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); }
+            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); PropertyChanged?.Invoke(this, new(nameof(AccessibleActionName))); }
         }
         public bool IsInstalled { get => InstalledState == true; set => InstalledState = value; }
         public string ButtonLabel => InstalledState == null
-            ? (LanguageService.Current == "el" ? "Έλεγχος" : "Verify")
+            ? LanguageService.T("Bloatware_VerifyState")
             : IsInstalled ? LanguageService.T("Bloatware_Uninstall") : LanguageService.T("Bloatware_Install");
+        public string AccessibleActionName => $"{ButtonLabel}: {App.Title}";
         public Visibility IconFallbackVisibility => _icon == null ? Visibility.Visible : Visibility.Collapsed;
 
         // Ρητό αίτημα χρήστη: "βάλε τα logos των εφαρμογών" - πραγματικό εικονίδιο ΜΟΝΟ αν η εφαρμογή

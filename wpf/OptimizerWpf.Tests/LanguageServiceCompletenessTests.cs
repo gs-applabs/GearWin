@@ -109,6 +109,21 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void RecommendationAndMaintenanceMessagesUseAllLanguages()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Bloatware_VerifyState", "Bloatware_SomeUnconfirmed",
+                "Bloatware_InstallStateUnconfirmed", "Adv_FullMaintenanceConfirm" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+            Assert.Contains("DISM RestoreHealth", dictionary["Adv_FullMaintenanceConfirm"]);
+            Assert.Contains("SFC", dictionary["Adv_FullMaintenanceConfirm"]);
+            Assert.Contains("MuiCache", dictionary["Health_RegBackupHistoryDesc"]);
+            Assert.DoesNotContain(".reg", dictionary["Health_RegBackupHistoryDesc"]);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

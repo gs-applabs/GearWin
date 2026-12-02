@@ -44,6 +44,10 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Bloatware_VerifyState"] = "Έλεγχος",
+                ["Bloatware_SomeUnconfirmed"] = "Ορισμένες εφαρμογές χρειάζονται επιβεβαίωση.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Η κατάσταση εγκατάστασης δεν επιβεβαιώθηκε.",
+                ["Adv_FullMaintenanceConfirm"] = "Να εκτελεστεί συντηρητικός καθαρισμός προσωρινών αρχείων, DISM RestoreHealth και SFC; Η επισκευή μπορεί να απαιτήσει χρόνο και σύνδεση στο Internet.",
                 ["TransferUi_Copy"] = "Αντιγραφή σε νέο φάκελο",
                 ["TransferUi_Bundle"] = "Πακέτο επιλεγμένων φακέλων",
                 ["TransferUi_Verify"] = "Επαλήθευση πακέτου προφίλ",
@@ -461,7 +465,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Διαγραφή Επιλεγμένων",
                 ["Health_RegCleanPrompt"] = "Πατήστε 'Σάρωση Μητρώου' για έναρξη.",
                 ["Health_RegBackupHistory"] = "Ιστορικό Backup Registry",
-                ["Health_RegBackupHistoryDesc"] = "Κάθε διαγραφή του Registry Cleaner (παραπάνω, ή μέσω του Πλήρους Ελέγχου Υγείας) παίρνει αυτόματο .reg backup πριν εφαρμοστεί - εδώ μπορείτε να δείτε και να επαναφέρετε παλιά backups.",
+                ["Health_RegBackupHistoryDesc"] = "Εδώ εμφανίζονται τα προστατευμένα αντίγραφα των επιλεγμένων εγγραφών MuiCache που αφαιρέθηκαν από το GearWin. Η επαναφορά ελέγχει τις εγγραφές πριν από την εφαρμογή.",
                 ["Health_OpenBackupFolder"] = "Άνοιγμα Φακέλου",
                 ["Health_RestoreBackup"] = "Επαναφορά",
                 ["Health_RegBackupEmpty"] = "Δεν υπάρχουν ακόμα backups - θα εμφανιστούν εδώ μετά τον πρώτο καθαρισμό registry.",
@@ -1918,6 +1922,10 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Bloatware_VerifyState"] = "Verify",
+                ["Bloatware_SomeUnconfirmed"] = "Some apps need verification.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Installation state could not be verified.",
+                ["Adv_FullMaintenanceConfirm"] = "Run conservative temporary-file cleanup, DISM RestoreHealth and SFC? Repair may take time and require Internet access.",
                 ["TransferUi_Copy"] = "Copy to new folder",
                 ["TransferUi_Bundle"] = "Selected folder bundle",
                 ["TransferUi_Verify"] = "Verify profile bundle",
@@ -2333,7 +2341,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Delete Selected",
                 ["Health_RegCleanPrompt"] = "Press 'Scan Registry' to begin.",
                 ["Health_RegBackupHistory"] = "Registry Backup History",
-                ["Health_RegBackupHistoryDesc"] = "Every deletion made by the Registry Cleaner (above, or via the Full Health Check) takes an automatic .reg backup before applying - view and restore old backups here.",
+                ["Health_RegBackupHistoryDesc"] = "View protected backups of selected MuiCache entries removed by GearWin. Restoration checks entries before applying changes.",
                 ["Health_OpenBackupFolder"] = "Open Folder",
                 ["Health_RestoreBackup"] = "Restore",
                 ["Health_RegBackupEmpty"] = "No backups yet - they'll appear here after the first registry cleanup.",
@@ -3779,6 +3787,10 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Bloatware_VerifyState"] = "Prüfen",
+                ["Bloatware_SomeUnconfirmed"] = "Einige Apps müssen überprüft werden.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Der Installationsstatus konnte nicht bestätigt werden.",
+                ["Adv_FullMaintenanceConfirm"] = "Temporäre Dateien vorsichtig bereinigen und DISM RestoreHealth sowie SFC ausführen? Die Reparatur kann Zeit und Internetzugang erfordern.",
                 ["TransferUi_Copy"] = "In neuen Ordner kopieren",
                 ["TransferUi_Bundle"] = "Paket ausgewählter Ordner",
                 ["TransferUi_Verify"] = "Profilpaket prüfen",
@@ -4194,7 +4206,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Ausgewählte Löschen",
                 ["Health_RegCleanPrompt"] = "Klicken Sie auf 'Registrierung Durchsuchen', um zu beginnen.",
                 ["Health_RegBackupHistory"] = "Registry-Backup-Verlauf",
-                ["Health_RegBackupHistoryDesc"] = "Jede Löschung durch den Registry Cleaner (oben, oder über die Vollständige Systemprüfung) erstellt vorher automatisch ein .reg-Backup - hier können Sie alte Backups ansehen und wiederherstellen.",
+                ["Health_RegBackupHistoryDesc"] = "Geschützte Sicherungen ausgewählter, von GearWin entfernter MuiCache-Einträge anzeigen. Bei der Wiederherstellung werden die Einträge vor der Änderung geprüft.",
                 ["Health_OpenBackupFolder"] = "Ordner Öffnen",
                 ["Health_RestoreBackup"] = "Wiederherstellen",
                 ["Health_RegBackupEmpty"] = "Noch keine Backups - sie erscheinen hier nach der ersten Registry-Bereinigung.",
@@ -5640,6 +5652,10 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Bloatware_VerifyState"] = "Vérifier",
+                ["Bloatware_SomeUnconfirmed"] = "Certaines applications doivent être vérifiées.",
+                ["Bloatware_InstallStateUnconfirmed"] = "L’état d’installation n’a pas pu être confirmé.",
+                ["Adv_FullMaintenanceConfirm"] = "Effectuer un nettoyage prudent des fichiers temporaires, puis DISM RestoreHealth et SFC ? La réparation peut prendre du temps et nécessiter Internet.",
                 ["TransferUi_Copy"] = "Copier dans un nouveau dossier",
                 ["TransferUi_Bundle"] = "Ensemble de dossiers sélectionnés",
                 ["TransferUi_Verify"] = "Vérifier le profil",
@@ -6055,7 +6071,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Supprimer la Sélection",
                 ["Health_RegCleanPrompt"] = "Appuyez sur 'Analyser le Registre' pour commencer.",
                 ["Health_RegBackupHistory"] = "Historique des Sauvegardes Registre",
-                ["Health_RegBackupHistoryDesc"] = "Chaque suppression effectuée par le Nettoyeur de Registre (ci-dessus, ou via le Contrôle de Santé Complet) crée automatiquement une sauvegarde .reg avant application - consultez et restaurez d'anciennes sauvegardes ici.",
+                ["Health_RegBackupHistoryDesc"] = "Consultez les sauvegardes protégées des entrées MuiCache sélectionnées et supprimées par GearWin. La restauration vérifie les entrées avant modification.",
                 ["Health_OpenBackupFolder"] = "Ouvrir le Dossier",
                 ["Health_RestoreBackup"] = "Restaurer",
                 ["Health_RegBackupEmpty"] = "Aucune sauvegarde pour l'instant - elles apparaîtront ici après le premier nettoyage du registre.",
@@ -7501,6 +7517,10 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Bloatware_VerifyState"] = "Verificar",
+                ["Bloatware_SomeUnconfirmed"] = "Algunas aplicaciones requieren verificación.",
+                ["Bloatware_InstallStateUnconfirmed"] = "No se pudo confirmar el estado de instalación.",
+                ["Adv_FullMaintenanceConfirm"] = "¿Realizar una limpieza prudente de archivos temporales y ejecutar DISM RestoreHealth y SFC? La reparación puede requerir tiempo y acceso a Internet.",
                 ["TransferUi_Copy"] = "Copiar a una carpeta nueva",
                 ["TransferUi_Bundle"] = "Paquete de carpetas seleccionadas",
                 ["TransferUi_Verify"] = "Verificar paquete de perfil",
@@ -7916,7 +7936,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Eliminar Seleccionados",
                 ["Health_RegCleanPrompt"] = "Presiona 'Analizar Registro' para comenzar.",
                 ["Health_RegBackupHistory"] = "Historial de Copias de Seguridad del Registro",
-                ["Health_RegBackupHistoryDesc"] = "Cada eliminación realizada por el Limpiador de Registro (arriba, o mediante la Revisión Completa de Salud) crea una copia de seguridad .reg automática antes de aplicarse - consulta y restaura copias antiguas aquí.",
+                ["Health_RegBackupHistoryDesc"] = "Consulta las copias protegidas de las entradas MuiCache seleccionadas y eliminadas por GearWin. La restauración comprueba las entradas antes de aplicar cambios.",
                 ["Health_OpenBackupFolder"] = "Abrir Carpeta",
                 ["Health_RestoreBackup"] = "Restaurar",
                 ["Health_RegBackupEmpty"] = "Aún no hay copias de seguridad - aparecerán aquí después de la primera limpieza del registro.",
@@ -9362,6 +9382,10 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Bloatware_VerifyState"] = "확인",
+                ["Bloatware_SomeUnconfirmed"] = "일부 앱은 확인이 필요합니다.",
+                ["Bloatware_InstallStateUnconfirmed"] = "설치 상태를 확인하지 못했습니다.",
+                ["Adv_FullMaintenanceConfirm"] = "임시 파일을 안전하게 정리하고 DISM RestoreHealth 및 SFC를 실행하시겠습니까? 복구에는 시간과 인터넷 연결이 필요할 수 있습니다.",
                 ["TransferUi_Copy"] = "새 폴더에 복사",
                 ["TransferUi_Bundle"] = "선택한 폴더 패키지",
                 ["TransferUi_Verify"] = "프로필 패키지 확인",
@@ -9777,7 +9801,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "선택 항목 삭제",
                 ["Health_RegCleanPrompt"] = "레지스트리 검사를 눌러 시작하세요.",
                 ["Health_RegBackupHistory"] = "레지스트리 백업 기록",
-                ["Health_RegBackupHistoryDesc"] = "레지스트리 정리(위 항목 또는 전체 상태 검사를 통해)로 삭제될 때마다 적용 전에 자동으로 .reg 백업이 생성됩니다 - 여기서 이전 백업을 확인하고 복원할 수 있습니다.",
+                ["Health_RegBackupHistoryDesc"] = "GearWin에서 제거한 선택된 MuiCache 항목의 보호된 백업을 확인합니다. 복원 시 변경 사항을 적용하기 전에 항목을 검사합니다.",
                 ["Health_OpenBackupFolder"] = "폴더 열기",
                 ["Health_RestoreBackup"] = "복원",
                 ["Health_RegBackupEmpty"] = "아직 백업이 없습니다 - 첫 번째 레지스트리 정리 후에 여기에 표시됩니다.",
@@ -11222,6 +11246,10 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Bloatware_VerifyState"] = "验证",
+                ["Bloatware_SomeUnconfirmed"] = "部分应用需要验证。",
+                ["Bloatware_InstallStateUnconfirmed"] = "无法确认安装状态。",
+                ["Adv_FullMaintenanceConfirm"] = "是否谨慎清理临时文件并运行 DISM RestoreHealth 和 SFC？修复可能需要时间和互联网连接。",
                 ["TransferUi_Copy"] = "复制到新文件夹",
                 ["TransferUi_Bundle"] = "所选文件夹包",
                 ["TransferUi_Verify"] = "验证配置文件包",
@@ -11637,7 +11665,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "删除所选项",
                 ["Health_RegCleanPrompt"] = "点击“扫描注册表”开始。",
                 ["Health_RegBackupHistory"] = "注册表备份历史",
-                ["Health_RegBackupHistoryDesc"] = "注册表清理器（上方，或通过完整健康检查）所做的每次删除操作在应用之前都会自动创建 .reg 备份 - 可在此处查看和还原旧备份。",
+                ["Health_RegBackupHistoryDesc"] = "查看 GearWin 删除的选定 MuiCache 项的受保护备份。还原时会在应用更改前检查这些项。",
                 ["Health_OpenBackupFolder"] = "打开文件夹",
                 ["Health_RestoreBackup"] = "还原",
                 ["Health_RegBackupEmpty"] = "尚无备份 - 首次执行注册表清理后将显示在此处。",
@@ -13083,6 +13111,10 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Bloatware_VerifyState"] = "Verifica",
+                ["Bloatware_SomeUnconfirmed"] = "Alcune app richiedono una verifica.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Impossibile confermare lo stato di installazione.",
+                ["Adv_FullMaintenanceConfirm"] = "Eseguire una pulizia prudente dei file temporanei, DISM RestoreHealth e SFC? La riparazione può richiedere tempo e accesso a Internet.",
                 ["TransferUi_Copy"] = "Copia in una nuova cartella",
                 ["TransferUi_Bundle"] = "Pacchetto delle cartelle selezionate",
                 ["TransferUi_Verify"] = "Verifica pacchetto del profilo",
@@ -13498,7 +13530,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Elimina Selezionati",
                 ["Health_RegCleanPrompt"] = "Premi 'Analizza Registro' per iniziare.",
                 ["Health_RegBackupHistory"] = "Cronologia Backup del Registro",
-                ["Health_RegBackupHistoryDesc"] = "Ogni eliminazione eseguita dalla Pulizia Registro (sopra, o tramite il Controllo Completo dello Stato) crea un backup .reg automatico prima di essere applicata - visualizza e ripristina i backup precedenti qui.",
+                ["Health_RegBackupHistoryDesc"] = "Visualizza le copie protette delle voci MuiCache selezionate e rimosse da GearWin. Il ripristino verifica le voci prima di applicare le modifiche.",
                 ["Health_OpenBackupFolder"] = "Apri Cartella",
                 ["Health_RestoreBackup"] = "Ripristina",
                 ["Health_RegBackupEmpty"] = "Ancora nessun backup - compariranno qui dopo la prima pulizia del registro.",
@@ -14944,6 +14976,10 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Bloatware_VerifyState"] = "Проверить",
+                ["Bloatware_SomeUnconfirmed"] = "Некоторые приложения требуют проверки.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Не удалось подтвердить состояние установки.",
+                ["Adv_FullMaintenanceConfirm"] = "Выполнить осторожную очистку временных файлов, DISM RestoreHealth и SFC? Восстановление может занять время и потребовать доступа к Интернету.",
                 ["TransferUi_Copy"] = "Копировать в новую папку",
                 ["TransferUi_Bundle"] = "Пакет выбранных папок",
                 ["TransferUi_Verify"] = "Проверить пакет профиля",
@@ -15359,7 +15395,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Удалить выбранное",
                 ["Health_RegCleanPrompt"] = "Нажмите \"Сканировать реестр\", чтобы начать.",
                 ["Health_RegBackupHistory"] = "История резервных копий реестра",
-                ["Health_RegBackupHistoryDesc"] = "Перед каждым удалением, выполняемым очисткой реестра (выше или через полную проверку состояния), автоматически создаётся резервная копия .reg - здесь можно просматривать и восстанавливать старые копии.",
+                ["Health_RegBackupHistoryDesc"] = "Просмотр защищённых резервных копий выбранных записей MuiCache, удалённых GearWin. При восстановлении записи проверяются перед внесением изменений.",
                 ["Health_OpenBackupFolder"] = "Открыть папку",
                 ["Health_RestoreBackup"] = "Восстановить",
                 ["Health_RegBackupEmpty"] = "Резервных копий пока нет - они появятся здесь после первой очистки реестра.",
@@ -16805,6 +16841,10 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Bloatware_VerifyState"] = "確認",
+                ["Bloatware_SomeUnconfirmed"] = "一部のアプリは確認が必要です。",
+                ["Bloatware_InstallStateUnconfirmed"] = "インストール状態を確認できませんでした。",
+                ["Adv_FullMaintenanceConfirm"] = "一時ファイルを慎重にクリーンアップし、DISM RestoreHealth と SFC を実行しますか？修復には時間とインターネット接続が必要な場合があります。",
                 ["TransferUi_Copy"] = "新しいフォルダーにコピー",
                 ["TransferUi_Bundle"] = "選択したフォルダーのパッケージ",
                 ["TransferUi_Verify"] = "プロファイルパッケージを検証",
@@ -17220,7 +17260,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "選択項目を削除",
                 ["Health_RegCleanPrompt"] = "「レジストリをスキャン」を押して開始してください。",
                 ["Health_RegBackupHistory"] = "レジストリバックアップの履歴",
-                ["Health_RegBackupHistoryDesc"] = "レジストリクリーナー（上記、または総合ヘルスチェック経由）による削除は、適用前に必ず自動で.regバックアップを作成します。過去のバックアップの表示と復元はここから行えます。",
+                ["Health_RegBackupHistoryDesc"] = "GearWin が削除した選択済み MuiCache エントリの保護されたバックアップを表示します。復元時は変更を適用する前にエントリを確認します。",
                 ["Health_OpenBackupFolder"] = "フォルダーを開く",
                 ["Health_RestoreBackup"] = "復元",
                 ["Health_RegBackupEmpty"] = "バックアップはまだありません。最初のレジストリクリーンアップ後にここに表示されます。",
@@ -18666,6 +18706,10 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Bloatware_VerifyState"] = "Verificar",
+                ["Bloatware_SomeUnconfirmed"] = "Algumas aplicações precisam de verificação.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Não foi possível confirmar o estado da instalação.",
+                ["Adv_FullMaintenanceConfirm"] = "Executar uma limpeza prudente de ficheiros temporários, DISM RestoreHealth e SFC? A reparação pode demorar e exigir acesso à Internet.",
                 ["TransferUi_Copy"] = "Copiar para nova pasta",
                 ["TransferUi_Bundle"] = "Pacote de pastas selecionadas",
                 ["TransferUi_Verify"] = "Verificar pacote de perfil",
@@ -19081,7 +19125,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Eliminar Selecionados",
                 ["Health_RegCleanPrompt"] = "Prima \"Analisar Registo\" para começar.",
                 ["Health_RegBackupHistory"] = "Histórico de Cópias de Segurança do Registo",
-                ["Health_RegBackupHistoryDesc"] = "Cada eliminação feita pelo Limpador de Registo (acima, ou através da Verificação Completa de Estado) cria uma cópia de segurança automática .reg antes de aplicar - veja e restaure cópias antigas aqui.",
+                ["Health_RegBackupHistoryDesc"] = "Veja as cópias protegidas das entradas MuiCache selecionadas e removidas pelo GearWin. O restauro verifica as entradas antes de aplicar alterações.",
                 ["Health_OpenBackupFolder"] = "Abrir Pasta",
                 ["Health_RestoreBackup"] = "Restaurar",
                 ["Health_RegBackupEmpty"] = "Ainda não há cópias de segurança - aparecerão aqui após a primeira limpeza do registo.",
@@ -20527,6 +20571,10 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Bloatware_VerifyState"] = "Doğrula",
+                ["Bloatware_SomeUnconfirmed"] = "Bazı uygulamaların doğrulanması gerekiyor.",
+                ["Bloatware_InstallStateUnconfirmed"] = "Kurulum durumu doğrulanamadı.",
+                ["Adv_FullMaintenanceConfirm"] = "Geçici dosyaları dikkatli biçimde temizlemek, DISM RestoreHealth ve SFC çalıştırmak ister misiniz? Onarım zaman ve internet bağlantısı gerektirebilir.",
                 ["TransferUi_Copy"] = "Yeni klasöre kopyala",
                 ["TransferUi_Bundle"] = "Seçili klasör paketi",
                 ["TransferUi_Verify"] = "Profil paketini doğrula",
@@ -20942,7 +20990,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "Seçilenleri Sil",
                 ["Health_RegCleanPrompt"] = "Başlamak için 'Kayıt Defterini Tara'ya basın.",
                 ["Health_RegBackupHistory"] = "Kayıt Defteri Yedek Geçmişi",
-                ["Health_RegBackupHistoryDesc"] = "Kayıt Defteri Temizleyici tarafından yapılan her silme işlemi (yukarıda veya Tam Sağlık Kontrolü üzerinden), uygulamadan önce otomatik bir .reg yedeği alır - eski yedekleri burada görüntüleyin ve geri yükleyin.",
+                ["Health_RegBackupHistoryDesc"] = "GearWin tarafından kaldırılan seçili MuiCache girdilerinin korumalı yedeklerini görüntüleyin. Geri yükleme, değişiklikleri uygulamadan önce girdileri denetler.",
                 ["Health_OpenBackupFolder"] = "Klasörü Aç",
                 ["Health_RestoreBackup"] = "Geri Yükle",
                 ["Health_RegBackupEmpty"] = "Henüz yedek yok - ilk kayıt defteri temizliğinden sonra burada görünecekler.",
@@ -22388,6 +22436,10 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Bloatware_VerifyState"] = "تحقق",
+                ["Bloatware_SomeUnconfirmed"] = "تحتاج بعض التطبيقات إلى التحقق.",
+                ["Bloatware_InstallStateUnconfirmed"] = "تعذر تأكيد حالة التثبيت.",
+                ["Adv_FullMaintenanceConfirm"] = "هل تريد تنظيف الملفات المؤقتة بحذر وتشغيل DISM RestoreHealth و SFC؟ قد يتطلب الإصلاح وقتًا واتصالًا بالإنترنت.",
                 ["TransferUi_Copy"] = "نسخ إلى مجلد جديد",
                 ["TransferUi_Bundle"] = "حزمة المجلدات المحددة",
                 ["TransferUi_Verify"] = "التحقق من حزمة ملف التعريف",
@@ -22803,7 +22855,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "حذف المحدد",
                 ["Health_RegCleanPrompt"] = "اضغط 'فحص السجل' للبدء.",
                 ["Health_RegBackupHistory"] = "سجل النسخ الاحتياطي للسجل",
-                ["Health_RegBackupHistoryDesc"] = "كل حذف يقوم به منظف السجل (أعلاه، أو عبر فحص الصحة الكامل) يأخذ نسخة احتياطية تلقائية .reg قبل التطبيق - اعرض واستعد النسخ الاحتياطية القديمة هنا.",
+                ["Health_RegBackupHistoryDesc"] = "اعرض النسخ الاحتياطية المحمية لإدخالات MuiCache المحددة التي أزالها GearWin. يتحقق الاسترجاع من الإدخالات قبل تطبيق التغييرات.",
                 ["Health_OpenBackupFolder"] = "فتح المجلد",
                 ["Health_RestoreBackup"] = "استعادة",
                 ["Health_RegBackupEmpty"] = "لا توجد نسخ احتياطية بعد - ستظهر هنا بعد أول تنظيف للسجل.",
@@ -24248,6 +24300,10 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Bloatware_VerifyState"] = "सत्यापित करें",
+                ["Bloatware_SomeUnconfirmed"] = "कुछ ऐप्स के सत्यापन की आवश्यकता है।",
+                ["Bloatware_InstallStateUnconfirmed"] = "स्थापना की स्थिति की पुष्टि नहीं हो सकी।",
+                ["Adv_FullMaintenanceConfirm"] = "अस्थायी फ़ाइलों की सावधानीपूर्वक सफ़ाई, DISM RestoreHealth और SFC चलाएँ? मरम्मत में समय और इंटरनेट कनेक्शन लग सकता है।",
                 ["TransferUi_Copy"] = "नए फ़ोल्डर में कॉपी करें",
                 ["TransferUi_Bundle"] = "चुने हुए फ़ोल्डरों का पैकेज",
                 ["TransferUi_Verify"] = "प्रोफ़ाइल पैकेज सत्यापित करें",
@@ -24663,7 +24719,7 @@ namespace OptimizerWpf.Services
                 ["Health_DeleteSelected"] = "चयनित हटाएँ",
                 ["Health_RegCleanPrompt"] = "शुरू करने के लिए 'रजिस्ट्री स्कैन करें' दबाएँ।",
                 ["Health_RegBackupHistory"] = "रजिस्ट्री बैकअप इतिहास",
-                ["Health_RegBackupHistoryDesc"] = "रजिस्ट्री क्लीनर (ऊपर, या पूर्ण स्वास्थ्य जाँच के माध्यम से) द्वारा किया गया हर हटाना लागू करने से पहले एक स्वचालित .reg बैकअप लेता है - यहाँ पुराने बैकअप देखें और पुनर्स्थापित करें।",
+                ["Health_RegBackupHistoryDesc"] = "GearWin द्वारा हटाई गई चुनी हुई MuiCache प्रविष्टियों के सुरक्षित बैकअप देखें। पुनर्स्थापना बदलाव लागू करने से पहले प्रविष्टियों की जाँच करती है।",
                 ["Health_OpenBackupFolder"] = "फ़ोल्डर खोलें",
                 ["Health_RestoreBackup"] = "पुनर्स्थापित करें",
                 ["Health_RegBackupEmpty"] = "अभी तक कोई बैकअप नहीं - पहली रजिस्ट्री सफ़ाई के बाद वे यहाँ दिखाई देंगे।",

@@ -61,7 +61,7 @@
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="TxtAllFeaturesSearch" Height="32" Padding="8,4" Margin="0,0,10,0" VerticalContentAlignment="Center"
-                                 Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" TextChanged="TxtAllFeaturesSearch_TextChanged"/>
+                                 Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" TextChanged="TxtAllFeaturesSearch_TextChanged" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}"/>
                         <Button Grid.Column="1" Content="{tr:Tr Advanced_RefreshListBtn}" Style="{StaticResource AccentButtonStyle}" Width="160" Height="32" Click="BtnRefreshAllFeatures_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_OptionalFeaturesDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
@@ -79,7 +79,7 @@
                                         <Grid Margin="6,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource TextBrush}"/>
-                                            <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleAllFeature_Click" Tag="{Binding}"/>
+                                            <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleAllFeature_Click" Tag="{Binding}" AutomationProperties.Name="{Binding DisplayName}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -108,7 +108,7 @@
                          μεγαλώνει με τον καιρό. -->
                     <TextBox x:Name="TxtRecommendedSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-                             TextChanged="TxtRecommendedSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchAppTooltip}"/>
+                             TextChanged="TxtRecommendedSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchAppTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}"/>
                     <!-- Ρητό αίτημα χρήστη: "στις προτεινόμενες υπήρχε ομαδοποίηση... να είναι διακριτά
                          τα είδη" - port του ps1's ξεχωριστούς Add-IconedLabel ανά κατηγορία (~14761-14792,
                          Προγράμματα Περιήγησης/Συμπίεση/Πολυμέσα/Επικοινωνία/Εργαλεία/Έγγραφα/Βιβλιοθήκες) -
@@ -156,7 +156,7 @@
                                         <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding App.Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
-                                    <Button Grid.Column="2" Content="{Binding ButtonLabel}" Style="{StaticResource FlatButtonStyle}" Width="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}"/>
+                                    <Button Grid.Column="2" Content="{Binding ButtonLabel}" Style="{StaticResource FlatButtonStyle}" Width="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -189,7 +189,7 @@
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-                             TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
+                             TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListInstalledApps">

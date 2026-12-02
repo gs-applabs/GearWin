@@ -64,6 +64,27 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void RecommendationRowsExposeProductAndActionToAutomation()
+        {
+            var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var document = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "Views", "BloatwareView.xaml"));
+            var button = document.Descendants(ns + "Button").Single(e => (string?)e.Attribute("Click") == "BtnRecommendedToggle_Click");
+            Assert.Equal("{Binding AccessibleActionName}", (string?)button.Attribute("AutomationProperties.Name"));
+            var toggle = document.Descendants(ns + "ToggleButton").Single(e => (string?)e.Attribute("Click") == "ToggleAllFeature_Click");
+            Assert.Equal("{Binding DisplayName}", (string?)toggle.Attribute("AutomationProperties.Name"));
+            var row = new OptimizerWpf.Views.RecommendedAppRow(new RecommendedApp("Browsers", "Fixture product", "Fixture.Product"));
+            var changes = new List<string?>();
+            row.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            Assert.Contains("Fixture product", row.AccessibleActionName);
+            Assert.StartsWith(LanguageService.T("Bloatware_VerifyState"), row.AccessibleActionName);
+            row.InstalledState = true;
+            Assert.StartsWith(LanguageService.T("Bloatware_Uninstall"), row.AccessibleActionName);
+            Assert.Contains(nameof(row.AccessibleActionName), changes);
+            row.InstalledState = false;
+            Assert.StartsWith(LanguageService.T("Bloatware_Install"), row.AccessibleActionName);
+        }
+
+        [Fact]
         public void EveryRecommendedAppHasALogoSource()
         {
             var without = BloatwareService.RecommendedApps.Where(a => !LogoCacheService.HasLogoSource(a.WingetId)).Select(a => a.WingetId).ToList();

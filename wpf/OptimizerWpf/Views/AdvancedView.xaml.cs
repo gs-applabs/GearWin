@@ -253,10 +253,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnFullMaintenance_Click(object sender, RoutedEventArgs e)
         {
-            bool greek = LanguageService.Current == "el";
-            if (ThemedMessageBox.Show(greek
-                    ? "Θα εκτελεστεί ασφαλής καθαρισμός προσωρινών αρχείων, DISM RestoreHealth και SFC. Ενδέχεται να απαιτηθεί χρόνος και σύνδεση στο Internet. Συνέχεια;"
-                    : "Run conservative temporary-file cleanup, DISM RestoreHealth and SFC? Repair may take time and require Internet access.",
+            if (ThemedMessageBox.Show(LanguageService.T("Adv_FullMaintenanceConfirm"),
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (sender is Button button) button.IsEnabled = false;
             using var busy = StatusService.BeginScope(LanguageService.T("Adv_MaintenanceStarted"));
