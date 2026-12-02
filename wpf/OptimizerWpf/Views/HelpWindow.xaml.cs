@@ -21,6 +21,7 @@ namespace OptimizerWpf.Views
             {
                 CurrentCandidateVersion.Text = candidate;
                 CurrentCandidateVersion.Visibility = Visibility.Visible;
+                CurrentCandidateDescription.Visibility = Visibility.Visible;
             }
             // Three existing tabs: instructions, license, version history.
             MainTabs.SelectedIndex = initialTabIndex >= 0 && initialTabIndex < MainTabs.Items.Count ? initialTabIndex : 0;

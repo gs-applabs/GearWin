@@ -66,6 +66,21 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void CandidateHistoryAndCurrentAppearanceCountExistInAllLanguages()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            var history = dictionary["VerHist_CandidateDesc"];
+            Assert.Contains("7.1.0", history);
+            Assert.Contains("20", history);
+            Assert.Contains("5", history);
+            Assert.Contains("20", dictionary["Help_SecondaryDesc"]);
+            Assert.Contains("5", dictionary["Help_SecondaryDesc"]);
+            Assert.DoesNotContain("22", dictionary["Help_SecondaryDesc"]);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

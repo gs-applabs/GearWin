@@ -13,7 +13,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 - Demand-driven feature lifecycle, bounded work coordination, registry/service/power recovery journals, driver signer checks, and recovery safeguards. See ROADMAP.md and the cumulative pass log for exact scope and limitations.
 - .NET 11 candidate validated on Windows Server 2022/2025; Partclone and raw copy fixtures on disposable loops, six Linux userlands, and installer smoke/upgrade scenarios passed at 7960011c. No physical bare-metal restore or final 7.1.0 publication.
-- Restored version history 7.0.0 and 6.9.12 in 14 languages. Current development metadata is 7.1.0-rc.1; Help displays the actual prerelease separately from released history. No final 7.1.0 publication until acceptance.
+- Restored version history 7.0.0 and 6.9.12 in 14 languages. Current development metadata is 7.1.0-rc.1; Help displays the actual prerelease and a localized candidate summary separately from released history. No final 7.1.0 publication until acceptance.
+- Appearance: 20 standalone themes and five skins, each with light/dark palettes; explicit startup selection and session-only preview are kept separate. The 14 installer language entries include Turkish; packaging validation remains pending.
 
 ## v7.0.0 — Windows system backup and migration
 - Offline Linux Live expert raw disk cloner `tools/recovery/gearwin_clone.py`: whole-disk identity/space/mount/swap checks, two typed destructive confirmations, full SHA-256 clone verification. GUI exports the recovery kit ZIP and installer includes the script/manual. **Physical disk/boot restore unverified.**
