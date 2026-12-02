@@ -159,6 +159,24 @@ public class MultimediaServicesTests
         Assert.False(MediaCodecService.IsInstalled(new[] { "Microsoft.HEVCVideoExtensionsFoo_1_x" }, "Microsoft.HEVCVideoExtension"));
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, null)]
+    public void CodecPresenceRequiresCompleteCurrentUserEvidence(bool present, bool complete, bool? expected)
+    {
+        var names = present ? new[] { "Microsoft.AV1VideoExtension_1.0_x64__x" } : Array.Empty<string>();
+        Assert.Equal(expected, MediaCodecService.PackagePresence(names, "Microsoft.AV1VideoExtension", complete));
+    }
+
+    [Fact]
+    public void FontSuggestionsReuseReadOnlyCatalog()
+    {
+        Assert.Same(FontSuggestionService.SuggestedFonts, FontSuggestionService.SuggestedFonts);
+        Assert.NotEmpty(FontSuggestionService.SuggestedFonts);
+    }
+
     [Fact]
     public void Codecs_StoreLinkIsSearchUriWithEscapedQuery() =>
         Assert.Equal("ms-windows-store://search/?query=HEVC%20Video%20Extensions", MediaCodecService.StoreSearchUri(MediaCodecService.Extensions[0]));

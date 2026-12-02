@@ -35,13 +35,15 @@ namespace OptimizerWpf.Views
 
     public class CodecRowVm
     {
-        public CodecRowVm(MediaExtension ext, bool installed)
+        public CodecRowVm(MediaExtension ext, bool? installed)
         {
             Extension = ext;
             Name = ext.DisplayName;
-            Missing = !installed;
-            Status = LanguageService.T(installed ? "Media_CodecInstalled" : "Media_CodecMissing");
-            StatusBrush = installed ? new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)) : new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));
+            Missing = installed == false;
+            Status = LanguageService.T(installed == true ? "Media_CodecInstalled" :
+                installed == false ? "Media_CodecMissing" : "Sec_Unknown");
+            StatusBrush = installed == true ? new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)) : new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));
+            StatusBrush.Freeze();
         }
 
         // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: third-party codecs, π.χ. K-Lite) - βλ. ThirdPartyCodecService. Πάντα
@@ -99,9 +101,16 @@ namespace OptimizerWpf.Views
             ShowDriverFreshnessHint();
 
             if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); }
-            else Loaded += async (_, _) => { if (_allGames.Count == 0) await ScanGamesAsync(); };
+            else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
-            Loaded += async (_, _) => await LoadMediaAsync();
+            Loaded += async (_, _) =>
+            {
+                if (ListDisplays.IsVisible || ListCodecs.IsVisible)
+                {
+                    try { await LoadMediaAsync(); }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Media inventory: " + ex.GetType().Name); }
+                }
+            };
             Loaded += (_, _) =>
             {
                 LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
@@ -121,10 +130,10 @@ namespace OptimizerWpf.Views
         {
             BtnScanGames.IsEnabled = false;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
-            StatusService.SetBusy(LanguageService.T("Games_Scanning"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Games_Scanning"));
             try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
             catch (Exception ex) { TxtGamesSummary.Text = ex.Message; }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
+            finally { busy.End(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
             ApplyFilter();
         }
 

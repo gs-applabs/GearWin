@@ -10,7 +10,7 @@ namespace OptimizerWpf.Services
     // there instead of us bundling and having to track each font's license ourselves.
     public static class FontSuggestionService
     {
-        public static IReadOnlyList<SuggestedFont> SuggestedFonts => new[]
+        public static IReadOnlyList<SuggestedFont> SuggestedFonts { get; } = System.Array.AsReadOnly(new[]
         {
             new SuggestedFont("Inter", "Sans-serif", "OFL", "https://fonts.google.com/specimen/Inter"),
             new SuggestedFont("Roboto", "Sans-serif", "Apache 2.0", "https://fonts.google.com/specimen/Roboto"),
@@ -35,6 +35,6 @@ namespace OptimizerWpf.Services
             new SuggestedFont("EB Garamond", "Serif · Bunny Fonts", "OFL", "https://fonts.bunny.net/family/eb-garamond"),
             new SuggestedFont("Cascadia Code", "Monospace · GitHub", "OFL", "https://github.com/microsoft/cascadia-code/releases"),
             new SuggestedFont("Source Code Pro", "Monospace · Fontsource", "OFL", "https://fontsource.org/fonts/source-code-pro"),
-        };
+        });
     }
 }

@@ -47,7 +47,7 @@ namespace OptimizerWpf.Services
                         SetWindowLong(hwnd, GWL_EXSTYLE, ex & ~WS_EX_LAYERED);
                         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FLAGS);
                     }
-                    return true;
+                    return (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED) == 0;
                 }
                 if ((ex & WS_EX_LAYERED) == 0)
                 {
@@ -55,8 +55,17 @@ namespace OptimizerWpf.Services
                     SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FLAGS);
                 }
                 var alpha = ToAlpha(percent);
-                if (!SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA)) return false;
-                return GetLayeredWindowAttributes(hwnd, out _, out var applied, out _) && applied == alpha;
+                if (SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA) &&
+                    GetLayeredWindowAttributes(hwnd, out _, out var applied, out var flags) &&
+                    (flags & LWA_ALPHA) != 0 && applied == alpha) return true;
+                // Restore original style if we introduced layered composition
+                // but could not verify the requested opacity.
+                if ((ex & WS_EX_LAYERED) == 0)
+                {
+                    SetWindowLong(hwnd, GWL_EXSTYLE, ex);
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_FLAGS);
+                }
+                return false;
             }
             catch { return false; /* best-effort: χωρίς διαφάνεια το παράθυρο απλά μένει αδιαφανές */ }
         }

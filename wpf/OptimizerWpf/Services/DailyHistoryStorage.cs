@@ -67,7 +67,20 @@ internal static class DailyHistoryStorage
         if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxBytes)
             throw new InvalidDataException("History exceeds size limit.");
         ValidatePath(path);
-        AppSettingsService.WriteIfChanged(path, json, null);
+        // Caller holds the history lease. Identical serialized content must
+        // not create a temporary file or replace the existing history.
+        string? prior = null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var reader = new BinaryReader(stream);
+            var bytes = reader.ReadBytes(MaxBytes + 1);
+            if (bytes.Length > MaxBytes) throw new InvalidDataException("History exceeds size limit.");
+            prior = System.Text.Encoding.UTF8.GetString(bytes);
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        AppSettingsService.WriteIfChanged(path, json, prior, overwrite: prior != null, expectedCurrentText: prior);
     }
 
     internal static IDisposable? TryLease(string id) =>

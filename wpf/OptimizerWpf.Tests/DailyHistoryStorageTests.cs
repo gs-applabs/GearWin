@@ -8,6 +8,24 @@ namespace OptimizerWpf.Tests;
 public class DailyHistoryStorageTests
 {
     [Fact]
+    public void IdenticalHistoryWritesPreserveTimestampAndCreateNoStage()
+    {
+        var dir = System.IO.Directory.CreateTempSubdirectory("gw_history_noop_").FullName;
+        var path = System.IO.Path.Combine(dir, "history.json");
+        try
+        {
+            var data = new[] { "2026-12-02" };
+            DailyHistoryStorage.Write(path, data);
+            var old = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            System.IO.File.SetLastWriteTimeUtc(path, old);
+            for (int i = 0; i < 100; i++) DailyHistoryStorage.Write(path, data);
+            Assert.Equal(old, System.IO.File.GetLastWriteTimeUtc(path));
+            Assert.Single(System.IO.Directory.GetFiles(dir));
+        }
+        finally { System.IO.Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void RetentionSortsDeduplicatesAndCapsAtSixtyDays()
     {
         var dates = Enumerable.Range(0, 100).Select(i => new DateOnly(2026, 1, 1).AddDays(i)

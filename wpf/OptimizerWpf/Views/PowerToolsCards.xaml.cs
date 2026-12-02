@@ -199,11 +199,16 @@ namespace OptimizerWpf.Views
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
-            StatusService.SetBusy($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
-            var ok = row.IsAutomatic
-                ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
-                : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
+            bool ok = false;
+            try
+            {
+                ok = row.IsAutomatic
+                    ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
+                    : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
+            finally { busy.End(LanguageService.T("Ready")); }
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -212,10 +217,11 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
             BtnStartBenchmark.IsEnabled = false;
             TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
-            StatusService.SetBusy($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            // Keep the button and status consistent even if native admission fails.
+            try
+            {
             var result = await SystemService.RunBenchmarkAsync(drive);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            BtnStartBenchmark.IsEnabled = true;
             if (result.Error != null)
             {
                 TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
@@ -224,6 +230,32 @@ namespace OptimizerWpf.Views
             }
             TxtBenchWrite.Text = $"{result.WriteMbps} MB/s";
             TxtBenchRead.Text = $"{result.ReadMbps} MB/s";
+            }
+            catch (Exception ex)
+            {
+                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+                ThemedMessageBox.Show(ex.Message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                BtnStartBenchmark.IsEnabled = true;
+                busy.End(LanguageService.T("Ready"));
+            }
+        }
+
+        private void LoadWhenVisible(FrameworkElement element, Func<System.Threading.Tasks.Task> load)
+        {
+            bool loaded = false, running = false;
+            async System.Threading.Tasks.Task TryLoad()
+            {
+                if (loaded || running || !IsLoaded || !element.IsVisible) return;
+                running = true;
+                try { await load(); loaded = element.IsVisible && IsLoaded; }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Power tools load: " + ex.GetType().Name); }
+                finally { running = false; }
+            }
+            Loaded += (_, _) => { _ = TryLoad(); };
+            element.IsVisibleChanged += (_, e) => { if (e.NewValue is true) _ = TryLoad(); };
         }
 
         public PowerToolsCards()
@@ -235,9 +267,11 @@ namespace OptimizerWpf.Views
             BtnLockFolder.Content = LanguageService.Current == "el" ? "Κρυπτογράφηση αντιγράφου" : "Encrypt copy";
             ListStartup.ItemsSource = _startup;
             ListServices.ItemsSource = _services;
-            _ = LoadBenchmarkDrivesAsync();
-            _ = LoadStartupAsync();
-            _ = LoadServicesAsync();
+            // TabLayout collapses unselected nested cards before this view is
+            // loaded. Do not query their native data merely to construct a page.
+            LoadWhenVisible(CmbBenchmarkDrive, LoadBenchmarkDrivesAsync);
+            LoadWhenVisible(ListStartup, LoadStartupAsync);
+            LoadWhenVisible(ListServices, LoadServicesAsync);
         }
     }
 }
