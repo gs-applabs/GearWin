@@ -41,10 +41,18 @@ namespace OptimizerWpf.Views
                 ListOpenPorts.ItemsSource = s_openPortsCache;
                 TxtOpenPortsStatus.Text = s_openPortsStatusCache;
             }
-            TxtHostsContent.Text = NetworkService.ReadHostsFile();
-            RefreshTelemetryButton();
-            _ = CheckPublicWifiAsync();
-            _ = CheckDohAsync();
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    if (TxtHostsContent.IsVisible) TxtHostsContent.Text = NetworkService.ReadHostsFile();
+                    if (BtnToggleTelemetry.IsVisible) RefreshTelemetryButton();
+                    // Warnings start collapsed, so inspect their visible parent.
+                    if (PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) await CheckPublicWifiAsync();
+                    if (TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) await CheckDohAsync();
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Network inventory: " + ex.GetType().Name); }
+            };
 
             // ΔΙΟΡΘΩΣΗ ("ελάφρυνση εφαρμογής", ίδιο μοτίβο με το HomeView) - κάθε επιστροφή σε αυτή
             // την καρτέλα δημιουργεί ΝΕΟ NetworkView instance· χωρίς αυτό, ένα ενεργό ETW session
@@ -59,13 +67,15 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi".
         private async Task CheckPublicWifiAsync()
         {
-            if (await NetworkService.IsOnPublicNetworkAsync()) PublicWifiWarning.Visibility = Visibility.Visible;
+            if (await NetworkService.IsOnPublicNetworkAsync() && IsLoaded &&
+                PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) PublicWifiWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" - βλ. NetworkService.IsDohEnabledAsync.
         private async Task CheckDohAsync()
         {
-            if (await NetworkService.IsDohEnabledAsync()) TxtDohWarning.Visibility = Visibility.Visible;
+            if (await NetworkService.IsDohEnabledAsync() && IsLoaded &&
+                TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) TxtDohWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "έλεγχος παραβιασμένων κωδικών" - βλ. HibpService. Ο κωδικός διαβάζεται ΜΟΝΟ

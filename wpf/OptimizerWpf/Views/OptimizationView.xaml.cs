@@ -163,8 +163,8 @@ namespace OptimizerWpf.Views
 
             ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
             UpdateScheduledMaintenanceStatusText();
-            Loaded += (_, _) => { if (IsVisible) _ = RefreshScheduledMaintenanceStatusAsync(); };
-            IsVisibleChanged += (_, e) =>
+            Loaded += (_, _) => { if (ToggleScheduledMaintenance.IsVisible) _ = RefreshScheduledMaintenanceStatusAsync(); };
+            ToggleScheduledMaintenance.IsVisibleChanged += (_, e) =>
             {
                 if (e.NewValue is true && IsLoaded) _ = RefreshScheduledMaintenanceStatusAsync();
             };
@@ -180,13 +180,21 @@ namespace OptimizerWpf.Views
             // ΝΕΟ - ROADMAP.md REQ-570-03 - βλ. σχόλιο στο TweakService.IsUltimatePerformanceActive.
             // Off the UI thread (spawns powercfg.exe) - ίδιο μοτίβο με τις υπόλοιπες αργές
             // αρχικοποιήσεις κατάστασης σε αυτή την εφαρμογή.
-            _ = InitUltimatePerformanceToggleAsync();
+            Loaded += (_, _) => { if (ToggleUltimatePerformance.IsVisible) _ = InitUltimatePerformanceToggleAsync(); };
         }
 
         private async Task InitUltimatePerformanceToggleAsync()
         {
-            var isOn = await Task.Run(TweakService.IsUltimatePerformanceActive);
-            ToggleUltimatePerformance.IsChecked = isOn;
+            // Prevent a user click from racing the initial native readback.
+            ToggleUltimatePerformance.IsEnabled = false;
+            try
+            {
+                var isOn = await Task.Run(TweakService.IsUltimatePerformanceActive);
+                if (IsLoaded && ToggleUltimatePerformance.IsVisible)
+                    ToggleUltimatePerformance.IsChecked = isOn;
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Power scheme query: " + ex.GetType().Name); }
+            finally { ToggleUltimatePerformance.IsEnabled = true; }
         }
 
         // ΝΕΟ - ROADMAP.md REQ-570-03 - ίδιες μέθοδοι με το πρώην tweak (TweakService.
@@ -230,20 +238,20 @@ namespace OptimizerWpf.Views
 
         private async Task RefreshScheduledMaintenanceStatusAsync()
         {
-            if (_refreshingScheduledMaintenance || !IsLoaded || !IsVisible) return;
+            if (_refreshingScheduledMaintenance || !IsLoaded || !ToggleScheduledMaintenance.IsVisible) return;
             _refreshingScheduledMaintenance = true;
             ToggleScheduledMaintenance.IsEnabled = false;
             await ScheduledMaintenanceGate.WaitAsync();
             try
             {
-                if (!IsLoaded || !IsVisible) return;
+                if (!IsLoaded || !ToggleScheduledMaintenance.IsVisible) return;
                 var optedIn = AppSettingsService.Current.ScheduledMaintenanceEnabled;
                 ToggleScheduledMaintenance.IsChecked = optedIn;
                 UpdateScheduledMaintenanceStatusText();
                 if (optedIn)
                 {
                     bool verified = await AdvancedToolsService.VerifyScheduledMaintenanceAsync();
-                    if (IsLoaded && IsVisible) UpdateScheduledMaintenanceStatusText(verified);
+                    if (IsLoaded && ToggleScheduledMaintenance.IsVisible) UpdateScheduledMaintenanceStatusText(verified);
                 }
             }
             finally

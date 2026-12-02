@@ -710,8 +710,8 @@ namespace OptimizerWpf.Views
                 _viewLifetime?.Cancel();
                 _viewLifetime?.Dispose();
                 _viewLifetime = new System.Threading.CancellationTokenSource();
-                _ = LoadRestorePointsAsync();
-                _ = LoadBackupTargetDrivesAsync();
+                if (ListRestorePoints.IsVisible) _ = LoadRestorePointsAsync();
+                if (ListBackupTargetDrives.IsVisible) _ = LoadBackupTargetDrivesAsync();
             };
             Unloaded += (_, _) =>
             {
