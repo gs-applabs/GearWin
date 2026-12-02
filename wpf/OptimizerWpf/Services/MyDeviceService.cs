@@ -91,10 +91,11 @@ namespace OptimizerWpf.Services
         private static int _inflightGeneration;
         private static string? _inflightLanguage;
 
-        public static async Task<DeviceSummary> GetSummaryAsync()
+        public static async Task<DeviceSummary> GetSummaryAsync(System.Threading.CancellationToken ct = default)
         {
             while (true)
             {
+                ct.ThrowIfCancellationRequested();
                 Task<DeviceSummary> request;
                 int generation;
                 string language;
@@ -115,7 +116,8 @@ namespace OptimizerWpf.Services
                     generation = _inflightGeneration;
                     language = _inflightLanguage!;
                 }
-                var result = await request.ConfigureAwait(false);
+                var result = await request.WaitAsync(ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
                 lock (_gate)
                     if (generation == _generation && LanguageService.Current == language)
                         return result;
@@ -165,7 +167,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
-                var cs = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var cs = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 sysM = cs?["Manufacturer"]?.ToString()?.Trim();
                 sysMod = cs?["Model"]?.ToString()?.Trim();
             }
@@ -173,7 +176,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard");
-                var b = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var b = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 boardM = b?["Manufacturer"]?.ToString()?.Trim();
                 boardMod = b?["Product"]?.ToString()?.Trim();
             }
@@ -181,13 +185,16 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct");
-                uuid = s.Get().Cast<ManagementBaseObject>().FirstOrDefault()?["UUID"]?.ToString();
+                using var rows = s.Get();
+                using var row = rows.Cast<ManagementBaseObject>().FirstOrDefault();
+                uuid = row?["UUID"]?.ToString();
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate, SMBIOSMajorVersion, SMBIOSMinorVersion FROM Win32_BIOS");
-                var bios = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var bios = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 biosVendor = bios?["Manufacturer"]?.ToString()?.Trim();
                 biosVer = bios?["SMBIOSBIOSVersion"]?.ToString()?.Trim();
                 if (bios?["ReleaseDate"] is string wmiDate && wmiDate.Length >= 8)
@@ -205,16 +212,19 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Capacity FROM Win32_PhysicalMemory");
-                slotsUsed = s.Get().Count;
+                using var rows = s.Get();
+                slotsUsed = rows.Count;
                 using var s2 = new ManagementObjectSearcher("SELECT MemoryDevices FROM Win32_PhysicalMemoryArray");
-                var arr = s2.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var s2Rows = s2.Get();
+                using var arr = s2Rows.Cast<ManagementBaseObject>().FirstOrDefault();
                 slotsTotal = arr?["MemoryDevices"] is { } md ? Convert.ToInt32(md) : slotsUsed;
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftTpm", "SELECT IsEnabled_InitialValue, SpecVersion FROM Win32_Tpm");
-                var t = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var t = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 if (t != null)
                 {
                     var enabled = t["IsEnabled_InitialValue"] is bool en && en;
@@ -226,8 +236,10 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name FROM Win32_PnPEntity WHERE PNPClass='SCSIAdapter' OR (PNPClass='System' AND (Name LIKE '%PCI Express Root%' OR Name LIKE '%Chipset%' OR Name LIKE '%SMBUS%' OR Name LIKE '%GPIO%'))");
-                foreach (var d in s.Get().Cast<ManagementBaseObject>())
+                using var rows = s.Get();
+                foreach (ManagementBaseObject d in rows)
                 {
+                    using var ownedRow = d;
                     var name = d["Name"]?.ToString();
                     if (!string.IsNullOrWhiteSpace(name) && chipset.Count < 8) chipset.Add(name);
                 }
@@ -274,7 +286,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Caption, Version, BuildNumber, OSArchitecture, InstallDate, LastBootUpTime FROM Win32_OperatingSystem");
-                var os = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var os = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 caption = os?["Caption"]?.ToString()?.Trim();
                 version = os?["Version"]?.ToString();
                 build = os?["BuildNumber"]?.ToString();
@@ -287,15 +300,24 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Workgroup, PartOfDomain FROM Win32_ComputerSystem");
-                workgroup = s.Get().Cast<ManagementBaseObject>().FirstOrDefault()?["Workgroup"]?.ToString();
+                using var rows = s.Get();
+                using var row = rows.Cast<ManagementBaseObject>().FirstOrDefault();
+                workgroup = row?["Workgroup"]?.ToString();
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Disabled FROM Win32_UserAccount WHERE LocalAccount=True");
-                var users = s.Get().Cast<ManagementBaseObject>().ToList();
-                usersTotal = users.Count;
-                usersEnabled = users.Count(u => u["Disabled"] is bool dis && !dis);
+                using var rows = s.Get();
+                int total = 0, enabled = 0;
+                foreach (ManagementBaseObject user in rows)
+                {
+                    using var ownedRow = user;
+                    total++;
+                    if (user["Disabled"] is bool disabled && !disabled) enabled++;
+                }
+                usersTotal = total;
+                usersEnabled = enabled;
             }
             catch { }
             try
@@ -307,24 +329,34 @@ namespace OptimizerWpf.Services
                 // είναι ΕΝΑ μέλος. SID S-1-5-32-544 = ενσωματωμένη τοπική ομάδα Administrators.
                 using var s = new ManagementObjectSearcher(
                     "ASSOCIATORS OF {Win32_Group.Domain='" + Environment.MachineName + "',Name='Administrators'} WHERE AssocClass=Win32_GroupUser");
-                admins = s.Get().Count;
+                using var rows = s.Get();
+                admins = rows.Count;
             }
             catch { admins = -1; }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT HotFixID, InstalledOn FROM Win32_QuickFixEngineering");
-                var hf = s.Get().Cast<ManagementBaseObject>().OrderByDescending(h => h["InstalledOn"]?.ToString()).FirstOrDefault();
-                hotfix = hf?["HotFixID"]?.ToString();
+                using var rows = s.Get();
+                string? newest = null, newestId = null;
+                bool found = false;
+                foreach (ManagementBaseObject hf in rows)
+                {
+                    using var ownedRow = hf;
+                    var installedOn = hf["InstalledOn"]?.ToString();
+                    if (!found || System.Collections.Generic.Comparer<string?>.Default.Compare(installedOn, newest) > 0)
+                    {
+                        newest = installedOn;
+                        newestId = hf["HotFixID"]?.ToString();
+                        found = true;
+                    }
+                }
+                hotfix = newestId;
             }
             catch { }
             try
             {
-                using var proc = Process.Start(new ProcessStartInfo("cscript.exe", "//nologo \"" + Environment.SystemDirectory + "\\slmgr.vbs\" /xpr")
-                { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = proc?.StandardOutput.ReadToEnd();
-                proc?.WaitForExit(3000);
-                var activated = output != null && (output.Contains("permanent", StringComparison.OrdinalIgnoreCase) ||
-                                                     output.Contains("licensed", StringComparison.OrdinalIgnoreCase));
+                var (success, output) = RecoveryMetadataProbe.ActivationAsync().GetAwaiter().GetResult();
+                var activated = IsConfirmedActivation(success, output);
                 activation = activated ? LanguageService.T("Sys_Activated") : LanguageService.T("Sys_NotAvailable");
             }
             catch { activation = LanguageService.T("Sys_NotAvailable"); }
@@ -337,7 +369,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='C:'");
-                var vol = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var vol = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var status = vol?["ProtectionStatus"] is { } ps ? Convert.ToInt32(ps) : -1;
                 // ΔΙΟΡΘΩΣΗ (γνωστό κενό #03) - το ίδιο το WMI query εδώ ήταν ήδη σωστό (επίσημο,
                 // τεκμηριωμένο BitLocker provider - ίδιο μοτίβο elevation-gating με το ήδη επιβεβαιωμένο
@@ -365,7 +398,8 @@ namespace OptimizerWpf.Services
                 var defenderScope = new ManagementScope(@"root\Microsoft\Windows\Defender");
                 defenderScope.Connect();
                 using var s = new ManagementObjectSearcher(defenderScope, new ObjectQuery("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"));
-                var status = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var status = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var realTimeOn = status != null && (bool)(status["RealTimeProtectionEnabled"] ?? true);
 
                 if (realTimeOn)
@@ -380,8 +414,10 @@ namespace OptimizerWpf.Services
                         var scScope = new ManagementScope(@"root\SecurityCenter2");
                         scScope.Connect();
                         using var scSearcher = new ManagementObjectSearcher(scScope, new ObjectQuery("SELECT displayName, productState FROM AntiVirusProduct"));
-                        foreach (ManagementBaseObject av in scSearcher.Get())
+                        using var rows = scSearcher.Get();
+                        foreach (ManagementBaseObject av in rows)
                         {
+                            using var ownedRow = av;
                             var name = av["displayName"]?.ToString() ?? "";
                             if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
                                 name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
@@ -450,7 +486,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name, Manufacturer, SocketDesignation, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, CurrentClockSpeed, L2CacheSize, L3CacheSize, VirtualizationFirmwareEnabled FROM Win32_Processor");
-                var cpu = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var cpu = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 name = cpu?["Name"]?.ToString()?.Trim();
                 vendor = cpu?["Manufacturer"]?.ToString()?.Trim();
                 socket = cpu?["SocketDesignation"]?.ToString()?.Trim();
@@ -471,7 +508,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT EstimatedChargeRemaining, BatteryStatus FROM Win32_Battery");
-                var b = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var b = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 if (b == null) return new BatteryInfo(false, null, "No Battery Detected (Desktop System)", GetPowerPlanName());
                 var pct = b["EstimatedChargeRemaining"] is { } p ? Convert.ToInt32(p) : (int?)null;
                 var statusCode = b["BatteryStatus"] is { } bs ? Convert.ToInt32(bs) : 0;
@@ -485,15 +523,23 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                using var proc = Process.Start(new ProcessStartInfo("powercfg.exe", "/getactivescheme") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = proc?.StandardOutput.ReadToEnd();
-                proc?.WaitForExit(3000);
-                if (output == null) return null;
-                var idx = output.IndexOf('(');
-                var idx2 = output.IndexOf(')');
-                return idx >= 0 && idx2 > idx ? output.Substring(idx + 1, idx2 - idx - 1) : null;
+                var (success, output) = RecoveryMetadataProbe.ActivePowerPlanAsync().GetAwaiter().GetResult();
+                return ParseActivePowerPlan(success, output);
             }
             catch { return null; }
+        }
+
+        internal static bool IsConfirmedActivation(bool success, string output) =>
+            success && output.Split('\n').Any(line =>
+                line.Trim().Equals("The machine is permanently activated.", StringComparison.OrdinalIgnoreCase));
+
+        internal static string? ParseActivePowerPlan(bool success, string output)
+        {
+            if (!success || string.IsNullOrWhiteSpace(output)) return null;
+            var open = output.IndexOf('(');
+            var close = output.LastIndexOf(')');
+            return open >= 0 && close > open && !string.IsNullOrWhiteSpace(output[(open + 1)..close])
+                ? output[(open + 1)..close] : null;
         }
 
         internal static string? MemoryType(int code) => code switch
@@ -567,8 +613,10 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, Status, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController");
-                foreach (var g in s.Get().Cast<ManagementBaseObject>())
+                using var rows = s.Get();
+                foreach (ManagementBaseObject g in rows)
                 {
+                    using var ownedRow = g;
                     var name = g["Name"]?.ToString()?.Trim();
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     var vendor = g["AdapterCompatibility"]?.ToString()?.Trim();

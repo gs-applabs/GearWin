@@ -114,6 +114,44 @@ public class RecoveryMetadataProbeTests
         => Assert.Equal(expected, HealthCleanupService.ParseShortcutCount(success, output));
 
     [Fact]
+    public void DeviceMetadataUsesAbsoluteReadOnlyCommands()
+    {
+        var activation = RecoveryMetadataProbe.ActivationStart();
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "cscript.exe"), activation.FileName);
+        Assert.Equal(new[] { "//nologo", Path.Combine(Environment.SystemDirectory, "slmgr.vbs"), "/xpr" }, activation.ArgumentList);
+        var plan = RecoveryMetadataProbe.ActivePowerPlanStart();
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "powercfg.exe"), plan.FileName);
+        Assert.Equal(new[] { "/getactivescheme" }, plan.ArgumentList);
+        foreach (var info in new[] { activation, plan })
+        {
+            Assert.False(info.UseShellExecute);
+            Assert.True(info.RedirectStandardOutput && info.RedirectStandardError);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "The machine is permanently activated.", true)]
+    [InlineData(false, "The machine is permanently activated.", false)]
+    [InlineData(true, "Windows is unlicensed.", false)]
+    [InlineData(true, "Not permanently activated.", false)]
+    public void ActivationRequiresPositiveEvidence(bool success, string output, bool expected) =>
+        Assert.Equal(expected, MyDeviceService.IsConfirmedActivation(success, output));
+
+    [Theory]
+    [InlineData(true, "Power Scheme GUID: abc (Custom (quiet))", "Custom (quiet)")]
+    [InlineData(false, "Power Scheme GUID: abc (Balanced)", null)]
+    [InlineData(true, "Unknown", null)]
+    public void PowerPlanNameRequiresSuccessfulOutput(bool success, string output, string? expected) =>
+        Assert.Equal(expected, MyDeviceService.ParseActivePowerPlan(success, output));
+
+    [Fact]
+    public async System.Threading.Tasks.Task CancelledDeviceConsumerDoesNotStartInventory()
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            MyDeviceService.GetSummaryAsync(new System.Threading.CancellationToken(true)));
+    }
+
+    [Fact]
     public void WinReOnlyReadsInfo()
     {
         var info = RecoveryMetadataProbe.WinReStart();

@@ -122,7 +122,7 @@ namespace OptimizerWpf.Views
             // εμφανίζει το κυκλάκι") - αυτή η μέθοδος κάνει πραγματικές, όχι-στιγμιαίες κλήσεις WMI
             // (Motherboard/CPU/OS/Drives/κ.λπ. - βλ. MyDeviceService.GetSummaryAsync) χωρίς να αγγίζει
             // καθόλου το StatusService, ασυνεπές με κάθε άλλη σάρωση της εφαρμογής.
-            var d = await MyDeviceService.GetSummaryAsync().WaitAsync(token);
+            var d = await MyDeviceService.GetSummaryAsync(token);
             token.ThrowIfCancellationRequested();
             var na = LanguageService.T("Sys_NotAvailable");
             string S(string? v) => string.IsNullOrWhiteSpace(v) ? na : v;

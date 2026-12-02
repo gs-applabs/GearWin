@@ -51,6 +51,28 @@ internal static class RecoveryMetadataProbe
     internal static Task<(bool Success, string Output)> RestorePointsAsync(CancellationToken ct) =>
         ReadAsync(RestorePointsStart(), TimeSpan.FromSeconds(45), 65536, ct, stdoutOnly: true);
 
+    internal static ProcessStartInfo ActivationStart()
+    {
+        var info = Create("cscript.exe");
+        info.ArgumentList.Add("//nologo");
+        info.ArgumentList.Add(Path.Combine(Environment.SystemDirectory, "slmgr.vbs"));
+        info.ArgumentList.Add("/xpr");
+        return info;
+    }
+
+    internal static ProcessStartInfo ActivePowerPlanStart()
+    {
+        var info = Create("powercfg.exe");
+        info.ArgumentList.Add("/getactivescheme");
+        return info;
+    }
+
+    internal static Task<(bool Success, string Output)> ActivationAsync() =>
+        ReadAsync(ActivationStart(), TimeSpan.FromSeconds(15), 8192, stdoutOnly: true);
+
+    internal static Task<(bool Success, string Output)> ActivePowerPlanAsync() =>
+        ReadAsync(ActivePowerPlanStart(), TimeSpan.FromSeconds(10), 8192, stdoutOnly: true);
+
     // Fixed read-only PowerShell metadata queries only, never servicing or mutation.
     internal static Task<(bool Success, string Output)> ReadPowerShellQueryAsync(string script, TimeSpan deadline, int limit)
     {
