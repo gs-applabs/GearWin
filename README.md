@@ -20,7 +20,7 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/0-Home-0.png" alt="Dashboard / Πίνακας" width="100%"/></a><br/><sub>Dashboard / Πίνακας</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/0-Home-0.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/1-Home-0.png"/><img src="docs/product-snapshots/1-Home-0.png" alt="GearWin — original theme-matched preview" width="100%"/></picture></a><br/><sub>Dashboard / Πίνακας</sub></td>
 <td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/1-System-1.png" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
 </tr>
 </table>
