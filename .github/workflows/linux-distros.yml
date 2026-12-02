@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   # Full certification runs only when a frozen candidate is promoted.
   push:
-    branches: [release/7.1.0-certification]
+    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202]
 permissions:
   contents: read
 jobs:
