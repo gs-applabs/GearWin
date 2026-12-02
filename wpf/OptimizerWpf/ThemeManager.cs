@@ -237,6 +237,22 @@ namespace OptimizerWpf
         // 6.1.0 - το ενεργό skin (null = κανονικό θέμα) - βλ. SkinCatalog.
         public static SkinInfo? CurrentSkin => SkinCatalog.For(CurrentPair.DisplayName);
 
+        // Surface-specific keys avoid changing global text over custom backgrounds.
+        internal static void ApplySurfaceTextResources(ResourceDictionary res, ThemeColors theme)
+        {
+            void Set(string key, Color preferred, Color background)
+            {
+                var brush = new SolidColorBrush(OpsisThemeBridge.ReadableText(preferred, background));
+                brush.Freeze();
+                res[key] = brush;
+            }
+            Set("CardTitleTextBrush", theme.Text, theme.CardBg);
+            Set("ButtonSurfaceTextBrush", theme.Text, theme.BtnDefault);
+            Set("HoverSurfaceTextBrush", theme.Text, theme.BtnHover);
+            Set("SelectedSurfaceTextBrush", theme.Text, theme.TabSelect);
+            Set("AccentSurfaceTextBrush", Colors.White, theme.Accent);
+        }
+
         private static void Apply()
         {
             var theme = CurrentTheme;
@@ -253,6 +269,7 @@ namespace OptimizerWpf
             res["BtnDefaultBrush"] = new SolidColorBrush(theme.BtnDefault);
             res["BtnHoverBrush"] = new SolidColorBrush(theme.BtnHover);
             res["AccentBrush"] = new SolidColorBrush(theme.Accent);
+            ApplySurfaceTextResources(res, theme);
 
             // "Τετράγωνα" - μηδενική ακτίνα γωνίας παντού (κάρτες/κουμπιά/καρτέλες) ΜΟΝΟ σε αυτό το
             // skin· ορατό, συμπαγές περίγραμμα στα κουμπιά αντί για το σκόπιμα αόρατο (0px) που έχουν

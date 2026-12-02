@@ -217,7 +217,7 @@
     <Style x:Key="CardTitleStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource CardTitleTextBrush}"/>
     </Style>
 
     <Style x:Key="SubTextStyle" TargetType="TextBlock">
@@ -278,10 +278,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TabSelectBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectedSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <!-- 6.9.1: ορατό focus πληκτρολογίου (Tab/βέλη) -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -296,7 +297,7 @@
 
     <!-- 6.5.0 - chip υπο-σελίδας μέσα σε καρτέλα (CompositeTabView): μικρότερο από το TabPillStyle, επιλεγμένο = γεμάτο accent. -->
     <Style x:Key="SubPageChipStyle" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ButtonSurfaceTextBrush}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="16,7"/>
@@ -311,10 +312,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentSurfaceTextBrush}"/>
                         </Trigger>
                         <!-- 6.9.1: ορατό focus πληκτρολογίου (Tab/βέλη) -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -350,11 +352,12 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TabSelectBrush}"/>
                             <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectedSurfaceTextBrush}"/>
                         </Trigger>
                         <!-- 6.9.1: ορατό focus πληκτρολογίου (Tab/βέλη) -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -388,10 +391,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TabSelectBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectedSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -430,6 +434,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <!-- 6.9.1: ορατό focus πληκτρολογίου (Tab/βέλη) -->
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -445,7 +450,7 @@
     <!-- Accent (primary/CTA) button - solid accent fill -->
     <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentSurfaceTextBrush}"/>
     </Style>
 
     <!-- Theme-aware row for the theme picker popup's ListBox (see MainWindow.xaml BtnThemePicker) -
@@ -480,9 +485,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TabSelectBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectedSurfaceTextBrush}"/>
                             <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="Content" Property="TextElement.FontWeight" Value="Bold"/>
@@ -514,9 +521,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TabSelectBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource SelectedSurfaceTextBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

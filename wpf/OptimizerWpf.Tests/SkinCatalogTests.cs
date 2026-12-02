@@ -91,6 +91,35 @@ public class SkinCatalogTests
         Assert.Equal(21.0, OpsisThemeBridge.ContrastRatio(System.Windows.Media.Colors.Black, System.Windows.Media.Colors.White), 6);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SurfaceBrushesMatchActualControlBackgrounds(bool dark)
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        {
+            var palette = pair.Get(dark);
+            var resources = new System.Windows.ResourceDictionary();
+            ThemeManager.ApplySurfaceTextResources(resources, palette);
+            foreach (var (key, preferred, background) in new[]
+            {
+                ("CardTitleTextBrush", palette.Text, palette.CardBg),
+                ("ButtonSurfaceTextBrush", palette.Text, palette.BtnDefault),
+                ("HoverSurfaceTextBrush", palette.Text, palette.BtnHover),
+                ("SelectedSurfaceTextBrush", palette.Text, palette.TabSelect),
+                ("AccentSurfaceTextBrush", System.Windows.Media.Colors.White, palette.Accent)
+            })
+            {
+                var brush = Assert.IsType<System.Windows.Media.SolidColorBrush>(resources[key]);
+                Assert.True(brush.IsFrozen);
+                Assert.True(OpsisThemeBridge.ContrastRatio(brush.Color, background) >= 4.5,
+                    pair.DisplayName + " " + key);
+                if (OpsisThemeBridge.ContrastRatio(preferred, background) >= 4.5)
+                    Assert.Equal(preferred, brush.Color);
+            }
+        }
+    }
+
     [Fact]
     public void WindowsAccent_FallsBackToDefaultBlue()
     {

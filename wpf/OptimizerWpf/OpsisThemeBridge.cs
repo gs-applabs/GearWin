@@ -56,10 +56,10 @@ internal static class OpsisThemeBridge
     // Keep an already readable palette unchanged. Otherwise move the preferred
     // color towards the higher-contrast endpoint until the small-text target is met.
     // Called only during theme application, not per animation frame.
-    internal static Color ReadableStatusText(ThemeColors theme)
+    internal static Color ReadableStatusText(ThemeColors theme) => ReadableText(theme.StatusText, theme.CardBg);
+
+    internal static Color ReadableText(Color preferred, Color background)
     {
-        var preferred = theme.StatusText;
-        var background = theme.CardBg;
         const double minimum = 4.5;
         if (ContrastRatio(preferred, background) >= minimum) return preferred;
         var endpoint = ContrastText(background);
