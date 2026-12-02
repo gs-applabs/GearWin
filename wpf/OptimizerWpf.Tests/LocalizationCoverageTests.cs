@@ -35,6 +35,34 @@ namespace OptimizerWpf.Tests
             Assert.True(missing.Count == 0, "Missing translations: " + string.Join(", ", missing.Take(40)));
         }
 
+
+        [Fact]
+        public void HelpInstructionsFollowTheLiveSevenTabLayout()
+        {
+            var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var help = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "Views", "HelpWindow.xaml"));
+            var main = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "MainWindow.xaml"));
+            var instructions = help.Descendants(ns + "TabItem").Single(e => (string?)e.Attribute("Header") == "{tr:Tr Help_InstructionsTab}");
+            var headings = instructions.Descendants(ns + "Grid").SelectMany(e => e.Elements(ns + "TextBlock"))
+                .Where(e => (string?)e.Attribute("Style") == "{StaticResource CardTitleStyle}")
+                .Select(e => (string?)e.Attribute("Text")).ToArray();
+            var tabTags = main.Descendants(ns + "RadioButton")
+                .Where(e => (string?)e.Attribute("Style") == "{StaticResource TabPillStyle}")
+                .Select(e => (string?)e.Attribute("Tag")).Where(tag => tag != null).ToArray();
+            var expected = tabTags.Select(tag => "{tr:Tr Tab" + tag + "}").ToArray();
+            Assert.Equal(7, expected.Length);
+            Assert.Equal(expected, headings.Where(x => expected.Contains(x)).ToArray());
+            Assert.DoesNotContain("{tr:Tr TabOptimization}", headings);
+            Assert.DoesNotContain("{tr:Tr TabAdvanced}", headings);
+            var chips = instructions.Descendants(ns + "TextBlock")
+                .Where(e => (string?)e.Attribute("FontWeight") == "SemiBold")
+                .Select(e => (string?)e.Attribute("Text")).ToArray();
+            foreach (var tag in TabLayout.CompositeTags)
+                foreach (var page in TabLayout.SubPages(tag)!.Where(_ => TabLayout.SubPages(tag)!.Count > 1))
+                    Assert.Contains("{tr:Tr " + page.TitleKey + "}", chips);
+            Assert.DoesNotContain("{tr:Tr Sub_Drivers}", chips);
+        }
+
         [Fact]
         public void EveryRecommendedAppHasALogoSource()
         {

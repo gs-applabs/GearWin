@@ -10,6 +10,12 @@
 
 Open **System & Tools → Tools** (Σύστημα & Εργαλεία → Εργαλεία). Directly below System Image Backup are the folder-transfer preflight and application-list export. Preflight checks selected folders; it does not copy files. Export is an inventory for planning, not automatic installation on another operating system. See [backup and recovery](disk-backup-and-recovery.md) and [migration CLI](../migration/README.md). Offline clone kit requires a separately booted Linux Live environment; an installer test is not a full restore or boot test.
 
+## Where are the tools in the current layout? / Πού βρίσκονται τα εργαλεία;
+
+Updates and drivers: **Updates & Apps → Update Manager**. Repair, performance, cleanup and startup: **Health & Repair**. Duplicate-file review: **Health & Repair → Cleanup**. Device information and codec checks: **System & Tools → Information**. Fonts, reports, backup and migration: **System & Tools → Tools**. The duplicate-file review is not an automatic deletion or a confirmed space-saving operation.
+
+Ενημερώσεις και οδηγοί: **Ενημερώσεις & Εφαρμογές → Διαχειριστής ενημερώσεων**. Επισκευή, απόδοση, καθαρισμός και εκκίνηση: **Υγεία & Επισκευή**. Έλεγχος διπλοτύπων: **Υγεία & Επισκευή → Καθαρισμός**. Συσκευές και κωδικοποιητές: **Σύστημα & Εργαλεία → Πληροφορίες**. Γραμματοσειρές, αναφορές, αντίγραφα και μεταφορά: **Σύστημα & Εργαλεία → Εργαλεία**. Ο έλεγχος διπλοτύπων δεν είναι αυτόματη διαγραφή ούτε επιβεβαιωμένη απελευθέρωση χώρου.
+
 ## Does migration automatically install or overwrite everything? / Η μεταφορά εγκαθιστά ή αντικαθιστά τα πάντα;
 
 No. Inventory and planning are separate from installation. Select the destination profile and inspect the proposed package mappings; unresolved items require review. Local Windows verification is separate from the plan. Profile staging creates a new folder instead of replacing active settings. Do not treat a successful plan as a successful installation.
