@@ -12,6 +12,7 @@ namespace OptimizerWpf
     public static class ThemeManager
     {
         public static bool IsDarkMode { get; private set; } = true;
+        private static bool _preview;
         public static ThemePair CurrentPair { get; private set; } = ThemeCatalog.Windows11Fluent;
         public static ThemeColors CurrentTheme => CurrentPair.Get(IsDarkMode);
         public static bool AnimatedBackgrounds { get; private set; } = true;
@@ -158,9 +159,12 @@ namespace OptimizerWpf
         // Windows 11 Fluent/Dark σε κάθε εκκίνηση, καμία επιμονή δεν υπήρχε πριν. Καλείται από
         // App.xaml.cs στο startup, ΠΡΙΝ την πρώτη Apply().
         // ΝΕΟ (6.1.0) - κοινή εμφάνιση με το MotionDesk Studio (βλ. SharedAppearanceService).
-        public static void PublishSharedAppearance() =>
+        public static void PublishSharedAppearance()
+        {
+            if (_preview) return;
             SharedAppearanceService.Write(new SharedAppearance(SharedAppearanceService.AppName,
                 CurrentPair.DisplayName, IsDarkMode, DateTime.UtcNow));
+        }
 
         public static void LoadPersisted()
         {
@@ -182,6 +186,7 @@ namespace OptimizerWpf
             // προεπιλογή εκκίνησης να συνεχίζει να αναγνωρίζεται σωστά.
             var pair = ThemeCatalog.AllIncludingSkins.FirstOrDefault(p => p.DisplayName == settings.ThemeName) ?? ThemeCatalog.Windows11Fluent;
             CurrentPair = pair;
+            _preview = false;
             IsDarkMode = settings.IsDarkMode;
             AnimatedBackgrounds = settings.AnimatedBackgrounds;
             Apply();
@@ -191,6 +196,7 @@ namespace OptimizerWpf
         // picked theme) - what the theme picker calls.
         public static void SelectTheme(ThemePair pair)
         {
+            _preview = false;
             CurrentPair = pair;
             Apply();
             Persist();
@@ -202,6 +208,7 @@ namespace OptimizerWpf
         // επανέλθει ό,τι ήταν πραγματικά αποθηκευμένο πριν.
         public static void PreviewTheme(ThemePair pair)
         {
+            _preview = true;
             CurrentPair = pair;
             Apply();
             Changed?.Invoke();
@@ -219,13 +226,22 @@ namespace OptimizerWpf
 
         private static void Persist()
         {
-            AppSettingsService.Current.ThemeName = CurrentPair.DisplayName;
-            AppSettingsService.Current.IsDarkMode = IsDarkMode;
-            if (AppSettingsService.Current.ShareAppearanceWithMotionDesk) PublishSharedAppearance();
-            if (!SkinCatalog.IsSkin(CurrentPair.DisplayName))
-                AppSettingsService.Current.LastNonPcManagerTheme = CurrentPair.DisplayName;
-            AppSettingsService.Save();
+            if (StoreThemeSelection(AppSettingsService.Current, CurrentPair, IsDarkMode, _preview))
+            {
+                if (AppSettingsService.Current.ShareAppearanceWithMotionDesk) PublishSharedAppearance();
+                AppSettingsService.Save();
+            }
             Changed?.Invoke();
+        }
+
+        internal static bool StoreThemeSelection(AppSettings settings, ThemePair pair, bool dark, bool preview)
+        {
+            if (preview) return false;
+            settings.ThemeName = pair.DisplayName;
+            settings.IsDarkMode = dark;
+            if (!SkinCatalog.IsSkin(pair.DisplayName))
+                settings.LastNonPcManagerTheme = pair.DisplayName;
+            return true;
         }
 
         // Ρητό αίτημα χρήστη: "Windows Classic skin - τετράγωνα παράθυρα, όλα τα χαρακτηριστικά όπως τα

@@ -126,7 +126,9 @@ namespace OptimizerWpf.Views
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "τα skins PC Manager & Windows Classic... να απαλειφθούν
             // από τα θέματα") - το ComboTheme.ItemsSource (ThemeCatalog.All) πλέον ΔΕΝ περιέχει καθόλου
             // αυτά τα δύο skins, άρα κάθε επιλογή εδώ είναι εξ ορισμού ένα κανονικό, μη-skin θέμα.
-            RadioSkinClassic.IsChecked = true;
+            _loading = true;
+            try { RadioSkinClassic.IsChecked = true; }
+            finally { _loading = false; }
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
 
@@ -432,23 +434,32 @@ namespace OptimizerWpf.Views
             if (_loading) return;
             var currentName = ThemeManager.CurrentPair.DisplayName;
             var chosen = SkinRadios().FirstOrDefault(r => r.Radio.IsChecked == true);
-            if (chosen.Radio != null)
+            _loading = true;
+            try
             {
-                if (currentName != chosen.Theme.DisplayName) ThemeManager.SelectTheme(chosen.Theme);
+                if (chosen.Radio != null)
+                {
+                    if (currentName != chosen.Theme.DisplayName) ThemeManager.SelectTheme(chosen.Theme);
+                    ComboTheme.SelectedItem = null;
+                }
+                else if (RadioSkinClassic.IsChecked == true && SkinCatalog.IsSkin(currentName))
+                {
+                    var name = AppSettingsService.Current.LastNonPcManagerTheme;
+                    var pair = ThemeCatalog.All.FirstOrDefault(p => p.DisplayName == name) ?? ThemeCatalog.Windows11Fluent;
+                    ThemeManager.SelectTheme(pair);
+                    ComboTheme.SelectedItem = pair;
+                }
+                ChkSetDefaultTheme.IsChecked = AppSettingsService.Current.ThemeName == ThemeManager.CurrentPair.DisplayName;
             }
-            else if (RadioSkinClassic.IsChecked == true && SkinCatalog.IsSkin(currentName))
-            {
-                var name = AppSettingsService.Current.LastNonPcManagerTheme;
-                var pair = ThemeCatalog.All.FirstOrDefault(p => p.DisplayName == name) ?? ThemeCatalog.Windows11Fluent;
-                ThemeManager.SelectTheme(pair);
-                ComboTheme.SelectedItem = pair;
-            }
+            finally { _loading = false; }
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
 
         private void BtnSaveTheme_Click(object sender, RoutedEventArgs e)
         {
-            AppSettingsService.Save();
+            if (ChkSetDefaultTheme.IsChecked == true)
+                ThemeManager.SelectTheme(ThemeManager.CurrentPair);
+            else AppSettingsService.Save();
             ThemedMessageBox.Show(LanguageService.T("Appr_SettingsSaved"), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 

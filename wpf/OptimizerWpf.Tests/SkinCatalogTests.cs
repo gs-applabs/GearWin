@@ -120,6 +120,30 @@ public class SkinCatalogTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThemeSelectionPersistsOnlyExplicitChoicesAcrossEveryPalette(bool dark)
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        {
+            var settings = new OptimizerWpf.Services.AppSettings
+            {
+                ThemeName = ThemeCatalog.Windows11Fluent.DisplayName, IsDarkMode = !dark,
+                LastNonPcManagerTheme = ThemeCatalog.Matrix.DisplayName
+            };
+            Assert.False(ThemeManager.StoreThemeSelection(settings, pair, dark, true));
+            Assert.Equal(ThemeCatalog.Windows11Fluent.DisplayName, settings.ThemeName);
+            Assert.Equal(!dark, settings.IsDarkMode);
+            Assert.Equal(ThemeCatalog.Matrix.DisplayName, settings.LastNonPcManagerTheme);
+            Assert.True(ThemeManager.StoreThemeSelection(settings, pair, dark, false));
+            Assert.Equal(pair.DisplayName, settings.ThemeName);
+            Assert.Equal(dark, settings.IsDarkMode);
+            Assert.Equal(SkinCatalog.IsSkin(pair.DisplayName) ? ThemeCatalog.Matrix.DisplayName : pair.DisplayName,
+                settings.LastNonPcManagerTheme);
+        }
+    }
+
     [Fact]
     public void WindowsAccent_FallsBackToDefaultBlue()
     {

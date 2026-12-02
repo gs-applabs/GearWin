@@ -70,7 +70,13 @@ namespace OptimizerWpf.Tests
             Assert.Equal("Skip", OptimizerWpf.IntroWindow.SkipLabel("unknown"));
             var langs = iss.Split('\n').Where(line => line.StartsWith("Name: ") && line.Contains("MessagesFile:"))
                 .Select(line => line.Split('"')[1]);
-            foreach (var lang in langs) Assert.Contains(lang + ".IntroDescription=", iss);
+            var languages = langs.ToArray();
+            Assert.Equal(14, languages.Distinct().Count());
+            Assert.Contains("turkish", languages);
+            foreach (var lang in languages)
+                foreach (var key in new[] { "IntroDescription", "ResetPromptText", "UpdateDetected", "StartWithWindows" })
+                    Assert.Contains(lang + "." + key + "=", iss);
+            Assert.Equal("Atla", OptimizerWpf.IntroWindow.SkipLabel("turkish"));
         }
     }
 }

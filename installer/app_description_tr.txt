@@ -1,0 +1,14 @@
+GearWin — Complete PC Care
+
+Windows için ücretsiz, açık kaynaklı bilgisayar bakım ve iyileştirme aracı.
+
+• Sistem sağlığı, disk alanı ve ağ durumu
+• Uygulama, Windows ve sürücü güncellemeleri
+• Güvenli temizlik, başlangıç ve performans ayarları
+• Sistem dosyası onarımı, kurtarma ve yedekleme araçları
+• Güvenlik ve gizlilik, yerel donanım bilgileri
+• Oyun kitaplığı, raporlar, geçiş ve sistem araçları
+
+20 tema ve 5 özel görünüm, açık/koyu modlar ve 14 dil. Bazı özellikler yönetici yetkisi veya desteklenen donanım gerektirir. Yedekleme ve kurtarma işlemlerinde ekrandaki uyarıları okuyun.
+
+Devam etmek için İleri'yi tıklayın.

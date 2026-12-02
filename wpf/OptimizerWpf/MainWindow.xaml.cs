@@ -88,8 +88,7 @@ public partial class MainWindow : Window
 
         PopulateClassicMenu();
 
-        ListThemes.ItemsSource = ThemeCatalog.All;
-        ListThemes.SelectedItem = ThemeManager.CurrentPair;
+        SyncThemePicker();
 
         _searchIndex = BuildSearchIndex();
 
@@ -1476,14 +1475,27 @@ public partial class MainWindow : Window
     private void RefreshThemeToggleLabel() =>
         TxtThemeToggle.Text = ThemeManager.IsDarkMode ? LanguageService.T("Onb_SwitchToLight") : LanguageService.T("Onb_SwitchToDark");
 
+    private bool _syncThemePicker;
+    private void SyncThemePicker()
+    {
+        _syncThemePicker = true;
+        try
+        {
+            ListThemes.ItemsSource = ThemeCatalog.All;
+            ListThemes.SelectedItem = SkinCatalog.IsSkin(ThemeManager.CurrentPair.DisplayName) ? null : ThemeManager.CurrentPair;
+        }
+        finally { _syncThemePicker = false; }
+    }
+
     private void BtnThemePicker_Click(object sender, RoutedEventArgs e)
     {
+        if (!ThemePopup.IsOpen) SyncThemePicker();
         ThemePopup.IsOpen = !ThemePopup.IsOpen;
     }
 
     private void ListThemes_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ListThemes.SelectedItem is not ThemePair pair) return;
+        if (_syncThemePicker || ListThemes.SelectedItem is not ThemePair pair) return;
         ThemeManager.SelectTheme(pair);
         ThemePopup.IsOpen = false;
     }

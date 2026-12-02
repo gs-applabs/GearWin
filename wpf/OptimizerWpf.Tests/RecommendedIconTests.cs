@@ -20,7 +20,8 @@ public class RecommendedIconTests
         Assert.All(sources, s =>
         {
             Assert.Matches(@"^https://raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/.+\.png$", s!.Url);
-            if (s.Sha256 != null) Assert.Matches(@"^[a-f0-9]{64}$", s.Sha256);
+            Assert.NotNull(s.Sha256);
+            Assert.Matches(@"^[a-f0-9]{64}$", s.Sha256);
         });
     }
 
@@ -41,15 +42,22 @@ public class RecommendedIconTests
         // Release CI explicitly requires these resources, while offline developer
         // builds without the preparation step still have neutral placeholders.
         var required = Environment.GetEnvironmentVariable("GEARWIN_REQUIRE_RECOMMENDED_ICONS") == "1";
-        foreach (var app in BloatwareService.RecommendedApps)
+        var ids = BloatwareService.RecommendedApps.Select(a => a.WingetId)
+            .Concat(new[] { "Opera.OperaGX", "VivaldiTechnologies.Vivaldi" }).ToArray();
+        Assert.Equal(31, ids.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var id in ids)
         {
-            var icon = await LogoCacheService.GetLogoAsync(app.WingetId);
+            var source = LogoCacheService.SourceFor(id);
+            Assert.NotNull(source);
+            Assert.NotNull(source!.Sha256);
+            Assert.Matches(@"^[a-f0-9]{64}$", source.Sha256);
+            var icon = await LogoCacheService.GetLogoAsync(id);
             if (!required && icon == null) continue;
             var bitmap = Assert.IsType<BitmapImage>(icon);
             Assert.True(bitmap.IsFrozen);
             Assert.InRange(bitmap.PixelWidth, 16, 96);
             Assert.InRange(bitmap.PixelHeight, 16, 96);
-            Assert.Same(icon, await LogoCacheService.GetLogoAsync(app.WingetId));
+            Assert.Same(icon, await LogoCacheService.GetLogoAsync(id));
         }
     }
 
