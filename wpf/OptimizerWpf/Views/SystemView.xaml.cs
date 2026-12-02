@@ -54,16 +54,19 @@ namespace OptimizerWpf.Views
             // ΝΕΟ v3.2.0 - τα κουμπιά Google Drive/Dropbox εμφανίζονται ΜΟΝΟ αν εντοπιστεί πραγματικά
             // εγκατεστημένος ο αντίστοιχος client (βλ. SystemService.FindGoogleDriveFolder/
             // FindDropboxFolder) - άσκοπο να δείχνει κουμπί για κάτι που ο χρήστης δεν έχει καν.
-            if (SystemService.FindGoogleDriveFolder() != null) BtnGoogleDrive.Visibility = Visibility.Visible;
-            if (SystemService.FindDropboxFolder() != null) BtnDropbox.Visibility = Visibility.Visible;
-
             Loaded += (_, _) =>
             {
                 if (_viewLifetime != null) return;
                 _viewLifetime = new System.Threading.CancellationTokenSource();
-                _ = LoadProcessesAsync();
-                _ = LoadMyDeviceAsync();
-                InitFontsSection();
+                // CompositeTabView removes unselected cards before Loaded.
+                if (ListProcesses.IsVisible) _ = LoadProcessesAsync();
+                if (ListMotherboard.IsVisible) _ = LoadMyDeviceAsync();
+                if (ListInstalledFonts.IsVisible) InitFontsSection();
+                if (BtnFindLarge.IsVisible)
+                {
+                    if (SystemService.FindGoogleDriveFolder() != null) BtnGoogleDrive.Visibility = Visibility.Visible;
+                    if (SystemService.FindDropboxFolder() != null) BtnDropbox.Visibility = Visibility.Visible;
+                }
             };
             Unloaded += (_, _) =>
             {

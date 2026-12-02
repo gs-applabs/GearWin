@@ -32,10 +32,19 @@ namespace OptimizerWpf.Views
             ListWslDistros.ItemsSource = _wslDistros;
             if (s_ghostStatusCache != null) TxtGhostStatus.Text = s_ghostStatusCache;
             if (s_scheduledTasksStatusCache != null) TxtScheduledTasksStatus.Text = s_scheduledTasksStatusCache;
-            LoadBootTimeline();
-            RefreshUsbHistory();
-            RefreshAutologonStatus();
-            _ = LoadWslAsync();
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    if (ListBootTimeline.IsVisible) LoadBootTimeline();
+                    if (ListUsbHistory.IsVisible) RefreshUsbHistory();
+                    if (TxtAutologonStatus.IsVisible) RefreshAutologonStatus();
+                    // WSL starts collapsed intentionally. Parent membership,
+                    // not visibility, distinguishes a selected WSL card.
+                    if (BorderWsl.Parent != null) await LoadWslAsync();
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Advanced view inventory: " + ex.GetType().Name); }
+            };
         }
 
         // ΝΕΟ - roadmap "WSL2 manager" - βλ. σχόλιο στο XAML/WslService.cs. Η κάρτα μένει Collapsed
@@ -43,7 +52,7 @@ namespace OptimizerWpf.Views
         // κενή κάρτα "καμία διανομή" σε ένα σύστημα χωρίς WSL καθόλου.
         private async System.Threading.Tasks.Task LoadWslAsync()
         {
-            if (!await WslService.IsAvailableAsync()) return;
+            if (!await WslService.IsAvailableAsync() || !IsLoaded || BorderWsl.Parent == null) return;
             BorderWsl.Visibility = Visibility.Visible;
             await RefreshWslAsync();
         }

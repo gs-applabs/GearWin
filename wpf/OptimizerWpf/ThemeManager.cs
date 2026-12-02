@@ -273,18 +273,12 @@ namespace OptimizerWpf
         {
             var theme = CurrentTheme;
             var res = Application.Current.Resources;
-            res["MainBgBrush"] = new SolidColorBrush(theme.MainBg);
             res["TabBgBrush"] = new SolidColorBrush(theme.TabBg);
             res["TabSelectBrush"] = new SolidColorBrush(theme.TabSelect);
-            res["TextBrush"] = new SolidColorBrush(theme.Text);
-            res["SubTextBrush"] = new SolidColorBrush(theme.SubText);
             // MainWindow's small status text is drawn over CardBgBrush.
             res["StatusTextBrush"] = new SolidColorBrush(OpsisThemeBridge.ReadableStatusText(theme));
-            res["CardBgBrush"] = new SolidColorBrush(theme.CardBg);
-            res["CardBorderBrush"] = new SolidColorBrush(theme.CardBorder);
             res["BtnDefaultBrush"] = new SolidColorBrush(theme.BtnDefault);
             res["BtnHoverBrush"] = new SolidColorBrush(theme.BtnHover);
-            res["AccentBrush"] = new SolidColorBrush(theme.Accent);
             ApplySurfaceTextResources(res, theme);
 
             // "Τετράγωνα" - μηδενική ακτίνα γωνίας παντού (κάρτες/κουμπιά/καρτέλες) ΜΟΝΟ σε αυτό το
@@ -294,8 +288,8 @@ namespace OptimizerWpf
             var skin = CurrentSkin;
             res["AppCornerRadius"] = new CornerRadius(skin?.CornerRadius ?? 8);
             res["AppButtonBorderThickness"] = new Thickness(skin?.ButtonBorder ?? 0);
-            res["AppButtonBorderBrush"] = new SolidColorBrush(theme.CardBorder);
             OpsisThemeBridge.Apply(res, theme, skin);
+            res["AppButtonBorderBrush"] = res["OpsisBorderBrush"];
         }
     }
 }

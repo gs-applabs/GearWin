@@ -30,11 +30,18 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListRegFindings.ItemsSource = _findings;
             ListRegBackups.ItemsSource = _regBackups;
-            ListBrowsers.ItemsSource = HealthCleanupService.DetectBrowsers().Select(BrowserRow.From).ToList();
             if (s_regCleanStatusCache != null) TxtRegCleanStatus.Text = s_regCleanStatusCache;
-            _ = RefreshWinREAsync();
-            _ = RefreshRegBackupsAsync();
-            LoadDiskTrend();
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    if (ListBrowsers.IsVisible) ListBrowsers.ItemsSource = HealthCleanupService.DetectBrowsers().Select(BrowserRow.From).ToList();
+                    if (ListDiskTrend.IsVisible) LoadDiskTrend();
+                    if (TxtWinREStatus.IsVisible) await RefreshWinREAsync();
+                    if (ListRegBackups.IsVisible) await RefreshRegBackupsAsync();
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health view inventory: " + ex.GetType().Name); }
+            };
         }
 
         // ΝΕΟ - roadmap "Τάση υγείας δίσκου (S.M.A.R.T.)" - δείχνει τα στιγμιότυπα που έχει ήδη

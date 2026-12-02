@@ -65,7 +65,11 @@ namespace OptimizerWpf.Views
             LoadPopularFeatureChips();
             // 6.8.0: η λίστα των πρόσθετων λειτουργιών των Windows (με την κατάστασή τους) φαίνεται πάντα· φορτώνεται αυτόματα την πρώτη φορά.
             UpdateAllFeaturesDisplay();
-            Loaded += async (_, _) => { if (_allFeatures.Count == 0) await RefreshAllFeaturesAsync(silent: true); };
+            Loaded += async (_, _) =>
+            {
+                if (ListAllFeatures.IsVisible && _allFeatures.Count == 0)
+                    await RefreshAllFeaturesAsync(silent: true);
+            };
             // Ρητό αίτημα χρήστη: "στις προτεινόμενες εφαρμογές υπήρχε ομαδοποίηση... να είναι
             // διακριτά τα είδη" - ομαδοποίηση κατά App.Group (ίδιες ομάδες με το ps1 original) μέσω
             // ListCollectionView, βλ. ItemsControl.GroupStyle στο XAML για τις επικεφαλίδες.
@@ -86,7 +90,10 @@ namespace OptimizerWpf.Views
             _builtin.Add(new BuiltinAppRow("HEVC Video Extensions", "HEVCVideoExtensions"));
 
             foreach (var app in BloatwareService.RecommendedApps) _recommended.Add(new RecommendedAppRow(app));
-            _ = CheckRecommendedInstalledAsync();
+            Loaded += async (_, _) =>
+            {
+                if (ListRecommended.IsVisible) await CheckRecommendedInstalledAsync();
+            };
         }
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "ενώ έχω εγκατεστημένο το Chrome, στις προτεινόμενες εμφανίζεται

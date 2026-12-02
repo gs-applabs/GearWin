@@ -4,7 +4,7 @@ using System.Windows.Media;
 namespace OptimizerWpf;
 
 // Keep the upstream generated OpsisUI6 resource dictionary intact. Application
-// level overrides supply the active GearWin palette to opt-in surfaces.
+// level overrides supply the active GearWin palette to all shared and legacy surfaces.
 internal static class OpsisThemeBridge
 {
     internal static void Apply(ResourceDictionary resources, ThemeColors theme, SkinInfo? skin)
@@ -17,6 +17,15 @@ internal static class OpsisThemeBridge
         Set(resources, "Accent", theme.Accent);
         resources["OpsisCardRadius"] = new CornerRadius(skin?.CornerRadius ?? 10);
         resources["OpsisPrimaryTextBrush"] = Frozen(ContrastText(theme.Accent));
+        // Existing GearWin XAML names are compatibility aliases, not separate
+        // palettes. The shared immutable brush instance is the single source.
+        foreach (var (legacy, token) in new[]
+        {
+            ("MainBgBrush", "Background"), ("CardBgBrush", "Surface"),
+            ("CardBorderBrush", "Border"), ("TextBrush", "Text"),
+            ("SubTextBrush", "TextMuted"), ("AccentBrush", "Accent")
+        })
+            resources[legacy] = resources["Opsis" + token + "Brush"];
     }
 
     private static void Set(ResourceDictionary resources, string token, Color value)

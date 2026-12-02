@@ -135,6 +135,16 @@ public class SkinCatalogTests
             Assert.Equal(palette.CardBorder, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["OpsisBorderBrush"]).Color);
             Assert.Equal(palette.Accent, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["OpsisAccentBrush"]).Color);
             Assert.Equal(new System.Windows.CornerRadius(skin?.CornerRadius ?? 10), resources["OpsisCardRadius"]);
+            foreach (var (legacy, token) in new[]
+            {
+                ("MainBgBrush", "Background"), ("CardBgBrush", "Surface"),
+                ("CardBorderBrush", "Border"), ("TextBrush", "Text"),
+                ("SubTextBrush", "TextMuted"), ("AccentBrush", "Accent")
+            })
+            {
+                Assert.Same(resources["Opsis" + token + "Brush"], resources[legacy]);
+                Assert.True(Assert.IsType<System.Windows.Media.SolidColorBrush>(resources[legacy]).IsFrozen);
+            }
         }
     }
 
