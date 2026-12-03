@@ -179,6 +179,34 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void MyDeviceReliabilityAndRamLabelsUseAllFourteenLanguages()
+    {
+        Assert.Equal(14, LanguageService.AllTranslations.Count);
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Sys_RamRatedSpeed", "Sys_RamConfiguredSpeed", "Sys_RamSensorSnapshot", "Sys_ReliabilityCounters", "Sys_ReliabilityTemperature", "Sys_ReliabilityEnduranceUsed", "Sys_ReliabilityPowerOnHours", "Sys_ReliabilityAvailableSpare", "Sys_ReliabilityMediaErrors", "Sys_ReliabilityUnsafeShutdowns", "Sys_ReliabilityCriticalWarnings", "Sys_ReliabilityWindowsCounters", "Sys_ReliabilityWear", "Sys_ReliabilityUncorrectedErrors" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+            string Translate(string key) => dictionary[key];
+            const string unknown = "fixture-unknown";
+            var absent = OptimizerWpf.Views.SystemView.FormatReliability(null, Translate, unknown);
+            Assert.Equal(Translate("Sys_ReliabilityCounters") + ": " + unknown, absent);
+            var windows = new StorageTemperatureService.ReliabilityReading(42, null, null, 0, 7);
+            var windowsText = OptimizerWpf.Views.SystemView.FormatReliability(windows, Translate, unknown);
+            Assert.Contains(Translate("Sys_ReliabilityWindowsCounters"), windowsText);
+            Assert.Contains("42 °C", windowsText);
+            Assert.Contains(unknown, windowsText);
+            Assert.Contains("0 / 7", windowsText);
+            var nvme = windows with { IsNvmeLog = true, WearPercent = 255, CriticalWarning = 10, AvailableSpare = 98 };
+            var nvmeText = OptimizerWpf.Views.SystemView.FormatReliability(nvme, Translate, unknown);
+            Assert.Contains(Translate("Sys_ReliabilityEnduranceUsed"), nvmeText);
+            Assert.Contains(Translate("Sys_ReliabilityAvailableSpare"), nvmeText);
+            Assert.Contains("≥255%", nvmeText);
+            Assert.Contains("98%", nvmeText);
+            Assert.Contains("0x0A", nvmeText);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

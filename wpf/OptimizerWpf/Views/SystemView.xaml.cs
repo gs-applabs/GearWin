@@ -152,7 +152,7 @@ namespace OptimizerWpf.Views
             ListDrivesInfo.ItemsSource = d.Drives.Select(dr => new DriveRow(
                 $"{dr.Letter}: {(dr.Label == "(No label)" ? "" : dr.Label)}".Trim(), HealthText(dr.Health), HealthColor(dr.Health),
                 $"{S(dr.Model)} | {dr.BusType} | {dr.FileSystem}",
-                FormatReliability(dr.Reliability, LanguageService.Current == "el", na),
+                FormatReliability(dr.Reliability, LanguageService.T, na),
                 $"{dr.FreeGb:0.#} GB {LanguageService.T("Sys_DrivesFreeOf")} {dr.TotalGb:0.#} GB",
                 dr.TotalGb > 0 ? (dr.TotalGb - dr.FreeGb) / dr.TotalGb * 100 : 0)).ToList();
 
@@ -226,12 +226,12 @@ namespace OptimizerWpf.Views
                 new InfoRow(LanguageService.T("Sys_RamModules"), ram.InventoryComplete ? ram.Modules.Count.ToString() : na),
             }.Concat(ram.Modules.Select(m => new InfoRow(m.Location,
                 $"{(m.CapacityBytes.HasValue ? $"{m.CapacityGb} GB" : na)}, {S(m.Type)}" +
-                $" | {(LanguageService.Current == "el" ? "Ονομαστική" : "Rated")}: {(m.SpeedMhz > 0 ? $"{m.SpeedMhz:0} MHz" : na)}" +
-                $" | {(LanguageService.Current == "el" ? "Ρυθμισμένη" : "Configured")}: {(m.ConfiguredSpeed.HasValue ? $"{m.ConfiguredSpeed:0} MHz" : na)}" +
+                $" | {(LanguageService.T("Sys_RamRatedSpeed"))}: {(m.SpeedMhz > 0 ? $"{m.SpeedMhz:0} MHz" : na)}" +
+                $" | {(LanguageService.T("Sys_RamConfiguredSpeed"))}: {(m.ConfiguredSpeed.HasValue ? $"{m.ConfiguredSpeed:0} MHz" : na)}" +
                 (m.Manufacturer != null ? $" | {m.Manufacturer}" : "") +
                 (m.Bank != null && m.Bank != m.Location ? $" | {m.Bank}" : "") +
                 (m.PartNumber != null ? $" | {m.PartNumber}" : ""))))
-                .Concat(new[] { new InfoRow(LanguageService.Current == "el" ? "Αισθητήρες μνήμης (στιγμιότυπο, μη αντιστοιχισμένες θέσεις)" : "Memory sensors (snapshot, slots not mapped)",
+                .Concat(new[] { new InfoRow(LanguageService.T("Sys_RamSensorSnapshot"),
                     ram.ThermalReadings.Count == 0 ? na : ram.ThermalReadings.Count.ToString()) })
                 .Concat(ram.ThermalReadings.Select(sensor => new InfoRow(
                     $"{sensor.HardwareName} · {sensor.SensorName} [{sensor.HardwareId}]", $"{sensor.Celsius} °C")))
@@ -261,7 +261,7 @@ namespace OptimizerWpf.Views
                 BuildExportSection(LanguageService.T("Sys_NetTitle"), (IReadOnlyList<InfoRow>)ListNetInfo.ItemsSource) +
                 BuildExportSection(LanguageService.T("Sys_BatteryTitle"), (IReadOnlyList<InfoRow>)ListBatteryInfo.ItemsSource) +
                 $"=== {LanguageService.T("Sys_DrivesTitle")} ===\n" +
-                string.Join("\n\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB | {HealthText(dr.Health)}\n" + FormatReliability(dr.Reliability, LanguageService.Current == "el", na))) + "\n\n" +
+                string.Join("\n\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB | {HealthText(dr.Health)}\n" + FormatReliability(dr.Reliability, LanguageService.T, na))) + "\n\n" +
                 $"=== {LanguageService.T("Sys_GpuTitle")} ===\n" +
                 string.Join("\n", d.Gpus.Select(g => $"{g.Name} - {S(g.Vendor)}, {LanguageService.T("Sys_GpuDriver")} {S(g.DriverVersion)}"));
         }
@@ -300,28 +300,31 @@ namespace OptimizerWpf.Views
         }
 
         private record InfoRow(string Label, string Value);
-        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, bool greek, string unavailable)
+        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, bool greek, string unavailable) =>
+            FormatReliability(reading, key => LanguageService.AllTranslations[greek ? "el" : "en"][key], unavailable);
+
+        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, System.Func<string, string> translate, string unavailable)
         {
-            if (reading == null) return (greek ? "Μετρητές αξιοπιστίας: " : "Reliability counters: ") + unavailable;
+            if (reading == null) return translate("Sys_ReliabilityCounters") + ": " + unavailable;
             string Number(ulong? value) => value?.ToString("N0") ?? unavailable;
             string Temperature(int? value) => value.HasValue ? $"{value.Value} °C" : unavailable;
             string Wear(int? value) => value.HasValue ? $"{value.Value}%" : unavailable;
             if (reading.IsNvmeLog)
                 return "NVMe SMART / Health Log\n" +
-                    (greek ? "Θερμοκρασία: " : "Temperature: ") + Temperature(reading.Temperature) + " · " +
-                    (greek ? "Εκτιμώμενη χρήση αντοχής: " : "Estimated endurance used: ") +
+                    translate("Sys_ReliabilityTemperature") + ": " + Temperature(reading.Temperature) + " · " +
+                    translate("Sys_ReliabilityEnduranceUsed") + ": " +
                     (reading.WearPercent == 255 ? "≥255%" : Wear(reading.WearPercent)) + "\n" +
-                    (greek ? "Ώρες λειτουργίας: " : "Power-on hours: ") + Number(reading.PowerOnHours) + " · " +
-                    (greek ? "Διαθέσιμο απόθεμα: " : "Available spare: ") + Wear(reading.AvailableSpare) + "\n" +
-                    (greek ? "Σφάλματα μέσου: " : "Media errors: ") + Number(reading.MediaErrors) + " · " +
-                    (greek ? "Μη ασφαλείς τερματισμοί: " : "Unsafe shutdowns: ") + Number(reading.UnsafeShutdowns) + "\n" +
-                    (greek ? "Κρίσιμες προειδοποιήσεις: " : "Critical warnings: ") +
+                    translate("Sys_ReliabilityPowerOnHours") + ": " + Number(reading.PowerOnHours) + " · " +
+                    translate("Sys_ReliabilityAvailableSpare") + ": " + Wear(reading.AvailableSpare) + "\n" +
+                    translate("Sys_ReliabilityMediaErrors") + ": " + Number(reading.MediaErrors) + " · " +
+                    translate("Sys_ReliabilityUnsafeShutdowns") + ": " + Number(reading.UnsafeShutdowns) + "\n" +
+                    translate("Sys_ReliabilityCriticalWarnings") + ": " +
                     (reading.CriticalWarning is byte warning ? $"0x{warning:X2}" : unavailable);
-            return (greek ? "Μετρητές αξιοπιστίας Windows" : "Windows reliability counters") + "\n" +
-                (greek ? "Θερμοκρασία: " : "Temperature: ") + Temperature(reading.Temperature) + " · " +
-                (greek ? "Φθορά: " : "Wear: ") + Wear(reading.WearPercent) + "\n" +
-                (greek ? "Ώρες λειτουργίας: " : "Power-on hours: ") + Number(reading.PowerOnHours) + "\n" +
-                (greek ? "Μη διορθωμένα σφάλματα ανάγνωσης / εγγραφής: " : "Uncorrected read / write errors: ") +
+            return translate("Sys_ReliabilityWindowsCounters") + "\n" +
+                translate("Sys_ReliabilityTemperature") + ": " + Temperature(reading.Temperature) + " · " +
+                translate("Sys_ReliabilityWear") + ": " + Wear(reading.WearPercent) + "\n" +
+                translate("Sys_ReliabilityPowerOnHours") + ": " + Number(reading.PowerOnHours) + "\n" +
+                translate("Sys_ReliabilityUncorrectedErrors") + ": " +
                 Number(reading.ReadErrorsUncorrected) + " / " + Number(reading.WriteErrorsUncorrected);
         }
 
