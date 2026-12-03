@@ -33,7 +33,6 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListProcesses.ItemsSource = _processes;
             ListStorageResults.ItemsSource = _storage;
-            BtnFindDuplicates.Content = DupText("Εύρεση διπλοτύπων…", "Find duplicates…");
             BtnCancelDuplicates.Content = DupText("Ακύρωση σάρωσης", "Cancel scan");
             BtnCopyDuplicatePaths.Content = DupText("Αντιγραφή διαδρομών ομάδας", "Copy group paths");
             TxtKeepDuplicate.Text = DupText("Αντίγραφο που θα παραμείνει:", "Copy to keep:");
@@ -42,11 +41,6 @@ namespace OptimizerWpf.Views
             TxtReviewHelp.Text = DupText("Αναστρέψιμη μετονομασία, όχι διαγραφή. Δεν ελευθερώνει χώρο. Τα αρχεία .gearwin-review εξαιρούνται από τον καθαρισμό.",
                 "Reversible rename, not deletion. Does not free space. .gearwin-review files are excluded from cleanup.");
             TxtDuplicateStatus.Text = DupText("Επιλέξτε τοπικό φάκελο. Η σάρωση είναι μόνο για ανάγνωση.", "Choose a local folder. Scan is read-only.");
-            TxtDiagnosticTitle.Text = DupText("Προαιρετικός καθαρισμός διαγνωστικών", "Optional diagnostics cleanup");
-            TxtDiagnosticHelp.Text = DupText("Μόνο παλιά crash dumps (30+ ημερών) του τρέχοντος χρήστη. Χρήσιμα για διάγνωση σφαλμάτων· δεν καθαρίζονται αυτόματα.",
-                "Only current-user crash dumps at least 30 days old. Useful for troubleshooting; never cleaned automatically.");
-            BtnScanDiagnosticDumps.Content = DupText("Προεπισκόπηση crash dumps", "Preview crash dumps");
-            BtnCleanDiagnosticDumps.Content = DupText("Διαγραφή εμφανιζόμενων", "Delete previewed files");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
 
@@ -406,13 +400,13 @@ namespace OptimizerWpf.Views
             BtnReviewDuplicate.IsEnabled = false;
             BtnFindDuplicates.IsEnabled = false;
             BtnCancelDuplicates.IsEnabled = true;
-            TxtDuplicateStatus.Text = DupText("Σάρωση διπλοτύπων…", "Scanning duplicates…");
+            TxtDuplicateStatus.Text = LanguageService.T("Sys_SearchingDuplicates");
             using var busy = StatusService.BeginScope(TxtDuplicateStatus.Text);
             try
             {
                 var progress = new Progress<int>(count =>
                 {
-                    if (ReferenceEquals(_duplicateScan, cancel) && ReferenceEquals(_viewLifetime, lifetime) && IsLoaded)
+                    if (!cancel.IsCancellationRequested && ReferenceEquals(_duplicateScan, cancel) && ReferenceEquals(_viewLifetime, lifetime) && IsLoaded)
                         TxtDuplicateStatus.Text = DupText($"Εξετάστηκαν {count:N0} αρχεία…", $"Observed {count:N0} files…");
                 });
                 var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
@@ -478,7 +472,9 @@ namespace OptimizerWpf.Views
                 "\n\n" + LanguageService.T("Sys_DuplicateRenameWarning"),
                 LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy ||
-                _duplicateScan != null || !ReferenceEquals(ListDuplicateGroups.SelectedItem, group)) return;
+                _duplicateScan != null || !ReferenceEquals(ListDuplicateGroups.SelectedItem, group) ||
+                !ReferenceEquals(CmbKeepDuplicate.SelectedItem, keep) ||
+                !ReferenceEquals(CmbReviewDuplicate.SelectedItem, target)) return;
             _duplicateReviewBusy = true;
             var token = lifetime.Token;
             BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
@@ -486,6 +482,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var outcome = await DuplicateFileService.MoveForReviewAsync(group.Group, keep.Path, target.Path, destination, token);
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
                 TxtDuplicateStatus.Text = outcome switch
                 {
                     DuplicateFileService.ReviewOutcome.Renamed => DupText("Μετονομάστηκε: ", "Renamed: ") + destination,
@@ -494,8 +491,14 @@ namespace OptimizerWpf.Views
                 };
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
-            { TxtDuplicateStatus.Text = DupText("Η ενέργεια ακυρώθηκε. Ελέγξτε τον φάκελο.", "Canceled. Inspect the folder."); }
-            catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = DupText("Η ενέργεια ακυρώθηκε. Ελέγξτε τον φάκελο.", "Canceled. Inspect the folder.");
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+            }
             finally
             {
                 // Invalidate all old group evidence after an attempted action.
@@ -518,21 +521,24 @@ namespace OptimizerWpf.Views
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
             var lifetime = _viewLifetime;
             var ct = lifetime.Token;
-            using var busy = StatusService.BeginScope(DupText("Σάρωση διαγνωστικών…", "Scanning diagnostic dumps…"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
             try
             {
                 var preview = await QuickCleanService.ScanDiagnosticDumpsAsync(ct);
                 if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || ct.IsCancellationRequested) return;
                 _diagnosticPreview = preview;
                 ListDiagnosticDumps.ItemsSource = preview.Files;
-                TxtDiagnosticStatus.Text = DupText($"Αρχεία: {preview.Files.Count} · Λογικό μέγεθος: ", $"Files: {preview.Files.Count} · Logical size: ")
-                    + QuickCleanService.FormatSize(preview.Bytes);
+                TxtDiagnosticStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticPreviewSummary"),
+                    preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
                 if (preview.Incomplete)
-                    TxtDiagnosticStatus.Text += DupText(" · Ελλιπής σάρωση: διαγραφή μη διαθέσιμη.", " · Incomplete scan: deletion disabled.");
+                    TxtDiagnosticStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
                 BtnCleanDiagnosticDumps.IsEnabled = !preview.Incomplete && preview.Files.Count > 0;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-            catch (Exception ex) { TxtDiagnosticStatus.Text = ex.Message; }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = ex.Message;
+            }
             finally { _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
         }
 
@@ -542,7 +548,7 @@ namespace OptimizerWpf.Views
                 _diagnosticPreview is not { Incomplete: false } preview || preview.Files.Count == 0) return;
             var lifetime = _viewLifetime;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DiagnosticDeleteConfirm"),
-                preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes)), LanguageService.T("Health_DiagnosticsZip"),
+                preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes)), LanguageService.T("Sys_DiagnosticCleanupTitle"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             // A modal dialog can pump WPF messages; consent is only valid for this live preview.
             if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) ||
@@ -550,14 +556,18 @@ namespace OptimizerWpf.Views
             _diagnosticPreview = null;
             _diagnosticBusy = true;
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
-            using var busy = StatusService.BeginScope(DupText("Καθαρισμός διαγνωστικών…", "Cleaning diagnostics…"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticCleaning"));
             try
             {
                 var removed = await QuickCleanService.CleanDiagnosticDumpsAsync(preview);
-                TxtDiagnosticStatus.Text = DupText("Επιβεβαιωμένο λογικό μέγεθος διαγραφής: ", "Confirmed logical bytes removed: ")
-                    + QuickCleanService.FormatSize(removed);
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDiagnosticStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"),
+                        QuickCleanService.FormatSize(removed));
             }
-            catch (Exception ex) { TxtDiagnosticStatus.Text = ex.Message; }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = ex.Message;
+            }
             finally
             {
                 ListDiagnosticDumps.ItemsSource = null;

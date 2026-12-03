@@ -137,6 +137,21 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void DiagnosticCleanupUsesCompleteLocalizedMessages()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Sys_DiagnosticCleanupTitle", "Sys_DiagnosticCleanupHelp", "Sys_DiagnosticPreviewAction", "Sys_DiagnosticDeleteAction", "Sys_DiagnosticScanning", "Sys_DiagnosticPreviewSummary", "Sys_DiagnosticIncomplete", "Sys_DiagnosticCleaning", "Sys_DiagnosticRemovedSummary" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+            var summary = string.Format(dictionary["Sys_DiagnosticPreviewSummary"], 713, "fixture-size");
+            Assert.Contains("713", summary);
+            Assert.Contains("fixture-size", summary);
+            Assert.Contains("fixture-size", string.Format(dictionary["Sys_DiagnosticRemovedSummary"], "fixture-size"));
+            Assert.Contains("30", dictionary["Sys_DiagnosticCleanupHelp"]);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

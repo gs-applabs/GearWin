@@ -239,7 +239,7 @@
                     </WrapPanel>
                     <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnFindDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
+                        <Button x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
                         <Button x:Name="BtnCancelDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
                         <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
                     </WrapPanel>
@@ -269,11 +269,11 @@
                     <Button x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
                     <TextBlock x:Name="TxtReviewHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
-                    <TextBlock x:Name="TxtDiagnosticTitle" Style="{StaticResource CardTitleStyle}" Margin="0,10,0,4"/>
-                    <TextBlock x:Name="TxtDiagnosticHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtDiagnosticTitle" Text="{tr:Tr Sys_DiagnosticCleanupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,10,0,4"/>
+                    <TextBlock x:Name="TxtDiagnosticHelp" Text="{tr:Tr Sys_DiagnosticCleanupHelp}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,6">
-                        <Button x:Name="BtnScanDiagnosticDumps" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
-                        <Button x:Name="BtnCleanDiagnosticDumps" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
+                        <Button x:Name="BtnScanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticPreviewAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
+                        <Button x:Name="BtnCleanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticDeleteAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="{tr:Tr Sys_DiagnosticPreviewList}"
