@@ -16,9 +16,12 @@ namespace OptimizerWpf.Views
         private bool _closed;
         private bool _loadedOnce;
 
+        private readonly ViewLifetime _lifetime;
+
         public WifiPasswordWindow()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
             ThemeManager.AttachWindow(this);
             ListWifiProfiles.ItemsSource = _rows;
             Closed += (_, _) =>
@@ -41,7 +44,7 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginScope(LanguageService.T("WifiPwd_Scanning"));
             try
             {
-                var profiles = await WifiPasswordService.GetProfilesAsync();
+                var profiles = await WifiPasswordService.GetProfilesAsync(_lifetime.Token);
                 if (_closed) return;
                 _rows.Clear();
                 foreach (var p in profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
@@ -51,6 +54,7 @@ namespace OptimizerWpf.Views
                     : string.Format(LanguageService.T("WifiPwd_FoundFormat"), _rows.Count);
                 busy.End(LanguageService.T("Ready"));
             }
+            catch (OperationCanceledException) { busy.End(LanguageService.T("Ready")); }
             catch (Exception)
             {
                 if (!_closed) TxtStatus.Text = LanguageService.T("Opt_ScanFailed");

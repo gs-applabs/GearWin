@@ -25,9 +25,12 @@ namespace OptimizerWpf.Views
         // παρακάτω), ο χρήστης θέλει το φρέσκο ιστορικό αντιγράφων ασφαλείας, όχι παλιό στιγμιότυπο.
         private readonly ObservableCollection<RegistryBackupRow> _regBackups = new();
 
+        private readonly ViewLifetime _lifetime;
+
         public HealthView()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
             ListRegFindings.ItemsSource = _findings;
             ListRegBackups.ItemsSource = _regBackups;
             if (s_regCleanStatusCache != null) TxtRegCleanStatus.Text = s_regCleanStatusCache;
@@ -387,8 +390,11 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task RefreshWinREAsync()
         {
             WinREStatus result;
-            try { result = await HealthCleanupService.GetWinREStatusAsync(); }
+            var token = _lifetime.Token;
+            try { result = await HealthCleanupService.GetWinREStatusAsync(token); }
+            catch (OperationCanceledException) { return; }
             catch { result = new WinREStatus(false, false); }
+            if (token.IsCancellationRequested) return;
             if (!result.Success)
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusUnknown");

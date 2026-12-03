@@ -34,8 +34,8 @@ internal static class RecoveryMetadataProbe
     internal static Task<(bool Success, string Output)> CatalogAsync(string drive) =>
         ReadAsync(CatalogStart(drive), TimeSpan.FromSeconds(90), 32768);
 
-    internal static Task<(bool Success, string Output)> WinReAsync() =>
-        ReadAsync(WinReStart(), TimeSpan.FromSeconds(25), 4000);
+    internal static Task<(bool Success, string Output)> WinReAsync(CancellationToken ct = default) =>
+        ReadAsync(WinReStart(), TimeSpan.FromSeconds(25), 4000, ct);
 
     internal static ProcessStartInfo RestorePointsStart()
     {
@@ -112,12 +112,13 @@ internal static class RecoveryMetadataProbe
         ReadAsync(ActivePowerPlanStart(), TimeSpan.FromSeconds(10), 8192, stdoutOnly: true);
 
     // Fixed read-only PowerShell metadata queries only, never servicing or mutation.
-    internal static Task<(bool Success, string Output)> ReadPowerShellQueryAsync(string script, TimeSpan deadline, int limit)
+    internal static Task<(bool Success, string Output)> ReadPowerShellQueryAsync(string script, TimeSpan deadline, int limit,
+        CancellationToken ct = default)
     {
         var info = Create(@"WindowsPowerShell\v1.0\powershell.exe");
         info.Arguments = "-NonInteractive " + PowerShellArgs.Command("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script);
         info.StandardOutputEncoding = System.Text.Encoding.UTF8;
-        return ReadAsync(info, deadline, limit, stdoutOnly: true);
+        return ReadAsync(info, deadline, limit, ct, stdoutOnly: true);
     }
 
     // Fixed read-only inventory scripts from AdvancedToolsService, never mutations.

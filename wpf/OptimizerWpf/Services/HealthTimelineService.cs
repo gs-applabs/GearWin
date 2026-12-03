@@ -39,15 +39,18 @@ namespace OptimizerWpf.Services
             return result;
         }
 
-        public static Task<List<TimelineEntry>> ScanAsync(int days = 30, int max = 400) => Task.Run(() =>
+        public static Task<List<TimelineEntry>> ScanAsync(int days = 30, int max = 400,
+            System.Threading.CancellationToken ct = default) => Task.Run(() =>
         {
             var found = new List<TimelineEntry>();
-            Query("System", "(EventID=41 or EventID=6008 or EventID=1001 or EventID=20001)", days, found, max);
-            Query("Application", "(EventID=1000 or EventID=11707)", days, found, max);
+            Query("System", "(EventID=41 or EventID=6008 or EventID=1001 or EventID=20001)", days, found, max, ct);
+            Query("Application", "(EventID=1000 or EventID=11707)", days, found, max, ct);
+            ct.ThrowIfCancellationRequested();
             return Correlate(found).Take(max).ToList();
-        });
+        }, ct);
 
-        private static void Query(string log, string idFilter, int days, List<TimelineEntry> into, int max)
+        private static void Query(string log, string idFilter, int days, List<TimelineEntry> into, int max,
+            System.Threading.CancellationToken ct)
         {
             try
             {
@@ -55,7 +58,7 @@ namespace OptimizerWpf.Services
                 var xpath = $"*[System[{idFilter} and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
                 var q = new System.Diagnostics.Eventing.Reader.EventLogQuery(log, System.Diagnostics.Eventing.Reader.PathType.LogName, xpath) { ReverseDirection = true };
                 using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(q);
-                for (var ev = reader.ReadEvent(); ev != null && into.Count < max * 2; ev = reader.ReadEvent())
+                for (var ev = reader.ReadEvent(); ev != null && into.Count < max * 2 && !ct.IsCancellationRequested; ev = reader.ReadEvent())
                 {
                     using (ev)
                     {

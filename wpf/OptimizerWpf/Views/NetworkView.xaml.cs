@@ -30,9 +30,12 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<NetworkTrafficRowVm> _trafficRows = new();
         private DispatcherTimer? _trafficTimer;
 
+        private readonly ViewLifetime _lifetime;
+
         public NetworkView()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
             ListFirewallRules.ItemsSource = _displayedRules;
             ListNetworkTraffic.ItemsSource = _trafficRows;
             if (s_firewallStatusCache != null) TxtFirewallStatus.Text = s_firewallStatusCache;
@@ -51,6 +54,7 @@ namespace OptimizerWpf.Views
                     if (PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) await CheckPublicWifiAsync();
                     if (TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) await CheckDohAsync();
                 }
+                catch (OperationCanceledException) { }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Network inventory: " + ex.GetType().Name); }
             };
 
@@ -67,14 +71,16 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi".
         private async Task CheckPublicWifiAsync()
         {
-            if (await NetworkService.IsOnPublicNetworkAsync() == true && IsLoaded &&
+            var token = _lifetime.Token;
+            if (await NetworkService.IsOnPublicNetworkAsync(token) == true && !token.IsCancellationRequested && IsLoaded &&
                 PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) PublicWifiWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" - βλ. NetworkService.IsDohEnabledAsync.
         private async Task CheckDohAsync()
         {
-            if (await NetworkService.IsDohEnabledAsync() == true && IsLoaded &&
+            var token = _lifetime.Token;
+            if (await NetworkService.IsDohEnabledAsync(token) == true && !token.IsCancellationRequested && IsLoaded &&
                 TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) TxtDohWarning.Visibility = Visibility.Visible;
         }
 

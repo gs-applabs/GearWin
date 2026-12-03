@@ -134,10 +134,10 @@ namespace OptimizerWpf.Services
         // παραπάνω) - αν είναι ενεργό για τον DNS server που χρησιμοποιεί ο χρήστης, ο αποκλεισμός
         // τηλεμετρίας μέσω hosts δεν κάνει ουσιαστικά τίποτα, χωρίς καμία ένδειξη γι' αυτό μέχρι τώρα.
         // Get-DnsClientDohServerAddress (Windows 11, ενσωματωμένο) - AutoUpgrade=True σημαίνει ενεργό DoH.
-        public static async Task<bool?> IsDohEnabledAsync()
+        public static async Task<bool?> IsDohEnabledAsync(System.Threading.CancellationToken ct = default)
         {
             const string script = "(Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.AutoUpgrade -eq $true -or $_.DohFlags -ne 0 } | Measure-Object).Count";
-            return ParsePositiveCount(await RunPowerShellCaptureAsync(script));
+            return ParsePositiveCount(await RunPowerShellCaptureAsync(script, ct));
         }
 
         public static Task<bool> SetFirewallRuleEnabledAsync(string ruleName, bool enabled) =>
@@ -279,8 +279,9 @@ namespace OptimizerWpf.Services
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi" - Get-NetConnectionProfile.NetworkCategory είναι η
         // ίδια κατηγοριοποίηση που δείχνουν οι Ρυθμίσεις Windows (Δημόσιο/Ιδιωτικό/Domain) - καμία
         // δική μας ανίχνευση, απλή ανάγνωση της ήδη υπάρχουσας απόφασης των Windows.
-        public static async Task<bool?> IsOnPublicNetworkAsync() => ParsePositiveCount(await RunPowerShellCaptureAsync(
-            "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count"));
+        public static async Task<bool?> IsOnPublicNetworkAsync(System.Threading.CancellationToken ct = default) =>
+            ParsePositiveCount(await RunPowerShellCaptureAsync(
+                "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count", ct));
 
         // An unreadable count is unknown, never "no".
         internal static bool? ParsePositiveCount(string output) =>
@@ -313,9 +314,9 @@ namespace OptimizerWpf.Services
             return process.ExitCode == 0 ? text : text + $"\n[exit code {process.ExitCode}]";
         }
 
-        private static async Task<string> RunPowerShellCaptureAsync(string command)
+        private static async Task<string> RunPowerShellCaptureAsync(string command, System.Threading.CancellationToken ct = default)
         {
-            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(command, TimeSpan.FromSeconds(15), 65536).ConfigureAwait(false);
+            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(command, TimeSpan.FromSeconds(15), 65536, ct).ConfigureAwait(false);
             return result.Success ? result.Output : "";
         }
 

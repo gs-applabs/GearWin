@@ -471,9 +471,9 @@ namespace OptimizerWpf.Services
             return removed;
         }
 
-        public static async Task<WinREStatus> GetWinREStatusAsync()
+        public static async Task<WinREStatus> GetWinREStatusAsync(System.Threading.CancellationToken ct = default)
         {
-            var result = await RecoveryMetadataProbe.WinReAsync().ConfigureAwait(false);
+            var result = await RecoveryMetadataProbe.WinReAsync(ct).ConfigureAwait(false);
             return ParseWinREStatus(result.Success, result.Output);
         }
 

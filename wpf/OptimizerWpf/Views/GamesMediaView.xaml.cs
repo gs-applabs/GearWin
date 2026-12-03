@@ -84,9 +84,12 @@ namespace OptimizerWpf.Views
         // να αλλάξει IsOn + να καλέσει OnAction/OffAction στα ΙΔΙΑ TweakRowVm που βλέπει ο χρήστης.
         private List<TweakRowVm> _gameTweakRows = new();
 
+        private readonly ViewLifetime _lifetime;
+
         public GamesMediaView()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
 
             UpdateSaveRecoveryLabel();
             // Games init
@@ -416,7 +419,10 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task LoadMediaAsync()
         {
+            // A native read already running finishes; leaving the view stops the ones after it.
+            var token = _lifetime.Token;
             var displays = await System.Threading.Tasks.Task.Run(DisplayInfoService.GetDisplays);
+            if (token.IsCancellationRequested) return;
             ListDisplays.ItemsSource = displays.Select(d =>
                 $"{d.Name}{(d.IsPrimary ? " (" + LanguageService.T("Media_Primary") + ")" : "")} — {d.Width}×{d.Height} @ {d.RefreshHz} Hz, {d.BitsPerPixel}-bit").ToList();
             TxtDisplayHint.Text = displays.Any(d => DisplayInfoService.LooksLikeHighRefreshAtSixty(d.RefreshHz))
@@ -426,14 +432,17 @@ namespace OptimizerWpf.Views
             TxtHdrHint.Text = displays.Any(d => d.BitsPerPixel >= 30) ? LanguageService.T("Media_HdrHint") : "";
 
             var audio = await System.Threading.Tasks.Task.Run(AudioDeviceService.GetEndpoints);
+            if (token.IsCancellationRequested) return;
             string Line(AudioEndpoint a) => $"{(a.IsActive ? "●" : "○")} {a.Name}{(a.IsActive ? "" : "  (" + LanguageService.T("Media_Inactive") + ")")}";
             ListPlayback.ItemsSource = audio.Where(a => a.IsPlayback).Select(Line).ToList();
             ListRecording.ItemsSource = audio.Where(a => !a.IsPlayback).Select(Line).ToList();
 
             await LoadAccessAsync();
+            if (token.IsCancellationRequested) return;
 
             var codecs = await System.Threading.Tasks.Task.Run(MediaCodecService.Check);
             var thirdParty = await System.Threading.Tasks.Task.Run(ThirdPartyCodecService.Check);
+            if (token.IsCancellationRequested) return;
             ListCodecs.ItemsSource = codecs.Select(c => new CodecRowVm(c.Extension, c.Installed))
                 .Concat(thirdParty.Select(c => new CodecRowVm(c)))
                 .ToList();

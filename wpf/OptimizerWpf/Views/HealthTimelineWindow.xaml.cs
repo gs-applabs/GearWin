@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Windows;
@@ -8,16 +9,23 @@ namespace OptimizerWpf.Views
 {
     public partial class HealthTimelineWindow : Window
     {
+        private readonly ViewLifetime _lifetime;
+
         public HealthTimelineWindow()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
             Loaded += async (_, _) => await LoadAsync();
         }
 
         private async System.Threading.Tasks.Task LoadAsync()
         {
             TxtStatus.Text = LanguageService.T("Timeline_Scanning");
-            var entries = await HealthTimelineService.ScanAsync();
+            var token = _lifetime.Token;
+            List<TimelineEntry> entries;
+            try { entries = await HealthTimelineService.ScanAsync(ct: token); }
+            catch (OperationCanceledException) { return; }
+            if (token.IsCancellationRequested) return;
             TxtStatus.Text = entries.Count == 0 ? LanguageService.T("Timeline_None") : "";
             ListTimeline.ItemsSource = entries.Select(Row).ToList();
         }
