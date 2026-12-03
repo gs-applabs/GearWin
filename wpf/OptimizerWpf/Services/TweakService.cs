@@ -199,7 +199,7 @@ namespace OptimizerWpf.Services
 
         public static void OpenDeviceEncryptionSettings()
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.BitLockerDriveEncryption") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.BitLockerDriveEncryption") { UseShellExecute = true }); }
             catch { Process.Start(new ProcessStartInfo("ms-settings:deviceencryption") { UseShellExecute = true }); }
         }
 
@@ -303,7 +303,7 @@ namespace OptimizerWpf.Services
         // Windows dialog όπου ο χρήστης εξαιρεί μεγάλους φακέλους (πολυμέσα/ανάπτυξη) ο ίδιος.
         public static void OpenIndexingOptions()
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.IndexingOptions") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.IndexingOptions") { UseShellExecute = true }); }
             catch { }
         }
 

@@ -288,7 +288,7 @@ namespace OptimizerWpf.Views
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{NetworkService.HostsFilePath}\"") { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("notepad.exe"), $"\"{NetworkService.HostsFilePath}\"") { UseShellExecute = true });
             }
             catch (System.Exception ex)
             {

@@ -147,13 +147,8 @@ namespace OptimizerWpf.Services
             using var process = Process.Start(new ProcessStartInfo(exe, arguments)
             { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true });
             if (process == null) return null;
-            var errTask = process.StandardError.ReadToEndAsync(); // drain
-            var output = await process.StandardOutput.ReadToEndAsync();
-            using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(60));
-            try { await process.WaitForExitAsync(cts.Token); }
-            catch (OperationCanceledException) { try { process.Kill(true); } catch { } return null; }
-            _ = errTask;
-            return output;
+            // The deadline covers reading as well; a silent hung tool must not wait forever.
+            return await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(60), 256 * 1024);
         }
 
         // Ίδια λογική με το ps1's Test-ViveFeatureState - αριθμητικός EnabledState κωδικός πρώτα

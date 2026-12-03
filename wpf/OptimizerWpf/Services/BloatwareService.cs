@@ -132,7 +132,7 @@ try {{
             try
             {
                 // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs).
-                using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(script))
+                using var process = Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(script))
                 { UseShellExecute = false, CreateNoWindow = true });
                 if (process == null) return false;
                 await process.WaitForExitAsync();

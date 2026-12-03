@@ -314,7 +314,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var folder = HealthCleanupService.OpenableRegistryBackupDirectory();
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"\"{folder}\"") { UseShellExecute = true });
             }
             catch
             {

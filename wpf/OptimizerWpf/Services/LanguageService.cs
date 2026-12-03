@@ -44,6 +44,9 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Adv_XboxListFailed"] = "Η λίστα διαπιστευτηρίων δεν διαβάστηκε. Δεν έγινε καμία αλλαγή.",
+                ["Adv_XboxPartial"] = "Αφαιρέθηκαν {0} διαπιστευτήρια Xbox, απέτυχαν {1}.",
+                ["Adv_SystemReportFailed"] = "Η αναφορά συστήματος δεν δημιουργήθηκε.",
                 ["Dash_NoPinned"] = "Δεν έχετε καρφιτσωμένες συντομεύσεις ακόμα - καρφιτσώστε από τις Επιπλέον Ρυθμίσεις.",
                 ["Core_CleanupScan"] = "Σάρωση καθαρισμού",
                 ["Core_Cleanup"] = "Καθαρισμός",
@@ -2165,6 +2168,9 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Adv_XboxListFailed"] = "The credential list could not be read. Nothing was changed.",
+                ["Adv_XboxPartial"] = "Removed {0} Xbox credentials, {1} failed.",
+                ["Adv_SystemReportFailed"] = "The system report was not created.",
                 ["Dash_NoPinned"] = "No pinned shortcuts yet - pin some from Windows Tweaks.",
                 ["Core_CleanupScan"] = "Cleanup scan",
                 ["Core_Cleanup"] = "Cleanup",
@@ -4273,6 +4279,9 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Adv_XboxListFailed"] = "Die Liste der Anmeldeinformationen konnte nicht gelesen werden. Nichts wurde geändert.",
+                ["Adv_XboxPartial"] = "{0} Xbox-Anmeldeinformationen entfernt, {1} fehlgeschlagen.",
+                ["Adv_SystemReportFailed"] = "Der Systembericht wurde nicht erstellt.",
                 ["Dash_NoPinned"] = "Noch keine angehefteten Verknüpfungen - heften Sie welche in den Windows-Anpassungen an.",
                 ["Core_CleanupScan"] = "Bereinigungsscan",
                 ["Core_Cleanup"] = "Bereinigung",
@@ -6381,6 +6390,9 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Adv_XboxListFailed"] = "Impossible de lire la liste des informations d'identification. Rien n'a été modifié.",
+                ["Adv_XboxPartial"] = "{0} identifiants Xbox supprimés, {1} en échec.",
+                ["Adv_SystemReportFailed"] = "Le rapport système n'a pas été créé.",
                 ["Dash_NoPinned"] = "Aucun raccourci épinglé - épinglez-en depuis les réglages Windows.",
                 ["Core_CleanupScan"] = "Analyse de nettoyage",
                 ["Core_Cleanup"] = "Nettoyage",
@@ -8489,6 +8501,9 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Adv_XboxListFailed"] = "No se pudo leer la lista de credenciales. No se cambió nada.",
+                ["Adv_XboxPartial"] = "Eliminadas {0} credenciales de Xbox, {1} fallidas.",
+                ["Adv_SystemReportFailed"] = "No se creó el informe del sistema.",
                 ["Dash_NoPinned"] = "Aún no hay accesos fijados; fíjelos desde los ajustes de Windows.",
                 ["Core_CleanupScan"] = "Análisis de limpieza",
                 ["Core_Cleanup"] = "Limpieza",
@@ -10597,6 +10612,9 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Adv_XboxListFailed"] = "자격 증명 목록을 읽을 수 없습니다. 아무것도 변경하지 않았습니다.",
+                ["Adv_XboxPartial"] = "Xbox 자격 증명 {0}개 삭제, {1}개 실패.",
+                ["Adv_SystemReportFailed"] = "시스템 보고서를 만들지 못했습니다.",
                 ["Dash_NoPinned"] = "아직 고정한 바로 가기가 없습니다. Windows 조정에서 고정하세요.",
                 ["Core_CleanupScan"] = "정리 검사",
                 ["Core_Cleanup"] = "정리",
@@ -12704,6 +12722,9 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Adv_XboxListFailed"] = "无法读取凭据列表，未做任何更改。",
+                ["Adv_XboxPartial"] = "已删除 {0} 个 Xbox 凭据，{1} 个失败。",
+                ["Adv_SystemReportFailed"] = "未能生成系统报告。",
                 ["Dash_NoPinned"] = "尚无固定的快捷方式 - 请在 Windows 调整中固定。",
                 ["Core_CleanupScan"] = "清理扫描",
                 ["Core_Cleanup"] = "清理",
@@ -14812,6 +14833,9 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Adv_XboxListFailed"] = "Impossibile leggere l'elenco delle credenziali. Nessuna modifica.",
+                ["Adv_XboxPartial"] = "Rimosse {0} credenziali Xbox, {1} non riuscite.",
+                ["Adv_SystemReportFailed"] = "Il rapporto di sistema non è stato creato.",
                 ["Dash_NoPinned"] = "Nessuna scorciatoia fissata - aggiungine dalle regolazioni di Windows.",
                 ["Core_CleanupScan"] = "Scansione di pulizia",
                 ["Core_Cleanup"] = "Pulizia",
@@ -16920,6 +16944,9 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Adv_XboxListFailed"] = "Не удалось прочитать список учётных данных. Ничего не изменено.",
+                ["Adv_XboxPartial"] = "Удалено учётных данных Xbox: {0}, ошибок: {1}.",
+                ["Adv_SystemReportFailed"] = "Отчёт о системе не создан.",
                 ["Dash_NoPinned"] = "Закреплённых ярлыков нет — закрепите их в настройках Windows.",
                 ["Core_CleanupScan"] = "Поиск файлов для очистки",
                 ["Core_Cleanup"] = "Очистка",
@@ -19028,6 +19055,9 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Adv_XboxListFailed"] = "資格情報の一覧を読み取れませんでした。変更はありません。",
+                ["Adv_XboxPartial"] = "Xbox の資格情報を {0} 件削除、{1} 件失敗。",
+                ["Adv_SystemReportFailed"] = "システム レポートを作成できませんでした。",
                 ["Dash_NoPinned"] = "ピン留めはまだありません。Windows の調整からピン留めしてください。",
                 ["Core_CleanupScan"] = "クリーンアップのスキャン",
                 ["Core_Cleanup"] = "クリーンアップ",
@@ -21136,6 +21166,9 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Adv_XboxListFailed"] = "Não foi possível ler a lista de credenciais. Nada foi alterado.",
+                ["Adv_XboxPartial"] = "Removidas {0} credenciais Xbox, {1} falharam.",
+                ["Adv_SystemReportFailed"] = "O relatório do sistema não foi criado.",
                 ["Dash_NoPinned"] = "Ainda não há atalhos afixados - afixe-os nos ajustes do Windows.",
                 ["Core_CleanupScan"] = "Verificação de limpeza",
                 ["Core_Cleanup"] = "Limpeza",
@@ -23244,6 +23277,9 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Adv_XboxListFailed"] = "Kimlik bilgisi listesi okunamadı. Hiçbir şey değiştirilmedi.",
+                ["Adv_XboxPartial"] = "{0} Xbox kimlik bilgisi silindi, {1} başarısız.",
+                ["Adv_SystemReportFailed"] = "Sistem raporu oluşturulamadı.",
                 ["Dash_NoPinned"] = "Henüz sabitlenen kısayol yok - Windows ayarlarından sabitleyin.",
                 ["Core_CleanupScan"] = "Temizlik taraması",
                 ["Core_Cleanup"] = "Temizlik",
@@ -25352,6 +25388,9 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Adv_XboxListFailed"] = "تعذرت قراءة قائمة بيانات الاعتماد. لم يتغير شيء.",
+                ["Adv_XboxPartial"] = "حُذف {0} من بيانات اعتماد Xbox، وفشل {1}.",
+                ["Adv_SystemReportFailed"] = "لم يُنشأ تقرير النظام.",
                 ["Dash_NoPinned"] = "لا اختصارات مثبتة بعد - ثبّتها من إعدادات Windows.",
                 ["Core_CleanupScan"] = "فحص التنظيف",
                 ["Core_Cleanup"] = "التنظيف",
@@ -27459,6 +27498,9 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Adv_XboxListFailed"] = "क्रेडेंशियल सूची पढ़ी नहीं जा सकी। कुछ नहीं बदला गया।",
+                ["Adv_XboxPartial"] = "{0} Xbox क्रेडेंशियल हटाए, {1} विफल।",
+                ["Adv_SystemReportFailed"] = "सिस्टम रिपोर्ट नहीं बनी।",
                 ["Dash_NoPinned"] = "अभी कोई पिन किया शॉर्टकट नहीं - Windows ट्वीक से पिन करें।",
                 ["Core_CleanupScan"] = "क्लीनअप स्कैन",
                 ["Core_Cleanup"] = "क्लीनअप",

@@ -99,7 +99,7 @@ namespace OptimizerWpf.Services
             RunPowerShellForSuccessAsync("Get-NetAdapter | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ResetServerAddresses");
 
         public static void OpenFirewallManager() =>
-            Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.WindowsFirewall") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.WindowsFirewall") { UseShellExecute = true });
 
         // ===== Κανόνες Firewall =====
 
@@ -142,9 +142,9 @@ namespace OptimizerWpf.Services
         public static Task<bool> SetFirewallRuleEnabledAsync(string ruleName, bool enabled) =>
             RunPowerShellForSuccessAsync($"Set-NetFirewallRule -Name '{ruleName.Replace("'", "''")}' -Enabled {(enabled ? "True" : "False")}");
 
-        public static Task<bool> ExportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync("netsh.exe", $"advfirewall export \"{path}\"");
-        public static Task<bool> ImportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync("netsh.exe", $"advfirewall import \"{path}\"");
-        public static Task<bool> ResetFirewallAsync() => RunProcessForSuccessAsync("netsh.exe", "advfirewall reset");
+        public static Task<bool> ExportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), $"advfirewall export \"{path}\"");
+        public static Task<bool> ImportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), $"advfirewall import \"{path}\"");
+        public static Task<bool> ResetFirewallAsync() => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), "advfirewall reset");
 
         // ΝΕΟ - roadmap "Έλεγχος τείχους προστασίας/ανοιχτών θυρών": οι κανόνες τείχους προστασίας
         // (παραπάνω) υπήρχαν ήδη, αλλά όχι το "ποιες θύρες είναι πραγματικά ανοιχτές/σε ακρόαση αυτή
@@ -283,14 +283,27 @@ namespace OptimizerWpf.Services
 
         // ===== helpers =====
 
+        // The working directory keeps the tool names inside the command resolving to System32.
+        internal static ProcessStartInfo ConsoleStart(string command) =>
+            new(SystemExecutables.System32("cmd.exe"), $"/c {command}")
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8
+            };
+
         private static async Task<string> RunConsoleAsync(string command)
         {
-            var psi = new ProcessStartInfo("cmd.exe", $"/c {command}") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-            using var process = Process.Start(psi);
+            using var process = Process.Start(ConsoleStart(command));
             if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
+            // Both pipes are drained together and bounded. A network reset is a mutation,
+            // so the client is never terminated on a deadline.
+            var streams = Task.WhenAll(
+                BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, System.Threading.CancellationToken.None),
+                BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None));
             await process.WaitForExitAsync();
-            return output;
+            var output = await streams;
+            return string.IsNullOrWhiteSpace(output[1].Text) ? output[0].Text : output[0].Text + "\n" + output[1].Text;
         }
 
         private static async Task<string> RunPowerShellCaptureAsync(string command)
@@ -302,7 +315,7 @@ namespace OptimizerWpf.Services
         private static async Task<bool> RunPowerShellForSuccessAsync(string command)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
-            var psi = new ProcessStartInfo("powershell.exe", PowerShellArgs.Command("$ErrorActionPreference = 'Stop'; " + command))
+            var psi = new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command("$ErrorActionPreference = 'Stop'; " + command))
             { UseShellExecute = false, CreateNoWindow = true };
             using var process = Process.Start(psi);
             if (process == null) return false;
@@ -312,7 +325,7 @@ namespace OptimizerWpf.Services
 
         private static void RunPowerShellDetached(string command)
         {
-            try { Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
             catch { }
         }
 

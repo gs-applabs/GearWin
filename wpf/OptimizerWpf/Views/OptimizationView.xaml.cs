@@ -1157,7 +1157,7 @@ namespace OptimizerWpf.Views
                     ? $"{LanguageService.T("Opt_DellUpdatesPrefix")}{dell.Updates.Count}{LanguageService.T("Opt_DellUpdatesSuffix")}"
                     : !string.IsNullOrWhiteSpace(dell.Error) ? LanguageService.T("Opt_Unknown") : LanguageService.T("Opt_DellNoUpdates"));
                 var btnDell = new Button { Content = LanguageService.T("Opt_OpenDellCommandUpdate"), Style = (Style)FindResource("FlatButtonStyle"), Margin = new Thickness(0, 0, 10, 0) };
-                btnDell.Click += (_, __) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dcu-ui.exe") { UseShellExecute = true }); } catch { } };
+                btnDell.Click += (_, __) => { try { if (OptimizerWpf.Services.SystemExecutables.DellCommandUpdateUi() is { } dcu) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dcu) { UseShellExecute = true }); } catch { } };
                 PanelVendorExtraButtons.Children.Add(btnDell);
             }
 
@@ -1168,7 +1168,7 @@ namespace OptimizerWpf.Views
                     lines.Add(LanguageService.T("Opt_SdioPacksFound"));
                     var btnSdio = new Button { Content = LanguageService.T("Opt_OpenSdioReport"), Style = (Style)FindResource("FlatButtonStyle"), Margin = new Thickness(0, 0, 10, 0) };
                     var path = sdio.ReportPath;
-                    btnSdio.Click += (_, __) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true }); } catch { } };
+                    btnSdio.Click += (_, __) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"\"{path}\"") { UseShellExecute = true }); } catch { } };
                     PanelVendorExtraButtons.Children.Add(btnSdio);
                 }
                 if (sdio.Installed)

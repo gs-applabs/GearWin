@@ -60,6 +60,30 @@ internal static class RecoveryMetadataProbe
         return info;
     }
 
+    internal static ProcessStartInfo CredentialListStart()
+    {
+        var info = Create("cmdkey.exe");
+        info.ArgumentList.Add("/list");
+        return info;
+    }
+
+    internal static Task<(bool Success, string Output)> CredentialListAsync() =>
+        ReadAsync(CredentialListStart(), TimeSpan.FromSeconds(15), 256 * 1024, stdoutOnly: true);
+
+    // Read-only manage-bde verbs only. The mount is a drive letter from DriveInfo.
+    internal static ProcessStartInfo BitLockerStart(string verb, string mount)
+    {
+        if (verb is not ("-status" or "-protectors -get") || mount.Length != 2 || !char.IsAsciiLetter(mount[0]) || mount[1] != ':')
+            throw new ArgumentException("Unsupported BitLocker query.");
+        var info = Create("manage-bde.exe");
+        foreach (var part in verb.Split(' ')) info.ArgumentList.Add(part);
+        info.ArgumentList.Add(mount);
+        return info;
+    }
+
+    internal static Task<(bool Success, string Output)> BitLockerAsync(string verb, string mount) =>
+        ReadAsync(BitLockerStart(verb, mount), TimeSpan.FromSeconds(30), 64 * 1024, stdoutOnly: true);
+
     internal static ProcessStartInfo ActivePowerPlanStart()
     {
         var info = Create("powercfg.exe");

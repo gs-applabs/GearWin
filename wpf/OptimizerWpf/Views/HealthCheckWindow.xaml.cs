@@ -316,7 +316,7 @@ namespace OptimizerWpf.Views
                 var path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"HealthCheck_Report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
                 await Task.Run(() => PdfExportService.ExportTextReport(path, LanguageService.T("HealthCheck_Title"), sb.ToString()));
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtOptimizeResult.Text = $"{LanguageService.T("HealthCheck_ExportReportSaved")}{path}";
             }
             catch (Exception ex)

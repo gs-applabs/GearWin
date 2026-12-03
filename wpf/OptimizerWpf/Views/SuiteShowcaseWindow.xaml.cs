@@ -284,7 +284,7 @@ namespace OptimizerWpf.Views
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException or UnauthorizedAccessException)
                 { ThemedMessageBox.Show(LanguageService.T("Suite_DownloadFailed") + "\n" + ex.Message, app.Name, MessageBoxButton.OK, MessageBoxImage.Error); return; }
                 ThemedMessageBox.Show(string.Format(LanguageService.T("Suite_DownloadDone"), path), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
-                try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
+                try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
             }
             finally { button.Content = original; button.IsEnabled = true; }
         }

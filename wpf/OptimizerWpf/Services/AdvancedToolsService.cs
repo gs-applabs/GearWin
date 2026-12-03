@@ -66,19 +66,27 @@ namespace OptimizerWpf.Services
 
         public static void CollectGarbage() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
-        public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo("devmgmt.msc") { UseShellExecute = true });
+        public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true });
         public static void OpenWindowsUpdateTroubleshooter() => Process.Start(new ProcessStartInfo("ms-settings:troubleshoot") { UseShellExecute = true });
 
-        public static void CreateSystemReport()
+        public static async Task<bool> CreateSystemReportAsync()
         {
             var path = Path.Combine(Path.GetTempPath(), $"OptimizerWpfSystemReport_{Guid.NewGuid():N}.txt");
             try
             {
-                using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c systeminfo > \"{path}\"") { UseShellExecute = false, CreateNoWindow = true });
-                p?.WaitForExit();
+                using var p = Process.Start(new ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{path}\"")
+                { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory });
+                if (p == null) return false;
+                await p.WaitForExitAsync();
+                if (p.ExitCode != 0 || !File.Exists(path)) return false;
+                using var viewer = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe"), $"\"{path}\"") { UseShellExecute = true });
+                return true;
             }
-            catch { }
-            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = true });
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            {
+                Trace.TraceWarning("System report: " + ex.GetType().Name);
+                return false;
+            }
         }
 
         public static void ResetWindowsUpdateServices() => RunPsDetached("net stop wuauserv; net stop bits; net start wuauserv; net start bits");
@@ -86,23 +94,43 @@ namespace OptimizerWpf.Services
         public static void SetDotNetRollForward() =>
             Environment.SetEnvironmentVariable("DOTNET_ROLL_FORWARD", "LatestMajor", EnvironmentVariableTarget.Machine);
 
-        public static int CleanXboxCredentials()
+        // A removal counts only when cmdkey reports success for that exact target.
+        public sealed record CredentialCleanupResult(bool Listed, int Removed, int Failed);
+
+        internal static IReadOnlyList<string> ParseXboxCredentialTargets(string listing) =>
+            System.Text.RegularExpressions.Regex.Matches(listing, @"Xbl\S+")
+                .Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(64).ToArray();
+
+        public static Task<CredentialCleanupResult> CleanXboxCredentialsAsync() =>
+            CleanXboxCredentialsAsync(RecoveryMetadataProbe.CredentialListAsync, DeleteCredentialAsync);
+
+        internal static async Task<CredentialCleanupResult> CleanXboxCredentialsAsync(
+            Func<Task<(bool Success, string Output)>> list, Func<string, Task<bool>> delete)
         {
-            var count = 0;
+            var listing = await list();
+            if (!listing.Success) return new CredentialCleanupResult(false, 0, 0);
+            int removed = 0, failed = 0;
+            foreach (var target in ParseXboxCredentialTargets(listing.Output))
+                if (await delete(target)) removed++; else failed++;
+            return new CredentialCleanupResult(true, removed, failed);
+        }
+
+        private static async Task<bool> DeleteCredentialAsync(string target)
+        {
             try
             {
-                using var p = Process.Start(new ProcessStartInfo("cmdkey.exe", "/list") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = p?.StandardOutput.ReadToEnd() ?? "";
-                p?.WaitForExit();
-                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(output, @"(Xbl\S+)"))
-                {
-                    using var del = Process.Start(new ProcessStartInfo("cmdkey.exe", $"/delete:{m.Groups[1].Value}") { UseShellExecute = false, CreateNoWindow = true });
-                    del?.WaitForExit();
-                    count++;
-                }
+                var info = new ProcessStartInfo(SystemExecutables.System32("cmdkey.exe")) { UseShellExecute = false, CreateNoWindow = true };
+                info.ArgumentList.Add("/delete:" + target);
+                using var process = Process.Start(info);
+                if (process == null) return false;
+                await process.WaitForExitAsync();
+                return process.ExitCode == 0;
             }
-            catch { }
-            return count;
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Trace.TraceWarning("Credential removal: " + ex.GetType().Name);
+                return false;
+            }
         }
 
         public static void InstallGroupPolicyEditor() => RunPsDetached(
@@ -111,11 +139,11 @@ namespace OptimizerWpf.Services
         // ===== Εργαλειοθήκη (launchers) =====
 
         public static void OpenSnippingTool() => Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true });
-        public static void OpenNotepad() => Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
-        public static void OpenCalculator() => Process.Start(new ProcessStartInfo("calc.exe") { UseShellExecute = true });
-        public static void OpenControlPanel() => Process.Start(new ProcessStartInfo("control.exe") { UseShellExecute = true });
-        public static void OpenTaskManager() => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
-        public static void OpenRegistryEditor() => Process.Start(new ProcessStartInfo("regedit.exe") { UseShellExecute = true });
+        public static void OpenNotepad() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true });
+        public static void OpenCalculator() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true });
+        public static void OpenControlPanel() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true });
+        public static void OpenTaskManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("taskmgr.exe")) { UseShellExecute = true });
+        public static void OpenRegistryEditor() => Process.Start(new ProcessStartInfo(SystemExecutables.Windows("regedit.exe")) { UseShellExecute = true });
 
         [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);
         private const int VK_LWIN = 0x5B, VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_B = 0x42, KEYEVENTF_KEYUP = 0x2;
@@ -546,7 +574,7 @@ namespace OptimizerWpf.Services
 
         private static void RunPsDetached(string command)
         {
-            try { Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
             catch { }
         }
 

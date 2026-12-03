@@ -276,7 +276,7 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await System.Threading.Tasks.Task.Run(() => SystemReportService.Save(path, content));
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportStatus.Text = LanguageService.T("Center_ReportSaved") + path;
             }
             catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + ex.Message; }

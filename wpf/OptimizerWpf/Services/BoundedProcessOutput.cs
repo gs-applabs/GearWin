@@ -63,6 +63,30 @@ internal static class BoundedProcessOutput
         }
     }
 
+    // External tool with redirected pipes. Null means timed out or truncated: result unknown.
+    internal static async Task<string?> ReadToolAsync(Process process, TimeSpan deadline, int limit)
+    {
+        using var timer = new CancellationTokenSource(deadline);
+        var streams = Task.WhenAll(ReadAsync(process.StandardOutput, limit, timer.Token),
+            ReadAsync(process.StandardError, ErrorChars, timer.Token));
+        try
+        {
+            await process.WaitForExitAsync(timer.Token).ConfigureAwait(false);
+            var output = await streams.WaitAsync(timer.Token).ConfigureAwait(false);
+            return output[0].Exceeded ? null : output[0].Text;
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!process.HasExited) process.Kill(true); } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            return null;
+        }
+        finally
+        {
+            _ = streams.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+    }
+
     internal static async Task<(string Text, bool Exceeded)> ReadAsync(
         TextReader reader, int maxChars, CancellationToken token)
     {

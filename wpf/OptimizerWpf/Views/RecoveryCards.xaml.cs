@@ -279,7 +279,7 @@ namespace OptimizerWpf.Views
         }
 
         private void BtnOpenProtectionSettings_Click(object sender, RoutedEventArgs e) =>
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("SystemPropertiesProtection.exe") { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("SystemPropertiesProtection.exe")) { UseShellExecute = true });
 
         // Ρητά ΔΕΝ υλοποιείται delete-by-sequence - βλ. σχόλιο στο SystemService.RestoreToPointAsync.
         private async void BtnRestoreToPoint_Click(object sender, RoutedEventArgs e)

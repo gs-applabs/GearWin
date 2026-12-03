@@ -525,7 +525,7 @@ namespace OptimizerWpf.Services
             try
             {
                 var sysInfoPath = Path.Combine(tempDir, "systeminfo.txt");
-                using (var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c systeminfo > \"{sysInfoPath}\"") { UseShellExecute = false, CreateNoWindow = true }))
+                using (var p = Process.Start(new ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{sysInfoPath}\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory }))
                     if (p != null) await p.WaitForExitAsync();
 
                 File.WriteAllText(Path.Combine(tempDir, "action_log.txt"), string.Join("\n", ActionLogService.Entries));
@@ -536,7 +536,7 @@ namespace OptimizerWpf.Services
                 var zipPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"OptimizerWpf_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 System.IO.Compression.ZipFile.CreateFromDirectory(tempDir, zipPath);
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zipPath}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(SystemExecutables.Explorer, $"/select,\"{zipPath}\"") { UseShellExecute = true });
                 return zipPath;
             }
             catch { return null; }

@@ -477,7 +477,7 @@ namespace OptimizerWpf.Views
 
         private void BtnTestMic_Click(object sender, RoutedEventArgs e)
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "mmsys.cpl,,1") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("control.exe"), "mmsys.cpl,,1") { UseShellExecute = true }); }
             catch { }
         }
 

@@ -507,7 +507,7 @@ namespace OptimizerWpf.Services
             if (string.IsNullOrEmpty(oneDrive) || !Directory.Exists(oneDrive)) return false;
             try
             {
-                using var process = Process.Start(new ProcessStartInfo("attrib.exe", $"+U -P /s /d \"{oneDrive}\\*.*\"")
+                using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("attrib.exe"), $"+U -P /s /d \"{oneDrive}\\*.*\"")
                 { UseShellExecute = false, CreateNoWindow = true });
                 process?.WaitForExit();
                 return process?.ExitCode == 0;

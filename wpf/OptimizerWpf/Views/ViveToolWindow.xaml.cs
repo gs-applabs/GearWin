@@ -105,7 +105,7 @@ namespace OptimizerWpf.Views
                 $"{LanguageService.T("Vive_RestartOfferPrefix")}{label}{LanguageService.T("Vive_RestartOfferSuffix")}",
                 LanguageService.T("Vive_RestartTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (restart == MessageBoxResult.Yes)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("shutdown.exe", "/r /t 5") { UseShellExecute = false, CreateNoWindow = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("shutdown.exe"), "/r /t 5") { UseShellExecute = false, CreateNoWindow = true });
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

@@ -22,15 +22,22 @@ namespace OptimizerWpf.Services
             {
                 if (drive.DriveType != System.IO.DriveType.Fixed || !drive.IsReady) continue;
                 var mount = drive.Name.TrimEnd('\\');
-                var output = await RunManageBdeAsync($"-status {mount}");
-                if (string.IsNullOrWhiteSpace(output)) continue;
+                var query = await RecoveryMetadataProbe.BitLockerAsync("-status", mount);
+                // A failed query is not evidence that the drive has no BitLocker.
+                if (!query.Success)
+                {
+                    results.Add(new BitLockerDriveInfo(mount, "Unknown", Array.Empty<string>()));
+                    continue;
+                }
+                var output = query.Output;
                 if (!output.Contains("BitLocker")) continue;
 
                 var status = output.Contains("Protection On") ? "On" : output.Contains("Protection Off") ? "Off" : "Unknown";
                 var keys = new List<string>();
-                if (status == "On")
+                if (status != "Off")
                 {
-                    var keyOutput = await RunManageBdeAsync($"-protectors -get {mount}");
+                    var protectors = await RecoveryMetadataProbe.BitLockerAsync("-protectors -get", mount);
+                    var keyOutput = protectors.Success ? protectors.Output : "";
                     foreach (var line in keyOutput.Split('\n'))
                     {
                         var trimmed = line.Trim();
@@ -42,25 +49,6 @@ namespace OptimizerWpf.Services
                 results.Add(new BitLockerDriveInfo(mount, status, keys));
             }
             return results;
-        }
-
-        private static async Task<string> RunManageBdeAsync(string args)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo("manage-bde.exe", args)
-                {
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                };
-                using var process = Process.Start(psi);
-                if (process == null) return "";
-                var output = await process.StandardOutput.ReadToEndAsync();
-                await process.WaitForExitAsync();
-                return output;
-            }
-            catch { return ""; }
         }
     }
 }

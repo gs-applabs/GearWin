@@ -288,7 +288,19 @@ namespace OptimizerWpf.Views
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
         private void BtnResetWuServices_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.ResetWindowsUpdateServices(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_WuResetStarted"); }
-        private void BtnCleanXbox_Click(object sender, RoutedEventArgs e) { var count = AdvancedToolsService.CleanXboxCredentials(); TxtMaintenanceStatus.Text = $"{LanguageService.T("Adv_XboxClearedPrefix")}{count}{LanguageService.T("Adv_XboxClearedSuffix")}"; }
+        private async void BtnCleanXbox_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+            button.IsEnabled = false;
+            try
+            {
+                var result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                TxtMaintenanceStatus.Text = !result.Listed ? LanguageService.T("Adv_XboxListFailed")
+                    : result.Failed > 0 ? string.Format(LanguageService.T("Adv_XboxPartial"), result.Removed, result.Failed)
+                    : $"{LanguageService.T("Adv_XboxClearedPrefix")}{result.Removed}{LanguageService.T("Adv_XboxClearedSuffix")}";
+            }
+            finally { button.IsEnabled = true; }
+        }
         private void BtnInstallGpedit_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.InstallGroupPolicyEditor(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_InstallStarted"); }
 
         // ===== Εργαλειοθήκη =====

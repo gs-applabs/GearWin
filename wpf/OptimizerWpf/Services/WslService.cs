@@ -50,7 +50,7 @@ namespace OptimizerWpf.Services
         // redirect) - το "start" ενός WSL distro δεν είναι background service call, είναι ζωντανό
         // κέλυφος όπου ο χρήστης θα δουλέψει.
         public static void OpenShell(string name) =>
-            Process.Start(new ProcessStartInfo("wsl.exe", $"-d \"{name}\"") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(SystemExecutables.System32("wsl.exe"), $"-d \"{name}\"") { UseShellExecute = true });
 
         public static Task<bool> SetDefaultAsync(string name) => RunSimpleAsync($"--set-default \"{name}\"");
         public static Task<bool> TerminateAsync(string name) => RunSimpleAsync($"--terminate \"{name}\"");
@@ -73,7 +73,7 @@ namespace OptimizerWpf.Services
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "wsl.exe",
+                FileName = SystemExecutables.System32("wsl.exe"),
                 Arguments = arguments,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -88,12 +88,14 @@ namespace OptimizerWpf.Services
 
             using (process)
             {
-                var stdoutTask = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync(); // drain
+                var stdoutTask = BoundedProcessOutput.ReadAsync(process.StandardOutput, 256 * 1024, System.Threading.CancellationToken.None);
+                _ = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None); // drain
                 try
                 {
                     using var cts = new System.Threading.CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(15));
                     await process.WaitForExitAsync(cts.Token);
+                    // A descendant can keep the pipe open after the client exits.
+                    await stdoutTask.WaitAsync(cts.Token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -101,7 +103,8 @@ namespace OptimizerWpf.Services
                     return ("", -1, true);
                 }
                 var stdout = await stdoutTask;
-                return (stdout, process.ExitCode, true);
+                // A truncated listing is not a complete inventory.
+                return stdout.Exceeded ? ("", -1, true) : (stdout.Text, process.ExitCode, true);
             }
         }
     }
