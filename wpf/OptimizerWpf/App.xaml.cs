@@ -302,6 +302,8 @@ public partial class App : Application
                 _ = Services.SystemService.EnsureLaunchTaskAsync();
         }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Exit += (_, _) => Services.CoreFeatureLifecycle.Stop();
+        Services.SystemLifecycleService.Start(this);
+        Exit += (_, _) => Services.SystemLifecycleService.Stop();
     }
 }
 

@@ -20,7 +20,9 @@ namespace OptimizerWpf.Services
     // Never replace a kernel logger owned by another tool. Unavailable tracing is reported.
     public static class NetworkTrafficService
     {
-        private sealed class Counter { public long Sent; public long Recv; }
+        internal sealed class Counter { public long Sent; public long Recv; public int Idle; }
+
+        internal const int IdleSamplesBeforeRelease = 3;
 
         private static readonly object Lock = new();
         private static ConcurrentDictionary<int, Counter> Accum = new();
@@ -140,17 +142,29 @@ namespace OptimizerWpf.Services
             windowSeconds = ElapsedWindowSeconds(now, previous);
             if (previous == 0 || windowSeconds <= 0) return result;
 
-            foreach (var pid in Accum.Keys.ToArray())
-            {
-                if (!Accum.TryGetValue(pid, out var counter)) continue;
-                var sent = Interlocked.Exchange(ref counter.Sent, 0);
-                var recv = Interlocked.Exchange(ref counter.Recv, 0);
-                if (sent == 0 && recv == 0) continue;
-
+            foreach (var (pid, sent, recv) in Drain(Accum))
                 result.Add(new ProcessNetworkUsage(pid, ResolveProcessName(pid), BytesToKBps(recv, windowSeconds), BytesToKBps(sent, windowSeconds)));
-            }
 
             return result.OrderByDescending(r => r.DownloadKBps + r.UploadKBps).ToList();
+        }
+
+        // Exited processes must not accumulate for as long as monitoring runs.
+        internal static System.Collections.Generic.List<(int Pid, long Sent, long Recv)> Drain(ConcurrentDictionary<int, Counter> counters)
+        {
+            var rows = new System.Collections.Generic.List<(int, long, long)>();
+            foreach (var pair in counters.ToArray())
+            {
+                var sent = Interlocked.Exchange(ref pair.Value.Sent, 0);
+                var recv = Interlocked.Exchange(ref pair.Value.Recv, 0);
+                if (sent == 0 && recv == 0)
+                {
+                    if (++pair.Value.Idle >= IdleSamplesBeforeRelease) counters.TryRemove(pair.Key, out _);
+                    continue;
+                }
+                pair.Value.Idle = 0;
+                rows.Add((pair.Key, sent, recv));
+            }
+            return rows;
         }
 
         internal static double ElapsedWindowSeconds(long now, long previous) => previous == 0 || now <= previous ? 0 : (now - previous) / 1000.0;

@@ -299,6 +299,7 @@ internal static class GearWinCore
     }
 
     internal static bool TryStopWhenSafe() => Coordinator.TryStopWhenSafe();
+    internal static bool HasHeavyWork => Coordinator.HasHeavyWork;
 
     internal static async Task RunAsync(CoreWork kind, Func<Task> work, CorePriority priority = CorePriority.User, CancellationToken ct = default,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")

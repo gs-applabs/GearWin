@@ -51,6 +51,17 @@ internal static class SharedTelemetryService
         }
     }
 
+    // Counters sampled before sleep are not comparable with the next sample.
+    internal static void Invalidate()
+    {
+        lock (Gate)
+        {
+            _generation++;
+            _lastGpu = null;
+            _lastSampleAt = 0;
+        }
+    }
+
     internal static bool IsFresh(long now, long then, long ttl) => now >= then && now - then < ttl;
 
     internal static Task<int?> ReadGpuAsync()
