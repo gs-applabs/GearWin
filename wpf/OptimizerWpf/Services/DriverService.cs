@@ -500,31 +500,11 @@ namespace OptimizerWpf.Services
             var script = $"$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath '{filePath.Replace("'", "''")}'; " +
                 "if ($s.Status -ne 'Valid' -or $null -eq $s.SignerCertificate) { exit 1 }; " +
                 "'Valid|' + [Convert]::ToBase64String($s.SignerCertificate.SubjectName.RawData)";
-            var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var psi = new ProcessStartInfo(executable, PowerShellArgs.Command(script))
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true,
-                UseShellExecute = false, CreateNoWindow = true
-            };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            var stdout = HealthCleanupService.ReadBoundedOutputAsync(process.StandardOutput, 16384);
-            var stderr = HealthCleanupService.ReadBoundedOutputAsync(process.StandardError, 4096);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token);
-                await Task.WhenAll(stdout, stderr).WaitAsync(timeout.Token);
-                return process.ExitCode == 0 && string.IsNullOrWhiteSpace(await stderr) &&
-                    IsTrustedMicrosoftSignature(await stdout);
-            }
-            catch (OperationCanceledException)
-            {
-                // This child only verifies a signature; no installation has started.
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
-                return false;
-            }
+            // Read-only signature check through the shared bounded query runner.
+            var query = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(script, TimeSpan.FromSeconds(45), 16384);
+            return query.Success && IsTrustedMicrosoftSignature(query.Output);
         }
+
         public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct), priority, ct);

@@ -73,36 +73,10 @@ internal static class BackgroundAppJournal
         const string script = "$ErrorActionPreference='Stop'; Get-AppxPackage | Where-Object { " +
             "-not $_.IsFramework -and -not $_.IsResourcePackage -and $_.NonRemovable -eq $false " +
             "-and $_.SignatureKind -ne 'System' } | Select-Object -ExpandProperty PackageFamilyName";
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-            PowerShellArgs.Command(script))
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
-        };
-        using var child = Process.Start(start) ?? throw new IOException("Package inventory did not start.");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        var stdout = HealthCleanupService.ReadBoundedOutputAsync(child.StandardOutput, 60000);
-        var stderr = HealthCleanupService.ReadBoundedOutputAsync(child.StandardError, 4096);
-        var streams = Task.WhenAll(stdout, stderr);
-        try
-        {
-            await child.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-            var results = await streams.WaitAsync(deadline.Token).ConfigureAwait(false);
-            if (child.ExitCode != 0 || !string.IsNullOrWhiteSpace(results[1]))
-                throw new IOException("Package inventory failed; no settings changed.");
-            return ParsePackages(results[0]);
-        }
-        catch (OperationCanceledException)
-        {
-            try { if (!child.HasExited) child.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException("Package inventory timed out; no settings changed.");
-        }
-        finally
-        {
-            _ = streams.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        }
+        // Same bounded read-only runner as every other fixed metadata query.
+        var query = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(script, TimeSpan.FromSeconds(45), 60000).ConfigureAwait(false);
+        if (!query.Success) throw new IOException("Package inventory failed or timed out; no settings changed.");
+        return ParsePackages(query.Output);
     }
 
     internal static bool? IsOn()
