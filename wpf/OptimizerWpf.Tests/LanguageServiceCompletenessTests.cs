@@ -152,6 +152,14 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void DuplicateReviewLabelsAreLocalized()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+            foreach (var key in new[] { "Sys_DupCopyPaths", "Sys_DupKeep", "Sys_DupRenameCopy", "Sys_DupReviewAction", "Sys_DupReadOnly", "Sys_DupCanceled", "Sys_DupDifferent", "Sys_DupVerifying" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

@@ -33,13 +33,13 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListProcesses.ItemsSource = _processes;
             ListStorageResults.ItemsSource = _storage;
-            BtnCopyDuplicatePaths.Content = DupText("Αντιγραφή διαδρομών ομάδας", "Copy group paths");
-            TxtKeepDuplicate.Text = DupText("Αντίγραφο που θα παραμείνει:", "Copy to keep:");
-            TxtReviewDuplicate.Text = DupText("Αντίγραφο για μετονομασία:", "Copy to rename:");
-            BtnReviewDuplicate.Content = DupText("Μετονομασία για έλεγχο", "Rename for review");
+            BtnCopyDuplicatePaths.Content = LanguageService.T("Sys_DupCopyPaths");
+            TxtKeepDuplicate.Text = LanguageService.T("Sys_DupKeep");
+            TxtReviewDuplicate.Text = LanguageService.T("Sys_DupRenameCopy");
+            BtnReviewDuplicate.Content = LanguageService.T("Sys_DupReviewAction");
             TxtReviewHelp.Text = DupText("Αναστρέψιμη μετονομασία, όχι διαγραφή. Δεν ελευθερώνει χώρο. Τα αρχεία .gearwin-review εξαιρούνται από τον καθαρισμό.",
                 "Reversible rename, not deletion. Does not free space. .gearwin-review files are excluded from cleanup.");
-            TxtDuplicateStatus.Text = DupText("Επιλέξτε τοπικό φάκελο. Η σάρωση είναι μόνο για ανάγνωση.", "Choose a local folder. Scan is read-only.");
+            TxtDuplicateStatus.Text = LanguageService.T("Sys_DupReadOnly");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
 
@@ -388,7 +388,7 @@ namespace OptimizerWpf.Views
         {
             if (_duplicateScan != null || _duplicateReviewBusy || _viewLifetime == null || !IsLoaded) return;
             var picker = new Microsoft.Win32.OpenFolderDialog { Multiselect = false,
-                Title = DupText("Επιλέξτε φάκελο για σάρωση", "Choose folder to scan") };
+                Title = LanguageService.T("Advanced_ChooseFolder") };
             var lifetime = _viewLifetime;
             if (picker.ShowDialog() != true || !IsLoaded ||
                 !ReferenceEquals(_viewLifetime, lifetime) || _duplicateScan != null || _duplicateReviewBusy) return;
@@ -412,7 +412,7 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
                 if (cancel.IsCancellationRequested)
                 {
-                    TxtDuplicateStatus.Text = DupText("Η σάρωση ακυρώθηκε.", "Scan canceled.");
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
                     return;
                 }
                 // Keep the visual tree bounded; retain no hidden duplicate
@@ -432,7 +432,7 @@ namespace OptimizerWpf.Views
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
                 if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
-                    TxtDuplicateStatus.Text = DupText("Η σάρωση ακυρώθηκε.", "Scan canceled.");
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
             }
             catch (Exception ex)
             {
@@ -467,7 +467,7 @@ namespace OptimizerWpf.Views
                 CmbReviewDuplicate.SelectedItem is not DuplicateFileRow target) return;
             if (string.Equals(keep.Path, target.Path, StringComparison.OrdinalIgnoreCase))
             {
-                TxtDuplicateStatus.Text = DupText("Επιλέξτε δύο διαφορετικά αντίγραφα.", "Choose two different copies.");
+                TxtDuplicateStatus.Text = LanguageService.T("Sys_DupDifferent");
                 return;
             }
             var lifetime = _viewLifetime;
@@ -483,7 +483,7 @@ namespace OptimizerWpf.Views
             _duplicateReviewBusy = true;
             var token = lifetime.Token;
             BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = BtnCopyDuplicatePaths.IsEnabled = false;
-            using var busy = StatusService.BeginScope(DupText("Επαλήθευση αντιγράφων…", "Verifying copies…"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
             try
             {
                 var outcome = await DuplicateFileService.MoveForReviewAsync(group.Group, keep.Path, target.Path, destination, token);
