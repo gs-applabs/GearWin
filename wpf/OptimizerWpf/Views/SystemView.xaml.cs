@@ -73,6 +73,12 @@ namespace OptimizerWpf.Views
                 var lifetime = _viewLifetime;
                 _viewLifetime = null;
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
+                // Never carry an old destructive preview into a new view lifetime.
+                _diagnosticPreview = null;
+                ListDiagnosticDumps.ItemsSource = null;
+                BtnCleanDiagnosticDumps.IsEnabled = false;
+                ListDuplicateGroups.ItemsSource = null;
+                BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
             };
         }
 
@@ -390,8 +396,9 @@ namespace OptimizerWpf.Views
             if (_duplicateScan != null || _duplicateReviewBusy || _viewLifetime == null || !IsLoaded) return;
             var picker = new Microsoft.Win32.OpenFolderDialog { Multiselect = false,
                 Title = DupText("Επιλέξτε φάκελο για σάρωση", "Choose folder to scan") };
-            if (picker.ShowDialog() != true) return;
             var lifetime = _viewLifetime;
+            if (picker.ShowDialog() != true || !IsLoaded ||
+                !ReferenceEquals(_viewLifetime, lifetime) || _duplicateScan != null || _duplicateReviewBusy) return;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             _duplicateScan = cancel;
             ListDuplicateGroups.ItemsSource = null;
@@ -464,14 +471,16 @@ namespace OptimizerWpf.Views
                 TxtDuplicateStatus.Text = DupText("Επιλέξτε δύο διαφορετικά αντίγραφα.", "Choose two different copies.");
                 return;
             }
+            var lifetime = _viewLifetime;
             string destination = DuplicateFileService.ReviewDestination(target.Path);
             if (ThemedMessageBox.Show(DupText("Διατήρηση: ", "Keep: ") + keep.Path +
                 "\n" + DupText("Μετονομασία: ", "Rename: ") + target.Path + "\n→ " + destination +
-                "\n\n" + DupText("Δεν διαγράφεται περιεχόμενο ούτε ελευθερώνεται χώρος. Για επαναφορά, αφαιρέστε τη νέα κατάληξη εφόσον το αρχικό όνομα είναι ελεύθερο.",
-                    "No content is deleted and no space is reclaimed. To undo, remove the appended suffix if the original name is free."),
-                "GearWin — Duplicates", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "\n\n" + LanguageService.T("Sys_DuplicateRenameWarning"),
+                LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy ||
+                _duplicateScan != null || !ReferenceEquals(ListDuplicateGroups.SelectedItem, group)) return;
             _duplicateReviewBusy = true;
-            var token = _viewLifetime.Token;
+            var token = lifetime.Token;
             BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
             using var busy = StatusService.BeginScope(DupText("Επαλήθευση αντιγράφων…", "Verifying copies…"));
             try
@@ -531,11 +540,13 @@ namespace OptimizerWpf.Views
         {
             if (_diagnosticBusy || !IsLoaded || _viewLifetime == null ||
                 _diagnosticPreview is not { Incomplete: false } preview || preview.Files.Count == 0) return;
-            if (ThemedMessageBox.Show(DupText(
-                $"Μόνιμη διαγραφή των {preview.Files.Count} εμφανιζόμενων αρχείων crash dump; Θα χαθούν τα αντίστοιχα διαγνωστικά στοιχεία. Δεν διαγράφονται νέα αρχεία. Λογικό μέγεθος: ",
-                $"Permanently delete the {preview.Files.Count} previewed crash dumps? Their diagnostic information will be lost. New files are not included. Logical size: ")
-                + QuickCleanService.FormatSize(preview.Bytes), "GearWin — Diagnostics",
+            var lifetime = _viewLifetime;
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DiagnosticDeleteConfirm"),
+                preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes)), LanguageService.T("Health_DiagnosticsZip"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            // A modal dialog can pump WPF messages; consent is only valid for this live preview.
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) ||
+                !ReferenceEquals(_diagnosticPreview, preview) || _diagnosticBusy) return;
             _diagnosticPreview = null;
             _diagnosticBusy = true;
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
@@ -634,15 +645,10 @@ namespace OptimizerWpf.Views
             {
                 var outcome = await FileShredderService.ShredDetailedAsync(row.Path);
                 if (outcome == FileShredderService.ShredOutcome.Removed) { _storage.Remove(row); return; }
-                bool greek = LanguageService.Current == "el";
                 string message = outcome switch
                 {
-                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => greek
-                        ? "Το περιεχόμενο ενδέχεται να έχει ήδη αλλοιωθεί. Η διαγραφή δεν επιβεβαιώθηκε. Ελέγξτε το αρχείο πριν από οποιαδήποτε νέα ενέργεια."
-                        : "The contents may already have changed. Deletion was not confirmed. Inspect the file before taking any further action.",
-                    FileShredderService.ShredOutcome.RemovalUnconfirmed => greek
-                        ? "Η διαγραφή ζητήθηκε, αλλά η απουσία του αρχείου δεν επιβεβαιώθηκε. Απαιτείται νέα σάρωση."
-                        : "Deletion was requested, but the file's absence was not verified. Rescan before proceeding.",
+                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => LanguageService.T("Sys_ShredContentsChanged"),
+                    FileShredderService.ShredOutcome.RemovalUnconfirmed => LanguageService.T("Sys_ShredRemovalUnconfirmed"),
                     _ => LanguageService.T("Sys_ShredFailed")
                 };
                 if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);

@@ -244,7 +244,7 @@
                         <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <ListBox x:Name="ListDuplicateGroups" MaxHeight="270" Margin="0,0,0,8" AutomationProperties.Name="Duplicate file groups"
+                    <ListBox x:Name="ListDuplicateGroups" MaxHeight="270" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Sys_DuplicateGroupList}"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
@@ -276,7 +276,7 @@
                         <Button x:Name="BtnCleanDiagnosticDumps" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                    <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="Previewed diagnostic files"
+                    <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="{tr:Tr Sys_DiagnosticPreviewList}"
                              VirtualizingPanel.IsVirtualizing="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate>

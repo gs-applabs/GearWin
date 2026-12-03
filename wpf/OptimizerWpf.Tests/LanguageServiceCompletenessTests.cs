@@ -124,6 +124,19 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void StorageSafetyWarningsAndAccessibleListsUseAllLanguages()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Sys_ShredContentsChanged", "Sys_ShredRemovalUnconfirmed", "Sys_DiagnosticDeleteConfirm", "Sys_DuplicateRenameWarning", "Sys_DuplicateGroupList", "Sys_DiagnosticPreviewList" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+            var confirmation = string.Format(dictionary["Sys_DiagnosticDeleteConfirm"], 713, "fixture-size");
+            Assert.Contains("713", confirmation);
+            Assert.Contains("fixture-size", confirmation);
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();

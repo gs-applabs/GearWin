@@ -44,6 +44,12 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Το περιεχόμενο ενδέχεται να έχει ήδη αλλοιωθεί. Η διαγραφή δεν επιβεβαιώθηκε. Ελέγξτε το αρχείο πριν από οποιαδήποτε νέα ενέργεια.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Η διαγραφή ζητήθηκε, αλλά η απουσία του αρχείου δεν επιβεβαιώθηκε. Απαιτείται νέα σάρωση.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Μόνιμη διαγραφή των {0} εμφανιζόμενων αρχείων crash dump; Θα χαθούν τα αντίστοιχα διαγνωστικά στοιχεία. Δεν διαγράφονται νέα αρχεία. Λογικό μέγεθος: {1}",
+                ["Sys_DuplicateRenameWarning"] = "Δεν διαγράφεται περιεχόμενο ούτε ελευθερώνεται χώρος. Για επαναφορά, αφαιρέστε τη νέα κατάληξη εφόσον το αρχικό όνομα είναι ελεύθερο.",
+                ["Sys_DuplicateGroupList"] = "Ομάδες διπλότυπων αρχείων",
+                ["Sys_DiagnosticPreviewList"] = "Αρχεία διαγνωστικών στην προεπισκόπηση",
                 ["Bloatware_VerifyState"] = "Έλεγχος",
                 ["Bloatware_SomeUnconfirmed"] = "Ορισμένες εφαρμογές χρειάζονται επιβεβαίωση.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Η κατάσταση εγκατάστασης δεν επιβεβαιώθηκε.",
@@ -1922,6 +1928,12 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "The contents may already have changed. Deletion was not confirmed. Inspect the file before taking any further action.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Deletion was requested, but the file's absence was not verified. Rescan before proceeding.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Permanently delete the {0} previewed crash dumps? Their diagnostic information will be lost. New files are not included. Logical size: {1}",
+                ["Sys_DuplicateRenameWarning"] = "No content is deleted and no space is reclaimed. To undo, remove the appended suffix if the original name is free.",
+                ["Sys_DuplicateGroupList"] = "Duplicate file groups",
+                ["Sys_DiagnosticPreviewList"] = "Previewed diagnostic files",
                 ["Bloatware_VerifyState"] = "Verify",
                 ["Bloatware_SomeUnconfirmed"] = "Some apps need verification.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Installation state could not be verified.",
@@ -3787,6 +3799,12 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Der Inhalt wurde möglicherweise bereits verändert. Die Löschung wurde nicht bestätigt. Prüfen Sie die Datei vor weiteren Aktionen.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Die Löschung wurde angefordert, das Fehlen der Datei aber nicht bestätigt. Führen Sie vor weiteren Aktionen eine neue Suche durch.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Die {0} in der Vorschau angezeigten Absturzabbilder endgültig löschen? Ihre Diagnoseinformationen gehen verloren. Neue Dateien sind nicht enthalten. Logische Größe: {1}",
+                ["Sys_DuplicateRenameWarning"] = "Es werden keine Inhalte gelöscht und kein Speicherplatz freigegeben. Entfernen Sie zum Rückgängigmachen den angehängten Suffix, sofern der ursprüngliche Name frei ist.",
+                ["Sys_DuplicateGroupList"] = "Gruppen doppelter Dateien",
+                ["Sys_DiagnosticPreviewList"] = "Diagnosedateien in der Vorschau",
                 ["Bloatware_VerifyState"] = "Prüfen",
                 ["Bloatware_SomeUnconfirmed"] = "Einige Apps müssen überprüft werden.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Der Installationsstatus konnte nicht bestätigt werden.",
@@ -5652,6 +5670,12 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Le contenu a peut-être déjà été modifié. La suppression n’a pas été confirmée. Vérifiez le fichier avant toute autre action.",
+                ["Sys_ShredRemovalUnconfirmed"] = "La suppression a été demandée, mais l’absence du fichier n’a pas été vérifiée. Relancez l’analyse avant de continuer.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Supprimer définitivement les {0} fichiers de vidage après incident affichés ? Leurs informations de diagnostic seront perdues. Les nouveaux fichiers sont exclus. Taille logique : {1}",
+                ["Sys_DuplicateRenameWarning"] = "Aucun contenu n’est supprimé et aucun espace n’est libéré. Pour annuler, retirez le suffixe ajouté si le nom d’origine est disponible.",
+                ["Sys_DuplicateGroupList"] = "Groupes de fichiers en double",
+                ["Sys_DiagnosticPreviewList"] = "Fichiers de diagnostic prévisualisés",
                 ["Bloatware_VerifyState"] = "Vérifier",
                 ["Bloatware_SomeUnconfirmed"] = "Certaines applications doivent être vérifiées.",
                 ["Bloatware_InstallStateUnconfirmed"] = "L’état d’installation n’a pas pu être confirmé.",
@@ -7517,6 +7541,12 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Es posible que el contenido ya haya cambiado. No se confirmó la eliminación. Revise el archivo antes de realizar otra acción.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Se solicitó la eliminación, pero no se verificó la ausencia del archivo. Vuelva a analizar antes de continuar.",
+                ["Sys_DiagnosticDeleteConfirm"] = "¿Eliminar permanentemente los {0} volcados de memoria mostrados en la vista previa? Se perderá su información de diagnóstico. No se incluyen archivos nuevos. Tamaño lógico: {1}",
+                ["Sys_DuplicateRenameWarning"] = "No se elimina contenido ni se libera espacio. Para deshacer el cambio, retire el sufijo añadido si el nombre original está disponible.",
+                ["Sys_DuplicateGroupList"] = "Grupos de archivos duplicados",
+                ["Sys_DiagnosticPreviewList"] = "Archivos de diagnóstico previsualizados",
                 ["Bloatware_VerifyState"] = "Verificar",
                 ["Bloatware_SomeUnconfirmed"] = "Algunas aplicaciones requieren verificación.",
                 ["Bloatware_InstallStateUnconfirmed"] = "No se pudo confirmar el estado de instalación.",
@@ -9382,6 +9412,12 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "내용이 이미 변경되었을 수 있습니다. 삭제가 확인되지 않았습니다. 다른 작업을 하기 전에 파일을 확인하세요.",
+                ["Sys_ShredRemovalUnconfirmed"] = "삭제를 요청했지만 파일이 없는 상태는 확인되지 않았습니다. 계속하기 전에 다시 검사하세요.",
+                ["Sys_DiagnosticDeleteConfirm"] = "미리 보기에 표시된 충돌 덤프 {0}개를 영구 삭제하시겠습니까? 진단 정보가 손실됩니다. 새 파일은 포함되지 않습니다. 논리적 크기: {1}",
+                ["Sys_DuplicateRenameWarning"] = "내용을 삭제하지 않으며 공간도 확보되지 않습니다. 원래 이름을 사용할 수 있다면 추가한 접미사를 제거하여 되돌릴 수 있습니다.",
+                ["Sys_DuplicateGroupList"] = "중복 파일 그룹",
+                ["Sys_DiagnosticPreviewList"] = "미리 본 진단 파일",
                 ["Bloatware_VerifyState"] = "확인",
                 ["Bloatware_SomeUnconfirmed"] = "일부 앱은 확인이 필요합니다.",
                 ["Bloatware_InstallStateUnconfirmed"] = "설치 상태를 확인하지 못했습니다.",
@@ -11246,6 +11282,12 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "文件内容可能已发生变化。删除尚未确认。请先检查文件，再进行其他操作。",
+                ["Sys_ShredRemovalUnconfirmed"] = "已请求删除，但尚未确认文件不存在。请重新扫描后再继续。",
+                ["Sys_DiagnosticDeleteConfirm"] = "永久删除预览中的 {0} 个崩溃转储文件？其诊断信息将丢失。新文件不在删除范围内。逻辑大小：{1}",
+                ["Sys_DuplicateRenameWarning"] = "不会删除内容，也不会释放空间。若原文件名可用，可移除附加后缀以撤销。",
+                ["Sys_DuplicateGroupList"] = "重复文件组",
+                ["Sys_DiagnosticPreviewList"] = "预览中的诊断文件",
                 ["Bloatware_VerifyState"] = "验证",
                 ["Bloatware_SomeUnconfirmed"] = "部分应用需要验证。",
                 ["Bloatware_InstallStateUnconfirmed"] = "无法确认安装状态。",
@@ -13111,6 +13153,12 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Il contenuto potrebbe essere già stato modificato. L’eliminazione non è stata confermata. Controllare il file prima di altre azioni.",
+                ["Sys_ShredRemovalUnconfirmed"] = "L’eliminazione è stata richiesta, ma l’assenza del file non è stata verificata. Eseguire una nuova scansione prima di continuare.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Eliminare definitivamente i {0} file di dump mostrati in anteprima? Le relative informazioni diagnostiche andranno perse. I nuovi file sono esclusi. Dimensione logica: {1}",
+                ["Sys_DuplicateRenameWarning"] = "Nessun contenuto viene eliminato e non viene liberato spazio. Per annullare, rimuovere il suffisso aggiunto se il nome originale è disponibile.",
+                ["Sys_DuplicateGroupList"] = "Gruppi di file duplicati",
+                ["Sys_DiagnosticPreviewList"] = "File diagnostici in anteprima",
                 ["Bloatware_VerifyState"] = "Verifica",
                 ["Bloatware_SomeUnconfirmed"] = "Alcune app richiedono una verifica.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Impossibile confermare lo stato di installazione.",
@@ -14976,6 +15024,12 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "Содержимое могло уже измениться. Удаление не подтверждено. Проверьте файл перед дальнейшими действиями.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Удаление запрошено, но отсутствие файла не подтверждено. Перед продолжением выполните повторное сканирование.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Удалить безвозвратно файлы дампов сбоев из предварительного просмотра ({0})? Их диагностические данные будут потеряны. Новые файлы не включены. Логический размер: {1}",
+                ["Sys_DuplicateRenameWarning"] = "Содержимое не удаляется, место не освобождается. Для отмены удалите добавленный суффикс, если исходное имя свободно.",
+                ["Sys_DuplicateGroupList"] = "Группы дубликатов файлов",
+                ["Sys_DiagnosticPreviewList"] = "Диагностические файлы в предварительном просмотре",
                 ["Bloatware_VerifyState"] = "Проверить",
                 ["Bloatware_SomeUnconfirmed"] = "Некоторые приложения требуют проверки.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Не удалось подтвердить состояние установки.",
@@ -16841,6 +16895,12 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "内容がすでに変更されている可能性があります。削除は確認されていません。次の操作を行う前にファイルを確認してください。",
+                ["Sys_ShredRemovalUnconfirmed"] = "削除を要求しましたが、ファイルが存在しないことを確認できませんでした。続行前に再スキャンしてください。",
+                ["Sys_DiagnosticDeleteConfirm"] = "プレビューに表示された {0} 件のクラッシュダンプを完全に削除しますか？診断情報が失われます。新しいファイルは対象外です。論理サイズ：{1}",
+                ["Sys_DuplicateRenameWarning"] = "内容は削除されず、空き容量も増えません。元の名前が使用可能であれば、追加した接尾辞を取り除いて元に戻せます。",
+                ["Sys_DuplicateGroupList"] = "重複ファイルのグループ",
+                ["Sys_DiagnosticPreviewList"] = "プレビュー済み診断ファイル",
                 ["Bloatware_VerifyState"] = "確認",
                 ["Bloatware_SomeUnconfirmed"] = "一部のアプリは確認が必要です。",
                 ["Bloatware_InstallStateUnconfirmed"] = "インストール状態を確認できませんでした。",
@@ -18706,6 +18766,12 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "O conteúdo pode já ter sido alterado. A eliminação não foi confirmada. Inspecione o ficheiro antes de qualquer outra ação.",
+                ["Sys_ShredRemovalUnconfirmed"] = "A eliminação foi solicitada, mas a ausência do ficheiro não foi verificada. Faça uma nova análise antes de continuar.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Eliminar permanentemente os {0} ficheiros de despejo de falhas apresentados na pré-visualização? As informações de diagnóstico serão perdidas. Os ficheiros novos não estão incluídos. Tamanho lógico: {1}",
+                ["Sys_DuplicateRenameWarning"] = "Nenhum conteúdo é eliminado e não é libertado espaço. Para desfazer, remova o sufixo acrescentado se o nome original estiver disponível.",
+                ["Sys_DuplicateGroupList"] = "Grupos de ficheiros duplicados",
+                ["Sys_DiagnosticPreviewList"] = "Ficheiros de diagnóstico pré-visualizados",
                 ["Bloatware_VerifyState"] = "Verificar",
                 ["Bloatware_SomeUnconfirmed"] = "Algumas aplicações precisam de verificação.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Não foi possível confirmar o estado da instalação.",
@@ -20571,6 +20637,12 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "İçerik zaten değişmiş olabilir. Silme doğrulanmadı. Başka bir işlem yapmadan önce dosyayı inceleyin.",
+                ["Sys_ShredRemovalUnconfirmed"] = "Silme istendi ancak dosyanın artık bulunmadığı doğrulanmadı. Devam etmeden önce yeniden tarayın.",
+                ["Sys_DiagnosticDeleteConfirm"] = "Önizlemedeki {0} çökme dökümü kalıcı olarak silinsin mi? Tanılama bilgileri kaybolacaktır. Yeni dosyalar dahil değildir. Mantıksal boyut: {1}",
+                ["Sys_DuplicateRenameWarning"] = "İçerik silinmez ve alan açılmaz. Geri almak için özgün ad kullanılabiliyorsa eklenen son eki kaldırın.",
+                ["Sys_DuplicateGroupList"] = "Yinelenen dosya grupları",
+                ["Sys_DiagnosticPreviewList"] = "Önizlenen tanılama dosyaları",
                 ["Bloatware_VerifyState"] = "Doğrula",
                 ["Bloatware_SomeUnconfirmed"] = "Bazı uygulamaların doğrulanması gerekiyor.",
                 ["Bloatware_InstallStateUnconfirmed"] = "Kurulum durumu doğrulanamadı.",
@@ -22436,6 +22508,12 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "ربما تغير المحتوى بالفعل. لم يتم تأكيد الحذف. افحص الملف قبل اتخاذ أي إجراء آخر.",
+                ["Sys_ShredRemovalUnconfirmed"] = "تم طلب الحذف، لكن لم يتم التحقق من غياب الملف. أعد الفحص قبل المتابعة.",
+                ["Sys_DiagnosticDeleteConfirm"] = "هل تريد حذف ملفات تفريغ الأعطال المعروضة في المعاينة وعددها {0} نهائيًا؟ ستفقد معلومات التشخيص الخاصة بها. لا يشمل ذلك الملفات الجديدة. الحجم المنطقي: {1}",
+                ["Sys_DuplicateRenameWarning"] = "لا يُحذف أي محتوى ولا تتحرر مساحة. للتراجع، أزل اللاحقة المضافة إذا كان الاسم الأصلي متاحًا.",
+                ["Sys_DuplicateGroupList"] = "مجموعات الملفات المكررة",
+                ["Sys_DiagnosticPreviewList"] = "ملفات التشخيص المعروضة في المعاينة",
                 ["Bloatware_VerifyState"] = "تحقق",
                 ["Bloatware_SomeUnconfirmed"] = "تحتاج بعض التطبيقات إلى التحقق.",
                 ["Bloatware_InstallStateUnconfirmed"] = "تعذر تأكيد حالة التثبيت.",
@@ -24300,6 +24378,12 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Sys_ShredContentsChanged"] = "फ़ाइल की सामग्री पहले ही बदल चुकी हो सकती है। हटाने की पुष्टि नहीं हुई है। कोई अन्य कार्रवाई करने से पहले फ़ाइल की जाँच करें।",
+                ["Sys_ShredRemovalUnconfirmed"] = "हटाने का अनुरोध किया गया, लेकिन फ़ाइल के अनुपस्थित होने की पुष्टि नहीं हुई। आगे बढ़ने से पहले फिर से स्कैन करें।",
+                ["Sys_DiagnosticDeleteConfirm"] = "पूर्वावलोकन में दिखाए गए {0} क्रैश डंप स्थायी रूप से हटाएँ? उनकी निदान संबंधी जानकारी खो जाएगी। नई फ़ाइलें शामिल नहीं हैं। तार्किक आकार: {1}",
+                ["Sys_DuplicateRenameWarning"] = "कोई सामग्री नहीं हटाई जाती और स्थान खाली नहीं होता। पूर्ववत करने के लिए, यदि मूल नाम उपलब्ध है तो जोड़ा गया प्रत्यय हटाएँ।",
+                ["Sys_DuplicateGroupList"] = "डुप्लिकेट फ़ाइल समूह",
+                ["Sys_DiagnosticPreviewList"] = "पूर्वावलोकन में दिखाई गई निदान फ़ाइलें",
                 ["Bloatware_VerifyState"] = "सत्यापित करें",
                 ["Bloatware_SomeUnconfirmed"] = "कुछ ऐप्स के सत्यापन की आवश्यकता है।",
                 ["Bloatware_InstallStateUnconfirmed"] = "स्थापना की स्थिति की पुष्टि नहीं हो सकी।",
