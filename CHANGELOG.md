@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Windows tools are started by full path. Xbox credential cleanup reports only confirmed removals, and a drive whose BitLocker query fails is shown as unknown.
+- The status bar spinner no longer stays busy after a failed operation, and the update summary stays visible.
+- Remaining Greek/English-only interface messages are now available in all 14 languages.
 - Shared Opsis.UI WPF card contract and common immutable palette brush aliases preserve all existing themes and skins; selected-card inventory avoids unnecessary queries in unselected subpages. CI 46880056392 passed source regressions, not final visual acceptance.
 - Current multimedia/help catalogue refers to Opsis Media Suite; registry and duplicate-review guidance now reflects conservative deletion and unknown-state policies in all 14 app languages. Historical released entries are preserved.
 
