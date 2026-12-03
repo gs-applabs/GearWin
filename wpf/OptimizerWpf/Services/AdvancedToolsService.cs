@@ -47,7 +47,7 @@ namespace OptimizerWpf.Services
 
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
-        public static void NetworkReset() => RunPsDetached("netsh winsock reset; netsh int ip reset; ipconfig /flushdns");
+        public static Task<bool> NetworkResetAsync() => RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
 
         public static int ClearEventLogs()
         {
@@ -69,16 +69,20 @@ namespace OptimizerWpf.Services
         public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true });
         public static void OpenWindowsUpdateTroubleshooter() => Process.Start(new ProcessStartInfo("ms-settings:troubleshoot") { UseShellExecute = true });
 
+        // One systeminfo capture for the report button and the diagnostics bundle.
+        internal static async Task<bool> WriteSystemInfoAsync(string path)
+        {
+            var start = BoundedProcessOutput.Hidden(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{path}\"");
+            start.WorkingDirectory = Environment.SystemDirectory;
+            return await BoundedProcessOutput.SucceedsAsync(start) && File.Exists(path);
+        }
+
         public static async Task<bool> CreateSystemReportAsync()
         {
             var path = Path.Combine(Path.GetTempPath(), $"OptimizerWpfSystemReport_{Guid.NewGuid():N}.txt");
             try
             {
-                using var p = Process.Start(new ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{path}\"")
-                { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory });
-                if (p == null) return false;
-                await p.WaitForExitAsync();
-                if (p.ExitCode != 0 || !File.Exists(path)) return false;
+                if (!await WriteSystemInfoAsync(path)) return false;
                 using var viewer = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe"), $"\"{path}\"") { UseShellExecute = true });
                 return true;
             }
@@ -89,7 +93,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static void ResetWindowsUpdateServices() => RunPsDetached("net stop wuauserv; net stop bits; net start wuauserv; net start bits");
+        public static Task<bool> ResetWindowsUpdateServicesAsync() => RunMaintenanceAsync(WindowsUpdateResetScript(), CoreWork.Repair);
 
         public static void SetDotNetRollForward() =>
             Environment.SetEnvironmentVariable("DOTNET_ROLL_FORWARD", "LatestMajor", EnvironmentVariableTarget.Machine);
@@ -115,26 +119,42 @@ namespace OptimizerWpf.Services
             return new CredentialCleanupResult(true, removed, failed);
         }
 
-        private static async Task<bool> DeleteCredentialAsync(string target)
+        private static Task<bool> DeleteCredentialAsync(string target)
         {
-            try
-            {
-                var info = new ProcessStartInfo(SystemExecutables.System32("cmdkey.exe")) { UseShellExecute = false, CreateNoWindow = true };
-                info.ArgumentList.Add("/delete:" + target);
-                using var process = Process.Start(info);
-                if (process == null) return false;
-                await process.WaitForExitAsync();
-                return process.ExitCode == 0;
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Trace.TraceWarning("Credential removal: " + ex.GetType().Name);
-                return false;
-            }
+            var info = new ProcessStartInfo(SystemExecutables.System32("cmdkey.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            info.ArgumentList.Add("/delete:" + target);
+            return BoundedProcessOutput.SucceedsAsync(info);
         }
 
-        public static void InstallGroupPolicyEditor() => RunPsDetached(
-            "Get-ChildItem \\\"$env:SystemRoot\\servicing\\Packages\\\" -Filter '*GroupPolicy*' | ForEach-Object { dism /online /norestart /add-package:$($_.FullName) }");
+        public static Task<bool> InstallGroupPolicyEditorAsync() => RunMaintenanceAsync(GroupPolicyEditorScript(), CoreWork.SoftwareChange);
+
+        // Native tools are called by full path inside the script.
+        private static string Native(string fileName) => "& '" + SystemExecutables.System32(fileName).Replace("'", "''") + "'";
+
+        internal static string NetworkResetScript() =>
+            $"$failed=0; {Native("netsh.exe")} winsock reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
+            $"{Native("netsh.exe")} int ip reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
+            $"{Native("ipconfig.exe")} /flushdns; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; exit $failed";
+
+        // A service that is already stopped makes "net stop" fail; only the restarts decide the outcome.
+        internal static string WindowsUpdateResetScript() =>
+            $"{Native("net.exe")} stop wuauserv; {Native("net.exe")} stop bits; " +
+            $"{Native("net.exe")} start wuauserv; $first=$LASTEXITCODE; {Native("net.exe")} start bits; " +
+            "if ($first -ne 0 -or $LASTEXITCODE -ne 0) { exit 1 }; exit 0";
+
+        // Exit 2: this Windows edition ships no Group Policy packages, so nothing was installed.
+        internal static string GroupPolicyEditorScript() =>
+            "$ErrorActionPreference='Stop'; " +
+            "$packages = @(Get-ChildItem -Path (Join-Path $env:SystemRoot 'servicing\\Packages') -Filter '*GroupPolicy*.mum'); " +
+            "if ($packages.Count -eq 0) { exit 2 }; $failed=0; foreach ($package in $packages) { " +
+            $"{Native("dism.exe")} /online /norestart (\"/add-package:\" + $package.FullName); " +
+            "if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { $failed=1 } }; exit $failed";
+
+        private static async Task<bool> RunMaintenanceAsync(string script, CoreWork work)
+        {
+            using var lease = await GearWinCore.EnterAsync(work);
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell(script));
+        }
 
         // ===== Εργαλειοθήκη (launchers) =====
 
@@ -571,12 +591,6 @@ namespace OptimizerWpf.Services
             RunPsForSuccessAsync($"{(enabled ? "Enable" : "Disable")}-ScheduledTask -TaskName '{taskName.Replace("'", "''")}' -TaskPath '{taskPath.Replace("'", "''")}'");
 
         // ===== helpers =====
-
-        private static void RunPsDetached(string command)
-        {
-            try { Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
-            catch { }
-        }
 
         private static async Task<string> RunPsCaptureAsync(string command)
         {

@@ -28,6 +28,33 @@ internal static class BoundedProcessOutput
         };
     }
 
+    internal static ProcessStartInfo Hidden(string fileName, string arguments) =>
+        new(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true };
+
+    internal static ProcessStartInfo HiddenPowerShell(string command) =>
+        Hidden(SystemExecutables.PowerShell, PowerShellArgs.Command(command));
+
+    // Every launch without pipes is observed to its exit. Null means it did not start.
+    // No deadline and no termination: these clients may be changing the system.
+    internal static async Task<int?> RunForExitAsync(ProcessStartInfo start)
+    {
+        try
+        {
+            using var process = Process.Start(start);
+            if (process == null) return null;
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            return process.ExitCode;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Trace.TraceWarning("Process not confirmed: " + ex.GetType().Name);
+            return null;
+        }
+    }
+
+    internal static async Task<bool> SucceedsAsync(ProcessStartInfo start) =>
+        await RunForExitAsync(start).ConfigureAwait(false) == 0;
+
     // Successful exit is command completion, not a proof of native readback.
     // Stdout truncation is harmless here: unlike inventory it is never parsed.
     internal static bool MutationExitAccepted(int exitCode, (string Text, bool Exceeded) stderr) =>

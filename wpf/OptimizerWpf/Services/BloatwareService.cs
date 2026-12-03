@@ -129,16 +129,8 @@ try {{
     if ($pinVerb) {{ $pinVerb.DoIt(); exit 0 }} else {{ exit 1 }}
 }} catch {{ exit 1 }}
 ";
-            try
-            {
-                // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs).
-                using var process = Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(script))
-                { UseShellExecute = false, CreateNoWindow = true });
-                if (process == null) return false;
-                await process.WaitForExitAsync();
-                return process.ExitCode == 0;
-            }
-            catch { return false; }
+            // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs).
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell(script));
         }
 
         public static Task<bool> RemoveWindowsMediaPlayerAsync() => RunPsForSuccessAsync(
@@ -352,15 +344,7 @@ try {{
         private static async Task<bool> RunPsForSuccessAsync(string command)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), PowerShellArgs.Command(command))
-                { UseShellExecute = false, CreateNoWindow = true });
-                if (process == null) return false;
-                await process.WaitForExitAsync();
-                return process.ExitCode == 0;
-            }
-            catch (System.ComponentModel.Win32Exception) { return false; }
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell(command));
         }
 
         // Continue draining both pipes after the limit, without retaining excess
@@ -372,14 +356,7 @@ try {{
         private static async Task<bool> RunProcessForSuccessAsync(string fileName, string arguments)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true });
-                if (process == null) return false;
-                await process.WaitForExitAsync();
-                return process.ExitCode == 0;
-            }
-            catch (System.ComponentModel.Win32Exception) { return false; }
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.Hidden(fileName, arguments));
         }
     }
 }

@@ -99,13 +99,14 @@ namespace OptimizerWpf.Views
             OfferRestart($"Feature ID {id}");
         }
 
-        private void OfferRestart(string label)
+        private async void OfferRestart(string label)
         {
             var restart = ThemedMessageBox.Show(
                 $"{LanguageService.T("Vive_RestartOfferPrefix")}{label}{LanguageService.T("Vive_RestartOfferSuffix")}",
                 LanguageService.T("Vive_RestartTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (restart == MessageBoxResult.Yes)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("shutdown.exe"), "/r /t 5") { UseShellExecute = false, CreateNoWindow = true });
+            if (restart == MessageBoxResult.Yes && !await OptimizerWpf.Services.BoundedProcessOutput.SucceedsAsync(
+                    OptimizerWpf.Services.BoundedProcessOutput.Hidden(OptimizerWpf.Services.SystemExecutables.System32("shutdown.exe"), "/r /t 5")))
+                ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

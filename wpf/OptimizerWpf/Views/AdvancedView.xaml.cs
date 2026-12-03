@@ -275,7 +275,24 @@ namespace OptimizerWpf.Views
             finally { if (sender is Button b) b.IsEnabled = true; }
         }
         private void BtnEnablePrivileges_Click(object sender, RoutedEventArgs e) { var ok = AdvancedToolsService.EnablePrivilege("SeDebugPrivilege"); TxtMaintenanceStatus.Text = ok ? LanguageService.T("Adv_Enabled") : LanguageService.T("Adv_Failed"); }
-        private void BtnNetworkReset_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.NetworkReset(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_NetworkResetStarted"); }
+        private async void BtnNetworkReset_Click(object sender, RoutedEventArgs e) =>
+            await RunObservedMaintenanceAsync(sender, "Adv_NetworkResetStarted", AdvancedToolsService.NetworkResetAsync);
+
+        // The button stays disabled until the real exit; only a confirmed exit reads as completed.
+        private async System.Threading.Tasks.Task RunObservedMaintenanceAsync(object sender, string startedKey,
+            System.Func<System.Threading.Tasks.Task<bool>> run)
+        {
+            if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+            button.IsEnabled = false;
+            try
+            {
+                TxtMaintenanceStatus.Text = LanguageService.T(startedKey);
+                var confirmed = await run();
+                TxtMaintenanceStatus.Text = LanguageService.T(confirmed ? "Adv_Completed" : "Adv_OpNotConfirmed");
+            }
+            catch (System.Exception ex) { TxtMaintenanceStatus.Text = ex.Message; }
+            finally { button.IsEnabled = true; }
+        }
 
         private void BtnClearEventLogs_Click(object sender, RoutedEventArgs e)
         {
@@ -287,7 +304,8 @@ namespace OptimizerWpf.Views
         private void BtnGc_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.CollectGarbage(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed"); }
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
-        private void BtnResetWuServices_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.ResetWindowsUpdateServices(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_WuResetStarted"); }
+        private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e) =>
+            await RunObservedMaintenanceAsync(sender, "Adv_WuResetStarted", AdvancedToolsService.ResetWindowsUpdateServicesAsync);
         private async void BtnCleanXbox_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
@@ -301,7 +319,8 @@ namespace OptimizerWpf.Views
             }
             finally { button.IsEnabled = true; }
         }
-        private void BtnInstallGpedit_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.InstallGroupPolicyEditor(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_InstallStarted"); }
+        private async void BtnInstallGpedit_Click(object sender, RoutedEventArgs e) =>
+            await RunObservedMaintenanceAsync(sender, "Adv_InstallStarted", AdvancedToolsService.InstallGroupPolicyEditorAsync);
 
         // ===== Εργαλειοθήκη =====
 

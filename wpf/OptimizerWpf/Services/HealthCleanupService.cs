@@ -493,7 +493,8 @@ namespace OptimizerWpf.Services
             return new(false, false);
         }
 
-        public static Task<bool> EnableWinREAsync() => Task.Run(() => RunAndWait("reagentc.exe", "/enable") == 0);
+        public static Task<bool> EnableWinREAsync() =>
+            BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.Hidden(SystemExecutables.System32("reagentc.exe"), "/enable"));
 
         // ===== Εργαλεία Υγείας & Συντήρησης Συστήματος (ρητό αίτημα χρήστη: "τα εργαλεία υγείας
         // συντήρησης συστήματος δεν φαίνονται πουθενά" - ολόκληρη αυτή η ενότητα, port του ps1's
@@ -525,8 +526,8 @@ namespace OptimizerWpf.Services
             try
             {
                 var sysInfoPath = Path.Combine(tempDir, "systeminfo.txt");
-                using (var p = Process.Start(new ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{sysInfoPath}\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory }))
-                    if (p != null) await p.WaitForExitAsync();
+                if (!await AdvancedToolsService.WriteSystemInfoAsync(sysInfoPath))
+                    File.WriteAllText(sysInfoPath, "systeminfo was not captured.");
 
                 File.WriteAllText(Path.Combine(tempDir, "action_log.txt"), string.Join("\n", ActionLogService.Entries));
 
@@ -575,14 +576,15 @@ namespace OptimizerWpf.Services
         public static async Task<bool> GenerateBatteryReportAsync()
         {
             var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"OptimizerWpf_BatteryReport_{Guid.NewGuid():N}.html");
-            var exit = await Task.Run(() => RunAndWait("powercfg.exe", $"/batteryreport /output \"{path}\""));
+            var exit = await BoundedProcessOutput.RunForExitAsync(
+                BoundedProcessOutput.Hidden(SystemExecutables.System32("powercfg.exe"), $"/batteryreport /output \"{path}\""));
             if (exit != 0 || !System.IO.File.Exists(path)) return false;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
             return true;
         }
 
-        public static Task<bool> OptimizeSsdRetrimAsync() => Task.Run(() =>
-            RunAndWait("powershell.exe", "-NoProfile -Command \"Optimize-Volume -DriveLetter C -ReTrim -ErrorAction SilentlyContinue\"") == 0);
+        public static Task<bool> OptimizeSsdRetrimAsync() => BoundedProcessOutput.SucceedsAsync(
+            BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; Optimize-Volume -DriveLetter C -ReTrim"));
 
         // Read-only fixed-drive shortcut scan. An inaccessible root or
         // failed COM/target query makes the count unknown, not zero.
@@ -712,13 +714,6 @@ Write-Output $brokenCount
         private static IEnumerable<string> SafeEnumerateFilesTopDown(string dir)
         {
             try { return Directory.EnumerateFiles(dir); } catch { return Array.Empty<string>(); }
-        }
-
-        private static int RunAndWait(string fileName, string arguments)
-        {
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true });
-            process?.WaitForExit();
-            return process?.ExitCode ?? -1;
         }
 
         // Χρησιμοποιείται από τα εργαλεία υγείας (SFC/DISM/CHKDSK/WinSxS) - μπορεί να πάρει αρκετά

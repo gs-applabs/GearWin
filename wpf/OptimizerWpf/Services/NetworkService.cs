@@ -103,28 +103,30 @@ namespace OptimizerWpf.Services
 
         // ===== Κανόνες Firewall =====
 
-        public static async Task<System.Collections.Generic.IReadOnlyList<FirewallRule>> LoadFirewallRulesAsync()
+        // Null means unknown. A typical machine has hundreds of rules, so the full inventory bound applies.
+        public static async Task<System.Collections.Generic.IReadOnlyList<FirewallRule>?> LoadFirewallRulesAsync()
         {
-            const string script = "Get-NetFirewallRule | Select-Object Name,DisplayName,Direction,Action,Enabled | ConvertTo-Json -Compress";
-            var output = await RunPowerShellCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<FirewallRule>();
+            const string script = "$ErrorActionPreference='Stop'; Get-NetFirewallRule | Select-Object Name,DisplayName,Direction,Action,Enabled | ConvertTo-Json -Compress";
+            var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(script);
+            return query.Success ? ParseFirewallRules(query.Output) : null;
+        }
+
+        internal static System.Collections.Generic.IReadOnlyList<FirewallRule>? ParseFirewallRules(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return null;
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                var rules = new System.Collections.Generic.List<FirewallRule>();
-                foreach (var r in elements)
-                {
-                    rules.Add(new FirewallRule(
-                        r.GetProperty("Name").GetString() ?? "",
-                        r.GetProperty("DisplayName").GetString() ?? "",
-                        r.GetProperty("Direction").ToString(),
-                        r.GetProperty("Action").ToString(),
-                        r.GetProperty("Enabled").ToString() is "1" or "True"));
-                }
-                return rules;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToArray() : new[] { root };
+                return elements.Select(r => new FirewallRule(
+                    r.GetProperty("Name").GetString() ?? "",
+                    r.GetProperty("DisplayName").GetString() ?? "",
+                    r.GetProperty("Direction").ToString(),
+                    r.GetProperty("Action").ToString(),
+                    r.GetProperty("Enabled").ToString() is "1" or "True")).ToList();
             }
-            catch (JsonException) { return Array.Empty<FirewallRule>(); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException) { return null; }
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" (τεχνική βελτίωση από έρευνα ανταγωνιστικών εργαλείων) -
@@ -132,11 +134,10 @@ namespace OptimizerWpf.Services
         // παραπάνω) - αν είναι ενεργό για τον DNS server που χρησιμοποιεί ο χρήστης, ο αποκλεισμός
         // τηλεμετρίας μέσω hosts δεν κάνει ουσιαστικά τίποτα, χωρίς καμία ένδειξη γι' αυτό μέχρι τώρα.
         // Get-DnsClientDohServerAddress (Windows 11, ενσωματωμένο) - AutoUpgrade=True σημαίνει ενεργό DoH.
-        public static async Task<bool> IsDohEnabledAsync()
+        public static async Task<bool?> IsDohEnabledAsync()
         {
             const string script = "(Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.AutoUpgrade -eq $true -or $_.DohFlags -ne 0 } | Measure-Object).Count";
-            var output = await RunPowerShellCaptureAsync(script);
-            return int.TryParse(output?.Trim(), out var count) && count > 0;
+            return ParsePositiveCount(await RunPowerShellCaptureAsync(script));
         }
 
         public static Task<bool> SetFirewallRuleEnabledAsync(string ruleName, bool enabled) =>
@@ -151,13 +152,14 @@ namespace OptimizerWpf.Services
         // τη στιγμή" - καθαρά ενημερωτικό, καμία ενέργεια/αλλαγή, ίδιο μοτίβο parsing με
         // LoadFirewallRulesAsync (Get-NetTCPConnection είναι το σύγχρονο PowerShell ισοδύναμο του
         // netstat -ano, με δομημένη JSON έξοδο αντί για parsing κειμένου σταθερού πλάτους).
-        public static async Task<System.Collections.Generic.IReadOnlyList<ListeningPort>> LoadListeningPortsAsync()
+        public static async Task<System.Collections.Generic.IReadOnlyList<ListeningPort>?> LoadListeningPortsAsync()
         {
             const string script = "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | " +
                 "Select-Object LocalPort,OwningProcess,@{N='ProcessName';E={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}} | " +
                 "Sort-Object LocalPort -Unique | ConvertTo-Json -Compress";
-            var output = await RunPowerShellCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<ListeningPort>();
+            var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(script);
+            var output = query.Success ? query.Output : "";
+            if (string.IsNullOrWhiteSpace(output)) return null;
             try
             {
                 var root = JsonDocument.Parse(output).RootElement;
@@ -171,7 +173,7 @@ namespace OptimizerWpf.Services
                 }
                 return ports;
             }
-            catch (JsonException) { return Array.Empty<ListeningPort>(); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException) { return null; }
         }
 
         // ===== Hosts editor =====
@@ -265,21 +267,24 @@ namespace OptimizerWpf.Services
 
         // ===== Windows Defender =====
 
-        public static void StartQuickScan()
+        // Opens Windows Security for live progress and returns the observed scan outcome.
+        public static Task<bool> RunQuickScanAsync()
         {
-            RunPowerShellDetached("try { Start-MpScan -ScanType QuickScan -ErrorAction Stop } catch {}");
-            try { Process.Start(new ProcessStartInfo("windowsdefender://scan/?scantype=quick") { UseShellExecute = true }); } catch { }
+            try { using var ui = Process.Start(new ProcessStartInfo("windowsdefender://scan/?scantype=quick") { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception ex) { Trace.TraceWarning("Windows Security: " + ex.GetType().Name); }
+            return BoundedProcessOutput.SucceedsAsync(
+                BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; Start-MpScan -ScanType QuickScan"));
         }
 
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi" - Get-NetConnectionProfile.NetworkCategory είναι η
         // ίδια κατηγοριοποίηση που δείχνουν οι Ρυθμίσεις Windows (Δημόσιο/Ιδιωτικό/Domain) - καμία
         // δική μας ανίχνευση, απλή ανάγνωση της ήδη υπάρχουσας απόφασης των Windows.
-        public static async Task<bool> IsOnPublicNetworkAsync()
-        {
-            var output = await RunPowerShellCaptureAsync(
-                "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count");
-            return int.TryParse(output.Trim(), out var count) && count > 0;
-        }
+        public static async Task<bool?> IsOnPublicNetworkAsync() => ParsePositiveCount(await RunPowerShellCaptureAsync(
+            "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count"));
+
+        // An unreadable count is unknown, never "no".
+        internal static bool? ParsePositiveCount(string output) =>
+            int.TryParse(output.Trim(), out var count) && count >= 0 ? count > 0 : null;
 
         // ===== helpers =====
 
@@ -303,7 +308,9 @@ namespace OptimizerWpf.Services
                 BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None));
             await process.WaitForExitAsync();
             var output = await streams;
-            return string.IsNullOrWhiteSpace(output[1].Text) ? output[0].Text : output[0].Text + "\n" + output[1].Text;
+            var text = string.IsNullOrWhiteSpace(output[1].Text) ? output[0].Text : output[0].Text + "\n" + output[1].Text;
+            if (output[0].Exceeded || output[1].Exceeded) text += "\n[output truncated]";
+            return process.ExitCode == 0 ? text : text + $"\n[exit code {process.ExitCode}]";
         }
 
         private static async Task<string> RunPowerShellCaptureAsync(string command)
@@ -315,27 +322,13 @@ namespace OptimizerWpf.Services
         private static async Task<bool> RunPowerShellForSuccessAsync(string command)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
-            var psi = new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command("$ErrorActionPreference = 'Stop'; " + command))
-            { UseShellExecute = false, CreateNoWindow = true };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
-
-        private static void RunPowerShellDetached(string command)
-        {
-            try { Process.Start(new ProcessStartInfo(SystemExecutables.PowerShell, PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
-            catch { }
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference = 'Stop'; " + command));
         }
 
         private static async Task<bool> RunProcessForSuccessAsync(string fileName, string arguments)
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true });
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.Hidden(fileName, arguments));
         }
     }
 }

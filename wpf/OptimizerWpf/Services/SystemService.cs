@@ -501,19 +501,13 @@ namespace OptimizerWpf.Services
             catch { return false; }
         }
 
-        public static Task<bool> OneDriveFreeUpSpaceAsync() => Task.Run(() =>
+        public static async Task<bool> OneDriveFreeUpSpaceAsync()
         {
             var oneDrive = Environment.GetEnvironmentVariable("OneDrive");
             if (string.IsNullOrEmpty(oneDrive) || !Directory.Exists(oneDrive)) return false;
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("attrib.exe"), $"+U -P /s /d \"{oneDrive}\\*.*\"")
-                { UseShellExecute = false, CreateNoWindow = true });
-                process?.WaitForExit();
-                return process?.ExitCode == 0;
-            }
-            catch { return false; }
-        });
+            return await BoundedProcessOutput.SucceedsAsync(
+                BoundedProcessOutput.Hidden(SystemExecutables.System32("attrib.exe"), $"+U -P /s /d \"{oneDrive}\\*.*\""));
+        }
 
         // ===== Σημεία Επαναφοράς Συστήματος =====
         // Checkpoint-Computer/Get-ComputerRestorePoint/Restore-Computer δεν έχουν άμεσο .NET API

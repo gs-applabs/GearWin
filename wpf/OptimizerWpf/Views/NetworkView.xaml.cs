@@ -67,14 +67,14 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi".
         private async Task CheckPublicWifiAsync()
         {
-            if (await NetworkService.IsOnPublicNetworkAsync() && IsLoaded &&
+            if (await NetworkService.IsOnPublicNetworkAsync() == true && IsLoaded &&
                 PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) PublicWifiWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" - βλ. NetworkService.IsDohEnabledAsync.
         private async Task CheckDohAsync()
         {
-            if (await NetworkService.IsDohEnabledAsync() && IsLoaded &&
+            if (await NetworkService.IsDohEnabledAsync() == true && IsLoaded &&
                 TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) TxtDohWarning.Visibility = Visibility.Visible;
         }
 
@@ -188,9 +188,11 @@ namespace OptimizerWpf.Views
         {
             TxtFirewallStatus.Text = LanguageService.T("Net_LoadingRules");
             using var activity = StatusService.BeginScope(LanguageService.T("Net_LoadingFirewallRules"));
-            _allRules = (await NetworkService.LoadFirewallRulesAsync()).ToList();
+            var rules = await NetworkService.LoadFirewallRulesAsync();
             activity.End(LanguageService.T("Ready"));
-            TxtFirewallStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
+            _allRules = rules?.ToList() ?? new();
+            TxtFirewallStatus.Text = rules == null ? LanguageService.T("Net_InventoryFailed")
+                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
             s_firewallStatusCache = TxtFirewallStatus.Text;
             UpdateFirewallDisplay();
         }
@@ -202,7 +204,8 @@ namespace OptimizerWpf.Views
             var ports = await NetworkService.LoadListeningPortsAsync();
             activity.End(LanguageService.T("Ready"));
             ListOpenPorts.ItemsSource = ports;
-            TxtOpenPortsStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
+            TxtOpenPortsStatus.Text = ports == null ? LanguageService.T("Net_InventoryFailed")
+                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
             s_openPortsCache = ports;
             s_openPortsStatusCache = TxtOpenPortsStatus.Text;
         }
@@ -298,13 +301,11 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private void BtnQuickScan_Click(object sender, RoutedEventArgs e)
+        private async void BtnQuickScan_Click(object sender, RoutedEventArgs e)
         {
-            NetworkService.StartQuickScan();
-            // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη ότι πατήθηκε το κουμπί - η ίδια η
-            // σάρωση τρέχει στο Windows Security app (ζωντανή πρόοδος εκεί, ίδιο με ps1 original), αλλά
-            // η εφαρμογή δεν επιβεβαίωνε καν ότι ξεκίνησε.
+            var scan = NetworkService.RunQuickScanAsync();
             StatusService.Report(LanguageService.T("Net_DefenderScanStarted"));
+            StatusService.Report(LanguageService.T(await scan ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed"));
         }
 
         // ===== Κίνηση δικτύου ανά εφαρμογή (v4.3.5) - βλ. NetworkTrafficService =====

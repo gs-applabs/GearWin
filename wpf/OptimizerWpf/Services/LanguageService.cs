@@ -44,6 +44,10 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "Η ενέργεια δεν επιβεβαιώθηκε. Ελέγξτε την κατάσταση πριν δοκιμάσετε ξανά.",
+                ["Net_InventoryFailed"] = "Η ανάγνωση δεν ολοκληρώθηκε. Το αποτέλεσμα είναι άγνωστο.",
+                ["Net_DefenderScanCompleted"] = "Η γρήγορη σάρωση του Defender ολοκληρώθηκε.",
+                ["Net_DefenderScanFailed"] = "Η γρήγορη σάρωση του Defender δεν επιβεβαιώθηκε.",
                 ["Recovery_WinReStatus"] = "Κατάσταση Windows RE",
                 ["Recovery_WinReStatusTip"] = "Έλεγχος του περιβάλλοντος αποκατάστασης μόνο για ανάγνωση",
                 ["Recovery_MigrationPackages"] = "Πακέτα μεταφοράς",
@@ -2172,6 +2176,10 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "The operation was not confirmed. Check the state before trying again.",
+                ["Net_InventoryFailed"] = "The list could not be read. The result is unknown.",
+                ["Net_DefenderScanCompleted"] = "Defender quick scan finished.",
+                ["Net_DefenderScanFailed"] = "Defender quick scan was not confirmed.",
                 ["Recovery_WinReStatus"] = "Windows RE status",
                 ["Recovery_WinReStatusTip"] = "Read-only recovery environment status",
                 ["Recovery_MigrationPackages"] = "Migration packages",
@@ -4287,6 +4295,10 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "Der Vorgang wurde nicht bestätigt. Prüfen Sie den Zustand, bevor Sie es erneut versuchen.",
+                ["Net_InventoryFailed"] = "Die Liste konnte nicht gelesen werden. Das Ergebnis ist unbekannt.",
+                ["Net_DefenderScanCompleted"] = "Die Defender-Schnellprüfung ist abgeschlossen.",
+                ["Net_DefenderScanFailed"] = "Die Defender-Schnellprüfung wurde nicht bestätigt.",
                 ["Recovery_WinReStatus"] = "Windows RE-Status",
                 ["Recovery_WinReStatusTip"] = "Status der Wiederherstellungsumgebung (nur lesen)",
                 ["Recovery_MigrationPackages"] = "Migrationspakete",
@@ -6402,6 +6414,10 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "L'opération n'a pas été confirmée. Vérifiez l'état avant de réessayer.",
+                ["Net_InventoryFailed"] = "Impossible de lire la liste. Le résultat est inconnu.",
+                ["Net_DefenderScanCompleted"] = "L'analyse rapide de Defender est terminée.",
+                ["Net_DefenderScanFailed"] = "L'analyse rapide de Defender n'a pas été confirmée.",
                 ["Recovery_WinReStatus"] = "État de Windows RE",
                 ["Recovery_WinReStatusTip"] = "État de l'environnement de récupération en lecture seule",
                 ["Recovery_MigrationPackages"] = "Paquets de migration",
@@ -8517,6 +8533,10 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "La operación no se confirmó. Revise el estado antes de reintentar.",
+                ["Net_InventoryFailed"] = "No se pudo leer la lista. El resultado es desconocido.",
+                ["Net_DefenderScanCompleted"] = "El examen rápido de Defender ha terminado.",
+                ["Net_DefenderScanFailed"] = "No se confirmó el examen rápido de Defender.",
                 ["Recovery_WinReStatus"] = "Estado de Windows RE",
                 ["Recovery_WinReStatusTip"] = "Estado del entorno de recuperación, solo lectura",
                 ["Recovery_MigrationPackages"] = "Paquetes de migración",
@@ -10632,6 +10652,10 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "작업이 확인되지 않았습니다. 다시 시도하기 전에 상태를 확인하세요.",
+                ["Net_InventoryFailed"] = "목록을 읽을 수 없습니다. 결과를 알 수 없습니다.",
+                ["Net_DefenderScanCompleted"] = "Defender 빠른 검사가 끝났습니다.",
+                ["Net_DefenderScanFailed"] = "Defender 빠른 검사가 확인되지 않았습니다.",
                 ["Recovery_WinReStatus"] = "Windows RE 상태",
                 ["Recovery_WinReStatusTip"] = "복구 환경 상태(읽기 전용)",
                 ["Recovery_MigrationPackages"] = "마이그레이션 패키지",
@@ -12746,6 +12770,10 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "操作未得到确认。请先检查状态再重试。",
+                ["Net_InventoryFailed"] = "无法读取列表，结果未知。",
+                ["Net_DefenderScanCompleted"] = "Defender 快速扫描已完成。",
+                ["Net_DefenderScanFailed"] = "Defender 快速扫描未得到确认。",
                 ["Recovery_WinReStatus"] = "Windows RE 状态",
                 ["Recovery_WinReStatusTip"] = "只读查看恢复环境状态",
                 ["Recovery_MigrationPackages"] = "迁移软件包",
@@ -14861,6 +14889,10 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "L'operazione non è stata confermata. Controllare lo stato prima di riprovare.",
+                ["Net_InventoryFailed"] = "Impossibile leggere l'elenco. Il risultato è sconosciuto.",
+                ["Net_DefenderScanCompleted"] = "L'analisi rapida di Defender è terminata.",
+                ["Net_DefenderScanFailed"] = "L'analisi rapida di Defender non è stata confermata.",
                 ["Recovery_WinReStatus"] = "Stato di Windows RE",
                 ["Recovery_WinReStatusTip"] = "Stato dell'ambiente di ripristino in sola lettura",
                 ["Recovery_MigrationPackages"] = "Pacchetti di migrazione",
@@ -16976,6 +17008,10 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "Операция не подтверждена. Проверьте состояние перед повтором.",
+                ["Net_InventoryFailed"] = "Не удалось прочитать список. Результат неизвестен.",
+                ["Net_DefenderScanCompleted"] = "Быстрая проверка Defender завершена.",
+                ["Net_DefenderScanFailed"] = "Быстрая проверка Defender не подтверждена.",
                 ["Recovery_WinReStatus"] = "Состояние Windows RE",
                 ["Recovery_WinReStatusTip"] = "Состояние среды восстановления только для чтения",
                 ["Recovery_MigrationPackages"] = "Пакеты переноса",
@@ -19091,6 +19127,10 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "操作を確認できませんでした。再試行する前に状態を確認してください。",
+                ["Net_InventoryFailed"] = "一覧を読み取れませんでした。結果は不明です。",
+                ["Net_DefenderScanCompleted"] = "Defender のクイック スキャンが完了しました。",
+                ["Net_DefenderScanFailed"] = "Defender のクイック スキャンを確認できませんでした。",
                 ["Recovery_WinReStatus"] = "Windows RE の状態",
                 ["Recovery_WinReStatusTip"] = "回復環境の状態 (読み取り専用)",
                 ["Recovery_MigrationPackages"] = "移行パッケージ",
@@ -21206,6 +21246,10 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "A operação não foi confirmada. Verifique o estado antes de tentar novamente.",
+                ["Net_InventoryFailed"] = "Não foi possível ler a lista. O resultado é desconhecido.",
+                ["Net_DefenderScanCompleted"] = "A análise rápida do Defender terminou.",
+                ["Net_DefenderScanFailed"] = "A análise rápida do Defender não foi confirmada.",
                 ["Recovery_WinReStatus"] = "Estado do Windows RE",
                 ["Recovery_WinReStatusTip"] = "Estado do ambiente de recuperação, só de leitura",
                 ["Recovery_MigrationPackages"] = "Pacotes de migração",
@@ -23321,6 +23365,10 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "İşlem doğrulanmadı. Yeniden denemeden önce durumu denetleyin.",
+                ["Net_InventoryFailed"] = "Liste okunamadı. Sonuç bilinmiyor.",
+                ["Net_DefenderScanCompleted"] = "Defender hızlı taraması tamamlandı.",
+                ["Net_DefenderScanFailed"] = "Defender hızlı taraması doğrulanmadı.",
                 ["Recovery_WinReStatus"] = "Windows RE durumu",
                 ["Recovery_WinReStatusTip"] = "Kurtarma ortamı durumu (salt okunur)",
                 ["Recovery_MigrationPackages"] = "Taşıma paketleri",
@@ -25436,6 +25484,10 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "لم تتأكد العملية. تحقق من الحالة قبل إعادة المحاولة.",
+                ["Net_InventoryFailed"] = "تعذرت قراءة القائمة. النتيجة غير معروفة.",
+                ["Net_DefenderScanCompleted"] = "اكتمل الفحص السريع من Defender.",
+                ["Net_DefenderScanFailed"] = "لم يتأكد الفحص السريع من Defender.",
                 ["Recovery_WinReStatus"] = "حالة Windows RE",
                 ["Recovery_WinReStatusTip"] = "حالة بيئة الاسترداد للقراءة فقط",
                 ["Recovery_MigrationPackages"] = "حزم النقل",
@@ -27550,6 +27602,10 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Adv_OpNotConfirmed"] = "कार्रवाई की पुष्टि नहीं हुई। दोबारा प्रयास से पहले स्थिति जाँचें।",
+                ["Net_InventoryFailed"] = "सूची पढ़ी नहीं जा सकी। परिणाम अज्ञात है।",
+                ["Net_DefenderScanCompleted"] = "Defender त्वरित स्कैन पूरा हुआ।",
+                ["Net_DefenderScanFailed"] = "Defender त्वरित स्कैन की पुष्टि नहीं हुई।",
                 ["Recovery_WinReStatus"] = "Windows RE स्थिति",
                 ["Recovery_WinReStatusTip"] = "रिकवरी वातावरण की स्थिति, केवल पढ़ने हेतु",
                 ["Recovery_MigrationPackages"] = "माइग्रेशन पैकेज",
