@@ -229,7 +229,7 @@ namespace OptimizerWpf.Views
             BtnBitLockerKeys.IsEnabled = false;
             TxtBitLockerStatus.Visibility = Visibility.Visible;
             TxtBitLockerStatus.Text = LanguageService.T("BitLocker_Scanning");
-            StatusService.SetBusy(LanguageService.T("BitLocker_Scanning"));
+            using var activity = StatusService.BeginScope(LanguageService.T("BitLocker_Scanning"));
             try
             {
                 var drives = await BitLockerKeyService.GetDrivesAsync();
@@ -241,7 +241,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                activity.End(LanguageService.T("Ready"));
                 BtnBitLockerKeys.IsEnabled = true;
             }
         }

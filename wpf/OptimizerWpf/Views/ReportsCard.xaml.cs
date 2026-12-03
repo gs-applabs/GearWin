@@ -12,10 +12,13 @@ namespace OptimizerWpf.Views
     {
         public ReportsCard() => InitializeComponent();
 
+        private StatusService.Scope? _activity;
+
         private void SetBusy(bool busy, string? message = null)
         {
             foreach (var b in new[] { BtnSummaryTxt, BtnSummaryPdf, BtnDiagZip, BtnBattery, BtnSystemInfo, BtnProblem }) b.IsEnabled = !busy;
-            if (busy) StatusService.SetBusy(message ?? ""); else StatusService.SetIdle(LanguageService.T("Ready"));
+            _activity?.End(LanguageService.T("Ready"));
+            _activity = busy ? StatusService.BeginScope(message ?? "") : null;
         }
 
         private void Toast(string text) => (Window.GetWindow(this) as MainWindow)?.ShowToast(text);

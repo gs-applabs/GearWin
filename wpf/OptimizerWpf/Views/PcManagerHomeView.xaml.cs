@@ -88,7 +88,7 @@ namespace OptimizerWpf.Views
         {
             BtnBoost.IsEnabled = false;
             TxtBoostResult.Text = LanguageService.T("PcmHome_Boosting");
-            StatusService.SetBusy(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
             try
             {
                 TxtBoostResult.Text = MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync());
@@ -97,7 +97,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { TxtBoostResult.Text = ex.Message; }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                activity.End(LanguageService.T("Ready"));
                 BtnBoost.IsEnabled = true;
             }
         }

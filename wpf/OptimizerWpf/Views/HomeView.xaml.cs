@@ -387,7 +387,7 @@ namespace OptimizerWpf.Views
         private async void BtnBoost_Click(object sender, RoutedEventArgs e)
         {
             BtnBoost.IsEnabled = false;
-            StatusService.SetBusy(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
             try
             {
                 var result = await MemoryCleanerService.CleanAsync();
@@ -396,7 +396,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(ex.Message); }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                activity.End(LanguageService.T("Ready"));
                 BtnBoost.IsEnabled = true;
             }
         }
@@ -1004,7 +1004,7 @@ namespace OptimizerWpf.Views
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            StatusService.SetBusy($"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginScope($"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;
@@ -1026,7 +1026,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                activity.End(LanguageService.T("Ready"));
                 _analysisCts.Dispose();
                 _analysisCts = null;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");

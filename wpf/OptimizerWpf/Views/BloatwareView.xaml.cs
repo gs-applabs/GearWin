@@ -180,7 +180,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...";
-            StatusService.SetBusy($"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginScope($"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...");
             var ok = row.Key switch
             {
                 "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
@@ -191,7 +191,7 @@ namespace OptimizerWpf.Views
                 "PhotoViewer" => RunSync(BloatwareService.InstallPhotoViewer),
                 _ => false,
             };
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_CompletedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedManualSuffix")}";
         }
 
@@ -199,14 +199,14 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...";
-            StatusService.SetBusy($"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginScope($"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...");
             var ok = row.Key switch
             {
                 "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
                 "PhotoViewer" => RunSync(BloatwareService.RemovePhotoViewer),
                 _ => await BloatwareService.RemoveAppxAsync(row.Key),
             };
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_RemovedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedSuffix")}";
         }
 
@@ -511,9 +511,9 @@ namespace OptimizerWpf.Views
             var targetState = row.IsEnabled;
             button.IsEnabled = false;
             ProgressOptionalFeature.Visibility = Visibility.Visible;
-            StatusService.SetBusy($"{row.DisplayName}...");
+            using var activity = StatusService.BeginScope($"{row.DisplayName}...");
             var success = await AdvancedToolsService.SetFeatureEnabledAsync(row.FeatureName, targetState);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             ProgressOptionalFeature.Visibility = Visibility.Collapsed;
             button.IsEnabled = true;
 

@@ -67,7 +67,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not System.Windows.Controls.Button { Tag: WifiPasswordRow row } || !row.HasPassword || row.Password is null) return;
             SecureClipboardService.SetSensitiveText(row.Password);
-            StatusService.SetIdle(LanguageService.T("PwdMgr_Copied"));
+            StatusService.Report(LanguageService.T("PwdMgr_Copied"));
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

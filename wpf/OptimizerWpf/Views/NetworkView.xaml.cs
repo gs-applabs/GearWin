@@ -143,9 +143,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnFullReset_Click(object sender, RoutedEventArgs e)
         {
-            StatusService.SetBusy(LanguageService.T("Net_FullResetBusy"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_FullResetBusy"));
             TxtNetworkOutput.Text = await NetworkService.FullResetAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
         }
 
         private async void BtnIpConfig_Click(object sender, RoutedEventArgs e) => TxtNetworkOutput.Text = await NetworkService.GetIpConfigAllAsync();
@@ -158,19 +158,19 @@ namespace OptimizerWpf.Views
             // εφαρμογή ζητούν επιβεβαίωση, ΚΑΙ καμία ένδειξη ολοκλήρωσης μετά.
             if (ThemedMessageBox.Show(LanguageService.T("Net_RestartWifiConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            StatusService.SetBusy(LanguageService.T("Net_RestartingWifi"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_RestartingWifi"));
             var ok = await NetworkService.RestartWifiAdaptersAsync();
-            StatusService.SetIdle(ok ? LanguageService.T("Net_WifiRestartedOk") : LanguageService.T("Net_WifiRestartFailed"));
+            activity.End(ok ? LanguageService.T("Net_WifiRestartedOk") : LanguageService.T("Net_WifiRestartFailed"));
         }
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
         private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply)
         {
-            StatusService.SetBusy($"{LanguageService.T("Network_DnsApplying")} {label}...");
+            using var activity = StatusService.BeginScope($"{LanguageService.T("Network_DnsApplying")} {label}...");
             var ok = await apply();
             var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
             TxtDnsStatus.Text = msg;
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
         }
 
         private Task BtnDnsCloudflare_ClickAsync() => ApplyDnsAsync("Cloudflare", () => NetworkService.SetDnsAsync("1.1.1.1", "1.0.0.1"));
@@ -187,9 +187,9 @@ namespace OptimizerWpf.Views
         private async void BtnLoadFirewallRules_Click(object sender, RoutedEventArgs e)
         {
             TxtFirewallStatus.Text = LanguageService.T("Net_LoadingRules");
-            StatusService.SetBusy(LanguageService.T("Net_LoadingFirewallRules"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_LoadingFirewallRules"));
             _allRules = (await NetworkService.LoadFirewallRulesAsync()).ToList();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtFirewallStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
             s_firewallStatusCache = TxtFirewallStatus.Text;
             UpdateFirewallDisplay();
@@ -198,9 +198,9 @@ namespace OptimizerWpf.Views
         private async void BtnLoadOpenPorts_Click(object sender, RoutedEventArgs e)
         {
             TxtOpenPortsStatus.Text = LanguageService.T("Net_LoadingRules");
-            StatusService.SetBusy(LanguageService.T("Network_OpenPorts"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Network_OpenPorts"));
             var ports = await NetworkService.LoadListeningPortsAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             ListOpenPorts.ItemsSource = ports;
             TxtOpenPortsStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
             s_openPortsCache = ports;
@@ -304,7 +304,7 @@ namespace OptimizerWpf.Views
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη ότι πατήθηκε το κουμπί - η ίδια η
             // σάρωση τρέχει στο Windows Security app (ζωντανή πρόοδος εκεί, ίδιο με ps1 original), αλλά
             // η εφαρμογή δεν επιβεβαίωνε καν ότι ξεκίνησε.
-            StatusService.SetIdle(LanguageService.T("Net_DefenderScanStarted"));
+            StatusService.Report(LanguageService.T("Net_DefenderScanStarted"));
         }
 
         // ===== Κίνηση δικτύου ανά εφαρμογή (v4.3.5) - βλ. NetworkTrafficService =====

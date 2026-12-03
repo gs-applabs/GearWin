@@ -582,10 +582,10 @@ namespace OptimizerWpf.Views
         private async void BtnFindLarge_Click(object sender, RoutedEventArgs e)
         {
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -598,9 +598,9 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_OneDriveConfirm"),
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-            StatusService.SetBusy(LanguageService.T("Sys_OneDriveFreeing"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_OneDriveFreeing"));
             var ok = await SystemService.OneDriveFreeUpSpaceAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtStorageStatus.Text = ok ? LanguageService.T("Sys_Completed") : LanguageService.T("Sys_OneDriveNotFound");
             s_storageStatusCache = TxtStorageStatus.Text;
         }
@@ -613,10 +613,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindGoogleDriveFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -627,10 +627,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindDropboxFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;

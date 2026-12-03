@@ -62,7 +62,7 @@ namespace OptimizerWpf.Views
             if (dlg.ShowDialog() != true || !PasswordVaultLock.TrySet(dlg.Value)) return;
             BtnRemoveLock.Visibility = Visibility.Visible;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockSet");
-            StatusService.SetIdle(LanguageService.T("PwdMgr_LockSet"));
+            StatusService.Report(LanguageService.T("PwdMgr_LockSet"));
         }
 
         private void BtnRemoveLock_Click(object sender, RoutedEventArgs e)
@@ -71,7 +71,7 @@ namespace OptimizerWpf.Views
             PasswordVaultLock.Clear();
             BtnRemoveLock.Visibility = Visibility.Collapsed;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockRemoved");
-            StatusService.SetIdle(LanguageService.T("PwdMgr_LockRemoved"));
+            StatusService.Report(LanguageService.T("PwdMgr_LockRemoved"));
         }
 
         // 6.9.0: εξαγωγή όλων των κωδικών σε αρχείο .txt (απλό κείμενο, με προειδοποίηση· αν υπάρχει κλείδωμα ζητείται ξανά ο κωδικός)
@@ -87,7 +87,7 @@ namespace OptimizerWpf.Views
                 var text = PasswordVaultLock.FormatExport(_all.Select(r => new PasswordVaultService.SavedCredential(r.Browser, r.Origin, r.Username, r.Password)), DateTime.Now);
                 System.IO.File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(true));
                 TxtStatus.Text = string.Format(LanguageService.T("PwdMgr_ExportDone"), dlg.FileName);
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                StatusService.Report(LanguageService.T("Ready"));
             }
             catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
@@ -141,7 +141,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not System.Windows.Controls.Button { Tag: PasswordRow row } || !row.HasPassword) return;
             SecureClipboardService.SetSensitiveText(row.Password);
-            StatusService.SetIdle(LanguageService.T("PwdMgr_Copied"));
+            StatusService.Report(LanguageService.T("PwdMgr_Copied"));
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

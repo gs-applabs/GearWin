@@ -30,7 +30,7 @@ namespace OptimizerWpf.Views
         private async void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
             TxtStatus.Text = LanguageService.T("Vive_DownloadCheckInProgress");
-            StatusService.SetBusy(LanguageService.T("Vive_CheckingFeatureState"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Vive_CheckingFeatureState"));
             foreach (var row in _rows)
             {
                 row.StateText = LanguageService.T("Vive_Checking");
@@ -45,7 +45,7 @@ namespace OptimizerWpf.Views
                     _ => LanguageService.T("Health_WinREStatusUnknown"),
                 };
             }
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
         }
 
@@ -57,9 +57,9 @@ namespace OptimizerWpf.Views
             var enable = toggle.IsChecked;
 
             toggle.IsEnabled = false;
-            StatusService.SetBusy($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
+            using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
             var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             toggle.IsEnabled = true;
 
             if (output == null)
@@ -87,9 +87,9 @@ namespace OptimizerWpf.Views
                 return;
             }
 
-            StatusService.SetBusy($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
+            using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
             var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
 
             if (output == null)
             {
