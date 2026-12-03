@@ -93,6 +93,20 @@ public partial class App : Application
         if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
         Services.CrashLogService.Install();
 
+        // Optional post-install introduction (installer [Run]): only the video window - no mutex, tray, settings, theme or network.
+        var introIdx = Array.IndexOf(e.Args, "--installer-intro");
+        if (introIdx >= 0)
+        {
+            try
+            {
+                MainWindow = new IntroWindow(introIdx + 1 < e.Args.Length ? e.Args[introIdx + 1] : null);
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                MainWindow.Show();
+            }
+            catch { Shutdown(); }
+            return;
+        }
+
         // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.
         // installer/OptimizerWpf.iss, TweakService.RestoreAllTrackedTweaks) - ρητό αίτημα χρήστη:
         // "επαναφορά όλων των ρυθμίσεων των windows στα προεπιλεγμένα αν το θέλει ο χρήστης" κατά την

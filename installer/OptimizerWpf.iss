@@ -133,6 +133,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
+; Optional OPSIS introduction: no nowait, so it finishes (or is skipped, 22 s at most) before the app starts. GearWin requires elevation,
+; therefore runascurrentuser (the setup's elevated token) instead of runasoriginaluser, which cannot start an elevated program.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:IntroDescription}"; Flags: postinstall skipifsilent runascurrentuser
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -161,6 +164,20 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMa
 ; πραγματικά αλλαγμένα αρχεία (όχι όλα) σε αυτό το σενάριο.
 
 [CustomMessages]
+greek.IntroDescription=Προβολή της εισαγωγής OPSIS (15 δευτ.)
+english.IntroDescription=Watch the OPSIS introduction (15 s)
+german.IntroDescription=OPSIS-Einführung ansehen (15 s)
+french.IntroDescription=Voir l'introduction OPSIS (15 s)
+arabic.IntroDescription=مشاهدة مقدمة OPSIS (15 ثانية)
+hindi.IntroDescription=OPSIS परिचय देखें (15 सेकंड)
+spanish.IntroDescription=Ver la introducción de OPSIS (15 s)
+italian.IntroDescription=Guarda l'introduzione OPSIS (15 s)
+russian.IntroDescription=Посмотреть вступление OPSIS (15 с)
+chinese.IntroDescription=观看 OPSIS 简介（15 秒）
+japanese.IntroDescription=OPSIS のイントロを見る（15 秒）
+portuguese.IntroDescription=Ver a introdução OPSIS (15 s)
+korean.IntroDescription=OPSIS 소개 보기(15초)
+
 greek.ResetPromptText=Το {#MyAppName} άλλαξε ορισμένες ρυθμίσεις των Windows (π.χ. απόρρητο, εκκίνηση, δίκτυο, απόδοση). Θέλετε να επαναφερθούν όλες αυτές οι αλλαγές στις προηγούμενες τιμές τους πριν ολοκληρωθεί η απεγκατάσταση;
 english.ResetPromptText={#MyAppName} changed some Windows settings (e.g. privacy, startup, network, performance). Do you want to restore all of these changes to their previous values before uninstalling?
 german.ResetPromptText={#MyAppName} hat einige Windows-Einstellungen geändert (z. B. Datenschutz, Autostart, Netzwerk, Leistung). Möchten Sie alle diese Änderungen vor der Deinstallation auf ihre vorherigen Werte zurücksetzen?
