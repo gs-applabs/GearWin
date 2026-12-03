@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Fixed the firewall rule list showing no rules on machines with many rules, and the Group Policy editor install that searched an invalid folder.
+- Network reset, Windows Update reset, Group Policy install and Defender quick scan report their observed outcome.
+- Reads started by a screen are cancelled when it is left; resume from sleep refreshes stale readings, and sign-out waits for an active repair or backup.
 - Windows tools are started by full path. Xbox credential cleanup reports only confirmed removals, and a drive whose BitLocker query fails is shown as unknown.
 - The status bar spinner no longer stays busy after a failed operation, and the update summary stays visible.
 - Remaining Greek/English-only interface messages are now available in all 14 languages.
