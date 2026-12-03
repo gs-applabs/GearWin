@@ -240,7 +240,7 @@
                     <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
                     <WrapPanel Margin="0,0,0,8">
                         <Button x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
-                        <Button x:Name="BtnCancelDuplicates" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
+                        <Button x:Name="BtnCancelDuplicates" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
                         <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>

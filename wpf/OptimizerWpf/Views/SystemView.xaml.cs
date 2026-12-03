@@ -33,7 +33,6 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListProcesses.ItemsSource = _processes;
             ListStorageResults.ItemsSource = _storage;
-            BtnCancelDuplicates.Content = DupText("Ακύρωση σάρωσης", "Cancel scan");
             BtnCopyDuplicatePaths.Content = DupText("Αντιγραφή διαδρομών ομάδας", "Copy group paths");
             TxtKeepDuplicate.Text = DupText("Αντίγραφο που θα παραμείνει:", "Copy to keep:");
             TxtReviewDuplicate.Text = DupText("Αντίγραφο για μετονομασία:", "Copy to rename:");
@@ -410,7 +409,12 @@ namespace OptimizerWpf.Views
                         TxtDuplicateStatus.Text = DupText($"Εξετάστηκαν {count:N0} αρχεία…", $"Observed {count:N0} files…");
                 });
                 var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
-                if (cancel.IsCancellationRequested || !IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                if (cancel.IsCancellationRequested)
+                {
+                    TxtDuplicateStatus.Text = DupText("Η σάρωση ακυρώθηκε.", "Scan canceled.");
+                    return;
+                }
                 // Keep the visual tree bounded; retain no hidden duplicate
                 // list across navigation. Nothing is selected for deletion.
                 var groups = result.Groups.Take(200).Select(group => new DuplicateGroupVm(group)).ToArray();
@@ -444,7 +448,8 @@ namespace OptimizerWpf.Views
 
         private void BtnCopyDuplicatePaths_Click(object sender, RoutedEventArgs e)
         {
-            if (ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group) return;
+            if (!IsLoaded || _viewLifetime == null || _duplicateReviewBusy || _duplicateScan != null ||
+                ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group) return;
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, group.Files.Select(f => f.Path)));
@@ -477,7 +482,7 @@ namespace OptimizerWpf.Views
                 !ReferenceEquals(CmbReviewDuplicate.SelectedItem, target)) return;
             _duplicateReviewBusy = true;
             var token = lifetime.Token;
-            BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
+            BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = BtnCopyDuplicatePaths.IsEnabled = false;
             using var busy = StatusService.BeginScope(DupText("Επαλήθευση αντιγράφων…", "Verifying copies…"));
             try
             {
@@ -503,7 +508,7 @@ namespace OptimizerWpf.Views
             {
                 // Invalidate all old group evidence after an attempted action.
                 ListDuplicateGroups.ItemsSource = null;
-                BtnCopyDuplicatePaths.IsEnabled = false;
+                BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
                 _duplicateReviewBusy = false;
                 BtnFindDuplicates.IsEnabled = true;
             }
