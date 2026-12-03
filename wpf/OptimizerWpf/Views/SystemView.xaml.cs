@@ -37,8 +37,7 @@ namespace OptimizerWpf.Views
             TxtKeepDuplicate.Text = LanguageService.T("Sys_DupKeep");
             TxtReviewDuplicate.Text = LanguageService.T("Sys_DupRenameCopy");
             BtnReviewDuplicate.Content = LanguageService.T("Sys_DupReviewAction");
-            TxtReviewHelp.Text = DupText("Αναστρέψιμη μετονομασία, όχι διαγραφή. Δεν ελευθερώνει χώρο. Τα αρχεία .gearwin-review εξαιρούνται από τον καθαρισμό.",
-                "Reversible rename, not deletion. Does not free space. .gearwin-review files are excluded from cleanup.");
+            TxtReviewHelp.Text = LanguageService.T("Sys_DupReviewHelp");
             TxtDuplicateStatus.Text = LanguageService.T("Sys_DupReadOnly");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
@@ -380,7 +379,6 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _duplicateScan;
         private bool _duplicateReviewBusy;
-        private static string DupText(string el, string en) => LanguageService.Current == "el" ? el : en;
 
         private void BtnCancelDuplicates_Click(object sender, RoutedEventArgs e) => _duplicateScan?.Cancel();
 
@@ -406,7 +404,7 @@ namespace OptimizerWpf.Views
                 var progress = new Progress<int>(count =>
                 {
                     if (!cancel.IsCancellationRequested && ReferenceEquals(_duplicateScan, cancel) && ReferenceEquals(_viewLifetime, lifetime) && IsLoaded)
-                        TxtDuplicateStatus.Text = DupText($"Εξετάστηκαν {count:N0} αρχεία…", $"Observed {count:N0} files…");
+                        TxtDuplicateStatus.Text = string.Format(LanguageService.T("Sys_DupProgress"), count);
                 });
                 var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
                 if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
@@ -421,13 +419,11 @@ namespace OptimizerWpf.Views
                 ListDuplicateGroups.ItemsSource = groups;
                 BtnCopyDuplicatePaths.IsEnabled = groups.Length > 0;
                 BtnReviewDuplicate.IsEnabled = groups.Length > 0;
-                TxtDuplicateStatus.Text = DupText(
-                    $"Ομάδες: {result.Groups.Count:N0} · Αρχεία που εξετάστηκαν: {result.ObservedFiles:N0}. Εμφανίζονται έως 200 ομάδες. Λογικά μεγέθη, όχι εγγυημένος ελεύθερος χώρος.",
-                    $"Groups: {result.Groups.Count:N0} · Files observed: {result.ObservedFiles:N0}. Showing up to 200 groups. Logical sizes, not guaranteed reclaimed disk space.");
+                TxtDuplicateStatus.Text = string.Format(LanguageService.T("Sys_DupSummary"), result.Groups.Count, result.ObservedFiles);
                 if (result.Incomplete)
-                    TxtDuplicateStatus.Text += DupText(" Μερική σάρωση: όριο, μη προσβάσιμα ή μη επιβεβαιωμένα αρχεία.", " Partial scan: limit, inaccessible or unverified files.");
+                    TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupPartial");
                 if (result.LimitReached)
-                    TxtDuplicateStatus.Text += DupText(" Όριο 50.000 αρχείων.", " 50,000-file limit.");
+                    TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupLimit");
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
@@ -453,8 +449,7 @@ namespace OptimizerWpf.Views
             try
             {
                 Clipboard.SetText(string.Join(Environment.NewLine, group.Files.Select(f => f.Path)));
-                TxtDuplicateStatus.Text = DupText("Αντιγράφηκαν οι διαδρομές της ομάδας για χειροκίνητο έλεγχο. Επαληθεύστε τα αρχεία πριν από διαγραφή.",
-                    "Group paths copied for manual review. Revalidate files before deletion.");
+                TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCopied");
             }
             catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
         }
@@ -472,8 +467,8 @@ namespace OptimizerWpf.Views
             }
             var lifetime = _viewLifetime;
             string destination = DuplicateFileService.ReviewDestination(target.Path);
-            if (ThemedMessageBox.Show(DupText("Διατήρηση: ", "Keep: ") + keep.Path +
-                "\n" + DupText("Μετονομασία: ", "Rename: ") + target.Path + "\n→ " + destination +
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DupKeepPath"), keep.Path) +
+                "\n" + string.Format(LanguageService.T("Sys_DupRenamePath"), target.Path) + "\n→ " + destination +
                 "\n\n" + LanguageService.T("Sys_DuplicateRenameWarning"),
                 LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy ||
@@ -490,15 +485,15 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
                 TxtDuplicateStatus.Text = outcome switch
                 {
-                    DuplicateFileService.ReviewOutcome.Renamed => DupText("Μετονομάστηκε: ", "Renamed: ") + destination,
-                    DuplicateFileService.ReviewOutcome.RenameUnconfirmed => DupText("Η μετονομασία δεν επιβεβαιώθηκε. Ελέγξτε: ", "Rename not confirmed. Inspect: ") + destination,
-                    _ => DupText("Απορρίφθηκε: απαιτείται νέα σάρωση ή χειροκίνητος έλεγχος.", "Rejected: rescan or review manually.")
+                    DuplicateFileService.ReviewOutcome.Renamed => string.Format(LanguageService.T("Sys_DupRenamed"), destination),
+                    DuplicateFileService.ReviewOutcome.RenameUnconfirmed => string.Format(LanguageService.T("Sys_DupUnconfirmed"), destination),
+                    _ => LanguageService.T("Sys_DupRejected")
                 };
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
-                    TxtDuplicateStatus.Text = DupText("Η ενέργεια ακυρώθηκε. Ελέγξτε τον φάκελο.", "Canceled. Inspect the folder.");
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupReviewCanceled");
             }
             catch (Exception ex)
             {

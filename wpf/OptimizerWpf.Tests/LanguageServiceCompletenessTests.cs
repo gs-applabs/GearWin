@@ -160,6 +160,25 @@ public class LanguageServiceCompletenessTests
     }
 
     [Fact]
+    public void DuplicateReviewSummariesPreserveSafetyAndFormatArguments()
+    {
+        foreach (var (language, dictionary) in LanguageService.AllTranslations)
+        {
+            foreach (var key in new[] { "Sys_DupReviewHelp", "Sys_DupProgress", "Sys_DupSummary", "Sys_DupPartial", "Sys_DupLimit", "Sys_DupCopied", "Sys_DupKeepPath", "Sys_DupRenamePath", "Sys_DupRenamed", "Sys_DupUnconfirmed", "Sys_DupRejected", "Sys_DupReviewCanceled" })
+                Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), $"{language}: {key}");
+            Assert.Contains(".gearwin-review", dictionary["Sys_DupReviewHelp"]);
+            Assert.Contains("200", dictionary["Sys_DupSummary"]);
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            Assert.Contains("713", string.Format(culture, dictionary["Sys_DupProgress"], 713));
+            var summary = string.Format(culture, dictionary["Sys_DupSummary"], 713, 829);
+            Assert.Contains("713", summary);
+            Assert.Contains("829", summary);
+            foreach (var key in new[] { "Sys_DupKeepPath", "Sys_DupRenamePath", "Sys_DupRenamed", "Sys_DupUnconfirmed" })
+                Assert.Contains("fixture-path", string.Format(culture, dictionary[key], "fixture-path"));
+        }
+    }
+
+    [Fact]
     public void EveryTransferTextUsesTheMainCatalog()
     {
         var keys = System.Enum.GetValues<TransferText>();
