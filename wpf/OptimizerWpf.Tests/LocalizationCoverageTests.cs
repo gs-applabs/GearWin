@@ -121,6 +121,27 @@ namespace OptimizerWpf.Tests
                 .Where(m => m.Groups["raw"].Success || m.Groups["verbatim"].Success || m.Groups["plain"].Success)
                 .Select(m => m.Value);
 
+        // Product names and the brand tagline stay as written. The offline-kit button is
+        // translated from code when its card loads.
+        [Fact]
+        public void XamlHasNoNewUntranslatedPhrases()
+        {
+            var allowed = new HashSet<string>
+            {
+                "Snipping Tool", "Windows RE", "Clonezilla Live", "Visual Studio Code", "Complete PC Care",
+                "Offline clone / restore kit (expert)",
+                "Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk.",
+                "PC Performance &amp; Maintenance Suite", "Cloudflare (1.1.1.1)", "Google (8.8.8.8)",
+            };
+            var found = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(ViewsDir(), "*.xaml", SearchOption.AllDirectories)
+                         .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+                foreach (Match m in Regex.Matches(Regex.Replace(File.ReadAllText(file), @"<!--[\s\S]*?-->", ""),
+                             @"\s(?:Text|Content|Header|ToolTip|Title|PlaceholderText|AutomationProperties\.Name)=""([A-Z][a-z]+(?: [^""{]+)+)"""))
+                    if (!allowed.Contains(m.Groups[1].Value)) found.Add(Path.GetFileName(file) + ": " + m.Groups[1].Value);
+            Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+        }
+
         [Fact]
         public void EveryCodeTranslationKeyExistsInTheCatalog()
         {

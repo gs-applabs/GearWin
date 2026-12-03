@@ -4,7 +4,7 @@
         xmlns:tr="clr-namespace:OptimizerWpf"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ResizeMode="NoResize" KeyDown="Window_KeyDown"
-        AutomationProperties.Name="The Opsis family">
+        AutomationProperties.Name="{tr:Tr Suite_FamilyName}">
     <!-- 6.6.0 - «Η οικογένεια Opsis»: μία κάρτα ανά εφαρμογή της σουίτας (κινούμενο εικονίδιο, περιγραφή, δυνατότητες, κατάσταση
          εγκατάστασης, Άνοιγμα / Εγκατάσταση / Λεπτομέρειες). Ίδια κουρτίνα και ίδιο εφέ σμίκρυνσης με τον οδηγό καλωσορίσματος. -->
     <Grid>
