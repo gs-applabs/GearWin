@@ -38,9 +38,7 @@ internal static class SystemMaintenanceService
     {
         var items = await QuickCleanService.ScanRecommendedAsync();
         if (items.Any(i => !i.IsComplete))
-            throw new System.IO.IOException(LanguageService.Current == "el" ?
-                "Η σάρωση καθαρισμού είναι ελλιπής. Δεν ξεκίνησε αυτόματος καθαρισμός." :
-                "Cleanup inventory is incomplete. Automatic cleanup was not started.");
+            throw new System.IO.IOException(LanguageService.T("Clean_ScanIncompleteNoAuto"));
         return await CleanSelectedAsync(items, true, false);
     }
 

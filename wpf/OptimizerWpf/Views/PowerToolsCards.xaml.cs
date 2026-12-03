@@ -112,9 +112,7 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_PasswordMismatch"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            var safetyNotice = LanguageService.Current == "el"
-                ? "Θα δημιουργηθεί επαληθευμένο κρυπτογραφημένο αντίγραφο (έως 64 MiB). Ο αρχικός φάκελος παραμένει μη κρυπτογραφημένος. Συνέχεια;"
-                : "Create a verified encrypted copy (up to 64 MiB)? The original folder remains unencrypted.";
+            var safetyNotice = LanguageService.T("Vault_CopyConfirm");
             if (ThemedMessageBox.Show(safetyNotice,
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
@@ -124,7 +122,7 @@ namespace OptimizerWpf.Views
             try
             {
                 await FolderLockService.LockFolderAsync(_lockFolderPath, pwd, progress);
-                TxtFolderLockStatus.Text = (LanguageService.Current == "el" ? "Δημιουργήθηκε κρυπτογραφημένο αντίγραφο. Το πρωτότυπο διατηρήθηκε: " : "Encrypted copy created. Original retained: ") + _lockFolderPath + FolderLockService.VaultExtension;
+                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), _lockFolderPath + FolderLockService.VaultExtension);
                 TxtLockFolderPath.Text = "";
                 PwdLock.Password = "";
                 PwdLockConfirm.Password = "";
@@ -261,10 +259,8 @@ namespace OptimizerWpf.Views
         public PowerToolsCards()
         {
             InitializeComponent();
-            TxtVaultSafetyDescription.Text = LanguageService.Current == "el"
-                ? "Κρυπτογραφημένο αντίγραφο έως 64 MiB. Τα αρχικά αρχεία δεν διαγράφονται ούτε κρυπτογραφούνται επιτόπου. Εξαγωγή μόνο σε νέο φάκελο."
-                : "Encrypted copy up to 64 MiB. Originals are not deleted or encrypted in place. Restore to a new folder only.";
-            BtnLockFolder.Content = LanguageService.Current == "el" ? "Κρυπτογράφηση αντιγράφου" : "Encrypt copy";
+            TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
+            BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;
             ListServices.ItemsSource = _services;
             // TabLayout collapses unselected nested cards before this view is

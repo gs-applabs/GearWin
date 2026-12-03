@@ -89,8 +89,8 @@ namespace OptimizerWpf.Services
             return new HealthResult(score, issues);
         }
 
-        private static (int Delta, HealthIssue? Issue) Unknown(string english, string greek)
-            => (0, new HealthIssue(LanguageService.Current == "el" ? "Ανεπαρκή δεδομένα: " + greek : "Insufficient data: " + english, "Unknown"));
+        private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
+            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown"));
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {
@@ -98,7 +98,7 @@ namespace OptimizerWpf.Services
             {
                 var sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                 var drive = new DriveInfo(sysRoot);
-                if (!drive.IsReady || drive.TotalSize <= 0) return Unknown("Disk space", "Χώρος δίσκου");
+                if (!drive.IsReady || drive.TotalSize <= 0) return Unknown("HealthData_DiskSpace");
 
                 var freePct = Math.Round(100.0 * drive.TotalFreeSpace / drive.TotalSize);
                 if (freePct < 10)
@@ -106,7 +106,7 @@ namespace OptimizerWpf.Services
                 if (freePct < 20)
                     return (-10, new HealthIssue(LanguageService.T("HealthScore_DiskLowSpace"), "Storage"));
             }
-            catch { return Unknown("Disk space", "Χώρος δίσκου"); }
+            catch { return Unknown("HealthData_DiskSpace"); }
             return (0, null);
         }
 
@@ -127,7 +127,7 @@ namespace OptimizerWpf.Services
                 if (cbsPending != null || wuPending != null)
                     return (-10, new HealthIssue(LanguageService.T("HealthScore_RebootPending"), "Restart"));
             }
-            catch { return Unknown("Pending reboot", "Εκκρεμής επανεκκίνηση"); }
+            catch { return Unknown("HealthData_PendingReboot"); }
             return (0, null);
         }
 
@@ -154,9 +154,9 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 var query = RecoveryMetadataProbe.ReadPowerShellQueryAsync(AntivirusQuery,
                     TimeSpan.FromSeconds(25), 32768).GetAwaiter().GetResult();
                 return query.Success ? EvaluateAntivirusInventory(query.Output) :
-                    Unknown("Antivirus protection", "Προστασία antivirus");
+                    Unknown("HealthData_Antivirus");
             }
-            catch { return Unknown("Antivirus protection", "Προστασία antivirus"); }
+            catch { return Unknown("HealthData_Antivirus"); }
         }
 
         internal static (int Delta, HealthIssue? Issue) EvaluateAntivirusInventory(string json)
@@ -168,10 +168,10 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 if (root.ValueKind != JsonValueKind.Object ||
                     !root.TryGetProperty("RealTimeProtectionEnabled", out var enabled) ||
                     enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    return Unknown("Antivirus protection", "Προστασία antivirus");
+                    return Unknown("HealthData_Antivirus");
                 if (enabled.GetBoolean()) return (0, null);
                 if (!root.TryGetProperty("Products", out var products) || products.ValueKind != JsonValueKind.Array)
-                    return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+                    return Unknown("HealthData_OtherAntivirus");
 
                 string? active = null;
                 foreach (var product in products.EnumerateArray())
@@ -180,10 +180,10 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                         !product.TryGetProperty("displayName", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
                         !product.TryGetProperty("productState", out var stateValue) || !stateValue.TryGetInt32(out int state) ||
                         state < 0 || state > 0xFFFFFF)
-                        return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+                        return Unknown("HealthData_OtherAntivirus");
                     var name = nameValue.GetString();
                     if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
-                        return Unknown("Other antivirus status", "Κατάσταση άλλου antivirus");
+                        return Unknown("HealthData_OtherAntivirus");
                     if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
                         name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase)) continue;
                     // Retain the existing Security Center registration heuristic.
@@ -198,7 +198,7 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
-            { return Unknown("Antivirus protection", "Προστασία antivirus"); }
+            { return Unknown("HealthData_Antivirus"); }
         }
 
         private static (int Delta, HealthIssue? Issue) CheckStartupCount()
@@ -221,7 +221,7 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                     return (-10, new HealthIssue($"{LanguageService.T("HealthScore_TooManyStartupPrefix")}{startupCount}{LanguageService.T("HealthScore_TooManyStartupSuffix")}", "Startup"));
                 }
             }
-            catch { return Unknown("Startup entries", "Εφαρμογές εκκίνησης"); }
+            catch { return Unknown("HealthData_StartupEntries"); }
             return (0, null);
         }
 
@@ -234,14 +234,14 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 var points = SystemService.ListRestorePointsAsync().GetAwaiter().GetResult();
                 return EvaluateRestoreInventory(points, DateTime.Now);
             }
-            catch { return Unknown("Restore points", "Σημεία επαναφοράς"); }
+            catch { return Unknown("HealthData_RestorePoints"); }
         }
 
         internal static (int Delta, HealthIssue? Issue) EvaluateRestoreInventory(
             IReadOnlyList<RestorePointInfo> points, DateTime now)
         {
             if (points.Any(p => p.CreationTime == default || p.CreationTime > now))
-                return Unknown("Restore points", "Σημεία επαναφοράς");
+                return Unknown("HealthData_RestorePoints");
             if (points.Count == 0)
                 return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
             if ((now - points.Max(p => p.CreationTime)).TotalDays > 30)

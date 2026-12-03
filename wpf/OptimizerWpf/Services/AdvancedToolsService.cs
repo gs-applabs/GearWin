@@ -182,7 +182,7 @@ namespace OptimizerWpf.Services
             ("Microsoft-Hyper-V-All", "Hyper-V"),
             ("Microsoft-Windows-Subsystem-Linux", "WSL"),
             ("TelnetClient", "Telnet Client"),
-            ("SMB1Protocol", "SMB 1.0/CIFS (legacy, ανασφαλές)"),
+            ("SMB1Protocol", LanguageService.T("Adv_SmbLegacy")),
         };
 
         internal static string? FeatureMutationCommand(string featureName, bool enabled)

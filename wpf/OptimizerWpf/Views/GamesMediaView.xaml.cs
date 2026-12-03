@@ -204,7 +204,7 @@ namespace OptimizerWpf.Views
             BtnSaveGameProfile.IsEnabled = true;
             BtnLoadGameProfile.IsEnabled = GameProfileService.HasProfile(dlg.FileName);
             TxtGameSettingsStatus.Text = !BtnLoadGameProfile.IsEnabled && GameProfileService.HasLegacyProfile(dlg.FileName)
-                ? (LanguageService.Current == "el" ? "Παλιό προφίλ: ελέγξτε τις τιμές και αποθηκεύστε ξανά. Το παλιό αρχείο διατηρείται." : "Legacy profile: review settings and save again. Old file retained.") : "";
+                ? LanguageService.T("Game_LegacyProfile") : "";
         }
 
         // ── Παιχνίδια: Προφίλ ανά παιχνίδι (REQ-590-06) ──────────────────────────────────
@@ -226,9 +226,7 @@ namespace OptimizerWpf.Views
             if (ok)
             {
                 BtnLoadGameProfile.IsEnabled = true;
-                TxtGameSettingsStatus.Text += LanguageService.Current == "el"
-                    ? " · Αυτόματο προφίλ: Game Mode, Windowed, VRR μόνο. HAGS/GPU/FSO χειροκίνητα."
-                    : " · Auto profile: Game Mode, Windowed, VRR only. HAGS/GPU/FSO manual.";
+                TxtGameSettingsStatus.Text += LanguageService.T("Game_AutoProfileScope");
             }
         }
 
@@ -263,7 +261,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
             finally { BtnLoadGameProfile.IsEnabled = true; }
             TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
-                (LanguageService.Current == "el" ? $"Μερική εφαρμογή προφίλ: {failed} αποτυχίες." : $"Profile partially applied: {failed} failures.");
+                string.Format(LanguageService.T("Game_ProfilePartial"), failed);
         }
 
         // ── Παιχνίδια: GPU driver freshness hint ─────────────────────────────────────────
@@ -321,9 +319,7 @@ namespace OptimizerWpf.Views
             if (archive.ShowDialog() != true) return;
             using var folder = new System.Windows.Forms.FolderBrowserDialog { ShowNewFolderButton = true };
             if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-            if (ThemedMessageBox.Show(LanguageService.Current == "el"
-                    ? "Η ανάκτηση δημιουργεί νέο φάκελο. Δεν αντικαθιστά ενεργά saves ούτε εγκαθιστά παιχνίδια. Συνέχεια;"
-                    : "Recovery creates a new folder. It does not overwrite live saves or install games. Continue?",
+            if (ThemedMessageBox.Show(LanguageService.T("Game_RecoveryConfirm"),
                     "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             using var cancellation = new System.Threading.CancellationTokenSource();
             _saveRecoveryCancellation = cancellation;
@@ -331,7 +327,7 @@ namespace OptimizerWpf.Views
             UpdateSaveRecoveryLabel();
             try
             {
-                TxtSaveBackupStatus.Text = LanguageService.Current == "el" ? "Ανάκτηση και επαλήθευση…" : "Recovering and verifying…";
+                TxtSaveBackupStatus.Text = LanguageService.T("Game_Recovering");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
                 if (IsLoaded)

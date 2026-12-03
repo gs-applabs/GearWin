@@ -249,26 +249,26 @@ internal static class GearWinCore
 
     private static string WorkLabel(CoreWork kind) => kind switch
     {
-        CoreWork.CleanupScan => LanguageService.Current == "el" ? "Σάρωση καθαρισμού" : "Cleanup scan",
-        CoreWork.Cleanup => LanguageService.Current == "el" ? "Καθαρισμός" : "Cleanup",
-        CoreWork.Memory => LanguageService.Current == "el" ? "Συντήρηση RAM" : "Memory maintenance",
-        CoreWork.Repair => LanguageService.Current == "el" ? "Επισκευή Windows" : "Windows repair",
-        CoreWork.UpdateScan => LanguageService.Current == "el" ? "Έλεγχος ενημερώσεων" : "Update scan",
-        CoreWork.Backup => LanguageService.Current == "el" ? "Αντίγραφο ασφαλείας" : "Backup",
-        CoreWork.Registry => LanguageService.Current == "el" ? "Μητρώο" : "Registry",
-        CoreWork.HealthScan => LanguageService.Current == "el" ? "Έλεγχος υγείας" : "Health check",
-        CoreWork.SoftwareChange => LanguageService.Current == "el" ? "Αλλαγές εφαρμογών" : "Software changes",
-        CoreWork.ProfileChange => LanguageService.Current == "el" ? "Προφίλ απόδοσης" : "Performance profile",
-        CoreWork.NetworkChange => LanguageService.Current == "el" ? "Ρυθμίσεις δικτύου" : "Network changes",
-        CoreWork.StartupChange => LanguageService.Current == "el" ? "Ρυθμίσεις εκκίνησης" : "Startup changes",
-        CoreWork.Diagnostics => LanguageService.Current == "el" ? "Διαγνωστικός έλεγχος" : "Diagnostics",
-        CoreWork.SystemSnapshot => LanguageService.Current == "el" ? "Πληροφορίες συστήματος" : "System information",
-        CoreWork.ProcessSnapshot => LanguageService.Current == "el" ? "Λίστα διεργασιών" : "Process list",
-        CoreWork.Benchmark => LanguageService.Current == "el" ? "Μέτρηση απόδοσης" : "Benchmark",
-        CoreWork.FileProtection => LanguageService.Current == "el" ? "Προστασία αρχείων" : "File protection",
-        CoreWork.TransferScan => LanguageService.Current == "el" ? "Έλεγχος μεταφοράς" : "Transfer check",
-        CoreWork.TweakChange => LanguageService.Current == "el" ? "Ρυθμίσεις Windows" : "Windows settings",
-        _ => LanguageService.Current == "el" ? "Έλεγχος υλικού" : "Hardware check"
+        CoreWork.CleanupScan => LanguageService.T("Core_CleanupScan"),
+        CoreWork.Cleanup => LanguageService.T("Core_Cleanup"),
+        CoreWork.Memory => LanguageService.T("Core_Memory"),
+        CoreWork.Repair => LanguageService.T("Core_Repair"),
+        CoreWork.UpdateScan => LanguageService.T("Core_UpdateScan"),
+        CoreWork.Backup => LanguageService.T("Core_Backup"),
+        CoreWork.Registry => LanguageService.T("Core_Registry"),
+        CoreWork.HealthScan => LanguageService.T("Core_HealthScan"),
+        CoreWork.SoftwareChange => LanguageService.T("Core_SoftwareChange"),
+        CoreWork.ProfileChange => LanguageService.T("Core_ProfileChange"),
+        CoreWork.NetworkChange => LanguageService.T("Core_NetworkChange"),
+        CoreWork.StartupChange => LanguageService.T("Core_StartupChange"),
+        CoreWork.Diagnostics => LanguageService.T("Core_Diagnostics"),
+        CoreWork.SystemSnapshot => LanguageService.T("Core_SystemSnapshot"),
+        CoreWork.ProcessSnapshot => LanguageService.T("Core_ProcessSnapshot"),
+        CoreWork.Benchmark => LanguageService.T("Core_Benchmark"),
+        CoreWork.FileProtection => LanguageService.T("Core_FileProtection"),
+        CoreWork.TransferScan => LanguageService.T("Core_TransferScan"),
+        CoreWork.TweakChange => LanguageService.T("Core_TweakChange"),
+        _ => LanguageService.T("Core_HardwareCheck")
     };
 
     // Track pending and running work from admission to disposal, including exceptions.
@@ -276,7 +276,7 @@ internal static class GearWinCore
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
         var label = WorkLabel(kind);
-        var status = StatusService.BeginScope(label + (LanguageService.Current == "el" ? " (αναμονή)" : " (waiting)"));
+        var status = StatusService.BeginScope(string.Format(LanguageService.T("Core_WaitingStatus"), label));
         IDisposable? local = null, process = null;
         try
         {
@@ -286,7 +286,7 @@ internal static class GearWinCore
                 process = await CoreProcessLease.AcquireAsync(CoreProcessLease.Name, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             }
             ct.ThrowIfCancellationRequested();
-            status.Update(label + (LanguageService.Current == "el" ? " (εκτέλεση)" : " (running)"));
+            status.Update(string.Format(LanguageService.T("Core_RunningStatus"), label));
             var work = process == null ? local : new CombinedLease(local, process);
             return new CombinedLease(status, work);
         }

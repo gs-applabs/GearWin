@@ -320,9 +320,7 @@ namespace OptimizerWpf.Views
             {
                 await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
                     TweakService.SetVisualEffectsPreset(visualFx, onOff)));
-                ThemedMessageBox.Show(LanguageService.Current == "el"
-                    ? "Οι τιμές αποθηκεύτηκαν. Ενδέχεται να απαιτείται αποσύνδεση και νέα σύνδεση στα Windows."
-                    : "Values saved. Windows may require sign-out and sign-in.", LanguageService.T("Tweaks_ConfirmTitle"),
+                ThemedMessageBox.Show(LanguageService.T("Tweak_SavedRelogin"), LanguageService.T("Tweaks_ConfirmTitle"),
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -399,9 +397,7 @@ namespace OptimizerWpf.Views
                 () => System.Threading.Tasks.Task.Run(() => ProfileImportPolicy.CaptureTweaks(models, token), token), ct: token);
             token.ThrowIfCancellationRequested();
             if (!IsLoaded || !ReferenceEquals(_detectionLifetime, lifetime)) return null;
-            if (snapshot.Unknown > 0 && ThemedMessageBox.Show(LanguageService.Current == "el"
-                ? $"Δεν ήταν δυνατή η ανάγνωση {snapshot.Unknown} ρυθμίσεων. Αποθήκευση μερικού προφίλ;"
-                : $"Could not read {snapshot.Unknown} settings. Save a partial profile?",
+            if (snapshot.Unknown > 0 && ThemedMessageBox.Show(string.Format(LanguageService.T("Tweak_UnreadableConfirm"), snapshot.Unknown),
                 LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return null;
             token.ThrowIfCancellationRequested();
@@ -458,9 +454,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
 
             if (skipped + failed > 0)
-                ThemedMessageBox.Show(LanguageService.Current == "el"
-                    ? $"Παραλείφθηκαν {skipped} ρυθμίσεις που απαιτούν χειροκίνητη επιλογή· απέτυχαν {failed}. Το προφίλ εφαρμόστηκε μερικώς."
-                    : $"Skipped {skipped} manual-only settings; {failed} failed. Profile applied partially.",
+                ThemedMessageBox.Show(string.Format(LanguageService.T("Tweak_ProfilePartiallyApplied"), skipped, failed),
                     LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return applied;
         }
@@ -493,7 +487,7 @@ namespace OptimizerWpf.Views
             TxtTweakProfileStatus.Text = result switch
             {
                 RestoreGuardResult.Created => LanguageService.T("Sys_RestorePointCreated"),
-                RestoreGuardResult.Failed => LanguageService.Current == "el" ? "Αποτυχία σημείου επαναφοράς. Δεν εφαρμόστηκε το προφίλ." : "Restore point failed. Profile not applied.",
+                RestoreGuardResult.Failed => LanguageService.T("Tweak_RestorePointFailedProfile"),
                 _ => "",
             };
             return result != RestoreGuardResult.Failed;

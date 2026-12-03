@@ -14,8 +14,7 @@ namespace OptimizerWpf.Services
     }
 
     public sealed class PartialCleanupException(long bytesRemoved) : IOException(
-        (LanguageService.Current == "el" ? "Μερικός καθαρισμός. Επιβεβαιωμένο λογικό μέγεθος: " :
-            "Cleanup incomplete. Confirmed logical bytes removed: ") + QuickCleanService.FormatSize(bytesRemoved))
+        string.Format(LanguageService.T("Clean_PartialConfirmed"), QuickCleanService.FormatSize(bytesRemoved)))
     {
         public long BytesRemoved { get; } = bytesRemoved;
     }

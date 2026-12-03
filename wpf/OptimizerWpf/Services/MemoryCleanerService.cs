@@ -67,14 +67,13 @@ namespace OptimizerWpf.Services
 
         public static string Describe(MemoryCleanResult r)
         {
-            var greek = LanguageService.Current == "el";
-            var prefix = greek ? "Διαθέσιμη RAM" : "Available RAM";
+            var prefix = LanguageService.T("Mem_AvailableRam");
             if (r.Before.TotalBytes <= 0 || r.After.TotalBytes <= 0)
-                return greek ? "Η μέτρηση RAM δεν είναι διαθέσιμη." : "RAM measurement unavailable.";
+                return LanguageService.T("Mem_MeasureUnavailable");
             var message = $"{prefix}: {r.Before.AvailableGb:0.0} → {r.After.AvailableGb:0.0} GB";
             if (!NeedsMaintenance(r.Before))
-                return message + (greek ? " · Δεν απαιτείται επέμβαση." : " · No intervention needed.");
-            return message + (greek ? $" · Διεργασίες: {r.TrimmedProcesses}" : $" · Processes: {r.TrimmedProcesses}");
+                return message + LanguageService.T("Mem_NoActionSuffix");
+            return message + string.Format(LanguageService.T("Mem_ProcessesSuffix"), r.TrimmedProcesses);
         }
 
         public static async Task<MemoryCleanResult> CleanAsync()

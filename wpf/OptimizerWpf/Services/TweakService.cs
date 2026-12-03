@@ -97,7 +97,7 @@ namespace OptimizerWpf.Services
             list.Add(ToSimple(m[3])); // Delivery Optimization
             list.Add(new SimpleTweak(LanguageService.T("Tweak_MouseAccelLabel"), LanguageService.T("Tweak_MouseAccelDesc"), MouseAccelOff, MouseAccelOn,
                 Id: "MouseAccel", DetectState: () => GroupedRegistryTweaks.IsOn(GroupedRegistryTweaks.Mouse)));
-            list.Add(new SimpleTweak(LanguageService.T("Tweak_HibernateLabel"), LanguageService.Current == "el" ? "Η απενεργοποίηση αφαιρεί το αρχείο αδρανοποίησης και επηρεάζει τη Γρήγορη εκκίνηση." : "Turning off removes the hibernation file and affects Fast Startup.", HibernateOn, HibernateOff,
+            list.Add(new SimpleTweak(LanguageService.T("Tweak_HibernateLabel"), LanguageService.T("Tweak_HibernateOffWarning"), HibernateOn, HibernateOff,
                 Id: "Hibernate", RequiresAdmin: true, DetectState: HibernateSettings.IsEnabled));
             list.Add(ToSimple(m[4])); // Remove Recommended
             list.Add(ToSimple(m[5])); // Clipboard history

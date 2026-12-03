@@ -39,8 +39,7 @@ namespace OptimizerWpf.Services
         {
             if (!GearWinCore.TryStopWhenSafe())
             {
-                var greek = LanguageService.Current == "el";
-                var message = greek ? "Εκτελείται ή αναμένει βαριά εργασία. Ολοκληρώστε την πριν από την έξοδο." : "A heavy operation is active or waiting. Finish it before exiting.";
+                var message = LanguageService.T("Tray_ExitBusy");
                 StatusService.Report(message);
                 ShowNotificationBalloon("GearWin", message);
                 return;

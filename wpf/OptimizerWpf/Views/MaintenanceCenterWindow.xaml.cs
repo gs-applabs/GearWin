@@ -118,7 +118,7 @@ namespace OptimizerWpf.Views
                 var warnings = items.Count(i => i.Level == SecurityLevel.Warning);
                 TxtSecurityStatus.Text = warnings == 0
                     ? (items.Any(i => i.Detail == LanguageService.T("Sec_Unknown"))
-                        ? (LanguageService.Current == "el" ? "Ελλιπής έλεγχος ασφάλειας" : "Incomplete security check")
+                        ? LanguageService.T("Center_SecurityIncomplete")
                         : LanguageService.T("Center_SecurityAllGood"))
                     : string.Format(LanguageService.T("Center_SecurityWarnings"), warnings);
             }
@@ -230,7 +230,7 @@ namespace OptimizerWpf.Views
             if (_delayBusy || CmbStartupItems.SelectedItem is not StartupItem item) return;
             if (!int.TryParse(TxtDelaySeconds.Text.Trim(), out var seconds) || seconds < 5 || seconds > 3600)
             {
-                TxtStartupStatus.Text = LanguageService.Current == "el" ? "Επιτρεπόμενη καθυστέρηση: 5–3600 δευτερόλεπτα." : "Allowed delay: 5–3600 seconds.";
+                TxtStartupStatus.Text = LanguageService.T("Center_DelayRange");
                 return;
             }
             await ChangeDelayAsync(item, seconds);
@@ -255,9 +255,7 @@ namespace OptimizerWpf.Views
                 await LoadStartupItemsAsync();
                 TxtStartupStatus.Text = ok
                     ? LanguageService.T(seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved")
-                    : (LanguageService.Current == "el"
-                        ? "Η αλλαγή δεν επιβεβαιώθηκε. Ελέγξτε την καταχώριση και την εργασία στον Χρονοπρογραμματιστή. Οι παλιές εργασίες απαιτούν χειροκίνητο έλεγχο."
-                        : "Change not verified. Check the startup entry and Task Scheduler. Legacy tasks require manual review.");
+                    : LanguageService.T("Center_DelayUnverified");
             }
             catch (Exception ex) { TxtStartupStatus.Text = ex.Message; }
             finally { BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = true; _delayBusy = false; }

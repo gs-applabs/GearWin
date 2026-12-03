@@ -114,10 +114,8 @@ namespace OptimizerWpf.Views
             _toolCts = new System.Threading.CancellationTokenSource();
             BtnCancelHealthTool.Visibility = Visibility.Visible;
             BtnCancelHealthTool.IsEnabled = true;
-            BtnCancelHealthTool.Content = LanguageService.Current == "el" ? "Ακύρωση αναμονής" : "Cancel pending";
-            BtnCancelHealthTool.ToolTip = LanguageService.Current == "el"
-                ? "Ακυρώνει εργασία που δεν ξεκίνησε. Η ενεργή επισκευή ολοκληρώνεται με ασφάλεια."
-                : "Cancels work that has not started. An active repair is allowed to finish safely.";
+            BtnCancelHealthTool.Content = LanguageService.T("Health_CancelPending");
+            BtnCancelHealthTool.ToolTip = LanguageService.T("Health_CancelPendingTip");
             using var busy = BusyScope.Begin(busyLabel);
             ServicingResult result;
             try { result = await action(_toolCts.Token); }
@@ -150,9 +148,7 @@ namespace OptimizerWpf.Views
         {
             _toolCts?.Cancel();
             BtnCancelHealthTool.IsEnabled = false;
-            TxtHealthToolsStatus.Text = LanguageService.Current == "el"
-                ? "Ζητήθηκε ακύρωση αναμονής. Εάν η επισκευή έχει ξεκινήσει, αναμένεται η ολοκλήρωσή της."
-                : "Pending cancellation requested. If repair has started, waiting for completion.";
+            TxtHealthToolsStatus.Text = LanguageService.T("Health_CancelRequested");
         }
 
         private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_SfcBtn"), ct => HealthCleanupService.RunSfcScanAsync(ct));
@@ -300,8 +296,7 @@ namespace OptimizerWpf.Views
             catch
             {
                 if (version == _registryBackupRefreshVersion)
-                    TxtRegBackupStatus.Text = LanguageService.Current == "el"
-                        ? "Δεν ήταν δυνατή η επαλήθευση των αντιγράφων." : "Registry backups could not be verified.";
+                    TxtRegBackupStatus.Text = LanguageService.T("Health_RegVerifyFailed");
                 return;
             }
             if (version != _registryBackupRefreshVersion) return;
@@ -309,8 +304,7 @@ namespace OptimizerWpf.Views
             TxtRegBackupStatus.Text = backups.Count == 0
                 ? LanguageService.T("Health_RegBackupEmpty")
                 : $"{backups.Count} {LanguageService.T("Health_RegBackupCountSuffix")} · " +
-                    (LanguageService.Current == "el" ? "Διαθέσιμα για επαναφορά: " : "Ready to restore: ") +
-                    backups.Count(b => b.State == RegistryBackupState.Ready);
+                    string.Format(LanguageService.T("Health_RegReadyCount"), backups.Count(b => b.State == RegistryBackupState.Ready));
         }
 
         private async void BtnRefreshRegBackups_Click(object sender, RoutedEventArgs e) => await RefreshRegBackupsAsync();
@@ -324,8 +318,7 @@ namespace OptimizerWpf.Views
             }
             catch
             {
-                TxtRegBackupStatus.Text = LanguageService.Current == "el"
-                    ? "Ο ασφαλής φάκελος αντιγράφων δεν είναι διαθέσιμος." : "The protected backup folder is unavailable.";
+                TxtRegBackupStatus.Text = LanguageService.T("Health_RegFolderUnavailable");
             }
         }
 
@@ -367,8 +360,7 @@ namespace OptimizerWpf.Views
             {
                 var removed = await HealthCleanupService.ClearBrowserCacheAsync(browser);
                 if (removed > 0) ImpactTrackingService.RecordBytesFreed(removed);
-                TxtBrowserCacheStatus.Text = $"{browser.Label} · {QuickCleanService.FormatSize(removed)} " +
-                    (LanguageService.Current == "el" ? "λογικού μεγέθους αρχείων αφαιρέθηκαν" : "logical bytes removed");
+                TxtBrowserCacheStatus.Text = string.Format(LanguageService.T("Health_LogicalRemoved"), browser.Label, QuickCleanService.FormatSize(removed));
             }
             catch (PartialCleanupException partial)
             {
@@ -431,7 +423,7 @@ namespace OptimizerWpf.Views
         // βλ. σχόλιο στο HealthView.xaml.
         public string RegPathDisplay => string.IsNullOrEmpty(Finding.ValueName) ? Finding.RegPath : $"{Finding.RegPath}\\{Finding.ValueName}";
         public bool CanDelete => HealthCleanupService.CanDeleteFinding(Finding);
-        public string ReviewLabel => CanDelete ? Finding.Category : Finding.Category + (LanguageService.Current == "el" ? " · Μόνο έλεγχος" : " · Review only");
+        public string ReviewLabel => CanDelete ? Finding.Category : Finding.Category + LanguageService.T("Health_ReviewOnlySuffix");
         private bool _isSelected;
         public bool IsSelected
         {
@@ -451,15 +443,14 @@ namespace OptimizerWpf.Views
 
         public RegistryBackupRow(RegistryBackupEntry entry)
         {
-            bool el = LanguageService.Current == "el";
             CanRestore = entry.State == RegistryBackupState.Ready;
             var state = entry.State switch
             {
-                RegistryBackupState.Ready => el ? "Έτοιμο για επαναφορά" : "Ready to restore",
-                RegistryBackupState.AlreadyRestored => el ? "Ήδη επαναφέρθηκε" : "Already restored",
-                RegistryBackupState.Conflict => el ? "Υπάρχει διαφορετική τιμή" : "Existing value differs",
-                RegistryBackupState.Legacy => el ? "Παλαιό / μόνο έλεγχος" : "Legacy / review only",
-                _ => el ? "Μη επαληθευμένο" : "Not verified"
+                RegistryBackupState.Ready => LanguageService.T("RegState_Ready"),
+                RegistryBackupState.AlreadyRestored => LanguageService.T("RegState_Restored"),
+                RegistryBackupState.Conflict => LanguageService.T("RegState_Conflict"),
+                RegistryBackupState.Legacy => LanguageService.T("RegState_Legacy"),
+                _ => LanguageService.T("RegState_Unverified")
             };
             DisplayName = (entry.TargetName ?? entry.FileName) + " · " + state;
             FullPath = entry.FullPath;

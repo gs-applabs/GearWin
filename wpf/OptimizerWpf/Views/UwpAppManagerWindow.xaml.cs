@@ -67,9 +67,7 @@ namespace OptimizerWpf.Views
             {
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                 {
-                    if (!_closed) TxtStatus.Text = LanguageService.Current == "el"
-                        ? "Αποτυχία σημείου επαναφοράς. Δεν έγινε απεγκατάσταση."
-                        : "Restore point failed. Uninstall not started.";
+                    if (!_closed) TxtStatus.Text = LanguageService.T("Uwp_RestorePointFailed");
                     return;
                 }
                 var ok = await BloatwareService.RemoveUwpAppAsync(app.PackageFullName);

@@ -553,7 +553,7 @@ namespace OptimizerWpf.Services
                     var session = new System.Diagnostics.Eventing.Reader.EventLogQuery(logName, System.Diagnostics.Eventing.Reader.PathType.LogName,
                         "*[System[(Level=1 or Level=2)]]");
                     using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(session);
-                    sb.AppendLine($"=== {logName} (τελευταία 25 Error/Warning) ===");
+                    sb.AppendLine(string.Format(LanguageService.T("Health_EventLogHeader"), logName));
                     var count = 0;
                     for (var e = reader.ReadEvent(); e != null && count < 25; e = reader.ReadEvent())
                     {

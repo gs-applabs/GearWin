@@ -227,31 +227,29 @@ namespace OptimizerWpf.Views
             bool memoryKnown = IsMemoryInventoryComplete(_memory);
             bool memoryPressure = memoryKnown && MemoryCleanerService.NeedsMaintenance(_memory);
             var anyIssue = _spaceFreeableBytes > 1024 * 1024 || _tracesCount > 0 || memoryPressure || (_scoreResult?.Issues.Count ?? 0) > 0;
-            bool greek = LanguageService.Current == "el";
             TxtResultHeadline.Text = LanguageService.T(anyIssue ? "HealthCheck_HeadlineIssues" : "HealthCheck_HeadlineGood");
 
             var score = _scoreResult?.Score ?? 0;
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
             ScoreBadge.Background = new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
-            TxtScoreLine.Text = _scoreResult?.IsComplete != true ? (greek ? "Βαθμολογία μη διαθέσιμη" : "Score unavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
-            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete || !memoryKnown) TxtResultHeadline.Text = greek ? "Ο έλεγχος δεν ολοκληρώθηκε πλήρως" : "Check incomplete";
+            TxtScoreLine.Text = _scoreResult?.IsComplete != true ? LanguageService.T("Check_ScoreUnavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
+            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete || !memoryKnown) TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
 
             _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
-                LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? (greek ? " Ελλιπής απογραφή καθαρισμού." : " Cleanup inventory incomplete.") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
+                LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? LanguageService.T("Check_CleanupInventoryIncomplete") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
                 actionLabel: null));
 
-            _results.Add(new ResultCardVm("Browser", (greek ? "Cache περιηγητών: " : "Browser cache: ") + QuickCleanService.FormatSize(_browserCacheBytes),
-                greek ? "Προαιρετικός καθαρισμός μόνο επιτρεπόμενων φακέλων cache." : "Optional cleanup of allowlisted cache folders only.",
+            _results.Add(new ResultCardVm("Browser", string.Format(LanguageService.T("Check_BrowserCache"), QuickCleanService.FormatSize(_browserCacheBytes)),
+                LanguageService.T("Check_BrowserCacheDesc"),
                 false, canSelect: _cleanupInventoryComplete && _browserCacheBytes > 0, isSelected: false, actionLabel: null));
-            _results.Add(new ResultCardVm("Memory", (greek ? "Διαθέσιμη RAM: " : "Available RAM: ") +
+            _results.Add(new ResultCardVm("Memory", LanguageService.T("Mem_AvailableRam") + ": " +
                 (memoryKnown ? $"{_memory.AvailableGb:0.0} GB" : LanguageService.T("Opt_Unknown")),
-                greek ? "Προαιρετική συντήρηση μόνο όταν υπάρχει πίεση μνήμης." : "Optional maintenance only under memory pressure.",
+                LanguageService.T("Check_MemoryDesc"),
                 memoryPressure || !memoryKnown, canSelect: memoryPressure, isSelected: false, actionLabel: null));
 
             _results.Add(new ResultCardVm("Traces", $"{_tracesCount} {LanguageService.T("HealthCheck_CardTracesTitleSuffix")}",
                 LanguageService.T("HealthCheck_CardTracesDesc") + " " +
-                (greek ? $"Υποψήφιες καταχωρίσεις cache: {_eligibleTraceCount}; μόνο για έλεγχο: {_tracesCount - _eligibleTraceCount}."
-                       : $"Cache candidates: {_eligibleTraceCount}; review only: {_tracesCount - _eligibleTraceCount}."),
+                string.Format(LanguageService.T("Check_TraceCandidates"), _eligibleTraceCount, _tracesCount - _eligibleTraceCount),
                 _tracesCount > 0, canSelect: false, isSelected: false,
                 actionLabel: LanguageService.T("HealthCheck_CardScoreAction")));
 
@@ -277,7 +275,7 @@ namespace OptimizerWpf.Views
             var extraIssues = _scoreResult?.Issues ?? Array.Empty<HealthIssue>();
             var scoreDesc = extraIssues.Count > 0
                 ? $"{LanguageService.T("HealthCheck_CardScoreDesc")} {string.Join("  •  ", extraIssues.Select(i => i.Title))}"
-                : _scoreResult == null ? (greek ? "Δεν υπάρχουν πλήρη δεδομένα." : "Complete data unavailable.") : LanguageService.T("HealthCheck_CardScoreAllGood");
+                : _scoreResult == null ? LanguageService.T("Check_NoCompleteData") : LanguageService.T("HealthCheck_CardScoreAllGood");
             // ΝΕΟ - roadmap "HealthScoreService ευρήματα - ενέργεια διόρθωσης": ίδιο πνεύμα με την
             // κάρτα "Apps" - κουμπί που πηγαίνει κατευθείαν στην καρτέλα Σύστημα (καλύπτει Startup Apps
             // + Σημεία Επαναφοράς, 2 από τα 4 πιθανά είδη ευρήματος) αντί για καμία ενέργεια. Το Defender
@@ -379,7 +377,7 @@ namespace OptimizerWpf.Views
                 var partial = ex is PartialCleanupException p
                     ? " · " + string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(p.BytesRemoved))
                     : "";
-                TxtOptimizeResult.Text = (LanguageService.Current == "el" ? "Η βελτιστοποίηση δεν ολοκληρώθηκε: " : "Optimization incomplete: ") + ex.Message + partial;
+                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), ex.Message) + partial;
                 _hasCompleteScan = false;
                 ScanPanel.Visibility = Visibility.Visible;
                 ResultPanel.Visibility = Visibility.Collapsed;

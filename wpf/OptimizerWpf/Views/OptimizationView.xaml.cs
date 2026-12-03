@@ -545,7 +545,7 @@ namespace OptimizerWpf.Views
                 _windowsScanConfirmed = evidence.WindowsConfirmed;
 
                 AppScan.SetStatus((!_appScanConfirmed || !_windowsScanConfirmed
-                    ? (LanguageService.Current == "el" ? "Μερικός έλεγχος · εντοπίστηκαν: " : "Partial scan · found: ") + (_updates.Count + _windowsUpdates.Count)
+                    ? string.Format(LanguageService.T("Opt_PartialScanFound"), (_updates.Count + _windowsUpdates.Count))
                     : ((_updates.Count + _windowsUpdates.Count) == 0
                         ? LanguageService.T("Opt_NoUpdatesFound")
                         : $"{LanguageService.T("Opt_UpdatesFoundPrefix")}{_updates.Count + _windowsUpdates.Count}{LanguageService.T("Opt_UpdatesFoundSuffix")}"))
@@ -717,9 +717,7 @@ namespace OptimizerWpf.Views
             bool allowStoreUi = false;
             if (selected.Any(r => string.Equals(r.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase)))
                 allowStoreUi = ThemedMessageBox.Show(
-                    LanguageService.Current == "el"
-                        ? "Αν δεν είναι διαθέσιμη απευθείας ενημέρωση από το GearWin, επιτρέπετε να ανοίξει το Microsoft Store για επιλεγμένη εφαρμογή; Όχι = μόνο απευθείας ενημέρωση."
-                        : "If direct GearWin update is unavailable, allow Microsoft Store to open for a selected app? No = direct updates only.",
+                    LanguageService.T("Opt_StoreFallbackConsent"),
                     "Microsoft Store", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
             if (!AppScan.TryBegin(installing: true)) return;
             using var installCts = new System.Threading.CancellationTokenSource();
@@ -1423,8 +1421,8 @@ namespace OptimizerWpf.Views
                 BtnDriverRestore.IsEnabled = true;
             }
             TxtDriverBackupStatus.Text = ok
-                ? LanguageService.T("Opt_RestoreCompleted") + (LanguageService.Current == "el" ? " — ολοκληρώθηκαν οι εντολές PnPUtil· απαιτείται έλεγχος των πραγματικών εκδόσεων ανά συσκευή." : " — PnPUtil commands completed; actual per-device driver versions require verification.")
-                : LanguageService.T("Opt_RestoreFailed") + (LanguageService.Current == "el" ? " — ενδέχεται να έχουν εφαρμοστεί μερικές αλλαγές." : " — partial changes may have been applied.");
+                ? LanguageService.T("Opt_RestoreCompleted") + LanguageService.T("Opt_RestoreCommandsDone")
+                : LanguageService.T("Opt_RestoreFailed") + LanguageService.T("Opt_RestorePartialChanges");
         }
 
         // ===== Καθαρισμός Αποθήκης Οδηγών - port του cardDriverStore =====
@@ -1539,7 +1537,7 @@ namespace OptimizerWpf.Views
         public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
         public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
             (Update.Source != "psmodule" || WingetService.TryModuleTarget(Update.AvailableVersion, out _));
-        public string ManualUpdateNote => CanSelect ? "" : (LanguageService.Current == "el" ? "Απαιτείται χειροκίνητη ενημέρωση" : "Manual update required");
+        public string ManualUpdateNote => CanSelect ? "" : LanguageService.T("Opt_ManualUpdateRequired");
 
         private bool _isSelected;
         public bool IsSelected

@@ -25,10 +25,9 @@ namespace OptimizerWpf.Views
             BtnCreateMigrationPlan.Content = LanguageService.T("Migration_CreatePlan");
             ChkCompareDestination.Content = LanguageService.T("Migration_CompareDestination");
             ChkVerifyLocalWindows.Content = LanguageService.T("Migration_VerifyLocalWindows");
-            BtnInstallMigrationSelected.Content = Translation("Εγκατάσταση επιλεγμένων (WinGet)", "Install selected (WinGet)");
-            BtnStopMigrationInstall.Content = Translation("Διακοπή μετά την τρέχουσα εγκατάσταση", "Stop after current installation");
-            TxtMigrationInstallHelp.Text = Translation("Επιλέξτε έως 20 ακριβή IDs από το τοπικό σχέδιο. Store και Linux παραμένουν χειροκίνητα. Δεν γίνεται αποδοχή νέων όρων αυτόματα.",
-                "Select up to 20 exact IDs from the local plan. Store and Linux remain manual. New agreements are not accepted automatically.");
+            BtnInstallMigrationSelected.Content = LanguageService.T("Mig_InstallSelected");
+            BtnStopMigrationInstall.Content = LanguageService.T("Mig_StopAfterCurrent");
+            TxtMigrationInstallHelp.Text = LanguageService.T("Mig_InstallHelp");
         }
 
         private static string? SelectMigrationInput(string title)
@@ -62,10 +61,10 @@ namespace OptimizerWpf.Views
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
             try
             {
-                TxtMigrationPlanStatus.Text = Translation("Ανάγνωση προφίλ…", "Reading computer profile…");
+                TxtMigrationPlanStatus.Text = LanguageService.T("Mig_ReadingProfile");
                 var profile = await GearWinCore.RunAsync(CoreWork.TransferScan, () => Task.Run(PackageDiscovery.InspectHost));
                 await WriteMigrationDocumentAsync(path, new ProfileDocument(PackagePlanner.SchemaVersion, profile));
-                TxtMigrationPlanStatus.Text = Translation("Εξαγωγή προφίλ: ", "Profile exported: ") + path;
+                TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_ProfileExported"), path);
             }
             catch (Exception ex) { TxtMigrationPlanStatus.Text = ex.Message; }
             finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
@@ -74,18 +73,18 @@ namespace OptimizerWpf.Views
         private async void CreateMigrationPlan_Click(object sender, RoutedEventArgs e)
         {
             if (!BtnCreateMigrationPlan.IsEnabled) return;
-            var manifest = SelectMigrationInput(Translation("Επιλέξτε κατάλογο αντιστοιχίσεων", "Select mapping manifest"));
+            var manifest = SelectMigrationInput(LanguageService.T("Mig_SelectManifest"));
             if (manifest == null) return;
-            var inventory = SelectMigrationInput(Translation("Επιλέξτε απογραφή πηγής", "Select source inventory"));
+            var inventory = SelectMigrationInput(LanguageService.T("Mig_SelectSource"));
             if (inventory == null) return;
             bool verifyLocal = ChkVerifyLocalWindows.IsChecked == true;
             // Live verification must use this PC, not an imported remote profile.
-            string? target = verifyLocal ? null : SelectMigrationInput(Translation("Επιλέξτε προφίλ προορισμού", "Select destination profile"));
+            string? target = verifyLocal ? null : SelectMigrationInput(LanguageService.T("Mig_SelectTargetProfile"));
             if (!verifyLocal && target == null) return;
             string? destinationInventory = null;
             if (ChkCompareDestination.IsChecked == true)
             {
-                destinationInventory = SelectMigrationInput(Translation("Επιλέξτε απογραφή προορισμού", "Select destination inventory"));
+                destinationInventory = SelectMigrationInput(LanguageService.T("Mig_SelectTargetInventory"));
                 if (destinationInventory == null) return;
             }
             var output = SelectMigrationOutput("gearwin-application-plan.json");
@@ -105,10 +104,9 @@ namespace OptimizerWpf.Views
                 var fullOutput = Path.GetFullPath(output);
                 if (new[] { manifest, inventory, target, destinationInventory }.Any(input =>
                     input != null && string.Equals(Path.GetFullPath(input), fullOutput, StringComparison.OrdinalIgnoreCase)))
-                    throw new IOException(Translation("Το σχέδιο δεν μπορεί να αντικαταστήσει αρχείο εισόδου.",
-                        "The plan cannot replace an input document."));
+                    throw new IOException(LanguageService.T("Mig_PlanOverwritesInput"));
 
-                TxtMigrationPlanStatus.Text = Translation("Δημιουργία προεπισκόπησης…", "Creating preview…");
+                TxtMigrationPlanStatus.Text = LanguageService.T("Mig_CreatingPreview");
                 var report = await GearWinCore.RunAsync(CoreWork.TransferScan, () => Task.Run(() =>
                     MigrationDocuments.CreatePlan(target == null ? PackageDiscovery.InspectHost() : MigrationDocuments.ReadTarget(target),
                         MigrationDocuments.Read<PackageManifest>(manifest),
@@ -127,24 +125,22 @@ namespace OptimizerWpf.Views
                 var manual = report.Applications.Count(a => a.Status == PlanStatus.Manual);
                 var unresolved = report.Applications.Count(a => a.Status == PlanStatus.Unresolved);
                 var warnings = (report.InventoryWarnings?.Count ?? 0) + (report.DestinationInventoryWarnings?.Count ?? 0);
-                TxtMigrationPlanStatus.Text = Translation(
-                    $"Προεπισκοπήσεις: {previews}, χειροκίνητα: {manual}, χωρίς αντιστοίχιση: {unresolved}, προειδοποιήσεις απογραφής: {warnings}. ",
-                    $"Previews: {previews}, manual: {manual}, unresolved: {unresolved}, inventory warnings: {warnings}. ") + fullOutput;
+                TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_PlanSummary"), previews, manual, unresolved, warnings, fullOutput);
                 // Keep the visual tree bounded; the saved JSON contains every entry.
                 const int limit = 200;
                 var lines = report.Applications.Take(limit).Select(a =>
                 {
                     var status = a.Status switch
                     {
-                        PlanStatus.CommandPreview => Translation("Προεπισκόπηση", "Preview"),
-                        PlanStatus.Manual => Translation("Χειροκίνητα", "Manual"),
-                        _ => Translation("Χωρίς αντιστοίχιση", "Unresolved")
+                        PlanStatus.CommandPreview => LanguageService.T("Mig_StatusPreview"),
+                        PlanStatus.Manual => LanguageService.T("Mig_StatusManual"),
+                        _ => LanguageService.T("Mig_StatusUnresolved")
                     };
                     var match = a.DestinationMatch?.Status switch
                     {
-                        DestinationMatchStatus.ExplicitIdentityFound => Translation(" · Ταυτότητα στην απογραφή", " · Identity in inventory"),
-                        DestinationMatchStatus.MultipleMatches => Translation(" · Πολλαπλές εγγραφές", " · Multiple entries"),
-                        DestinationMatchStatus.NotConfirmed => Translation(" · Μη επιβεβαιωμένο", " · Not confirmed"),
+                        DestinationMatchStatus.ExplicitIdentityFound => LanguageService.T("Mig_IdentityFound"),
+                        DestinationMatchStatus.MultipleMatches => LanguageService.T("Mig_MultipleEntries"),
+                        DestinationMatchStatus.NotConfirmed => LanguageService.T("Mig_NotConfirmed"),
                         _ => ""
                     };
                     var verification = a.Verification?.Status switch
@@ -157,9 +153,9 @@ namespace OptimizerWpf.Views
                     return $"{status}: {a.Name} — {a.Candidate?.PackageId ?? "—"}{match}{verification}";
                 }).ToList();
                 if (report.Applications.Count > limit)
-                    lines.Add(Translation("Οι υπόλοιπες εγγραφές βρίσκονται στο πλήρες JSON.", "Remaining entries are in the full JSON."));
+                    lines.Add(LanguageService.T("Mig_RemainingInJson"));
                 if (warnings > 0)
-                    lines.Add(Translation("Διαβάστε τις προειδοποιήσεις στο πλήρες JSON.", "Read inventory warnings in the full JSON."));
+                    lines.Add(LanguageService.T("Mig_ReadWarnings"));
                 ListMigrationPreview.ItemsSource = lines;
                 ListMigrationPreview.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (verifyLocal && IsLoaded && planGeneration == _viewGeneration &&
@@ -174,7 +170,7 @@ namespace OptimizerWpf.Views
                     ListMigrationInstall.Visibility = choices.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
                     BtnInstallMigrationSelected.IsEnabled = choices.Length > 0;
                     if (choices.Length == 200)
-                        TxtMigrationPlanStatus.Text += Translation(" · Εμφανίζονται έως 200 υποψήφια πακέτα.", " · Up to 200 candidate packages displayed.");
+                        TxtMigrationPlanStatus.Text += LanguageService.T("Mig_CandidateLimit");
                 }
             }
             catch (Exception ex) { TxtMigrationPlanStatus.Text = ex.Message; }
@@ -190,12 +186,11 @@ namespace OptimizerWpf.Views
             var selected = ListMigrationInstall.SelectedItems.OfType<MigrationInstallChoice>().ToArray();
             if (selected.Length == 0 || selected.Length > 20)
             {
-                TxtMigrationPlanStatus.Text = Translation("Επιλέξτε 1–20 πακέτα.", "Select 1–20 packages.");
+                TxtMigrationPlanStatus.Text = LanguageService.T("Mig_SelectPackages");
                 return;
             }
             var detail = string.Join("\n", selected.Select(row => row.Label));
-            if (ThemedMessageBox.Show(Translation("Να εγκατασταθούν οι παρακάτω εφαρμογές από WinGet στον παρόντα υπολογιστή; Ελέγξτε τα IDs. Δεν επανεγκαθίστανται ήδη εγκατεστημένες εφαρμογές.\n\n",
-                    "Install these applications from WinGet on this PC? Review the exact IDs. Already installed applications will not be upgraded.\n\n") + detail,
+            if (ThemedMessageBox.Show(LanguageService.T("Mig_InstallConfirm") + "\n\n" + detail,
                     "GearWin — Migration", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             int generation = _viewGeneration;
             using var stop = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
@@ -210,7 +205,7 @@ namespace OptimizerWpf.Views
             try
             {
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed &&
-                    ThemedMessageBox.Show(Translation("Δεν επιβεβαιώθηκε σημείο επαναφοράς. Συνέχεια;", "A restore point was not confirmed. Continue?"),
+                    ThemedMessageBox.Show(LanguageService.T("Mig_NoRestorePoint"),
                         "GearWin — Migration", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                 for (; next < selected.Length;)
                 {
@@ -220,12 +215,12 @@ namespace OptimizerWpf.Views
                     var result = await WingetService.InstallMigrationPackageAsync(item.Plan, stop.Token);
                     var label = result.Outcome switch
                     {
-                        WingetService.MigrationInstallOutcome.Installed => Translation("Επιβεβαιωμένη εγκατάσταση", "Installation confirmed"),
-                        WingetService.MigrationInstallOutcome.AlreadyInstalled => Translation("Ήδη εγκατεστημένο", "Already installed"),
-                        WingetService.MigrationInstallOutcome.RestartRequired => Translation("Απαιτείται επανεκκίνηση", "Restart required"),
-                        WingetService.MigrationInstallOutcome.Rejected => Translation("Απορρίφθηκε", "Rejected"),
-                        WingetService.MigrationInstallOutcome.NotStarted => Translation("Δεν ξεκίνησε", "Not started"),
-                        _ => Translation("Μη επιβεβαιωμένο — απαιτείται έλεγχος", "Not confirmed — review required")
+                        WingetService.MigrationInstallOutcome.Installed => LanguageService.T("Mig_ResultInstalled"),
+                        WingetService.MigrationInstallOutcome.AlreadyInstalled => LanguageService.T("Mig_ResultAlready"),
+                        WingetService.MigrationInstallOutcome.RestartRequired => LanguageService.T("Mig_ResultRestart"),
+                        WingetService.MigrationInstallOutcome.Rejected => LanguageService.T("Mig_ResultRejected"),
+                        WingetService.MigrationInstallOutcome.NotStarted => LanguageService.T("Mig_ResultNotStarted"),
+                        _ => LanguageService.T("Mig_ResultUnconfirmed")
                     };
                     results.Add($"{item.Label}: {label}" + (result.ExitCode.HasValue ? $" (0x{unchecked((uint)result.ExitCode.Value):X8})" : ""));
                     next++;
@@ -238,7 +233,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 for (; next < selected.Length; next++)
-                    results.Add($"{selected[next].Label}: " + Translation("Δεν εκτελέστηκε / μη επιβεβαιωμένο", "Not attempted / unconfirmed"));
+                    results.Add($"{selected[next].Label}: " + LanguageService.T("Mig_ResultNotAttempted"));
                 _migrationInstallStop = null;
                 _migrationInstallGeneration = -1;
                 ListMigrationInstall.ItemsSource = null;
@@ -246,8 +241,7 @@ namespace OptimizerWpf.Views
                 ListMigrationInstall.Visibility = Visibility.Collapsed;
                 BtnStopMigrationInstall.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
                 BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true;
-                TxtMigrationPlanStatus.Text = Translation("Η παρτίδα ολοκληρώθηκε ή διακόπηκε. Για νέα προσπάθεια δημιουργήστε νέο τοπικό σχέδιο.",
-                    "Batch ended or stopped. Create a fresh local plan before another attempt.");
+                TxtMigrationPlanStatus.Text = LanguageService.T("Mig_BatchEnded");
             }
         }
     }

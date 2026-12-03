@@ -609,7 +609,6 @@ namespace OptimizerWpf.Views
 
         private static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn)
         {
-            bool greek = LanguageService.Current == "el";
             target.Text = temp.HasValue ? $"{temp}°C" : "—";
             if (temp.HasValue)
             {
@@ -617,10 +616,9 @@ namespace OptimizerWpf.Views
                 return;
             }
             target.ToolTip = device == "Disk"
-                ? (greek ? "Ο επιλεγμένος δίσκος δεν επέστρεψε θερμοκρασία από τις διαθέσιμες πηγές." : "Selected disk did not report a temperature through the available sources.")
-                : (greek ? "Μη διαθέσιμη πραγματική μέτρηση. " : "No available sensor reading. ") +
-                    (pawn == null ? (greek ? "Ελέγξτε την επίσημη εγκατάσταση PawnIO (pawnio.eu) και επανεκκινήστε το GearWin." : "Check the official PawnIO installation (pawnio.eu), then restart GearWin.")
-                    : "PawnIO " + pawn + (greek ? " εντοπίστηκε· ο αισθητήρας ή η πρόσβαση μπορεί να μην υποστηρίζεται." : " detected; sensor/access may be unsupported."));
+                ? LanguageService.T("Home_NoDiskTemperature")
+                : LanguageService.T("Home_NoSensorReading") + " " +
+                    (pawn == null ? LanguageService.T("Home_PawnIoCheck") : string.Format(LanguageService.T("Home_PawnIoDetected"), pawn));
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη): αντί για ComboBox, τα δύο βελάκια στο πλακίδιο του δίσκου
@@ -1131,7 +1129,7 @@ namespace OptimizerWpf.Views
 
             TxtHealthScore.Foreground = scoreColor;
             TxtHealthLabel.Foreground = scoreColor;
-            TxtHealthLabel.Text = !result.IsComplete ? (LanguageService.Current == "el" ? "Ελλιπής έλεγχος" : "Incomplete check") : result.Score >= 80 ? LanguageService.T("Home_HealthGood") : result.Score >= 50 ? LanguageService.T("Home_HealthFair") : LanguageService.T("Home_HealthNeedsAttention");
+            TxtHealthLabel.Text = !result.IsComplete ? LanguageService.T("Home_HealthIncomplete") : result.Score >= 80 ? LanguageService.T("Home_HealthGood") : result.Score >= 50 ? LanguageService.T("Home_HealthFair") : LanguageService.T("Home_HealthNeedsAttention");
 
             _lastHealthIssues = result.Issues;
             _lastScoreColor = scoreColor;

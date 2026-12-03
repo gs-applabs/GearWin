@@ -84,6 +84,69 @@ namespace OptimizerWpf.Tests
             Assert.StartsWith(LanguageService.T("Bloatware_Install"), row.AccessibleActionName);
         }
 
+        // G08: user-visible text comes from the 14-language catalog. A new Greek literal, or a new
+        // "Greek else English" branch, silently leaves the other twelve languages in English.
+        // The pinned counts are the reviewed non-catalog literals: a self-contained 14-language
+        // table, native language names, theme identity names, Store/shell input matching,
+        // hosts-file markers, PowerShell script comments and the installer-language skip label.
+        [Fact]
+        public void CodeHasNoNewGreekLiteralsOrTwoLanguageBranches()
+        {
+            var reviewed = new Dictionary<string, int>
+            {
+                ["MainWindow.xaml.cs"] = 6, ["Services/StoreGuiUpdateService.cs"] = 5, ["ThemeCatalog.cs"] = 3,
+                ["Services/DriverService.cs"] = 2, ["Services/NetworkService.cs"] = 2, ["ClassicMenuModel.cs"] = 1,
+                ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
+            };
+            var root = ViewsDir();
+            var problems = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (relative.StartsWith("bin/") || relative.StartsWith("obj/") || relative == "Services/LanguageService.cs") continue;
+                var source = File.ReadAllText(file);
+                if (Regex.IsMatch(source, @"LanguageService\.Current\s*[!=]=\s*""(el|en)"""))
+                    problems.Add(relative + ": branches on a language code");
+                var greek = StringLiterals(source).Count(text => Regex.IsMatch(text, @"[\u0391-\u03C9\u03AC-\u03CE]{2,}"));
+                reviewed.TryGetValue(relative, out var allowed);
+                if (greek > allowed) problems.Add($"{relative}: {greek} Greek literals, reviewed {allowed}");
+            }
+            Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        }
+
+        // Comments and character literals are consumed so that quotes inside them do not open a string.
+        private static IEnumerable<string> StringLiterals(string source) =>
+            Regex.Matches(source,
+                    @"//[^\n]*|/\*[\s\S]*?\*/|'(?:\\[^']+|[^'\\])'|(?<raw>""""""[\s\S]*?"""""")|(?<verbatim>(?:\$@|@\$|@)""(?:""""|[^""])*"")|(?<plain>""(?:\\.|[^""\\\n])*"")")
+                .Where(m => m.Groups["raw"].Success || m.Groups["verbatim"].Success || m.Groups["plain"].Success)
+                .Select(m => m.Value);
+
+        [Fact]
+        public void EveryCodeTranslationKeyExistsInTheCatalog()
+        {
+            var missing = new SortedSet<string>();
+            foreach (var file in Directory.EnumerateFiles(ViewsDir(), "*.cs", SearchOption.AllDirectories)
+                         .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+                foreach (Match m in Regex.Matches(File.ReadAllText(file), @"(?:LanguageService\.T|\bUnknown)\(""([A-Za-z0-9]+_[A-Za-z0-9_]+)""\)"))
+                    if (!LanguageService.AllTranslations["el"].ContainsKey(m.Groups[1].Value)) missing.Add(m.Groups[1].Value);
+            Assert.True(missing.Count == 0, "Unknown translation keys: " + string.Join(", ", missing));
+        }
+
+        [Fact]
+        public void FormattedMessagesKeepTheirArgumentsInEveryLanguage()
+        {
+            var greek = LanguageService.AllTranslations["el"];
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var (key, value) in dictionary)
+                {
+                    if (!Regex.IsMatch(key, "^(Core|HealthData|Mem|Clean|Check|Health|Home|Opt|Game|Vault|Tweak|Drill|Mig|Xfer|Apps|Dash|Placeholder)_")) continue;
+                    if (!greek.TryGetValue(key, out var reference)) continue;
+                    string Slots(string text) => string.Join(",", Regex.Matches(text, @"\{(\d+)[^}]*\}")
+                        .Select(m => m.Groups[1].Value).Distinct().OrderBy(x => x));
+                    Assert.True(Slots(reference) == Slots(value), $"{language}: {key}");
+                }
+        }
+
         [Fact]
         public void EveryRecommendedAppHasALogoSource()
         {

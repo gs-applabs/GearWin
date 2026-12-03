@@ -89,9 +89,7 @@ namespace OptimizerWpf.Views
             {
                 var target = await BackupService.PrepareTargetAsync(targetDrive);
                 if (!IsLoaded || generation != _viewGeneration) return;
-                var warning = LanguageService.Current == "el"
-                    ? "Επιβεβαιώστε τον τόμο αντιγράφου ασφαλείας. Τα παλαιότερα αντίγραφα ενδέχεται να επηρεαστούν από τη διαχείριση χώρου των Windows."
-                    : "Confirm the backup volume. Windows backup space management may affect older backups.";
+                var warning = LanguageService.T("Backup_VolumeWarning");
                 if (ThemedMessageBox.Show(
                         $"{warning}\n\n{target.Drive} — {target.Label}\nDisk {target.DiskNumber}\n{target.VolumeGuid}",
                         LanguageService.T("Backup_StartButton"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -157,9 +155,7 @@ namespace OptimizerWpf.Views
         private async void BtnExportOfflineClone_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button button || !button.IsEnabled) return;
-            string warning = LanguageService.Current == "el"
-                ? "Απαιτεί OFFLINE Linux Live. Η κλωνοποίηση καταστρέφει ΟΛΑ τα δεδομένα του δίσκου προορισμού και γράφει ΟΛΟΥΣ τους τομείς, ακόμη και τον κενό χώρο. Θέλετε να εξαγάγετε το πακέτο;"
-                : "EXPERT: Requires offline Linux Live. Cloning permanently ERASES the entire target disk and writes ALL sectors including unused space. Export recovery kit?";
+            string warning = LanguageService.T("Clone_OfflineWarning");
             if (ThemedMessageBox.Show(warning, "GearWin — Offline clone",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var folder = Path.Combine(System.AppContext.BaseDirectory, "Recovery");
@@ -337,7 +333,7 @@ namespace OptimizerWpf.Views
         private void TranslateTransferUi()
         {
             BtnOfflineRecoveryKit.Content = TransferLocalization.T(TransferText.OfflineKit);
-            BtnOfflineRecoveryKit.ToolTip = Translation("Εξαγωγή ZIP για ξεχωριστή εκκίνηση Linux Live. Δεν γράφει σε δίσκο προορισμού.", "Export ZIP for separately booted Linux Live. No target disk writes.");
+            BtnOfflineRecoveryKit.ToolTip = LanguageService.T("Clone_KitTooltip");
             TxtTransferTitle.Text = LanguageService.T("Transfer_Title");
             TxtTransferHelp.Text = LanguageService.T("Transfer_Help");
             BtnChooseFrom.Content = LanguageService.T("Transfer_SourceFolder");
@@ -360,9 +356,6 @@ namespace OptimizerWpf.Views
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
             TranslateMigrationPlanUi();
         }
-
-        private static string Translation(string greek, string english) =>
-            LanguageService.Current == "el" ? greek : english;
 
         private static string? ChooseFolder()
         {
@@ -393,19 +386,16 @@ namespace OptimizerWpf.Views
             {
                 var from = TxtTransferFrom.Text;
                 var to = TxtTransferTo.Text;
-                TxtTransferStatus.Text = Translation("Έλεγχος φακέλων…", "Checking folders…");
+                TxtTransferStatus.Text = LanguageService.T("Xfer_CheckingFolders");
                 var result = await TransferPreflight.InspectAsync(from, to, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded || generation != _viewGeneration) return;
-                TxtTransferStatus.Text = (result.Ready
-                    ? Translation("Έλεγχος ολοκληρώθηκε: ", "Preflight passed: ")
-                    : Translation("Ο έλεγχος δεν ολοκληρώθηκε: ", "Preflight blocked: ")) +
-                    Translation($"{result.FileCount:N0} αρχεία, {result.ByteCount:N0} bytes, {result.SkippedLinks:N0} παραλειφθέντες σύνδεσμοι. ",
-                        $"{result.FileCount:N0} files, {result.ByteCount:N0} bytes, {result.SkippedLinks:N0} skipped links. ") + result.Message;
+                TxtTransferStatus.Text = string.Format(LanguageService.T(result.Ready ? "Xfer_PreflightPassed" : "Xfer_PreflightBlocked"),
+                    result.FileCount, result.ByteCount, result.SkippedLinks, result.Message);
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = Translation("Ο έλεγχος ακυρώθηκε.", "Preflight canceled.");
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_PreflightCanceled");
             }
             catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
@@ -425,13 +415,12 @@ namespace OptimizerWpf.Views
             }
             if (string.IsNullOrWhiteSpace(TxtTransferFrom.Text) || string.IsNullOrWhiteSpace(TxtTransferTo.Text))
             {
-                TxtTransferStatus.Text = Translation("Επιλέξτε φακέλους.", "Select folders.");
+                TxtTransferStatus.Text = LanguageService.T("Xfer_SelectFolders");
                 return;
             }
             if (ThemedMessageBox.Show(
-                Translation("Θα αντιγραφούν τα περιεχόμενα σε νέο φάκελο στον προορισμό χωρίς αντικατάσταση αρχείων. Δεν μεταφέρονται δικαιώματα, χρονικές σημάνσεις, ρυθμίσεις εφαρμογών ή σύστημα εκκίνησης. Συνέχεια;",
-                    "Copy file contents into a new destination folder without overwriting existing files? ACLs, timestamps, app settings and boot state are not migrated."),
-                Translation("Μεταφορά αρχείων", "File transfer"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                LanguageService.T("Xfer_CopyConfirm"),
+                LanguageService.T("Xfer_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
@@ -441,17 +430,15 @@ namespace OptimizerWpf.Views
             TranslateTransferUi();
             try
             {
-                TxtTransferStatus.Text = Translation("Αντιγραφή και επαλήθευση…", "Copying and verifying…");
+                TxtTransferStatus.Text = LanguageService.T("Xfer_Copying");
                 var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
                 if (!IsLoaded || generation != _viewGeneration) return;
-                TxtTransferStatus.Text = (result.Complete
-                    ? Translation("Ολοκληρώθηκε: ", "Completed: ")
-                    : Translation("Μη ολοκληρωμένη μεταφορά: ", "Incomplete transfer: ")) +
-                    $"{result.CopiedFiles:N0} / {result.CopiedBytes:N0} bytes. {result.OutputDirectory} — {result.Message}";
+                TxtTransferStatus.Text = string.Format(LanguageService.T(result.Complete ? "Xfer_Completed" : "Xfer_Incomplete"),
+                    result.CopiedFiles, result.CopiedBytes, result.OutputDirectory, result.Message);
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
-                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = Translation("Η μεταφορά ακυρώθηκε.", "Transfer canceled.");
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_Canceled");
             }
             catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
             finally
@@ -473,15 +460,14 @@ namespace OptimizerWpf.Views
             var sources = new Microsoft.Win32.OpenFolderDialog
             {
                 Multiselect = true,
-                Title = Translation("Επιλέξτε έως 16 φακέλους ρυθμίσεων, δεδομένων ή saves", "Select up to 16 settings, data or game-save folders")
+                Title = LanguageService.T("Bundle_SelectSources")
             };
             if (sources.ShowDialog() != true) return;
             var target = new Microsoft.Win32.OpenFolderDialog
-            { Title = Translation("Φάκελος προορισμού πακέτου", "Bundle destination folder") };
+            { Title = LanguageService.T("Bundle_Destination") };
             if (target.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(
-                Translation("Θα αντιγραφούν μόνο οι φάκελοι που επιλέξατε, σε νέο πακέτο. Ελέγξτε για προσωπικά δεδομένα ή κωδικούς. Δεν θα εισαχθούν αυτόματα ρυθμίσεις στον νέο υπολογιστή. Συνέχεια;",
-                    "Only explicitly selected folders are copied into a new bundle. Review for personal data or credentials. Settings are not automatically imported on the new computer. Continue?"),
+                LanguageService.T("Bundle_Confirm"),
                 "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!IsLoaded || _viewLifetime == null || _transferCheck != null) return;
             int generation = _viewGeneration;
@@ -492,7 +478,7 @@ namespace OptimizerWpf.Views
             TranslateTransferUi();
             try
             {
-                TxtTransferStatus.Text = Translation("Δημιουργία και επαλήθευση πακέτου…", "Creating and verifying bundle…");
+                TxtTransferStatus.Text = LanguageService.T("Bundle_Creating");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
@@ -630,9 +616,8 @@ namespace OptimizerWpf.Views
         {
             if (!BtnAppsExport.IsEnabled) return;
             if (ThemedMessageBox.Show(
-                    Translation("Η λίστα περιέχει ονόματα και εκδόσεις εφαρμογών. Συνέχεια;",
-                                "The JSON contains app names and versions. Continue?"),
-                    Translation("Εξαγωγή εφαρμογών", "Export applications"),
+                    LanguageService.T("Apps_ExportConfirm"),
+                    LanguageService.T("Apps_ExportTitle"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             string[] selectedNames = [];
@@ -640,13 +625,13 @@ namespace OptimizerWpf.Views
             {
                 var files = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = Translation("Επιλέξτε έως 100 EXE (μόνο ονόματα)", "Select up to 100 EXEs (names only)"),
+                    Title = LanguageService.T("Apps_SelectExecutables"),
                     Filter = "Executable (*.exe)|*.exe", CheckFileExists = true, Multiselect = true
                 };
                 if (files.ShowDialog() != true) return;
                 if (files.FileNames.Length > 100)
                 {
-                    TxtAppsExportStatus.Text = Translation("Μέγιστο 100 αρχεία.", "Select no more than 100 files.");
+                    TxtAppsExportStatus.Text = LanguageService.T("Apps_MaxFiles");
                     return;
                 }
                 selectedNames = files.FileNames.Select(p => Path.GetFileName(p) ?? "").ToArray();
@@ -665,7 +650,7 @@ namespace OptimizerWpf.Views
             BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = false;
             try
             {
-                TxtAppsExportStatus.Text = Translation("Απογραφή εφαρμογών…", "Reading installed applications…");
+                TxtAppsExportStatus.Text = LanguageService.T("Apps_Reading");
                 var inventory = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(GearWin.Migration.ApplicationDiscovery.InspectHost));
                 // The shared read-only packaged-app scanner acquires its own core lease.
                 // Its broader migration result is never used for uninstall eligibility.
@@ -685,9 +670,7 @@ namespace OptimizerWpf.Views
                 string json = GearWin.Migration.MigrationDocuments.SerializeFile(inventory);
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     AppSettingsService.WriteIfChanged(Path.GetFullPath(picker.FileName), json, null)));
-                TxtAppsExportStatus.Text = Translation(
-                    $"Εξήχθησαν {inventory.Applications.Count:N0} εγγραφές, προειδοποιήσεις: {inventory.Warnings.Count:N0}. {picker.FileName}",
-                    $"Exported {inventory.Applications.Count:N0} entries, warnings: {inventory.Warnings.Count:N0}. {picker.FileName}");
+                TxtAppsExportStatus.Text = string.Format(LanguageService.T("Apps_Exported"), inventory.Applications.Count, inventory.Warnings.Count, picker.FileName);
             }
             catch (System.Exception ex)
             {

@@ -19,7 +19,6 @@ namespace OptimizerWpf.Views
         private bool _closed;
         private DiskDrilldownSnapshot? _snapshot;
         private IReadOnlyList<DiskSubfolderSize> _visible = Array.Empty<DiskSubfolderSize>();
-        private bool Greek => LanguageService.Current == "el";
 
         public DiskDrilldownWindow(string categoryLabel, IReadOnlyList<string> roots, IReadOnlyList<string>? excludedRoots = null)
         {
@@ -28,14 +27,14 @@ namespace OptimizerWpf.Views
             Title = $"{LanguageService.T("Drilldown_Title")}: {categoryLabel}";
             _roots = roots;
             _excludedRoots = excludedRoots ?? Array.Empty<string>();
-            Mode.ItemsSource = Greek ? new[] { "Φάκελοι", "Αρχεία", "Τύποι αρχείων" } : new[] { "Folders", "Files", "File types" };
-            FilterText.ToolTip = Greek ? "Φίλτρο στα εμφανιζόμενα αποτελέσματα" : "Filter retained results";
-            System.Windows.Automation.AutomationProperties.SetName(FilterText, Greek ? "Φίλτρο" : "Filter");
-            System.Windows.Automation.AutomationProperties.SetName(Mode, Greek ? "Κατηγορία αποτελεσμάτων" : "Result category");
-            ExportButton.Content = Greek ? "Εξαγωγή JSON" : "Export JSON";
-            BackButton.Content = Greek ? "Πίσω" : "Back";
-            OpenFolderItem.Header = Greek ? "Ανάλυση υποφακέλου" : "Analyze subfolder";
-            CopyPathItem.Header = Greek ? "Αντιγραφή διαδρομής" : "Copy path";
+            Mode.ItemsSource = new[] { LanguageService.T("Drill_Folders"), LanguageService.T("Drill_Files"), LanguageService.T("Drill_Types") };
+            FilterText.ToolTip = LanguageService.T("Drill_FilterTip");
+            System.Windows.Automation.AutomationProperties.SetName(FilterText, LanguageService.T("Drill_Filter"));
+            System.Windows.Automation.AutomationProperties.SetName(Mode, LanguageService.T("Drill_Category"));
+            ExportButton.Content = LanguageService.T("Drill_Export");
+            BackButton.Content = LanguageService.T("Drill_Back");
+            OpenFolderItem.Header = LanguageService.T("Drill_Analyze");
+            CopyPathItem.Header = LanguageService.T("Drill_CopyPath");
             ListResults.ContextMenu.Opened += (_, _) =>
             {
                 var row = ListResults.SelectedItem as DiskSubfolderSize;
@@ -77,8 +76,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceError(ex.Message);
-                if (!_closed) TxtStatus.Text = LanguageService.Current == "el"
-                    ? "Η ανάλυση δεν ολοκληρώθηκε." : "Analysis did not complete.";
+                if (!_closed) TxtStatus.Text = LanguageService.T("Drill_Failed");
             }
             finally
             {
@@ -97,14 +95,13 @@ namespace OptimizerWpf.Views
             var filter = FilterText.Text.Trim();
             _visible = rows.Select(row => Mode.SelectedIndex == 2 ? row with
             {
-                Name = row.Name == "" ? (Greek ? "Χωρίς επέκταση" : "No extension") :
-                    row.Name == "*" ? (Greek ? "Λοιποί τύποι (όριο απογραφής)" : "Other types (inventory cap)") : row.Name
+                Name = row.Name == "" ? LanguageService.T("Drill_NoExtension") :
+                    row.Name == "*" ? LanguageService.T("Drill_OtherTypes") : row.Name
             } : row).Where(row => filter.Length == 0 || row.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                 row.FullPath.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
             ListResults.ItemsSource = _visible;
-            TxtStatus.Text = Greek
-                ? $"Προσβάσιμα λογικά δεδομένα: {QuickCleanService.FormatSize(_snapshot.ObservedBytes)} · {_snapshot.FileCount:N0} αρχεία · εμφανίζονται {_visible.Count}/{rows.Count}. Όριο {_snapshot.RetainedLimit} μεγαλύτερων φακέλων/αρχείων. Δεν είναι μέτρηση δεσμευμένου χώρου."
-                : $"Accessible logical data: {QuickCleanService.FormatSize(_snapshot.ObservedBytes)} · {_snapshot.FileCount:N0} files · showing {_visible.Count}/{rows.Count}. Top {_snapshot.RetainedLimit} folder/file limit. Not allocated disk space.";
+            TxtStatus.Text = string.Format(LanguageService.T("Drill_Summary"), QuickCleanService.FormatSize(_snapshot.ObservedBytes),
+                _snapshot.FileCount, _visible.Count, rows.Count, _snapshot.RetainedLimit);
             DrawMap();
         }
 
@@ -175,7 +172,7 @@ namespace OptimizerWpf.Views
             if (!MaintenancePaths.IsOrdinaryLocalPath(row!.FullPath, allowRemovable: true) ||
                 !System.IO.Directory.Exists(row.FullPath))
             {
-                TxtStatus.Text = Greek ? "Ο φάκελος δεν είναι διαθέσιμος." : "Folder unavailable.";
+                TxtStatus.Text = LanguageService.T("Drill_FolderUnavailable");
                 return;
             }
             _history.Push(_roots);
@@ -237,7 +234,7 @@ namespace OptimizerWpf.Views
                     scope = "Accessible logical bytes; skipped/unavailable paths and capped result lists are not a complete disk inventory",
                     roots = _roots, excludedRoots = _excludedRoots, snapshot = _snapshot
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                TxtStatus.Text = Greek ? "Η απογραφή εξήχθη." : "Inventory exported.";
+                TxtStatus.Text = LanguageService.T("Drill_Exported");
             }
             catch (Exception ex) { TxtStatus.Text = ex.Message; }
         }
