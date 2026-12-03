@@ -18,6 +18,7 @@ namespace OptimizerWpf.Views
         public TrayPopupWindow()
         {
             InitializeComponent();
+            ThemeManager.AttachWindow(this);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
             _timer.Tick += OnTick;
         }

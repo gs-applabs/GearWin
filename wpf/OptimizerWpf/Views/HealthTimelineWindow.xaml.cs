@@ -14,6 +14,7 @@ namespace OptimizerWpf.Views
         public HealthTimelineWindow()
         {
             InitializeComponent();
+            ThemeManager.AttachWindow(this);
             _lifetime = new ViewLifetime(this);
             Loaded += async (_, _) => await LoadAsync();
         }

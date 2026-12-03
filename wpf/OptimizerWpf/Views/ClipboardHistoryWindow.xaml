@@ -50,7 +50,8 @@
                                                    Foreground="{DynamicResource TextBrush}" FontSize="12" Padding="4"/>
                                     </Border>
                                     <Button Grid.Column="1" Content="✕" Width="18" Height="18" Padding="0" FontSize="9" Style="{StaticResource FlatButtonStyle}"
-                                            Click="BtnRemoveItem_Click" Tag="{Binding}"/>
+                                            Click="BtnRemoveItem_Click" Tag="{Binding}"
+                                            ToolTip="{tr:Tr Remove}" AutomationProperties.Name="{tr:Tr Remove}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
