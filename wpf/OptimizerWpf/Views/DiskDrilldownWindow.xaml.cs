@@ -102,11 +102,13 @@ namespace OptimizerWpf.Views
             ListResults.ItemsSource = _visible;
             TxtStatus.Text = string.Format(LanguageService.T("Drill_Summary"), QuickCleanService.FormatSize(_snapshot.ObservedBytes),
                 _snapshot.FileCount, _visible.Count, rows.Count, _snapshot.RetainedLimit);
+            if (_snapshot.SkippedFolders > 0)
+                TxtStatus.Text += " " + string.Format(LanguageService.T("Disk_Skipped"), _snapshot.SkippedFolders);
             DrawMap();
         }
 
-        // Slice-and-dice treemap: area is proportional to the displayed logical
-        // bytes only. No minimum width that would inflate tiny entries.
+        // Slice-and-dice treemap: area is proportional to the displayed space on
+        // disk only. No minimum width that would inflate tiny entries.
         private void DrawMap()
         {
             if (MapCanvas == null) return;

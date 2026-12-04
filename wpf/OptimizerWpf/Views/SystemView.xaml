@@ -268,6 +268,8 @@
                               DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtReviewDuplicate}" Margin="0,0,0,6"/>
                     <Button x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
+                    <Button x:Name="BtnRecycleReviewed" Content="{tr:Tr Sys_DupRecycle}" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                            HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="False" Click="BtnRecycleReviewed_Click"/>
                     <TextBlock x:Name="TxtReviewHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                     <TextBlock x:Name="TxtDiagnosticTitle" Text="{tr:Tr Sys_DiagnosticCleanupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,10,0,4"/>
                     <TextBlock x:Name="TxtDiagnosticHelp" Text="{tr:Tr Sys_DiagnosticCleanupHelp}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>

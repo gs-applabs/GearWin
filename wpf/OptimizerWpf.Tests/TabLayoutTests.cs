@@ -298,6 +298,8 @@ namespace OptimizerWpf.Tests
         [InlineData("Bloatware", 1, "Bloatware_UsageReview")]
         [InlineData("Network", 0, "Network_PasswordManagerTitle")]
         [InlineData("Network", 0, "Network_WifiPasswordsTitle")]
+        [InlineData("Bloatware", 0, "Opt_SectionUpdates")]
+        [InlineData("Health", 2, "Sys_DiagnosticCleanupTitle")]
         [InlineData("System", 1, "Migration_ExportProfile")]
         [InlineData("System", 1, "Migration_CreatePlan")]
         [InlineData("System", 1, "Migration_CompareDestination")]

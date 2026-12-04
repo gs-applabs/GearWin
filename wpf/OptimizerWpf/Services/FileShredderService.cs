@@ -157,19 +157,36 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                if (!MaintenancePaths.IsOrdinaryLocalPath(path) || !File.Exists(path) ||
-                    MaintenancePaths.IsProtectedMaintenancePath(path)) return false;
-                var full = Path.GetFullPath(path);
-                foreach (var special in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System,
-                    Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
-                    Environment.SpecialFolder.CommonApplicationData })
-                {
-                    var root = Environment.GetFolderPath(special);
-                    if (!string.IsNullOrEmpty(root) && MaintenancePaths.IsWithin(root, full)) return false;
-                }
-                return true;
+                return MaintenancePaths.IsOrdinaryLocalPath(path) && File.Exists(path) &&
+                    !MaintenancePaths.IsProtectedMaintenancePath(path) && !IsInSystemFolder(path);
             }
             catch { return false; }
+        }
+
+        // The review extension is protected from every cleaner. Only the explicit reclaim step
+        // may act on it, and only where the original file itself was an allowed target.
+        internal static bool IsAllowedReviewedCopy(string original, string reviewed)
+        {
+            try
+            {
+                return DuplicateFileService.IsReviewDestination(original, reviewed) &&
+                    MaintenancePaths.IsOrdinaryLocalPath(reviewed) && File.Exists(reviewed) &&
+                    !MaintenancePaths.IsProtectedMaintenancePath(original) && !IsInSystemFolder(reviewed);
+            }
+            catch { return false; }
+        }
+
+        private static bool IsInSystemFolder(string path)
+        {
+            var full = Path.GetFullPath(path);
+            foreach (var special in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System,
+                Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+                Environment.SpecialFolder.CommonApplicationData })
+            {
+                var root = Environment.GetFolderPath(special);
+                if (!string.IsNullOrEmpty(root) && MaintenancePaths.IsWithin(root, full)) return true;
+            }
+            return false;
         }
 
         // A single overwrite limits avoidable writes. This is not a guarantee of erasure on SSDs.
@@ -178,7 +195,9 @@ namespace OptimizerWpf.Services
         public static async Task<bool> ShredFileAsync(string path, int passes = 1) =>
             await ShredDetailedAsync(path, passes).ConfigureAwait(false) == ShredOutcome.Removed;
 
-        internal static Task<ShredOutcome> ShredDetailedAsync(string path, int passes = 1)
+        // The two callbacks exist for fault and race injection; the application passes neither.
+        internal static Task<ShredOutcome> ShredDetailedAsync(string path, int passes = 1,
+            Action? beforeOpen = null, Action<long>? afterWrite = null)
         {
             // Bind the request to a snapshot before admission. Do not overwrite
             // a replacement or modified file that appeared while queued.
@@ -190,6 +209,7 @@ namespace OptimizerWpf.Services
                 bool writeAttempted = false;
                 try
                 {
+                    beforeOpen?.Invoke();
                     if (!IsAllowedTarget(full)) return ShredOutcome.Rejected;
                     // Request delete access before modifying anything. Refuse a
                     // final-component link and keep exclusive ownership until
@@ -214,6 +234,7 @@ namespace OptimizerWpf.Services
                                 writeAttempted = true; // even a throwing write may change bytes
                                 stream.Write(buffer, 0, chunk);
                                 remaining -= chunk;
+                                afterWrite?.Invoke(length - remaining);
                             }
                             stream.Flush(flushToDisk: true);
                         }

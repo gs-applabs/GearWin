@@ -21,6 +21,25 @@ public class InterfaceCoverageTests
             return !relative.StartsWith("bin/") && !relative.StartsWith("obj/");
         });
 
+    // G02: every visible card on a main page can be found by its title.
+    [Fact]
+    public void EveryVisibleCardTitleOnMainPagesIsSearchable()
+    {
+        var pageHeaders = new[] { "Advanced_Header", "Bloatware_Header", "Network_Header", "Sys_InfoHeader" };
+        var indexed = File.ReadAllText(Path.Combine(AppRoot(), "MainWindow.xaml.cs"));
+        var missing = new List<string>();
+        foreach (var file in Xaml().Where(path => path.EndsWith("View.xaml", StringComparison.Ordinal) || path.EndsWith("Card.xaml", StringComparison.Ordinal) || path.EndsWith("Cards.xaml", StringComparison.Ordinal)))
+            foreach (var element in XDocument.Load(file).Descendants().Where(e => e.Name.LocalName == "TextBlock"))
+            {
+                if (element.Attribute("Style")?.Value.Contains("CardTitleStyle") != true ||
+                    element.AncestorsAndSelf().Any(e => e.Attribute("Visibility")?.Value == "Collapsed")) continue;
+                var key = Regex.Match(element.Attribute("Text")?.Value ?? "", @"^\{tr:Tr (\w+)\}$").Groups[1].Value;
+                if (key.Length > 0 && !pageHeaders.Contains(key) && !indexed.Contains("\"" + key + "\""))
+                    missing.Add(Path.GetFileName(file) + ":" + key);
+            }
+        Assert.Empty(missing);
+    }
+
     // G07: theme, corners and right-to-left layout are applied through one attach call.
     [Fact]
     public void EveryWindowFollowsThemeAndReadingDirection()

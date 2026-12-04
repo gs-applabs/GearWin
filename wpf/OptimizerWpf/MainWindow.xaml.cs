@@ -472,12 +472,12 @@ public partial class MainWindow : Window
     private static readonly (string Tag, string[] CardKeys)[] CardIndex =
     {
         ("Home", new[] { "Home_PerfMonitoring", "Home_HealthScore", "Home_Pinned", "Home_UpdatesTitle", "Home_SecurityTitle", "Home_DiskAnalysis", "Home_RecentActivity" }),
-        ("Bloatware#0", new[] { "Optimization_SoftwareUpdate", "Opt_WindowsUpdatesCardTitle", "Opt_NightlyUpdates", "Optimization_Drivers", "Optimization_DriverStore", "Advanced_GhostDevices" }),
+        ("Bloatware#0", new[] { "Opt_SectionUpdates", "Optimization_SoftwareUpdate", "Opt_WindowsUpdatesCardTitle", "Opt_NightlyUpdates", "Optimization_Drivers", "Optimization_DriverStore", "Advanced_GhostDevices" }),
         ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall", "Bloatware_UsageReview" }),
         ("Health#0", new[] { "Timeline_Title" }),
         ("System#1", new[] { "Appr_FontsInstalledTitle", "Appr_FontsSuggestedTitle" }),
         ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark" }),
-        ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder" }),
+        ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder", "Sys_DiagnosticCleanupTitle" }),
         ("Health#3", new[] { "Advanced_ScheduledTasks", "Advanced_BootTimeline", "System_Startup", "System_Services" }),
         ("Health#0", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),
         ("Network#0", new[] { "Network_PrivacyTitle", "Network_PasswordManagerTitle", "Network_WifiPasswordsTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),

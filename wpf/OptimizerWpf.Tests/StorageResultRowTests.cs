@@ -58,6 +58,9 @@ public class StorageResultRowTests
         Assert.Equal("#FF9E9E9E", Row(@"C:\Program Files\app.exe", 1).SafetyColor); // Χαμηλή -> γκρι
     }
 
+    // A multiple of every common NTFS cluster size, so size on disk equals length.
+    private const int Unit = 64 * 1024;
+
     [Fact]
     public void DiskCategoryExcludesNestedGameRootsAndPreservesSiblingPrefixes()
     {
@@ -68,11 +71,11 @@ public class StorageResultRowTests
         System.IO.Directory.CreateDirectory(sibling);
         try
         {
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(game, "game.bin"), new byte[100]);
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(sibling, "app.bin"), new byte[200]);
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.bin"), new byte[50]);
-            Assert.Equal(250L, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root, new[] { game }));
-            Assert.Equal(350L, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root));
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(game, "game.bin"), new byte[2 * Unit]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(sibling, "app.bin"), new byte[4 * Unit]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.bin"), new byte[Unit]);
+            Assert.Equal(5L * Unit, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root, new[] { game }));
+            Assert.Equal(7L * Unit, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root));
             Assert.Single(OptimizerWpf.Services.DiskAnalysisService.CanonicalRoots(new[] { game, root, sibling }));
         }
         finally { System.IO.Directory.Delete(root, true); }
@@ -85,24 +88,24 @@ public class StorageResultRowTests
         System.IO.Directory.CreateDirectory(root);
         try
         {
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.txt"), new byte[100]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.txt"), new byte[100 * Unit]);
             for (int n = 1; n <= 20; n++)
             {
                 var folder = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "folder" + n));
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder.FullName, "data.bin"), new byte[n]);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder.FullName, "data.bin"), new byte[n * Unit]);
             }
             var excluded = System.IO.Path.Combine(root, "folder20");
             var snapshot = await OptimizerWpf.Services.DiskAnalysisService.DetailedDrilldownAsync(
                 new[] { root }, default, new[] { excluded }, 10);
-            Assert.Equal(290L, snapshot.ObservedBytes);
+            Assert.Equal(290L * Unit, snapshot.ObservedBytes);
             Assert.Equal(20L, snapshot.FileCount);
             Assert.Equal(19, snapshot.FolderCount);
             Assert.Equal(10, snapshot.Files.Count);
             Assert.Equal(10, snapshot.Folders.Count);
-            Assert.Equal(100L, snapshot.Files[0].Bytes);
-            Assert.Equal(19L, snapshot.Folders[0].Bytes);
-            Assert.Contains(snapshot.Types, row => row.Name == ".txt" && row.Bytes == 100);
-            Assert.Contains(snapshot.Types, row => row.Name == ".bin" && row.Bytes == 190);
+            Assert.Equal(100L * Unit, snapshot.Files[0].Bytes);
+            Assert.Equal(19L * Unit, snapshot.Folders[0].Bytes);
+            Assert.Contains(snapshot.Types, row => row.Name == ".txt" && row.Bytes == 100 * Unit);
+            Assert.Contains(snapshot.Types, row => row.Name == ".bin" && row.Bytes == 190 * Unit);
         }
         finally { System.IO.Directory.Delete(root, true); }
     }

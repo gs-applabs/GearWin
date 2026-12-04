@@ -238,6 +238,47 @@ namespace OptimizerWpf.Services
             }, ct), ct: ct);
         }
 
+        // Second, separate step: the copy renamed for review goes to the Recycle Bin only while
+        // the kept file is still the same bytes and stays read-locked.
+        internal static Task<bool> RecycleReviewedAsync(DuplicateGroup group, string keep, string original,
+            string reviewed, CancellationToken ct = default, Func<string, bool>? send = null)
+        {
+            if (string.Equals(keep, original, StringComparison.OrdinalIgnoreCase) ||
+                group.Digest is not { Length: 64 } || group.Evidence == null ||
+                !group.Evidence.TryGetValue(keep, out var keepExpected) ||
+                !group.Evidence.TryGetValue(original, out var reviewedExpected) ||
+                !IsReviewDestination(original, reviewed))
+                return Task.FromResult(false);
+            send ??= RecycleBinSender.Send;
+            return GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() =>
+            {
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!FileShredderService.IsAllowedTarget(keep) || !FileShredderService.IsAllowedReviewedCopy(original, reviewed))
+                        return false;
+                    bool Unchanged(Microsoft.Win32.SafeHandles.SafeFileHandle handle) =>
+                        FileShredderService.GetFileInformationByHandle(handle, out var now) &&
+                        FileShredderService.SafeIdentity(now) && FileShredderService.SameSnapshot(now, reviewedExpected) &&
+                        FileShredderService.ResolvedPathEquals(handle, reviewed);
+                    using var keepHandle = FileShredderService.OpenDuplicateReviewHandle(keep, false);
+                    if (keepHandle.IsInvalid || !Valid(keepHandle, keep, keepExpected)) return false;
+                    using var kept = new FileStream(keepHandle, FileAccess.Read);
+                    if (kept.Length != group.SizeBytes || Digest(kept, ct) != group.Digest) return false;
+                    using (var handle = FileShredderService.OpenDuplicateReviewHandle(reviewed, false))
+                    {
+                        if (handle.IsInvalid || !Unchanged(handle)) return false;
+                        using var copy = new FileStream(handle, FileAccess.Read);
+                        if (copy.Length != group.SizeBytes || Digest(copy, ct) != group.Digest) return false;
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    return send(reviewed) && Valid(keepHandle, keep, keepExpected);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { return false; }
+            }, ct), ct: ct);
+        }
+
         private static bool Valid(Microsoft.Win32.SafeHandles.SafeFileHandle handle, string path,
             FileShredderService.FileIdentity expected) =>
             FileShredderService.GetFileInformationByHandle(handle, out var now) &&

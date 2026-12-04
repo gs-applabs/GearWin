@@ -14,15 +14,21 @@ namespace OptimizerWpf.Services
     {
         public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
     }
-    public record DiskAnalysisResult(double TotalUsedGb, IReadOnlyList<DiskCategory> Categories);
+    public record DiskAnalysisResult(double TotalUsedGb, IReadOnlyList<DiskCategory> Categories)
+    {
+        public int SkippedFolders { get; init; }
+    }
     public record DiskSubfolderSize(string Name, double SizeGb)
     {
         public string FullPath { get; init; } = "";
-        public long Bytes { get; init; }
+        public long Bytes { get; init; } // space on disk
     }
     internal record DiskDrilldownSnapshot(IReadOnlyList<DiskSubfolderSize> Folders,
         IReadOnlyList<DiskSubfolderSize> Files, IReadOnlyList<DiskSubfolderSize> Types,
-        long ObservedBytes, long FileCount, int FolderCount, int RetainedLimit);
+        long ObservedBytes, long FileCount, int FolderCount, int RetainedLimit)
+    {
+        public int SkippedFolders { get; init; }
+    }
 
     // C# port of the category-detection scan script embedded in Optimizer.ps1's
     // Start-DiskCategoryAnalysis (line ~18167) - same category roots (Steam/Epic/Origin/EA/GOG/
@@ -40,11 +46,20 @@ namespace OptimizerWpf.Services
         // σαρώσεις να το ελέγχουν ανά αρχείο χωρίς να αλλάξουν όλες οι υπογραφές.
         [ThreadStatic] private static System.Threading.CancellationToken _ct;
 
+        // One scan counts a hard-linked file once and remembers folders it could not read.
+        private sealed class Tally
+        {
+            private readonly HashSet<ulong> _seen = new();
+            internal int Skipped;
+            internal bool FirstLink(ulong fileId) => fileId == 0 || _seen.Add(fileId);
+        }
+
         private static DiskAnalysisResult Analyze(string driveLetter)
         {
             var driveRoot = driveLetter.TrimEnd('\\') + "\\";
             var categories = new List<DiskCategory>();
             var usedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var tally = new Tally();
 
             var gameRoots = new[]
             {
@@ -65,7 +80,7 @@ namespace OptimizerWpf.Services
             {
                 var canonical = CanonicalRoots(roots);
                 var excluded = usedRoots.ToArray();
-                var bytes = canonical.Sum(root => GetFolderSizeBytes(root, excluded));
+                var bytes = canonical.Sum(root => Measure(root, excluded, null, tally));
                 categories.Add(new DiskCategory(name, bytes / 1_073_741_824.0, canonical)
                     { ExcludedRoots = excluded });
                 foreach (var root in canonical) usedRoots.Add(root);
@@ -95,7 +110,8 @@ namespace OptimizerWpf.Services
             var otherBytes = Math.Max(0, totalUsedBytes - categorizedBytes);
             categories.Add(new DiskCategory("Other", otherBytes / 1_073_741_824.0, Array.Empty<string>()));
 
-            return new DiskAnalysisResult(Math.Round(totalUsedBytes / 1_073_741_824.0, 2), categories);
+            return new DiskAnalysisResult(Math.Round(totalUsedBytes / 1_073_741_824.0, 2), categories)
+                { SkippedFolders = tally.Skipped };
         }
 
         private static string? UserFolderOnDrive(string? folderPath, string driveRoot)
@@ -145,6 +161,7 @@ namespace OptimizerWpf.Services
             var types = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             long bytes = 0, fileCount = 0, overflow = 0;
             int folderCount = 0;
+            var tally = new Tally();
             const int typeLimit = 256;
             static DiskSubfolderSize Row(string name, string path, long size) =>
                 new(name, size / 1073741824.0) { FullPath = path, Bytes = size };
@@ -168,12 +185,16 @@ namespace OptimizerWpf.Services
                 _ct.ThrowIfCancellationRequested();
                 if (IsExcluded(root, excluded) || !MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true)) continue;
                 // Include files immediately within each root, not just folders.
-                foreach (var file in EnumerateSafely(() => Directory.EnumerateFiles(root, "*", ScanOptions)))
-                    if (TryReadFileSize(file, out long size)) Observe(file, size);
-                foreach (var sub in SafeEnumerateDirectories(root))
+                var children = new List<DirectoryListing.Entry>();
+                if (!DirectoryListing.TryList(root, children, _ct)) tally.Skipped++;
+                foreach (var entry in children)
+                    if (!entry.IsDirectory && tally.FirstLink(entry.FileId)) Observe(Path.Combine(root, entry.Name), entry.Allocated);
+                foreach (var child in children)
                 {
+                    if (!child.IsDirectory || child.IsLink) continue;
+                    var sub = Path.Combine(root, child.Name);
                     if (IsExcluded(sub, excluded)) continue;
-                    var size = GetFolderSizeBytes(sub, excluded, Observe);
+                    var size = Measure(sub, excluded, Observe, tally);
                     folderCount++;
                     if (size > 0) Keep(folders, Row(Path.GetFileName(sub), sub, size));
                 }
@@ -182,94 +203,42 @@ namespace OptimizerWpf.Services
             if (overflow > 0) typeRows.Add(Row("*", "", overflow));
             static DiskSubfolderSize[] Sorted(PriorityQueue<DiskSubfolderSize, long> queue) =>
                 queue.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ThenBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase).ToArray();
-            return new(Sorted(folders), Sorted(files), typeRows.OrderByDescending(x => x.Bytes).ToArray(), bytes, fileCount, folderCount, limit);
+            return new(Sorted(folders), Sorted(files), typeRows.OrderByDescending(x => x.Bytes).ToArray(), bytes, fileCount, folderCount, limit)
+                { SkippedFolders = tally.Skipped };
         }
 
-        private static bool TryReadFileSize(string file, out long size)
-        {
-            size = 0;
-            try
-            {
-                var info = new FileInfo(file);
-                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) return false;
-                size = info.Length;
-                return size >= 0;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
-        }
+        internal static long GetFolderSizeBytes(string? path, IReadOnlyList<string>? excluded = null, Action<string, long>? observe = null) =>
+            Measure(path, excluded ?? Array.Empty<string>(), observe, new Tally());
 
-        internal static long GetFolderSizeBytes(string? path, IReadOnlyList<string>? excluded = null, Action<string, long>? observe = null)
+        // Space used on disk. Unreadable folders are counted, never silently treated as empty,
+        // and links are not followed.
+        private static long Measure(string? path, IReadOnlyList<string> excluded, Action<string, long>? observe, Tally tally)
         {
             if (string.IsNullOrEmpty(path) || !MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true)) return 0;
             long sum = 0;
-            foreach (var file in SafeEnumerateFiles(path, excluded ?? Array.Empty<string>()))
-            {
-                _ct.ThrowIfCancellationRequested();
-                if (TryReadFileSize(file, out long size)) { sum += size; observe?.Invoke(file, size); }
-            }
-            return sum;
-        }
-
-        // Get-ChildItem -Recurse -ErrorAction SilentlyContinue's equivalent - individual
-        // access-denied subfolders (many exist under Program Files/Windows) must not abort the
-        // whole scan, matching the PowerShell version's -ErrorAction SilentlyContinue.
-        private static readonly EnumerationOptions ScanOptions = new()
-        {
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-            RecurseSubdirectories = false
-        };
-
-        private static IEnumerable<string> SafeEnumerateFiles(string root, IReadOnlyList<string> excluded)
-        {
             var stack = new Stack<string>();
-            stack.Push(root);
+            var entries = new List<DirectoryListing.Entry>();
+            stack.Push(path);
             while (stack.Count > 0)
             {
                 _ct.ThrowIfCancellationRequested();
-                var dir = stack.Pop();
-                if (!IsOrdinaryDirectory(dir) || IsExcluded(dir, excluded)) continue;
-                foreach (var file in EnumerateSafely(() => Directory.EnumerateFiles(dir, "*", ScanOptions)))
+                var directory = stack.Pop();
+                if (IsExcluded(directory, excluded)) continue;
+                if (!DirectoryListing.TryList(directory, entries, _ct)) tally.Skipped++;
+                foreach (var entry in entries)
                 {
-                    _ct.ThrowIfCancellationRequested();
-                    yield return file;
-                }
-                foreach (var sub in SafeEnumerateDirectories(dir))
-                {
-                    _ct.ThrowIfCancellationRequested();
-                    stack.Push(sub);
-                }
-            }
-        }
-
-        private static bool IsOrdinaryDirectory(string path)
-        {
-            try { return (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
-        }
-
-        private static IEnumerable<string> EnumerateSafely(Func<IEnumerable<string>> source)
-        {
-            IEnumerator<string> iterator;
-            try { iterator = source().GetEnumerator(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
-            using (iterator)
-            {
-                while (true)
-                {
-                    _ct.ThrowIfCancellationRequested();
-                    bool more;
-                    try { more = iterator.MoveNext(); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
-                    if (!more) yield break;
-                    yield return iterator.Current;
+                    if (entry.IsDirectory)
+                    {
+                        if (!entry.IsLink) stack.Push(Path.Combine(directory, entry.Name));
+                    }
+                    else if (tally.FirstLink(entry.FileId))
+                    {
+                        sum += entry.Allocated;
+                        observe?.Invoke(Path.Combine(directory, entry.Name), entry.Allocated);
+                    }
                 }
             }
+            return sum;
         }
-
-        private static IEnumerable<string> SafeEnumerateDirectories(string root) =>
-            IsOrdinaryDirectory(root)
-                ? EnumerateSafely(() => Directory.EnumerateDirectories(root, "*", ScanOptions))
-                : Array.Empty<string>();
     }
 }

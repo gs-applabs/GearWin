@@ -60,6 +60,27 @@ namespace OptimizerWpf.Services
             host.Equals("githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
             host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
 
+        internal const int MaxArchiveBytes = 5 * 1024 * 1024;
+        private const long MaxExtractedBytes = 30 * 1024 * 1024;
+
+        // SHA-256 of ViVeTool v0.3.4, as published independently by the winget and Scoop
+        // manifests. That release has no digest on GitHub itself.
+        private static readonly string[] KnownArchives =
+        {
+            "cc27f073f3fe5dd2c3d947faf558fd4b2f8e34454f812689b0d65ee8a52e4147", // IntelAmd
+            "30ad9a4912686355bfce60e1d7bef608735475b7e2160d67418eed8f5e3ba8c7", // SnapdragonArm64
+        };
+
+        // The tool runs elevated, so an archive nothing vouches for is refused.
+        internal static bool IsVerifiedArchive(byte[] bytes, string? publishedDigest, IReadOnlyList<string>? known = null)
+        {
+            if (bytes.Length == 0 || bytes.Length > MaxArchiveBytes) return false;
+            var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            if (publishedDigest != null && publishedDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                return actual.Equals(publishedDigest["sha256:".Length..], StringComparison.OrdinalIgnoreCase);
+            return (known ?? KnownArchives).Contains(actual, StringComparer.OrdinalIgnoreCase);
+        }
+
         private static string? DigestOf(JsonElement asset) =>
             asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
 
@@ -105,15 +126,18 @@ namespace OptimizerWpf.Services
                 if (!Uri.TryCreate(assetUrl, UriKind.Absolute, out var assetUri) || assetUri.Scheme != Uri.UriSchemeHttps || !IsGitHubHost(assetUri.Host))
                     throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
 
-                var bytes = await http.GetByteArrayAsync(assetUrl);
-                // Το vivetool.exe τρέχει elevated: αν το GitHub δημοσιεύει SHA-256 για το asset, πρέπει να ταιριάζει πριν ανοίξει το zip.
-                if (assetDigest != null && assetDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-                {
-                    var actualHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-                    if (!actualHash.Equals(assetDigest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("SHA-256 mismatch: the downloaded ViVeTool archive does not match the digest published by GitHub.");
-                }
+                http.MaxResponseContentBufferSize = MaxArchiveBytes;
+                using var response = await http.GetAsync(assetUri);
+                response.EnsureSuccessStatusCode();
+                var served = response.RequestMessage?.RequestUri;
+                if (served == null || served.Scheme != Uri.UriSchemeHttps || !IsGitHubHost(served.Host))
+                    throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                if (!IsVerifiedArchive(bytes, assetDigest))
+                    throw new InvalidOperationException(LanguageService.T("Vive_Unverified"));
                 using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+                if (archive.Entries.Count > 64 || archive.Entries.Sum(en => en.Length) > MaxExtractedBytes)
+                    throw new InvalidOperationException(LanguageService.T("Vive_Unverified"));
                 var exeEntry = archive.Entries.FirstOrDefault(en => string.Equals(en.Name, "ViVeTool.exe", StringComparison.OrdinalIgnoreCase));
                 if (exeEntry == null) throw new InvalidOperationException(LanguageService.T("Vive_ExeNotFound"));
 

@@ -1034,7 +1034,9 @@ namespace OptimizerWpf.Views
             }
 
             if (_unloaded || topology != HomeDiskMetadataService.TopologyGeneration || AnalysisDrive != driveName) return;
-            TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisTotalPrefix")}{result.TotalUsedGb:0.0} GB ({driveName})";
+            TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisTotalPrefix")}{result.TotalUsedGb:0.0} GB ({driveName})" +
+                "\n" + LanguageService.T("Disk_OnDisk") +
+                (result.SkippedFolders > 0 ? " " + string.Format(LanguageService.T("Disk_Skipped"), result.SkippedFolders) : "");
 
             var cats = result.Categories.Where(c => c.SizeGb > 0).OrderByDescending(c => c.SizeGb).ToList();
             if (cats.Count == 0) return;

@@ -71,6 +71,7 @@ namespace OptimizerWpf.Views
                 BtnCleanDiagnosticDumps.IsEnabled = false;
                 ListDuplicateGroups.ItemsSource = null;
                 BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
+                ForgetReviewedCopy();
             };
         }
 
@@ -398,6 +399,7 @@ namespace OptimizerWpf.Views
             ListDuplicateGroups.ItemsSource = null;
             BtnCopyDuplicatePaths.IsEnabled = false;
             BtnReviewDuplicate.IsEnabled = false;
+            ForgetReviewedCopy();
             BtnFindDuplicates.IsEnabled = false;
             BtnCancelDuplicates.IsEnabled = true;
             TxtDuplicateStatus.Text = LanguageService.T("Sys_SearchingDuplicates");
@@ -457,6 +459,44 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
         }
 
+        private (DuplicateGroup Group, string Keep, string Original, string Reviewed)? _reviewedCopy;
+
+        private void ForgetReviewedCopy()
+        {
+            _reviewedCopy = null;
+            BtnRecycleReviewed.IsEnabled = false;
+        }
+
+        private async void BtnRecycleReviewed_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateReviewBusy || _duplicateScan != null || _viewLifetime == null || _reviewedCopy is not { } copy) return;
+            var lifetime = _viewLifetime;
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DupKeepPath"), copy.Keep) + "\n\n" +
+                string.Format(LanguageService.T("Sys_DupRecycleConfirm"), copy.Reviewed),
+                LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy || _reviewedCopy != copy) return;
+            _duplicateReviewBusy = true;
+            ForgetReviewedCopy();
+            BtnFindDuplicates.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
+            try
+            {
+                bool done = await DuplicateFileService.RecycleReviewedAsync(copy.Group, copy.Keep, copy.Original, copy.Reviewed, lifetime.Token);
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = string.Format(LanguageService.T(done ? "Sys_DupRecycled" : "Sys_DupRecycleFailed"), copy.Reviewed);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+            }
+            finally
+            {
+                _duplicateReviewBusy = false;
+                BtnFindDuplicates.IsEnabled = true;
+            }
+        }
+
         private async void BtnReviewDuplicate_Click(object sender, RoutedEventArgs e)
         {
             if (_duplicateReviewBusy || _duplicateScan != null || _viewLifetime == null ||
@@ -492,6 +532,11 @@ namespace OptimizerWpf.Views
                     DuplicateFileService.ReviewOutcome.RenameUnconfirmed => string.Format(LanguageService.T("Sys_DupUnconfirmed"), destination),
                     _ => LanguageService.T("Sys_DupRejected")
                 };
+                if (outcome == DuplicateFileService.ReviewOutcome.Renamed)
+                {
+                    _reviewedCopy = (group.Group, keep.Path, target.Path, destination);
+                    BtnRecycleReviewed.IsEnabled = true;
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
