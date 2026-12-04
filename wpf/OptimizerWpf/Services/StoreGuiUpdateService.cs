@@ -119,7 +119,7 @@ namespace OptimizerWpf.Services
                     var row = win == null ? null : FindRow(win, wanted);
                     if (!started && row == null && !navigated)
                     {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(StoreUri) { UseShellExecute = true })?.Dispose();
+                        ShellLauncher.Open(StoreUri);
                         navigated = true;
                         log?.Invoke("Store: locating selected update");
                     }

@@ -204,18 +204,9 @@ namespace OptimizerWpf.Views
 
         private void OpenBackupGuide(string address)
         {
-            try
-            {
-                using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address)
-                {
-                    UseShellExecute = true,
-                });
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Sys_ErrorTitle"),
+            if (!OptimizerWpf.Services.ShellLauncher.Open(address))
+                ThemedMessageBox.Show(LanguageService.T("Shell_OpenFailed") + "\n" + address, LanguageService.T("Sys_ErrorTitle"),
                     MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         private async System.Threading.Tasks.Task LoadRestorePointsAsync()

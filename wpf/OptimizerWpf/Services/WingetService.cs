@@ -150,11 +150,7 @@ namespace OptimizerWpf.Services
         public static void TriggerMsStoreUpdateScanAndOpen()
         {
             TriggerMsStoreUpdateScan();
-            try
-            {
-                Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true });
-            }
-            catch { }
+            ShellLauncher.Open("ms-windows-store://downloadsandupdates");
         }
 
         // Μόνο το MDM UpdateScanMethod (Invoke-WmtStoreAppUpdateScan του WMT) - χωρίς άνοιγμα Store.

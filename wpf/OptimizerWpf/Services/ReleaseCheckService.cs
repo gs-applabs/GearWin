@@ -127,7 +127,7 @@ namespace OptimizerWpf.Services
         public static void OpenReleasePage(string url)
         {
             if (!SuiteCatalogService.IsAllowedUrl(url)) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            ShellLauncher.Open(url);
         }
 
         // Πλήρης οθόνη / παιχνίδι D3D / παρουσίαση / κλειδωμένη οθόνη -> όχι ειδοποίηση τώρα.

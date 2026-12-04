@@ -200,7 +200,7 @@ namespace OptimizerWpf.Services
         public static void OpenDeviceEncryptionSettings()
         {
             try { Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.BitLockerDriveEncryption") { UseShellExecute = true }); }
-            catch { Process.Start(new ProcessStartInfo("ms-settings:deviceencryption") { UseShellExecute = true }); }
+            catch { ShellLauncher.Open("ms-settings:deviceencryption"); }
         }
 
         // ===== 2 hardcoded δεξί-κλικ επιλογές (Ιδιοκτησία/PowerShell εδώ) =====

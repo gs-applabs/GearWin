@@ -247,7 +247,7 @@ namespace OptimizerWpf.Services
                         // Οι OS ενημερώσεις δεν έχουν δική τους διαχείριση μέσα στην εφαρμογή (σε
                         // αντίθεση με τις εφαρμογές/οδηγούς - καρτέλα Βελτιστοποίηση) - το κλικ πάει
                         // κατευθείαν στις πραγματικές Ρυθμίσεις Windows Update.
-                        () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:windowsupdate") { UseShellExecute = true }); } catch { } },
+                        () => OptimizerWpf.Services.ShellLauncher.Open("ms-settings:windowsupdate"),
                         announce);
                 }
                 else UpdatesHubService.ReportWindowsUpdateScan(null);

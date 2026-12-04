@@ -44,6 +44,7 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Shell_OpenFailed"] = "Δεν ήταν δυνατό το άνοιγμα:",
                 ["Disk_OnDisk"] = "Τα μεγέθη δείχνουν χώρο στον δίσκο· τα αρχεία με σκληρούς συνδέσμους μετρούν μία φορά.",
                 ["Disk_Skipped"] = "Δεν διαβάστηκαν {0} φάκελοι, άρα το αποτέλεσμα είναι ελλιπές.",
                 ["Sys_DupRecycle"] = "Αποστολή του αντιγράφου ελέγχου στον Κάδο",
@@ -2191,6 +2192,7 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Shell_OpenFailed"] = "Could not open:",
                 ["Disk_OnDisk"] = "Sizes show space used on disk; hard-linked files are counted once.",
                 ["Disk_Skipped"] = "{0} folders could not be read, so the result is incomplete.",
                 ["Sys_DupRecycle"] = "Send the reviewed copy to the Recycle Bin",
@@ -4325,6 +4327,7 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Shell_OpenFailed"] = "Öffnen nicht möglich:",
                 ["Disk_OnDisk"] = "Die Größen zeigen den belegten Speicherplatz; Dateien mit festen Verknüpfungen zählen einmal.",
                 ["Disk_Skipped"] = "{0} Ordner konnten nicht gelesen werden; das Ergebnis ist unvollständig.",
                 ["Sys_DupRecycle"] = "Geprüfte Kopie in den Papierkorb verschieben",
@@ -6459,6 +6462,7 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Shell_OpenFailed"] = "Impossible d'ouvrir :",
                 ["Disk_OnDisk"] = "Les tailles indiquent l'espace occupé sur le disque ; les liens physiques comptent une fois.",
                 ["Disk_Skipped"] = "{0} dossiers illisibles : le résultat est incomplet.",
                 ["Sys_DupRecycle"] = "Envoyer la copie vérifiée à la Corbeille",
@@ -8593,6 +8597,7 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Shell_OpenFailed"] = "No se pudo abrir:",
                 ["Disk_OnDisk"] = "Los tamaños muestran el espacio ocupado en disco; los vínculos físicos se cuentan una vez.",
                 ["Disk_Skipped"] = "No se pudieron leer {0} carpetas; el resultado está incompleto.",
                 ["Sys_DupRecycle"] = "Enviar la copia revisada a la Papelera",
@@ -10727,6 +10732,7 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Shell_OpenFailed"] = "열 수 없습니다:",
                 ["Disk_OnDisk"] = "크기는 디스크 사용 공간이며 하드 링크 파일은 한 번만 계산합니다.",
                 ["Disk_Skipped"] = "폴더 {0}개를 읽지 못해 결과가 불완전합니다.",
                 ["Sys_DupRecycle"] = "검토한 복사본을 휴지통으로 보내기",
@@ -12860,6 +12866,7 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Shell_OpenFailed"] = "无法打开：",
                 ["Disk_OnDisk"] = "大小表示磁盘占用空间；硬链接文件只计一次。",
                 ["Disk_Skipped"] = "有 {0} 个文件夹无法读取，结果不完整。",
                 ["Sys_DupRecycle"] = "将已审查的副本移入回收站",
@@ -14994,6 +15001,7 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Shell_OpenFailed"] = "Impossibile aprire:",
                 ["Disk_OnDisk"] = "Le dimensioni indicano lo spazio occupato su disco; i collegamenti fisici contano una volta.",
                 ["Disk_Skipped"] = "{0} cartelle non leggibili: il risultato è incompleto.",
                 ["Sys_DupRecycle"] = "Sposta la copia controllata nel Cestino",
@@ -17128,6 +17136,7 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Shell_OpenFailed"] = "Не удалось открыть:",
                 ["Disk_OnDisk"] = "Показано занятое место на диске; файлы с жёсткими ссылками учитываются один раз.",
                 ["Disk_Skipped"] = "Не удалось прочитать папок: {0}. Результат неполный.",
                 ["Sys_DupRecycle"] = "Отправить проверенную копию в корзину",
@@ -19262,6 +19271,7 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Shell_OpenFailed"] = "開けませんでした:",
                 ["Disk_OnDisk"] = "サイズはディスク上の使用量です。ハードリンクのファイルは一度だけ数えます。",
                 ["Disk_Skipped"] = "{0} 個のフォルダーを読み取れず、結果は不完全です。",
                 ["Sys_DupRecycle"] = "確認済みコピーをごみ箱へ移動",
@@ -21396,6 +21406,7 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Shell_OpenFailed"] = "Não foi possível abrir:",
                 ["Disk_OnDisk"] = "Os tamanhos mostram o espaço ocupado no disco; ligações físicas contam uma vez.",
                 ["Disk_Skipped"] = "Não foi possível ler {0} pastas; o resultado está incompleto.",
                 ["Sys_DupRecycle"] = "Enviar a cópia revista para a Reciclagem",
@@ -23530,6 +23541,7 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Shell_OpenFailed"] = "Açılamadı:",
                 ["Disk_OnDisk"] = "Boyutlar diskte kaplanan alanı gösterir; sabit bağlantılı dosyalar bir kez sayılır.",
                 ["Disk_Skipped"] = "{0} klasör okunamadı; sonuç eksik.",
                 ["Sys_DupRecycle"] = "İncelenen kopyayı Geri Dönüşüm Kutusu'na gönder",
@@ -25664,6 +25676,7 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Shell_OpenFailed"] = "تعذّر الفتح:",
                 ["Disk_OnDisk"] = "تعرض الأحجام المساحة المشغولة على القرص؛ وتُحسب الملفات ذات الارتباطات الثابتة مرة واحدة.",
                 ["Disk_Skipped"] = "تعذرت قراءة {0} مجلدًا، لذا النتيجة غير مكتملة.",
                 ["Sys_DupRecycle"] = "إرسال النسخة المراجعة إلى سلة المحذوفات",
@@ -27797,6 +27810,7 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Shell_OpenFailed"] = "खोला नहीं जा सका:",
                 ["Disk_OnDisk"] = "आकार डिस्क पर घिरी जगह दिखाते हैं; हार्ड लिंक वाली फ़ाइलें एक बार गिनी जाती हैं।",
                 ["Disk_Skipped"] = "{0} फ़ोल्डर पढ़े नहीं जा सके, इसलिए परिणाम अधूरा है।",
                 ["Sys_DupRecycle"] = "जाँची गई प्रति रीसायकल बिन में भेजें",

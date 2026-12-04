@@ -96,7 +96,7 @@ namespace OptimizerWpf.Views
         private void BtnPreviewDownloadFont_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: SuggestedFont font })
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(font.Url) { UseShellExecute = true });
+                OptimizerWpf.Services.ShellLauncher.Open(font.Url);
         }
 
         // ΝΕΟ v3.3.0 - βλ. σχόλιο στο SystemView.xaml/MyDeviceService.cs. Μία φορά στην εκκίνηση -
@@ -292,7 +292,7 @@ namespace OptimizerWpf.Views
             try
             {
                 PdfExportService.ExportTextReport(path, LanguageService.T("Sys_DeviceExportTitle"), _deviceExportText);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                OptimizerWpf.Services.ShellLauncher.Open(path);
             }
             catch (System.Exception ex)
             {
@@ -719,7 +719,7 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "κατανάλωση ενέργειας ανά εφαρμογή" - βλ. σχόλιο στο XAML: παραπομπή στην
         // επίσημη οθόνη ρυθμίσεων των Windows αντί για κατασκευασμένα/αναξιόπιστα νούμερα.
         private void BtnOpenBatteryUsage_Click(object sender, RoutedEventArgs e) =>
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:batterysaver-usagedetails") { UseShellExecute = true });
+            OptimizerWpf.Services.ShellLauncher.Open("ms-settings:batterysaver-usagedetails");
     }
 
     public class StartupRow : INotifyPropertyChanged

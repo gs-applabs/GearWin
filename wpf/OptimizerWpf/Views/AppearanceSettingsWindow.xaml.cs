@@ -221,7 +221,7 @@ namespace OptimizerWpf.Views
         private void BtnSelfUpdateNotes_Click(object sender, RoutedEventArgs e)
         {
             if (_selfUpdate == null) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_selfUpdate.ReleaseUrl) { UseShellExecute = true }); } catch { }
+            OptimizerWpf.Services.ShellLauncher.Open(_selfUpdate.ReleaseUrl);
         }
 
         private async void BtnSelfUpdateInstall_Click(object sender, RoutedEventArgs e)

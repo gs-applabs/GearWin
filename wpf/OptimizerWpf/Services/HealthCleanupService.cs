@@ -579,8 +579,7 @@ namespace OptimizerWpf.Services
             var exit = await BoundedProcessOutput.RunForExitAsync(
                 BoundedProcessOutput.Hidden(SystemExecutables.System32("powercfg.exe"), $"/batteryreport /output \"{path}\""));
             if (exit != 0 || !System.IO.File.Exists(path)) return false;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-            return true;
+            return ShellLauncher.Open(path);
         }
 
         public static Task<bool> OptimizeSsdRetrimAsync() => BoundedProcessOutput.SucceedsAsync(

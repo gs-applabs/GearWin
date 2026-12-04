@@ -48,16 +48,7 @@ internal static class SafeUninstallService
         return stateStatus == 0 && state == "5";
     }
 
-    internal static bool OpenWindowsSettings()
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true });
-            // The shell can service a URI without returning a new process.
-            return true;
-        }
-        catch { return false; }
-    }
+    internal static bool OpenWindowsSettings() => ShellLauncher.Open("ms-settings:appsfeatures");
 
     internal static async Task<Result> UninstallAsync(InstalledApp app)
     {

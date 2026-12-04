@@ -270,8 +270,7 @@ namespace OptimizerWpf.Services
         // Opens Windows Security for live progress and returns the observed scan outcome.
         public static Task<bool> RunQuickScanAsync()
         {
-            try { using var ui = Process.Start(new ProcessStartInfo("windowsdefender://scan/?scantype=quick") { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception ex) { Trace.TraceWarning("Windows Security: " + ex.GetType().Name); }
+            ShellLauncher.Open("windowsdefender://scan/?scantype=quick");
             return BoundedProcessOutput.SucceedsAsync(
                 BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; Start-MpScan -ScanType QuickScan"));
         }

@@ -248,7 +248,7 @@ namespace OptimizerWpf.Views
 
         private static void OpenApp(string exe)
         {
-            try { if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
+            OptimizerWpf.Services.ShellLauncher.Open(exe);
         }
 
         // Install/Update: ποτέ σιωπηλά. Επιβεβαίωση με όνομα/μέγεθος/πηγή → λήψη στις Λήψεις → έλεγχος SHA-256 (απόρριψη σε αναντιστοιχία).

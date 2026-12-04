@@ -1278,7 +1278,7 @@ namespace OptimizerWpf.Views
                 // AMD/NVIDIA - ίδια φιλοσοφία με το ps1 original: ΚΑΝΕΝΑ αυτόματο install, μόνο άνοιγμα
                 // της επίσημης σελίδας λήψης του κατασκευαστή σε browser (ο χρήστης τρέχει τον δικό του
                 // επίσημο installer).
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(row.VendorDownloadUrl) { UseShellExecute = true }); } catch { }
+                OptimizerWpf.Services.ShellLauncher.Open(row.VendorDownloadUrl);
                 return;
             }
 

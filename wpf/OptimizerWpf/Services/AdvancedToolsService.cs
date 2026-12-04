@@ -67,7 +67,7 @@ namespace OptimizerWpf.Services
         public static void CollectGarbage() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
         public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true });
-        public static void OpenWindowsUpdateTroubleshooter() => Process.Start(new ProcessStartInfo("ms-settings:troubleshoot") { UseShellExecute = true });
+        public static void OpenWindowsUpdateTroubleshooter() => ShellLauncher.Open("ms-settings:troubleshoot");
 
         // One systeminfo capture for the report button and the diagnostics bundle.
         internal static async Task<bool> WriteSystemInfoAsync(string path)
@@ -83,8 +83,7 @@ namespace OptimizerWpf.Services
             try
             {
                 if (!await WriteSystemInfoAsync(path)) return false;
-                using var viewer = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe"), $"\"{path}\"") { UseShellExecute = true });
-                return true;
+                return ShellLauncher.Open(path);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
             {
@@ -158,7 +157,7 @@ namespace OptimizerWpf.Services
 
         // ===== Εργαλειοθήκη (launchers) =====
 
-        public static void OpenSnippingTool() => Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true });
+        public static void OpenSnippingTool() => ShellLauncher.Open("ms-screenclip:");
         public static void OpenNotepad() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true });
         public static void OpenCalculator() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true });
         public static void OpenControlPanel() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true });

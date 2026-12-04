@@ -162,8 +162,8 @@ namespace OptimizerWpf.Views
 
         private static void OpenUri(string target)
         {
-            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            if (!OptimizerWpf.Services.ShellLauncher.Open(target))
+                ThemedMessageBox.Show(LanguageService.T("Shell_OpenFailed") + "\n" + target, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private void BtnLaunchGame_Click(object sender, RoutedEventArgs e)
@@ -469,7 +469,7 @@ namespace OptimizerWpf.Views
 
         private static void Open(string target)
         {
-            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+            OptimizerWpf.Services.ShellLauncher.Open(target);
         }
 
         private void BtnOpenDisplay_Click(object sender, RoutedEventArgs e) => Open("ms-settings:display-advanced");
