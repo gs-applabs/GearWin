@@ -476,7 +476,7 @@ public partial class MainWindow : Window
         ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall", "Bloatware_UsageReview" }),
         ("Health#0", new[] { "Timeline_Title" }),
         ("System#1", new[] { "Appr_FontsInstalledTitle", "Appr_FontsSuggestedTitle" }),
-        ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark" }),
+        ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark", "Page_Title" }),
         ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder", "Sys_DiagnosticCleanupTitle" }),
         ("Health#3", new[] { "Advanced_ScheduledTasks", "Advanced_BootTimeline", "System_Startup", "System_Services" }),
         ("Health#0", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),

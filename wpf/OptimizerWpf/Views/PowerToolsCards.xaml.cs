@@ -56,6 +56,28 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private void ShowPageFileStatus()
+        {
+            var report = PageFileStatus.Read();
+            var key = report.Mode switch
+            {
+                PageFileMode.Automatic => "Page_Automatic",
+                PageFileMode.SystemSized => "Page_SystemSized",
+                PageFileMode.Custom => "Page_Custom",
+                PageFileMode.None => "Page_None",
+                _ => "Opt_Unknown"
+            };
+            TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+        }
+
+        private void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => ShowPageFileStatus();
+
+        private void BtnPageFileSettings_Click(object sender, RoutedEventArgs e)
+        {
+            try { using var dialog = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("SystemPropertiesPerformance.exe")) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
         private async void BtnRefreshStartup_Click(object sender, RoutedEventArgs e) => await LoadStartupAsync();
 
         private void BtnStartupDelay_Click(object sender, RoutedEventArgs e)
@@ -268,6 +290,7 @@ namespace OptimizerWpf.Views
             LoadWhenVisible(CmbBenchmarkDrive, LoadBenchmarkDrivesAsync);
             LoadWhenVisible(ListStartup, LoadStartupAsync);
             LoadWhenVisible(ListServices, LoadServicesAsync);
+            LoadWhenVisible(TxtPageFileStatus, () => { ShowPageFileStatus(); return System.Threading.Tasks.Task.CompletedTask; });
         }
     }
 }

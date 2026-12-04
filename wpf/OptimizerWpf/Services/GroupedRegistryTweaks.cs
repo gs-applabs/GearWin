@@ -58,10 +58,40 @@ internal static class GroupedRegistryTweaks
         var owned = SelectOwned(group, t => TweakRegistryJournal.Preflight(t, restore));
         if (restore && owned.Count == 0)
             throw new InvalidOperationException("No verified original group values; nothing changed.");
-        foreach (var tweak in restore ? owned : group)
+        if (restore)
+            foreach (var tweak in owned) TweakRegistryJournal.Restore(tweak);
+        else
+            ApplyAll(group, owned.Contains, TweakRegistryJournal.Apply,
+                t => TweakRegistryJournal.Preflight(t, true), TweakRegistryJournal.Restore);
+    }
+
+    // The registry offers no transaction across these values. When one member fails, the members
+    // this call changed go back to their journalled originals (each restore reads the value back).
+    // Members GearWin already owned before the call are left as they were.
+    internal static void ApplyAll<T>(IReadOnlyList<T> group, Func<T, bool> ownedBefore, Action<T> apply,
+        Func<T, bool> hasJournal, Action<T> restore)
+    {
+        var touched = new List<T>();
+        try
         {
-            if (restore) TweakRegistryJournal.Restore(tweak);
-            else TweakRegistryJournal.Apply(tweak);
+            foreach (var member in group)
+            {
+                if (!ownedBefore(member)) touched.Add(member); // a failing write may already have a journal
+                apply(member);
+            }
+        }
+        catch (Exception failure)
+        {
+            var rollback = new List<Exception>();
+            for (int index = touched.Count - 1; index >= 0; index--)
+            {
+                try { if (hasJournal(touched[index])) restore(touched[index]); }
+                catch (Exception ex) { rollback.Add(ex); }
+            }
+            if (rollback.Count != 0)
+                throw new AggregateException("The group was only partly changed and rollback is incomplete; journals retained.",
+                    rollback.Prepend(failure));
+            throw;
         }
     }
 

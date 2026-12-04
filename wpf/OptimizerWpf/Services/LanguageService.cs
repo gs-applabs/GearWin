@@ -44,6 +44,13 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Page_Title"] = "Εικονική μνήμη (αρχείο σελιδοποίησης)",
+                ["Page_Desc"] = "Το GearWin δείχνει μόνο την τρέχουσα ρύθμιση. Η αλλαγή γίνεται στο παράθυρο των Windows και χρειάζεται επανεκκίνηση.",
+                ["Page_Automatic"] = "Αυτόματη διαχείριση από τα Windows σε όλες τις μονάδες",
+                ["Page_SystemSized"] = "Μέγεθος διαχειριζόμενο από το σύστημα σε επιλεγμένες μονάδες",
+                ["Page_Custom"] = "Προσαρμοσμένο μέγεθος",
+                ["Page_None"] = "Δεν έχει οριστεί αρχείο σελιδοποίησης",
+                ["Page_Open"] = "Ρυθμίσεις επιδόσεων των Windows",
                 ["Shell_OpenFailed"] = "Δεν ήταν δυνατό το άνοιγμα:",
                 ["Disk_OnDisk"] = "Τα μεγέθη δείχνουν χώρο στον δίσκο· τα αρχεία με σκληρούς συνδέσμους μετρούν μία φορά.",
                 ["Disk_Skipped"] = "Δεν διαβάστηκαν {0} φάκελοι, άρα το αποτέλεσμα είναι ελλιπές.",
@@ -2192,6 +2199,13 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Page_Title"] = "Virtual memory (page file)",
+                ["Page_Desc"] = "GearWin only shows the current setting. Changes are made in the Windows dialog and need a restart.",
+                ["Page_Automatic"] = "Managed automatically by Windows for all drives",
+                ["Page_SystemSized"] = "System-managed size on selected drives",
+                ["Page_Custom"] = "Custom size",
+                ["Page_None"] = "No page file is configured",
+                ["Page_Open"] = "Windows performance settings",
                 ["Shell_OpenFailed"] = "Could not open:",
                 ["Disk_OnDisk"] = "Sizes show space used on disk; hard-linked files are counted once.",
                 ["Disk_Skipped"] = "{0} folders could not be read, so the result is incomplete.",
@@ -4327,6 +4341,13 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Page_Title"] = "Virtueller Arbeitsspeicher (Auslagerungsdatei)",
+                ["Page_Desc"] = "GearWin zeigt nur die aktuelle Einstellung. Änderungen erfolgen im Windows-Dialog und erfordern einen Neustart.",
+                ["Page_Automatic"] = "Von Windows für alle Laufwerke automatisch verwaltet",
+                ["Page_SystemSized"] = "Vom System verwaltete Größe auf ausgewählten Laufwerken",
+                ["Page_Custom"] = "Benutzerdefinierte Größe",
+                ["Page_None"] = "Keine Auslagerungsdatei eingerichtet",
+                ["Page_Open"] = "Windows-Leistungsoptionen",
                 ["Shell_OpenFailed"] = "Öffnen nicht möglich:",
                 ["Disk_OnDisk"] = "Die Größen zeigen den belegten Speicherplatz; Dateien mit festen Verknüpfungen zählen einmal.",
                 ["Disk_Skipped"] = "{0} Ordner konnten nicht gelesen werden; das Ergebnis ist unvollständig.",
@@ -6462,6 +6483,13 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Page_Title"] = "Mémoire virtuelle (fichier d'échange)",
+                ["Page_Desc"] = "GearWin affiche seulement le réglage actuel. Les changements se font dans la fenêtre Windows et exigent un redémarrage.",
+                ["Page_Automatic"] = "Géré automatiquement par Windows pour tous les lecteurs",
+                ["Page_SystemSized"] = "Taille gérée par le système sur certains lecteurs",
+                ["Page_Custom"] = "Taille personnalisée",
+                ["Page_None"] = "Aucun fichier d'échange configuré",
+                ["Page_Open"] = "Options de performances Windows",
                 ["Shell_OpenFailed"] = "Impossible d'ouvrir :",
                 ["Disk_OnDisk"] = "Les tailles indiquent l'espace occupé sur le disque ; les liens physiques comptent une fois.",
                 ["Disk_Skipped"] = "{0} dossiers illisibles : le résultat est incomplet.",
@@ -8597,6 +8625,13 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Page_Title"] = "Memoria virtual (archivo de paginación)",
+                ["Page_Desc"] = "GearWin solo muestra la configuración actual. Los cambios se hacen en el cuadro de Windows y requieren reiniciar.",
+                ["Page_Automatic"] = "Administrado automáticamente por Windows en todas las unidades",
+                ["Page_SystemSized"] = "Tamaño administrado por el sistema en unidades seleccionadas",
+                ["Page_Custom"] = "Tamaño personalizado",
+                ["Page_None"] = "No hay archivo de paginación configurado",
+                ["Page_Open"] = "Opciones de rendimiento de Windows",
                 ["Shell_OpenFailed"] = "No se pudo abrir:",
                 ["Disk_OnDisk"] = "Los tamaños muestran el espacio ocupado en disco; los vínculos físicos se cuentan una vez.",
                 ["Disk_Skipped"] = "No se pudieron leer {0} carpetas; el resultado está incompleto.",
@@ -10732,6 +10767,13 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Page_Title"] = "가상 메모리(페이지 파일)",
+                ["Page_Desc"] = "GearWin은 현재 설정만 표시합니다. 변경은 Windows 대화 상자에서 하며 다시 시작해야 합니다.",
+                ["Page_Automatic"] = "모든 드라이브에서 Windows가 자동 관리",
+                ["Page_SystemSized"] = "선택한 드라이브에서 시스템이 크기 관리",
+                ["Page_Custom"] = "사용자 지정 크기",
+                ["Page_None"] = "구성된 페이지 파일 없음",
+                ["Page_Open"] = "Windows 성능 옵션",
                 ["Shell_OpenFailed"] = "열 수 없습니다:",
                 ["Disk_OnDisk"] = "크기는 디스크 사용 공간이며 하드 링크 파일은 한 번만 계산합니다.",
                 ["Disk_Skipped"] = "폴더 {0}개를 읽지 못해 결과가 불완전합니다.",
@@ -12866,6 +12908,13 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Page_Title"] = "虚拟内存（页面文件）",
+                ["Page_Desc"] = "GearWin 仅显示当前设置。更改需在 Windows 对话框中进行，并需要重新启动。",
+                ["Page_Automatic"] = "由 Windows 自动管理所有驱动器",
+                ["Page_SystemSized"] = "所选驱动器上由系统管理大小",
+                ["Page_Custom"] = "自定义大小",
+                ["Page_None"] = "未配置页面文件",
+                ["Page_Open"] = "Windows 性能选项",
                 ["Shell_OpenFailed"] = "无法打开：",
                 ["Disk_OnDisk"] = "大小表示磁盘占用空间；硬链接文件只计一次。",
                 ["Disk_Skipped"] = "有 {0} 个文件夹无法读取，结果不完整。",
@@ -15001,6 +15050,13 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Page_Title"] = "Memoria virtuale (file di paging)",
+                ["Page_Desc"] = "GearWin mostra solo l'impostazione attuale. Le modifiche si fanno nella finestra di Windows e richiedono il riavvio.",
+                ["Page_Automatic"] = "Gestito automaticamente da Windows per tutte le unità",
+                ["Page_SystemSized"] = "Dimensioni gestite dal sistema sulle unità scelte",
+                ["Page_Custom"] = "Dimensioni personalizzate",
+                ["Page_None"] = "Nessun file di paging configurato",
+                ["Page_Open"] = "Opzioni prestazioni di Windows",
                 ["Shell_OpenFailed"] = "Impossibile aprire:",
                 ["Disk_OnDisk"] = "Le dimensioni indicano lo spazio occupato su disco; i collegamenti fisici contano una volta.",
                 ["Disk_Skipped"] = "{0} cartelle non leggibili: il risultato è incompleto.",
@@ -17136,6 +17192,13 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Page_Title"] = "Виртуальная память (файл подкачки)",
+                ["Page_Desc"] = "GearWin только показывает текущую настройку. Изменения вносятся в окне Windows и требуют перезагрузки.",
+                ["Page_Automatic"] = "Windows автоматически управляет на всех дисках",
+                ["Page_SystemSized"] = "Размер выбирается системой на выбранных дисках",
+                ["Page_Custom"] = "Особый размер",
+                ["Page_None"] = "Файл подкачки не настроен",
+                ["Page_Open"] = "Параметры быстродействия Windows",
                 ["Shell_OpenFailed"] = "Не удалось открыть:",
                 ["Disk_OnDisk"] = "Показано занятое место на диске; файлы с жёсткими ссылками учитываются один раз.",
                 ["Disk_Skipped"] = "Не удалось прочитать папок: {0}. Результат неполный.",
@@ -19271,6 +19334,13 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Page_Title"] = "仮想メモリ（ページファイル）",
+                ["Page_Desc"] = "GearWin は現在の設定を表示するだけです。変更は Windows のダイアログで行い、再起動が必要です。",
+                ["Page_Automatic"] = "すべてのドライブを Windows が自動管理",
+                ["Page_SystemSized"] = "選択したドライブでシステム管理サイズ",
+                ["Page_Custom"] = "カスタム サイズ",
+                ["Page_None"] = "ページファイルは設定されていません",
+                ["Page_Open"] = "Windows のパフォーマンス オプション",
                 ["Shell_OpenFailed"] = "開けませんでした:",
                 ["Disk_OnDisk"] = "サイズはディスク上の使用量です。ハードリンクのファイルは一度だけ数えます。",
                 ["Disk_Skipped"] = "{0} 個のフォルダーを読み取れず、結果は不完全です。",
@@ -21406,6 +21476,13 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Page_Title"] = "Memória virtual (arquivo de paginação)",
+                ["Page_Desc"] = "O GearWin mostra apenas a configuração atual. As alterações são feitas na janela do Windows e exigem reinicialização.",
+                ["Page_Automatic"] = "Gerenciado automaticamente pelo Windows em todas as unidades",
+                ["Page_SystemSized"] = "Tamanho gerenciado pelo sistema em unidades selecionadas",
+                ["Page_Custom"] = "Tamanho personalizado",
+                ["Page_None"] = "Nenhum arquivo de paginação configurado",
+                ["Page_Open"] = "Opções de desempenho do Windows",
                 ["Shell_OpenFailed"] = "Não foi possível abrir:",
                 ["Disk_OnDisk"] = "Os tamanhos mostram o espaço ocupado no disco; ligações físicas contam uma vez.",
                 ["Disk_Skipped"] = "Não foi possível ler {0} pastas; o resultado está incompleto.",
@@ -23541,6 +23618,13 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Page_Title"] = "Sanal bellek (sayfa dosyası)",
+                ["Page_Desc"] = "GearWin yalnızca geçerli ayarı gösterir. Değişiklikler Windows penceresinden yapılır ve yeniden başlatma gerektirir.",
+                ["Page_Automatic"] = "Tüm sürücülerde Windows tarafından otomatik yönetiliyor",
+                ["Page_SystemSized"] = "Seçili sürücülerde boyutu sistem yönetiyor",
+                ["Page_Custom"] = "Özel boyut",
+                ["Page_None"] = "Yapılandırılmış sayfa dosyası yok",
+                ["Page_Open"] = "Windows performans seçenekleri",
                 ["Shell_OpenFailed"] = "Açılamadı:",
                 ["Disk_OnDisk"] = "Boyutlar diskte kaplanan alanı gösterir; sabit bağlantılı dosyalar bir kez sayılır.",
                 ["Disk_Skipped"] = "{0} klasör okunamadı; sonuç eksik.",
@@ -25676,6 +25760,13 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Page_Title"] = "الذاكرة الظاهرية (ملف الصفحات)",
+                ["Page_Desc"] = "يعرض GearWin الإعداد الحالي فقط. يتم التغيير من مربع حوار Windows ويتطلب إعادة التشغيل.",
+                ["Page_Automatic"] = "يديره Windows تلقائيًا لجميع محركات الأقراص",
+                ["Page_SystemSized"] = "حجم يديره النظام على محركات محددة",
+                ["Page_Custom"] = "حجم مخصص",
+                ["Page_None"] = "لم يتم تكوين ملف صفحات",
+                ["Page_Open"] = "خيارات أداء Windows",
                 ["Shell_OpenFailed"] = "تعذّر الفتح:",
                 ["Disk_OnDisk"] = "تعرض الأحجام المساحة المشغولة على القرص؛ وتُحسب الملفات ذات الارتباطات الثابتة مرة واحدة.",
                 ["Disk_Skipped"] = "تعذرت قراءة {0} مجلدًا، لذا النتيجة غير مكتملة.",
@@ -27810,6 +27901,13 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Page_Title"] = "वर्चुअल मेमोरी (पेज फ़ाइल)",
+                ["Page_Desc"] = "GearWin केवल मौजूदा सेटिंग दिखाता है। बदलाव Windows संवाद में होते हैं और रीस्टार्ट चाहिए।",
+                ["Page_Automatic"] = "सभी ड्राइव पर Windows स्वतः प्रबंधित करता है",
+                ["Page_SystemSized"] = "चुनी गई ड्राइव पर आकार सिस्टम तय करता है",
+                ["Page_Custom"] = "कस्टम आकार",
+                ["Page_None"] = "कोई पेज फ़ाइल सेट नहीं है",
+                ["Page_Open"] = "Windows प्रदर्शन विकल्प",
                 ["Shell_OpenFailed"] = "खोला नहीं जा सका:",
                 ["Disk_OnDisk"] = "आकार डिस्क पर घिरी जगह दिखाते हैं; हार्ड लिंक वाली फ़ाइलें एक बार गिनी जाती हैं।",
                 ["Disk_Skipped"] = "{0} फ़ोल्डर पढ़े नहीं जा सके, इसलिए परिणाम अधूरा है।",

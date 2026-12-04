@@ -117,7 +117,7 @@ namespace OptimizerWpf
         private static readonly IReadOnlyDictionary<string, string?[]> NestedSections = new Dictionary<string, string?[]>
         {
             ["@Recovery"] = new[] { "Backups", "Backups", "Backups" },
-            ["@PowerTools"] = new[] { "Startup", "Startup", "Security", "Benchmark" },
+            ["@PowerTools"] = new[] { "Startup", "Startup", "Security", "Benchmark", "Benchmark" },
         };
 
         public static IReadOnlyList<TabSubPage>? SubPages(string tag) => Pages.TryGetValue(tag, out var p) ? p : null;
