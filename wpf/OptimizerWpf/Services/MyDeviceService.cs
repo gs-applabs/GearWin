@@ -612,7 +612,7 @@ namespace OptimizerWpf.Services
             var result = new List<GpuFullInfo>();
             try
             {
-                using var s = new ManagementObjectSearcher("SELECT Name, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, Status, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController");
+                using var s = new ManagementObjectSearcher("SELECT Name, PNPDeviceID, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, Status, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController");
                 using var rows = s.Get();
                 foreach (ManagementBaseObject g in rows)
                 {
@@ -620,10 +620,8 @@ namespace OptimizerWpf.Services
                     var name = g["Name"]?.ToString()?.Trim();
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     var vendor = g["AdapterCompatibility"]?.ToString()?.Trim();
-                    // AdapterRAM is a 32-bit field, historically overflows/wraps for VRAM >= 4GB on
-                    // many recent GPUs - a well-known WMI limitation, not something to "fix" here.
-                    var vramRaw = g["AdapterRAM"] is { } ram ? Convert.ToInt64(Convert.ToUInt32(ram)) : 0;
-                    double? vramGb = vramRaw > 0 ? Math.Round(vramRaw / 1024.0 / 1024.0 / 1024.0, 1) : null;
+                    uint? adapterRam = g["AdapterRAM"] is { } ram ? Convert.ToUInt32(ram) : null;
+                    var vramGb = GpuMemoryProbe.ResolveGb(GpuMemoryProbe.ReadDriverBytes(g["PNPDeviceID"] as string), adapterRam);
                     var driverVer = g["DriverVersion"]?.ToString();
                     var driverDate = g["DriverDate"] is string dd ? ManagementDateTimeConverter.ToDateTime(dd).ToString("yyyy-MM-dd") : null;
                     var status = g["Status"]?.ToString();
