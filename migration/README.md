@@ -42,3 +42,14 @@ Run the focused tests with:
 ```sh
 dotnet test migration/GearWin.Migration.Tests
 ```
+
+## File transfer: what travels and what does not
+
+- File contents are copied into a new folder and verified by SHA-256. Nothing is moved or overwritten.
+- Creation and last-write times of files and folders are preserved on Windows (write times only on Linux).
+  FAT-family destinations store write times in two-second steps. Entries whose time could not be set are counted.
+- Permissions and ownership are not copied: account identifiers do not carry to another installation.
+- Alternate data streams are not copied; the result states how many files have them.
+- Linked files and folders (reparse points, symbolic links) are refused, and source and destination
+  ancestors are re-checked during the copy. Encrypted and offline files require a manual transfer.
+- Supported: Windows, and Linux x64 with `statx`. Application settings and boot state are not migrated.
