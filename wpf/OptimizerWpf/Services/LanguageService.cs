@@ -44,6 +44,8 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Διακόπηκε, άγνωστο αποτέλεσμα",
+                ["Opt_UpdateNotStarted"] = "Δεν ξεκίνησαν",
                 ["Page_Title"] = "Εικονική μνήμη (αρχείο σελιδοποίησης)",
                 ["Page_Desc"] = "Το GearWin δείχνει μόνο την τρέχουσα ρύθμιση. Η αλλαγή γίνεται στο παράθυρο των Windows και χρειάζεται επανεκκίνηση.",
                 ["Page_Automatic"] = "Αυτόματη διαχείριση από τα Windows σε όλες τις μονάδες",
@@ -2199,6 +2201,8 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Interrupted, outcome unknown",
+                ["Opt_UpdateNotStarted"] = "Not started",
                 ["Page_Title"] = "Virtual memory (page file)",
                 ["Page_Desc"] = "GearWin only shows the current setting. Changes are made in the Windows dialog and need a restart.",
                 ["Page_Automatic"] = "Managed automatically by Windows for all drives",
@@ -4341,6 +4345,8 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Unterbrochen, Ergebnis unbekannt",
+                ["Opt_UpdateNotStarted"] = "Nicht gestartet",
                 ["Page_Title"] = "Virtueller Arbeitsspeicher (Auslagerungsdatei)",
                 ["Page_Desc"] = "GearWin zeigt nur die aktuelle Einstellung. Änderungen erfolgen im Windows-Dialog und erfordern einen Neustart.",
                 ["Page_Automatic"] = "Von Windows für alle Laufwerke automatisch verwaltet",
@@ -6483,6 +6489,8 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Interrompu, résultat inconnu",
+                ["Opt_UpdateNotStarted"] = "Non démarrés",
                 ["Page_Title"] = "Mémoire virtuelle (fichier d'échange)",
                 ["Page_Desc"] = "GearWin affiche seulement le réglage actuel. Les changements se font dans la fenêtre Windows et exigent un redémarrage.",
                 ["Page_Automatic"] = "Géré automatiquement par Windows pour tous les lecteurs",
@@ -8625,6 +8633,8 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Interrumpido, resultado desconocido",
+                ["Opt_UpdateNotStarted"] = "No iniciados",
                 ["Page_Title"] = "Memoria virtual (archivo de paginación)",
                 ["Page_Desc"] = "GearWin solo muestra la configuración actual. Los cambios se hacen en el cuadro de Windows y requieren reiniciar.",
                 ["Page_Automatic"] = "Administrado automáticamente por Windows en todas las unidades",
@@ -10767,6 +10777,8 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "중단됨, 결과 알 수 없음",
+                ["Opt_UpdateNotStarted"] = "시작 안 됨",
                 ["Page_Title"] = "가상 메모리(페이지 파일)",
                 ["Page_Desc"] = "GearWin은 현재 설정만 표시합니다. 변경은 Windows 대화 상자에서 하며 다시 시작해야 합니다.",
                 ["Page_Automatic"] = "모든 드라이브에서 Windows가 자동 관리",
@@ -12908,6 +12920,8 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "已中断，结果未知",
+                ["Opt_UpdateNotStarted"] = "未开始",
                 ["Page_Title"] = "虚拟内存（页面文件）",
                 ["Page_Desc"] = "GearWin 仅显示当前设置。更改需在 Windows 对话框中进行，并需要重新启动。",
                 ["Page_Automatic"] = "由 Windows 自动管理所有驱动器",
@@ -15050,6 +15064,8 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Interrotto, esito sconosciuto",
+                ["Opt_UpdateNotStarted"] = "Non avviati",
                 ["Page_Title"] = "Memoria virtuale (file di paging)",
                 ["Page_Desc"] = "GearWin mostra solo l'impostazione attuale. Le modifiche si fanno nella finestra di Windows e richiedono il riavvio.",
                 ["Page_Automatic"] = "Gestito automaticamente da Windows per tutte le unità",
@@ -17192,6 +17208,8 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Прервано, результат неизвестен",
+                ["Opt_UpdateNotStarted"] = "Не запущены",
                 ["Page_Title"] = "Виртуальная память (файл подкачки)",
                 ["Page_Desc"] = "GearWin только показывает текущую настройку. Изменения вносятся в окне Windows и требуют перезагрузки.",
                 ["Page_Automatic"] = "Windows автоматически управляет на всех дисках",
@@ -19334,6 +19352,8 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "中断、結果は不明",
+                ["Opt_UpdateNotStarted"] = "未開始",
                 ["Page_Title"] = "仮想メモリ（ページファイル）",
                 ["Page_Desc"] = "GearWin は現在の設定を表示するだけです。変更は Windows のダイアログで行い、再起動が必要です。",
                 ["Page_Automatic"] = "すべてのドライブを Windows が自動管理",
@@ -21476,6 +21496,8 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Interrompido, resultado desconhecido",
+                ["Opt_UpdateNotStarted"] = "Não iniciados",
                 ["Page_Title"] = "Memória virtual (arquivo de paginação)",
                 ["Page_Desc"] = "O GearWin mostra apenas a configuração atual. As alterações são feitas na janela do Windows e exigem reinicialização.",
                 ["Page_Automatic"] = "Gerenciado automaticamente pelo Windows em todas as unidades",
@@ -23618,6 +23640,8 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "Kesildi, sonuç bilinmiyor",
+                ["Opt_UpdateNotStarted"] = "Başlatılmadı",
                 ["Page_Title"] = "Sanal bellek (sayfa dosyası)",
                 ["Page_Desc"] = "GearWin yalnızca geçerli ayarı gösterir. Değişiklikler Windows penceresinden yapılır ve yeniden başlatma gerektirir.",
                 ["Page_Automatic"] = "Tüm sürücülerde Windows tarafından otomatik yönetiliyor",
@@ -25760,6 +25784,8 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "توقف، النتيجة غير معروفة",
+                ["Opt_UpdateNotStarted"] = "لم تبدأ",
                 ["Page_Title"] = "الذاكرة الظاهرية (ملف الصفحات)",
                 ["Page_Desc"] = "يعرض GearWin الإعداد الحالي فقط. يتم التغيير من مربع حوار Windows ويتطلب إعادة التشغيل.",
                 ["Page_Automatic"] = "يديره Windows تلقائيًا لجميع محركات الأقراص",
@@ -27901,6 +27927,8 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Opt_UpdateInterrupted"] = "बीच में रुका, नतीजा अज्ञात",
+                ["Opt_UpdateNotStarted"] = "शुरू नहीं हुए",
                 ["Page_Title"] = "वर्चुअल मेमोरी (पेज फ़ाइल)",
                 ["Page_Desc"] = "GearWin केवल मौजूदा सेटिंग दिखाता है। बदलाव Windows संवाद में होते हैं और रीस्टार्ट चाहिए।",
                 ["Page_Automatic"] = "सभी ड्राइव पर Windows स्वतः प्रबंधित करता है",

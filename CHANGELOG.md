@@ -11,6 +11,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Games, web pages, documents and other apps now open with your normal rights, not with GearWin's administrator rights.
+- New virtual memory card: shows the current page file setting and opens the Windows dialog.
+- If one value of a grouped setting fails, the values changed by that attempt return to their earlier state.
+- A settings switch whose Windows state cannot be read now says "unknown" instead of looking off.
+- After cancelling an update run, the summary names the interrupted update and those that never started.
 - The migration tool files no longer contain folder paths of the machine that built them.
 - File transfer keeps file and folder dates; driver backups are verified before restore and one failing driver no longer stops the others.
 - Disk analysis shows space used on disk, counts hard-linked files once and reports folders it could not read.

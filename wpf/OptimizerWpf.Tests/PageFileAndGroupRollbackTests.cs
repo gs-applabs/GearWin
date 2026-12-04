@@ -60,4 +60,17 @@ public class PageFileAndGroupRollbackTests
         Assert.Equal(System.Windows.Visibility.Visible, new OptimizerWpf.Views.TweakRowVm(Tweak(null), "t").UnknownStateVisibility);
         Assert.Equal(System.Windows.Visibility.Collapsed, new OptimizerWpf.Views.TweakRowVm(Tweak(false), "t").UnknownStateVisibility);
     }
+
+    [Fact]
+    public void ACancelledUpdateRunNamesWhatWasInterruptedAndWhatNeverStarted()
+    {
+        var none = Array.Empty<string>();
+        var summary = OptimizerWpf.Views.OptimizationView.BuildUpdateSummary(new[] { "Alpha" }, none, none, none, none, none, 0, false,
+            "Beta", new[] { "Gamma", "Delta" });
+        Assert.Contains("Beta", summary);
+        Assert.Contains("Gamma, Delta", summary);
+        Assert.Contains(LanguageService.T("Opt_UpdateNotStarted"), summary);
+        Assert.DoesNotContain(LanguageService.T("Opt_UpdateNotStarted"),
+            OptimizerWpf.Views.OptimizationView.BuildUpdateSummary(new[] { "Alpha" }, none, none, none, none, none, 0, false));
+    }
 }

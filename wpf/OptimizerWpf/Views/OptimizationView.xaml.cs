@@ -743,6 +743,7 @@ namespace OptimizerWpf.Views
             void Ok(WingetUpdateRow r, string n) { succeeded.Add(n); (IsWindowsSource(r.Update) ? winOk : appOk).Add(n); }
             void Fail(WingetUpdateRow r, string n) { failed.Add(n); (IsWindowsSource(r.Update) ? winFail : appFail).Add(n); }
             var openedInStore = new List<string>();
+            int started = 0; string? interrupted = null;
             // Snapshot full list: ambiguous display names must not drive UI automation.
             var ambiguousStoreNames = _updates.Where(r => string.Equals(r.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(r => r.Update.Name.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -759,6 +760,7 @@ namespace OptimizerWpf.Views
             foreach (var row in selected)
             {
                 if (installCts.IsCancellationRequested) break;
+                started++;
                 var catIndex = IsWindowsSource(row.Update) ? 1 : 0;
                 catDone[catIndex]++;
                 progressScope.Update(string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"), catDone[catIndex], catTotal[catIndex], row.Update.Name));
@@ -773,7 +775,7 @@ namespace OptimizerWpf.Views
                             allowUiFallback: allowStoreUi && !ambiguousStoreNames.Contains(row.Update.Name.Trim()),
                             log: message => System.Diagnostics.Trace.TraceInformation(message));
                     }
-                    catch (OperationCanceledException) when (installCts.IsCancellationRequested) { break; }
+                    catch (OperationCanceledException) when (installCts.IsCancellationRequested) { interrupted = row.Update.Name; break; }
                     catch (Exception ex)
                     {
                         System.Diagnostics.Trace.TraceWarning("Store update: " + ex.Message);
@@ -795,7 +797,7 @@ namespace OptimizerWpf.Views
 
                 bool ok; string? reason = null;
                 try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update, installCts.Token); }
-                catch (OperationCanceledException) when (installCts.IsCancellationRequested) { break; }
+                catch (OperationCanceledException) when (installCts.IsCancellationRequested) { interrupted = row.Update.Name; break; }
                 catch (Exception ex) { ok = false; reason = ex.Message; }
                 if (ok) { Ok(row, row.Update.Name); RemoveUpdateRow(row); }
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
@@ -808,8 +810,11 @@ namespace OptimizerWpf.Views
 
             var (dOk, dFail) = selectedDrivers.Count > 0 && !installCts.IsCancellationRequested
                 ? await UpdateSelectedDriversAsync(selectedDrivers, installCts.Token) : (new List<string>(), new List<string>());
+            // Drivers run in order, so everything past the reported results never ran.
+            var notStarted = selected.Skip(started).Select(r => r.Update.Name)
+                .Concat(selectedDrivers.Skip(dOk.Count + dFail.Count).Select(r => r.Title)).ToList();
             FinishUpdateRun(appOk, appFail, winOk, winFail, dOk, dFail, openedInStore,
-                WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested);
+                WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted);
             }
             catch (Exception ex) { AppScan.SetStatus(LanguageService.T("Opt_ScanFailed") + ex.Message); }
             finally
@@ -824,7 +829,8 @@ namespace OptimizerWpf.Views
 
         // 6.9.8: ΕΝΑ τελικό pop-up για όλη την εκτέλεση: ανά κατηγορία «ΟΚ / σύνολο» και οι αποτυχίες· μετά το γρανάζι γίνεται «Επανασάρωση»
         internal static string BuildUpdateSummary(IReadOnlyList<string> appOk, IReadOnlyList<string> appFail, IReadOnlyList<string> winOk, IReadOnlyList<string> winFail,
-            IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired)
+            IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired,
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null)
         {
             var lines = new List<string>();
             void Line(string labelKey, IReadOnlyList<string> ok, IReadOnlyList<string> fail)
@@ -838,13 +844,16 @@ namespace OptimizerWpf.Views
             Line("Opt_FilterWindows", winOk, winFail);
             Line("Opt_FilterDrivers", drvOk, drvFail);
             if (openedInStore > 0) lines.Add($"{openedInStore}{LanguageService.T("Opt_UpgradeOpenedInStoreSuffix")}");
+            if (interrupted != null) lines.Add($"{LanguageService.T("Opt_UpdateInterrupted")}: {interrupted}");
+            if (notStarted is { Count: > 0 }) lines.Add($"{LanguageService.T("Opt_UpdateNotStarted")}: {string.Join(", ", notStarted)}");
             if (restartRequired) lines.Add(LanguageService.T("Opt_RestartRequiredAfterUpdates"));
             return string.Join(Environment.NewLine, lines);
         }
 
-        private void FinishUpdateRun(List<string> appOk, List<string> appFail, List<string> winOk, List<string> winFail, List<string> drvOk, List<string> drvFail, List<string> openedInStore, bool restartRequired, bool cancelled = false)
+        private void FinishUpdateRun(List<string> appOk, List<string> appFail, List<string> winOk, List<string> winFail, List<string> drvOk, List<string> drvFail, List<string> openedInStore, bool restartRequired, bool cancelled = false,
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null)
         {
-            var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired);
+            var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted);
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
             var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0;
             AppScan.SetStatus(summary.Replace(Environment.NewLine, " | "));
