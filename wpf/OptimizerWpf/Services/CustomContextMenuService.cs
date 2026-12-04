@@ -17,8 +17,7 @@ namespace OptimizerWpf.Services
     public static class CustomContextMenuService
     {
         private const int MaxItems = 32;
-        private static readonly string LegacyPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "CustomContextMenu.json");
+        private static readonly string LegacyPath = Path.Combine(OncePerVersionStore.AppDataDir(), "CustomContextMenu.json");
 
         private static string UserId()
         {

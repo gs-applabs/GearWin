@@ -281,7 +281,7 @@ namespace OptimizerWpf.Services
         // δική μας ανίχνευση, απλή ανάγνωση της ήδη υπάρχουσας απόφασης των Windows.
         public static async Task<bool?> IsOnPublicNetworkAsync(System.Threading.CancellationToken ct = default) =>
             ParsePositiveCount(await RunPowerShellCaptureAsync(
-                "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count", ct));
+                "@(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count", ct));
 
         // An unreadable count is unknown, never "no".
         internal static bool? ParsePositiveCount(string output) =>
@@ -295,7 +295,7 @@ namespace OptimizerWpf.Services
             {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
                 RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8
+                StandardOutputEncoding = ServicingOutput.EncodingFor("cmd.exe"), StandardErrorEncoding = ServicingOutput.EncodingFor("cmd.exe")
             };
 
         private static async Task<string> RunConsoleAsync(string command)

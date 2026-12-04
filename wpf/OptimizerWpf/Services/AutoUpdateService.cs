@@ -13,10 +13,7 @@ namespace OptimizerWpf.Services
     {
         public const string TaskName = "OptimizerWpf_NightlyUpdates";
 
-        private static string LogPath => Path.Combine(
-            Environment.GetEnvironmentVariable("GEARWIN_DATA_DIR") is { Length: > 0 } c
-                ? c : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf"),
-            "auto-updates.log");
+        private static string LogPath => Path.Combine(OncePerVersionStore.AppDataDir(), "auto-updates.log");
 
         public static async Task<bool> SetEnabledAsync(bool enabled)
         {

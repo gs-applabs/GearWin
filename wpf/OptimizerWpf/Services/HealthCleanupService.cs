@@ -266,7 +266,7 @@ namespace OptimizerWpf.Services
         public static Task<IReadOnlyList<RegistryBackupEntry>> ListRegistryBackupsAsync() => Task.Run(() =>
         {
             var dir = RegistryBackupsDir;
-            var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "RegistryBackups");
+            var legacy = Path.Combine(OncePerVersionStore.AppDataDir(), "RegistryBackups");
             var list = new List<RegistryBackupEntry>();
             using var key = Registry.CurrentUser.OpenSubKey(MuiPath);
             foreach (var (folder, pattern) in new[] { (dir, "*.json"), (legacy, "*.reg") })

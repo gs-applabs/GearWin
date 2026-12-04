@@ -13,8 +13,7 @@ namespace OptimizerWpf.Services
         private static readonly object Gate = new();
         private static string? _cacheDate;
         private static readonly HashSet<string> RecordedToday = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly string StorePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "DiskHealthHistory.json");
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "DiskHealthHistory.json");
 
         private static bool ValidDrive(string? drive) => !string.IsNullOrWhiteSpace(drive) && drive.Length <= 128;
         internal static bool Valid(DiskHealthSnapshot? row) =>

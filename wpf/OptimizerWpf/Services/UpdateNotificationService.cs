@@ -37,8 +37,7 @@ namespace OptimizerWpf.Services
         // από Focus Assist/ανά-εφαρμογή ρυθμίσεις ειδοποιήσεων, εκτός ελέγχου της εφαρμογής). Κάθε
         // βήμα γράφεται εδώ ΜΕ timestamp - επιτρέπει να επιβεβαιωθεί τι ΠΡΑΓΜΑΤΙΚΑ συνέβη (έτρεξε/
         // απέτυχε/βρήκε Χ) χωρίς να χρειάζεται ζωντανή παρατήρηση της οθόνης.
-        private static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "update-check.log");
+        private static readonly string LogPath = Path.Combine(OncePerVersionStore.AppDataDir(), "update-check.log");
 
         private static void Log(string message)
         {

@@ -20,8 +20,7 @@ namespace OptimizerWpf.Services
 
     public static class GameProfileService
     {
-        private static readonly string ProfilesDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "GameProfiles");
+        private static readonly string ProfilesDir = Path.Combine(OncePerVersionStore.AppDataDir(), "GameProfiles");
         private static readonly HashSet<string> Allowed = new(StringComparer.Ordinal)
             { "GameMode", "Hags", "WindowedOpt", "VrrOptimize" };
 

@@ -9,9 +9,7 @@ namespace OptimizerWpf.Services;
 // operations use protected typed journals; never rewrite or delete this file.
 public static class TweakBackupService
 {
-    private static string StorePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "OptimizerWpf", "TweakBackup.json");
+    private static string StorePath => Path.Combine(OncePerVersionStore.AppDataDir(), "TweakBackup.json");
 
     internal static Dictionary<string, string> ParseLegacy(Stream stream)
     {

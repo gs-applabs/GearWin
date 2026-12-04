@@ -31,8 +31,7 @@ namespace OptimizerWpf.Services
     // αρχείο-βασισμένο export - τα δύο μονοπάτια είναι πλήρως συμβατά μεταξύ τους.
     public static class NamedProfileService
     {
-        private static readonly string ProfilesDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "Profiles");
+        private static readonly string ProfilesDir = Path.Combine(OncePerVersionStore.AppDataDir(), "Profiles");
 
         public static IReadOnlyList<string> ListProfiles()
         {

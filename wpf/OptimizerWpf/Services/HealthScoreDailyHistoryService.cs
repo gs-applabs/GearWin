@@ -13,8 +13,7 @@ namespace OptimizerWpf.Services
     {
         private static readonly object Gate = new();
         private static string? _recordedDate;
-        private static readonly string StorePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "HealthScoreDailyHistory.json");
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "HealthScoreDailyHistory.json");
 
         internal static bool Valid(HealthScoreDailySnapshot? row) =>
             row != null && DailyHistoryStorage.ValidDate(row.Date) && row.Score is >= 0 and <= 100 && row.IssueCount >= 0;

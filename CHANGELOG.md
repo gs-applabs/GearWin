@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Fixed the public Wi-Fi warning never appearing with a single public network, garbled ipconfig output on non-English Windows, and page text that stayed in the previous language.
+- GPU memory of 4 GB or more is shown correctly; SFC/DISM output and progress are readable.
+- Sending a file to the Recycle Bin warns before permanent removal; disruptive network and system actions ask for confirmation.
 - Fixed the firewall rule list showing no rules on machines with many rules, and the Group Policy editor install that searched an invalid folder.
 - Network reset, Windows Update reset, Group Policy install and Defender quick scan report their observed outcome.
 - Reads started by a screen are cancelled when it is left; resume from sleep refreshes stale readings, and sign-out waits for an active repair or backup.

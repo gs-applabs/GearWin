@@ -47,7 +47,7 @@ namespace OptimizerWpf.Services
         public static async Task<(bool Started, int ExitCode, string LogDir)> RunAsync(SdioAction action, CancellationToken ct = default)
         {
             var exe = FindSdio();
-            var logDir = Path.Combine(Environment.GetEnvironmentVariable("GEARWIN_DATA_DIR") is { Length: > 0 } c ? c : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf"), "sdio-logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            var logDir = Path.Combine(OncePerVersionStore.AppDataDir(), "sdio-logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             if (exe == null) return (false, -1, logDir);
             Directory.CreateDirectory(logDir);
             // το script τρέχει από εξυψωμένο SDIO: μένει σε φάκελο εγγράψιμο μόνο από διαχειριστή (SecureStorage)

@@ -38,8 +38,7 @@ namespace OptimizerWpf.Services
         [DllImport("user32.dll")] private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
         [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
 
-        private static readonly string StorePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "ClipboardHistory.json");
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "ClipboardHistory.json");
 
         private static HwndSource? _source;
         private static IntPtr _hwnd;

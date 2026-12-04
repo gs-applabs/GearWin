@@ -332,6 +332,7 @@ public partial class MainWindow : Window
         // και ποτέ ξανά. Τώρα έχει x:Name ώστε να μπορεί να ξαναοριστεί εδώ, ίδιο μοτίβο με το
         // ListPcManagerRail ακριβώς από πάνω.
         ListHorizModernShortcuts.ItemsSource = SidebarShortcuts.All;
+        RefreshPageForLanguage();
 
         // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
         // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
@@ -616,6 +617,7 @@ public partial class MainWindow : Window
     {
         var (message, busy) = StatusService.Snapshot();
         _statusIsIdle = !busy;
+        if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         ActivitySpinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -780,6 +782,25 @@ public partial class MainWindow : Window
 
     private void RecordNavigation() => _navigationHistory.Record(CurrentNavigationRoute());
 
+    private string? _pageLanguage;
+    private bool _languageRefreshPending;
+
+    // Text that a page assigns from code is read when the page is built, so a language change
+    // rebuilds the visible page. While an operation owns a status scope the rebuild waits.
+    private void RefreshPageForLanguage()
+    {
+        var route = CurrentNavigationRoute();
+        if (route == null || _pageLanguage == LanguageService.Current) { _languageRefreshPending = false; return; }
+        // Home only reads, so it rebuilds at once; other pages may own an operation the user started.
+        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ActiveCount > 0) { _languageRefreshPending = true; return; }
+        _languageRefreshPending = false;
+        var parts = route.Split('#');
+        if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
+        ContentHost.Content = null;
+        _pendingSubPage = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+        ShowTabContent(parts[0], parts[0]);
+    }
+
     private bool NavigateHistory(int direction) => _navigationHistory.TryMove(direction, route =>
     {
         SelectTab(route);
@@ -789,6 +810,8 @@ public partial class MainWindow : Window
     private void ShowTabContent(string tag, string label)
     {
         _currentTabTag = tag;
+        if (ContentHost.Content == null || ContentHost.Content is not CompositeTabView shown || shown.TabTag != tag)
+            _pageLanguage = LanguageService.Current;
         var subPage = _pendingSubPage;
         _pendingSubPage = 0;
         if (ContentHost.Content is CompositeTabView current && current.TabTag == tag)

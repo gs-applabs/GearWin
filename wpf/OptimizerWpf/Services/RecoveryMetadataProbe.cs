@@ -116,7 +116,8 @@ internal static class RecoveryMetadataProbe
         CancellationToken ct = default)
     {
         var info = Create(@"WindowsPowerShell\v1.0\powershell.exe");
-        info.Arguments = "-NonInteractive " + PowerShellArgs.Command("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script);
+        info.Arguments = "-NonInteractive " + PowerShellArgs.Command(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script);
         info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         return ReadAsync(info, deadline, limit, ct, stdoutOnly: true);
     }
