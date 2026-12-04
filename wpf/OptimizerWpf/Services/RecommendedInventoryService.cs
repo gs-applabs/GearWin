@@ -49,6 +49,11 @@ internal static class RecommendedInventoryService
 
     private static async Task<Observation> ReadAsync(int generation)
     {
+        // A view shown by a test must not start the developer's real winget inventory: it holds
+        // the update lease for up to a minute and every maintenance test then has to wait.
+        if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1")
+            return new Observation(BuildStates(BloatwareService.RecommendedApps, new HashSet<string>(), false, Array.Empty<string>()),
+                generation, GearWinCore.SoftwareEpoch);
         using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan).ConfigureAwait(false);
         var epoch = GearWinCore.SoftwareEpoch;
         var (output, exitCode, started) = await WingetService.ListInstalledWithinLeaseAsync().ConfigureAwait(false);

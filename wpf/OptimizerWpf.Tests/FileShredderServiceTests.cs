@@ -80,7 +80,18 @@ public class FileShredderServiceTests
     }
 
     [Fact]
-    public async Task DetailedShredDistinguishesRejectionAndConfirmedRemoval()
+    public async Task DetailedShredDistinguishesRejectionAndConfirmedRemoval() =>
+        await WithCoordinatorReport(DetailedShredBody());
+
+    // A lease left behind by another test would otherwise hang the whole run without a trace.
+    private static async Task WithCoordinatorReport(Task body)
+    {
+        if (await Task.WhenAny(body, Task.Delay(TimeSpan.FromSeconds(45))) != body)
+            Assert.Fail("Timed out waiting for the maintenance lease. " + GearWinCore.DiagnosticState());
+        await body;
+    }
+
+    private static async Task DetailedShredBody()
     {
         var path = Path.Combine(Path.GetTempPath(), "gw_shred_result_" + Guid.NewGuid().ToString("N"));
         try

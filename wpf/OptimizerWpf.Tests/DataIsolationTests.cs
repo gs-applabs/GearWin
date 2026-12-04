@@ -30,4 +30,13 @@ public class DataIsolationTests
         Assert.NotEqual(real, OncePerVersionStore.AppDataDir(), StringComparer.OrdinalIgnoreCase);
         Assert.StartsWith(Path.GetTempPath(), OncePerVersionStore.AppDataDir(), StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task RecommendedInventoryDoesNotRunWingetInsideTheTestHost()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var rows = await OptimizerWpf.Services.RecommendedInventoryService.GetAsync(refresh: true);
+        Assert.All(rows.Values, state => Assert.Null(state));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30));
+    }
 }

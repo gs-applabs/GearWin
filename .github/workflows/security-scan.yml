@@ -97,8 +97,8 @@ jobs:
       - name: Trace scan inside the portable zips (personal data and build paths)
         shell: pwsh
         run: |
-          $patterns = @('C:\Users\','C:\w\','gstrj','LOGISTIRIO','giorstergiopoulos@gmail','/Users/','D:\a\')
-          # D:\a\ is the runner build path of THIS repository's CI; the owner login in a public GitHub URL is not personal data
+          $patterns = @('C:\Users\','C:\w\','gstrj','LOGISTIRIO','giorstergiopoulos@gmail','/Users/','D:\a\GearWin\')
+          # D:\a\GearWin\ is the runner build path of THIS repository's CI (other D:\a\ paths come from Microsoft and third-party binaries); the owner login in a public GitHub URL is not personal data
           $work = Join-Path $env:RUNNER_TEMP 'trace'; New-Item -ItemType Directory -Force $work | Out-Null
           $hits = @()
           Get-ChildItem assets -Filter *.zip | ForEach-Object {
