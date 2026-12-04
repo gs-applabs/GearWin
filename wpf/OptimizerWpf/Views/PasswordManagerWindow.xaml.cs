@@ -98,7 +98,7 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginScope(LanguageService.T("PwdMgr_Scanning"));
             try
             {
-                var (credentials, browsers) = await PasswordVaultService.ScanAllAsync();
+                var (credentials, browsers, protectedCount) = await PasswordVaultService.ScanAllAsync();
                 if (_closed) return;
                 _all.Clear();
                 foreach (var c in credentials.OrderBy(c => c.Origin, StringComparer.OrdinalIgnoreCase))
@@ -107,6 +107,7 @@ namespace OptimizerWpf.Views
                 TxtStatus.Text = _all.Count == 0
                     ? LanguageService.T("PwdMgr_NoneFound")
                     : string.Format(LanguageService.T("PwdMgr_FoundFormat"), _all.Count, string.Join(", ", browsers.Select(b => b.Split(' ')[0]).Distinct()));
+                if (protectedCount > 0) TxtStatus.Text += " " + string.Format(LanguageService.T("PwdMgr_ProtectedCount"), protectedCount);
                 busy.End(LanguageService.T("Ready"));
             }
             catch (Exception)

@@ -106,10 +106,35 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        public static Task<(List<SavedCredential> Credentials, List<string> Browsers)> ScanAllAsync() => Task.Run(() =>
+        // Reads one private copy of a browser database. Pooling is off so that the handle is
+        // really closed and the copy (sites and user names) can be deleted afterwards.
+        internal static (List<SavedCredential> Credentials, int Protected) ReadLogins(string browser, string databaseCopy, byte[] masterKey)
+        {
+            var results = new List<SavedCredential>();
+            int unreadable = 0;
+            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = databaseCopy, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT origin_url, username_value, password_value FROM logins";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var username = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                if (string.IsNullOrEmpty(username)) continue;
+                var password = reader[2] is byte[] encrypted ? DecryptPassword(masterKey, encrypted) : null;
+                // Newer app-bound formats cannot be read here; count them instead of hiding them.
+                if (password == null) { unreadable++; continue; }
+                results.Add(new SavedCredential(browser, reader.GetString(0), username, password));
+            }
+            return (results, unreadable);
+        }
+
+        public static Task<(List<SavedCredential> Credentials, List<string> Browsers, int Protected)> ScanAllAsync() => Task.Run(() =>
         {
             var results = new List<SavedCredential>();
             var scannedBrowsers = new List<string>();
+            int protectedCount = 0;
 
             foreach (var profile in DiscoverProfiles())
             {
@@ -122,26 +147,15 @@ namespace OptimizerWpf.Services
                     File.Copy(profile.LoginDataPath, tempCopy, overwrite: true);
                     scannedBrowsers.Add(profile.DisplayName);
 
-                    using var conn = new SqliteConnection($"Data Source={tempCopy};Mode=ReadOnly");
-                    conn.Open();
-                    using var cmd = conn.CreateCommand();
-                    cmd.CommandText = "SELECT origin_url, username_value, password_value FROM logins";
-                    using var reader = cmd.ExecuteReader();
-                    while (reader.Read())
-                    {
-                        var username = reader.IsDBNull(1) ? "" : reader.GetString(1);
-                        if (string.IsNullOrEmpty(username)) continue;
-                        var encBytes = (byte[])reader[2];
-                        var password = DecryptPassword(masterKey, encBytes);
-                        if (password == null) continue;
-                        results.Add(new SavedCredential(profile.DisplayName, reader.GetString(0), username, password));
-                    }
+                    var (rows, unreadable) = ReadLogins(profile.DisplayName, tempCopy, masterKey);
+                    results.AddRange(rows);
+                    protectedCount += unreadable;
                 }
                 catch { /* one browser/profile failing to read must not block the rest */ }
                 finally { try { if (File.Exists(tempCopy)) File.Delete(tempCopy); } catch { } }
             }
 
-            return (results, scannedBrowsers);
+            return (results, scannedBrowsers, protectedCount);
         });
     }
 }

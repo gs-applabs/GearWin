@@ -226,31 +226,54 @@ namespace OptimizerWpf.Services
             try
             {
                 if (!File.Exists(StorePath) || new FileInfo(StorePath).Length > MaxHistoryFileBytes) return;
-                var bytes = File.ReadAllBytes(StorePath);
-                string json;
-                bool legacy = false;
-                try
-                {
-                    var plain = System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
-                    try { json = System.Text.Encoding.UTF8.GetString(plain); }
-                    finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
-                }
-                catch (System.Security.Cryptography.CryptographicException)
-                {
-                    json = System.Text.Encoding.UTF8.GetString(bytes);
-                    legacy = true;
-                }
-                var items = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+                var items = DecodeStore(File.ReadAllBytes(StorePath), out bool legacy);
                 if (items == null) return;
                 lock (Lock)
                 {
                     _history.Clear();
-                    _history.AddRange(items.Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= MaxTextLength).Distinct(StringComparer.Ordinal).Take(MaxHistory));
+                    _history.AddRange(items);
                     // Migrate only after explicit feature activation, not on a disabled read-only viewer.
                     if (legacy && migrateLegacy) _dirty = true;
                 }
             }
             catch { }
+        }
+
+        // Current stores are DPAPI protected for this user. A plain JSON list is the legacy
+        // form and is reported so that it can be re-written encrypted. Anything else is null.
+        internal static IReadOnlyList<string>? DecodeStore(byte[] bytes, out bool legacy)
+        {
+            legacy = false;
+            string json;
+            try
+            {
+                var plain = System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                try { json = System.Text.Encoding.UTF8.GetString(plain); }
+                finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                json = System.Text.Encoding.UTF8.GetString(bytes);
+                legacy = true;
+            }
+            try
+            {
+                var items = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json.TrimStart('\uFEFF'));
+                return items?.Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= MaxTextLength)
+                    .Distinct(StringComparer.Ordinal).Take(MaxHistory).ToList();
+            }
+            catch (System.Text.Json.JsonException) { legacy = false; return null; }
+        }
+
+        internal static byte[] EncodeStore(IReadOnlyList<string> history)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(history));
+            try
+            {
+                return System.Security.Cryptography.ProtectedData.Protect(bytes, null,
+                    System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
 
         private static void FlushPending()
@@ -268,14 +291,7 @@ namespace OptimizerWpf.Services
                         _dirty = false;
                         return;
                     }
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(_history));
-                    byte[] encrypted;
-                    try
-                    {
-                        encrypted = System.Security.Cryptography.ProtectedData.Protect(bytes, null,
-                            System.Security.Cryptography.DataProtectionScope.CurrentUser);
-                    }
-                    finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+                    var encrypted = EncodeStore(_history);
                     tmp = StorePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     File.WriteAllBytes(tmp, encrypted);
                     File.Move(tmp, StorePath, overwrite: true);

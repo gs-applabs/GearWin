@@ -224,12 +224,37 @@ namespace OptimizerWpf.Services
             }
         }
 
+        // The Xbox app records a custom library folder in "<drive>\.GamingRoot":
+        // "RGBX", a 32-bit count, then a null-terminated UTF-16 path relative to the drive.
+        internal static string? ParseGamingRoot(byte[] data)
+        {
+            if (data.Length < 10 || data.Length > 4096 || data[0] != 'R' || data[1] != 'G' || data[2] != 'B' || data[3] != 'X') return null;
+            var text = System.Text.Encoding.Unicode.GetString(data, 8, (data.Length - 8) & ~1);
+            var end = text.IndexOf('\0');
+            var relative = (end < 0 ? text : text[..end]).Replace('/', '\\').Trim('\\');
+            if (relative.Length == 0 || relative.Contains(':') || relative.Split('\\').Any(part => part is ".." or "." or "") ||
+                relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
+            return relative;
+        }
+
+        private static string XboxLibraryRoot(string drive)
+        {
+            try
+            {
+                var marker = Path.Combine(drive, ".GamingRoot");
+                if (File.Exists(marker) && new FileInfo(marker).Length <= 4096 && ParseGamingRoot(File.ReadAllBytes(marker)) is { } relative)
+                    return Path.Combine(drive, relative);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return Path.Combine(drive, "XboxGames");
+        }
+
         // Game Pass: κάθε υποφάκελος του X:\XboxGames\<Παιχνίδι> (η προεπιλεγμένη τοποθεσία εγκατάστασης).
         private static IEnumerable<GameEntry> ScanXbox()
         {
             foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
             {
-                var root = Path.Combine(drive.Name, "XboxGames");
+                var root = XboxLibraryRoot(drive.Name);
                 if (!Directory.Exists(root)) continue;
                 string[] dirs;
                 try { dirs = Directory.GetDirectories(root); } catch { continue; }

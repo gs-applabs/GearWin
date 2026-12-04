@@ -489,17 +489,7 @@ namespace OptimizerWpf.Services
         }
 
         // Κάδος Ανακύκλωσης, ΠΟΤΕ μόνιμη διαγραφή.
-        public static bool SendToRecycleBin(string path)
-        {
-            try
-            {
-                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
-                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                return true;
-            }
-            catch { return false; }
-        }
+        public static bool SendToRecycleBin(string path) => RecycleBinSender.Send(path);
 
         public static async Task<bool> OneDriveFreeUpSpaceAsync()
         {

@@ -44,6 +44,7 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} κωδικοί προστατεύονται από τον browser και δεν εμφανίζονται. Δείτε τους στον διαχειριστή κωδικών του browser.",
                 ["Confirm_NetworkReset"] = "Η επαναφορά δικτύου διακόπτει τη σύνδεση, επαναφέρει Winsock/IP και συνήθως απαιτεί επανεκκίνηση. Συνέχεια;",
                 ["Confirm_WindowsUpdateReset"] = "Θα σταματήσουν και θα ξεκινήσουν ξανά οι υπηρεσίες Windows Update και BITS. Ενεργές λήψεις διακόπτονται. Συνέχεια;",
                 ["Confirm_GroupPolicyInstall"] = "Θα προστεθούν στα Windows τα πακέτα του Επεξεργαστή Πολιτικής Ομάδας μέσω DISM. Συνέχεια;",
@@ -2181,6 +2182,7 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} passwords are protected by the browser and are not shown. Open the browser's password manager to see them.",
                 ["Confirm_NetworkReset"] = "Network reset drops the connection, resets Winsock/IP and usually needs a restart. Continue?",
                 ["Confirm_WindowsUpdateReset"] = "The Windows Update and BITS services will be stopped and started again. Active downloads are interrupted. Continue?",
                 ["Confirm_GroupPolicyInstall"] = "The Group Policy Editor packages will be added to Windows with DISM. Continue?",
@@ -4305,6 +4307,7 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} Passwörter sind vom Browser geschützt und werden nicht angezeigt. Siehe Passwortmanager des Browsers.",
                 ["Confirm_NetworkReset"] = "Das Zurücksetzen trennt die Verbindung, setzt Winsock/IP zurück und erfordert meist einen Neustart. Fortfahren?",
                 ["Confirm_WindowsUpdateReset"] = "Die Dienste Windows Update und BITS werden beendet und neu gestartet. Aktive Downloads werden unterbrochen. Fortfahren?",
                 ["Confirm_GroupPolicyInstall"] = "Die Pakete des Gruppenrichtlinien-Editors werden mit DISM zu Windows hinzugefügt. Fortfahren?",
@@ -6429,6 +6432,7 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} mots de passe sont protégés par le navigateur et ne sont pas affichés. Consultez son gestionnaire de mots de passe.",
                 ["Confirm_NetworkReset"] = "La réinitialisation coupe la connexion, réinitialise Winsock/IP et exige généralement un redémarrage. Continuer ?",
                 ["Confirm_WindowsUpdateReset"] = "Les services Windows Update et BITS seront arrêtés puis redémarrés. Les téléchargements en cours sont interrompus. Continuer ?",
                 ["Confirm_GroupPolicyInstall"] = "Les paquets de l'Éditeur de stratégie de groupe seront ajoutés à Windows avec DISM. Continuer ?",
@@ -8553,6 +8557,7 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} contraseñas están protegidas por el navegador y no se muestran. Véalas en su gestor de contraseñas.",
                 ["Confirm_NetworkReset"] = "El restablecimiento corta la conexión, reinicia Winsock/IP y suele requerir reinicio. ¿Continuar?",
                 ["Confirm_WindowsUpdateReset"] = "Se detendrán y reiniciarán los servicios Windows Update y BITS. Se interrumpen las descargas activas. ¿Continuar?",
                 ["Confirm_GroupPolicyInstall"] = "Se agregarán a Windows los paquetes del Editor de directivas de grupo con DISM. ¿Continuar?",
@@ -10677,6 +10682,7 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "암호 {0}개는 브라우저가 보호하므로 표시되지 않습니다. 브라우저의 암호 관리자에서 확인하세요.",
                 ["Confirm_NetworkReset"] = "네트워크 재설정은 연결을 끊고 Winsock/IP를 초기화하며 보통 다시 시작이 필요합니다. 계속할까요?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update 및 BITS 서비스를 중지했다가 다시 시작합니다. 진행 중인 다운로드가 중단됩니다. 계속할까요?",
                 ["Confirm_GroupPolicyInstall"] = "DISM으로 그룹 정책 편집기 패키지를 Windows에 추가합니다. 계속할까요?",
@@ -12800,6 +12806,7 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} 个密码受浏览器保护，未显示。请在浏览器的密码管理器中查看。",
                 ["Confirm_NetworkReset"] = "网络重置会断开连接、重置 Winsock/IP，通常需要重启。是否继续？",
                 ["Confirm_WindowsUpdateReset"] = "将停止并重新启动 Windows Update 和 BITS 服务，正在进行的下载会中断。是否继续？",
                 ["Confirm_GroupPolicyInstall"] = "将通过 DISM 向 Windows 添加组策略编辑器软件包。是否继续？",
@@ -14924,6 +14931,7 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} password sono protette dal browser e non vengono mostrate. Aprire il gestore password del browser.",
                 ["Confirm_NetworkReset"] = "Il ripristino interrompe la connessione, reimposta Winsock/IP e di solito richiede il riavvio. Continuare?",
                 ["Confirm_WindowsUpdateReset"] = "I servizi Windows Update e BITS verranno arrestati e riavviati. I download attivi si interrompono. Continuare?",
                 ["Confirm_GroupPolicyInstall"] = "I pacchetti dell'Editor Criteri di gruppo verranno aggiunti a Windows con DISM. Continuare?",
@@ -17048,6 +17056,7 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "Паролей под защитой браузера: {0}; они не показаны. Откройте менеджер паролей браузера.",
                 ["Confirm_NetworkReset"] = "Сброс сети разрывает соединение, сбрасывает Winsock/IP и обычно требует перезагрузки. Продолжить?",
                 ["Confirm_WindowsUpdateReset"] = "Службы Windows Update и BITS будут остановлены и запущены снова. Активные загрузки прервутся. Продолжить?",
                 ["Confirm_GroupPolicyInstall"] = "Пакеты редактора групповой политики будут добавлены в Windows через DISM. Продолжить?",
@@ -19172,6 +19181,7 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} 件のパスワードはブラウザーに保護されているため表示されません。ブラウザーのパスワード管理で確認してください。",
                 ["Confirm_NetworkReset"] = "ネットワークのリセットは接続を切断し、Winsock/IP を初期化します。通常は再起動が必要です。続行しますか？",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update と BITS サービスを停止して再開します。実行中のダウンロードは中断されます。続行しますか？",
                 ["Confirm_GroupPolicyInstall"] = "DISM でグループ ポリシー エディターのパッケージを Windows に追加します。続行しますか？",
@@ -21296,6 +21306,7 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} palavras-passe são protegidas pelo navegador e não são mostradas. Consulte o gestor do navegador.",
                 ["Confirm_NetworkReset"] = "A reposição corta a ligação, repõe Winsock/IP e normalmente exige reinício. Continuar?",
                 ["Confirm_WindowsUpdateReset"] = "Os serviços Windows Update e BITS serão parados e reiniciados. As transferências ativas são interrompidas. Continuar?",
                 ["Confirm_GroupPolicyInstall"] = "Os pacotes do Editor de Política de Grupo serão adicionados ao Windows com DISM. Continuar?",
@@ -23420,6 +23431,7 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} parola tarayıcı tarafından korunuyor ve gösterilmiyor. Tarayıcının parola yöneticisine bakın.",
                 ["Confirm_NetworkReset"] = "Ağ sıfırlama bağlantıyı keser, Winsock/IP'yi sıfırlar ve genellikle yeniden başlatma ister. Devam edilsin mi?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update ve BITS hizmetleri durdurulup yeniden başlatılacak. Etkin indirmeler kesilir. Devam edilsin mi?",
                 ["Confirm_GroupPolicyInstall"] = "Grup İlkesi Düzenleyicisi paketleri DISM ile Windows'a eklenecek. Devam edilsin mi?",
@@ -25544,6 +25556,7 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} من كلمات المرور يحميها المتصفح ولا تُعرض. افتح مدير كلمات المرور في المتصفح.",
                 ["Confirm_NetworkReset"] = "تقطع إعادة تعيين الشبكة الاتصال وتعيد ضبط Winsock/IP وتتطلب غالباً إعادة التشغيل. متابعة؟",
                 ["Confirm_WindowsUpdateReset"] = "سيتم إيقاف خدمتي Windows Update وBITS ثم تشغيلهما. تنقطع التنزيلات النشطة. متابعة؟",
                 ["Confirm_GroupPolicyInstall"] = "ستتم إضافة حزم محرر نهج المجموعة إلى Windows عبر DISM. متابعة؟",
@@ -27667,6 +27680,7 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["PwdMgr_ProtectedCount"] = "{0} पासवर्ड ब्राउज़र द्वारा सुरक्षित हैं और नहीं दिखाए गए। ब्राउज़र के पासवर्ड प्रबंधक में देखें।",
                 ["Confirm_NetworkReset"] = "नेटवर्क रीसेट कनेक्शन काटता है, Winsock/IP रीसेट करता है और आमतौर पर रीस्टार्ट चाहिए। जारी रखें?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update और BITS सेवाएँ रोककर फिर शुरू की जाएँगी। चालू डाउनलोड रुकेंगे। जारी रखें?",
                 ["Confirm_GroupPolicyInstall"] = "ग्रुप पॉलिसी एडिटर पैकेज DISM से Windows में जोड़े जाएँगे। जारी रखें?",
