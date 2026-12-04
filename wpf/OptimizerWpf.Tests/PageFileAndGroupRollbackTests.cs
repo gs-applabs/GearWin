@@ -52,4 +52,12 @@ public class PageFileAndGroupRollbackTests
         Assert.Equal(2, error.InnerExceptions.Count);
         Assert.Equal(new[] { 1 }, restored);
     }
+
+    [Fact]
+    public void ASwitchWithAnUnreadableSettingSaysSo()
+    {
+        SimpleTweak Tweak(bool? state) => new("l", "d", () => { }, () => { }, () => state);
+        Assert.Equal(System.Windows.Visibility.Visible, new OptimizerWpf.Views.TweakRowVm(Tweak(null), "t").UnknownStateVisibility);
+        Assert.Equal(System.Windows.Visibility.Collapsed, new OptimizerWpf.Views.TweakRowVm(Tweak(false), "t").UnknownStateVisibility);
+    }
 }

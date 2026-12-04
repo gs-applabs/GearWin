@@ -603,7 +603,16 @@ namespace OptimizerWpf.Views
         public string LegacyPinKey { get; }
         private bool _isOn;
         private bool _userSet;
-        public bool HasKnownState { get; private set; }
+        private bool _hasKnownState;
+        public bool HasKnownState
+        {
+            get => _hasKnownState;
+            private set { _hasKnownState = value; PropertyChanged?.Invoke(this, new(nameof(UnknownStateVisibility))); }
+        }
+
+        // A switch whose Windows setting could not be read must not pass for "off".
+        public System.Windows.Visibility UnknownStateVisibility =>
+            HasKnownState ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
         public bool IsOn { get => _isOn; set { _userSet = true; _isOn = value; PropertyChanged?.Invoke(this, new(nameof(IsOn))); } }
 
         // Εφαρμογή αποτελέσματος ανίχνευσης χωρίς να θεωρηθεί ενέργεια χρήστη.
