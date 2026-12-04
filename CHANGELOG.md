@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- File transfer keeps file and folder dates; driver backups are verified before restore and one failing driver no longer stops the others.
+- Disk analysis shows space used on disk, counts hard-linked files once and reports folders it could not read.
+- A duplicate renamed for review can be sent to the Recycle Bin; the ViVeTool download is used only when its hash is verified.
 - Fixed the public Wi-Fi warning never appearing with a single public network, garbled ipconfig output on non-English Windows, and page text that stayed in the previous language.
 - GPU memory of 4 GB or more is shown correctly; SFC/DISM output and progress are readable.
 - Sending a file to the Recycle Bin warns before permanent removal; disruptive network and system actions ask for confirmation.

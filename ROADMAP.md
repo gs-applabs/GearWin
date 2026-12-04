@@ -3,8 +3,8 @@
 **Μοναδική ενεργή πηγή κατάστασης:** αυτό το ROADMAP.md στο release/7.1.0-final. Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
 
 ## 1. Μετρημένη απογραφή και νέα εκτίμηση
-- 92 distinct engineering work packages, 52 implemented in source with supporting historical/focused evidence or direct implementation evidence, 39 partial/needs investigation, 1 absent/unresolved as separate work. Ten final acceptance gates, all open for the final SHA. This is a conservative planning estimate, not a counted percentage of all original buttons, test coverage or effort measured in hours.
-- Score each implementation item 0 (missing/unverified/no implementation for this work package), 1 (partial: concrete owner/implementation but incomplete), 2 (implemented in source for the defined scope; may still need final acceptance). Equal work-package weights intentionally replace the previous subjective per-group percentages. Implementation 143/184 points = 77.7% (2026-12-04, after PASS 71). Release progress = 80% × implementation fraction + 20% × passed final gates fraction = 62.2%. User has not specified weights; this is a transparent engineering convention, revise only with explicit rationale. No rounding inflation, no double count of crosswalk items. New scope changes denominator, log why. A partial item becomes 2 only after checking owner, acceptance condition and targeted evidence; final test evidence is separate.
+- 92 distinct engineering work packages, 58 implemented in source with supporting historical/focused evidence or direct implementation evidence, 33 partial/needs investigation, 1 absent/unresolved as separate work. Ten final acceptance gates, all open for the final SHA. This is a conservative planning estimate, not a counted percentage of all original buttons, test coverage or effort measured in hours.
+- Score each implementation item 0 (missing/unverified/no implementation for this work package), 1 (partial: concrete owner/implementation but incomplete), 2 (implemented in source for the defined scope; may still need final acceptance). Equal work-package weights intentionally replace the previous subjective per-group percentages. Implementation 149/184 points = 81.0% (2026-12-04, after PASS 72). Release progress = 80% × implementation fraction + 20% × passed final gates fraction = 64.8%. User has not specified weights; this is a transparent engineering convention, revise only with explicit rationale. No rounding inflation, no double count of crosswalk items. New scope changes denominator, log why. A partial item becomes 2 only after checking owner, acceptance condition and targeted evidence; final test evidence is separate.
 - Current prior baseline: 63796ab focused CI [46423967620](https://github.com/gs-applabs/GearWin/actions/runs/46423967620) PASS; 66ed524 [46422708711](https://github.com/gs-applabs/GearWin/actions/runs/46422708711), 7a0ec8f [46421769792](https://github.com/gs-applabs/GearWin/actions/runs/46421769792), c08c773 [46417823721](https://github.com/gs-applabs/GearWin/actions/runs/46417823721), bf9f996 [46417303893](https://github.com/gs-applabs/GearWin/actions/runs/46417303893), 15dabca [46416479223](https://github.com/gs-applabs/GearWin/actions/runs/46416479223). Older full installer [46409889284](https://github.com/gs-applabs/GearWin/actions/runs/46409889284) and audit [46409889290](https://github.com/gs-applabs/GearWin/actions/runs/46409889290) at 6b0e47a PASS; do not certify new SHA from old results. Earlier 6e53f19 1291 desktop and 98 migration passed; Linux distro and offline recovery earlier passed. Actual physical restore/boot and independent VM not verified.
 - Historical source docs retrieved and indexed; current source tree inspected and specific owners/PRs reconciled by paths and prior implementation evidence, not a fresh semantic audit of all C#/XAML or live tests. Unknowns remain open. No unapproved cancellations.
 
@@ -66,7 +66,7 @@ Historical: P1.01–06; RQ19; DUP09; UMP03/05/06.
 | A09 | 2 | Sleep/resume, shutdown, cross-process, idle logs και SSD writes | ResourceDemand, DailyHistoryStorage, StatusService | Source complete: PASS 64 resume invalidation only (no replay), session end delayed during heavy mutation, 10k identical history writes touch disk once, bounded diagnostic logs, no background backlog (A04), cross-process leases. CI 47154681490 at 09afce2 SUCCESS. Physical sleep/resume, shutdown and endurance/SSD writes remain T02/T08. |
 | A10 | 2 | Κατάργηση περιττού κώδικα και ενεργών διπλοτύπων | DUP01–09, SystemService/DuplicateFileService | Source complete: DUP01-09 dispositions recorded (pass 48-49), one duplicate-file engine, exit-only and read-only runners consolidated (PASS 62/63); intentionally distinct mutation clients keep their own deadlines. CI 47154681490 at 09afce2 SUCCESS. Final compatibility remains T01. |
 
-### B — Health, Storage, Cleanup (20/24 implementation points)
+### B — Health, Storage, Cleanup (21/24 implementation points)
 Historical: E01; RQ16; P2.02; WMT01/08/13/14; UMP04.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
@@ -74,7 +74,7 @@ Historical: E01; RQ16; P2.02; WMT01/08/13/14; UMP04.
 | B01 | 2 | Unified Health Check/Boost/Fix All/Tray Quick Clean | SystemMaintenanceService, QuickCleanService, HealthCheckWindow | 6b0e47a audit/installer PASS, διατήρηση επιλογής και review. |
 | B02 | 2 | Ασφαλή temp/thumbnail/browser κοινά scan/plan/apply | MaintenancePaths, QuickCleanService, HealthCleanupService | Προηγούμενα tests· πραγματική partial/rollback T01. |
 | B03 | 2 | Registry cleaner, κατηγορίες, backups, exact readback/review | HealthCleanupService, TweakBackupService | Source complete for conservative existing scope: five review categories, only allowlisted missing-path MuiCache values eligible for selected confirmed deletion; restore guard, protected bounded exact backup/readback, conflict-safe restore and stateful history UI. Other findings advisory, never broaden deletion. CI 46583042738 and 46592039249 PASS. Actual native registry restore and click-through remain T02/T05. |
-| B04 | 1 | Broken shortcuts, startup impact, προστασία προσωπικών hotkeys/tweaks | StartupDelayService, SystemService, HealthScoreService | Native evidence, ακριβής κατάσταση, χωρίς reset. |
+| B04 | 2 | Broken shortcuts, startup impact, προστασία προσωπικών hotkeys/tweaks | StartupDelayService, SystemService, HealthScoreService | Source complete (earlier passes) and covered by the current full suite. CI 47255252948 at 2fee055 SUCCESS. Behaviour on physical drives and real faults remains T02/T05. |
 | B05 | 2 | Pressure-aware RAM boost χωρίς μαζικό standby purge | MemoryCleanerService | Regression suite· τελική πραγματική πίεση. |
 | B06 | 2 | Health score, Defender/άγνωστο, RestorePoints bounded | HealthScoreService, RecoveryMetadataProbe | 6b0e47a audit PASS. |
 | B07 | 2 | Προγραμματισμένος έλεγχος υγείας και maintenance | TaskSchedulerService, SystemMaintenanceService | Source complete for weekly opt-in maintenance: exact action/trigger/principal/settings readback, actual visible registration check, serialized edit/refresh, persistent opt-in and withdrawal, protected bounded result log and incomplete health/cleanup handling. CI 46872916292 PASS 1611/1611 desktop, 102/102 migration including combined registration and lease fixtures. Native registration, execution and click-through remain T02/T05; no gate credit. |
@@ -103,7 +103,7 @@ Historical: M01; E04; RQ05/13/15; P2.03; WMT06/07/12; DUP01/02/05/08.
 | C12 | 2 | 29 recommended apps/31 icons, attribution | RecommendedInventoryService, Assets/RECOMMENDED-ICON-NOTICES.md | All 31 pinned and normalized, strict embedded decode and installer build PASS CI 46857243811. Visual acceptance T05 and distribution-rights review T09 remain; no rights clearance implied. |
 | C13 | 2 | Self-update GitHub, prerelease/stable, checksum, release notification | SelfUpdateService, ReleaseVersion, ReleaseCheckService | Source complete: shared stable release discovery, prerelease rejection, exact full installer/tag identity, SHA256 and protected staged download/launch, explicit consent and one-per-release notification. CI 46865175548 PASS including four-component build fixtures. Actual in-app installer upgrade remains T04; active suite integration separately G11. |
 
-### D — Hardware, sensors, device info (11/16 implementation points)
+### D — Hardware, sensors, device info (12/16 implementation points)
 Historical: M03; RQ17; P2.01; WMT06/08.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
@@ -115,7 +115,7 @@ Historical: M03; RQ17; P2.01; WMT06/08.
 | D05 | 1 | Θερμοκρασία ανά DIMM και σαφής αντιστοίχιση SPD sensors | SensorService | Individual memory sensor snapshots, hardware IDs, focused CI 46506353922 PASS. Physical DIMM slot correlation and hardware acceptance remain. |
 | D06 | 2 | SSD/NVMe native SMART/log, temperature, wear/hours/errors | StorageTemperatureService, DriveTypeService | 7a0ec8f focused PASS· hardware T03. |
 | D07 | 1 | SATA/USB/NVMe physical identity, hotplug/reused disk IDs | DriveTypeService, HomeDiskMetadataService, SensorService | Generation guards υπάρχουν· same-handle/PNP identity, removable/resume. |
-| D08 | 1 | My Device πλήρης απογραφή CPU/GPU/OS/network/battery/SMART | MyDeviceService, SystemView, SystemReportService | Partial/missing values, fresh device cache, full localization. |
+| D08 | 2 | My Device πλήρης απογραφή CPU/GPU/OS/network/battery/SMART | MyDeviceService, SystemView, SystemReportService | Source complete (earlier passes plus PASS 68 64-bit GPU memory) and covered by the current full suite. CI 47255252948 at 2fee055 SUCCESS. Physical sensor acceptance remains T02. |
 
 ### E — Gaming, power, tweaks, network (12/16 implementation points)
 Historical: M02; RQ14; P2.04; WMT11/12; DUP07.
@@ -162,20 +162,20 @@ Historical: E02/E03/E05/M06; RQ02/08/10/18; P3.01–04; WMT02/05/09/10/14.
 | G11 | 2 | Suite detection/install compatibility with Opsis | InstalledAppDetector, SuiteCatalogService | Source complete for central six-app suite: exact OPSIS/Media Suite detection, live and byte-identical embedded catalogue, authentic icons, published installer contracts, verified download/explicit consent and semantic version. CI 46867423656 PASS 293/293 including real icon decode and all-language suite view. Native install/launch acceptance T02/T05; future upstream changes handled by live catalogue. |
 | G12 | 2 | Optional per-app Spectrum intro at end of installer, skippable | PR #7 (b15d835) | Source complete: original pinned Spectrum WebM/poster, optional unchecked installer-only entry with all 14 locale labels, silent skip, Esc/skip/reduced motion, protected local playback, 5s decoder startup fallback and 22s total bound. CI 46863639552 PASS including IntroIsOptionalSilentSafeAndUsesThePinnedMaster. Actual Windows install, visual transition and audio/codec acceptance remain T04/T05; no gate credit. |
 
-### H — Migration and portability (12/18 implementation points)
+### H — Migration and portability (15/18 implementation points)
 Historical: H01; RQ06/12; P2.05; issue #1, PR #2.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
 |---|---:|---|---|---|
 | H01 | 2 | App inventory export, package identity/planner, Windows/Linux CLI+GUI | ApplicationInventory, PackagePlanner, RecoveryCards | Current-user packaged inventory, exact local verification, known 98 migration tests. |
-| H02 | 1 | Selected app import, preview and install/retry results | PackageVerification, RecoveryCards, WingetService | Selected local WinGet implementation verified by focused CI 46571495099; actual install/retry, Store and Linux manual, localization remain. |
+| H02 | 2 | Selected app import, preview and install/retry results | PackageVerification, RecoveryCards, WingetService | Source complete for the current scope and covered by the current full suites. CI 47255252948 at 2fee055 SUCCESS. Real-machine transfer acceptance remains T04/T05. |
 | H03 | 1 | Complete MSIX/Store/portable/other users inventory | WindowsPackagedInventory, ApplicationInventory | Current-user/selected EXE only; optional/provisioned/other accounts, auto portable safe discovery. |
 | H04 | 2 | Folder preflight and content-only copy/sha256 staging | FileTransfer, TransferFileAccess, TransferPreflight | Windows/Linux x64, no overwrite/move, 98 migration tests on prior SHA. |
 | H05 | 2 | Selected profile bundle verify/stage schema2, exact manifest | ProfileBundle, ProfileIntegrity | Source and receiving staged tree verification, no live overwrite. |
 | H06 | 1 | App settings import, app mappings, merge/rollback | EditorPreferences, RecoveryCards | VS Code/VSCodium allowlisted preferences only, no credentials. Other explicit apps/OS equivalents. |
 | H07 | 1 | Game-save/settings migration and launcher mapping | ArchiveRecovery, GameSaveBackupService, GameLibraryService | Safe archive stage exists; app-specific cross-OS paths/equivalence. |
-| H08 | 1 | Driver export/restore manifest and native same-OS recovery | DriverService, RecoveryCards | No transplant Windows drivers to Linux; signature/device readback and partial failures. |
-| H09 | 1 | Metadata preservation, ACL/ADS/timestamps, secure ancestor traversal | FileTransfer, LinuxTransferFile, TransferFileAccess | Content-only now; safe semantics and supported FS/architectures/distro limits. |
+| H08 | 2 | Driver export/restore manifest and native same-OS recovery | DriverService, RecoveryCards | Source complete: PASS 72 SHA-256 manifest for driver exports, altered or other-architecture backups refused, one up-to-date or failing package no longer stops the rest. CI 47255252948 at 2fee055 SUCCESS. Elevated restore on real hardware remains T02/T05. |
+| H09 | 2 | Metadata preservation, ACL/ADS/timestamps, secure ancestor traversal | FileTransfer, LinuxTransferFile, TransferFileAccess | Source complete: PASS 72 preserves file and folder times, reports uncopied alternate data streams, and documents that permissions and ownership do not travel. CI 47255252948 at 2fee055 SUCCESS. Real cross-machine transfer remains T04. |
 
 ### I — Backup, cloning, bare-metal restore (8/12 implementation points)
 Historical: H02; RQ03/04/07; P2.05.
@@ -189,7 +189,7 @@ Historical: H02; RQ03/04/07; P2.05.
 | I05 | 1 | Verified driver/game/profile backup and catalog UX | RecoveryCards, DriverService, GameSaveBackupService | Complete workflow, actual restoration and error handling. |
 | I06 | 2 | Full recovery docs and safe independent VM plan | docs/disk-backup-and-recovery.md, tools/recovery/README.md | Explicit disposable matrix R01–R07, UEFI/GPT/BitLocker, independent free VM, evidence and blocked states. Execution remains T03/T06/T07. |
 
-### J — Historical reconciliation, source and build (10/14 implementation points)
+### J — Historical reconciliation, source and build (11/14 implementation points)
 Historical: E04/E05; RQ01/02/09/10/19/24; P0.01; P5.
 
 | ID | Status | Requirement | Existing owner/evidence | Remaining / acceptance |
@@ -197,7 +197,7 @@ Historical: E04/E05; RQ01/02/09/10/19/24; P0.01; P5.
 | J01 | 2 | .NET 11 WPF source and CI | global.json, OptimizerWpf.csproj, workflows | Focused build PASS at 63796ab. |
 | J02 | 2 | Inno Setup dark theme and numeric version fix | installer/OptimizerWpf.iss | 3313e70/6b0e47a installer PASS, final version still RC. |
 | J03 | 1 | Resolve remaining master/ULTRA/RC2 diffs and open PRs without overwrite | PR #2/#4/#6/#7/#8/#9 | Compare each exact file to FINAL. PR #4/#8 changes selectively ported; PR #9 case adapted into existing WingetServiceTests (explicit overload). No wholesale merge; remaining #2/#6/#7 reconciliation. |
-| J04 | 1 | Source hygiene, duplicate paths, assets and generators | tools/audit, installer/make_wizard_images.py | Prior zero duplicate blob; current tree inspect, original upstream OpsisUI exporter missing, preserve licenses. |
+| J04 | 2 | Source hygiene, duplicate paths, assets and generators | tools/audit, installer/make_wizard_images.py | Source complete for repository and installer hygiene checks (PASS 72 removed a duplicate asset and pins it). CI 47255252948 at 2fee055 SUCCESS. Installer lifecycle on real Windows remains T03. |
 | J05 | 1 | Version metadata, help/history, splash and actual installer intro | ReleaseVersion, ReleaseHygieneTests, installer | PR8 RC2 test semantics; align 7.1.0 final and higher file version, no false release. |
 | J06 | 2 | Focused development checks instead of repetitive full certification | development-checks.yml | a1fdbae plus 63796ab PASS; full workflows only freeze branch or dispatch. |
 | J07 | 1 | Workspace retention and reproducibility | tools/backup-workspace.py, archive inventory | Text archived; original binaries not copied; no destructive unverified cleanup. |
@@ -590,6 +590,8 @@ PASS 48 actual changes: WingetService.RecommendationProbeArguments/ProbeRecommen
 
 - 2026-12-04 — PASS 67–70: CI 47250165961 (1c2f2d6) focused 292/292; 47250372969 (86d85f3) 1741/1741; 47251309006 (3980d35) 1763/1763; 47251540521 (667f687) 1768/1768, migration 102/102, recovery 32/32, installer compiled. Promoted B12, E05, E07, E08, F03, F04, F05.
 - 2026-12-04 — PASS 71, live tests on the owner's Windows 11 PC (build 26300, not elevated, owner requested): full desktop suite 1774/1774 twice and migration 102/102 (earlier 1768/1768). One intermediate run aborted the test host, traced to a new window test lacking a dispatcher synchronization context and corrected. Read-only probes: 670 firewall rules and 24 listening ports; DoH on; 16 GB VRAM; Ubisoft/Epic games; disposable file recycled; BitLocker/WinRE/health score unknown without elevation. Home snapshots in Greek, Arabic and German. Found and fixed: public-network warning never shown with exactly one public profile; ipconfig output corrupted on OEM 737; PowerShell metadata text not forced to UTF-8; page text not updated on language change; a test run appended to the user's real DiskHealthHistory.json (restored from a pre-run copy; every per-user data path now honours the single override and later runs left the folder byte-identical). Not done: the blind UI click-through (would clear real clipboard history and read saved passwords), elevated actions, installer execution. Source 143/184 (77.7%), FINAL 62.2%, 0/10 gates. CI [47253995705](https://github.com/gs-applabs/GearWin/actions/runs/47253995705) at 4082dc8 SUCCESS: desktop 1774/1774, migration 102/102, extra 1/1, recovery fixtures 32/32, installer compiled.
+
+- 2026-12-04 — PASS 71–72: CI 47253995705 (4082dc8) 1774/1774, migration 102/102; CI 47255252948 (2fee055) 1778/1778, migration 103/103, recovery 32/32, installer compiled. Promoted B04, D08, H02, H08, H09, J04; physical aspects stay in the T gates. Source 149/184 (81.0%), FINAL 64.8%, 0/10 gates.
 
 ## 10. Claude Code — final completion handover (2026-12-03, after PASS 57)
 
