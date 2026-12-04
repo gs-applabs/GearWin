@@ -44,6 +44,8 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Drv_RestoreSummary"] = "Οδηγοί: {0} εφαρμόστηκαν, {1} χωρίς αλλαγή, {2} απέτυχαν.",
+                ["Drv_BackupRejected"] = "Το αντίγραφο οδηγών άλλαξε μετά τη δημιουργία του ή αφορά άλλη αρχιτεκτονική. Δεν εγκαταστάθηκε τίποτα.",
                 ["PwdMgr_ProtectedCount"] = "{0} κωδικοί προστατεύονται από τον browser και δεν εμφανίζονται. Δείτε τους στον διαχειριστή κωδικών του browser.",
                 ["Confirm_NetworkReset"] = "Η επαναφορά δικτύου διακόπτει τη σύνδεση, επαναφέρει Winsock/IP και συνήθως απαιτεί επανεκκίνηση. Συνέχεια;",
                 ["Confirm_WindowsUpdateReset"] = "Θα σταματήσουν και θα ξεκινήσουν ξανά οι υπηρεσίες Windows Update και BITS. Ενεργές λήψεις διακόπτονται. Συνέχεια;",
@@ -207,7 +209,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Ο έλεγχος δεν ολοκληρώθηκε: {0:N0} αρχεία, {1:N0} bytes, {2:N0} παραλειφθέντες σύνδεσμοι. {3}",
                 ["Xfer_PreflightCanceled"] = "Ο έλεγχος ακυρώθηκε.",
                 ["Xfer_SelectFolders"] = "Επιλέξτε φακέλους.",
-                ["Xfer_CopyConfirm"] = "Θα αντιγραφούν τα περιεχόμενα σε νέο φάκελο στον προορισμό χωρίς αντικατάσταση αρχείων. Δεν μεταφέρονται δικαιώματα, χρονικές σημάνσεις, ρυθμίσεις εφαρμογών ή σύστημα εκκίνησης. Συνέχεια;",
+                ["Xfer_CopyConfirm"] = "Θα αντιγραφούν τα περιεχόμενα και οι χρονικές σημάνσεις σε νέο φάκελο στον προορισμό χωρίς αντικατάσταση αρχείων. Δεν μεταφέρονται δικαιώματα, εναλλακτικές ροές δεδομένων, ρυθμίσεις εφαρμογών ή σύστημα εκκίνησης. Συνέχεια;",
                 ["Xfer_Title"] = "Μεταφορά αρχείων",
                 ["Xfer_Copying"] = "Αντιγραφή και επαλήθευση…",
                 ["Xfer_Completed"] = "Ολοκληρώθηκε: {0:N0} / {1:N0} bytes. {2} — {3}",
@@ -2182,6 +2184,8 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Drv_RestoreSummary"] = "Drivers: {0} applied, {1} unchanged, {2} failed.",
+                ["Drv_BackupRejected"] = "The driver backup changed after it was made or belongs to another architecture. Nothing was installed.",
                 ["PwdMgr_ProtectedCount"] = "{0} passwords are protected by the browser and are not shown. Open the browser's password manager to see them.",
                 ["Confirm_NetworkReset"] = "Network reset drops the connection, resets Winsock/IP and usually needs a restart. Continue?",
                 ["Confirm_WindowsUpdateReset"] = "The Windows Update and BITS services will be stopped and started again. Active downloads are interrupted. Continue?",
@@ -2345,7 +2349,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Preflight blocked: {0:N0} files, {1:N0} bytes, {2:N0} skipped links. {3}",
                 ["Xfer_PreflightCanceled"] = "Preflight canceled.",
                 ["Xfer_SelectFolders"] = "Select folders.",
-                ["Xfer_CopyConfirm"] = "Copy file contents into a new destination folder without overwriting existing files? ACLs, timestamps, app settings and boot state are not migrated.",
+                ["Xfer_CopyConfirm"] = "Copy file contents and timestamps into a new destination folder without overwriting existing files? Permissions, alternate data streams, app settings and boot state are not migrated.",
                 ["Xfer_Title"] = "File transfer",
                 ["Xfer_Copying"] = "Copying and verifying…",
                 ["Xfer_Completed"] = "Completed: {0:N0} / {1:N0} bytes. {2} — {3}",
@@ -4307,6 +4311,8 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Drv_RestoreSummary"] = "Treiber: {0} angewendet, {1} unverändert, {2} fehlgeschlagen.",
+                ["Drv_BackupRejected"] = "Die Treibersicherung wurde nachträglich verändert oder gehört zu einer anderen Architektur. Nichts wurde installiert.",
                 ["PwdMgr_ProtectedCount"] = "{0} Passwörter sind vom Browser geschützt und werden nicht angezeigt. Siehe Passwortmanager des Browsers.",
                 ["Confirm_NetworkReset"] = "Das Zurücksetzen trennt die Verbindung, setzt Winsock/IP zurück und erfordert meist einen Neustart. Fortfahren?",
                 ["Confirm_WindowsUpdateReset"] = "Die Dienste Windows Update und BITS werden beendet und neu gestartet. Aktive Downloads werden unterbrochen. Fortfahren?",
@@ -4470,7 +4476,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Vorprüfung blockiert: {0:N0} Dateien, {1:N0} Bytes, {2:N0} übersprungene Verknüpfungen. {3}",
                 ["Xfer_PreflightCanceled"] = "Vorprüfung abgebrochen.",
                 ["Xfer_SelectFolders"] = "Wählen Sie Ordner aus.",
-                ["Xfer_CopyConfirm"] = "Dateiinhalte ohne Überschreiben in einen neuen Zielordner kopieren? Berechtigungen, Zeitstempel, App-Einstellungen und Startumgebung werden nicht übertragen.",
+                ["Xfer_CopyConfirm"] = "Dateiinhalte und Zeitstempel ohne Überschreiben in einen neuen Zielordner kopieren? Berechtigungen, alternative Datenströme, App-Einstellungen und Startumgebung werden nicht übertragen.",
                 ["Xfer_Title"] = "Dateiübertragung",
                 ["Xfer_Copying"] = "Kopieren und prüfen…",
                 ["Xfer_Completed"] = "Abgeschlossen: {0:N0} / {1:N0} Bytes. {2} — {3}",
@@ -6432,6 +6438,8 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Drv_RestoreSummary"] = "Pilotes : {0} appliqués, {1} inchangés, {2} en échec.",
+                ["Drv_BackupRejected"] = "La sauvegarde des pilotes a été modifiée ou concerne une autre architecture. Rien n'a été installé.",
                 ["PwdMgr_ProtectedCount"] = "{0} mots de passe sont protégés par le navigateur et ne sont pas affichés. Consultez son gestionnaire de mots de passe.",
                 ["Confirm_NetworkReset"] = "La réinitialisation coupe la connexion, réinitialise Winsock/IP et exige généralement un redémarrage. Continuer ?",
                 ["Confirm_WindowsUpdateReset"] = "Les services Windows Update et BITS seront arrêtés puis redémarrés. Les téléchargements en cours sont interrompus. Continuer ?",
@@ -6595,7 +6603,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Contrôle bloqué : {0:N0} fichiers, {1:N0} octets, {2:N0} liens ignorés. {3}",
                 ["Xfer_PreflightCanceled"] = "Contrôle annulé.",
                 ["Xfer_SelectFolders"] = "Sélectionnez des dossiers.",
-                ["Xfer_CopyConfirm"] = "Copier le contenu des fichiers dans un nouveau dossier sans écraser de fichiers ? Droits, horodatages, réglages d'applications et démarrage ne sont pas migrés.",
+                ["Xfer_CopyConfirm"] = "Copier le contenu et les horodatages dans un nouveau dossier sans écraser de fichiers ? Droits, flux de données alternatifs, réglages d'applications et démarrage ne sont pas migrés.",
                 ["Xfer_Title"] = "Transfert de fichiers",
                 ["Xfer_Copying"] = "Copie et vérification…",
                 ["Xfer_Completed"] = "Terminé : {0:N0} / {1:N0} octets. {2} — {3}",
@@ -8557,6 +8565,8 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Drv_RestoreSummary"] = "Controladores: {0} aplicados, {1} sin cambios, {2} fallidos.",
+                ["Drv_BackupRejected"] = "La copia de controladores cambió o pertenece a otra arquitectura. No se instaló nada.",
                 ["PwdMgr_ProtectedCount"] = "{0} contraseñas están protegidas por el navegador y no se muestran. Véalas en su gestor de contraseñas.",
                 ["Confirm_NetworkReset"] = "El restablecimiento corta la conexión, reinicia Winsock/IP y suele requerir reinicio. ¿Continuar?",
                 ["Confirm_WindowsUpdateReset"] = "Se detendrán y reiniciarán los servicios Windows Update y BITS. Se interrumpen las descargas activas. ¿Continuar?",
@@ -8720,7 +8730,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Comprobación bloqueada: {0:N0} archivos, {1:N0} bytes, {2:N0} enlaces omitidos. {3}",
                 ["Xfer_PreflightCanceled"] = "Comprobación cancelada.",
                 ["Xfer_SelectFolders"] = "Seleccione carpetas.",
-                ["Xfer_CopyConfirm"] = "¿Copiar el contenido a una carpeta nueva sin sobrescribir archivos? No se migran permisos, fechas, ajustes de aplicaciones ni arranque.",
+                ["Xfer_CopyConfirm"] = "¿Copiar el contenido y las fechas a una carpeta nueva sin sobrescribir archivos? No se migran permisos, flujos de datos alternativos, ajustes de aplicaciones ni arranque.",
                 ["Xfer_Title"] = "Transferencia de archivos",
                 ["Xfer_Copying"] = "Copiando y verificando…",
                 ["Xfer_Completed"] = "Completado: {0:N0} / {1:N0} bytes. {2} — {3}",
@@ -10682,6 +10692,8 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Drv_RestoreSummary"] = "드라이버: {0}개 적용, {1}개 변경 없음, {2}개 실패.",
+                ["Drv_BackupRejected"] = "드라이버 백업이 생성 후 변경되었거나 다른 아키텍처용입니다. 아무것도 설치하지 않았습니다.",
                 ["PwdMgr_ProtectedCount"] = "암호 {0}개는 브라우저가 보호하므로 표시되지 않습니다. 브라우저의 암호 관리자에서 확인하세요.",
                 ["Confirm_NetworkReset"] = "네트워크 재설정은 연결을 끊고 Winsock/IP를 초기화하며 보통 다시 시작이 필요합니다. 계속할까요?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update 및 BITS 서비스를 중지했다가 다시 시작합니다. 진행 중인 다운로드가 중단됩니다. 계속할까요?",
@@ -10845,7 +10857,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "사전 확인 차단: 파일 {0:N0}개, {1:N0}바이트, 건너뛴 링크 {2:N0}개. {3}",
                 ["Xfer_PreflightCanceled"] = "사전 확인이 취소되었습니다.",
                 ["Xfer_SelectFolders"] = "폴더를 선택하세요.",
-                ["Xfer_CopyConfirm"] = "기존 파일을 덮어쓰지 않고 새 대상 폴더에 파일 내용을 복사할까요? 권한, 타임스탬프, 앱 설정, 부팅 상태는 옮기지 않습니다.",
+                ["Xfer_CopyConfirm"] = "기존 파일을 덮어쓰지 않고 새 대상 폴더에 파일 내용과 타임스탬프를 복사할까요? 권한, 대체 데이터 스트림, 앱 설정, 부팅 상태는 옮기지 않습니다.",
                 ["Xfer_Title"] = "파일 전송",
                 ["Xfer_Copying"] = "복사 및 확인 중…",
                 ["Xfer_Completed"] = "완료: {0:N0} / {1:N0}바이트. {2} — {3}",
@@ -12806,6 +12818,8 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Drv_RestoreSummary"] = "驱动程序：{0} 个已应用，{1} 个未更改，{2} 个失败。",
+                ["Drv_BackupRejected"] = "驱动备份在创建后被更改，或属于其他架构。未安装任何内容。",
                 ["PwdMgr_ProtectedCount"] = "{0} 个密码受浏览器保护，未显示。请在浏览器的密码管理器中查看。",
                 ["Confirm_NetworkReset"] = "网络重置会断开连接、重置 Winsock/IP，通常需要重启。是否继续？",
                 ["Confirm_WindowsUpdateReset"] = "将停止并重新启动 Windows Update 和 BITS 服务，正在进行的下载会中断。是否继续？",
@@ -12969,7 +12983,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "预检受阻：{0:N0} 个文件，{1:N0} 字节，跳过链接 {2:N0} 个。{3}",
                 ["Xfer_PreflightCanceled"] = "预检已取消。",
                 ["Xfer_SelectFolders"] = "请选择文件夹。",
-                ["Xfer_CopyConfirm"] = "将文件内容复制到新的目标文件夹且不覆盖现有文件？权限、时间戳、应用设置和启动状态不会迁移。",
+                ["Xfer_CopyConfirm"] = "将文件内容和时间戳复制到新的目标文件夹且不覆盖现有文件？权限、备用数据流、应用设置和启动状态不会迁移。",
                 ["Xfer_Title"] = "文件迁移",
                 ["Xfer_Copying"] = "正在复制并验证…",
                 ["Xfer_Completed"] = "已完成：{0:N0} / {1:N0} 字节。{2} — {3}",
@@ -14931,6 +14945,8 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Drv_RestoreSummary"] = "Driver: {0} applicati, {1} invariati, {2} non riusciti.",
+                ["Drv_BackupRejected"] = "Il backup dei driver è stato modificato o riguarda un'altra architettura. Nulla è stato installato.",
                 ["PwdMgr_ProtectedCount"] = "{0} password sono protette dal browser e non vengono mostrate. Aprire il gestore password del browser.",
                 ["Confirm_NetworkReset"] = "Il ripristino interrompe la connessione, reimposta Winsock/IP e di solito richiede il riavvio. Continuare?",
                 ["Confirm_WindowsUpdateReset"] = "I servizi Windows Update e BITS verranno arrestati e riavviati. I download attivi si interrompono. Continuare?",
@@ -15094,7 +15110,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Controllo bloccato: {0:N0} file, {1:N0} byte, {2:N0} collegamenti saltati. {3}",
                 ["Xfer_PreflightCanceled"] = "Controllo annullato.",
                 ["Xfer_SelectFolders"] = "Selezionare le cartelle.",
-                ["Xfer_CopyConfirm"] = "Copiare il contenuto in una nuova cartella senza sovrascrivere file? Autorizzazioni, date, impostazioni delle app e avvio non vengono migrati.",
+                ["Xfer_CopyConfirm"] = "Copiare contenuto e date in una nuova cartella senza sovrascrivere file? Autorizzazioni, flussi di dati alternativi, impostazioni delle app e avvio non vengono migrati.",
                 ["Xfer_Title"] = "Trasferimento file",
                 ["Xfer_Copying"] = "Copia e verifica…",
                 ["Xfer_Completed"] = "Completato: {0:N0} / {1:N0} byte. {2} — {3}",
@@ -17056,6 +17072,8 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Drv_RestoreSummary"] = "Драйверы: применено {0}, без изменений {1}, ошибок {2}.",
+                ["Drv_BackupRejected"] = "Копия драйверов изменена после создания или относится к другой архитектуре. Ничего не установлено.",
                 ["PwdMgr_ProtectedCount"] = "Паролей под защитой браузера: {0}; они не показаны. Откройте менеджер паролей браузера.",
                 ["Confirm_NetworkReset"] = "Сброс сети разрывает соединение, сбрасывает Winsock/IP и обычно требует перезагрузки. Продолжить?",
                 ["Confirm_WindowsUpdateReset"] = "Службы Windows Update и BITS будут остановлены и запущены снова. Активные загрузки прервутся. Продолжить?",
@@ -17219,7 +17237,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Проверка не пройдена: файлов {0:N0}, байт {1:N0}, пропущено ссылок {2:N0}. {3}",
                 ["Xfer_PreflightCanceled"] = "Проверка отменена.",
                 ["Xfer_SelectFolders"] = "Выберите папки.",
-                ["Xfer_CopyConfirm"] = "Скопировать содержимое файлов в новую папку без перезаписи? Права, метки времени, настройки приложений и загрузка не переносятся.",
+                ["Xfer_CopyConfirm"] = "Скопировать содержимое и метки времени в новую папку без перезаписи? Права, альтернативные потоки данных, настройки приложений и загрузка не переносятся.",
                 ["Xfer_Title"] = "Перенос файлов",
                 ["Xfer_Copying"] = "Копирование и проверка…",
                 ["Xfer_Completed"] = "Завершено: {0:N0} / {1:N0} байт. {2} — {3}",
@@ -19181,6 +19199,8 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Drv_RestoreSummary"] = "ドライバー: {0} 件適用、{1} 件変更なし、{2} 件失敗。",
+                ["Drv_BackupRejected"] = "ドライバーのバックアップは作成後に変更されたか、別のアーキテクチャ用です。何もインストールしていません。",
                 ["PwdMgr_ProtectedCount"] = "{0} 件のパスワードはブラウザーに保護されているため表示されません。ブラウザーのパスワード管理で確認してください。",
                 ["Confirm_NetworkReset"] = "ネットワークのリセットは接続を切断し、Winsock/IP を初期化します。通常は再起動が必要です。続行しますか？",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update と BITS サービスを停止して再開します。実行中のダウンロードは中断されます。続行しますか？",
@@ -19344,7 +19364,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "事前確認で中止: {0:N0} ファイル、{1:N0} バイト、スキップしたリンク {2:N0}。{3}",
                 ["Xfer_PreflightCanceled"] = "事前確認をキャンセルしました。",
                 ["Xfer_SelectFolders"] = "フォルダーを選択してください。",
-                ["Xfer_CopyConfirm"] = "既存ファイルを上書きせず、新しい移行先フォルダーに内容をコピーしますか？権限、日時、アプリ設定、起動環境は移行されません。",
+                ["Xfer_CopyConfirm"] = "既存ファイルを上書きせず、新しい移行先フォルダーに内容と日時をコピーしますか？権限、代替データ ストリーム、アプリ設定、起動環境は移行されません。",
                 ["Xfer_Title"] = "ファイル転送",
                 ["Xfer_Copying"] = "コピーして検証中…",
                 ["Xfer_Completed"] = "完了: {0:N0} / {1:N0} バイト。{2} — {3}",
@@ -21306,6 +21326,8 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Drv_RestoreSummary"] = "Controladores: {0} aplicados, {1} inalterados, {2} falharam.",
+                ["Drv_BackupRejected"] = "A cópia de controladores foi alterada ou é de outra arquitetura. Nada foi instalado.",
                 ["PwdMgr_ProtectedCount"] = "{0} palavras-passe são protegidas pelo navegador e não são mostradas. Consulte o gestor do navegador.",
                 ["Confirm_NetworkReset"] = "A reposição corta a ligação, repõe Winsock/IP e normalmente exige reinício. Continuar?",
                 ["Confirm_WindowsUpdateReset"] = "Os serviços Windows Update e BITS serão parados e reiniciados. As transferências ativas são interrompidas. Continuar?",
@@ -21469,7 +21491,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Verificação bloqueada: {0:N0} ficheiros, {1:N0} bytes, {2:N0} ligações ignoradas. {3}",
                 ["Xfer_PreflightCanceled"] = "Verificação cancelada.",
                 ["Xfer_SelectFolders"] = "Selecione pastas.",
-                ["Xfer_CopyConfirm"] = "Copiar o conteúdo para uma pasta nova sem substituir ficheiros? Permissões, datas, definições de aplicações e arranque não são migrados.",
+                ["Xfer_CopyConfirm"] = "Copiar o conteúdo e as datas para uma pasta nova sem substituir ficheiros? Permissões, fluxos de dados alternativos, definições de aplicações e arranque não são migrados.",
                 ["Xfer_Title"] = "Transferência de ficheiros",
                 ["Xfer_Copying"] = "A copiar e verificar…",
                 ["Xfer_Completed"] = "Concluído: {0:N0} / {1:N0} bytes. {2} — {3}",
@@ -23431,6 +23453,8 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Drv_RestoreSummary"] = "Sürücüler: {0} uygulandı, {1} değişmedi, {2} başarısız.",
+                ["Drv_BackupRejected"] = "Sürücü yedeği oluşturulduktan sonra değişmiş veya başka mimariye ait. Hiçbir şey kurulmadı.",
                 ["PwdMgr_ProtectedCount"] = "{0} parola tarayıcı tarafından korunuyor ve gösterilmiyor. Tarayıcının parola yöneticisine bakın.",
                 ["Confirm_NetworkReset"] = "Ağ sıfırlama bağlantıyı keser, Winsock/IP'yi sıfırlar ve genellikle yeniden başlatma ister. Devam edilsin mi?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update ve BITS hizmetleri durdurulup yeniden başlatılacak. Etkin indirmeler kesilir. Devam edilsin mi?",
@@ -23594,7 +23618,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "Ön denetim engellendi: {0:N0} dosya, {1:N0} bayt, {2:N0} atlanan bağlantı. {3}",
                 ["Xfer_PreflightCanceled"] = "Ön denetim iptal edildi.",
                 ["Xfer_SelectFolders"] = "Klasörleri seçin.",
-                ["Xfer_CopyConfirm"] = "Mevcut dosyaların üzerine yazmadan içerik yeni hedef klasöre kopyalansın mı? İzinler, zaman damgaları, uygulama ayarları ve önyükleme taşınmaz.",
+                ["Xfer_CopyConfirm"] = "Mevcut dosyaların üzerine yazmadan içerik ve zaman damgaları yeni hedef klasöre kopyalansın mı? İzinler, alternatif veri akışları, uygulama ayarları ve önyükleme taşınmaz.",
                 ["Xfer_Title"] = "Dosya aktarımı",
                 ["Xfer_Copying"] = "Kopyalanıyor ve doğrulanıyor…",
                 ["Xfer_Completed"] = "Tamamlandı: {0:N0} / {1:N0} bayt. {2} — {3}",
@@ -25556,6 +25580,8 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Drv_RestoreSummary"] = "التعريفات: طُبق {0}، دون تغيير {1}، فشل {2}.",
+                ["Drv_BackupRejected"] = "تغيرت نسخة التعريفات بعد إنشائها أو تخص معمارية أخرى. لم يُثبت شيء.",
                 ["PwdMgr_ProtectedCount"] = "{0} من كلمات المرور يحميها المتصفح ولا تُعرض. افتح مدير كلمات المرور في المتصفح.",
                 ["Confirm_NetworkReset"] = "تقطع إعادة تعيين الشبكة الاتصال وتعيد ضبط Winsock/IP وتتطلب غالباً إعادة التشغيل. متابعة؟",
                 ["Confirm_WindowsUpdateReset"] = "سيتم إيقاف خدمتي Windows Update وBITS ثم تشغيلهما. تنقطع التنزيلات النشطة. متابعة؟",
@@ -25719,7 +25745,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "تعذر الفحص المسبق: {0:N0} ملف، {1:N0} بايت، {2:N0} روابط متخطاة. {3}",
                 ["Xfer_PreflightCanceled"] = "أُلغي الفحص المسبق.",
                 ["Xfer_SelectFolders"] = "اختر المجلدات.",
-                ["Xfer_CopyConfirm"] = "نسخ محتوى الملفات إلى مجلد وجهة جديد دون استبدال الملفات؟ لا تُنقل الأذونات أو الطوابع الزمنية أو إعدادات التطبيقات أو الإقلاع.",
+                ["Xfer_CopyConfirm"] = "نسخ محتوى الملفات وطوابعها الزمنية إلى مجلد وجهة جديد دون استبدال الملفات؟ لا تُنقل الأذونات أو تدفقات البيانات البديلة أو إعدادات التطبيقات أو الإقلاع.",
                 ["Xfer_Title"] = "نقل الملفات",
                 ["Xfer_Copying"] = "جارٍ النسخ والتحقق…",
                 ["Xfer_Completed"] = "اكتمل: {0:N0} / {1:N0} بايت. {2} — {3}",
@@ -27680,6 +27706,8 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Drv_RestoreSummary"] = "ड्राइवर: {0} लागू, {1} अपरिवर्तित, {2} विफल।",
+                ["Drv_BackupRejected"] = "ड्राइवर बैकअप बनने के बाद बदल गया या दूसरे आर्किटेक्चर का है। कुछ इंस्टॉल नहीं हुआ।",
                 ["PwdMgr_ProtectedCount"] = "{0} पासवर्ड ब्राउज़र द्वारा सुरक्षित हैं और नहीं दिखाए गए। ब्राउज़र के पासवर्ड प्रबंधक में देखें।",
                 ["Confirm_NetworkReset"] = "नेटवर्क रीसेट कनेक्शन काटता है, Winsock/IP रीसेट करता है और आमतौर पर रीस्टार्ट चाहिए। जारी रखें?",
                 ["Confirm_WindowsUpdateReset"] = "Windows Update और BITS सेवाएँ रोककर फिर शुरू की जाएँगी। चालू डाउनलोड रुकेंगे। जारी रखें?",
@@ -27843,7 +27871,7 @@ namespace OptimizerWpf.Services
                 ["Xfer_PreflightBlocked"] = "पूर्व-जाँच रुकी: {0:N0} फ़ाइलें, {1:N0} बाइट, {2:N0} छोड़े गए लिंक। {3}",
                 ["Xfer_PreflightCanceled"] = "पूर्व-जाँच रद्द।",
                 ["Xfer_SelectFolders"] = "फ़ोल्डर चुनें।",
-                ["Xfer_CopyConfirm"] = "मौजूदा फ़ाइलें बदले बिना सामग्री नए लक्ष्य फ़ोल्डर में कॉपी करें? अनुमतियाँ, समय-चिह्न, ऐप सेटिंग और बूट स्थिति नहीं ले जाई जाती।",
+                ["Xfer_CopyConfirm"] = "मौजूदा फ़ाइलें बदले बिना सामग्री और समय-चिह्न नए लक्ष्य फ़ोल्डर में कॉपी करें? अनुमतियाँ, वैकल्पिक डेटा स्ट्रीम, ऐप सेटिंग और बूट स्थिति नहीं ले जाई जाती।",
                 ["Xfer_Title"] = "फ़ाइल स्थानांतरण",
                 ["Xfer_Copying"] = "कॉपी और सत्यापन जारी…",
                 ["Xfer_Completed"] = "पूर्ण: {0:N0} / {1:N0} बाइट। {2} — {3}",

@@ -1416,18 +1416,21 @@ namespace OptimizerWpf.Views
             BtnDriverBackup.IsEnabled = false;
             BtnDriverRestore.IsEnabled = false;
 
-            bool ok = false;
-            try { ok = await DriverService.RestoreAsync(dialog.FolderName); }
-            catch { /* αποτυχία → μήνυμα παρακάτω */ }
+            var result = DriverService.DriverRestoreResult.NotRun;
+            try { result = await DriverService.RestoreAsync(dialog.FolderName); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name); }
             finally
             {
                 activity.End(LanguageService.T("Ready"));
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
-            TxtDriverBackupStatus.Text = ok
-                ? LanguageService.T("Opt_RestoreCompleted") + LanguageService.T("Opt_RestoreCommandsDone")
-                : LanguageService.T("Opt_RestoreFailed") + LanguageService.T("Opt_RestorePartialChanges");
+            TxtDriverBackupStatus.Text = result.Rejected ? LanguageService.T("Drv_BackupRejected")
+                : !result.Ran ? LanguageService.T("Opt_RestoreFailed")
+                : (result.Success ? LanguageService.T("Opt_RestoreCompleted") : LanguageService.T("Opt_RestoreFailed")) + " " +
+                  string.Format(LanguageService.T("Drv_RestoreSummary"), result.Applied, result.Unchanged, result.Failed) +
+                  (result.Success ? LanguageService.T("Opt_RestoreCommandsDone") : LanguageService.T("Opt_RestorePartialChanges")) +
+                  (result.RestartRequired ? " " + LanguageService.T("Opt_RestartRequiredAfterUpdates") : "");
         }
 
         // ===== Καθαρισμός Αποθήκης Οδηγών - port του cardDriverStore =====

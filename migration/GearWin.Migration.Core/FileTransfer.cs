@@ -134,7 +134,7 @@ namespace GearWin.Migration
         }
 
         // Copy regular files on Windows and supported Linux x64. No overwrite,
-        // no move, no ACL or stream migration.
+        // no move, no ACL or stream migration. Timestamps are preserved.
         // On any failure retain the partial folder, explicitly marked as incomplete.
         public static TransferCopyResult CopyToNewFolder(string sourcePath, string targetPath,
             int maxEntries = 100000, CancellationToken ct = default)
@@ -148,6 +148,8 @@ namespace GearWin.Migration
             string target = Path.GetFullPath(targetPath);
             string? output = null;
             long files = 0, bytes = 0;
+            long untimed = 0, withStreams = 0;
+            var folders = new List<(string From, string To)>();
             int entries = 0;
             try
             {
@@ -186,6 +188,7 @@ namespace GearWin.Migration
                             if (Directory.Exists(dest) || File.Exists(dest)) throw new IOException("Unexpected existing output entry.");
                             Directory.CreateDirectory(dest);
                             pending.Push((path, dest));
+                            folders.Add((path, dest));
                             continue;
                         }
                         var before = new FileInfo(path);
@@ -226,6 +229,8 @@ namespace GearWin.Migration
                         }
                         if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, hash.GetHashAndReset()))
                             throw new IOException("Output hash differs from copied data.");
+                        if (!TransferMetadata.TryCopyTimes(before, dest, directory: false)) untimed++;
+                        if (TransferMetadata.HasAlternateStreams(path)) withStreams++;
                         files = checked(files + 1);
                         bytes = checked(bytes + copied);
                     }
@@ -235,9 +240,16 @@ namespace GearWin.Migration
                     throw new IOException("Source changed since preflight.");
                 if (!HasUnredirectedAncestors(output) || !HasUnredirectedAncestors(target))
                     throw new IOException("Destination redirected before finalization.");
+                // Deepest folders first: writing a child changes its parent's time.
+                folders.Insert(0, (source, output));
+                for (int i = folders.Count - 1; i >= 0; i--)
+                    if (!TransferMetadata.TryCopyTimes(new DirectoryInfo(folders[i].From), folders[i].To, directory: true)) untimed++;
                 Directory.Move(output, finalName);
                 output = finalName;
-                return new(true, output, files, bytes, "File contents copied and verified. ACLs, timestamps, alternate streams, application settings and boot state are not migrated.");
+                var notes = "File contents copied and verified. Timestamps preserved" + (untimed == 0 ? "." : $" except for {untimed} entries.") +
+                    " Permissions, ownership, alternate streams, application settings and boot state are not migrated." +
+                    (withStreams == 0 ? "" : $" {withStreams} files have alternate data streams that were not copied.");
+                return new(true, output, files, bytes, notes);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

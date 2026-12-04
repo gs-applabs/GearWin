@@ -955,6 +955,7 @@ try {
                         ReadDriverInfFiles(stage).Count == 0) return false;
                     if (!MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true) ||
                         !MaintenancePaths.IsOrdinaryLocalPath(stage, allowRemovable: true)) return false;
+                    DriverBackupManifest.Write(stage);
                     Directory.Move(stage, destination);
                     return true;
                 }
@@ -988,29 +989,60 @@ try {
 
         // Driver restoration remains explicit and Windows enforces its own driver
         // trust/ranking policy. Back up the current state before touching the store.
-        public static async Task<bool> RestoreAsync(string sourcePath)
+        public sealed record DriverRestoreResult(bool Ran, bool Rejected, int Applied, int Unchanged, int Failed, bool RestartRequired)
         {
+            public bool Success => Ran && Failed == 0;
+            internal static readonly DriverRestoreResult NotRun = new(false, false, 0, 0, 0, false);
+        }
+
+        // PnPUtil: 259 means the package was accepted and no device needed it.
+        internal static DriverRestoreResult Tally(IEnumerable<int> exitCodes)
+        {
+            int applied = 0, unchanged = 0, failed = 0;
+            bool restart = false;
+            foreach (var code in exitCodes)
+            {
+                if (code is 0 or 3010 or 1641) { applied++; restart |= code != 0; }
+                else if (code == 259) unchanged++;
+                else failed++;
+            }
+            return new DriverRestoreResult(applied + unchanged + failed > 0, false, applied, unchanged, failed, restart);
+        }
+
+        public static async Task<DriverRestoreResult> RestoreAsync(string sourcePath)
+        {
+            var codes = new List<int>();
             try
             {
-                if (!Path.IsPathFullyQualified(sourcePath)) return false;
+                if (!Path.IsPathFullyQualified(sourcePath)) return DriverRestoreResult.NotRun;
                 var source = Path.GetFullPath(sourcePath);
                 if (Path.GetFileName(Path.TrimEndingDirectorySeparator(source)).EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase))
-                    return false;
+                    return DriverRestoreResult.NotRun;
                 var initial = ReadDriverInfFiles(source);
-                if (initial.Count == 0 || await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
-                    string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return false;
+                if (initial.Count == 0) return DriverRestoreResult.NotRun;
+                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
+                if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
+                    string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
                 using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
                 var actual = ReadDriverInfFiles(source);
-                if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return false;
+                if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return DriverRestoreResult.NotRun;
+                // Re-verify under the lease; one failing package must not hide the others.
+                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
                 foreach (var inf in actual)
                 {
-                    if (!MaintenancePaths.IsOrdinaryLocalPath(inf, allowRemovable: true) ||
-                        await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install") != 0)
-                        return false;
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(inf, allowRemovable: true)) { codes.Add(-1); continue; }
+                    codes.Add(await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install"));
                 }
-                return true; // tool completion, not proof every device changed driver
+                return Tally(codes); // tool completion, not proof every device changed driver
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name);
+                codes.Add(-1);
+                return codes.Count > 1 ? Tally(codes) : DriverRestoreResult.NotRun;
+            }
         }
 
         // Get-WindowsDriver (DISM cmdlet, ΟΧΙ ανάλυση κειμένου pnputil - το τελευταίο είναι localized
