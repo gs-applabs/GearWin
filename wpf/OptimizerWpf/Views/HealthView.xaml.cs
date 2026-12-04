@@ -109,7 +109,7 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _toolCts;
 
-        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<ServicingResult>> action)
+        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, IProgress<int>, System.Threading.Tasks.Task<ServicingResult>> action)
         {
             if (_toolRunning) return;
             _toolRunning = true;
@@ -121,7 +121,10 @@ namespace OptimizerWpf.Views
             BtnCancelHealthTool.ToolTip = LanguageService.T("Health_CancelPendingTip");
             using var busy = BusyScope.Begin(busyLabel);
             ServicingResult result;
-            try { result = await action(_toolCts.Token); }
+            // A late progress report must not replace the final outcome.
+            var running = true;
+            var progress = new Progress<int>(percent => { if (running) TxtHealthToolsStatus.Text = $"{busyLabel}... {percent}%"; });
+            try { result = await action(_toolCts.Token, progress); }
             catch (OperationCanceledException) when (_toolCts.IsCancellationRequested)
             {
                 TxtHealthToolsStatus.Text = $"{busyLabel}: {LanguageService.T("Health_ToolCancelled")}";
@@ -130,6 +133,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, ex.Message); }
             finally
             {
+                running = false;
                 _toolRunning = false;
                 BtnCancelHealthTool.Visibility = Visibility.Collapsed;
                 _toolCts.Dispose(); _toolCts = null;
@@ -154,24 +158,24 @@ namespace OptimizerWpf.Views
             TxtHealthToolsStatus.Text = LanguageService.T("Health_CancelRequested");
         }
 
-        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_SfcBtn"), ct => HealthCleanupService.RunSfcScanAsync(ct));
-        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", ct => HealthCleanupService.RunDismCheckHealthAsync(ct));
+        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_SfcBtn"), (ct, percent) => HealthCleanupService.RunSfcScanAsync(ct, percent));
+        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", (ct, percent) => HealthCleanupService.RunDismCheckHealthAsync(ct, percent));
 
         private void BtnDismRestoreHealth_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_DismRestoreConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_DismRestoreFullBtn"), ct => HealthCleanupService.RunDismRestoreHealthAsync(ct));
+            RunHealthToolAsync(LanguageService.T("Health_DismRestoreFullBtn"), (ct, percent) => HealthCleanupService.RunDismRestoreHealthAsync(ct, percent));
         }
 
         private void BtnChkdsk_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_ChkdskConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_ChkdskBtn"), ct => HealthCleanupService.RunChkdskAsync(ct));
+            RunHealthToolAsync(LanguageService.T("Health_ChkdskBtn"), (ct, percent) => HealthCleanupService.RunChkdskAsync(ct, percent));
         }
 
-        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_WinSxsBtn"), ct => HealthCleanupService.RunWinSxsCleanupAsync(ct));
+        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_WinSxsBtn"), (ct, percent) => HealthCleanupService.RunWinSxsCleanupAsync(ct, percent));
 
         private async void BtnRetrim_Click(object sender, RoutedEventArgs e)
         {

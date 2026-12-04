@@ -503,17 +503,17 @@ namespace OptimizerWpf.Services
         // ~63), εδώ η έξοδος καταγράφεται και εμφανίζεται σε MessageBox μέσα στην ίδια την εφαρμογή -
         // πιο καθαρό WPF-native αποτέλεσμα, καμία λειτουργική διαφορά.
 
-        public static Task<ServicingResult> RunSfcScanAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct);
-        public static Task<ServicingResult> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct);
-        public static Task<ServicingResult> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct);
-        public static Task<ServicingResult> RunChkdskAsync(System.Threading.CancellationToken ct = default)
+        public static Task<ServicingResult> RunSfcScanAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunChkdskAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null)
         {
             var drive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd(Path.DirectorySeparatorChar);
             if (drive == null || drive.Length != 2 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':')
                 return Task.FromResult(new ServicingResult(ServicingOutcome.Failed, LanguageService.T("PcmHome_Unknown")));
-            return RunCommandCaptureAsync("chkdsk.exe", drive + " /f", stdin: "Y\r\n", ct: ct);
+            return RunCommandCaptureAsync("chkdsk.exe", drive + " /f", stdin: "Y\r\n", ct: ct, progress: progress);
         }
-        public static Task<ServicingResult> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct);
+        public static Task<ServicingResult> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct, progress: progress);
 
         // ΝΕΟ - roadmap "Διαγνωστική αναφορά με ένα κλικ" - συμπίεση βασικών logs/πληροφοριών σε ένα
         // .zip, έτοιμο να μοιραστεί όταν κάποιος ζητά βοήθεια. Μαζεύει systeminfo (ίδια πηγή με το ήδη
@@ -719,7 +719,8 @@ Write-Output $brokenCount
         // Χρησιμοποιείται από τα εργαλεία υγείας (SFC/DISM/CHKDSK/WinSxS) - μπορεί να πάρει αρκετά
         // λεπτά (ειδικά DISM RestoreHealth), γι' αυτό Task.Run + καμία timeout εδώ (ο καλών code-behind
         // δείχνει StatusService.SetBusy όσο περιμένει).
-        private static Task<ServicingResult> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null, System.Threading.CancellationToken ct = default) =>
+        private static Task<ServicingResult> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null,
+            System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) =>
             GearWinCore.RunAsync(CoreWork.Repair, async () =>
             {
                 // Cancellation is an admission decision, not a forced termination of servicing.
@@ -734,11 +735,13 @@ Write-Output $brokenCount
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         RedirectStandardInput = stdin != null,
-                        StandardOutputEncoding = System.Text.Encoding.UTF8,
+                        StandardOutputEncoding = ServicingOutput.EncodingFor(fileName),
+                        StandardErrorEncoding = ServicingOutput.EncodingFor(fileName),
                     };
                     using var process = Process.Start(psi);
                     if (process == null) return new ServicingResult(ServicingOutcome.Failed, LanguageService.T("HealthSvc_ProcessStartFailed"));
-                    var stdout = ReadBoundedOutputAsync(process.StandardOutput);
+                    var stdout = ReadBoundedOutputAsync(progress == null ? process.StandardOutput
+                        : new ServicingOutput.ProgressReader(process.StandardOutput, progress));
                     var stderr = ReadBoundedOutputAsync(process.StandardError);
                     if (stdin != null)
                     {

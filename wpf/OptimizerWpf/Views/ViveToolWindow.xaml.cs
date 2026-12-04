@@ -55,6 +55,11 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Win11ToggleSwitch toggle || toggle.Tag is not ViveFeatureRow row) return;
             var enable = toggle.IsChecked;
+            if (!ConfirmFeatureChange(row.Feature.Title))
+            {
+                row.IsOn = !enable;
+                return;
+            }
 
             toggle.IsEnabled = false;
             using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
@@ -76,6 +81,10 @@ namespace OptimizerWpf.Views
         private async void BtnCustomEnable_Click(object sender, RoutedEventArgs e) => await CustomToggleAsync(enable: true);
         private async void BtnCustomDisable_Click(object sender, RoutedEventArgs e) => await CustomToggleAsync(enable: false);
 
+        private static bool ConfirmFeatureChange(string feature) =>
+            ThemedMessageBox.Show(string.Format(LanguageService.T("Confirm_HiddenFeature"), feature), LanguageService.T("Adv_WarningTitle"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
         private async System.Threading.Tasks.Task CustomToggleAsync(bool enable)
         {
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): δεχόταν οποιοδήποτε μη-κενό κείμενο - port της
@@ -86,6 +95,7 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(LanguageService.T("Vive_InvalidIdMsg"), LanguageService.T("Vive_InvalidIdTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            if (!ConfirmFeatureChange(id)) return;
 
             using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
             var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });

@@ -149,6 +149,8 @@ namespace OptimizerWpf.Views
 
         private async void BtnFullReset_Click(object sender, RoutedEventArgs e)
         {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             using var activity = StatusService.BeginScope(LanguageService.T("Net_FullResetBusy"));
             TxtNetworkOutput.Text = await NetworkService.FullResetAsync();
             activity.End(LanguageService.T("Ready"));

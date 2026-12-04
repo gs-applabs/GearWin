@@ -44,6 +44,11 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Confirm_NetworkReset"] = "Η επαναφορά δικτύου διακόπτει τη σύνδεση, επαναφέρει Winsock/IP και συνήθως απαιτεί επανεκκίνηση. Συνέχεια;",
+                ["Confirm_WindowsUpdateReset"] = "Θα σταματήσουν και θα ξεκινήσουν ξανά οι υπηρεσίες Windows Update και BITS. Ενεργές λήψεις διακόπτονται. Συνέχεια;",
+                ["Confirm_GroupPolicyInstall"] = "Θα προστεθούν στα Windows τα πακέτα του Επεξεργαστή Πολιτικής Ομάδας μέσω DISM. Συνέχεια;",
+                ["Confirm_XboxCredentials"] = "Θα διαγραφούν τα αποθηκευμένα διαπιστευτήρια Xbox. Θα χρειαστεί νέα σύνδεση. Συνέχεια;",
+                ["Confirm_HiddenFeature"] = "Αλλαγή κρυφής δυνατότητας των Windows: {0}. Μπορεί να προκαλέσει αστάθεια και απαιτεί επανεκκίνηση. Συνέχεια;",
                 ["Adv_OpNotConfirmed"] = "Η ενέργεια δεν επιβεβαιώθηκε. Ελέγξτε την κατάσταση πριν δοκιμάσετε ξανά.",
                 ["Net_InventoryFailed"] = "Η ανάγνωση δεν ολοκληρώθηκε. Το αποτέλεσμα είναι άγνωστο.",
                 ["Net_DefenderScanCompleted"] = "Η γρήγορη σάρωση του Defender ολοκληρώθηκε.",
@@ -2176,6 +2181,11 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Confirm_NetworkReset"] = "Network reset drops the connection, resets Winsock/IP and usually needs a restart. Continue?",
+                ["Confirm_WindowsUpdateReset"] = "The Windows Update and BITS services will be stopped and started again. Active downloads are interrupted. Continue?",
+                ["Confirm_GroupPolicyInstall"] = "The Group Policy Editor packages will be added to Windows with DISM. Continue?",
+                ["Confirm_XboxCredentials"] = "Stored Xbox credentials will be deleted. You will have to sign in again. Continue?",
+                ["Confirm_HiddenFeature"] = "Change a hidden Windows feature: {0}. It can cause instability and needs a restart. Continue?",
                 ["Adv_OpNotConfirmed"] = "The operation was not confirmed. Check the state before trying again.",
                 ["Net_InventoryFailed"] = "The list could not be read. The result is unknown.",
                 ["Net_DefenderScanCompleted"] = "Defender quick scan finished.",
@@ -4295,6 +4305,11 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Confirm_NetworkReset"] = "Das Zurücksetzen trennt die Verbindung, setzt Winsock/IP zurück und erfordert meist einen Neustart. Fortfahren?",
+                ["Confirm_WindowsUpdateReset"] = "Die Dienste Windows Update und BITS werden beendet und neu gestartet. Aktive Downloads werden unterbrochen. Fortfahren?",
+                ["Confirm_GroupPolicyInstall"] = "Die Pakete des Gruppenrichtlinien-Editors werden mit DISM zu Windows hinzugefügt. Fortfahren?",
+                ["Confirm_XboxCredentials"] = "Gespeicherte Xbox-Anmeldeinformationen werden gelöscht. Sie müssen sich neu anmelden. Fortfahren?",
+                ["Confirm_HiddenFeature"] = "Verborgene Windows-Funktion ändern: {0}. Das kann Instabilität verursachen und erfordert einen Neustart. Fortfahren?",
                 ["Adv_OpNotConfirmed"] = "Der Vorgang wurde nicht bestätigt. Prüfen Sie den Zustand, bevor Sie es erneut versuchen.",
                 ["Net_InventoryFailed"] = "Die Liste konnte nicht gelesen werden. Das Ergebnis ist unbekannt.",
                 ["Net_DefenderScanCompleted"] = "Die Defender-Schnellprüfung ist abgeschlossen.",
@@ -6414,6 +6429,11 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Confirm_NetworkReset"] = "La réinitialisation coupe la connexion, réinitialise Winsock/IP et exige généralement un redémarrage. Continuer ?",
+                ["Confirm_WindowsUpdateReset"] = "Les services Windows Update et BITS seront arrêtés puis redémarrés. Les téléchargements en cours sont interrompus. Continuer ?",
+                ["Confirm_GroupPolicyInstall"] = "Les paquets de l'Éditeur de stratégie de groupe seront ajoutés à Windows avec DISM. Continuer ?",
+                ["Confirm_XboxCredentials"] = "Les identifiants Xbox enregistrés seront supprimés. Vous devrez vous reconnecter. Continuer ?",
+                ["Confirm_HiddenFeature"] = "Modifier une fonctionnalité cachée de Windows : {0}. Cela peut provoquer une instabilité et exige un redémarrage. Continuer ?",
                 ["Adv_OpNotConfirmed"] = "L'opération n'a pas été confirmée. Vérifiez l'état avant de réessayer.",
                 ["Net_InventoryFailed"] = "Impossible de lire la liste. Le résultat est inconnu.",
                 ["Net_DefenderScanCompleted"] = "L'analyse rapide de Defender est terminée.",
@@ -8533,6 +8553,11 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Confirm_NetworkReset"] = "El restablecimiento corta la conexión, reinicia Winsock/IP y suele requerir reinicio. ¿Continuar?",
+                ["Confirm_WindowsUpdateReset"] = "Se detendrán y reiniciarán los servicios Windows Update y BITS. Se interrumpen las descargas activas. ¿Continuar?",
+                ["Confirm_GroupPolicyInstall"] = "Se agregarán a Windows los paquetes del Editor de directivas de grupo con DISM. ¿Continuar?",
+                ["Confirm_XboxCredentials"] = "Se borrarán las credenciales de Xbox guardadas. Tendrá que iniciar sesión de nuevo. ¿Continuar?",
+                ["Confirm_HiddenFeature"] = "Cambiar una función oculta de Windows: {0}. Puede causar inestabilidad y requiere reinicio. ¿Continuar?",
                 ["Adv_OpNotConfirmed"] = "La operación no se confirmó. Revise el estado antes de reintentar.",
                 ["Net_InventoryFailed"] = "No se pudo leer la lista. El resultado es desconocido.",
                 ["Net_DefenderScanCompleted"] = "El examen rápido de Defender ha terminado.",
@@ -10652,6 +10677,11 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Confirm_NetworkReset"] = "네트워크 재설정은 연결을 끊고 Winsock/IP를 초기화하며 보통 다시 시작이 필요합니다. 계속할까요?",
+                ["Confirm_WindowsUpdateReset"] = "Windows Update 및 BITS 서비스를 중지했다가 다시 시작합니다. 진행 중인 다운로드가 중단됩니다. 계속할까요?",
+                ["Confirm_GroupPolicyInstall"] = "DISM으로 그룹 정책 편집기 패키지를 Windows에 추가합니다. 계속할까요?",
+                ["Confirm_XboxCredentials"] = "저장된 Xbox 자격 증명을 삭제합니다. 다시 로그인해야 합니다. 계속할까요?",
+                ["Confirm_HiddenFeature"] = "숨겨진 Windows 기능 변경: {0}. 불안정해질 수 있으며 다시 시작이 필요합니다. 계속할까요?",
                 ["Adv_OpNotConfirmed"] = "작업이 확인되지 않았습니다. 다시 시도하기 전에 상태를 확인하세요.",
                 ["Net_InventoryFailed"] = "목록을 읽을 수 없습니다. 결과를 알 수 없습니다.",
                 ["Net_DefenderScanCompleted"] = "Defender 빠른 검사가 끝났습니다.",
@@ -12770,6 +12800,11 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Confirm_NetworkReset"] = "网络重置会断开连接、重置 Winsock/IP，通常需要重启。是否继续？",
+                ["Confirm_WindowsUpdateReset"] = "将停止并重新启动 Windows Update 和 BITS 服务，正在进行的下载会中断。是否继续？",
+                ["Confirm_GroupPolicyInstall"] = "将通过 DISM 向 Windows 添加组策略编辑器软件包。是否继续？",
+                ["Confirm_XboxCredentials"] = "将删除已保存的 Xbox 凭据，之后需要重新登录。是否继续？",
+                ["Confirm_HiddenFeature"] = "更改 Windows 隐藏功能：{0}。可能导致不稳定，并需要重启。是否继续？",
                 ["Adv_OpNotConfirmed"] = "操作未得到确认。请先检查状态再重试。",
                 ["Net_InventoryFailed"] = "无法读取列表，结果未知。",
                 ["Net_DefenderScanCompleted"] = "Defender 快速扫描已完成。",
@@ -14889,6 +14924,11 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Confirm_NetworkReset"] = "Il ripristino interrompe la connessione, reimposta Winsock/IP e di solito richiede il riavvio. Continuare?",
+                ["Confirm_WindowsUpdateReset"] = "I servizi Windows Update e BITS verranno arrestati e riavviati. I download attivi si interrompono. Continuare?",
+                ["Confirm_GroupPolicyInstall"] = "I pacchetti dell'Editor Criteri di gruppo verranno aggiunti a Windows con DISM. Continuare?",
+                ["Confirm_XboxCredentials"] = "Le credenziali Xbox salvate verranno eliminate. Dovrai accedere di nuovo. Continuare?",
+                ["Confirm_HiddenFeature"] = "Modificare una funzione nascosta di Windows: {0}. Può causare instabilità e richiede il riavvio. Continuare?",
                 ["Adv_OpNotConfirmed"] = "L'operazione non è stata confermata. Controllare lo stato prima di riprovare.",
                 ["Net_InventoryFailed"] = "Impossibile leggere l'elenco. Il risultato è sconosciuto.",
                 ["Net_DefenderScanCompleted"] = "L'analisi rapida di Defender è terminata.",
@@ -17008,6 +17048,11 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Confirm_NetworkReset"] = "Сброс сети разрывает соединение, сбрасывает Winsock/IP и обычно требует перезагрузки. Продолжить?",
+                ["Confirm_WindowsUpdateReset"] = "Службы Windows Update и BITS будут остановлены и запущены снова. Активные загрузки прервутся. Продолжить?",
+                ["Confirm_GroupPolicyInstall"] = "Пакеты редактора групповой политики будут добавлены в Windows через DISM. Продолжить?",
+                ["Confirm_XboxCredentials"] = "Сохранённые учётные данные Xbox будут удалены. Потребуется войти снова. Продолжить?",
+                ["Confirm_HiddenFeature"] = "Изменение скрытой функции Windows: {0}. Возможна нестабильность, требуется перезагрузка. Продолжить?",
                 ["Adv_OpNotConfirmed"] = "Операция не подтверждена. Проверьте состояние перед повтором.",
                 ["Net_InventoryFailed"] = "Не удалось прочитать список. Результат неизвестен.",
                 ["Net_DefenderScanCompleted"] = "Быстрая проверка Defender завершена.",
@@ -19127,6 +19172,11 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Confirm_NetworkReset"] = "ネットワークのリセットは接続を切断し、Winsock/IP を初期化します。通常は再起動が必要です。続行しますか？",
+                ["Confirm_WindowsUpdateReset"] = "Windows Update と BITS サービスを停止して再開します。実行中のダウンロードは中断されます。続行しますか？",
+                ["Confirm_GroupPolicyInstall"] = "DISM でグループ ポリシー エディターのパッケージを Windows に追加します。続行しますか？",
+                ["Confirm_XboxCredentials"] = "保存された Xbox の資格情報を削除します。再サインインが必要です。続行しますか？",
+                ["Confirm_HiddenFeature"] = "Windows の隠し機能を変更します: {0}。不安定になる可能性があり、再起動が必要です。続行しますか？",
                 ["Adv_OpNotConfirmed"] = "操作を確認できませんでした。再試行する前に状態を確認してください。",
                 ["Net_InventoryFailed"] = "一覧を読み取れませんでした。結果は不明です。",
                 ["Net_DefenderScanCompleted"] = "Defender のクイック スキャンが完了しました。",
@@ -21246,6 +21296,11 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Confirm_NetworkReset"] = "A reposição corta a ligação, repõe Winsock/IP e normalmente exige reinício. Continuar?",
+                ["Confirm_WindowsUpdateReset"] = "Os serviços Windows Update e BITS serão parados e reiniciados. As transferências ativas são interrompidas. Continuar?",
+                ["Confirm_GroupPolicyInstall"] = "Os pacotes do Editor de Política de Grupo serão adicionados ao Windows com DISM. Continuar?",
+                ["Confirm_XboxCredentials"] = "As credenciais Xbox guardadas serão eliminadas. Terá de iniciar sessão novamente. Continuar?",
+                ["Confirm_HiddenFeature"] = "Alterar uma funcionalidade oculta do Windows: {0}. Pode causar instabilidade e exige reinício. Continuar?",
                 ["Adv_OpNotConfirmed"] = "A operação não foi confirmada. Verifique o estado antes de tentar novamente.",
                 ["Net_InventoryFailed"] = "Não foi possível ler a lista. O resultado é desconhecido.",
                 ["Net_DefenderScanCompleted"] = "A análise rápida do Defender terminou.",
@@ -23365,6 +23420,11 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Confirm_NetworkReset"] = "Ağ sıfırlama bağlantıyı keser, Winsock/IP'yi sıfırlar ve genellikle yeniden başlatma ister. Devam edilsin mi?",
+                ["Confirm_WindowsUpdateReset"] = "Windows Update ve BITS hizmetleri durdurulup yeniden başlatılacak. Etkin indirmeler kesilir. Devam edilsin mi?",
+                ["Confirm_GroupPolicyInstall"] = "Grup İlkesi Düzenleyicisi paketleri DISM ile Windows'a eklenecek. Devam edilsin mi?",
+                ["Confirm_XboxCredentials"] = "Kayıtlı Xbox kimlik bilgileri silinecek. Yeniden oturum açmanız gerekecek. Devam edilsin mi?",
+                ["Confirm_HiddenFeature"] = "Gizli Windows özelliğini değiştir: {0}. Kararsızlığa yol açabilir ve yeniden başlatma ister. Devam edilsin mi?",
                 ["Adv_OpNotConfirmed"] = "İşlem doğrulanmadı. Yeniden denemeden önce durumu denetleyin.",
                 ["Net_InventoryFailed"] = "Liste okunamadı. Sonuç bilinmiyor.",
                 ["Net_DefenderScanCompleted"] = "Defender hızlı taraması tamamlandı.",
@@ -25484,6 +25544,11 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Confirm_NetworkReset"] = "تقطع إعادة تعيين الشبكة الاتصال وتعيد ضبط Winsock/IP وتتطلب غالباً إعادة التشغيل. متابعة؟",
+                ["Confirm_WindowsUpdateReset"] = "سيتم إيقاف خدمتي Windows Update وBITS ثم تشغيلهما. تنقطع التنزيلات النشطة. متابعة؟",
+                ["Confirm_GroupPolicyInstall"] = "ستتم إضافة حزم محرر نهج المجموعة إلى Windows عبر DISM. متابعة؟",
+                ["Confirm_XboxCredentials"] = "ستُحذف بيانات اعتماد Xbox المحفوظة وسيلزم تسجيل الدخول من جديد. متابعة؟",
+                ["Confirm_HiddenFeature"] = "تغيير ميزة مخفية في Windows: {0}. قد يسبب عدم استقرار ويتطلب إعادة التشغيل. متابعة؟",
                 ["Adv_OpNotConfirmed"] = "لم تتأكد العملية. تحقق من الحالة قبل إعادة المحاولة.",
                 ["Net_InventoryFailed"] = "تعذرت قراءة القائمة. النتيجة غير معروفة.",
                 ["Net_DefenderScanCompleted"] = "اكتمل الفحص السريع من Defender.",
@@ -27602,6 +27667,11 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Confirm_NetworkReset"] = "नेटवर्क रीसेट कनेक्शन काटता है, Winsock/IP रीसेट करता है और आमतौर पर रीस्टार्ट चाहिए। जारी रखें?",
+                ["Confirm_WindowsUpdateReset"] = "Windows Update और BITS सेवाएँ रोककर फिर शुरू की जाएँगी। चालू डाउनलोड रुकेंगे। जारी रखें?",
+                ["Confirm_GroupPolicyInstall"] = "ग्रुप पॉलिसी एडिटर पैकेज DISM से Windows में जोड़े जाएँगे। जारी रखें?",
+                ["Confirm_XboxCredentials"] = "सहेजे गए Xbox क्रेडेंशियल हटाए जाएँगे। दोबारा साइन इन करना होगा। जारी रखें?",
+                ["Confirm_HiddenFeature"] = "Windows की छिपी सुविधा बदलें: {0}। अस्थिरता हो सकती है और रीस्टार्ट चाहिए। जारी रखें?",
                 ["Adv_OpNotConfirmed"] = "कार्रवाई की पुष्टि नहीं हुई। दोबारा प्रयास से पहले स्थिति जाँचें।",
                 ["Net_InventoryFailed"] = "सूची पढ़ी नहीं जा सकी। परिणाम अज्ञात है।",
                 ["Net_DefenderScanCompleted"] = "Defender त्वरित स्कैन पूरा हुआ।",

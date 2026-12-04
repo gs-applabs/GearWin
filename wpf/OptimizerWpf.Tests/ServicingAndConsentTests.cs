@@ -1,0 +1,97 @@
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+public class ServicingAndConsentTests
+{
+    private sealed class Collector : IProgress<int>
+    {
+        public List<int> Values { get; } = new();
+        public void Report(int value) => Values.Add(value);
+    }
+
+    [Theory]
+    [InlineData("[===========               20.0%                          ]", 20)]
+    [InlineData("Verification 45% complete.", 45)]
+    [InlineData("Η επαλήθευση ολοκληρώθηκε κατά 7%.", 7)]
+    [InlineData("12,5 %\r100%", 100)]
+    public void LastPercentageIsRead(string text, int expected) => Assert.Equal(expected, ServicingOutput.LastPercent(text));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Version: 10.0.26300")]
+    [InlineData("error 1234%")]
+    [InlineData("250%")]
+    public void TextWithoutAPercentageStaysUnknown(string text) => Assert.Null(ServicingOutput.LastPercent(text));
+
+    [Fact]
+    public async Task ProgressOnlyAdvancesAndSurvivesSplitReads()
+    {
+        var seen = new Collector();
+        var reader = new ServicingOutput.ProgressReader(TextReader.Null, seen);
+        foreach (var chunk in new[] { "Verification 1", "0% complete.\r", "Verification 10% complete.\r", "Verification 55% comp", "lete.\rVerification 100% complete." })
+            reader.Observe(chunk);
+        Assert.Equal(new[] { 10, 55, 100 }, seen.Values.Where(v => v >= 10).ToArray());
+        var whole = new Collector();
+        var text = await HealthCleanupService.ReadBoundedOutputAsync(new ServicingOutput.ProgressReader(new StringReader("33% done"), whole));
+        Assert.Equal("33% done", text);
+        Assert.Equal(new[] { 33 }, whole.Values);
+    }
+
+    [Fact]
+    public void SfcIsDecodedAsUtf16AndOtherToolsAsOem()
+    {
+        Assert.Equal(Encoding.Unicode.CodePage, ServicingOutput.EncodingFor("sfc.exe").CodePage);
+        Assert.Equal(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage, ServicingOutput.EncodingFor("Dism.exe").CodePage);
+    }
+
+    private static string Source(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir!.FullName, "OptimizerWpf", relative));
+    }
+
+    // E07/E08: disruptive actions ask first. The consent must precede the call.
+    [Theory]
+    [InlineData("Views/NetworkView.xaml.cs", "BtnFullReset_Click", "NetworkService.FullResetAsync")]
+    [InlineData("Views/AdvancedView.xaml.cs", "BtnNetworkReset_Click", "NetworkResetAsync")]
+    [InlineData("Views/AdvancedView.xaml.cs", "BtnResetWuServices_Click", "ResetWindowsUpdateServicesAsync")]
+    [InlineData("Views/AdvancedView.xaml.cs", "BtnInstallGpedit_Click", "InstallGroupPolicyEditorAsync")]
+    [InlineData("Views/AdvancedView.xaml.cs", "BtnCleanXbox_Click", "CleanXboxCredentialsAsync")]
+    [InlineData("Views/AdvancedView.xaml.cs", "BtnClearEventLogs_Click", "ClearEventLogs()")]
+    [InlineData("Views/NetworkView.xaml.cs", "BtnResetFirewall_Click", "ResetFirewallAsync")]
+    [InlineData("Views/NetworkView.xaml.cs", "BtnImportFirewallPolicy_Click", "ImportFirewallPolicyAsync")]
+    public void DisruptiveActionAsksBeforeActing(string file, string handler, string call)
+    {
+        var source = Source(file);
+        var start = Regex.Match(source, @"void " + handler + @"\(").Index;
+        Assert.True(start > 0, handler);
+        var acted = source.IndexOf(call, start, StringComparison.Ordinal);
+        var asked = source.IndexOf("ThemedMessageBox.Show", start, StringComparison.Ordinal);
+        Assert.True(asked > 0 && asked < acted, handler);
+        Assert.Contains("return;", source[asked..acted]);
+    }
+
+    [Fact]
+    public void HiddenFeatureChangesAskFirst()
+    {
+        var source = Source("Views/ViveToolWindow.xaml.cs");
+        Assert.Equal(2, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
+    }
+
+    // E07: one-click cleanup and boost never change firewall, antivirus or DNS settings.
+    [Theory]
+    [InlineData("Services/QuickCleanService.cs")]
+    [InlineData("Services/SystemMaintenanceService.cs")]
+    [InlineData("Services/MemoryCleanerService.cs")]
+    public void BoostPathsNeverTouchSecuritySettings(string file)
+    {
+        var source = Source(file);
+        foreach (var forbidden in new[] { "Set-MpPreference", "advfirewall", "NetFirewallRule", "NetworkService.", "DisableRealtime", "Windows Defender" })
+            Assert.DoesNotContain(forbidden, source);
+    }
+}

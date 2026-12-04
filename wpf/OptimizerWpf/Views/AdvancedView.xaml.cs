@@ -275,8 +275,12 @@ namespace OptimizerWpf.Views
             finally { if (sender is Button b) b.IsEnabled = true; }
         }
         private void BtnEnablePrivileges_Click(object sender, RoutedEventArgs e) { var ok = AdvancedToolsService.EnablePrivilege("SeDebugPrivilege"); TxtMaintenanceStatus.Text = ok ? LanguageService.T("Adv_Enabled") : LanguageService.T("Adv_Failed"); }
-        private async void BtnNetworkReset_Click(object sender, RoutedEventArgs e) =>
+        private async void BtnNetworkReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             await RunObservedMaintenanceAsync(sender, "Adv_NetworkResetStarted", AdvancedToolsService.NetworkResetAsync);
+        }
 
         // The button stays disabled until the real exit; only a confirmed exit reads as completed.
         private async System.Threading.Tasks.Task RunObservedMaintenanceAsync(object sender, string startedKey,
@@ -304,11 +308,17 @@ namespace OptimizerWpf.Views
         private void BtnGc_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.CollectGarbage(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed"); }
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
-        private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e) =>
+        private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_WindowsUpdateReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             await RunObservedMaintenanceAsync(sender, "Adv_WuResetStarted", AdvancedToolsService.ResetWindowsUpdateServicesAsync);
+        }
         private async void BtnCleanXbox_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_XboxCredentials"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             button.IsEnabled = false;
             try
             {
@@ -319,8 +329,12 @@ namespace OptimizerWpf.Views
             }
             finally { button.IsEnabled = true; }
         }
-        private async void BtnInstallGpedit_Click(object sender, RoutedEventArgs e) =>
+        private async void BtnInstallGpedit_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_GroupPolicyInstall"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             await RunObservedMaintenanceAsync(sender, "Adv_InstallStarted", AdvancedToolsService.InstallGroupPolicyEditorAsync);
+        }
 
         // ===== Εργαλειοθήκη =====
 
