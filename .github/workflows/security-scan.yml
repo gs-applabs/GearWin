@@ -7,6 +7,11 @@ name: security-scan
 
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Build this ref and scan the candidate instead of the latest published release'
+        type: boolean
+        default: false
   schedule:
     - cron: '17 5 * * 1'
   release:
@@ -28,7 +33,24 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Build the candidate files from this commit
+        if: inputs.candidate == true
+        shell: pwsh
+        run: |
+          ./tools/ci-install-inno.ps1
+          ./tools/build-setup-ci.ps1
+          New-Item -ItemType Directory -Force assets | Out-Null
+          Copy-Item installer/Output/GearWin-Setup.exe, installer/Output/GearWin-Setup.exe.sha256 assets
+          Compress-Archive -Path wpf/OptimizerWpf/publish/win-x64/* -DestinationPath assets/GearWin-candidate-portable.zip
+          "candidate $(git rev-parse HEAD)"
+          Get-ChildItem assets | ForEach-Object { "{0}  {1}" -f $_.Name, (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+
       - name: Download the latest release files
+        if: inputs.candidate != true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,13 +123,14 @@ jobs:
           Expand-Archive gl.zip gl -Force
           ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 11.0.x
       - name: Known-vulnerable NuGet packages
         shell: pwsh
         run: |
-          $sln = Get-ChildItem -Recurse -Include *.sln,*.slnx -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $sln) { 'no .NET solution'; exit 0 }
-          dotnet list $sln.FullName package --vulnerable --include-transitive 2>&1 | Tee-Object vuln.txt
-          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b' -Quiet) { throw 'a package with a High/Critical vulnerability is referenced' }
+          # No solution file is required: every shipped project is listed explicitly.
+          foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
+            dotnet restore $project
+            if ($LASTEXITCODE -ne 0) { throw "restore failed: $project" }
+            dotnet list $project package --vulnerable --include-transitive 2>&1 | Tee-Object -Append vuln.txt
+            if ($LASTEXITCODE -ne 0) { throw "dependency listing failed: $project" }
+          }
+          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b|NU1900' -Quiet) { throw 'a High/Critical vulnerability, or an incomplete audit' }
