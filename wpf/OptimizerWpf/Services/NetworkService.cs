@@ -73,15 +73,35 @@ namespace OptimizerWpf.Services
         }
 
         public static Task<string> FullResetAsync() => GearWinCore.RunAsync(CoreWork.NetworkChange, async () =>
-            await RememberDnsAsync()
+            await RememberStaticSettingsAsync()
                 ? await RunConsoleAsync("netsh winsock reset && netsh int ip reset && ipconfig /release && ipconfig /renew && ipconfig /flushdns")
-                : LanguageService.T("Net_DnsBackupFailed"));
+                : LanguageService.T("Net_NetBackupFailed"));
 
-        // False means static DNS servers could not be recorded, so a stack reset must not run.
-        internal static async Task<bool> RememberDnsAsync()
+        // False means manual DNS or IP settings could not be recorded, so a stack reset must not run.
+        internal static async Task<bool> RememberStaticSettingsAsync()
         {
-            try { return await DnsRestore.RememberAsync(DnsRestore.WindowsHost()); }
-            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS record: " + ex.Message); return false; }
+            try
+            {
+                return await DnsRestore.RememberAsync(DnsRestore.WindowsHost()) &&
+                    await StaticAddressRestore.RememberAsync(StaticAddressRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Network record: " + ex.Message); return false; }
+        }
+
+        public static bool HasPreviousStaticAddress()
+        {
+            try { return StaticAddressRestore.WindowsHost().Load() != null; }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("Address journal: " + ex.Message); return false; }
+        }
+
+        internal static async Task<DnsRestoreResult?> RestorePreviousStaticAddressAsync()
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await StaticAddressRestore.RestoreAsync(StaticAddressRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Address restore: " + ex.Message); return null; }
         }
 
         public static Task<string> GetIpConfigAllAsync() => RunConsoleAsync("ipconfig /all");

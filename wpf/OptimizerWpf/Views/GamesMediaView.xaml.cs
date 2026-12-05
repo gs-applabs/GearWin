@@ -334,7 +334,7 @@ namespace OptimizerWpf.Views
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
                 if (IsLoaded)
-                    TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                    TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 if (IsLoaded && result.Complete && result.OutputDirectory is { } extracted)
                     await OfferMissingSavesAsync(extracted, cancellation.Token);
             }

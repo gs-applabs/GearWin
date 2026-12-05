@@ -383,7 +383,7 @@ namespace OptimizerWpf.Views
                 cancel.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Ready ? "Xfer_PreflightPassed" : "Xfer_PreflightBlocked"),
-                    result.FileCount, result.ByteCount, result.SkippedLinks, result.Message);
+                    result.FileCount, result.ByteCount, result.SkippedLinks, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
@@ -426,7 +426,7 @@ namespace OptimizerWpf.Views
                 var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Complete ? "Xfer_Completed" : "Xfer_Incomplete"),
-                    result.CopiedFiles, result.CopiedBytes, result.OutputDirectory, result.Message);
+                    result.CopiedFiles, result.CopiedBytes, result.OutputDirectory, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             {
@@ -473,7 +473,7 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = LanguageService.T("Bundle_Creating");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
-                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
@@ -527,14 +527,14 @@ namespace OptimizerWpf.Views
                     var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileBundle.StageVerifiedBundle(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
                     if (IsLoaded && generation == _viewGeneration)
-                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 }
                 else
                 {
                     var result = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileIntegrity.Verify(source, cancel.Token), cancel.Token), ct: cancel.Token);
                     if (IsLoaded && generation == _viewGeneration)
-                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + $" ({result.Files:N0} / {result.Bytes:N0} bytes)";
+                        TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + $" ({result.Files:N0} / {result.Bytes:N0} bytes)";
                 }
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -577,7 +577,7 @@ namespace OptimizerWpf.Views
                 var preview = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token, mergeExisting: true), cancel.Token), ct: cancel.Token);
                 if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
-                TxtTransferStatus.Text = preview.Message;
+                TxtTransferStatus.Text = OptimizerWpf.Services.MigrationMessage.Text(preview.Message);
                 if (!preview.Complete) return;
                 var message = (preview.Merges ? LanguageService.T("Editor_MergeConfirm") : TransferLocalization.T(TransferText.ConfirmEditorImport))
                     + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
@@ -586,7 +586,7 @@ namespace OptimizerWpf.Views
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token, expectedPreviewSha256: preview.PreviewSha256, mergeExisting: preview.Merges), cancel.Token), ct: cancel.Token);
                 if (IsLoaded && generation == _viewGeneration)
-                    TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputPath;
+                    TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputPath;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }

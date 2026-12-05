@@ -291,6 +291,7 @@ namespace OptimizerWpf.Views
         {
             BtnFirewallRestore.Visibility = NetworkService.HasFirewallBackup() ? Visibility.Visible : Visibility.Collapsed;
             BtnDnsRestore.Visibility = NetworkService.HasPreviousDns() ? Visibility.Visible : Visibility.Collapsed;
+            BtnIpRestore.Visibility = NetworkService.HasPreviousStaticAddress() ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void BtnFirewallRestore_Click(object sender, RoutedEventArgs e)
@@ -307,6 +308,16 @@ namespace OptimizerWpf.Views
             activity.End(LanguageService.T("Ready"));
             TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
                 : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
+            RefreshRestoreButtons();
+        }
+
+        private async void BtnIpRestore_Click(object sender, RoutedEventArgs e)
+        {
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_IpRestore"));
+            var result = await NetworkService.RestorePreviousStaticAddressAsync();
+            activity.End(LanguageService.T("Ready"));
+            TxtDnsStatus.Text = result == null ? LanguageService.T("Net_Failed")
+                : string.Format(LanguageService.T("Net_IpRestored"), result.Restored, result.Changed, result.Failed);
             RefreshRestoreButtons();
         }
 

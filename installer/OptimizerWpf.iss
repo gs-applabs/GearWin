@@ -19,7 +19,7 @@
 #if Ver < EncodeVer(7,0,0)
   #error GearWin needs Inno Setup 7 or newer (an older compiler writes an older uninstaller that an upgrade keeps; see CHANGELOG 6.9.5)
 #endif
-#define MyAppVersion "7.1.0-rc.1"
+#define MyAppVersion "7.1.0"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/GearWin"
 ; ΝΕΟ - ρητό αίτημα χρήστη: "το όνομα του exe να προσαρμοστεί στο όνομα της εφαρμογής" - πρέπει να
@@ -40,9 +40,9 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
-VersionInfoVersion=7.1.0.0
+VersionInfoVersion=7.1.0.1
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion=7.1.0.0
+VersionInfoProductVersion=7.1.0.1
 VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoCopyright=Copyright (c) 2026 gs-applabs
 DefaultDirName={autopf}\{#MyAppName}
@@ -119,7 +119,8 @@ Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription
 ; installer (η ιδέα του χρήστη για αργότερα) θα ήταν μια ΔΕΥΤΕΡΗ, μικρότερη διανομή πάνω σε αυτό εδώ
 ; το ίδιο μηχανισμό - όχι απαραίτητο ακόμα, μπορεί να προστεθεί όποτε χρειαστεί.
 [Files]
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
+; replacesameversion: a file with an unchanged version number but other contents is replaced too.
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.

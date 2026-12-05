@@ -11,6 +11,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Migration tool (Linux): saves from a recovered Windows archive can be added to the Proton prefix of the same Steam game, one named game folder at a time, without replacing files.
+- The network reset also records manual IPv4 addresses and gateways, and a button puts them back on adapters that became automatic.
+- The version number is 7.1.0. Upgrading from a release candidate replaces every changed program file.
+- Reports of folder transfer, profile bundles, editor preferences and archive recovery are shown in the selected language.
 - Security: reports that administrator tools write (battery report, system report, diagnostics collection, SDI logs) now go to a folder only administrators can change, and the Dell scan no longer deletes a folder in your temporary files recursively.
 - The offline recovery kit includes a read-only script that records the layout of a whole disk (EFI, Windows and recovery partitions, BitLocker), checks whether another disk can receive it without shrinking, and compares a restored disk with the record.
 - Package updates: Scoop notices are no longer shown as updates, the current pnpm report format is read, the Windows Store placeholder for Python no longer makes the scan incomplete, and packages GearWin does not update itself show the command to run. A new button lists the update commands for a project folder you pick, without running them.

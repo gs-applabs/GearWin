@@ -49,7 +49,7 @@ namespace OptimizerWpf.Services
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
         public static async Task<bool> NetworkResetAsync() =>
-            await NetworkService.RememberDnsAsync() && await RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
+            await NetworkService.RememberStaticSettingsAsync() && await RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
 
         public static int ClearEventLogs()
         {
