@@ -11,6 +11,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- DNS changes, DNS reset and the network reset now record the previous static DNS servers, and a button puts them back. Servers you changed yourself afterwards are kept.
+- Importing or resetting the firewall policy saves a copy of the current policy first, in a folder only administrators can change, and a button restores it. Without that copy nothing is changed.
+- Removing the classic Photo Viewer no longer deletes the file associations Windows itself lists; only the entry GearWin adds is touched. Automatic sign-in changes are read back and undone if incomplete.
+- An elevated GearWin also asks about files that a batch wrapper or Scoop shim names and that can be modified without administrator rights.
+- Optional cleanup from a rule file you choose (a restricted Winapp2.ini subset: cache, log, temporary and crash folders in your profile), with preview and confirmation. No rules are bundled or downloaded.
+- Browser databases can be compacted without deleting any record. Xbox games show the title from their game configuration.
+- Error messages shown on screen start with an explanation in the selected language, followed by the technical detail.
 - Fixed the list of Store and packaged applications failing, and some successful system changes being reported as failed, because of progress messages from Windows PowerShell.
 - My Device shows live values for each graphics card separately: usage, video memory in use, temperature and voltage. A value that cannot be attributed to a card with certainty is shown as unavailable.
 - One button restores the power settings from before Office mode, Gaming mode or Ultimate Performance, including an interrupted activation. A plan you chose afterwards is kept.

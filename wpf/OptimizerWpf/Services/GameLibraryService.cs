@@ -249,6 +249,41 @@ namespace OptimizerWpf.Services
             return Path.Combine(drive, "XboxGames");
         }
 
+        // The title the game itself declares in Content\MicrosoftGame.config. A resource
+        // reference cannot be read from this file, so the folder name stays in that case.
+        internal static string? ParseMicrosoftGameConfig(Stream stream)
+        {
+            try
+            {
+                var settings = new System.Xml.XmlReaderSettings
+                { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxGameConfigBytes };
+                using var reader = System.Xml.XmlReader.Create(stream, settings);
+                var root = System.Xml.Linq.XDocument.Load(reader).Root;
+                if (root?.Name.LocalName != "Game") return null;
+                var title = root.Elements().FirstOrDefault(e => e.Name.LocalName == "ShellVisuals")?.Attribute("DefaultDisplayName")?.Value.Trim();
+                return string.IsNullOrEmpty(title) || title.Length > 200 || title.Any(char.IsControl) ||
+                    title.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? null : title;
+            }
+            catch (System.Xml.XmlException) { return null; }
+        }
+
+        private const int MaxGameConfigBytes = 262144;
+
+        internal static string XboxTitle(string folder)
+        {
+            try
+            {
+                var config = Path.Combine(folder, "Content", "MicrosoftGame.config");
+                if (File.Exists(config) && new FileInfo(config).Length <= MaxGameConfigBytes)
+                {
+                    using var stream = File.OpenRead(config);
+                    if (ParseMicrosoftGameConfig(stream) is { } title) return title;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return Path.GetFileName(folder);
+        }
+
         // Game Pass: κάθε υποφάκελος του X:\XboxGames\<Παιχνίδι> (η προεπιλεγμένη τοποθεσία εγκατάστασης).
         private static IEnumerable<GameEntry> ScanXbox()
         {
@@ -262,7 +297,7 @@ namespace OptimizerWpf.Services
                 {
                     var name = Path.GetFileName(d);
                     if (name.Equals("GameSave", StringComparison.OrdinalIgnoreCase) || name.StartsWith("$", StringComparison.Ordinal)) continue;
-                    yield return new GameEntry("Xbox", name, name, d, 0, null, false, null, null, null);
+                    yield return new GameEntry("Xbox", name, XboxTitle(d), d, 0, null, false, null, null, null);
                 }
             }
         }

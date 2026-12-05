@@ -135,7 +135,7 @@ namespace OptimizerWpf.Views
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
             using var busy = StatusService.BeginScope(LanguageService.T("Games_Scanning"));
             try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
-            catch (Exception ex) { TxtGamesSummary.Text = ex.Message; }
+            catch (Exception ex) { TxtGamesSummary.Text = UserError.Text(ex); }
             finally { busy.End(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
             ApplyFilter();
         }
@@ -295,7 +295,7 @@ namespace OptimizerWpf.Views
                 ImpactTrackingService.RecordBytesFreed(freed);
                 TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), QuickCleanService.FormatSize(freed));
             }
-            catch (Exception ex) { TxtShaderStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanLauncherCache.IsEnabled = true; }
         }
 
@@ -340,7 +340,7 @@ namespace OptimizerWpf.Views
             {
                 if (IsLoaded) TxtSaveBackupStatus.Text = LanguageService.T("Cancel");
             }
-            catch (Exception ex) { if (IsLoaded) TxtSaveBackupStatus.Text = ex.Message; }
+            catch (Exception ex) { if (IsLoaded) TxtSaveBackupStatus.Text = UserError.Text(ex); }
             finally
             {
                 _saveRecoveryCancellation = null;
@@ -365,7 +365,7 @@ namespace OptimizerWpf.Views
                 var ok = await GameSaveBackupService.BackupAsync(dlg.FileName);
                 TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
             }
-            catch (Exception ex) { TxtSaveBackupStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtSaveBackupStatus.Text = UserError.Text(ex); }
             finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
@@ -397,7 +397,7 @@ namespace OptimizerWpf.Views
             {
                 try { row.IsOn = await System.Threading.Tasks.Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
                 catch { row.IsOn = !row.IsOn; }
-                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally { button.IsEnabled = true; }
         }
@@ -411,7 +411,7 @@ namespace OptimizerWpf.Views
                 ImpactTrackingService.RecordBytesFreed(freed);
                 TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), QuickCleanService.FormatSize(freed));
             }
-            catch (Exception ex) { TxtShaderStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanShader.IsEnabled = true; }
         }
 

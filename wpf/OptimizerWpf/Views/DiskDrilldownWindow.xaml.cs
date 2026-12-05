@@ -213,7 +213,7 @@ namespace OptimizerWpf.Views
         {
             if (ListResults.SelectedItem is not DiskSubfolderSize row || string.IsNullOrEmpty(row.FullPath)) return;
             try { Clipboard.SetText(row.FullPath); }
-            catch (Exception ex) { TxtStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtStatus.Text = UserError.Text(ex); }
         }
 
         private void Export_Click(object sender, RoutedEventArgs e)
@@ -238,7 +238,7 @@ namespace OptimizerWpf.Views
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 TxtStatus.Text = LanguageService.T("Drill_Exported");
             }
-            catch (Exception ex) { TxtStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtStatus.Text = UserError.Text(ex); }
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

@@ -9,11 +9,13 @@ namespace OptimizerWpf.Services;
 
 // GearWin runs elevated, but package managers and SDI often live in folders any program of the
 // user can modify. Such a tool runs only after the user has seen its full path and agreed.
-// This informs the user; it is not a sandbox (a wrapper's own scripts are not checked).
+// Files a batch wrapper or shim names literally are checked the same way. This informs the user;
+// it is not a sandbox (paths a script computes while running are not known).
 internal sealed class ElevatedToolGate
 {
     private readonly Func<bool> _elevated;
     private readonly Func<string, bool> _protected;
+    private readonly Func<string, IReadOnlyList<string>> _targets;
     private readonly ConcurrentDictionary<string, (string Stamp, bool Allowed)> _answers = new(StringComparer.OrdinalIgnoreCase);
 
     // Null result: nobody could be asked (no visible window). Nothing is remembered then.
@@ -22,8 +24,10 @@ internal sealed class ElevatedToolGate
     internal static ElevatedToolGate Current { get; } =
         new(() => AdminService.IsElevated, SecureStorage.IsProtectedFile, _ => null);
 
-    internal ElevatedToolGate(Func<bool> elevated, Func<string, bool> isProtected, Func<string, bool?> ask)
+    internal ElevatedToolGate(Func<bool> elevated, Func<string, bool> isProtected, Func<string, bool?> ask,
+        Func<string, IReadOnlyList<string>>? targets = null)
     {
+        _targets = targets ?? WrapperTargets.Find;
         _elevated = elevated;
         _protected = isProtected;
         Ask = ask;
@@ -33,7 +37,13 @@ internal sealed class ElevatedToolGate
     // A refusal is asked again only when the user starts an action that needs the tool.
     internal bool Allows(string path, bool userAction)
     {
-        if (!_elevated() || _protected(path)) return true;
+        if (!_elevated()) return true;
+        return AllowsFile(path, userAction) && _targets(path).All(target => AllowsFile(target, userAction));
+    }
+
+    private bool AllowsFile(string path, bool userAction)
+    {
+        if (_protected(path)) return true;
         var stamp = Stamp(path);
         if (_answers.TryGetValue(path, out var known) && known.Stamp == stamp && (known.Allowed || !userAction))
             return known.Allowed;

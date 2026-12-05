@@ -48,6 +48,7 @@ namespace OptimizerWpf.Views
             {
                 try
                 {
+                    RefreshRestoreButtons();
                     if (TxtHostsContent.IsVisible) TxtHostsContent.Text = NetworkService.ReadHostsFile();
                     if (BtnToggleTelemetry.IsVisible) RefreshTelemetryButton();
                     // Warnings start collapsed, so inspect their visible parent.
@@ -179,6 +180,7 @@ namespace OptimizerWpf.Views
             var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
             TxtDnsStatus.Text = msg;
             activity.End(LanguageService.T("Ready"));
+            RefreshRestoreButtons();
         }
 
         private Task BtnDnsCloudflare_ClickAsync() => ApplyDnsAsync("Cloudflare", () => NetworkService.SetDnsAsync("1.1.1.1", "1.0.0.1"));
@@ -263,18 +265,49 @@ namespace OptimizerWpf.Views
             var dlg = new OpenFileDialog { Filter = "Firewall Policy (*.wfw)|*.wfw" };
             if (dlg.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(LanguageService.T("Net_ImportConfirm"), LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var ok = await NetworkService.ImportFirewallPolicyAsync(dlg.FileName);
-            TxtFirewallToolsStatus.Text = ok ? LanguageService.T("Net_ImportDone") : LanguageService.T("Net_ImportFailed");
-            _allRules.Clear();
+            ShowFirewallOutcome(await NetworkService.ImportFirewallPolicyAsync(dlg.FileName), "Net_ImportDone", "Net_ImportFailed");
         }
 
         private async void BtnResetFirewall_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Net_ResetFirewallConfirm"),
                     LanguageService.T("Net_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var ok = await NetworkService.ResetFirewallAsync();
-            TxtFirewallToolsStatus.Text = ok ? LanguageService.T("Net_FirewallReset") : LanguageService.T("Net_Failed");
+            ShowFirewallOutcome(await NetworkService.ResetFirewallAsync(), "Net_FirewallReset", "Net_Failed");
+        }
+
+        private void ShowFirewallOutcome(FirewallOutcome outcome, string doneKey, string failedKey)
+        {
+            TxtFirewallToolsStatus.Text = LanguageService.T(outcome switch
+            {
+                FirewallOutcome.Done => doneKey,
+                FirewallOutcome.BackupFailed => "Net_FwBackupFailed",
+                _ => failedKey,
+            });
             _allRules.Clear();
+            RefreshRestoreButtons();
+        }
+
+        private void RefreshRestoreButtons()
+        {
+            BtnFirewallRestore.Visibility = NetworkService.HasFirewallBackup() ? Visibility.Visible : Visibility.Collapsed;
+            BtnDnsRestore.Visibility = NetworkService.HasPreviousDns() ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void BtnFirewallRestore_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Net_FwRestoreConfirm"),
+                    LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            ShowFirewallOutcome(await NetworkService.RestoreFirewallBackupAsync(), "Net_ImportDone", "Net_ImportFailed");
+        }
+
+        private async void BtnDnsRestore_Click(object sender, RoutedEventArgs e)
+        {
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_DnsRestore"));
+            var result = await NetworkService.RestorePreviousDnsAsync();
+            activity.End(LanguageService.T("Ready"));
+            TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
+                : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
+            RefreshRestoreButtons();
         }
 
         private void BtnHostsLoad_Click(object sender, RoutedEventArgs e) => TxtHostsContent.Text = NetworkService.ReadHostsFile();
@@ -305,7 +338,7 @@ namespace OptimizerWpf.Views
             {
                 // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία προστασία - αδιαχείριστη εξαίρεση αν
                 // αποτύχει η εκκίνηση του Σημειωματάριου.
-                ThemedMessageBox.Show($"{LanguageService.T("Net_NotepadOpenFailedPrefix")}{ex.Message}", LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBox.Show($"{LanguageService.T("Net_NotepadOpenFailedPrefix")}{UserError.Text(ex)}", LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

@@ -94,7 +94,59 @@ namespace OptimizerWpf.Services
             GearWinCore.RunAsync(CoreWork.CleanupScan,
                 () => Task.Run(() => PreviewDiagnosticRule(DiagnosticRule(DiagnosticDumpRoot), DateTime.UtcNow, ct), ct), ct: ct);
 
-        internal static DiagnosticPreview PreviewDiagnosticRule(CleanupRule rule, DateTime now, CancellationToken ct = default)
+        internal static DiagnosticPreview PreviewDiagnosticRule(CleanupRule rule, DateTime now, CancellationToken ct = default) =>
+            PreviewReviewed(rule, now, IsMinidump, DiagnosticPreviewLimit, ct);
+
+        // Rules from a user file: the same review and per-file identity checks as the dumps,
+        // limited in total. A folder that does not exist simply contributes nothing.
+        private const int ExternalPreviewLimit = 2000;
+        internal sealed record ExternalPreview(IReadOnlyList<(CleanupRule Rule, DiagnosticPreview Preview)> Parts)
+        {
+            public IReadOnlyList<DiagnosticDump> Files => Parts.SelectMany(p => p.Preview.Files).ToArray();
+            public long Bytes => Parts.Sum(p => p.Preview.Bytes);
+            public bool Incomplete => Parts.Any(p => p.Preview.Incomplete);
+        }
+
+        internal static ExternalPreview PreviewExternal(IEnumerable<ExternalRule> rules, DateTime now, CancellationToken ct = default)
+        {
+            var parts = new List<(CleanupRule, DiagnosticPreview)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int left = ExternalPreviewLimit;
+            foreach (var item in rules)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!Directory.Exists(item.Rule.Root)) continue;
+                var preview = PreviewReviewed(item.Rule, now, _ => true, left, ct);
+                var fresh = preview.Files.Where(f => seen.Add(f.Path)).ToArray();
+                left -= fresh.Length;
+                if (fresh.Length > 0 || preview.Incomplete) parts.Add((item.Rule, preview with { Files = fresh }));
+                if (preview.Incomplete) break;
+            }
+            return new(parts);
+        }
+
+        internal static Task<ExternalPreview> ScanExternalAsync(IReadOnlyList<ExternalRule> rules, CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() => PreviewExternal(rules, DateTime.UtcNow, ct), ct), ct: ct);
+
+        internal static long CleanExternalPreview(ExternalPreview preview, DateTime now)
+        {
+            if (preview.Incomplete || preview.Files.Count > ExternalPreviewLimit) throw new PartialCleanupException(0);
+            long bytes = 0;
+            bool incomplete = false;
+            foreach (var (rule, part) in preview.Parts)
+            {
+                try { bytes += CleanReviewed(rule, part, now, _ => true, ExternalPreviewLimit); }
+                catch (PartialCleanupException ex) { bytes += ex.BytesRemoved; incomplete = true; }
+            }
+            if (incomplete) throw new PartialCleanupException(bytes);
+            return bytes;
+        }
+
+        internal static Task<long> CleanExternalAsync(ExternalPreview preview) =>
+            RunExclusiveAsync(() => CleanExternalPreview(preview, DateTime.UtcNow));
+
+        private static DiagnosticPreview PreviewReviewed(CleanupRule rule, DateTime now, Func<Stream, bool> accept, int limit,
+            CancellationToken ct)
         {
             var files = new List<DiagnosticDump>();
             bool incomplete = false;
@@ -104,7 +156,7 @@ namespace OptimizerWpf.Services
                 null, ct, () => incomplete = true))
             {
                 ct.ThrowIfCancellationRequested();
-                if (++observed > DiagnosticPreviewLimit) { incomplete = true; break; }
+                if (++observed > limit) { incomplete = true; break; }
                 try
                 {
                     if (!FileShredderService.IsAllowedTarget(path)) { incomplete = true; continue; }
@@ -113,7 +165,7 @@ namespace OptimizerWpf.Services
                         !FileShredderService.SafeIdentity(identity) || !FileShredderService.MatchesResolvedPath(handle, path))
                     { incomplete = true; continue; }
                     using var stream = new FileStream(handle, FileAccess.Read);
-                    if (!IsMinidump(stream)) continue;
+                    if (!accept(stream)) continue;
                     if (!FileShredderService.GetFileInformationByHandle(handle, out var after) ||
                         !FileShredderService.SameSnapshot(identity, after) ||
                         !OwnsFile(rule, path, File.GetLastWriteTimeUtc(path), now))
@@ -129,9 +181,12 @@ namespace OptimizerWpf.Services
         internal static Task<long> CleanDiagnosticDumpsAsync(DiagnosticPreview preview) =>
             RunExclusiveAsync(() => CleanDiagnosticPreview(DiagnosticRule(DiagnosticDumpRoot), preview, DateTime.UtcNow));
 
-        internal static long CleanDiagnosticPreview(CleanupRule rule, DiagnosticPreview preview, DateTime now)
+        internal static long CleanDiagnosticPreview(CleanupRule rule, DiagnosticPreview preview, DateTime now) =>
+            CleanReviewed(rule, preview, now, IsMinidump, DiagnosticPreviewLimit);
+
+        private static long CleanReviewed(CleanupRule rule, DiagnosticPreview preview, DateTime now, Func<Stream, bool> accept, int limit)
         {
-            if (preview.Incomplete || preview.Files.Count > DiagnosticPreviewLimit ||
+            if (preview.Incomplete || preview.Files.Count > limit ||
                 !string.Equals(rule.Root, preview.Root, StringComparison.OrdinalIgnoreCase) ||
                 preview.CutoffUtc > now - rule.MinAge)
                 throw new PartialCleanupException(0);
@@ -156,7 +211,7 @@ namespace OptimizerWpf.Services
                             !FileShredderService.MatchesResolvedPath(handle, item.Path))
                         { incomplete = true; continue; }
                         using var stream = new FileStream(handle, FileAccess.Read);
-                        if (stream.Length != item.Bytes || !IsMinidump(stream))
+                        if (stream.Length != item.Bytes || !accept(stream))
                         { incomplete = true; continue; }
                         requested = FileShredderService.RemoveReviewedFile(handle, item.Path, item.Identity);
                     }

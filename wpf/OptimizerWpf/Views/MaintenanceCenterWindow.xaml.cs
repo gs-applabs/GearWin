@@ -122,7 +122,7 @@ namespace OptimizerWpf.Views
                         : LanguageService.T("Center_SecurityAllGood"))
                     : string.Format(LanguageService.T("Center_SecurityWarnings"), warnings);
             }
-            catch (Exception ex) { if (!_closed) TxtSecurityStatus.Text = ex.Message; }
+            catch (Exception ex) { if (!_closed) TxtSecurityStatus.Text = UserError.Text(ex); }
             finally { _securityLoading = false; if (!_closed) BtnRefreshSecurity.IsEnabled = true; }
         }
 
@@ -162,7 +162,7 @@ namespace OptimizerWpf.Views
                 var ok = await ChangeJournalService.UndoAsync(entry);
                 if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Center_UndoDone" : "Center_UndoFailed");
             }
-            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = ex.Message; }
+            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
             finally
             {
                 _undoRunning = false;
@@ -179,7 +179,7 @@ namespace OptimizerWpf.Views
                 var ok = await SystemService.CreateRestorePointAsync();
                 if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
             }
-            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = ex.Message; }
+            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
             finally { if (!_closed) BtnCreateRestorePoint.IsEnabled = true; }
         }
 
@@ -257,7 +257,7 @@ namespace OptimizerWpf.Views
                     ? LanguageService.T(seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved")
                     : LanguageService.T("Center_DelayUnverified");
             }
-            catch (Exception ex) { TxtStartupStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtStartupStatus.Text = UserError.Text(ex); }
             finally { BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = true; _delayBusy = false; }
         }
 
@@ -279,7 +279,7 @@ namespace OptimizerWpf.Views
                 Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportStatus.Text = LanguageService.T("Center_ReportSaved") + path;
             }
-            catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + ex.Message; }
+            catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
             finally { BtnReportTxt.IsEnabled = BtnReportPdf.IsEnabled = true; }
         }
     }

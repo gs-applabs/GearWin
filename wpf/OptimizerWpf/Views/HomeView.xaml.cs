@@ -366,7 +366,7 @@ namespace OptimizerWpf.Views
             {
                 try { row.IsOn = await Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
                 catch { row.IsOn = !row.IsOn; }
-                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + ex.Message,
+                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex),
                     LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally { button.IsEnabled = true; }
@@ -393,7 +393,7 @@ namespace OptimizerWpf.Views
                 var result = await MemoryCleanerService.CleanAsync();
                 (Window.GetWindow(this) as MainWindow)?.ShowToast(MemoryCleanerService.Describe(result));
             }
-            catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(ex.Message); }
+            catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex)); }
             finally
             {
                 activity.End(LanguageService.T("Ready"));
@@ -943,7 +943,7 @@ namespace OptimizerWpf.Views
                                 break;
                         }
                     }
-                    catch (Exception ex) { manual.Add(issue.Title + ": " + ex.Message); }
+                    catch (Exception ex) { manual.Add(issue.Title + ": " + UserError.Text(ex)); }
                 }
                 // A cleanup can remove bytes without resolving low disk space.
                 // A fresh score is evidence of remaining issues, not the action's return value.
@@ -954,7 +954,7 @@ namespace OptimizerWpf.Views
                         if (!manual.Contains(issue.Title, StringComparer.Ordinal)) manual.Add(issue.Title);
                 }
             }
-            catch (Exception ex) { manual.Add(ex.Message); }
+            catch (Exception ex) { manual.Add(UserError.Text(ex)); }
             finally { _healthBusy = false; }
 
             var summary = new List<string>(done);
@@ -1021,7 +1021,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtDiskAnalysisStatus.Text = ex.Message;
+                TxtDiskAnalysisStatus.Text = UserError.Text(ex);
                 return;
             }
             finally
@@ -1100,7 +1100,7 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try { await RefreshHealthScoreCoreAsync(token); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded) StatusService.Report(ex.Message); }
+            catch (Exception ex) { if (!_unloaded) StatusService.Report(UserError.Text(ex)); }
             finally { _healthBusy = false; }
         }
 

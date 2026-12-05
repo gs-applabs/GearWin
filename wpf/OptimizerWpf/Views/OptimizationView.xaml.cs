@@ -214,7 +214,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 ToggleUltimatePerformance.IsChecked = await Task.Run(TweakService.IsUltimatePerformanceActive);
-                StatusService.Report(ex.Message);
+                StatusService.Report(UserError.Text(ex));
             }
             finally { ToggleUltimatePerformance.IsEnabled = true; }
             await RefreshPowerStateAsync();
@@ -438,7 +438,7 @@ namespace OptimizerWpf.Views
                 if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
                 StatusService.Report(LanguageService.T(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored"));
             }
-            catch (Exception ex) { StatusService.Report(ex.Message); }
+            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
             finally { BtnPowerRestore.IsEnabled = true; }
             await RefreshPowerStateAsync();
         }
@@ -621,7 +621,7 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                AppScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{ex.Message}");
+                AppScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}");
             }
             finally
             {
@@ -888,7 +888,7 @@ namespace OptimizerWpf.Views
                 bool ok; string? reason = null;
                 try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update, installCts.Token); }
                 catch (OperationCanceledException) when (installCts.IsCancellationRequested) { interrupted = row.Update.Name; break; }
-                catch (Exception ex) { ok = false; reason = ex.Message; }
+                catch (Exception ex) { ok = false; reason = UserError.Text(ex); }
                 if (ok) { Ok(row, row.Update.Name); RemoveUpdateRow(row); }
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
@@ -909,7 +909,7 @@ namespace OptimizerWpf.Views
             FinishUpdateRun(appOk, appFail, winOk, winFail, dOk, dFail, openedInStore,
                 WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted);
             }
-            catch (Exception ex) { AppScan.SetStatus(LanguageService.T("Opt_ScanFailed") + ex.Message); }
+            catch (Exception ex) { AppScan.SetStatus(LanguageService.T("Opt_ScanFailed") + UserError.Text(ex)); }
             finally
             {
                 s_installCts = null;
@@ -1024,7 +1024,7 @@ namespace OptimizerWpf.Views
                         LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { btn.IsEnabled = true; }
         }
 
@@ -1120,7 +1120,7 @@ namespace OptimizerWpf.Views
             s_driverScope = scope;
             try { await ScanDriversCoreAsync(s_driverCts.Token); }
             catch (OperationCanceledException) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus(LanguageService.T("Health_ToolCancelled")); }
-            catch (Exception ex) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{ex.Message}"); }
+            catch (Exception ex) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}"); }
             finally
             {
                 s_driverCts?.Dispose();
@@ -1330,7 +1330,7 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(ok ? string.Format(LanguageService.T("Opt_SdioRunDone"), logDir) : string.Format(LanguageService.T("Opt_SdioRunFailed"), exit) + "\n" + logDir,
                     LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { activity.End(LanguageService.T("Ready")); button.IsEnabled = true; }
         }
 
@@ -1355,7 +1355,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 BtnInstallSdi.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
             }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { btn.IsEnabled = true; }
         }
 
@@ -1566,7 +1566,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtDriverStoreStatus.Text = $"{LanguageService.T("Opt_ScanFailed")}{ex.Message}";
+                TxtDriverStoreStatus.Text = $"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}";
             }
             finally
             {

@@ -59,7 +59,7 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && generation == _viewGeneration)
                 {
                     ListBackupTargetDrives.Items.Clear();
-                    TxtBackupStatus.Text = LanguageService.T("Backup_Failed") + " " + ex.Message;
+                    TxtBackupStatus.Text = LanguageService.T("Backup_Failed") + " " + UserError.Text(ex);
                 }
             }
             finally
@@ -110,7 +110,7 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && generation == _viewGeneration)
                 {
                     TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
-                    ListBackupVersions.ItemsSource = new[] { ex.Message };
+                    ListBackupVersions.ItemsSource = new[] { UserError.Text(ex) };
                 }
             }
             finally { BackupControls.IsEnabled = true; }
@@ -135,7 +135,7 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && generation == _viewGeneration)
                 {
                     TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
-                    ListBackupVersions.ItemsSource = new[] { ex.Message };
+                    ListBackupVersions.ItemsSource = new[] { UserError.Text(ex) };
                 }
             }
             finally
@@ -178,7 +178,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { button.IsEnabled = true; }
         }
@@ -197,7 +197,7 @@ namespace OptimizerWpf.Views
             catch (System.Exception ex) when (ex is IOException or UnauthorizedAccessException
                                                   or System.ComponentModel.Win32Exception)
             {
-                TxtBackupStatus.Text = "Unable to check WinRE: " + ex.Message;
+                TxtBackupStatus.Text = "Unable to check WinRE: " + UserError.Text(ex);
             }
             finally { button.IsEnabled = true; }
         }
@@ -230,7 +230,7 @@ namespace OptimizerWpf.Views
             catch (System.Exception ex)
             {
                 if (IsLoaded && generation == _viewGeneration)
-                    TxtRestorePointsStatus.Text = LanguageService.T("Opt_ScanFailed") + ex.Message;
+                    TxtRestorePointsStatus.Text = LanguageService.T("Opt_ScanFailed") + UserError.Text(ex);
             }
             finally
             {
@@ -389,7 +389,7 @@ namespace OptimizerWpf.Views
             {
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_PreflightCanceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -432,7 +432,7 @@ namespace OptimizerWpf.Views
             {
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_Canceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -477,7 +477,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -540,7 +540,7 @@ namespace OptimizerWpf.Views
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -591,7 +591,7 @@ namespace OptimizerWpf.Views
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
             { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = ex.Message; }
+            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _editorImportActive = false;
@@ -611,7 +611,7 @@ namespace OptimizerWpf.Views
                     GearWin.Migration.EditorPreferences.Restore(editor)));
                 if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Editor_Restore" + status);
             }
-            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = ex.Message; }
+            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = UserError.Text(ex); }
             finally { BtnEditorRestore.IsEnabled = true; }
         }
 
@@ -711,7 +711,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                TxtAppsExportStatus.Text = ex.Message;
+                TxtAppsExportStatus.Text = UserError.Text(ex);
             }
             finally { BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = true; }
         }

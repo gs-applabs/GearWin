@@ -203,7 +203,7 @@ namespace OptimizerWpf.Views
                 // actual state instead of claiming the opposite succeeded.
                 try { row.IsOn = await System.Threading.Tasks.Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
                 catch { row.IsOn = !row.IsOn; }
-                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally { button.IsEnabled = true; }
         }
@@ -260,7 +260,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -289,7 +289,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -325,7 +325,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -341,7 +341,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
@@ -363,7 +363,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally { button.IsEnabled = true; }
         }
@@ -602,7 +602,7 @@ namespace OptimizerWpf.Views
                 TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, applied, failed, unknown.Count);
                 StatusService.Report(TxtTweakProfileStatus.Text);
             }
-            catch (Exception ex) { TxtTweakProfileStatus.Text = name + ": " + ex.Message; }
+            catch (Exception ex) { TxtTweakProfileStatus.Text = name + ": " + UserError.Text(ex); }
             finally { PanelTweakPresets.IsEnabled = true; }
         }
 

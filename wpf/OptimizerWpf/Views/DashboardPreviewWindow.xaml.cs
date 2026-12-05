@@ -195,7 +195,7 @@ namespace OptimizerWpf.Views
                 TxtAppUpdateNames.Text = results.Count == 0 ? "" : string.Join(", ", results.Take(4).Select(r => r.Name)) + (results.Count > 4 ? $" +{results.Count - 4}" : "");
                 TxtUpdatesStatus.Text = results.Count == 0 ? LanguageService.T("Dash_NoSoftwareUpdates") : string.Format(LanguageService.T("Dash_SoftwareUpdatesFound"), results.Count);
             }
-            catch (Exception ex) { TxtUpdatesStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtUpdatesStatus.Text = UserError.Text(ex); }
             finally { BtnReviewUpgrade.IsEnabled = true; }
             RenderUpdatesSummary();
         }

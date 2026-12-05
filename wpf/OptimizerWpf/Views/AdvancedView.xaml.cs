@@ -271,7 +271,7 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(result.Output, LanguageService.T("Adv_MaintenanceStarted"),
                     MessageBoxButton.OK, result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
-            catch (System.Exception ex) { TxtMaintenanceStatus.Text = ex.Message; }
+            catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
             finally { if (sender is Button b) b.IsEnabled = true; }
         }
         private void BtnEnablePrivileges_Click(object sender, RoutedEventArgs e) { var ok = AdvancedToolsService.EnablePrivilege("SeDebugPrivilege"); TxtMaintenanceStatus.Text = ok ? LanguageService.T("Adv_Enabled") : LanguageService.T("Adv_Failed"); }
@@ -294,7 +294,7 @@ namespace OptimizerWpf.Views
                 var confirmed = await run();
                 TxtMaintenanceStatus.Text = LanguageService.T(confirmed ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
-            catch (System.Exception ex) { TxtMaintenanceStatus.Text = ex.Message; }
+            catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
             finally { button.IsEnabled = true; }
         }
 

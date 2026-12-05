@@ -136,15 +136,39 @@ try {{
         public static Task<bool> RemoveWindowsMediaPlayerAsync() => RunPsForSuccessAsync(
             "Disable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -NoRestart -ErrorAction SilentlyContinue");
 
-        public static void InstallPhotoViewer()
+        private const string PhotoViewerKey = @"SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations";
+        private const string PhotoViewerExtension = ".jpg";
+        private const string PhotoViewerProgId = "PhotoViewer.FileAssoc.Tiff";
+
+        public static bool InstallPhotoViewer() => ChangePhotoViewer(true);
+        public static bool RemovePhotoViewer() => ChangePhotoViewer(false);
+
+        private static bool ChangePhotoViewer(bool install)
         {
-            using var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations", writable: true);
-            key?.SetValue(".jpg", "PhotoViewer.FileAssoc.Tiff");
+            try { return SetPhotoViewerAssociation(Registry.LocalMachine, PhotoViewerKey, install); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                System.Diagnostics.Trace.TraceError("Photo Viewer association: " + ex.Message);
+                return false;
+            }
         }
 
-        public static void RemovePhotoViewer()
+        // Only the one value GearWin adds is touched. Windows lists other formats in the same key
+        // (.tif, .tiff), and an existing association of another program is never overwritten.
+        internal static bool SetPhotoViewerAssociation(RegistryKey hive, string path, bool install)
         {
-            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations", throwOnMissingSubKey: false); } catch { }
+            using var key = install ? hive.CreateSubKey(path, writable: true) : hive.OpenSubKey(path, writable: true);
+            if (key == null) return !install;
+            var current = key.GetValue(PhotoViewerExtension);
+            if (install)
+            {
+                if (current != null) return PhotoViewerProgId.Equals(current as string, StringComparison.Ordinal);
+                key.SetValue(PhotoViewerExtension, PhotoViewerProgId, RegistryValueKind.String);
+                return PhotoViewerProgId.Equals(key.GetValue(PhotoViewerExtension) as string, StringComparison.Ordinal);
+            }
+            if (!PhotoViewerProgId.Equals(current as string, StringComparison.Ordinal)) return current == null;
+            key.DeleteValue(PhotoViewerExtension, throwOnMissingValue: false);
+            return key.GetValue(PhotoViewerExtension) == null;
         }
 
         // ===== Προτεινόμενες Εφαρμογές (winget) =====

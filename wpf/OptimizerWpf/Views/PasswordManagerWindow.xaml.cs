@@ -89,7 +89,7 @@ namespace OptimizerWpf.Views
                 TxtStatus.Text = string.Format(LanguageService.T("PwdMgr_ExportDone"), dlg.FileName);
                 StatusService.Report(LanguageService.T("Ready"));
             }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async Task ScanAsync()

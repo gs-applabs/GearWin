@@ -289,6 +289,11 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <WrapPanel Margin="0,10,0,6">
+                        <Button x:Name="BtnRuleFile" Content="{tr:Tr Sys_RuleFile}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnRuleFile_Click"/>
+                        <Button x:Name="BtnCompactDatabases" Content="{tr:Tr Sys_DbCompact}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnCompactDatabases_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="280" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">

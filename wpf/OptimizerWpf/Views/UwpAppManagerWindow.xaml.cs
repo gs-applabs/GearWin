@@ -50,8 +50,8 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                if (!_closed) TxtStatus.Text = ex.Message;
-                busy.End(ex.Message);
+                if (!_closed) TxtStatus.Text = UserError.Text(ex);
+                busy.End(UserError.Text(ex));
             }
             finally { _scanning = false; }
         }
@@ -77,8 +77,8 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                if (!_closed) TxtStatus.Text = ex.Message;
-                busy.End(ex.Message);
+                if (!_closed) TxtStatus.Text = UserError.Text(ex);
+                busy.End(UserError.Text(ex));
             }
             finally { button.IsEnabled = true; _scanning = false; }
         }

@@ -163,7 +163,7 @@ namespace OptimizerWpf.Views
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (System.Exception ex)
             {
-                if (InventoryCurrent(lifetime)) TxtRecommendedStatus.Text = ex.Message;
+                if (InventoryCurrent(lifetime)) TxtRecommendedStatus.Text = UserError.Text(ex);
             }
             finally
             {
@@ -188,7 +188,7 @@ namespace OptimizerWpf.Views
                 "BingNews" => await BloatwareService.InstallAppxAsync("BingNews", "9WZDNCRFHVFW"),
                 "WMP" => await BloatwareService.InstallWindowsMediaPlayerAsync(),
                 "HEVCVideoExtensions" => await BloatwareService.InstallAppxAsync("HEVCVideoExtensions", "9N4WGH0Z6VHQ"),
-                "PhotoViewer" => RunSync(BloatwareService.InstallPhotoViewer),
+                "PhotoViewer" => BloatwareService.InstallPhotoViewer(),
                 _ => false,
             };
             activity.End(LanguageService.T("Ready"));
@@ -203,14 +203,13 @@ namespace OptimizerWpf.Views
             var ok = row.Key switch
             {
                 "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
-                "PhotoViewer" => RunSync(BloatwareService.RemovePhotoViewer),
+                "PhotoViewer" => BloatwareService.RemovePhotoViewer(),
                 _ => await BloatwareService.RemoveAppxAsync(row.Key),
             };
             activity.End(LanguageService.T("Ready"));
             TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_RemovedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedSuffix")}";
         }
 
-        private static bool RunSync(System.Action action) { action(); return true; }
 
         private async void BtnRecommendedToggle_Click(object sender, RoutedEventArgs e)
         {
@@ -236,7 +235,7 @@ namespace OptimizerWpf.Views
                 row.InstalledState = await BloatwareService.ProbeInstalledAsync(row.App.WingetId);
                 if (!ok) ThemedMessageBox.Show($"{LanguageService.T("Bloatware_ActionFailedPrefix")}{row.App.Title}{LanguageService.T("Bloatware_ActionFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (System.Exception ex) { TxtRecommendedStatus.Text = ex.Message; }
+            catch (System.Exception ex) { TxtRecommendedStatus.Text = UserError.Text(ex); }
             finally { button.IsEnabled = true; _recommendedBusy = false; }
         }
 
@@ -267,7 +266,7 @@ namespace OptimizerWpf.Views
                     row.InstalledState = inventory.TryGetValue(row.App.WingetId, out var state) ? state : null;
                 if (failed > 0) ThemedMessageBox.Show($"{failed}{LanguageService.T("Bloatware_InstallAllFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (System.Exception ex) { RecommendedInventoryService.Invalidate(); TxtRecommendedStatus.Text = ex.Message; }
+            catch (System.Exception ex) { RecommendedInventoryService.Invalidate(); TxtRecommendedStatus.Text = UserError.Text(ex); }
             finally { button.IsEnabled = true; _recommendedBusy = false; }
         }
 
@@ -300,7 +299,7 @@ namespace OptimizerWpf.Views
                     _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
                 }
             }
-            catch (Exception ex) { busy.End(ex.Message); }
+            catch (Exception ex) { busy.End(UserError.Text(ex)); }
             finally
             {
                 if (sender is Button b) b.IsEnabled = true;
@@ -385,7 +384,7 @@ namespace OptimizerWpf.Views
                 }
                 busy.End(LanguageService.T("Bloatware_UninstallVerified"));
             }
-            catch (Exception ex) { busy.End(ex.Message); }
+            catch (Exception ex) { busy.End(UserError.Text(ex)); }
             finally { button.IsEnabled = true; _deepUninstallBusy = false; }
         }
 
@@ -464,7 +463,7 @@ namespace OptimizerWpf.Views
                 if (InventoryCurrent(lifetime))
                 {
                     busy.End(LanguageService.T("Adv_FeatureScanFailed"));
-                    if (!silent) ThemedMessageBox.Show(ex.Message, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    if (!silent) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             finally

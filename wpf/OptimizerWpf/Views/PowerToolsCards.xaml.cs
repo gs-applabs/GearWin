@@ -75,7 +75,7 @@ namespace OptimizerWpf.Views
         private void BtnPageFileSettings_Click(object sender, RoutedEventArgs e)
         {
             try { using var dialog = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("SystemPropertiesPerformance.exe")) { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (System.ComponentModel.Win32Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async void BtnRefreshStartup_Click(object sender, RoutedEventArgs e) => await LoadStartupAsync();
@@ -152,7 +152,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{ex.Message}";
+                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
             }
             finally
             {
@@ -199,7 +199,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{ex.Message}";
+                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
             }
             finally
             {
@@ -254,7 +254,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
-                ThemedMessageBox.Show(ex.Message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {

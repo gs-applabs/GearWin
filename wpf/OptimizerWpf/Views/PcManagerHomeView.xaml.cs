@@ -94,7 +94,7 @@ namespace OptimizerWpf.Views
                 TxtBoostResult.Text = MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync());
                 (Window.GetWindow(this) as MainWindow)?.ShowToast(TxtBoostResult.Text);
             }
-            catch (Exception ex) { TxtBoostResult.Text = ex.Message; }
+            catch (Exception ex) { TxtBoostResult.Text = UserError.Text(ex); }
             finally
             {
                 activity.End(LanguageService.T("Ready"));

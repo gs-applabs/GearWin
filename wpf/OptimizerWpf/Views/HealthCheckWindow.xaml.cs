@@ -95,7 +95,7 @@ namespace OptimizerWpf.Views
             {
                 if (!_cancelled)
                 {
-                    TxtCurrentStage.Text = ex.Message;
+                    TxtCurrentStage.Text = UserError.Text(ex);
                     BtnRetryScan.Visibility = Visibility.Visible;
                     ScanPanel.Visibility = Visibility.Visible;
                     ResultPanel.Visibility = Visibility.Collapsed;
@@ -151,7 +151,7 @@ namespace OptimizerWpf.Views
                 {
                     if (_cancelled) return;
                     SetPillState(stage.Pill, false);
-                    TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{ex.Message}";
+                    TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{UserError.Text(ex)}";
                     BtnRetryScan.Visibility = Visibility.Visible;
                     return;
                 }
@@ -321,7 +321,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtOptimizeResult.Text = $"{LanguageService.T("HealthCheck_ExportReportFailed")} {ex.Message}";
+                TxtOptimizeResult.Text = $"{LanguageService.T("HealthCheck_ExportReportFailed")} {UserError.Text(ex)}";
             }
             finally
             {
@@ -377,7 +377,7 @@ namespace OptimizerWpf.Views
                 var partial = ex is PartialCleanupException p
                     ? " · " + string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(p.BytesRemoved))
                     : "";
-                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), ex.Message) + partial;
+                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), UserError.Text(ex)) + partial;
                 _hasCompleteScan = false;
                 ScanPanel.Visibility = Visibility.Visible;
                 ResultPanel.Visibility = Visibility.Collapsed;

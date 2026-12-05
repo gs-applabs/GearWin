@@ -262,7 +262,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), ex.Message);
+                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
             }
             finally
             {
@@ -333,7 +333,7 @@ namespace OptimizerWpf.Views
             ChkLaunchToTray.IsEnabled = false;
             bool ok;
             try { ok = await SystemService.SetLaunchWithWindowsToTrayAsync(enabled); }
-            catch (Exception ex) { ok = false; ThemedMessageBox.Show(ex.Message, LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ok = false; ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             ChkLaunchToTray.IsEnabled = true;
             if (!ok)
             {
@@ -358,7 +358,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Current.DesktopWidgetEnabled = enabled;
             AppSettingsService.Save();
             try { CoreFeatureLifecycle.Apply(); }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private void AnimationStyle_Changed(object sender, RoutedEventArgs e)

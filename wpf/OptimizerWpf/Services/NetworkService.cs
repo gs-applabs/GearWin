@@ -72,8 +72,17 @@ namespace OptimizerWpf.Services
             return total;
         }
 
-        public static Task<string> FullResetAsync() => GearWinCore.RunAsync(CoreWork.NetworkChange, () => RunConsoleAsync(
-            "netsh winsock reset && netsh int ip reset && ipconfig /release && ipconfig /renew && ipconfig /flushdns"));
+        public static Task<string> FullResetAsync() => GearWinCore.RunAsync(CoreWork.NetworkChange, async () =>
+            await RememberDnsAsync()
+                ? await RunConsoleAsync("netsh winsock reset && netsh int ip reset && ipconfig /release && ipconfig /renew && ipconfig /flushdns")
+                : LanguageService.T("Net_DnsBackupFailed"));
+
+        // False means static DNS servers could not be recorded, so a stack reset must not run.
+        internal static async Task<bool> RememberDnsAsync()
+        {
+            try { return await DnsRestore.RememberAsync(DnsRestore.WindowsHost()); }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS record: " + ex.Message); return false; }
+        }
 
         public static Task<string> GetIpConfigAllAsync() => RunConsoleAsync("ipconfig /all");
         public static Task<string> GetRoutingTableAsync() => RunConsoleAsync("route print");
@@ -86,17 +95,47 @@ namespace OptimizerWpf.Services
         // παραπάνω - χωρίς να χρειάζεται να μαντέψει η εφαρμογή ΠΟΙΟΣ είναι ο "κύριος" προσαρμογέας.
         public static Task<bool> SetDnsAsync(string primary, string? secondary = null)
         {
-            if (!System.Net.IPAddress.TryParse(primary, out var first) ||
-                (secondary != null && !System.Net.IPAddress.TryParse(secondary, out _))) return Task.FromResult(false);
-            primary = first.ToString();
-            if (secondary != null) secondary = System.Net.IPAddress.Parse(secondary).ToString();
-            var servers = secondary is null ? $"'{primary}'" : $"'{primary}','{secondary}'";
-            return RunPowerShellForSuccessAsync(
-                $"Get-NetAdapter | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ServerAddresses {servers}");
+            if (!System.Net.IPAddress.TryParse(primary, out var first)) return Task.FromResult(false);
+            var servers = new System.Collections.Generic.List<System.Net.IPAddress> { first };
+            if (secondary != null)
+            {
+                if (!System.Net.IPAddress.TryParse(secondary, out var second)) return Task.FromResult(false);
+                servers.Add(second);
+            }
+            return ApplyDnsAsync(servers);
         }
 
-        public static Task<bool> ResetDnsAsync() =>
-            RunPowerShellForSuccessAsync("Get-NetAdapter | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ResetServerAddresses");
+        public static Task<bool> ResetDnsAsync() => ApplyDnsAsync(Array.Empty<System.Net.IPAddress>());
+
+        // The previous static servers are journaled before any change so they can be put back.
+        private static async Task<bool> ApplyDnsAsync(System.Collections.Generic.IReadOnlyList<System.Net.IPAddress> servers)
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await DnsRestore.ApplyAsync(DnsRestore.WindowsHost(), servers);
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS: " + ex.Message); return false; }
+        }
+
+        public static bool HasPreviousDns()
+        {
+            try { return DnsRestore.WindowsHost().Load() != null; }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("DNS journal: " + ex.Message); return false; }
+        }
+
+        internal static async Task<DnsRestoreResult?> RestorePreviousDnsAsync()
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await DnsRestore.RestoreAsync(DnsRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS restore: " + ex.Message); return null; }
+        }
+
+        private static bool IsJournalFailure(Exception ex) =>
+            ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException;
 
         public static void OpenFirewallManager() =>
             Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.WindowsFirewall") { UseShellExecute = true });
@@ -144,8 +183,44 @@ namespace OptimizerWpf.Services
             RunPowerShellForSuccessAsync($"Set-NetFirewallRule -Name '{ruleName.Replace("'", "''")}' -Enabled {(enabled ? "True" : "False")}");
 
         public static Task<bool> ExportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), $"advfirewall export \"{path}\"");
-        public static Task<bool> ImportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), $"advfirewall import \"{path}\"");
-        public static Task<bool> ResetFirewallAsync() => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), "advfirewall reset");
+        private static Task<bool> NetshFirewallAsync(string arguments) => BoundedProcessOutput.SucceedsAsync(
+            new ProcessStartInfo(SystemExecutables.System32("netsh.exe"), arguments) { UseShellExecute = false, CreateNoWindow = true });
+
+        private static bool TrustFirewallBackup(string path)
+        {
+            ProtectedOperationJournal.SetTrustedOwner(path);
+            return SecureStorage.IsProtectedFile(path);
+        }
+
+        public static bool HasFirewallBackup()
+        {
+            try { return FirewallBackup.List(FirewallBackup.Root).Any(SecureStorage.IsProtectedFile); }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("Firewall backups: " + ex.Message); return false; }
+        }
+
+        private static async Task<FirewallOutcome> GuardedFirewallAsync(Func<string, Task<FirewallOutcome>> run)
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                SecureStorage.SecureDirectory(FirewallBackup.Root);
+                return await run(FirewallBackup.Root);
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Firewall: " + ex.Message); return FirewallOutcome.BackupFailed; }
+        }
+
+        private static Task<FirewallOutcome> ReplaceFirewallPolicyAsync(string arguments) => GuardedFirewallAsync(folder =>
+            FirewallBackup.ChangeAsync(folder, DateTime.UtcNow, path => NetshFirewallAsync($"advfirewall export \"{path}\""),
+                TrustFirewallBackup, () => NetshFirewallAsync(arguments)));
+
+        internal static Task<FirewallOutcome> ImportFirewallPolicyAsync(string path) =>
+            ReplaceFirewallPolicyAsync($"advfirewall import \"{path}\"");
+
+        internal static Task<FirewallOutcome> ResetFirewallAsync() => ReplaceFirewallPolicyAsync("advfirewall reset");
+
+        internal static Task<FirewallOutcome> RestoreFirewallBackupAsync() => GuardedFirewallAsync(folder =>
+            FirewallBackup.RestoreAsync(folder, DateTime.UtcNow, path => NetshFirewallAsync($"advfirewall export \"{path}\""),
+                path => SecureStorage.IsProtectedFile(path), path => NetshFirewallAsync($"advfirewall import \"{path}\"")));
 
         // ΝΕΟ - roadmap "Έλεγχος τείχους προστασίας/ανοιχτών θυρών": οι κανόνες τείχους προστασίας
         // (παραπάνω) υπήρχαν ήδη, αλλά όχι το "ποιες θύρες είναι πραγματικά ανοιχτές/σε ακρόαση αυτή

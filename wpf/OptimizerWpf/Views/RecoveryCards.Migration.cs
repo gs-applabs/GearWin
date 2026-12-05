@@ -66,7 +66,7 @@ namespace OptimizerWpf.Views
                 await WriteMigrationDocumentAsync(path, new ProfileDocument(PackagePlanner.SchemaVersion, profile));
                 TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_ProfileExported"), path);
             }
-            catch (Exception ex) { TxtMigrationPlanStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtMigrationPlanStatus.Text = UserError.Text(ex); }
             finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
         }
 
@@ -173,7 +173,7 @@ namespace OptimizerWpf.Views
                         TxtMigrationPlanStatus.Text += LanguageService.T("Mig_CandidateLimit");
                 }
             }
-            catch (Exception ex) { TxtMigrationPlanStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtMigrationPlanStatus.Text = UserError.Text(ex); }
             finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
         }
 
@@ -229,7 +229,7 @@ namespace OptimizerWpf.Views
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception ex) { results.Add(ex.Message); }
+            catch (Exception ex) { results.Add(UserError.Text(ex)); }
             finally
             {
                 for (; next < selected.Length; next++)

@@ -41,7 +41,7 @@ namespace OptimizerWpf.Views
                 Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportsStatus.Text = LanguageService.T("Center_ReportSaved") + path;
             }
-            catch (Exception ex) { TxtReportsStatus.Text = LanguageService.T("Center_ReportFailed") + ex.Message; }
+            catch (Exception ex) { TxtReportsStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
             finally { SetBusy(false); }
         }
 
@@ -82,7 +82,7 @@ namespace OptimizerWpf.Views
                 Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportsStatus.Text = LanguageService.T("Reports_ProblemBundleDone") + path;
             }
-            catch (Exception ex) { TxtReportsStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtReportsStatus.Text = UserError.Text(ex); }
             finally { SetBusy(false); }
         }
 
@@ -93,7 +93,7 @@ namespace OptimizerWpf.Views
                 if (!await AdvancedToolsService.CreateSystemReportAsync())
                     TxtReportsStatus.Text = LanguageService.T("Adv_SystemReportFailed");
             }
-            catch (Exception ex) { TxtReportsStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtReportsStatus.Text = UserError.Text(ex); }
         }
     }
 }

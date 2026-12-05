@@ -232,6 +232,7 @@
                         <Button Content="{tr:Tr Network_ImportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnImportFirewallPolicy_Click"/>
                         <Button Content="{tr:Tr Network_ResetDefaults}" Background="#FFD12424" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnResetFirewall_Click"/>
                     </StackPanel>
+                    <Button x:Name="BtnFirewallRestore" Content="{tr:Tr Net_FwRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnFirewallRestore_Click"/>
                     <TextBlock x:Name="TxtFirewallToolsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
             </Border>
@@ -250,6 +251,7 @@
                         <Button Content="Google (8.8.8.8)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsGoogle_Click"/>
                         <Button Content="Quad9 (9.9.9.9)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsQuad9_Click"/>
                         <Button Content="{tr:Tr Network_DnsReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnDnsReset_Click"/>
+                        <Button x:Name="BtnDnsRestore" Content="{tr:Tr Net_DnsRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnDnsRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDnsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
@@ -47,7 +48,8 @@ namespace OptimizerWpf.Services
 
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
-        public static Task<bool> NetworkResetAsync() => RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
+        public static async Task<bool> NetworkResetAsync() =>
+            await NetworkService.RememberDnsAsync() && await RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
 
         public static int ClearEventLogs()
         {
@@ -194,32 +196,65 @@ namespace OptimizerWpf.Services
             return key?.GetValue("AutoAdminLogon")?.ToString() == "1";
         }
 
-        public static bool EnableAutologon(string username, string password, string? domain)
+        public static bool EnableAutologon(string username, string password, string? domain) => ChangeWinlogon(key =>
+        {
+            var values = new List<(string, string?)>
+            {
+                ("DefaultUserName", username), ("DefaultPassword", password), ("AutoAdminLogon", "1"),
+            };
+            if (!string.IsNullOrWhiteSpace(domain)) values.Insert(1, ("DefaultDomainName", domain));
+            return ApplyRegistryStrings(key, values);
+        });
+
+        public static bool DisableAutologon() => ChangeWinlogon(key =>
+            ApplyRegistryStrings(key, new (string, string?)[] { ("AutoAdminLogon", "0"), ("DefaultPassword", null) }));
+
+        private static bool ChangeWinlogon(Func<RegistryKey, bool> change)
         {
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey(WinlogonKeyPath, writable: true);
-                if (key == null) return false;
-                key.SetValue("AutoAdminLogon", "1", RegistryValueKind.String);
-                key.SetValue("DefaultUserName", username, RegistryValueKind.String);
-                key.SetValue("DefaultPassword", password, RegistryValueKind.String);
-                if (!string.IsNullOrWhiteSpace(domain)) key.SetValue("DefaultDomainName", domain, RegistryValueKind.String);
-                return true;
+                return key != null && change(key);
             }
-            catch { return false; }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // The message never carries values: one of them can be a password.
+                Trace.TraceError("Sign-in settings: " + ex.GetType().Name);
+                return false;
+            }
         }
 
-        public static bool DisableAutologon()
+        // All values change and read back, or the earlier ones are put back. A null value deletes.
+        // The earlier values are held in memory only; a password is never copied to a journal.
+        internal static bool ApplyRegistryStrings(RegistryKey key, IReadOnlyList<(string Name, string? Value)> changes,
+            Action<RegistryKey, string, string?>? write = null)
         {
+            write ??= (target, name, value) =>
+            {
+                if (value == null) target.DeleteValue(name, throwOnMissingValue: false);
+                else target.SetValue(name, value, RegistryValueKind.String);
+            };
+            var before = changes.Select(change =>
+            {
+                var raw = key.GetValue(change.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                return (change.Name, Raw: raw, Kind: raw == null ? RegistryValueKind.None : key.GetValueKind(change.Name));
+            }).ToArray();
+            bool Matches() => changes.All(change => Equals(key.GetValue(change.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), change.Value));
+            bool done = false;
             try
             {
-                using var key = Registry.LocalMachine.OpenSubKey(WinlogonKeyPath, writable: true);
-                if (key == null) return false;
-                key.SetValue("AutoAdminLogon", "0", RegistryValueKind.String);
-                key.DeleteValue("DefaultPassword", throwOnMissingValue: false);
-                return true;
+                foreach (var (name, value) in changes) write(key, name, value);
+                return done = Matches();
             }
-            catch { return false; }
+            finally
+            {
+                if (!done)
+                    foreach (var old in before)
+                    {
+                        if (old.Raw == null) key.DeleteValue(old.Name, throwOnMissingValue: false);
+                        else key.SetValue(old.Name, old.Raw, old.Kind);
+                    }
+            }
         }
 
         public static readonly (string FeatureName, string DisplayName)[] CuratedFeatures =

@@ -110,7 +110,7 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginScope(LanguageService.T("Sys_ScanningDevice"));
             try { await LoadMyDeviceCoreAsync(token); }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.Report(ex.Message); }
+            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
             finally { _deviceLoading = false; }
         }
 
@@ -320,7 +320,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                ThemedMessageBox.Show($"{LanguageService.T("Sys_ExportFailedPrefix")}{ex.Message}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show($"{LanguageService.T("Sys_ExportFailedPrefix")}{UserError.Text(ex)}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -379,7 +379,7 @@ namespace OptimizerWpf.Views
                 }
             }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.Report(ex.Message); }
+            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
             finally { _processLoading = false; }
         }
 
@@ -461,7 +461,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
             }
             finally
             {
@@ -480,7 +480,7 @@ namespace OptimizerWpf.Views
                 Clipboard.SetText(string.Join(Environment.NewLine, group.Files.Select(f => f.Path)));
                 TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCopied");
             }
-            catch (Exception ex) { TxtDuplicateStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtDuplicateStatus.Text = UserError.Text(ex); }
         }
 
         private (DuplicateGroup Group, string Keep, string Original, string Reviewed)? _reviewedCopy;
@@ -512,7 +512,7 @@ namespace OptimizerWpf.Views
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
             }
             finally
             {
@@ -569,7 +569,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = ex.Message;
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
             }
             finally
             {
@@ -609,7 +609,7 @@ namespace OptimizerWpf.Views
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = ex.Message;
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = UserError.Text(ex);
             }
             finally { _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
         }
@@ -638,13 +638,66 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = ex.Message;
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = UserError.Text(ex);
             }
             finally
             {
                 ListDiagnosticDumps.ItemsSource = null;
                 _diagnosticBusy = false;
                 BtnScanDiagnosticDumps.IsEnabled = true;
+            }
+        }
+
+        private bool _extraCleanBusy;
+
+        // A user-picked rule file: preview, show the folders, then delete exactly the reviewed files.
+        private async void BtnRuleFile_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Winapp2 (*.ini)|*.ini" };
+            if (dialog.ShowDialog() != true) return;
+            await RunExtraCleanAsync(async ct =>
+            {
+                var rules = await Task.Run(() => ExternalCleanupRules.Load(dialog.FileName), ct);
+                var preview = await QuickCleanService.ScanExternalAsync(rules.Rules, ct);
+                TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_RulePreview"),
+                    rules.Rules.Count, rules.Rejected, preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
+                if (preview.Incomplete) TxtExtraCleanStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
+                if (preview.Incomplete || preview.Files.Count == 0) return;
+                var folders = string.Join("\n", preview.Parts.Select(p => p.Rule.Root + "  [" + p.Rule.Pattern + "]").Distinct().Take(15));
+                if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_RuleConfirm"), preview.Files.Count,
+                        QuickCleanService.FormatSize(preview.Bytes)) + "\n\n" + folders,
+                        LanguageService.T("Sys_RuleFile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                var removed = await QuickCleanService.CleanExternalAsync(preview);
+                TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"), QuickCleanService.FormatSize(removed));
+            });
+        }
+
+        private async void BtnCompactDatabases_Click(object sender, RoutedEventArgs e) => await RunExtraCleanAsync(async ct =>
+        {
+            var databases = await BrowserDatabaseService.ScanAsync(ct);
+            if (databases.Count == 0) { TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbNone"); return; }
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DbConfirm"), databases.Count,
+                    string.Join(", ", databases.Select(d => d.Browser).Distinct()), QuickCleanService.FormatSize(databases.Sum(d => d.Bytes))),
+                    LanguageService.T("Sys_DbCompact"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var result = await BrowserDatabaseService.CompactAllAsync(databases);
+            TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DbDone"), result.Compacted,
+                QuickCleanService.FormatSize(result.Saved), result.InUse, result.Unsupported);
+        });
+
+        private async Task RunExtraCleanAsync(System.Func<System.Threading.CancellationToken, Task> run)
+        {
+            if (_extraCleanBusy || _viewLifetime == null || !IsLoaded) return;
+            _extraCleanBusy = true;
+            BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = false;
+            var ct = _viewLifetime.Token;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
+            try { await run(ct); }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex) { TxtExtraCleanStatus.Text = UserError.Text(ex); }
+            finally
+            {
+                _extraCleanBusy = false;
+                BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = true;
             }
         }
 
@@ -736,7 +789,7 @@ namespace OptimizerWpf.Views
                 if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);
                 ThemedMessageBox.Show(message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (Exception ex) { StatusService.Report(ex.Message); }
+            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
             finally { button.IsEnabled = true; }
         }
 

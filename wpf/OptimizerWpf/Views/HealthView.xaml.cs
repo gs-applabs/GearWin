@@ -130,7 +130,7 @@ namespace OptimizerWpf.Views
                 TxtHealthToolsStatus.Text = $"{busyLabel}: {LanguageService.T("Health_ToolCancelled")}";
                 return;
             }
-            catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, ex.Message); }
+            catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, UserError.Text(ex)); }
             finally
             {
                 running = false;
@@ -374,7 +374,7 @@ namespace OptimizerWpf.Views
                 if (partial.BytesRemoved > 0) ImpactTrackingService.RecordBytesFreed(partial.BytesRemoved);
                 TxtBrowserCacheStatus.Text = partial.Message;
             }
-            catch (Exception ex) { TxtBrowserCacheStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtBrowserCacheStatus.Text = UserError.Text(ex); }
         }
 
         private async void BtnWinRERefresh_Click(object sender, RoutedEventArgs e) => await RefreshWinREAsync();
