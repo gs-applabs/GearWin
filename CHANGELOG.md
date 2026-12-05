@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- The network reset also records manual IPv4 addresses and gateways, and a button puts them back on adapters that became automatic.
 - The version number is 7.1.0. Upgrading from a release candidate replaces every changed program file.
 - Reports of folder transfer, profile bundles, editor preferences and archive recovery are shown in the selected language.
 - Security: reports that administrator tools write (battery report, system report, diagnostics collection, SDI logs) now go to a folder only administrators can change, and the Dell scan no longer deletes a folder in your temporary files recursively.
