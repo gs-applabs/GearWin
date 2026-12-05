@@ -3,6 +3,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>7.1.0</Version>
+    <FileVersion>7.1.0.1</FileVersion>
   </PropertyGroup>
 
   <!-- Shipped files must not carry the build machine's folders, and releases carry no PDB. -->
