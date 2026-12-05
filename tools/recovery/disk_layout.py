@@ -192,9 +192,27 @@ def capture(disk):
         done = subprocess.run(command, check=True, capture_output=True, text=True, timeout=60)
         return json.loads(done.stdout)
 
-    return build_manifest(
-        read(_tool("sfdisk"), "--json", disk),
-        read(_tool("lsblk"), "-J", "-b", "-o", "PATH,TYPE,SIZE,SERIAL,MODEL,FSTYPE,LOG-SEC", disk), disk)
+    table = read(_tool("sfdisk"), "--json", disk)
+    listing = read(_tool("lsblk"), "-J", "-b", "-o", "PATH,TYPE,SIZE,SERIAL,MODEL,LOG-SEC", disk)
+    nodes = [str(p.get("node") or "") for p in (table.get("partitiontable") or {}).get("partitions", [])]
+    if len(nodes) > MAX_PARTITIONS or not all(n.startswith(disk) and n[len(disk):].lstrip("p").isdigit() for n in nodes):
+        raise ValueError("Unexpected partition nodes.")
+    for device in listing.get("blockdevices", []):
+        if device.get("path") == disk:
+            device["children"] = [{"path": node, "fstype": probe(node)} for node in nodes]
+    return build_manifest(table, listing, disk)
+
+
+def probe(node):
+    """Filesystem read from the partition itself. The device database that lsblk uses can be
+    missing or stale, and a BitLocker partition must not be recorded as empty."""
+    done = subprocess.run([_tool("blkid"), "-p", "-o", "value", "-s", "TYPE", node],
+                          capture_output=True, text=True, timeout=60)
+    if done.returncode == 2:  # nothing recognised
+        return ""
+    if done.returncode != 0:
+        raise ValueError("Cannot read the partition: " + node)
+    return done.stdout.strip()
 
 
 def load(path):

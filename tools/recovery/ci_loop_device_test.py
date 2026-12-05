@@ -113,6 +113,7 @@ class RecoveryLoopTests(unittest.TestCase):
         run("udevadm", "settle")
         recorded = disk_layout.capture(self.assert_owned(source))
         self.assertEqual(["esp", "basic-data", "recovery"], [p["role"] for p in recorded["partitions"]])
+        self.assertEqual(["", "ext4", ""], [p["filesystem"] for p in recorded["partitions"]])
         size = int(run("blockdev", "--getsize64", self.assert_owned(target)))
         self.assertTrue(any("unallocated" in n for n in disk_layout.plan(recorded, size, 512)["notes"]))
         # Recreate only the partition table on the second fixture, then the filesystem.
