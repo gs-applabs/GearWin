@@ -9,7 +9,7 @@ namespace OptimizerWpf.Services;
 // Export the existing kit; never execute or modify the recovery scripts.
 internal static class RecoveryKitExporter
 {
-    private static readonly string[] Assets = { "gearwin_clone.py", "partclone_adapter.py", "README.md" };
+    private static readonly string[] Assets = { "gearwin_clone.py", "partclone_adapter.py", "disk_layout.py", "README.md" };
     private const long MaxAssetBytes = 8 * 1024 * 1024;
 
     internal static void Export(string sourceFolder, string destination)

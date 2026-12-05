@@ -27,7 +27,7 @@ try {
     [void][System.Management.Automation.Language.Parser]::ParseFile($shellHelper, [ref]$shellTokens, [ref]$shellErrors)
     if ($shellErrors.Count -gt 0) { throw ('Shell helper syntax invalid: ' + ($shellErrors -join '; ')) }
     $recoveryRoot = Join-Path $root 'wpf/OptimizerWpf/publish/win-x64/Recovery'
-    foreach ($name in @('gearwin_clone.py', 'partclone_adapter.py', 'README.md')) {
+    foreach ($name in @('gearwin_clone.py', 'partclone_adapter.py', 'disk_layout.py', 'README.md')) {
         if (-not (Test-Path (Join-Path $recoveryRoot $name))) {
             throw "Recovery kit missing from publish output: $name"
         }

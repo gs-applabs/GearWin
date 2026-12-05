@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 
+import disk_layout
 import gearwin_clone as raw
 import partclone_adapter as partclone
 
@@ -33,7 +34,7 @@ class RecoveryLoopTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.devices = {}
 
-    def loop(self, size, sector=512, fill=False):
+    def loop(self, size, sector=512, fill=False, partitions=False):
         file = self.root / f"{len(self.devices)}.img"
         with file.open("xb") as stream:
             if fill:
@@ -41,7 +42,8 @@ class RecoveryLoopTests(unittest.TestCase):
                     stream.write(os.urandom(1024 * 1024))
             else:
                 stream.truncate(size * 1024 * 1024)
-        device = run("losetup", "--find", "--show", "--sector-size", str(sector), str(file))
+        scan = ["--partscan"] if partitions else []
+        device = run("losetup", "--find", "--show", *scan, "--sector-size", str(sector), str(file))
         # Never pass another device to a mutating command, even if losetup output
         # is unexpected. Validate the backing file every time.
         if not re.fullmatch(r"/dev/loop\d+", device):
@@ -91,6 +93,37 @@ class RecoveryLoopTests(unittest.TestCase):
             self.assertEqual(raw.digest_stream(src, size), raw.digest_stream(dst, size))
             dst.seek(size)
             self.assertEqual(dst.read(4096), bytes(4096))
+
+    def test_whole_disk_layout_capture_and_verification(self):
+        source, _ = self.loop(96, partitions=True)
+        target, _ = self.loop(128, partitions=True)
+        script = os.linesep.join([
+            "label: gpt",
+            "size=16MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+            "size=64MiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+            "size=8MiB, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", ""])
+
+        def partition(device, text):
+            subprocess.run(["sfdisk", "--quiet", self.assert_owned(device)], input=text,
+                           check=True, capture_output=True, text=True, timeout=60)
+            run("udevadm", "settle")
+
+        partition(source, script)
+        run("mkfs.ext4", "-q", source + "p2")
+        run("udevadm", "settle")
+        recorded = disk_layout.capture(self.assert_owned(source))
+        self.assertEqual(["esp", "basic-data", "recovery"], [p["role"] for p in recorded["partitions"]])
+        size = int(run("blockdev", "--getsize64", self.assert_owned(target)))
+        self.assertTrue(any("unallocated" in n for n in disk_layout.plan(recorded, size, 512)["notes"]))
+        # Recreate only the partition table on the second fixture, then the filesystem.
+        dump = [line for line in run("sfdisk", "--dump", self.assert_owned(source)).splitlines()
+                if not line.startswith(("last-lba", "device"))]
+        partition(target, os.linesep.join(dump + [""]).replace(source, target))
+        before = disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target)))
+        self.assertEqual(["Partition 2: filesystem differs."], before)
+        run("mkfs.ext4", "-q", target + "p2")
+        run("udevadm", "settle")
+        self.assertEqual([], disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target))))
 
     def test_native_sector_mismatch_and_smaller_capacity(self):
         a, _ = self.loop(8)

@@ -81,13 +81,13 @@ namespace OptimizerWpf.Services
 
         public static async Task<bool> CreateSystemReportAsync()
         {
-            var path = Path.Combine(Path.GetTempPath(), $"OptimizerWpfSystemReport_{Guid.NewGuid():N}.txt");
             try
             {
+                var path = SecureStorage.NewReportPath("System", ".txt");
                 if (!await WriteSystemInfoAsync(path)) return false;
                 return ShellLauncher.Open(path);
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 Trace.TraceWarning("System report: " + ex.GetType().Name);
                 return false;

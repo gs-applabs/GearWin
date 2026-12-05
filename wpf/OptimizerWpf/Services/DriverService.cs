@@ -659,7 +659,7 @@ if (-not $policyBlocked) {
 
         private static async Task<VendorScanResult> ScanVendorSourcesCoreAsync(CancellationToken ct)
         {
-            const string script = @"
+            const string template = @"
 $ErrorActionPreference = 'Continue'
 $installed = @()
 try {
@@ -775,7 +775,10 @@ try {
             } catch {
                 $dellResult = [PSCustomObject]@{ Installed = $true; Updates = @(); Error = $_.Exception.Message }
             } finally {
-                if (Test-Path $dcuReportDir) { Remove-Item -Path $dcuReportDir -Recurse -Force -ErrorAction SilentlyContinue }
+                # The folder is in the user's temp: remove only our report and the folder if empty.
+                # A recursive delete by an administrator could be redirected through a junction.
+                if (Test-Path -LiteralPath $dcuReportPath) { Remove-Item -LiteralPath $dcuReportPath -Force -ErrorAction SilentlyContinue }
+                try { [System.IO.Directory]::Delete($dcuReportDir) } catch {}
             }
         } else {
             $dellResult = [PSCustomObject]@{ Installed = $false; Updates = @(); Error = $null }
@@ -790,7 +793,9 @@ try {
     if (Test-Path $sdioLinksPath) { $sdioPath = $sdioLinksPath }
     else { $sdioCmd = Get-Command 'sdio.exe' -ErrorAction SilentlyContinue; if ($sdioCmd) { $sdioPath = $sdioCmd.Source } }
     if ($sdioPath) {
-        $sdioOutDir = Join-Path $env:TEMP ""OptimizerSDIO_$([guid]::NewGuid().ToString('N'))""
+        $sdioBase = '__SDIO_BASE__'
+        if (-not $sdioBase) { throw 'Protected report storage is unavailable.' }
+        $sdioOutDir = Join-Path $sdioBase ""SDIO_$([guid]::NewGuid().ToString('N'))""
         New-Item -ItemType Directory -Path $sdioOutDir -Force | Out-Null
         try {
             $sdioArgs = ""-nogui -autoclose -nostamp -output_dir:`""$sdioOutDir`"" -log_dir:`""$sdioOutDir`""""
@@ -848,9 +853,22 @@ try {
 
 [PSCustomObject]@{ AmdResults = @($amdResults); NvidiaResults = @($nvidiaResults); DellResult = $dellResult; SdioResult = $sdioResult; OemResult = $oemResult } | ConvertTo-Json -Depth 6 -Compress
 ";
+            var script = template.Replace("__SDIO_BASE__", SdioReportBase().Replace("'", "''"));
             var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12), ct);
             ct.ThrowIfCancellationRequested();
             return ParseVendorScan(output);
+        }
+
+        // SDIO runs elevated and writes its logs here; empty means it is skipped.
+        private static string SdioReportBase()
+        {
+            try
+            {
+                var dir = Path.Combine(SecureStorage.RootDir, "SdioReports");
+                SecureStorage.SecureDirectory(dir);
+                return dir;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
         }
 
         internal static VendorScanResult ParseVendorScan(string output)

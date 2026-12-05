@@ -16,11 +16,11 @@ public sealed class RecoveryKitExporterTests
         {
             string target = Path.Combine(root.FullName, "kit.zip");
             File.WriteAllText(target, "previous");
-            foreach (string name in new[] { "gearwin_clone.py", "partclone_adapter.py", "README.md", "ignored.txt" })
+            foreach (string name in new[] { "gearwin_clone.py", "partclone_adapter.py", "disk_layout.py", "README.md", "ignored.txt" })
                 File.WriteAllText(Path.Combine(root.FullName, name), "fixture " + name);
             RecoveryKitExporter.Export(root.FullName, target);
             using var zip = ZipFile.OpenRead(target);
-            Assert.Equal(new[] { "README.md", "gearwin_clone.py", "partclone_adapter.py" },
+            Assert.Equal(new[] { "README.md", "disk_layout.py", "gearwin_clone.py", "partclone_adapter.py" },
                 zip.Entries.Select(e => e.FullName).OrderBy(n => n, StringComparer.Ordinal).ToArray());
             using var reader = new StreamReader(zip.GetEntry("README.md")!.Open());
             Assert.Equal("fixture README.md", reader.ReadToEnd());

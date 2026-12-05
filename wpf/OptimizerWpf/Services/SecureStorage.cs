@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -109,6 +111,26 @@ namespace OptimizerWpf.Services
             // a long-running job. Orphan cleanup requires explicit ownership evidence.
             return dir;
         }
+
+        private const int KeptReports = 10;
+
+        // A report an elevated tool writes and the user then opens. Only administrators can write
+        // here, so nothing can be planted in its place; the newest few of each kind are kept.
+        public static string NewReportPath(string prefix, string extension)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(prefix ?? "", @"\A[A-Za-z0-9-]{1,40}\z") ||
+                !System.Text.RegularExpressions.Regex.IsMatch(extension ?? "", @"\A\.[A-Za-z0-9]{1,12}\z"))
+                throw new ArgumentException("Invalid report name.");
+            var dir = Path.Combine(RootDir, "Reports");
+            SecureDirectory(dir);
+            foreach (var old in ExpiredReports(Directory.GetFiles(dir, prefix + "_*" + extension), KeptReports - 1))
+                try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return Path.Combine(dir, $"{prefix}_{DateTime.Now:yyyyMMdd-HHmmss}_{Guid.NewGuid():N}{extension}");
+        }
+
+        // Names start with the creation time, so ordinal order is age order.
+        internal static IReadOnlyList<string> ExpiredReports(IEnumerable<string> files, int keep) =>
+            files.OrderByDescending(Path.GetFileName, StringComparer.Ordinal).Skip(keep).ToArray();
 
         public static string NewPrivateTempFile(string prefix, string extension)
         {

@@ -11,6 +11,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Security: reports that administrator tools write (battery report, system report, diagnostics collection, SDI logs) now go to a folder only administrators can change, and the Dell scan no longer deletes a folder in your temporary files recursively.
+- The offline recovery kit includes a read-only script that records the layout of a whole disk (EFI, Windows and recovery partitions, BitLocker), checks whether another disk can receive it without shrinking, and compares a restored disk with the record.
 - Package updates: Scoop notices are no longer shown as updates, the current pnpm report format is read, the Windows Store placeholder for Python no longer makes the scan incomplete, and packages GearWin does not update itself show the command to run. A new button lists the update commands for a project folder you pick, without running them.
 - Drivers: a failed installation shows why, a successful Catalog installation says whether the new version is already active, devices without a driver version are counted, and a new scan keeps the drivers you had ticked.
 - Game saves: after recovering an archive into a new folder, GearWin can copy back the files that are missing from your save folders. Existing files are never replaced.

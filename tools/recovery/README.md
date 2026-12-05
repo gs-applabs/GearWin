@@ -38,6 +38,20 @@ Additional execution safeguards: require serial or WWN and kernel major/minor, r
 
 Raw clone now also compares logical sector sizes from lsblk and native BLKSSZGET on the held descriptors. Unknown or different geometry is refused. Larger target trailing sectors remain unchanged; this is not a secure erase.
 
+## Whole disk layout record (read-only)
+
+`disk_layout.py` never writes to a disk. It records the GPT layout of a whole disk (EFI, Windows,
+recovery partitions, identifiers, filesystems, BitLocker), says whether another disk can receive that
+layout without shrinking anything, and compares a restored disk with the record:
+
+    sudo python3 disk_layout.py capture --disk /dev/nvme0n1 --manifest /mnt/backup/layout.json
+    python3 disk_layout.py check --manifest /mnt/backup/layout.json
+    sudo python3 disk_layout.py plan --manifest /mnt/backup/layout.json --disk /dev/sdb
+    sudo python3 disk_layout.py verify --manifest /mnt/backup/layout.json --disk /dev/sdb
+
+The record is not a backup of data. It does not create partitions, resize them, copy EFI or recovery
+contents, repair boot entries or unlock BitLocker. A matching layout does not prove the disk boots.
+
 ## Optional Partclone partition image (experimental)
 
 Install the distro's Partclone tools separately; no GPL program binaries are bundled. The exported kit contains `partclone_adapter.py`. Use a separately booted Live environment; root-owned non-writable-to-others directory ancestry on a separate mounted ext2/3/4 or XFS partition; reserve at least source capacity plus 64 MiB. All source disk partitions must be offline, with identifiable physical parents and known geometry. The adapter creates a partition image, not a bootable disk layout. An experimental offline partition restore is also available for newly generated images containing explicit source geometry. It holds an exclusive read-only source descriptor and pinned output directory, passes file-descriptor paths to Partclone, checks its image, computes SHA-256, publishes without overwrite, and fsyncs image/manifest. If a Partclone build rejects descriptor paths/claims, stop; never bypass. A failed publication may leave an image without a manifest: treat it as incomplete. The manifest is integrity metadata, not an authenticated signature. Verify from a trusted path, without root if possible. No unsupported filesystem fallback.

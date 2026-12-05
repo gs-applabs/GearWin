@@ -521,10 +521,10 @@ namespace OptimizerWpf.Services
         // System Event Log (Error/Warning μόνο - όχι θόρυβος) + το ίδιο το in-app Ιστορικό Ενεργειών.
         public static async Task<string?> GenerateDiagnosticsZipAsync()
         {
-            var tempDir = Path.Combine(Path.GetTempPath(), $"OptimizerWpf_Diag_{Guid.NewGuid():N}");
-            Directory.CreateDirectory(tempDir);
+            string? tempDir = null;
             try
             {
+                tempDir = SecureStorage.NewPrivateTempDir("Diagnostics");
                 var sysInfoPath = Path.Combine(tempDir, "systeminfo.txt");
                 if (!await AdvancedToolsService.WriteSystemInfoAsync(sysInfoPath))
                     File.WriteAllText(sysInfoPath, "systeminfo was not captured.");
@@ -541,7 +541,7 @@ namespace OptimizerWpf.Services
                 return zipPath;
             }
             catch { return null; }
-            finally { try { Directory.Delete(tempDir, true); } catch { } }
+            finally { if (tempDir != null) try { Directory.Delete(tempDir, true); } catch { } }
         }
 
         private static string CaptureRecentEventErrors()
@@ -575,7 +575,9 @@ namespace OptimizerWpf.Services
         // επιστρέφει μη-μηδενικό κωδικό εξόδου - honest failure, καμία ψεύτικη αναφορά.
         public static async Task<bool> GenerateBatteryReportAsync()
         {
-            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"OptimizerWpf_BatteryReport_{Guid.NewGuid():N}.html");
+            string path;
+            try { path = SecureStorage.NewReportPath("Battery", ".html"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
             var exit = await BoundedProcessOutput.RunForExitAsync(
                 BoundedProcessOutput.Hidden(SystemExecutables.System32("powercfg.exe"), $"/batteryreport /output \"{path}\""));
             if (exit != 0 || !System.IO.File.Exists(path)) return false;
