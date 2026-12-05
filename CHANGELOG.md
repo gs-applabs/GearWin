@@ -11,6 +11,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Package updates: Scoop notices are no longer shown as updates, the current pnpm report format is read, the Windows Store placeholder for Python no longer makes the scan incomplete, and packages GearWin does not update itself show the command to run. A new button lists the update commands for a project folder you pick, without running them.
+- Drivers: a failed installation shows why, a successful Catalog installation says whether the new version is already active, devices without a driver version are counted, and a new scan keeps the drivers you had ticked.
+- Game saves: after recovering an archive into a new folder, GearWin can copy back the files that are missing from your save folders. Existing files are never replaced.
+- Help and FAQ describe what can be undone and what cannot.
 - DNS changes, DNS reset and the network reset now record the previous static DNS servers, and a button puts them back. Servers you changed yourself afterwards are kept.
 - Importing or resetting the firewall policy saves a copy of the current policy first, in a folder only administrators can change, and a button restores it. Without that copy nothing is changed.
 - Removing the classic Photo Viewer no longer deletes the file associations Windows itself lists; only the entry GearWin adds is touched. Automatic sign-in changes are read back and undone if incomplete.

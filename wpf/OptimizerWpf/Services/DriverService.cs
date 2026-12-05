@@ -100,6 +100,20 @@ namespace OptimizerWpf.Services
         // για εμφάνιση/log, ίδια λογική με το "κράτα ίχνος τι πραγματικά εγκαταστάθηκε".
         public static string? LastInstallLog { get; private set; }
 
+        // Why the last driver installation did not succeed, ready to show: a sentence in the
+        // selected language, then the technical detail. Installations run one at a time.
+        public static string? LastInstallProblem { get; private set; }
+        public static bool LastInstallVersionConfirmed { get; private set; }
+
+        internal static string InstallProblem(string key, string? detail, Func<string, string> translate) =>
+            string.IsNullOrWhiteSpace(detail) ? translate(key) : translate(key) + " (" + detail.Trim() + ")";
+
+        private static bool InstallFailed(string key, string? detail)
+        {
+            LastInstallProblem = InstallProblem(key, detail, LanguageService.T);
+            return false;
+        }
+
         private static HttpClient BuildHttpClient()
         {
             var client = new HttpClient();
@@ -345,13 +359,15 @@ namespace OptimizerWpf.Services
         {
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
             LastInstallLog = null;
+            LastInstallProblem = null;
+            LastInstallVersionConfirmed = false;
             string? tempDir = null;
             try
             {
                 if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
                     throw new InvalidDataException("Rescan devices before installing this driver.");
                 var downloadUrl = CatalogPackage.Normalize(await ResolveCatalogDownloadUrlAsync(candidate.UpdateId), fromCatalog: true);
-                if (downloadUrl == null) { LastInstallLog = "Unsupported or ambiguous Catalog package (CAB required)."; return false; }
+                if (downloadUrl == null) { LastInstallLog = "Unsupported or ambiguous Catalog package (CAB required)."; return InstallFailed("Drv_FailPackage", null); }
                 tempDir = SecureStorage.NewPrivateTempDir("DriverCatalog");
                 var filePath = Path.Combine(tempDir, "driver.cab");
                 var root = Path.GetPathRoot(tempDir)!;
@@ -361,16 +377,16 @@ namespace OptimizerWpf.Services
                 ProtectedOperationJournal.SetTrustedOwner(filePath);
                 if (!SecureStorage.IsProtectedFile(filePath)) throw new IOException("Unprotected driver package.");
                 LastInstallLog = $"{candidate.Title} · SHA256: {sha256}";
-                if (!await VerifyAuthenticodeAsync(filePath)) { LastInstallLog += " · Signature not verified"; return false; }
+                if (!await VerifyAuthenticodeAsync(filePath)) { LastInstallLog += " · Signature not verified"; return InstallFailed("Drv_FailSignature", "SHA256 " + sha256); }
 
                 using (var cabinet = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                     CatalogPackage.ValidateCabinet(cabinet);
                 var extractPath = Path.Combine(tempDir, "extracted");
                 SecureStorage.SecureDirectory(extractPath);
                 int expand = await RunCatalogCommandAsync("expand.exe", filePath, "-F:*", extractPath);
-                if (expand != 0) { LastInstallLog += " · CAB extraction failed"; return false; }
+                if (expand != 0) { LastInstallLog += " · CAB extraction failed"; return InstallFailed("Drv_FailContent", "expand " + expand); }
                 var inf = CatalogPackage.SelectInf(extractPath, candidate.HardwareId);
-                if (inf == null) { LastInstallLog += " · No unique exact hardware-ID INF"; return false; }
+                if (inf == null) { LastInstallLog += " · No unique exact hardware-ID INF"; return InstallFailed("Drv_FailContent", candidate.HardwareId); }
 
                 // Recheck the selected device is still present and the
                 // candidate is newer. Do not rely solely on cached metadata.
@@ -378,12 +394,12 @@ namespace OptimizerWpf.Services
                 if (!CatalogTargetStillEligible(candidate, devices))
                 {
                     LastInstallLog += " · Device/version no longer eligible";
-                    return false;
+                    return InstallFailed("Drv_FailDevice", candidate.DeviceName);
                 }
                 int install = await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install");
                 LastInstallLog += " · PnPUtil exit " + install +
                     (install == 3010 ? " (restart required)" : "");
-                if (install is not (0 or 3010)) return false;
+                if (install is not (0 or 3010)) return InstallFailed("Drv_FailInstall", "PnPUtil " + install);
                 if (install == 3010) WingetService.RestartRequiredAfterUpdates = true;
                 // Acceptance is distinct from active version. A reboot or Windows
                 // ranking may defer or prevent activation.
@@ -392,14 +408,20 @@ namespace OptimizerWpf.Services
                     var after = await GetSystemDevicesAsync();
                     var active = after.Where(d => string.Equals(d.DeviceInstanceId, candidate.DeviceInstanceId,
                         StringComparison.OrdinalIgnoreCase)).ToArray();
-                    LastInstallLog += active.Length == 1 && active[0].CurrentVersion == candidate.Version
+                    LastInstallVersionConfirmed = active.Length == 1 && active[0].CurrentVersion == candidate.Version;
+                    LastInstallLog += LastInstallVersionConfirmed
                         ? " · Selected device reports requested version"
                         : " · Accepted; active version not verified";
                 }
                 catch { LastInstallLog += " · Accepted; active version readback unavailable"; }
                 return true;
             }
-            catch (Exception ex) { LastInstallLog = (LastInstallLog ?? "Catalog installation") + " · " + ex.Message; return false; }
+            catch (Exception ex)
+            {
+                LastInstallLog = (LastInstallLog ?? "Catalog installation") + " · " + ex.Message;
+                LastInstallProblem = UserError.Text(ex);
+                return false;
+            }
             finally
             {
                 if (tempDir != null) try { Directory.Delete(tempDir, true); } catch { }
@@ -903,10 +925,12 @@ try {
         // Await the exact WUA driver result; no detached installation route.
         public static async Task<bool> InstallAndWaitAsync(string rowId, CancellationToken ct = default)
         {
+            LastInstallProblem = null;
             var result = await WindowsUpdateService.InstallDriverAsync(rowId, ct);
             if (result.RebootRequired) WingetService.RestartRequiredAfterUpdates = true;
-            if (!result.Ok && result.Error != null) Trace.TraceWarning("WUA driver: " + result.Error);
-            return result.Ok;
+            if (result.Ok) return true;
+            Trace.TraceWarning("WUA driver: " + result.Error);
+            return InstallFailed("Drv_FailInstall", result.Error);
         }
 
         // 6.9.1: αντίγραφο των τρεχόντων οδηγών τρίτων (pnputil /export-driver) σε φάκελο με timestamp ΠΡΙΝ από κάθε εγκατάσταση οδηγού· κρατούνται τα 3 τελευταία.

@@ -975,15 +975,17 @@ namespace OptimizerWpf.Views
                 i++;
                 scope.Update(string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), i, rows.Count, row.Title));
                 bool done;
+                string? problem;
                 try
                 {
                     done = row.WuUpdate != null ? await DriverService.InstallAndWaitAsync(row.WuUpdate.RowId)
                         : row.CatalogCandidate != null && await DriverService.InstallCatalogDriverAsync(row.CatalogCandidate);
+                    problem = done ? null : DriverService.LastInstallProblem;
                 }
-                catch { done = false; }
+                catch (Exception ex) { done = false; problem = UserError.Text(ex); }
                 DriverHistoryService.Record(row.Title, row.WuUpdate != null ? "Windows Update" : "Microsoft Update Catalog",
                     !done ? "failed" : row.WuUpdate != null ? "installed" : "accepted; active version not necessarily verified");
-                if (done) { okNames.Add(row.Title); _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); } else failNames.Add(row.Title);
+                if (done) { okNames.Add(row.Title); _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); } else failNames.Add(problem == null ? row.Title : row.Title + " · " + problem);
             }
             scope.End($"{LanguageService.T("Opt_FilterDrivers")}: {okNames.Count} / {rows.Count}" + (failNames.Count > 0 ? $" ({failNames.Count})" : ""));
             return (okNames, failNames);
@@ -1086,6 +1088,29 @@ namespace OptimizerWpf.Views
         private void BtnCancelDriverScan_Click(object sender, RoutedEventArgs e) => s_driverCts?.Cancel();
 
         // 6.9.0: προσθήκη φακέλου με git repos στον έλεγχο ενημερώσεων (ο έλεγχος γίνεται στην επόμενη σάρωση).
+        // Lists the commands for a project folder; nothing in the folder is run.
+        private void BtnProjectReview_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog();
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                var scopes = ProjectScopeReview.Review(dialog.FolderName);
+                if (scopes.Count == 0)
+                {
+                    ThemedMessageBox.Show(LanguageService.T("Prov_ProjectNone"), LanguageService.T("Prov_ProjectBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                var commands = ProjectScopeReview.Commands(dialog.FolderName, scopes);
+                var found = string.Join(", ", scopes.Select(s => s.Ecosystem + " (" + s.Manifest + ")"));
+                if (ThemedMessageBox.Show(string.Format(LanguageService.T("Prov_ProjectFound"), found) +
+                        Environment.NewLine + Environment.NewLine + commands,
+                        LanguageService.T("Prov_ProjectBtn"), MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    Clipboard.SetText(commands);
+            }
+            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+        }
+
         private void BtnAddGitFolder_Click(object sender, RoutedEventArgs e)
         {
             using var dlg = new System.Windows.Forms.FolderBrowserDialog { ShowNewFolderButton = false };
@@ -1118,11 +1143,14 @@ namespace OptimizerWpf.Views
             s_driverCts = new System.Threading.CancellationTokenSource();
             var scope = StatusService.BeginScope(LanguageService.T("Opt_CheckingVendorSources"));
             s_driverScope = scope;
+            var ticked = UpdateSelection.Ticked(_driverUpdates);
             try { await ScanDriversCoreAsync(s_driverCts.Token); }
             catch (OperationCanceledException) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus(LanguageService.T("Health_ToolCancelled")); }
             catch (Exception ex) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}"); }
             finally
             {
+                // A rescan keeps the drivers the user had ticked, if exactly those are offered again.
+                UpdateSelection.Retick(ticked, _driverUpdates);
                 s_driverCts?.Dispose();
                 s_driverCts = null;
                 s_driverScope = null;
@@ -1241,6 +1269,8 @@ namespace OptimizerWpf.Views
                     (wuResult.ScanSucceeded ? "" : $" · {LanguageService.T("Opt_Unknown")}"));
             parts.Add($"Update Catalog: {candidates.Count}" + (looksBlocked
                 ? $" · {LanguageService.T("Opt_Unknown")}" : $"{LanguageService.T("Opt_CatalogUpdatesMid")}{devices.Count}{LanguageService.T("Opt_CatalogUpdatesSuffix")}"));
+            var unversioned = devices.Count(d => !DriverService.KnownDriverVersion(d.CurrentVersion));
+            if (unversioned > 0) parts.Add(string.Format(LanguageService.T("Drv_Unversioned"), unversioned));
             if (vendor.HasKnownProviderFailure) parts.Add("OEM / vendor: " + LanguageService.T("Opt_Unknown"));
             bool incomplete = looksBlocked || wuResult.PolicyBlocked || !wuResult.ScanSucceeded || vendor.HasKnownProviderFailure;
             ct.ThrowIfCancellationRequested();
@@ -1414,14 +1444,20 @@ namespace OptimizerWpf.Views
                 TxtDriverStatus.Text = installingText;
                 using var activity = StatusService.BeginScope(installingText);
                 bool installed;
-                try { installed = await DriverService.InstallAndWaitAsync(row.WuUpdate.RowId); }
-                catch { installed = false; }
+                string? problem;
+                try
+                {
+                    installed = await DriverService.InstallAndWaitAsync(row.WuUpdate.RowId);
+                    problem = installed ? null : DriverService.LastInstallProblem;
+                }
+                catch (Exception ex) { installed = false; problem = UserError.Text(ex); }
                 DriverHistoryService.Record(row.WuUpdate.Title, "Windows Update", installed ? "WUA reported success; activation not verified" : "failed");
                 // 6.9.0: το αποτέλεσμα φαίνεται (κάρτα + γραμμή κατάστασης), η γραμμή δεν μένει «παγωμένη» στο «Εγκατάσταση…»
                 var resultText = string.Format(LanguageService.T(installed ? "Opt_DriverWuDone" : "Opt_DriverWuFailed"), row.WuUpdate.Title);
                 TxtDriverStatus.Text = resultText;
                 activity.End(resultText);
                 if (installed) { _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); }
+                else if (problem != null) ThemedMessageBox.Show(resultText + "\n\n" + problem, LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 finally { button.IsEnabled = true; AppScan.End(); BtnCancelAppScan.Visibility = Visibility.Collapsed; }
                 return;
@@ -1464,12 +1500,13 @@ namespace OptimizerWpf.Views
                 _driverUpdates.Remove(row);
                 if (_driverUpdates.Count == 0) BorderDriverResults.Visibility = Visibility.Collapsed;
                 UpdatesHubService.ReportDriverScan(null);
-                ThemedMessageBox.Show($"{candidate.Title}\n{DriverService.LastInstallLog}", LanguageService.T("Opt_FilterDrivers"), MessageBoxButton.OK, MessageBoxImage.Information);
+                var readback = LanguageService.T(DriverService.LastInstallVersionConfirmed ? "Drv_ReadbackOk" : "Drv_ReadbackPending");
+                ThemedMessageBox.Show($"{candidate.Title}\n{readback}\n\n{DriverService.LastInstallLog}", LanguageService.T("Opt_FilterDrivers"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
                 button.IsEnabled = true;
-                ThemedMessageBox.Show(LanguageService.T("Opt_DriverInstallFailedMsg"),
+                ThemedMessageBox.Show(LanguageService.T("Opt_DriverInstallFailedMsg") + (DriverService.LastInstallProblem is { } why ? "\n\n" + why : ""),
                     LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
             }

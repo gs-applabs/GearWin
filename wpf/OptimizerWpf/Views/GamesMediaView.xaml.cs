@@ -335,6 +335,8 @@ namespace OptimizerWpf.Views
                     GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
                 if (IsLoaded)
                     TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputDirectory;
+                if (IsLoaded && result.Complete && result.OutputDirectory is { } extracted)
+                    await OfferMissingSavesAsync(extracted, cancellation.Token);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -347,6 +349,23 @@ namespace OptimizerWpf.Views
                 BtnBackupSaves.IsEnabled = true;
                 UpdateSaveRecoveryLabel();
             }
+        }
+
+        private async System.Threading.Tasks.Task OfferMissingSavesAsync(string extracted, System.Threading.CancellationToken ct)
+        {
+            var plan = await System.Threading.Tasks.Task.Run(
+                () => GameSaveReturn.Plan(extracted, GameSaveBackupService.KnownSaveFolders()), ct);
+            if (!IsLoaded) return;
+            if (plan.Missing.Count == 0)
+            {
+                TxtSaveBackupStatus.Text += Environment.NewLine + string.Format(LanguageService.T("Save_ReturnNothing"), plan.Different);
+                return;
+            }
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Save_ReturnAsk"), plan.Missing.Count, plan.Different),
+                    "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var (copied, failed) = await GearWinCore.RunAsync(CoreWork.Backup,
+                () => System.Threading.Tasks.Task.Run(() => GameSaveReturn.CopyMissing(plan)), ct: ct);
+            if (IsLoaded) TxtSaveBackupStatus.Text += Environment.NewLine + string.Format(LanguageService.T("Save_ReturnDone"), copied, failed);
         }
 
         private async void BtnBackupSaves_Click(object sender, RoutedEventArgs e)

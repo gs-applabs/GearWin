@@ -58,7 +58,7 @@ namespace OptimizerWpf.Tests
         {
             var all = LanguageService.AllTranslations;
             var keys = ChangelogKeys().SelectMany(k => new[] { $"VerHist_{k}Title", $"VerHist_{k}Desc" })
-                .Concat(new[] { "Help_UpdatesTitle", "Help_UpdatesDesc", "Help_PerfTitle", "Help_PerfDesc" }).ToList();
+                .Concat(new[] { "Help_UpdatesTitle", "Help_UpdatesDesc", "Help_PerfTitle", "Help_PerfDesc", "Help_RecoveryTitle", "Help_RecoveryDesc" }).ToList();
             var problems = new List<string>();
             foreach (var key in keys)
                 foreach (var lang in Languages.Where(l => l != "en"))

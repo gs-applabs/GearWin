@@ -34,6 +34,18 @@ Optional scheduled maintenance and updates can run after explicit opt-in. Review
 
 Η προαιρετική προγραμματισμένη συντήρηση και οι ενημερώσεις μπορούν να εκτελεστούν μετά από ενεργοποίηση. Ελέγξτε τις αντίστοιχες ρυθμίσεις και τα πραγματικά αποτελέσματα.
 
+## Can I undo a change? / Μπορώ να αναιρέσω μια αλλαγή;
+
+Many changes record the earlier state: Windows settings switches, power modes, DNS servers (not static IP addresses), firewall policy before an import or reset, editor settings and driver exports. Recovery of game saves extracts the archive into a new folder and offers to copy back only the files that are missing; existing saves are never replaced. Not every action can be undone, so read the confirmation first.
+
+Πολλές αλλαγές καταγράφουν την προηγούμενη κατάσταση: διακόπτες ρυθμίσεων Windows, λειτουργίες ενέργειας, διακομιστές DNS (όχι στατικές διευθύνσεις IP), πολιτική τείχους προστασίας πριν από εισαγωγή ή επαναφορά, ρυθμίσεις επεξεργαστή κώδικα και αντίγραφα οδηγών. Η ανάκτηση αποθηκεύσεων παιχνιδιών εξάγει σε νέο φάκελο και προτείνει αντιγραφή μόνο των αρχείων που λείπουν· οι υπάρχουσες αποθηκεύσεις δεν αντικαθίστανται. Δεν αναιρούνται όλες οι ενέργειες, γι' αυτό διαβάστε πρώτα την επιβεβαίωση.
+
+## Why does GearWin not update some packages? / Γιατί το GearWin δεν ενημερώνει ορισμένα πακέτα;
+
+GearWin runs as administrator. For npm, pnpm, Cargo, .NET global tools, some PowerShell modules and project dependencies it cannot prove the source or scope, so it shows the command for you to run in a normal terminal.
+
+Το GearWin τρέχει ως διαχειριστής. Για πακέτα npm, pnpm, Cargo, καθολικά εργαλεία .NET, ορισμένα PowerShell modules και εξαρτήσεις έργων δεν μπορεί να αποδείξει πηγή ή εμβέλεια, οπότε δείχνει την εντολή για να την τρέξετε σε κανονικό τερματικό.
+
 ## What are the limitations? / Ποιοι είναι οι περιορισμοί;
 
 Before system repair, backup or cloning, read the operation-specific warnings and verify your recovery path. / Πριν από επισκευή, backup ή κλωνοποίηση διάβασε τις προειδοποιήσεις και έλεγξε τη δυνατότητα ανάκτησης.

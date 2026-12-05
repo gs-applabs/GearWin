@@ -466,6 +466,9 @@
 
                         <TextBlock Text="{tr:Tr Help_SafetyTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,14,0,4"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_SafetyDesc}"/>
+
+                        <TextBlock Text="{tr:Tr Help_RecoveryTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,14,0,4"/>
+                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_RecoveryDesc}"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

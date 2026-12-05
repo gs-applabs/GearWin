@@ -221,7 +221,8 @@ namespace OptimizerWpf.Services
                 return (ok, ok ? null : error);
             }
             if (source is "npm" or "pnpm" or "cargo" or "dotnet" || (source == "psmodule" && !TryModuleTarget(selectedVersion, out _)))
-                return (false, "Verified package source and scope are required; automatic update not available.");
+                return (false, ProviderOutput.ManualCommand(source, id) is { } manual
+                    ? string.Format(LanguageService.T("Prov_Manual"), manual) : LanguageService.T("Prov_Unavailable"));
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
@@ -747,18 +748,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<List<WingetUpdate>> ParseNpmOutdatedAsync(string args, string source, Action incomplete)
         {
-            var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
-            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
-            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
-            using var document = JsonDocument.Parse(output);
-            foreach (var prop in document.RootElement.EnumerateObject())
-            {
-                var current = prop.Value.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
-                var latest = prop.Value.TryGetProperty("latest", out var l) ? l.GetString() ?? "" : "";
-                list.Add(new WingetUpdate(prop.Name, prop.Name, current, latest, source));
-            }
-            return list;
+            return ProviderScanSucceeded(started, exitCode, incomplete, 0, 1) ? ProviderOutput.Node(output, source, incomplete) : new();
         }
 
         private static async Task<List<WingetUpdate>> ScanPnpmAsync(Action incomplete)
@@ -770,19 +761,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<List<WingetUpdate>> ParsePnpmOutdatedAsync(string args, string source, Action incomplete)
         {
-            var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", args);
-            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
-            if (!output.TrimStart().StartsWith("[")) { incomplete(); return list; }
-            using var document = JsonDocument.Parse(output);
-            foreach (var el in document.RootElement.EnumerateArray())
-            {
-                var name = el.GetProperty("name").GetString() ?? "";
-                var current = el.TryGetProperty("current", out var c) ? c.GetString() ?? "" : "";
-                var latest = el.TryGetProperty("latest", out var l) ? l.GetString() ?? "" : "";
-                list.Add(new WingetUpdate(name, name, current, latest, source));
-            }
-            return list;
+            return ProviderScanSucceeded(started, exitCode, incomplete, 0, 1) ? ProviderOutput.Node(output, source, incomplete) : new();
         }
 
         private static async Task<List<WingetUpdate>> ScanChocolateyAsync(Action incomplete)
@@ -801,18 +781,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<List<WingetUpdate>> ScanScoopAsync(Action incomplete)
         {
-            var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c scoop status");
-            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0)) return list;
-            foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
-            {
-                var line = rawLine.Trim();
-                if (string.IsNullOrWhiteSpace(line) || Regex.IsMatch(line, @"^Name\s+Version") ||
-                    line.StartsWith("----") || line.Contains("up to date")) continue;
-                var m = Regex.Match(line, @"^(\S+)\s+(\S+)\s+(\S+)");
-                if (m.Success) list.Add(new WingetUpdate(m.Groups[1].Value, m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, "scoop"));
-            }
-            return list;
+            return ProviderScanSucceeded(started, exitCode, incomplete, 0) ? ProviderOutput.Scoop(output, incomplete) : new();
         }
 
         private static async Task<List<WingetUpdate>> ScanGemAsync(Action incomplete)
@@ -1078,21 +1048,8 @@ namespace OptimizerWpf.Services
 
         private static async Task<List<WingetUpdate>> ScanComposerAsync(Action incomplete)
         {
-            var list = new List<WingetUpdate>();
             var (output, exitCode, started) = await RunToolAsync("cmd.exe", "/c composer global outdated --format=json --no-interaction");
-            if (!ProviderScanSucceeded(started, exitCode, incomplete, 0, 1)) return list;
-            if (!output.TrimStart().StartsWith("{")) { incomplete(); return list; }
-            using var document = JsonDocument.Parse(output);
-            var root = document.RootElement;
-            if (!root.TryGetProperty("installed", out var installed)) { incomplete(); return list; }
-            foreach (var pkg in installed.EnumerateArray())
-            {
-                var name = pkg.GetProperty("name").GetString() ?? "";
-                var version = pkg.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
-                var latest = pkg.TryGetProperty("latest", out var l) ? l.GetString() ?? "" : "";
-                list.Add(new WingetUpdate(name, name, version, latest, "composer"));
-            }
-            return list;
+            return ProviderScanSucceeded(started, exitCode, incomplete, 0, 1) ? ProviderOutput.Composer(output, incomplete) : new();
         }
 
         // ===== Κοινές βοηθητικές μέθοδοι =====
@@ -1216,7 +1173,7 @@ namespace OptimizerWpf.Services
             if (!IsWindowsPackageTool(fileName))
             {
                 var pinned = ElevatedToolGate.Pin(fileName, arguments, name =>
-                    ElevatedToolGate.FindOnPath(name, Environment.GetEnvironmentVariable("PATH"), File.Exists));
+                    ElevatedToolGate.FindOnPath(name, Environment.GetEnvironmentVariable("PATH"), ProviderOutput.ToolExists));
                 if (pinned == null) return ("", -1, false);
                 if (!ElevatedToolGate.Current.Allows(pinned.Value.Tool, userAction)) return ("", NotApprovedExit, true);
                 (fileName, arguments) = (pinned.Value.FileName, pinned.Value.Arguments);

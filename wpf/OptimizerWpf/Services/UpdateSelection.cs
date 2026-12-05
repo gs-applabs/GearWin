@@ -17,6 +17,22 @@ internal static class UpdateSelection
             .Concat(drivers.Where(d => d.IsSelected && d.CanSelect).Select(Key))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    // Across a rescan only the very same offer stays ticked: the same Windows Update revision,
+    // or the same Catalog package for the same device. Titles alone can be shared by devices.
+    internal static string? Offer(UnifiedDriverRow row) =>
+        row.WuUpdate != null ? "wu|" + row.WuUpdate.RowId
+        : row.CatalogCandidate != null ? "catalog|" + row.CatalogCandidate.DeviceInstanceId + "|" + row.CatalogCandidate.UpdateId
+        : null;
+
+    internal static HashSet<string> Ticked(IEnumerable<UnifiedDriverRow> drivers) =>
+        drivers.Where(d => d.IsSelected && d.CanSelect).Select(Offer).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    internal static void Retick(IReadOnlySet<string> offers, IEnumerable<UnifiedDriverRow> drivers)
+    {
+        foreach (var row in drivers)
+            if (row.CanSelect && Offer(row) is { } offer && offers.Contains(offer)) row.IsSelected = true;
+    }
+
     internal static int Matching(IReadOnlyCollection<string> keys, IEnumerable<WingetUpdateRow> rows, IEnumerable<UnifiedDriverRow> drivers)
     {
         if (keys.Count == 0) return 0;
