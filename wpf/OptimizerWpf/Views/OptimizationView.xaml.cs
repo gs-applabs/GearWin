@@ -479,6 +479,7 @@ namespace OptimizerWpf.Views
         // 6.9.3: το κουμπί με το γρανάζι δείχνει «σάρωση σε εξέλιξη» για κάθε σάρωση (εφαρμογές/Windows ή οδηγοί)
         private void ApplyGearUi()
         {
+            RefreshRetryButton();
             var scanning = DriverScan.Busy || (AppScan.Busy && !AppScan.Installing);
             if (scanning) s_rescanPending = false;
             var st = DecideActionButtons(_updates.Count + _windowsUpdates.Count + _driverUpdates.Count, scanning, AppScan.Busy && AppScan.Installing, s_rescanPending);
@@ -671,6 +672,42 @@ namespace OptimizerWpf.Views
             return list;
         }
 
+        // Rows of the last run that are still listed: failed, interrupted, never started or unconfirmed.
+        private static List<string> s_unfinished = new();
+
+        private static IEnumerable<WingetUpdateRow> AllUpdateRows => _updates.Concat(_windowsUpdates);
+
+        private void RefreshRetryButton()
+        {
+            var count = UpdateSelection.Matching(s_unfinished, AllUpdateRows, _driverUpdates);
+            BtnRetryUnfinished.Content = string.Format(LanguageService.T("Opt_RetryUnfinished"), count);
+            BtnRetryUnfinished.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnRetryUnfinished_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppScan.Busy || DriverScan.Busy) return;
+            if (UpdateSelection.Apply(s_unfinished, AllUpdateRows, _driverUpdates) > 0) BtnUpgradeSelected_Click(sender, e);
+            RefreshRetryButton();
+        }
+
+        private void BtnSaveSelection_Click(object sender, RoutedEventArgs e)
+        {
+            var keys = UpdateSelection.Selected(AllUpdateRows, _driverUpdates);
+            if (keys.Count == 0) { StatusService.Report(LanguageService.T("Opt_SelectionEmpty")); return; }
+            AppSettingsService.Current.SavedUpdateSelection = keys;
+            AppSettingsService.Save();
+            StatusService.Report(string.Format(LanguageService.T("Opt_SelectionSaved"), keys.Count));
+        }
+
+        private void BtnSelectSaved_Click(object sender, RoutedEventArgs e)
+        {
+            if (AppScan.Busy || DriverScan.Busy) return;
+            var saved = AppSettingsService.Current.SavedUpdateSelection ?? new();
+            if (saved.Count == 0) { StatusService.Report(LanguageService.T("Opt_SelectionEmpty")); return; }
+            StatusService.Report(string.Format(LanguageService.T("Opt_SelectionApplied"), UpdateSelection.Apply(saved, AllUpdateRows, _driverUpdates)));
+        }
+
         private void BtnCheckMsStore_Click(object sender, RoutedEventArgs e)
         {
             // Use the ordinary cancellable in-app scan; do not silently open
@@ -810,6 +847,9 @@ namespace OptimizerWpf.Views
 
             var (dOk, dFail) = selectedDrivers.Count > 0 && !installCts.IsCancellationRequested
                 ? await UpdateSelectedDriversAsync(selectedDrivers, installCts.Token) : (new List<string>(), new List<string>());
+            // Successful rows have been removed; whatever of this run is still listed can be retried.
+            s_unfinished = selected.Where(r => _updates.Contains(r) || _windowsUpdates.Contains(r)).Select(UpdateSelection.Key)
+                .Concat(selectedDrivers.Where(_driverUpdates.Contains).Select(UpdateSelection.Key)).ToList();
             // Drivers run in order, so everything past the reported results never ran.
             var notStarted = selected.Skip(started).Select(r => r.Update.Name)
                 .Concat(selectedDrivers.Skip(dOk.Count + dFail.Count).Select(r => r.Title)).ToList();

@@ -159,6 +159,11 @@
                         <views:AppUpdateScanButton x:Name="BtnScanWinget" IdleInstallMode="True" Visibility="Collapsed" HorizontalAlignment="Center" Click="BtnUpgradeSelected_Click"/>
                     </StackPanel>
                     <Button x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
+                    <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,6">
+                        <Button x:Name="BtnRetryUnfinished" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnRetryUnfinished_Click"/>
+                        <Button x:Name="BtnSaveSelection" Content="{tr:Tr Opt_SaveSelection}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnSaveSelection_Click"/>
+                        <Button x:Name="BtnSelectSaved" Content="{tr:Tr Opt_SelectSaved}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnSelectSaved_Click"/>
+                    </WrapPanel>
                     <Button x:Name="BtnIgnored" Content="{tr:Tr Opt_IgnoredButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnIgnored_Click"/>
                     <Button Content="{tr:Tr Opt_GitFolderBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnAddGitFolder_Click"/>
                     <TextBlock Text="{tr:Tr Opt_ScanAllHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,10"/>
