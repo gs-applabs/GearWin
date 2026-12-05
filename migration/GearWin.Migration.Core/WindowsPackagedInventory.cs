@@ -6,6 +6,8 @@ namespace GearWin.Migration;
 
 public sealed record WindowsPackagedApp(string Name, string PackageFullName, bool IsStore);
 public sealed record WindowsPackagedScan(IReadOnlyList<WindowsPackagedApp> Apps, bool Incomplete);
+public sealed record MachinePackage(string Name, string Family, Version Version);
+public sealed record MachinePackageScan(IReadOnlyList<MachinePackage> Packages, bool Incomplete);
 
 public static class WindowsPackagedInventory
 {
@@ -48,9 +50,55 @@ public static class WindowsPackagedInventory
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
 
+    // Needs administrator rights. Selects package names only: no user names or SIDs.
+    public const string MachineInventoryScript =
+        "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
+        "$p = @(Get-AppxProvisionedPackage -Online | Select-Object @{Name='Name';Expression={$_.DisplayName}}, @{Name='FullName';Expression={$_.PackageName}}); " +
+        "$a = @(Get-AppxPackage -AllUsers | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | Select-Object Name, @{Name='FullName';Expression={$_.PackageFullName}}); " +
+        "@{Packages = @($p + $a)} | ConvertTo-Json -Compress -Depth 3";
+
+    public static MachinePackageScan ParseMachineInventory(string output)
+    {
+        using var document = JsonDocument.Parse(output);
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("Packages", out var list) || list.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Unexpected package inventory.");
+        var packages = new Dictionary<string, MachinePackage>(StringComparer.OrdinalIgnoreCase);
+        bool incomplete = false;
+        static string? Field(JsonElement element, string key) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(key, out var value) &&
+            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        foreach (var element in list.EnumerateArray())
+        {
+            var name = Field(element, "Name");
+            var parts = Field(element, "FullName")?.Split('_');
+            // Provisioned bundles carry "~" as their resource part.
+            if (parts is not { Length: 5 } || string.IsNullOrWhiteSpace(name) ||
+                !IsValidUwpPackageIdentity(string.Join('_', parts[0], parts[1], parts[2], parts[3] == "~" ? "" : parts[3], parts[4])) ||
+                !string.Equals(parts[0], name, StringComparison.OrdinalIgnoreCase) ||
+                !Version.TryParse(parts[1], out var version))
+            { incomplete = true; continue; }
+            var package = new MachinePackage(name, parts[0] + "_" + parts[4], version);
+            if (!packages.TryGetValue(package.Family, out var known) || known.Version < version)
+                packages[package.Family] = package;
+        }
+        return new(packages.Values.OrderBy(p => p.Family, StringComparer.OrdinalIgnoreCase).ToArray(), incomplete);
+    }
+
+    public static async Task<MachinePackageScan> ScanMachineAsync(CancellationToken ct = default)
+    {
+        if (!OperatingSystem.IsWindows()) return new([], true);
+        return ParseMachineInventory(await RunAsync(MachineInventoryScript, TimeSpan.FromMinutes(2), ct));
+    }
+
     public static async Task<WindowsPackagedScan> ScanAsync(bool removableStoreOnly = false, CancellationToken ct = default)
     {
         if (!OperatingSystem.IsWindows()) return new([], true);
+        return ParsePackagedInventory(await RunAsync(PackagedInventoryScript(removableStoreOnly), TimeSpan.FromSeconds(30), ct), removableStoreOnly);
+    }
+
+    private static async Task<string> RunAsync(string script, TimeSpan limit, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
@@ -59,11 +107,11 @@ public static class WindowsPackagedInventory
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-            Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + PackagedInventoryScript(removableStoreOnly))) })
+            Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script)) })
             start.ArgumentList.Add(arg);
         using var process = new Process { StartInfo = start };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        deadline.CancelAfter(limit);
         try
         {
             if (!process.Start()) throw new IOException("Package inventory process did not start.");
@@ -73,7 +121,7 @@ public static class WindowsPackagedInventory
             await Task.WhenAll(output, errors, process.WaitForExitAsync(deadline.Token));
             if (process.ExitCode != 0 || output.Result is null || errors.Result is null || !string.IsNullOrWhiteSpace(errors.Result))
                 throw new IOException("Package inventory failed or exceeded its output limit.");
-            return ParsePackagedInventory(output.Result, removableStoreOnly);
+            return output.Result;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

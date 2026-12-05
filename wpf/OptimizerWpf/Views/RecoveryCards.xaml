@@ -115,7 +115,9 @@
                         <Button x:Name="BtnAppsExport" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="ExportApps_Click"/>
                         <Button x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
-                                Margin="0,0,0,8" Click="ExportAppsPortable_Click"/>
+                                Margin="0,0,8,8" Click="ExportAppsPortable_Click"/>
+                        <Button x:Name="BtnAppsExportFolder" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                Margin="0,0,0,8" Click="ExportAppsFolder_Click"/>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
                         <ComboBox x:Name="ComboEditorImport" MinWidth="140" SelectedIndex="0" Margin="0,0,8,8" AutomationProperties.Name="Editor">

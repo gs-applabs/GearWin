@@ -251,6 +251,7 @@ namespace OptimizerWpf.Views
                         $"{S(g.Vendor)} | VRAM: {(g.VramGb.HasValue ? $"{g.VramGb} GB" : na)} | {LanguageService.T("Sys_GpuDriver")}: {S(g.DriverVersion)} ({S(g.DriverDate)}) | {S(g.Status)}{(g.Resolution != null ? $" | {g.Resolution}" : "")}",
                         outdated, outdated ? LanguageService.T("Sys_GpuDriverOutdatedHint") : "");
                 }).ToList();
+            if (d.Gpus.Count > 0) _ = ShowLiveGpuAsync(d.Gpus, (List<GpuRow>)ListGpuInfo.ItemsSource, na, token);
 
             // ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - το ίδιο κείμενο που δείχνουν οι κάρτες παραπάνω,
             // μαζεμένο σε ένα απλό .txt (βλ. BtnExportDevice_Click) - καμία επανάληψη WMI queries.
@@ -265,6 +266,29 @@ namespace OptimizerWpf.Views
                 string.Join("\n\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB | {HealthText(dr.Health)}\n" + FormatReliability(dr.Reliability, LanguageService.T, na))) + "\n\n" +
                 $"=== {LanguageService.T("Sys_GpuTitle")} ===\n" +
                 string.Join("\n", d.Gpus.Select(g => $"{g.Name} - {S(g.Vendor)}, {LanguageService.T("Sys_GpuDriver")} {S(g.DriverVersion)}"));
+        }
+
+        // Added after the inventory is on screen: it needs two counter samples one second apart.
+        private async System.Threading.Tasks.Task ShowLiveGpuAsync(IReadOnlyList<GpuFullInfo> gpus,
+            List<GpuRow> rows, string na, System.Threading.CancellationToken token)
+        {
+            try
+            {
+                var live = await GpuAdapterService.ReadAsync(gpus.Select(g => (g.Name, g.PnpDeviceId)).ToArray(), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(ListGpuInfo.ItemsSource, rows)) return;
+                ListGpuInfo.ItemsSource = rows.Select((row, i) => row with
+                {
+                    Details = row.Details + "\n" + (!live[i].Matched && live[i].TemperatureCelsius == null && live[i].Volts == null
+                        ? LanguageService.T("Gpu_LiveUnmatched")
+                        : string.Format(LanguageService.T("Gpu_Live"),
+                            live[i].UsagePercent is int usage ? usage + "%" : na,
+                            live[i].DedicatedUsedBytes is long used ? $"{used / 1073741824.0:0.0} GB" : na,
+                            live[i].TemperatureCelsius is int celsius ? celsius + " °C" : na,
+                            live[i].Volts is double volts ? $"{volts:0.000} V" : na)),
+                }).ToList();
+            }
+            catch (System.OperationCanceledException) { }
+            catch (System.Exception ex) { System.Diagnostics.Trace.TraceWarning("Live GPU readings: " + ex.Message); }
         }
 
         private static string BuildExportSection(string title, IReadOnlyList<InfoRow> rows) =>

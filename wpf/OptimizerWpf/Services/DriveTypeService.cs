@@ -84,15 +84,17 @@ namespace OptimizerWpf.Services
                 if (key == null) return unknown;
                 var info = new DriveInfo(key + "\\");
                 if (info.DriveType is not (DriveType.Fixed or DriveType.Removable) || !info.IsReady) return unknown;
+                long generation = HomeDiskMetadataService.TopologyGeneration;
                 var number = StorageTemperatureService.ResolveDiskNumber(key);
                 if (number == null) return unknown;
+                var device = StorageTemperatureService.ReadDiskIdentity(number.Value);
                 var traits = StorageTemperatureService.ReadDeviceTraits(number.Value);
                 if (traits == null || !IsDirectStorageBus(traits.Value.Bus)) return unknown;
                 string? model = null;
                 try { model = ReadIdentity(number.Value)?.Model; }
                 catch { /* native type is still usable */ }
                 return ComposeHomeMetadata(traits.Value.Bus, traits.Value.SeekPenalty, model,
-                    StorageTemperatureService.ResolveDiskNumber(key) == number);
+                    StorageTemperatureService.StillSameDisk(key, number.Value, device, generation));
             }
             catch { return unknown; }
         }

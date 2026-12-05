@@ -295,6 +295,27 @@ namespace OptimizerWpf.Services
         // LibreHardwareMonitorLib, δείχνει τίμια "--" (ίδιο σκεπτικό ειλικρίνειας με όλα τα sensors εδώ).
         internal static int? HighestTemperature(params int?[] readings) => readings.Where(v => v.HasValue && IsValidTemperature(v.Value)).Max();
 
+        // Each GPU keeps its own values; the caller joins them by exact, unique hardware name.
+        internal static System.Collections.Generic.IReadOnlyList<GpuSensorReading> ReadGpuSensors()
+        {
+            var result = new System.Collections.Generic.List<GpuSensorReading>();
+            using var demand = Subscribe();
+            if (demand == null) return result;
+            lock (SensorGate)
+            {
+                var computer = GetComputer();
+                if (computer == null) return result;
+                try
+                {
+                    RefreshAll(computer);
+                    foreach (var hw in computer.Hardware.Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
+                        result.Add(new(hw.Name, PickTemperature(hw, GpuCoreNames), PickVoltage(hw, GpuVoltageNames)));
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("GPU sensors: " + ex.Message); }
+            }
+            return result;
+        }
+
         public static double? GetGpuVoltageVolts() =>
             GetVoltage(HardwareType.GpuNvidia, GpuVoltageNames) ??
             GetVoltage(HardwareType.GpuAmd, GpuVoltageNames) ??

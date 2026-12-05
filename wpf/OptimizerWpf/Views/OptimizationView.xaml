@@ -378,6 +378,10 @@
                         </StackPanel>
                         <ToggleButton x:Name="ToggleUltimatePerformance" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleUltimatePerformance_Click"/>
                     </Grid>
+                    <StackPanel x:Name="PanelPowerRestore" Visibility="Collapsed" Margin="0,10,0,0">
+                        <TextBlock x:Name="TxtPowerState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnPowerRestore" Content="{tr:Tr Pwr_Restore}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnPowerRestore_Click"/>
+                    </StackPanel>
                     <Border Height="1" Background="{DynamicResource CardBorderBrush}" Opacity="0.6" Margin="0,12,0,12"/>
                     <Grid Margin="0,0,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

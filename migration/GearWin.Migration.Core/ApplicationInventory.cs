@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace GearWin.Migration;
 
-public enum InventorySource { LinuxDesktop, WindowsRegistry, WindowsStorePackage, WindowsSelectedExecutable, WindowsPackagedApp }
+public enum InventorySource { LinuxDesktop, WindowsRegistry, WindowsStorePackage, WindowsSelectedExecutable, WindowsPackagedApp, WindowsOtherAccountPackage }
 
 public sealed record InstalledApplication(InventorySource Kind, string Id, string Name,
     string? Version = null, string? Publisher = null);
@@ -216,9 +216,48 @@ public static class ApplicationDiscovery
         return inventory with { Applications = Sort(apps), Warnings = warnings.ToArray() };
     }
 
+    // Packages that are provisioned or registered only for other accounts. Account names and
+    // identifiers are never read into the document.
+    public static ApplicationInventory AddMachinePackages(ApplicationInventory inventory, MachinePackageScan scan)
+    {
+        if (inventory.OperatingSystem != "windows" || inventory.SchemaVersion != PackagePlanner.SchemaVersion)
+            throw new ArgumentException("Expected a Windows inventory.");
+        var apps = inventory.Applications.ToList();
+        var present = new HashSet<string>(apps.Where(a => a.Kind is InventorySource.WindowsStorePackage or
+            InventorySource.WindowsPackagedApp or InventorySource.WindowsOtherAccountPackage).Select(a => a.Id),
+            StringComparer.OrdinalIgnoreCase);
+        int added = 0;
+        foreach (var package in scan.Packages.OrderByDescending(p => p.Version))
+            if (present.Add(package.Family))
+            {
+                apps.Add(new(InventorySource.WindowsOtherAccountPackage, package.Family, package.Name, package.Version.ToString()));
+                added++;
+            }
+        var warnings = inventory.Warnings.ToList();
+        if (scan.Incomplete) warnings.Add("Some provisioned or other-account packages could not be interpreted.");
+        warnings.Add($"{added} packaged apps are provisioned or registered only for other accounts. Account names are not exported.");
+        return inventory with { Applications = Sort(apps), Warnings = warnings.ToArray() };
+    }
+
+    // Names found by a bounded search of a folder the user chose.
+    public static ApplicationInventory AddDiscoveredExecutables(ApplicationInventory inventory, PortableScan scan)
+    {
+        var result = AddExecutables(inventory, scan.Names,
+            "Executable names found by a bounded search of a user-chosen folder are advisory only. Paths and file contents were not exported; portable status, authenticity and compatibility are not verified.");
+        return !scan.Incomplete ? result : result with
+        {
+            Warnings = result.Warnings.Append("The portable folder search stopped at a limit or could not read everything.").ToArray()
+        };
+    }
+
     // Explicit user selections, not a discovery scan or an authenticity claim.
     public static ApplicationInventory AddSelectedExecutables(ApplicationInventory inventory,
-        IEnumerable<string> selectedNames)
+        IEnumerable<string> selectedNames) =>
+        AddExecutables(inventory, selectedNames,
+            "User-selected executable names are advisory only. Paths and file contents were not exported; portable status, authenticity and compatibility are not verified.");
+
+    private static ApplicationInventory AddExecutables(ApplicationInventory inventory,
+        IEnumerable<string> selectedNames, string notice)
     {
         if (inventory.OperatingSystem != "windows" || inventory.SchemaVersion != PackagePlanner.SchemaVersion)
             throw new ArgumentException("Expected a Windows inventory.");
@@ -239,7 +278,7 @@ public static class ApplicationDiscovery
                 apps.Add(new(InventorySource.WindowsSelectedExecutable, name, name));
         }
         if (invalid) warnings.Add("Some selected executable names were invalid or exceeded the selection limit.");
-        warnings.Add("User-selected executable names are advisory only. Paths and file contents were not exported; portable status, authenticity and compatibility are not verified.");
+        warnings.Add(notice);
         return inventory with { Applications = Sort(apps), Warnings = warnings.ToArray() };
     }
 

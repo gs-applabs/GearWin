@@ -120,11 +120,26 @@ try
             }
             if (selected.Length > 0)
             {
-                if (!OperatingSystem.IsWindows() || selected[0] != "--selected-exe" || selected.Length < 2 || selected.Length > 101)
-                    throw new ArgumentException("Use inventory --selected-exe <file.exe> ... on Windows (maximum 100).");
-                if (selected.Skip(1).Any(p => !File.Exists(p)))
-                    throw new ArgumentException("Each selected executable must exist.");
-                inventory = ApplicationDiscovery.AddSelectedExecutables(inventory, selected.Skip(1).Select(p => Path.GetFileName(p)));
+                if (!OperatingSystem.IsWindows())
+                    throw new ArgumentException("Inventory options are available on Windows only.");
+                var rest = selected.ToList();
+                if (rest.Remove("--machine"))
+                    inventory = ApplicationDiscovery.AddMachinePackages(inventory, await WindowsPackagedInventory.ScanMachineAsync());
+                int folder = rest.IndexOf("--portable-folder");
+                if (folder >= 0)
+                {
+                    if (folder + 1 >= rest.Count) throw new ArgumentException("--portable-folder needs a folder.");
+                    inventory = ApplicationDiscovery.AddDiscoveredExecutables(inventory, PortableDiscovery.Scan(Path.GetFullPath(rest[folder + 1])));
+                    rest.RemoveRange(folder, 2);
+                }
+                if (rest.Count > 0)
+                {
+                    if (rest[0] != "--selected-exe" || rest.Count < 2 || rest.Count > 101)
+                        throw new ArgumentException("Use inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (maximum 100).");
+                    if (rest.Skip(1).Any(p => !File.Exists(p)))
+                        throw new ArgumentException("Each selected executable must exist.");
+                    inventory = ApplicationDiscovery.AddSelectedExecutables(inventory, rest.Skip(1).Select(p => Path.GetFileName(p)));
+                }
             }
             WriteJson(inventory);
             return 0;
@@ -200,7 +215,7 @@ static void PrintUsage(TextWriter output)
 {
     output.WriteLine("GearWin Migration — package inventory and installation preview");
     output.WriteLine("  inspect");
-    output.WriteLine("  inventory [--selected-exe <file.exe> ...] (selected EXEs: Windows only, names only)");
+    output.WriteLine("  inventory [--machine] [--portable-folder <folder>] [--selected-exe <file.exe> ...] (Windows only; names only; --machine needs administrator rights)");
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
     output.WriteLine("  recover-archive <archive.zip> <destination-folder> --confirm-copy (new folder; no live settings changed)");

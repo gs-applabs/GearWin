@@ -82,6 +82,13 @@ internal static class UltimatePlanJournal
         catch { return false; }
     }
 
+    // True only while the duplicate made by GearWin is the active plan and its origin is known.
+    internal static bool OwnsActivePlan()
+    {
+        var state = Load();
+        return state is { Created: true, Previous: not null } && PowerModeService.GetPlan() == state.Scheme;
+    }
+
     internal static void Enable()
     {
         using var lease = PowerLease();

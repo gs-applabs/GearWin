@@ -181,6 +181,7 @@ namespace OptimizerWpf.Views
             // Off the UI thread (spawns powercfg.exe) - ίδιο μοτίβο με τις υπόλοιπες αργές
             // αρχικοποιήσεις κατάστασης σε αυτή την εφαρμογή.
             Loaded += (_, _) => { if (ToggleUltimatePerformance.IsVisible) _ = InitUltimatePerformanceToggleAsync(); };
+            Loaded += (_, _) => { if (ToggleUltimatePerformance.IsVisible) _ = RefreshPowerStateAsync(); };
         }
 
         private async Task InitUltimatePerformanceToggleAsync()
@@ -210,7 +211,13 @@ namespace OptimizerWpf.Views
                 // Ο διακόπτης αντικατοπτρίζει την ΠΡΑΓΜΑΤΙΚΗ κατάσταση (το template μπορεί να λείπει σε κάποια builds).
                 ToggleUltimatePerformance.IsChecked = await Task.Run(TweakService.IsUltimatePerformanceActive);
             }
+            catch (Exception ex)
+            {
+                ToggleUltimatePerformance.IsChecked = await Task.Run(TweakService.IsUltimatePerformanceActive);
+                StatusService.Report(ex.Message);
+            }
             finally { ToggleUltimatePerformance.IsEnabled = true; }
+            await RefreshPowerStateAsync();
         }
 
         // ΝΕΟ - roadmap "Αυτόματο Gaming Mode".
@@ -350,6 +357,7 @@ namespace OptimizerWpf.Views
                 await RecoverManualProfileUiAsync(ex);
             }
             finally { activity?.Dispose(); ToggleOfficeMode.IsEnabled = true; ToggleGamingMode.IsEnabled = true; }
+            await RefreshPowerStateAsync();
         }
 
         private async void ToggleGamingMode_Click(object sender, RoutedEventArgs e)
@@ -391,6 +399,48 @@ namespace OptimizerWpf.Views
                 await RecoverManualProfileUiAsync(ex);
             }
             finally { activity?.Dispose(); ToggleGamingMode.IsEnabled = true; ToggleOfficeMode.IsEnabled = true; }
+            await RefreshPowerStateAsync();
+        }
+
+        // The journals are the record of what was changed; the switches alone cannot show an
+        // interrupted activation or a plan changed outside GearWin.
+        private async Task RefreshPowerStateAsync()
+        {
+            try
+            {
+                var status = await Task.Run(PowerRestore.Read);
+                PanelPowerRestore.Visibility = status.CanRestore ? Visibility.Visible : Visibility.Collapsed;
+                var mode = status.Mode == "Office" ? LanguageService.T("Optimization_OfficeMode") : LanguageService.T("Optimization_GamingMode");
+                var lines = new System.Collections.Generic.List<string>();
+                if (status.State == PowerProfileState.Active) lines.Add(string.Format(LanguageService.T("Pwr_StateActive"), mode));
+                if (status.State == PowerProfileState.Interrupted) lines.Add(string.Format(LanguageService.T("Pwr_StateInterrupted"), mode));
+                if (status.State == PowerProfileState.Changed) lines.Add(string.Format(LanguageService.T("Pwr_StateChanged"), mode));
+                if (status.UltimateOwnsPlan) lines.Add(LanguageService.T("Pwr_StateUltimate"));
+                TxtPowerState.Text = string.Join("\n", lines);
+            }
+            catch (Exception ex)
+            {
+                // Without protected storage (not elevated) there is nothing this process may restore.
+                System.Diagnostics.Trace.TraceWarning("Power state: " + ex.Message);
+                PanelPowerRestore.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private async void BtnPowerRestore_Click(object sender, RoutedEventArgs e)
+        {
+            BtnPowerRestore.IsEnabled = false;
+            try
+            {
+                var result = await PowerRestore.RestoreAsync();
+                ToggleOfficeMode.IsChecked = AppSettingsService.Current.OfficeModeActive;
+                ToggleGamingMode.IsChecked = AppSettingsService.Current.GamingModeActive;
+                TxtGamingModeStatus.Text = "";
+                if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
+                StatusService.Report(LanguageService.T(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored"));
+            }
+            catch (Exception ex) { StatusService.Report(ex.Message); }
+            finally { BtnPowerRestore.IsEnabled = true; }
+            await RefreshPowerStateAsync();
         }
 
         private async Task RecoverManualProfileUiAsync(Exception failure)

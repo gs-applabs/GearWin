@@ -214,6 +214,18 @@ namespace OptimizerWpf.Services
             }
         }
 
+        internal static (string? Mode, PowerProfileState State) InspectProfile()
+        {
+            lock (Gate)
+            {
+                var state = Load(SnapshotPath());
+                return state == null ? (null, PowerProfileState.None)
+                    : (state.Mode, PowerRestore.Classify(state.Committed, MatchesApplied(state)));
+            }
+        }
+
+        internal static void RestoreProfile(string mode) => Disable(mode);
+
         // Read persisted ownership after a failed switch; UI must not claim the old mode survived.
         public static string? ReadActiveProfile()
         {

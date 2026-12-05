@@ -50,6 +50,52 @@ internal static class StorageTemperatureService
             out int used, IntPtr.Zero) && used >= 0 && used <= buffer.Length ? buffer[..used] : null;
     }
 
+    // What the device itself reports. A disk number is reused after unplugging; this is not.
+    internal sealed record DiskIdentity(int Bus, string Vendor, string Product, string Revision, string Serial);
+
+    internal static DiskIdentity? ParseIdentity(ReadOnlySpan<byte> data)
+    {
+        if (ParseBusType(data) is not int bus) return null;
+        string? Text(ReadOnlySpan<byte> all, int at)
+        {
+            uint offset = BinaryPrimitives.ReadUInt32LittleEndian(all[at..]);
+            if (offset == 0) return "";
+            if (offset < 36 || offset >= all.Length) return null;
+            var rest = all[(int)offset..];
+            int end = rest.IndexOf((byte)0);
+            return end < 0 ? null : System.Text.Encoding.ASCII.GetString(rest[..end]).Trim();
+        }
+        var vendor = Text(data, 12);
+        var product = Text(data, 16);
+        var revision = Text(data, 20);
+        var serial = Text(data, 24);
+        if (vendor == null || product == null || revision == null || serial == null ||
+            (product.Length == 0 && serial.Length == 0)) return null;
+        return new(bus, vendor, product, revision, serial);
+    }
+
+    internal static DiskIdentity? ReadDiskIdentity(uint number)
+    {
+        try
+        {
+            using var disk = Open(@"\\.\PhysicalDrive" + number);
+            if (disk.IsInvalid) return null;
+            var descriptor = QueryProperty(disk, 0);
+            return descriptor == null ? null : ParseIdentity(descriptor);
+        }
+        catch { return null; }
+    }
+
+    // A reading belongs to the drive letter only if, afterwards, the letter still resolves to the
+    // same number, the same device answers there and no arrival, removal or resume was seen.
+    internal static bool SameObservation(uint number, uint? numberAfter, DiskIdentity? before, DiskIdentity? after,
+        long generationBefore, long generationAfter) =>
+        numberAfter == number && before != null && before == after && generationBefore == generationAfter;
+
+    internal static bool StillSameDisk(string drive, uint number, DiskIdentity? identity, long generation) =>
+        SameObservation(number, ResolveDiskNumber(drive), identity, ReadDiskIdentity(number),
+            generation, HomeDiskMetadataService.TopologyGeneration);
+
     internal static (int Bus, bool? SeekPenalty)? ReadDeviceTraits(uint number)
     {
         try
@@ -90,6 +136,7 @@ internal static class StorageTemperatureService
     {
         try
         {
+            long generation = HomeDiskMetadataService.TopologyGeneration;
             var diskNumber = ResolveDiskNumber(drive);
             if (!diskNumber.HasValue) return null;
             uint number = diskNumber.Value;
@@ -100,13 +147,15 @@ internal static class StorageTemperatureService
             var descriptor = QueryProperty(disk, 0);
             int? bus = descriptor == null ? null : ParseBusType(descriptor);
             if (bus == null || !DriveTypeService.IsDirectStorageBus(bus.Value)) return null;
+            var identity = ParseIdentity(descriptor);
             var temperature = QueryProperty(disk, 52);
             var reading = temperature == null ? null : ParseDescriptor(temperature);
-            if (reading.HasValue) return ResolveDiskNumber(drive) == number ? reading : null;
+            if (reading.HasValue) return StillSameDisk(drive, number, identity, generation) ? reading : null;
             if (ResolveDiskNumber(drive) != number) return null;
             var native = bus == 17 ? ReadNvmeHealth(disk)?.Temperature : null;
             var fallback = native ?? SensorService.GetDiskTemperatureByNumber(number) ?? ReadReliabilityCounter(number);
-            return ResolveDiskNumber(drive) == number ? fallback : null;
+            // The fallbacks address the disk by number, so the device is identified again.
+            return StillSameDisk(drive, number, identity, generation) ? fallback : null;
         }
         catch { return null; }
     }

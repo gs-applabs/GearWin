@@ -16,7 +16,8 @@ public sealed record PackageCandidate(PackageManager Manager, string PackageId, 
 public sealed record ApplicationIdentity(InventorySource Kind, string? Id = null, string? Name = null, string? Publisher = null)
 {
     internal ApplicationIdentity Normalize() => new(Kind,
-        Kind is InventorySource.WindowsRegistry or InventorySource.WindowsStorePackage or InventorySource.WindowsPackagedApp ? Id?.ToUpperInvariant() : Id,
+        Kind is InventorySource.WindowsRegistry or InventorySource.WindowsStorePackage or InventorySource.WindowsPackagedApp
+            or InventorySource.WindowsOtherAccountPackage ? Id?.ToUpperInvariant() : Id,
         Name?.ToUpperInvariant(), Publisher?.ToUpperInvariant());
 
     internal static IEnumerable<ApplicationIdentity> KeysFor(InstalledApplication application)
@@ -112,7 +113,7 @@ public static partial class PackagePlanner
             foreach (var application in destination.Applications)
             {
                 ValidateInventoryEntry(application, destination.OperatingSystem);
-                if (application.Kind == InventorySource.WindowsSelectedExecutable) continue;
+                if (application.Kind is InventorySource.WindowsSelectedExecutable or InventorySource.WindowsOtherAccountPackage) continue;
                 var matches = Match(application);
                 if (matches.Length != 1)
                 {
@@ -152,6 +153,13 @@ public static partial class PackagePlanner
             {
                 plan.Add(new(application.Name, PlanStatus.Manual, null, null,
                     "User-selected executable: verify product identity, license and data manually.", application));
+                continue;
+            }
+
+            if (application.Kind == InventorySource.WindowsOtherAccountPackage)
+            {
+                plan.Add(new(application.Name, PlanStatus.Manual, null, null,
+                    "Provisioned or registered only for another account: confirm it is wanted before installing.", application));
                 continue;
             }
 

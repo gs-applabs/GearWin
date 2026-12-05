@@ -11,6 +11,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- My Device shows live values for each graphics card separately: usage, video memory in use, temperature and voltage. A value that cannot be attributed to a card with certainty is shown as unavailable.
+- One button restores the power settings from before Office mode, Gaming mode or Ultimate Performance, including an interrupted activation. A plan you chose afterwards is kept.
+- The application list can include provisioned and other-account packages (as administrator) and the program names found in a folder of portable applications. No account names or paths are exported.
+- Disk readings are discarded when another device answers for the same drive letter or disk number, for example after unplugging or resume.
 - Git repositories are updated as administrator only when none of their settings can start a program. Your personal Git and SSH settings are not read in that case; use your own Git for repositories that need them.
 - Update manager: retry the updates that did not finish, and save a selection to tick it again later.
 - Windows settings: ready-made groups (privacy, no AI features, Explorer and menus, gaming). Each switch can be undone on its own.

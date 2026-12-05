@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace OptimizerWpf.Services;
+
+internal sealed record DxgiAdapter(string Description, uint VendorId, uint DeviceId, uint SubSystemId,
+    uint Revision, long DedicatedBytes, string Luid, bool Software);
+
+// One row per Windows video controller. A null value means "not attributable to this exact
+// adapter", never zero: readings of another card are not borrowed.
+internal sealed record GpuLiveReading(bool Matched, int? UsagePercent, long? DedicatedUsedBytes,
+    int? TemperatureCelsius, double? Volts);
+
+internal sealed record GpuSensorReading(string HardwareName, int? TemperatureCelsius, double? Volts);
+
+internal static class GpuAdapterService
+{
+    private const int MaxAdapters = 32;
+    private const int MaxInstances = 8192;
+
+    internal static string LuidKey(int high, uint low) => $"luid_0x{(uint)high:x8}_0x{low:x8}";
+
+    internal static (uint Vendor, uint Device, uint SubSystem, uint Revision)? ParsePnpIds(string? pnpDeviceId)
+    {
+        var match = Regex.Match(pnpDeviceId ?? "",
+            @"\APCI\\VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})&SUBSYS_([0-9A-F]{8})&REV_([0-9A-F]{2})(?:\\|&)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success) return null;
+        uint Hex(int group) => Convert.ToUInt32(match.Groups[group].Value, 16);
+        return (Hex(1), Hex(2), Hex(3), Hex(4));
+    }
+
+    // Windows counters are keyed by adapter LUID and the inventory by device instance. They are
+    // joined only when the PCI identity is unique on both sides (two identical cards stay unmatched).
+    internal static IReadOnlyList<DxgiAdapter?> Correlate(IReadOnlyList<string?> pnpDeviceIds,
+        IReadOnlyList<DxgiAdapter> adapters)
+    {
+        var parsed = pnpDeviceIds.Select(ParsePnpIds).ToArray();
+        return parsed.Select(ids =>
+        {
+            if (ids == null || parsed.Count(other => other == ids) != 1) return null;
+            var matches = adapters.Where(a => !a.Software && (a.VendorId, a.DeviceId, a.SubSystemId, a.Revision) == ids.Value)
+                .Take(2).ToArray();
+            return matches.Length == 1 ? matches[0] : null;
+        }).ToArray();
+    }
+
+    internal static string? AdapterKey(string instance)
+    {
+        var match = Regex.Match(instance, @"(?:\A|_)(luid_0x[0-9a-f]{8}_0x[0-9a-f]{8})_phys_[0-9]+",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+    }
+
+    internal static IReadOnlyDictionary<string, int> UsageByAdapter(IEnumerable<(string Instance, float Value)> readings)
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var group in readings.GroupBy(r => AdapterKey(r.Instance)))
+            if (group.Key != null && GpuInfoService.AggregateEngineUsage(group) is int usage)
+                result[group.Key] = usage;
+        return result;
+    }
+
+    internal static IReadOnlyDictionary<string, long> MemoryByAdapter(IEnumerable<(string Instance, long Bytes)> readings)
+    {
+        var result = new Dictionary<string, long>(StringComparer.Ordinal);
+        var refused = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (instance, bytes) in readings)
+        {
+            var key = AdapterKey(instance);
+            if (key == null) continue;
+            long total = result.GetValueOrDefault(key);
+            if (bytes < 0 || bytes > (1L << 40) - total) { refused.Add(key); continue; }
+            result[key] = total + bytes;
+        }
+        foreach (var key in refused) result.Remove(key);
+        return result;
+    }
+
+    internal static IReadOnlyList<GpuLiveReading> Compose(IReadOnlyList<(string Name, string? PnpDeviceId)> gpus,
+        IReadOnlyList<DxgiAdapter> adapters, IReadOnlyDictionary<string, int> usage,
+        IReadOnlyDictionary<string, long> memory, IReadOnlyList<GpuSensorReading> sensors)
+    {
+        var matched = Correlate(gpus.Select(g => g.PnpDeviceId).ToArray(), adapters);
+        bool Same(string a, string b) => a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);
+        return gpus.Select((gpu, index) =>
+        {
+            var adapter = matched[index];
+            var named = sensors.Where(s => Same(s.HardwareName, gpu.Name)).Take(2).ToArray();
+            var sensor = named.Length == 1 && gpus.Count(g => Same(g.Name, gpu.Name)) == 1 ? named[0] : null;
+            return new GpuLiveReading(adapter != null,
+                adapter != null && usage.TryGetValue(adapter.Luid, out var percent) ? percent : null,
+                adapter != null && memory.TryGetValue(adapter.Luid, out var used) ? used : null,
+                sensor?.TemperatureCelsius, sensor?.Volts);
+        }).ToArray();
+    }
+
+    internal static async Task<IReadOnlyList<GpuLiveReading>> ReadAsync(
+        IReadOnlyList<(string Name, string? PnpDeviceId)> gpus, CancellationToken ct)
+    {
+        using var lease = await GearWinCore.EnterAsync(CoreWork.HardwareScan, ct: ct).ConfigureAwait(false);
+        return await Task.Run(async () =>
+        {
+            var adapters = ReadAdapters();
+            var first = ReadCategory("GPU Engine", "Utilization Percentage");
+            await Task.Delay(1000, ct).ConfigureAwait(false);
+            var second = ReadCategory("GPU Engine", "Utilization Percentage");
+            var usage = UsageByAdapter(second.Where(pair => first.ContainsKey(pair.Key))
+                .Select(pair => (pair.Key, CounterSample.Calculate(first[pair.Key], pair.Value))));
+            var memory = MemoryByAdapter(ReadCategory("GPU Adapter Memory", "Dedicated Usage")
+                .Select(pair => (pair.Key, pair.Value.RawValue)));
+            ct.ThrowIfCancellationRequested();
+            return Compose(gpus, adapters, usage, memory, SensorService.ReadGpuSensors());
+        }, ct).ConfigureAwait(false);
+    }
+
+    // One bulk read per category; no counter handle is kept per process.
+    private static Dictionary<string, CounterSample> ReadCategory(string category, string counter)
+    {
+        var result = new Dictionary<string, CounterSample>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var data = new PerformanceCounterCategory(category).ReadCategory()[counter];
+            if (data == null || data.Count > MaxInstances) return result;
+            foreach (InstanceData instance in data.Values) result[instance.InstanceName] = instance.Sample;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Trace.TraceWarning("GPU counters: " + ex.Message);
+        }
+        return result;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct AdapterDesc1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint VendorId, DeviceId, SubSysId, Revision;
+        public nuint DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+        public uint LuidLow;
+        public int LuidHigh;
+        public uint Flags;
+    }
+
+    [DllImport("dxgi.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int CreateDXGIFactory1(in Guid riid, out IntPtr factory);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int EnumAdapters1Delegate(IntPtr factory, uint index, out IntPtr adapter);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetDesc1Delegate(IntPtr adapter, out AdapterDesc1 desc);
+
+    private static T Method<T>(IntPtr instance, int slot) where T : Delegate =>
+        Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size));
+
+    internal static IReadOnlyList<DxgiAdapter> ReadAdapters()
+    {
+        var result = new List<DxgiAdapter>();
+        // IID_IDXGIFactory1. Vtable slots: EnumAdapters1 = 12, IDXGIAdapter1::GetDesc1 = 10.
+        if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0) return result;
+        try
+        {
+            var enumerate = Method<EnumAdapters1Delegate>(factory, 12);
+            for (uint index = 0; index < MaxAdapters && enumerate(factory, index, out var adapter) >= 0; index++)
+            {
+                try
+                {
+                    if (Method<GetDesc1Delegate>(adapter, 10)(adapter, out var desc) < 0) continue;
+                    result.Add(new(desc.Description, desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision,
+                        (long)desc.DedicatedVideoMemory, LuidKey(desc.LuidHigh, desc.LuidLow), (desc.Flags & 2) != 0));
+                }
+                finally { Marshal.Release(adapter); }
+            }
+        }
+        finally { Marshal.Release(factory); }
+        return result;
+    }
+}

@@ -345,6 +345,7 @@ namespace OptimizerWpf.Views
             BtnEditorImport.IsEnabled = _transferCheck == null || _editorImportActive;
             BtnAppsExport.Content = LanguageService.T("Transfer_ExportApps");
             BtnAppsExportPortable.Content = LanguageService.T("Transfer_ExportSelected");
+            BtnAppsExportFolder.Content = LanguageService.T("Apps_ExportFolder");
             TranslateMigrationPlanUi();
         }
 
@@ -618,7 +619,13 @@ namespace OptimizerWpf.Views
 
         private async void ExportAppsPortable_Click(object sender, RoutedEventArgs e) => await ExportAppsAsync(true);
 
-        private async System.Threading.Tasks.Task ExportAppsAsync(bool includeSelectedExecutables)
+        private async void ExportAppsFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = LanguageService.T("Apps_ExportFolder") };
+            if (dialog.ShowDialog() == true) await ExportAppsAsync(false, dialog.FolderName);
+        }
+
+        private async System.Threading.Tasks.Task ExportAppsAsync(bool includeSelectedExecutables, string? portableFolder = null)
         {
             if (!BtnAppsExport.IsEnabled) return;
             if (ThemedMessageBox.Show(
@@ -643,6 +650,11 @@ namespace OptimizerWpf.Views
                 selectedNames = files.FileNames.Select(p => Path.GetFileName(p) ?? "").ToArray();
             }
 
+            // Reading provisioned and other-account packages needs administrator rights.
+            bool includeMachine = AdminService.IsElevated && ThemedMessageBox.Show(
+                LanguageService.T("Apps_MachineConfirm"), LanguageService.T("Apps_ExportTitle"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
             var picker = new Microsoft.Win32.SaveFileDialog
             {
                 Filter = "JSON (*.json)|*.json",
@@ -653,7 +665,7 @@ namespace OptimizerWpf.Views
             };
             if (picker.ShowDialog() != true) return;
 
-            BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = false;
+            BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = false;
             try
             {
                 TxtAppsExportStatus.Text = LanguageService.T("Apps_Reading");
@@ -671,6 +683,25 @@ namespace OptimizerWpf.Views
                     System.Diagnostics.Trace.TraceWarning("Packaged app inventory: " + ex.Message);
                     inventory = inventory with { Warnings = inventory.Warnings.Concat(new[] { "Packaged app inventory failed or was unavailable." }).ToArray() };
                 }
+                if (includeMachine)
+                {
+                    try
+                    {
+                        var machine = await GearWinCore.RunAsync(CoreWork.TransferScan, () => GearWin.Migration.WindowsPackagedInventory.ScanMachineAsync());
+                        inventory = GearWin.Migration.ApplicationDiscovery.AddMachinePackages(inventory, machine);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("Machine package inventory: " + ex.Message);
+                        inventory = inventory with { Warnings = inventory.Warnings.Concat(new[] { "Provisioned and other-account package inventory failed or was unavailable." }).ToArray() };
+                    }
+                }
+                if (portableFolder != null)
+                {
+                    var found = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.PortableDiscovery.Scan(portableFolder)));
+                    inventory = GearWin.Migration.ApplicationDiscovery.AddDiscoveredExecutables(inventory, found);
+                }
                 if (includeSelectedExecutables)
                     inventory = GearWin.Migration.ApplicationDiscovery.AddSelectedExecutables(inventory, selectedNames);
                 string json = GearWin.Migration.MigrationDocuments.SerializeFile(inventory);
@@ -682,7 +713,7 @@ namespace OptimizerWpf.Views
             {
                 TxtAppsExportStatus.Text = ex.Message;
             }
-            finally { BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = true; }
+            finally { BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = true; }
         }
 
         public RecoveryCards()

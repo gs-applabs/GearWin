@@ -54,7 +54,7 @@ namespace OptimizerWpf.Services
             Array.Empty<SensorService.MemoryThermalReading>();
     }
 
-    public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution);
+    public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution, string? PnpDeviceId = null);
 
     public record DeviceSummary(
         MotherboardInfo Motherboard, IReadOnlyList<StorageDriveInfo> Drives, OsInfo Os,
@@ -628,7 +628,7 @@ namespace OptimizerWpf.Services
                     var hRes = g["CurrentHorizontalResolution"];
                     var vRes = g["CurrentVerticalResolution"];
                     var resolution = hRes != null && vRes != null ? $"{hRes} x {vRes}" : null;
-                    result.Add(new GpuFullInfo(name, vendor, vramGb, driverVer, driverDate, status, resolution));
+                    result.Add(new GpuFullInfo(name, vendor, vramGb, driverVer, driverDate, status, resolution, g["PNPDeviceID"] as string));
                 }
             }
             catch { }
