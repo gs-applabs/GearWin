@@ -51,6 +51,14 @@
                         <Button Grid.Column="3" Content="🗑" Style="{StaticResource FlatButtonStyle}" Width="36" Padding="0" Click="BtnDeleteNamedProfile_Click" AutomationProperties.Name="{tr:Tr Tweaks_NamedProfileDelete}"/>
                     </Grid>
                     <Separator Margin="0,0,0,10"/>
+                    <TextBlock Text="{tr:Tr Preset_Title}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <WrapPanel x:Name="PanelTweakPresets" Margin="0,0,0,4">
+                        <Button Content="{tr:Tr Preset_Privacy}" Tag="Preset_Privacy" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button Content="{tr:Tr Preset_Ai}" Tag="Preset_Ai" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button Content="{tr:Tr Preset_Explorer}" Tag="Preset_Explorer" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button Content="{tr:Tr Preset_Gaming}" Tag="Preset_Gaming" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                    </WrapPanel>
+                    <Separator Margin="0,0,0,10"/>
                     <TextBlock Text="{tr:Tr Tweaks_ProfilePortableCaption}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

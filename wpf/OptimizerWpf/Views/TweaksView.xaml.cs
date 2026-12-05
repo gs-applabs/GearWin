@@ -571,6 +571,41 @@ namespace OptimizerWpf.Views
             finally { button.IsEnabled = true; }
         }
 
+        private async void BtnTweakPreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button { Tag: string key } || TweakPresets.Find(key) is not { } preset) return;
+            using var operation = ProfileOperations.TryEnter();
+            if (operation == null) return;
+            var name = LanguageService.T(preset.NameKey);
+            PanelTweakPresets.IsEnabled = false;
+            try
+            {
+                var rows = new[] { ListMainTweaks, ListAiTweaks, ListPerfTweaks, ListLighterWindows }
+                    .SelectMany(list => (IEnumerable<TweakRowVm>)list.ItemsSource).Where(row => preset.Ids.Contains(row.Tweak.Id)).ToList();
+                var states = await GearWinCore.RunAsync(CoreWork.Diagnostics, () => System.Threading.Tasks.Task.Run(() =>
+                    rows.ToDictionary(row => row, row => { try { return row.Tweak.DetectState?.Invoke(); } catch { return null; } })));
+                var (pending, _, unknown) = TweakPresets.Plan(preset, rows, row => row.Tweak.Id, row => states[row]);
+                if (pending.Count == 0)
+                {
+                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, 0, 0, unknown.Count);
+                    return;
+                }
+                var list = string.Join("\n", pending.Select(row => "• " + row.Tweak.Label + (row.Tweak.RequiresAdmin ? " 🛡" : "")));
+                if (ThemedMessageBox.Show(string.Format(LanguageService.T("Preset_Confirm"), name, list), LanguageService.T("Tweaks_ConfirmTitle"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                int applied = 0, failed = 0;
+                foreach (var row in pending)
+                {
+                    try { await row.ApplyRequestedAsync(true); applied++; }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Preset " + row.Tweak.Id + ": " + ex.Message); failed++; }
+                }
+                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, applied, failed, unknown.Count);
+                StatusService.Report(TxtTweakProfileStatus.Text);
+            }
+            catch (Exception ex) { TxtTweakProfileStatus.Text = name + ": " + ex.Message; }
+            finally { PanelTweakPresets.IsEnabled = true; }
+        }
+
         private async void BtnLoadNamedProfile_Click(object sender, RoutedEventArgs e)
         {
             using var operation = ProfileOperations.TryEnter();
