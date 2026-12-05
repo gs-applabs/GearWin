@@ -4,11 +4,16 @@ using System.Text.Json;
 
 namespace GearWin.Migration;
 
-public sealed record EditorImportResult(bool Complete, string? OutputPath, int Imported, int Skipped, string Message, string? PreviewSha256 = null);
+public sealed record EditorImportResult(bool Complete, string? OutputPath, int Imported, int Skipped, string Message, string? PreviewSha256 = null,
+    bool Merges = false, string? BackupPath = null);
+
+public enum EditorRestoreStatus { Restored, Nothing, ChangedSince, EditorOpen, Failed }
 
 // First application-specific import: strictly allowlisted, inert editor preferences.
 // No tasks, terminal commands, extensions, credentials, executable paths, or
-// arbitrary settings. Never merges or overwrites an existing live file.
+// arbitrary settings are imported. An existing settings file is changed only when a
+// merge is requested: its other values are kept, the original is backed up, and the
+// merge can be undone while the file is unchanged.
 public static class EditorPreferences
 {
     private static readonly HashSet<string> BooleanKeys = new(StringComparer.Ordinal)
@@ -43,21 +48,37 @@ public static class EditorPreferences
         };
     }
 
+    private const string CreatedMarker = "settings.json.gearwin-created-";
+    private const string BackupMarker = "settings.json.gearwin-before-";
+    private const int MaxSettingsBytes = 1024 * 1024;
+
+    public static IReadOnlyList<string> SupportedEditors { get; } = new[] { "vscode", "vscode-insiders", "vscodium", "cursor" };
+
+    private static string FolderName(string editor) => editor switch
+    {
+        "vscode" => "Code", "vscode-insiders" => "Code - Insiders", "vscodium" => "VSCodium", "cursor" => "Cursor",
+        _ => throw new ArgumentException("Supported editors: " + string.Join(", ", SupportedEditors) + ".")
+    };
+
     private static string Target(string editor)
     {
-        if (editor is not ("vscode" or "vscodium")) throw new ArgumentException("Supported editors: vscode, vscodium.");
+        var folder = FolderName(editor);
         string root = OperatingSystem.IsWindows()
             ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
             : OperatingSystem.IsLinux() && LinuxTransferFile.Supported
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config")
                 : throw new IOException("Unsupported platform.");
         if (!Path.IsPathFullyQualified(root)) throw new IOException("User configuration directory unavailable.");
-        return Path.Combine(root, editor == "vscode" ? "Code" : "VSCodium", "User");
+        return Path.Combine(root, folder, "User");
     }
 
     private static bool EditorRunning(string editor)
     {
-        string[] names = editor == "vscode" ? new[] { "Code", "code", "code-insiders" } : new[] { "VSCodium", "codium" };
+        string[] names = editor switch
+        {
+            "vscode" => new[] { "Code", "code" }, "vscode-insiders" => new[] { "Code - Insiders", "code-insiders" },
+            "vscodium" => new[] { "VSCodium", "codium" }, _ => new[] { "Cursor", "cursor" }
+        };
         foreach (var name in names)
         {
             var processes = Process.GetProcessesByName(name);
@@ -68,7 +89,13 @@ public static class EditorPreferences
     }
 
     public static EditorImportResult Import(string bundle, string relativeSettingsPath, string editor,
-        bool previewOnly = true, CancellationToken ct = default, string? expectedPreviewSha256 = null)
+        bool previewOnly = true, CancellationToken ct = default, string? expectedPreviewSha256 = null, bool mergeExisting = false)
+        => Import(bundle, relativeSettingsPath, editor, () => Target(editor), () => EditorRunning(editor),
+            previewOnly, ct, expectedPreviewSha256, mergeExisting);
+
+    internal static EditorImportResult Import(string bundle, string relativeSettingsPath, string editor,
+        Func<string> targetDirectory, Func<bool> running, bool previewOnly = true, CancellationToken ct = default,
+        string? expectedPreviewSha256 = null, bool mergeExisting = false)
     {
         string? output = null;
         string? temporary = null;
@@ -107,17 +134,24 @@ public static class EditorPreferences
             }
             imported = values.Count;
             if (imported == 0) throw new InvalidDataException("No supported preferences found.");
-            string target = Target(editor);
+            FolderName(editor);
+            string target = targetDirectory();
             output = Path.Combine(target, "settings.json");
-            byte[] result = JsonSerializer.SerializeToUtf8Bytes(values, new JsonSerializerOptions { WriteIndented = true });
+            byte[]? existing = mergeExisting && File.Exists(output) ? ReadSettings(output) : null;
+            byte[] result = existing == null
+                ? JsonSerializer.SerializeToUtf8Bytes(values, new JsonSerializerOptions { WriteIndented = true })
+                : Merge(existing, values);
             string previewSha = Convert.ToHexString(SHA256.HashData(result));
-            if (previewOnly) return new(true, output, imported, skipped,
-                "Preview only; no settings written. Import requires a closed editor, existing ordinary User directory and absent settings.json.", previewSha);
+            if (previewOnly) return new(true, output, imported, skipped, existing == null
+                ? "Preview only; no settings written. Import requires a closed editor, existing ordinary User directory and absent settings.json."
+                : "Preview only; no settings written. The existing settings.json would be merged and backed up; its comments are not kept.",
+                previewSha, existing != null);
             if (expectedPreviewSha256 != null && !string.Equals(expectedPreviewSha256, previewSha, StringComparison.Ordinal))
                 throw new IOException("Approved preferences changed; preview again.");
-            if (!Directory.Exists(target) || !FileTransfer.HasUnredirectedAncestors(target) || EditorRunning(editor))
+            if (!Directory.Exists(target) || !FileTransfer.HasUnredirectedAncestors(target) || running())
                 throw new IOException("Close the editor and select an installed editor with an ordinary User directory.");
-            if (File.Exists(output) || Directory.Exists(output)) throw new IOException("Existing settings are never overwritten.");
+            if (Directory.Exists(output) || (existing == null && File.Exists(output)))
+                throw new IOException("Existing settings are never overwritten.");
             temporary = Path.Combine(target, ".gearwin-" + Guid.NewGuid().ToString("N") + ".incomplete");
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(result); stream.Flush(flushToDisk: true); }
@@ -128,15 +162,93 @@ public static class EditorPreferences
                 if (readback.ReadByte() != -1 || !observed.AsSpan().SequenceEqual(result)) throw new IOException("Settings readback failed.");
             }
             ct.ThrowIfCancellationRequested();
-            if (!FileTransfer.HasUnredirectedAncestors(target) || EditorRunning(editor))
+            if (!FileTransfer.HasUnredirectedAncestors(target) || running())
                 throw new IOException("Editor or destination changed before publication.");
-            File.Move(temporary, output, overwrite: false);
+            // The name carries the hash of what is written, so an undo never discards later edits.
+            var stamp = previewSha + "-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+            string backup;
+            if (existing == null)
+            {
+                File.Move(temporary, output, overwrite: false);
+                temporary = null;
+                backup = Path.Combine(target, CreatedMarker + stamp);
+                new FileStream(backup, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
+                return new(true, output, imported, skipped, "Supported editor preferences imported into a previously absent settings file.",
+                    BackupPath: backup);
+            }
+            if (!ReadSettings(output).AsSpan().SequenceEqual(existing)) throw new IOException("Existing settings changed during the merge.");
+            backup = Path.Combine(target, BackupMarker + stamp);
+            File.Replace(temporary, output, backup);
             temporary = null;
-            return new(true, output, imported, skipped, "Supported editor preferences imported into a previously absent settings file.");
+            return new(true, output, imported, skipped, "Supported editor preferences merged; the previous settings file was backed up.",
+                Merges: true, BackupPath: backup);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         { return new(false, temporary, imported, skipped, "Import canceled; any staging file is incomplete."); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
         { return new(false, temporary, imported, skipped, "Import incomplete: " + ex.Message); }
+    }
+
+    private static byte[] ReadSettings(string path)
+    {
+        using var stream = TransferFileAccess.OpenRegularRead(path);
+        if (stream.Length > MaxSettingsBytes) throw new IOException("Existing settings file is too large.");
+        var data = new byte[(int)stream.Length];
+        stream.ReadExactly(data);
+        return data;
+    }
+
+    // Existing values keep their order; imported values replace or follow them.
+    private static byte[] Merge(byte[] existing, IReadOnlyDictionary<string, JsonElement> imported)
+    {
+        var text = existing.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }) ? existing.AsMemory(3) : existing.AsMemory();
+        using var current = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        if (current.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Existing settings must be a JSON object.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            foreach (var property in current.RootElement.EnumerateObject())
+            {
+                if (!seen.Add(property.Name)) throw new InvalidDataException("Existing settings repeat a preference.");
+                writer.WritePropertyName(property.Name);
+                (imported.TryGetValue(property.Name, out var replacement) ? replacement : property.Value).WriteTo(writer);
+            }
+            foreach (var (name, value) in imported)
+                if (!seen.Contains(name)) { writer.WritePropertyName(name); value.WriteTo(writer); }
+            writer.WriteEndObject();
+        }
+        return buffer.ToArray();
+    }
+
+    public static EditorRestoreStatus Restore(string editor) => Restore(() => Target(editor), () => EditorRunning(editor));
+
+    // Undoes the last import only while the settings file is exactly what that import wrote.
+    internal static EditorRestoreStatus Restore(Func<string> targetDirectory, Func<bool> running)
+    {
+        try
+        {
+            var target = targetDirectory();
+            if (!Directory.Exists(target) || !FileTransfer.HasUnredirectedAncestors(target)) return EditorRestoreStatus.Nothing;
+            var markers = Directory.EnumerateFiles(target, "settings.json.gearwin-*")
+                .Select(path => (Path: path, Name: Path.GetFileName(path)))
+                .Where(m => m.Name.StartsWith(CreatedMarker, StringComparison.Ordinal) || m.Name.StartsWith(BackupMarker, StringComparison.Ordinal))
+                .OrderByDescending(m => m.Name[(m.Name.LastIndexOf('-') + 1)..], StringComparer.Ordinal).ToList();
+            if (markers.Count == 0) return EditorRestoreStatus.Nothing;
+            if (running()) return EditorRestoreStatus.EditorOpen;
+            var latest = markers[0];
+            var settings = Path.Combine(target, "settings.json");
+            if (!File.Exists(settings)) return EditorRestoreStatus.ChangedSince;
+            bool created = latest.Name.StartsWith(CreatedMarker, StringComparison.Ordinal);
+            var written = latest.Name[(created ? CreatedMarker : BackupMarker).Length..].Split('-')[0];
+            if (!string.Equals(Convert.ToHexString(SHA256.HashData(ReadSettings(settings))), written, StringComparison.OrdinalIgnoreCase))
+                return EditorRestoreStatus.ChangedSince;
+            if (created) { File.Delete(settings); File.Delete(latest.Path); }
+            else File.Replace(latest.Path, settings, null);
+            return EditorRestoreStatus.Restored;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        { return EditorRestoreStatus.Failed; }
     }
 }

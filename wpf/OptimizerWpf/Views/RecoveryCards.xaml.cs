@@ -574,16 +574,16 @@ namespace OptimizerWpf.Views
             try
             {
                 var preview = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
-                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token), cancel.Token), ct: cancel.Token);
+                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token, mergeExisting: true), cancel.Token), ct: cancel.Token);
                 if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
                 TxtTransferStatus.Text = preview.Message;
                 if (!preview.Complete) return;
-                var message = TransferLocalization.T(TransferText.ConfirmEditorImport)
+                var message = (preview.Merges ? LanguageService.T("Editor_MergeConfirm") : TransferLocalization.T(TransferText.ConfirmEditorImport))
                     + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
                 if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 cancel.Token.ThrowIfCancellationRequested();
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
-                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token, expectedPreviewSha256: preview.PreviewSha256), cancel.Token), ct: cancel.Token);
+                    GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token, expectedPreviewSha256: preview.PreviewSha256, mergeExisting: preview.Merges), cancel.Token), ct: cancel.Token);
                 if (IsLoaded && generation == _viewGeneration)
                     TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + result.Message + " " + result.OutputPath;
             }
@@ -597,6 +597,21 @@ namespace OptimizerWpf.Views
                 _transferCheck = null;
                 TranslateTransferUi();
             }
+        }
+
+        private async void EditorRestore_Click(object sender, RoutedEventArgs e)
+        {
+            if (_transferCheck != null || ComboEditorImport.SelectedItem is not ComboBoxItem { Tag: string editor }) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Editor_RestoreConfirm"), "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            BtnEditorRestore.IsEnabled = false;
+            try
+            {
+                var status = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.EditorPreferences.Restore(editor)));
+                if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Editor_Restore" + status);
+            }
+            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = ex.Message; }
+            finally { BtnEditorRestore.IsEnabled = true; }
         }
 
         private async void ExportApps_Click(object sender, RoutedEventArgs e) => await ExportAppsAsync(false);

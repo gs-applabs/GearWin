@@ -121,8 +121,11 @@
                         <ComboBox x:Name="ComboEditorImport" MinWidth="140" SelectedIndex="0" Margin="0,0,8,8" AutomationProperties.Name="Editor">
                             <ComboBoxItem Content="Visual Studio Code" Tag="vscode"/>
                             <ComboBoxItem Content="VSCodium" Tag="vscodium"/>
+                            <ComboBoxItem Content="VS Code Insiders" Tag="vscode-insiders"/>
+                            <ComboBoxItem Content="Cursor" Tag="cursor"/>
                         </ComboBox>
                         <Button x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
+                        <Button x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtTransferStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtAppsExportStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>

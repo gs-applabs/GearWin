@@ -76,18 +76,25 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
-        case ["editor-preview", string editorBundle, string relativeSettings, string editorId]:
-            var editorPreview = EditorPreferences.Import(editorBundle, relativeSettings, editorId);
+        case ["editor-restore", string restoreEditor, "--confirm-restore"]:
+            var restored = EditorPreferences.Restore(restoreEditor);
+            WriteJson(new { Status = restored.ToString() });
+            return restored == EditorRestoreStatus.Restored ? 0 : 3;
+        case ["editor-preview", string editorBundle, string relativeSettings, string editorId, .. var previewFlags]
+            when previewFlags is [] or ["--merge"]:
+            var editorPreview = EditorPreferences.Import(editorBundle, relativeSettings, editorId, mergeExisting: previewFlags.Length == 1);
             WriteJson(editorPreview);
             return editorPreview.Complete ? 0 : 3;
-        case ["editor-import", string importBundle, string importSettings, string importEditor, "--confirm-import"]:
+        case ["editor-import", string importBundle, string importSettings, string importEditor, "--confirm-import", .. var importFlags]
+            when importFlags is [] or ["--merge"]:
             using (var cancellation = new CancellationTokenSource())
             {
                 ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
                 Console.CancelKeyPress += handler;
                 try
                 {
-                    var imported = EditorPreferences.Import(importBundle, importSettings, importEditor, previewOnly: false, ct: cancellation.Token);
+                    var imported = EditorPreferences.Import(importBundle, importSettings, importEditor, previewOnly: false, ct: cancellation.Token,
+                        mergeExisting: importFlags.Length == 1);
                     WriteJson(imported);
                     return imported.Complete ? 0 : 3;
                 }
@@ -200,8 +207,9 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
     output.WriteLine("  verify-profile <profile-folder> (schema 2)");
     output.WriteLine("  stage-profile <profile-folder> <destination-folder> --confirm-copy");
-    output.WriteLine("  editor-preview <profile-folder> <relative-settings.json> <vscode|vscodium>");
-    output.WriteLine("  editor-import <profile-folder> <relative-settings.json> <vscode|vscodium> --confirm-import (new settings file only)");
+    output.WriteLine("  editor-preview <profile-folder> <relative-settings.json> <vscode|vscode-insiders|vscodium|cursor> [--merge]");
+    output.WriteLine("  editor-import <profile-folder> <relative-settings.json> <editor> --confirm-import [--merge] (without --merge: new settings file only)");
+    output.WriteLine("  editor-restore <editor> --confirm-restore (undo the last import while the file is unchanged)");
     output.WriteLine("  plan <manifest.json> [--target <profile.json> | --verify] [--inventory <inventory.json>] [--destination-inventory <destination.json>]");
 }
 
