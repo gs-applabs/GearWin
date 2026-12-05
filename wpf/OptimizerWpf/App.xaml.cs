@@ -92,6 +92,7 @@ public partial class App : Application
         // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
         if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
         Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
+        Services.PowerShellModulePath.RestrictForElevatedProcess();
         // Installer-only playback, before main application startup or services.
         var intro = Array.IndexOf(e.Args, "--installer-intro");
         if (intro >= 0)
