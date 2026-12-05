@@ -60,8 +60,8 @@ public class ElevatedToolGateTests
     [Fact]
     public void PathSearchSkipsRelativeAndNetworkEntries()
     {
-        var path = string.Join(Path.PathSeparator, ".", "tools", @"\\server\share", @"C:\Users\someone\npm");
-        Assert.Equal(@"C:\Users\someone\npm\npm.cmd",
+        var path = string.Join(Path.PathSeparator, ".", "tools", @"\\server\share", @"C:\Profiles\someone\npm");
+        Assert.Equal(@"C:\Profiles\someone\npm\npm.cmd",
             ElevatedToolGate.FindOnPath("npm", path, candidate => candidate.EndsWith("npm.cmd", StringComparison.Ordinal)));
         Assert.Null(ElevatedToolGate.FindOnPath(@"..\npm", path, _ => true));
         Assert.Null(ElevatedToolGate.FindOnPath("npm", path, _ => false));
@@ -105,7 +105,7 @@ public class ElevatedToolGateTests
     {
         Assert.True(WingetService.IsWindowsPackageTool("winget.exe"));
         Assert.True(WingetService.IsWindowsPackageTool(SystemExecutables.PowerShell));
-        Assert.True(WingetService.IsWindowsPackageTool(@"C:\Users\someone\AppData\Local\Microsoft\WindowsApps\store.exe"));
+        Assert.True(WingetService.IsWindowsPackageTool(@"C:\Profiles\someone\AppData\Local\Microsoft\WindowsApps\store.exe"));
         Assert.False(WingetService.IsWindowsPackageTool("cmd.exe"));
         Assert.False(WingetService.IsWindowsPackageTool("python.exe"));
         Assert.False(WingetService.IsWindowsPackageTool("choco.exe"));
