@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import disk_layout
@@ -23,6 +24,14 @@ import partclone_adapter as partclone
 
 def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=180).stdout.strip()
+
+
+def settle():
+    # Distribution containers share the runner's /dev and may ship without udevadm.
+    if shutil.which("udevadm"):
+        run("udevadm", "settle")
+    else:
+        time.sleep(2)
 
 
 @unittest.skipUnless(os.geteuid() == 0 and os.environ.get("GITHUB_ACTIONS") == "true",
@@ -106,11 +115,11 @@ class RecoveryLoopTests(unittest.TestCase):
         def partition(device, text):
             subprocess.run(["sfdisk", "--quiet", self.assert_owned(device)], input=text,
                            check=True, capture_output=True, text=True, timeout=60)
-            run("udevadm", "settle")
+            settle()
 
         partition(source, script)
         run("mkfs.ext4", "-q", source + "p2")
-        run("udevadm", "settle")
+        settle()
         recorded = disk_layout.capture(self.assert_owned(source))
         self.assertEqual(["esp", "basic-data", "recovery"], [p["role"] for p in recorded["partitions"]])
         self.assertEqual(["", "ext4", ""], [p["filesystem"] for p in recorded["partitions"]])
@@ -123,7 +132,7 @@ class RecoveryLoopTests(unittest.TestCase):
         before = disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target)))
         self.assertEqual(["Partition 2: filesystem differs."], before)
         run("mkfs.ext4", "-q", target + "p2")
-        run("udevadm", "settle")
+        settle()
         self.assertEqual([], disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target))))
 
     def test_native_sector_mismatch_and_smaller_capacity(self):
