@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Before checking or updating PowerShell Gallery modules as administrator, GearWin shows any package provider registered in your user profile and runs only if you agree.
 - The PowerShell commands GearWin runs as administrator no longer load modules from folders in your user profile.
 - Before running a package manager or SDI from a folder that other programs can modify, GearWin shows its full path and asks. Without a visible window it does not run it.
 - Games, web pages, documents and other apps now open with your normal rights, not with GearWin's administrator rights.

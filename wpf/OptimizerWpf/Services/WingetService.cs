@@ -1025,6 +1025,7 @@ namespace OptimizerWpf.Services
 
         private static async Task<(bool Ok, string? Reason)> UpgradePsModuleWithinLeaseAsync(string id, string selectedVersion)
         {
+            if (!UserPackageProviders.AllowedNow(userAction: true)) return (false, LanguageService.T("Tool_NotApproved"));
             var (output, exitCode, started) = await RunToolAsync(WindowsPowerShellPath,
                 EncodedPowerShellArguments(BuildPsModuleUpdateScript(id, selectedVersion)), TimeSpan.FromMinutes(5), closeInput: true);
             return started && exitCode == 0 && output.Split('\n').Any(line => line.Trim() == "GEARWIN_MODULE_VERIFIED")
@@ -1033,6 +1034,7 @@ namespace OptimizerWpf.Services
 
         private static async Task<List<WingetUpdate>> ScanPsModuleAsync(Action incomplete)
         {
+            if (!UserPackageProviders.AllowedNow(userAction: false)) { incomplete(); return new(); }
             string script = PsGalleryGuard + "\n" + """
                 $out = @()
                 foreach ($mod in @(Get-InstalledModule -ErrorAction Stop)) {
