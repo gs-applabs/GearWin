@@ -76,6 +76,15 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["proton-list", string library]:
+            WriteJson(ProtonSaves.List(library));
+            return 0;
+        case ["proton-saves", string recoveredSaves, string steamLibrary, string appId, string gameFolder, .. var confirm]
+            when uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var application) &&
+                 (confirm.Length == 0 || confirm is ["--confirm-copy"]):
+            var saves = ProtonSaves.Transfer(recoveredSaves, steamLibrary, application, gameFolder, copy: confirm.Length == 1);
+            WriteJson(saves);
+            return saves.Ready ? 0 : 3;
         case ["editor-restore", string restoreEditor, "--confirm-restore"]:
             var restored = EditorPreferences.Restore(restoreEditor);
             WriteJson(new { Status = restored.ToString() });
@@ -219,6 +228,8 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  preflight <source-folder> <destination-folder>");
     output.WriteLine("  copy-files <source-folder> <destination-folder> --confirm-copy (Windows or Linux x64 with statx; new folder only)");
     output.WriteLine("  recover-archive <archive.zip> <destination-folder> --confirm-copy (new folder; no live settings changed)");
+    output.WriteLine("  proton-list <steamapps-folder> (Steam applications that have a Proton prefix)");
+    output.WriteLine("  proton-saves <recovered-folder> <steamapps-folder> <app-id> <\"My Games/Name\"> [--confirm-copy] (adds missing save files only)");
     output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
     output.WriteLine("  verify-profile <profile-folder> (schema 2)");
     output.WriteLine("  stage-profile <profile-folder> <destination-folder> --confirm-copy");

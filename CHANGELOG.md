@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Migration tool (Linux): saves from a recovered Windows archive can be added to the Proton prefix of the same Steam game, one named game folder at a time, without replacing files.
 - The network reset also records manual IPv4 addresses and gateways, and a button puts them back on adapters that became automatic.
 - The version number is 7.1.0. Upgrading from a release candidate replaces every changed program file.
 - Reports of folder transfer, profile bundles, editor preferences and archive recovery are shown in the selected language.
