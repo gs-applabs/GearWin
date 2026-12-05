@@ -212,7 +212,7 @@ public static class ApplicationDiscovery
         if (invalid) warnings.Add("Some packaged application identities could not be interpreted.");
         warnings.Add(removableStoreOnly
             ? "Store supplement covers current-user removable Store apps only; other MSIX, system apps and portable apps are not fully inventoried."
-            : "Packaged app supplement covers current-user non-framework, non-resource package registrations; other users, provisioning, optional package types and portable applications are not fully inventoried.");
+            : "Packaged app supplement covers current-user main and optional package registrations (frameworks and resource packages excluded). Other accounts, provisioned packages and portable applications are included only when requested.");
         return inventory with { Applications = Sort(apps), Warnings = warnings.ToArray() };
     }
 

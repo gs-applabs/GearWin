@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Fixed the list of Store and packaged applications failing, and some successful system changes being reported as failed, because of progress messages from Windows PowerShell.
 - My Device shows live values for each graphics card separately: usage, video memory in use, temperature and voltage. A value that cannot be attributed to a card with certainty is shown as unavailable.
 - One button restores the power settings from before Office mode, Gaming mode or Ultimate Performance, including an interrupted activation. A plan you chose afterwards is kept.
 - The application list can include provisioned and other-account packages (as administrator) and the program names found in a folder of portable applications. No account names or paths are exported.

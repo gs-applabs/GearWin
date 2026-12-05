@@ -12,7 +12,8 @@ public sealed record MachinePackageScan(IReadOnlyList<MachinePackage> Packages, 
 public static class WindowsPackagedInventory
 {
         public static string PackagedInventoryScript(bool removableStoreOnly) =>
-            "$ErrorActionPreference = 'Stop'; Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage" +
+            "$ErrorActionPreference = 'Stop'; Get-AppxPackage" + (removableStoreOnly ? "" : " -PackageTypeFilter Main,Optional") +
+            " | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage" +
             (removableStoreOnly ? " -and -not $_.NonRemovable -and $_.SignatureKind -eq 'Store'" : "") +
             " } | Select-Object Name, PackageFullName, @{Name='Signature';Expression={[string]$_.SignatureKind}} | Sort-Object Name | ConvertTo-Json -Compress";
 
@@ -54,7 +55,7 @@ public static class WindowsPackagedInventory
     public const string MachineInventoryScript =
         "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
         "$p = @(Get-AppxProvisionedPackage -Online | Select-Object @{Name='Name';Expression={$_.DisplayName}}, @{Name='FullName';Expression={$_.PackageName}}); " +
-        "$a = @(Get-AppxPackage -AllUsers | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | Select-Object Name, @{Name='FullName';Expression={$_.PackageFullName}}); " +
+        "$a = @(Get-AppxPackage -AllUsers -PackageTypeFilter Main,Optional | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | Select-Object Name, @{Name='FullName';Expression={$_.PackageFullName}}); " +
         "@{Packages = @($p + $a)} | ConvertTo-Json -Compress -Depth 3";
 
     public static MachinePackageScan ParseMachineInventory(string output)
@@ -97,6 +98,11 @@ public static class WindowsPackagedInventory
         return ParsePackagedInventory(await RunAsync(PackagedInventoryScript(removableStoreOnly), TimeSpan.FromSeconds(30), ct), removableStoreOnly);
     }
 
+    // Windows PowerShell writes module progress to the error stream of a redirected process,
+    // which would be read as a failed query.
+    internal static string ProcessScript(string script) =>
+        "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script;
+
     private static async Task<string> RunAsync(string script, TimeSpan limit, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -107,7 +113,7 @@ public static class WindowsPackagedInventory
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-            Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + script)) })
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(ProcessScript(script))) })
             start.ArgumentList.Add(arg);
         using var process = new Process { StartInfo = start };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
