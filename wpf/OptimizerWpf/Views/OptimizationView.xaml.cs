@@ -1228,6 +1228,11 @@ namespace OptimizerWpf.Views
             try
             {
                 var (started, exit, logDir) = await SdioService.RunAsync(action);
+                if (exit == WingetService.NotApprovedExit)
+                {
+                    ThemedMessageBox.Show(LanguageService.T("Tool_NotApproved"), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
                 var ok = started && exit == 0;
                 ThemedMessageBox.Show(ok ? string.Format(LanguageService.T("Opt_SdioRunDone"), logDir) : string.Format(LanguageService.T("Opt_SdioRunFailed"), exit) + "\n" + logDir,
                     LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);

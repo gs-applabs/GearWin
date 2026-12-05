@@ -227,9 +227,9 @@ namespace OptimizerWpf.Services
             if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id, ct);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
-            var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5));
+            var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5), userAction: true);
             if (!started) return (false, null);
-            return exitCode == 0 ? (true, null) : (false, DescribeExitCode(exitCode));
+            return exitCode == 0 ? (true, null) : (false, DescribeRunFailure(exitCode));
         }
 
         // ΑΣΦΑΛΕΙΑ: τα ids των npm/pnpm/scoop/gem/composer/pip/cargo/dotnet/choco προέρχονται από την ΕΞΟΔΟ εξωτερικών
@@ -249,6 +249,12 @@ namespace OptimizerWpf.Services
             if (source is not ("pip" or "npm" or "npm (global)" or "pnpm" or "pnpm (global)" or "chocolatey" or "scoop" or "gem" or "cargo" or "dotnet" or "psmodule" or "composer")) return false;
             return Regex.IsMatch(id, @"\A[A-Za-z0-9._@/+~\-]+\z");
         }
+
+        // Not a process exit code: the user did not agree to run an unprotected tool as administrator.
+        internal const int NotApprovedExit = int.MinValue + 1;
+
+        private static string? DescribeRunFailure(int exitCode) =>
+            exitCode == NotApprovedExit ? LanguageService.T("Tool_NotApproved") : DescribeExitCode(exitCode);
 
         // Υποσύνολο του $ErrorCodes του WMT 6.7 (winget AppInstallerErrors.h + συνήθεις MSI/Windows κωδικοί).
         public static string? DescribeExitCode(int exitCode)
@@ -352,9 +358,9 @@ namespace OptimizerWpf.Services
             var cmd = GetUninstallCommandForSource(source, id);
             if (cmd == null) return (false, null);
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-            var (_, exitCode, started) = await RunToolAsync(cmd.Value.FileName, cmd.Value.Arguments, TimeSpan.FromMinutes(5));
+            var (_, exitCode, started) = await RunToolAsync(cmd.Value.FileName, cmd.Value.Arguments, TimeSpan.FromMinutes(5), userAction: true);
             if (!started) return (false, null);
-            return exitCode == 0 ? (true, null) : (false, DescribeExitCode(exitCode));
+            return exitCode == 0 ? (true, null) : (false, DescribeRunFailure(exitCode));
         }
 
         private static (string FileName, string Arguments) GetUpgradeCommandForSource(string source, string id) => source switch
@@ -1200,9 +1206,19 @@ namespace OptimizerWpf.Services
         // ακριβώς η ίδια σημασιολογία με το "Get-Command X -ErrorAction SilentlyContinue" του ps1 original,
         // ώστε ο έλεγχος ύπαρξης κάθε προαιρετικού package manager να μη χρειάζεται ξεχωριστό βήμα.
         private static async Task<(string Output, int ExitCode, bool Started)> RunToolAsync(string fileName, string arguments, TimeSpan timeout,
-            bool closeInput = false, string? stdinResponse = null)
+            bool closeInput = false, string? stdinResponse = null, bool userAction = false)
         {
             ActiveScanToken.Value.ThrowIfCancellationRequested();
+            // WinGet and the Store CLI are Windows' own aliases. Every other package manager is
+            // resolved to one file first, and that file is shown before it runs elevated.
+            if (!IsWindowsPackageTool(fileName))
+            {
+                var pinned = ElevatedToolGate.Pin(fileName, arguments, name =>
+                    ElevatedToolGate.FindOnPath(name, Environment.GetEnvironmentVariable("PATH"), File.Exists));
+                if (pinned == null) return ("", -1, false);
+                if (!ElevatedToolGate.Current.Allows(pinned.Value.Tool, userAction)) return ("", NotApprovedExit, true);
+                (fileName, arguments) = (pinned.Value.FileName, pinned.Value.Arguments);
+            }
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -1294,6 +1310,12 @@ namespace OptimizerWpf.Services
                 }
             }
         }
+
+        internal static bool IsWindowsPackageTool(string fileName) =>
+            string.Equals(fileName, "winget.exe", StringComparison.OrdinalIgnoreCase) ||
+            (Path.IsPathFullyQualified(fileName) &&
+                (string.Equals(Path.GetFileName(fileName), "store.exe", StringComparison.OrdinalIgnoreCase) ||
+                 fileName.StartsWith(Environment.SystemDirectory + @"\", StringComparison.OrdinalIgnoreCase)));
 
         // internal (όχι private) - ίδιο μοτίβο InternalsVisibleTo με το ThemedMessageBox.TxtMessage
         // (βλ. OptimizerWpf.csproj), ώστε το OptimizerWpf.Tests να μπορεί να το δοκιμάσει απευθείας

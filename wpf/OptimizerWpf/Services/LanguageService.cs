@@ -44,6 +44,9 @@ namespace OptimizerWpf.Services
         {
             ["el"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Εργαλείο από μη προστατευμένο φάκελο",
+                ["Tool_UnprotectedWarning"] = "Το GearWin πρόκειται να εκτελέσει ως διαχειριστής:\n\n{0}\n\nΟποιοδήποτε πρόγραμμα του λογαριασμού σας μπορεί να αλλάξει αυτό το αρχείο. Συνεχίστε μόνο αν το εμπιστεύεστε.",
+                ["Tool_NotApproved"] = "Δεν εγκρίθηκε η εκτέλεση του εργαλείου",
                 ["Opt_UpdateInterrupted"] = "Διακόπηκε, άγνωστο αποτέλεσμα",
                 ["Opt_UpdateNotStarted"] = "Δεν ξεκίνησαν",
                 ["Page_Title"] = "Εικονική μνήμη (αρχείο σελιδοποίησης)",
@@ -2201,6 +2204,9 @@ namespace OptimizerWpf.Services
             },
             ["en"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Tool from an unprotected folder",
+                ["Tool_UnprotectedWarning"] = "GearWin is about to run this as administrator:\n\n{0}\n\nAny program in your account can change this file. Continue only if you trust it.",
+                ["Tool_NotApproved"] = "The tool was not approved to run",
                 ["Opt_UpdateInterrupted"] = "Interrupted, outcome unknown",
                 ["Opt_UpdateNotStarted"] = "Not started",
                 ["Page_Title"] = "Virtual memory (page file)",
@@ -4345,6 +4351,9 @@ namespace OptimizerWpf.Services
             },
             ["de"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Werkzeug aus ungeschütztem Ordner",
+                ["Tool_UnprotectedWarning"] = "GearWin will dies als Administrator ausführen:\n\n{0}\n\nJedes Programm in Ihrem Konto kann diese Datei ändern. Nur fortfahren, wenn Sie ihr vertrauen.",
+                ["Tool_NotApproved"] = "Die Ausführung des Werkzeugs wurde nicht genehmigt",
                 ["Opt_UpdateInterrupted"] = "Unterbrochen, Ergebnis unbekannt",
                 ["Opt_UpdateNotStarted"] = "Nicht gestartet",
                 ["Page_Title"] = "Virtueller Arbeitsspeicher (Auslagerungsdatei)",
@@ -6489,6 +6498,9 @@ namespace OptimizerWpf.Services
             },
             ["fr"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Outil d'un dossier non protégé",
+                ["Tool_UnprotectedWarning"] = "GearWin va exécuter ceci en tant qu'administrateur :\n\n{0}\n\nTout programme de votre compte peut modifier ce fichier. Continuez uniquement si vous lui faites confiance.",
+                ["Tool_NotApproved"] = "L'exécution de l'outil n'a pas été approuvée",
                 ["Opt_UpdateInterrupted"] = "Interrompu, résultat inconnu",
                 ["Opt_UpdateNotStarted"] = "Non démarrés",
                 ["Page_Title"] = "Mémoire virtuelle (fichier d'échange)",
@@ -8633,6 +8645,9 @@ namespace OptimizerWpf.Services
             },
             ["es"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Herramienta de una carpeta sin protección",
+                ["Tool_UnprotectedWarning"] = "GearWin va a ejecutar esto como administrador:\n\n{0}\n\nCualquier programa de su cuenta puede cambiar este archivo. Continúe solo si confía en él.",
+                ["Tool_NotApproved"] = "No se aprobó la ejecución de la herramienta",
                 ["Opt_UpdateInterrupted"] = "Interrumpido, resultado desconocido",
                 ["Opt_UpdateNotStarted"] = "No iniciados",
                 ["Page_Title"] = "Memoria virtual (archivo de paginación)",
@@ -10777,6 +10792,9 @@ namespace OptimizerWpf.Services
             },
             ["ko"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "보호되지 않은 폴더의 도구",
+                ["Tool_UnprotectedWarning"] = "GearWin이 다음을 관리자 권한으로 실행하려고 합니다:\n\n{0}\n\n계정의 모든 프로그램이 이 파일을 변경할 수 있습니다. 신뢰하는 경우에만 계속하세요.",
+                ["Tool_NotApproved"] = "도구 실행이 승인되지 않았습니다",
                 ["Opt_UpdateInterrupted"] = "중단됨, 결과 알 수 없음",
                 ["Opt_UpdateNotStarted"] = "시작 안 됨",
                 ["Page_Title"] = "가상 메모리(페이지 파일)",
@@ -12920,6 +12938,9 @@ namespace OptimizerWpf.Services
             },
             ["zh"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "来自未受保护文件夹的工具",
+                ["Tool_UnprotectedWarning"] = "GearWin 即将以管理员身份运行：\n\n{0}\n\n您账户中的任何程序都可以修改此文件。仅在信任它时继续。",
+                ["Tool_NotApproved"] = "未批准运行该工具",
                 ["Opt_UpdateInterrupted"] = "已中断，结果未知",
                 ["Opt_UpdateNotStarted"] = "未开始",
                 ["Page_Title"] = "虚拟内存（页面文件）",
@@ -15064,6 +15085,9 @@ namespace OptimizerWpf.Services
             },
             ["it"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Strumento da una cartella non protetta",
+                ["Tool_UnprotectedWarning"] = "GearWin sta per eseguire come amministratore:\n\n{0}\n\nQualsiasi programma del tuo account può modificare questo file. Continua solo se ti fidi.",
+                ["Tool_NotApproved"] = "L'esecuzione dello strumento non è stata approvata",
                 ["Opt_UpdateInterrupted"] = "Interrotto, esito sconosciuto",
                 ["Opt_UpdateNotStarted"] = "Non avviati",
                 ["Page_Title"] = "Memoria virtuale (file di paging)",
@@ -17208,6 +17232,9 @@ namespace OptimizerWpf.Services
             },
             ["ru"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Программа из незащищённой папки",
+                ["Tool_UnprotectedWarning"] = "GearWin собирается запустить от имени администратора:\n\n{0}\n\nЛюбая программа вашей учётной записи может изменить этот файл. Продолжайте, только если доверяете ему.",
+                ["Tool_NotApproved"] = "Запуск программы не одобрен",
                 ["Opt_UpdateInterrupted"] = "Прервано, результат неизвестен",
                 ["Opt_UpdateNotStarted"] = "Не запущены",
                 ["Page_Title"] = "Виртуальная память (файл подкачки)",
@@ -19352,6 +19379,9 @@ namespace OptimizerWpf.Services
             },
             ["ja"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "保護されていないフォルダーのツール",
+                ["Tool_UnprotectedWarning"] = "GearWin は次を管理者として実行しようとしています:\n\n{0}\n\nこのアカウントのどのプログラムもこのファイルを変更できます。信頼できる場合のみ続行してください。",
+                ["Tool_NotApproved"] = "ツールの実行は承認されませんでした",
                 ["Opt_UpdateInterrupted"] = "中断、結果は不明",
                 ["Opt_UpdateNotStarted"] = "未開始",
                 ["Page_Title"] = "仮想メモリ（ページファイル）",
@@ -21496,6 +21526,9 @@ namespace OptimizerWpf.Services
             },
             ["pt"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Ferramenta de uma pasta desprotegida",
+                ["Tool_UnprotectedWarning"] = "O GearWin vai executar isto como administrador:\n\n{0}\n\nQualquer programa da sua conta pode alterar este arquivo. Continue somente se confiar nele.",
+                ["Tool_NotApproved"] = "A execução da ferramenta não foi aprovada",
                 ["Opt_UpdateInterrupted"] = "Interrompido, resultado desconhecido",
                 ["Opt_UpdateNotStarted"] = "Não iniciados",
                 ["Page_Title"] = "Memória virtual (arquivo de paginação)",
@@ -23640,6 +23673,9 @@ namespace OptimizerWpf.Services
             },
             ["tr"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "Korumasız klasörden araç",
+                ["Tool_UnprotectedWarning"] = "GearWin bunu yönetici olarak çalıştırmak üzere:\n\n{0}\n\nHesabınızdaki herhangi bir program bu dosyayı değiştirebilir. Yalnızca güveniyorsanız devam edin.",
+                ["Tool_NotApproved"] = "Aracın çalıştırılması onaylanmadı",
                 ["Opt_UpdateInterrupted"] = "Kesildi, sonuç bilinmiyor",
                 ["Opt_UpdateNotStarted"] = "Başlatılmadı",
                 ["Page_Title"] = "Sanal bellek (sayfa dosyası)",
@@ -25784,6 +25820,9 @@ namespace OptimizerWpf.Services
             },
             ["ar"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "أداة من مجلد غير محمي",
+                ["Tool_UnprotectedWarning"] = "سيقوم GearWin بتشغيل هذا كمسؤول:\n\n{0}\n\nيمكن لأي برنامج في حسابك تغيير هذا الملف. تابع فقط إذا كنت تثق به.",
+                ["Tool_NotApproved"] = "لم تتم الموافقة على تشغيل الأداة",
                 ["Opt_UpdateInterrupted"] = "توقف، النتيجة غير معروفة",
                 ["Opt_UpdateNotStarted"] = "لم تبدأ",
                 ["Page_Title"] = "الذاكرة الظاهرية (ملف الصفحات)",
@@ -27927,6 +27966,9 @@ namespace OptimizerWpf.Services
             },
             ["hi"] = new()
             {
+                ["Tool_UnprotectedTitle"] = "असुरक्षित फ़ोल्डर का टूल",
+                ["Tool_UnprotectedWarning"] = "GearWin इसे व्यवस्थापक के रूप में चलाने वाला है:\n\n{0}\n\nआपके खाते का कोई भी प्रोग्राम इस फ़ाइल को बदल सकता है। भरोसा हो तभी जारी रखें।",
+                ["Tool_NotApproved"] = "टूल चलाने की अनुमति नहीं दी गई",
                 ["Opt_UpdateInterrupted"] = "बीच में रुका, नतीजा अज्ञात",
                 ["Opt_UpdateNotStarted"] = "शुरू नहीं हुए",
                 ["Page_Title"] = "वर्चुअल मेमोरी (पेज फ़ाइल)",

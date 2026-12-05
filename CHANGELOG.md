@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Before running a package manager or SDI from a folder that other programs can modify, GearWin shows its full path and asks. Without a visible window it does not run it.
 - Games, web pages, documents and other apps now open with your normal rights, not with GearWin's administrator rights.
 - New virtual memory card: shows the current page file setting and opens the Windows dialog.
 - If one value of a grouped setting fails, the values changed by that attempt return to their earlier state.

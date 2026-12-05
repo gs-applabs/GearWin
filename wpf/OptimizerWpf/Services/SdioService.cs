@@ -49,6 +49,7 @@ namespace OptimizerWpf.Services
             var exe = FindSdio();
             var logDir = Path.Combine(OncePerVersionStore.AppDataDir(), "sdio-logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             if (exe == null) return (false, -1, logDir);
+            if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return (false, WingetService.NotApprovedExit, logDir);
             Directory.CreateDirectory(logDir);
             // το script τρέχει από εξυψωμένο SDIO: μένει σε φάκελο εγγράψιμο μόνο από διαχειριστή (SecureStorage)
             SecureStorage.SecureDirectory(Path.Combine(SecureStorage.RootDir, "Sdio"));
