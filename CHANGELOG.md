@@ -11,6 +11,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — GearWin 7.1.0 integration candidate
 
+- Git repositories are updated as administrator only when none of their settings can start a program. Your personal Git and SSH settings are not read in that case; use your own Git for repositories that need them.
+- Update manager: retry the updates that did not finish, and save a selection to tick it again later.
+- Windows settings: ready-made groups (privacy, no AI features, Explorer and menus, gaming). Each switch can be undone on its own.
+- Editor preferences can be merged into an existing settings file, with a backup and an undo. VS Code Insiders and Cursor are supported.
 - Before checking or updating PowerShell Gallery modules as administrator, GearWin shows any package provider registered in your user profile and runs only if you agree.
 - The PowerShell commands GearWin runs as administrator no longer load modules from folders in your user profile.
 - Before running a package manager or SDI from a folder that other programs can modify, GearWin shows its full path and asks. Without a visible window it does not run it.

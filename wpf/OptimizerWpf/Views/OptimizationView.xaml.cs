@@ -682,6 +682,9 @@ namespace OptimizerWpf.Views
             var count = UpdateSelection.Matching(s_unfinished, AllUpdateRows, _driverUpdates);
             BtnRetryUnfinished.Content = string.Format(LanguageService.T("Opt_RetryUnfinished"), count);
             BtnRetryUnfinished.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // Selection buttons mean something only once there are results to tick.
+            BtnSaveSelection.Visibility = BtnSelectSaved.Visibility =
+                _updates.Count + _windowsUpdates.Count + _driverUpdates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void BtnRetryUnfinished_Click(object sender, RoutedEventArgs e)
