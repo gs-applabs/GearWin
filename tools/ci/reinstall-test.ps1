@@ -29,10 +29,12 @@ function Saved-Language { if (Test-Path $settings) { (Get-Content $settings -Raw
 
 Check ((Run $Setup 'install.log') -eq 0) 'fresh silent install'
 Start-And-Stop 'fresh'
-Check (Test-Path $settings) 'the first start saved settings'
-$json = Get-Content $settings -Raw | ConvertFrom-Json
-$json.Language = 'de'
+# The program writes the file only when a setting changes, so create the smallest valid one when it is not there yet.
+if (Test-Path $settings) { $json = Get-Content $settings -Raw | ConvertFrom-Json; $json.Language = 'de' }
+else { New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null; $json = @{ Language = 'de' } }
 $json | ConvertTo-Json -Depth 20 | Set-Content $settings -Encoding utf8
+Start-And-Stop 'with the changed setting'
+Check ((Saved-Language) -eq 'de') 'the program reads and keeps the changed setting'
 Check ((Run $Setup 'repair.log') -eq 0) 'second run of the setup over the installation (repair)'
 Check ((Saved-Language) -eq 'de') 'repair keeps the saved language'
 Check ((Run (Join-Path $dir 'unins000.exe') 'uninstall.log') -eq 0) 'silent uninstall'

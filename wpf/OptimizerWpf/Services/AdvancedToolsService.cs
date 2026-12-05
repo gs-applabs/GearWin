@@ -257,7 +257,8 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static readonly (string FeatureName, string DisplayName)[] CuratedFeatures =
+        // A property, so the translated name follows the current language.
+        public static (string FeatureName, string DisplayName)[] CuratedFeatures => new (string FeatureName, string DisplayName)[]
         {
             ("NetFx3", ".NET Framework 3.5"),
             ("Containers-DisposableClientVM", "Windows Sandbox"),

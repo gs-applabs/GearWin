@@ -136,6 +136,7 @@ namespace OptimizerWpf.Tests
             Assert.True(finished, "UI sweep timed out");
             if (error != null) throw new Exception("UI sweep failed", error);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(50)));
+            Assert.True(greek.Count == 0, "Greek text in another language: " + string.Join(Environment.NewLine, greek.Take(50)));
         }
 
         private static void CollectGreek(DependencyObject root, string page, SortedSet<string> found)
