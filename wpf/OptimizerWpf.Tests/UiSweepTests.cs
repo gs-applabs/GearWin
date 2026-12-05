@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using OptimizerWpf.Services;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests
+{
+    // Opt-in (GEARWIN_UI_SWEEP=<output folder>): shows the real main window on a disposable desktop and visits
+    // every tab and sub-page in all 14 languages, dark and light. Nothing is clicked except navigation, so no
+    // system change can start. Screenshots and a report of errors and untranslated text are written to the folder.
+    public class UiSweepTests
+    {
+        private static readonly string[] Languages = { "el", "en", "de", "fr", "es", "ko", "zh", "it", "ru", "ja", "pt", "tr", "ar", "hi" };
+        private static readonly string[] Tabs = { "Home", "Bloatware", "Health", "Network", "GamesMedia", "Tweaks", "System" };
+
+        [Fact]
+        public void EveryPageRendersInEveryLanguageAndTheme()
+        {
+            var output = Environment.GetEnvironmentVariable("GEARWIN_UI_SWEEP");
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                Console.WriteLine("SKIPPED (opt-in only - set GEARWIN_UI_SWEEP=<folder> on a disposable desktop).");
+                return;
+            }
+            Directory.CreateDirectory(output);
+
+            var failures = new List<string>();
+            var greek = new SortedSet<string>(StringComparer.Ordinal);
+            var bindings = new BindingListener();
+            int pages = 0, pictures = 0;
+            Exception? error = null;
+
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    if (Application.Current == null) { var app = new OptimizerWpf.App(); app.InitializeComponent(); }
+                    Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    ThemeManager.LoadPersisted();
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    var where = "startup";
+                    Dispatcher.CurrentDispatcher.UnhandledException += (_, e) =>
+                    {
+                        failures.Add($"{where}: {e.Exception.GetType().Name}: {e.Exception.Message}");
+                        e.Handled = true;
+                    };
+                    PresentationTraceSources.Refresh();
+                    PresentationTraceSources.DataBindingSource.Listeners.Add(bindings);
+                    PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+
+                    var dialogs = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(100) };
+                    dialogs.Tick += (_, _) =>
+                    {
+                        foreach (var box in Application.Current!.Windows.OfType<OptimizerWpf.ThemedMessageBox>().Where(b => b.IsLoaded).ToList())
+                        {
+                            failures.Add($"{where}: dialog '{box.Title}': {box.TxtMessage.Text}");
+                            box.Close();
+                        }
+                    };
+                    dialogs.Start();
+
+                    var window = new MainWindow { Width = 1400, Height = 850 };
+                    window.Show();
+                    Pump(1500);
+                    bool startedDark = ThemeManager.IsDarkMode;
+
+                    for (int theme = 0; theme < 2; theme++)
+                    {
+                        if (theme == 1) ThemeManager.ToggleLightDark();
+                        var mode = ThemeManager.IsDarkMode ? "dark" : "light";
+                        foreach (var language in Languages)
+                        {
+                            where = $"{language}/{mode}";
+                            LanguageService.SetLanguage(language);
+                            Pump(300);
+                            foreach (var tag in Tabs)
+                            {
+                                int count = TabLayout.SubPages(tag)?.Count ?? 1;
+                                for (int i = 0; i < count; i++)
+                                {
+                                    where = $"{language}/{mode}/{tag}#{i}";
+                                    try
+                                    {
+                                        window.SelectTab(tag + "#" + i);
+                                        Pump(500);
+                                        window.UpdateLayout();
+                                        pages++;
+                                        if (window.FindName("ContentHost") is not ContentControl { Content: not null and not PlaceholderView })
+                                            failures.Add($"{where}: no page content");
+                                        if (language != "el") CollectGreek(window, $"{language}/{tag}#{i}", greek);
+                                        // Every language once in dark mode; light mode for Greek, English and the right-to-left layout.
+                                        if (theme == 0 || language is "el" or "en" or "ar")
+                                        {
+                                            Save(window, Path.Combine(output, $"{language}-{mode}-{tag}-{i}.png"));
+                                            pictures++;
+                                        }
+                                    }
+                                    catch (Exception ex) { failures.Add($"{where}: {ex.GetType().Name}: {ex.Message}"); }
+                                }
+                            }
+                        }
+                    }
+
+                    if (ThemeManager.IsDarkMode != startedDark) ThemeManager.ToggleLightDark();
+                    LanguageService.SetLanguage("el");
+                    dialogs.Stop();
+                    window.Close();
+                }
+                catch (Exception ex) { error = ex; }
+            }) { IsBackground = true };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            bool finished = thread.Join(TimeSpan.FromMinutes(25));
+
+            var report = new StringBuilder()
+                .AppendLine($"pages visited: {pages}").AppendLine($"screenshots: {pictures}")
+                .AppendLine($"failures: {failures.Count}");
+            foreach (var line in failures) report.AppendLine("  " + line);
+            report.AppendLine($"binding errors (distinct): {bindings.Messages.Count}");
+            foreach (var line in bindings.Messages.Take(200)) report.AppendLine("  " + line);
+            report.AppendLine($"Greek text outside the Greek language (distinct): {greek.Count}");
+            foreach (var line in greek) report.AppendLine("  " + line);
+            File.WriteAllText(Path.Combine(output, "ui-sweep-report.txt"), report.ToString(), Encoding.UTF8);
+            Console.WriteLine(report.ToString());
+
+            Assert.True(finished, "UI sweep timed out");
+            if (error != null) throw new Exception("UI sweep failed", error);
+            Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(50)));
+        }
+
+        private static void CollectGreek(DependencyObject root, string page, SortedSet<string> found)
+        {
+            if (root is UIElement { Visibility: not Visibility.Visible }) return;
+            if (root is TextBlock block && block.Text.Any(c => c is >= 'Ά' and <= 'ώ' && c != 'μ'))
+            {
+                var text = block.Text.Replace('\n', ' ').Trim();
+                if (text != "Ελληνικά") found.Add($"{page}: {(text.Length > 120 ? text[..120] : text)}");
+            }
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                CollectGreek(VisualTreeHelper.GetChild(root, i), page, found);
+        }
+
+        private static void Pump(int milliseconds)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
+        private static void Save(Window window, string path)
+        {
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(path);
+            png.Save(stream);
+        }
+
+        private sealed class BindingListener : TraceListener
+        {
+            public SortedSet<string> Messages { get; } = new(StringComparer.Ordinal);
+            public override void Write(string? message) { }
+            public override void WriteLine(string? message)
+            {
+                if (!string.IsNullOrWhiteSpace(message)) Messages.Add(message.Length > 300 ? message[..300] : message);
+            }
+        }
+    }
+}
