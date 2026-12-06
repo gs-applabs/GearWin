@@ -28,4 +28,16 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/../OptimizerWpf/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Opsis.UI.Wpf">
+      <HintPath>$(OpsisWpfDll)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="RequireTestWpfDll" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="The same Opsis.UI.Wpf candidate is required for the WPF test host." />
+  </Target>
 </Project>

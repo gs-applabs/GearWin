@@ -4,7 +4,8 @@
     <ResourceDictionary.MergedDictionaries>
         <!-- Single upstream shared style contract; the active GearWin palette
              is supplied by OpsisThemeBridge, retaining every skin. -->
-        <ResourceDictionary Source="OpsisUI6Midnight.xaml"/>
+        <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/opsis-ui6-midnight.xaml"/>
+    <ResourceDictionary Source="/Opsis.UI.Wpf;component/Themes/Controls.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Κλασικό μενού - ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε με screenshot: άσπρο/ανοιχτόχρωμο φόντο στο dark
