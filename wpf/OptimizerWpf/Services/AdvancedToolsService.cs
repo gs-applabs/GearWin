@@ -26,7 +26,7 @@ namespace OptimizerWpf.Services
         public static async Task<(bool Success, string Output)> FullMaintenanceAsync()
         {
             if (!await FullMaintenanceGate.WaitAsync(0))
-                return (false, "Maintenance is already running.");
+                return (false, LanguageService.T("Svc_MaintenanceRunning"));
             try
             {
                 var removed = await SystemMaintenanceService.QuickCleanAsync();
@@ -326,7 +326,7 @@ namespace OptimizerWpf.Services
 
                 using var document = JsonDocument.Parse(output);
                 var root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Array) return (null, "Invalid optional feature inventory.");
+                if (root.ValueKind != JsonValueKind.Array) return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
                 var elements = root.EnumerateArray();
                 var list = elements
                     .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))

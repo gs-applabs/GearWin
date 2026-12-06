@@ -143,12 +143,12 @@ internal static class RecoveryMetadataProbe
         (string Text, bool Exceeded) stdout, (string Text, bool Exceeded) stderr, bool stdoutOnly, bool includeError = false)
     {
         if (stdout.Exceeded || stderr.Exceeded)
-            return (false, "Recovery metadata was truncated; result unknown.");
+            return (false, LanguageService.T("Rec_Truncated"));
         bool success = exitCode == 0 && string.IsNullOrWhiteSpace(stderr.Text);
         if (stdoutOnly)
         {
             if (success) return (true, stdout.Text.Trim());
-            if (!includeError) return (false, "Restore point inventory failed.");
+            if (!includeError) return (false, LanguageService.T("Rec_InventoryFailed"));
             return (false, string.IsNullOrWhiteSpace(stderr.Text)
                 ? $"Metadata inventory failed (exit code {exitCode})." : stderr.Text.Trim());
         }
@@ -162,7 +162,7 @@ internal static class RecoveryMetadataProbe
         {
             ct.ThrowIfCancellationRequested();
             using var process = Process.Start(start);
-            if (process is null) return (false, "Metadata query did not start.");
+            if (process is null) return (false, LanguageService.T("Rec_NotStarted"));
             using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timer.CancelAfter(deadline);
             var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, limit, timer.Token);
@@ -181,7 +181,7 @@ internal static class RecoveryMetadataProbe
                 // process tree. A blocked service may still need manual review.
                 try { if (!process.HasExited) process.Kill(); } catch { }
                 ct.ThrowIfCancellationRequested();
-                return (false, "Metadata query timed out; result unknown. No backup or repair was cancelled.");
+                return (false, LanguageService.T("Rec_TimedOut"));
             }
             finally
             {

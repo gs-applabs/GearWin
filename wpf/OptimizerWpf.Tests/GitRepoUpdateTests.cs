@@ -128,7 +128,7 @@ namespace OptimizerWpf.Tests
             File.WriteAllText(Path.Combine(clone, "local.txt"), "preserve");
             var dirty = await GitRepoUpdateService.PullAsync(clone);
             Assert.False(dirty.Ok);
-            Assert.Contains("local changes", dirty.Reason!);
+            Assert.Equal(OptimizerWpf.Services.LanguageService.T("Git_LocalChanges"), dirty.Reason);
             Assert.Equal("preserve", File.ReadAllText(Path.Combine(clone, "local.txt")));
             File.Delete(Path.Combine(clone, "local.txt"));
 
@@ -138,7 +138,7 @@ namespace OptimizerWpf.Tests
             Assert.Equal(0, Git(clone, "commit", "-q", "-am", "local commit"));
             var ahead = await GitRepoUpdateService.PullAsync(clone);
             Assert.False(ahead.Ok);
-            Assert.Contains("Local commits", ahead.Reason!);
+            Assert.Equal(OptimizerWpf.Services.LanguageService.T("Git_LocalCommits"), ahead.Reason);
             Assert.Equal("local edit", File.ReadAllText(Path.Combine(clone, "a.txt")));
         }
 

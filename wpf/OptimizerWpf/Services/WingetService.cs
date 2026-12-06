@@ -205,7 +205,7 @@ namespace OptimizerWpf.Services
         private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
+            if (!IsSafePackageId(id, source)) return (false, LanguageService.T("Pkg_UnsafeId"));
             if (string.Equals(source, "msstore", StringComparison.OrdinalIgnoreCase))
             {
                 // Legacy entry point has no reliable display title. Never treat a URI launch as success.
@@ -355,7 +355,7 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Ok, string? Reason)> UninstallAsync(string id, string source)
         {
-            if (!IsSafePackageId(id, source)) return (false, "Unsafe package id rejected");
+            if (!IsSafePackageId(id, source)) return (false, LanguageService.T("Pkg_UnsafeId"));
             var cmd = GetUninstallCommandForSource(source, id);
             if (cmd == null) return (false, null);
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);

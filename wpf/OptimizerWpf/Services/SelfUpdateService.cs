@@ -101,9 +101,9 @@ namespace OptimizerWpf.Services
             var result = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
-                return (null, "Release metadata unavailable");
+                return (null, LanguageService.T("Upd_MetaUnavailable"));
             var info = ParseRelease(result.Release.Json);
-            if (info == null) return (null, "No unique matching release installer");
+            if (info == null) return (null, LanguageService.T("Upd_NoInstaller"));
             return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
 
