@@ -1,0 +1,34 @@
+// Deterministic GearWin product icon and installer artwork; no runtime/build dependency.
+// GS mark is a four-colour raster adaptation of gs-applabs/gs-applabs assets/logo.svg, 96px.
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const logoRle = "MP0RYP0lTP01PP1BNP1JLP1RJP1ZHP1hGP1lEFHGTRBB5kEIPfY9BDUO4Q45ADUK8Qo1ADEK+Q5hCv0FBmEG/QkKWQb9EQpVBv0VBlEG/RkKTQbtCiEGTQbpEh0GTQbpEh0GSQrpEh0KRQrtCiEKRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQr9HQpFCl0CIyUCHwJFCkUKVTcVM0EKRQpNAjsRN0EKRQpJAh8GEwINGwoPRQpFCkUCEwIhAhETaQpFCkUTPQIPbQpFCkECD0ECD20KRQpBDwJBAg8CaQpFCkEPSRdlCkUKQQ9JIwJVCkUKPQIPFScNK00KRQo9Ag8VJxECK0UKRQo9Ag8VJxkCJ0EKRQpBDxkSDykbAj0KRQpBEykPMRc9CkUKQRMpDzUTPQpFCkECEyUPNRM9CkUKRRchDzUTPQpFCkkXAhECEwkLAhECE0EKRQpJAkMFAjtBCkUKUTsJO0UKRQpVAisCEQIrAkkKRQphAg8GKQoHBlUKRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQo5CgkOCQ4JAhUGDQoNCjUKRQo5CgkCBQIJAgUCCQIVBg0CAQYFBj0KRQo5AgECCQYBAgkGAQIJAhEOCQIBAg0KNQpFCjkKCQoNCg0CEQ4JAgUCDQY1CkUKNQYBBgUCFQIVAhECBQIJAgEGEQI1CkUKNQIJAgUCFQIVCgkCBQIJCg0KNQpFCv0dCkUK/R0KRQr9HQpJBv0dBk0G/R0GTQb9HQZNCv0ZBlEG/RUKUQr9EQZZCv0JBmEG/QUKZQr5CjEANQrxCjUAOQ7hDjUEPfY9CEHqPRBNxlEQ/WUY/WEc/Vkk/VEs/Uk0/UE8/TVM/SVg/REw";
+function art(logoRle) {
+ const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+ function b64(a){let s="";for(let i=0;i<a.length;i+=3){let x=a[i],y=a[i+1]||0,z=a[i+2]||0;s+=alphabet[x>>2]+alphabet[((x&3)<<4)|(y>>4)]+(i+1<a.length?alphabet[((y&15)<<2)|(z>>6)]:"=")+(i+2<a.length?alphabet[z&63]:"=");}return s;}
+ function un64(s){let out=[];for(let i=0;i<s.length;i+=4){let a=alphabet.indexOf(s[i]),b=alphabet.indexOf(s[i+1]),c=alphabet.indexOf(s[i+2]),d=alphabet.indexOf(s[i+3]);out.push((a<<2)|(b>>4));if(c>=0)out.push(((b&15)<<4)|(c>>2));if(d>=0)out.push(((c&3)<<6)|d);}return out;}
+ let lm=[];for(let v of un64(logoRle)){for(let j=0;j<(v>>2)+1;j++)lm.push(v&3);}if(lm.length!==9216)throw Error("logo raster length "+lm.length);
+ const be=n=>[n>>>24,(n>>>16)&255,(n>>>8)&255,n&255],le=n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
+ function crc(a){let c=-1;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^-1)>>>0;}
+ function chunk(name,data){let a=[...name].map(x=>x.charCodeAt(0)).concat(data);return be(data.length).concat(a,be(crc(a)));}
+ function zip(a){let out=[0x78,0x01],s1=1,s2=0;for(let i=0;i<a.length;i+=65535){let v=a.slice(i,i+65535),n=v.length;out=out.concat([i+n===a.length?1:0,n&255,n>>8,(~n)&255,((~n)>>8)&255],v);}for(let n of a){s1=(s1+n)%65521;s2=(s2+s1)%65521;}return out.concat(be(((s2<<16)|s1)>>>0));}
+ function png(w,h,pixel){let palette=[],lut=new Map(),rows=[];for(let y=0;y<h;y++){rows.push(0);for(let x=0;x<w;x++){let p=pixel(x,y);let key=p.join(",");let i=lut.get(key);if(i===undefined){i=palette.length;palette.push(p);lut.set(key,i);if(i>=256)throw Error("palette overflow");}rows.push(i);}}return [137,80,78,71,13,10,26,10].concat(chunk("IHDR",be(w).concat(be(h),[8,3,0,0,0])),chunk("PLTE",palette.flatMap(p=>p.slice(0,3))),chunk("tRNS",palette.map(p=>p[3])),chunk("IDAT",zip(rows)),chunk("IEND",[]));}
+ const colors=[[20,127,186],[69,103,206],[33,151,192]];
+ const gears=[[.24,.27,.198,colors[0],8],[.76,.27,.198,colors[1],8],[.50,.65,.29,colors[2],10]];
+ function gearAt(u,v){for(let [cx,cy,r,col,n] of gears){let x=(u-cx)/r,y=(v-cy)/r,dist=Math.hypot(x,y),a=Math.atan2(y,x),tooth=Math.cos(a*n);if(dist>.32&&dist<((tooth>.38)?1:.78))return col;}return null;}
+ function icoPixel(x,y,w){let c=[0,0,0],n=0;for(let j=0;j<4;j++)for(let i=0;i<4;i++){let p=gearAt((x+(i+.5)/4)/w,(y+(j+.5)/4)/w);if(p){n++;c=p;}}return n?[...c,Math.round(n*255/16)]:[0,0,0,0];}
+ function small(s){return png(s,s,(x,y)=>icoPixel(x,y,s));}
+ function large(w,h){return png(w,h,(x,y)=>{let u=(x+.5)/w,v=(y+.5)/h;let bgstep=Math.min(15,Math.floor((v*.85+u*.15)*16));let bg=[12+bgstep,28+bgstep*2,53+bgstep*3,255];let xx=(u-.11)/.78,yy=(v-.075)/(.78*w/h);if(xx>=0&&xx<1&&yy>=0&&yy<1){let g=gearAt(xx,yy);if(g)return [Math.min(255,g[0]+53),Math.min(255,g[1]+35),Math.min(255,g[2]+25),255];}
+ if(u>.15&&u<.85&&Math.abs(v-.61)<.0025)return [77,109,155,255];
+ let sz=.56,lx=(u-(1-sz)/2)/sz,ly=(v-.685)/(sz*w/h);if(lx>=0&&lx<1&&ly>=0&&ly<1){let p=lm[Math.floor(ly*96)*96+Math.floor(lx*96)];if(p)return [[0,0,0,0],[20,29,45,255],[93,161,245,255],[248,250,252,255]][p];}return bg;});}
+ function ico(){let sizes=[16,24,32,48,64,128,256],data=sizes.map(s=>small(s)),offset=6+sizes.length*16,header=[0,0,1,0,sizes.length,0];for(let i=0;i<sizes.length;i++){let s=sizes[i]%256,b=data[i];header.push(s,s,0,0,1,0,32,0,...le(b.length),...le(offset));offset+=b.length;}return header.concat(...data);}
+ let output={};for(let [n,f] of [[100,1],[125,1.25],[150,1.5],[200,2]]){output[`installer/wizard/large-${n}.png`]=large(Math.round(164*f),Math.round(314*f));output[`installer/wizard/small-${n}.png`]=small(Math.round(55*f));}output["wpf/OptimizerWpf/AppIcon.ico"]=ico();return {output,b64};
+}
+const { output } = art(logoRle);
+for (const [path, data] of Object.entries(output)) {
+  const dst = resolve(root, path);
+  mkdirSync(dirname(dst), {recursive: true});
+  writeFileSync(dst, Uint8Array.from(data));
+}

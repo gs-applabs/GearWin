@@ -73,13 +73,40 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void IntroIsOptionalSilentSafeAndUsesThePinnedMaster()
+        public void WizardArtUsesTransparentPngAtAllFourDpiLevels()
+        {
+            var iss = Iss();
+            Assert.Contains("WizardSmallImageBackColor=none", iss);
+            Assert.Contains("WizardSmallImageBackColorDynamicDark=none", iss);
+            Assert.Contains("WizardSmallImageFileDynamicDark=", iss);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            foreach (var dpi in new[] { 100, 125, 150, 200 })
+            {
+                foreach (var kind in new[] { "large", "small" })
+                {
+                    var name = $"{kind}-{dpi}.png";
+                    Assert.Contains(name, iss);
+                    var bytes = File.ReadAllBytes(Path.Combine(dir!.FullName, "installer", "wizard", name));
+                    Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
+                    Assert.True(bytes.Length > 100);
+                }
+            }
+        }
+
+        [Fact]
+        public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
             var iss = Iss();
             var intro = iss.Split('\n').Single(line => line.Contains("Parameters: \"--installer-intro"));
-            Assert.Contains("postinstall", intro);
+            Assert.DoesNotContain("postinstall", intro);
             Assert.Contains("skipifsilent", intro);
-            Assert.Contains("unchecked", intro);
+            Assert.DoesNotContain("unchecked", intro);
+            Assert.Contains("waituntilterminated", intro);
+            Assert.DoesNotContain("Description:", intro);
+            Assert.DoesNotContain("IntroDescription=", iss);
+            Assert.True(iss.IndexOf(intro, StringComparison.Ordinal) < iss.IndexOf("Check: WantsRelaunch", StringComparison.Ordinal));
             Assert.DoesNotContain("nowait", intro);
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
@@ -101,7 +128,7 @@ namespace OptimizerWpf.Tests
             Assert.Equal(14, languages.Distinct().Count());
             Assert.Contains("turkish", languages);
             foreach (var lang in languages)
-                foreach (var key in new[] { "IntroDescription", "ResetPromptText", "UpdateDetected", "StartWithWindows" })
+                foreach (var key in new[] { "ResetPromptText", "UpdateDetected", "StartWithWindows" })
                     Assert.Contains(lang + "." + key + "=", iss);
             Assert.Equal("Atla", OptimizerWpf.IntroWindow.SkipLabel("turkish"));
         }

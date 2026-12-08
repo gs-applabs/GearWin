@@ -12,7 +12,7 @@ using OptimizerWpf.Services;
 
 namespace OptimizerWpf;
 
-// Optional installer-only window: no browser, network, main window, tray,
+// Automatic interactive installer-only window: no browser, network, main window, tray,
 // user settings, or persistent player profile. Windows media support varies.
 internal sealed class IntroWindow : Window
 {
