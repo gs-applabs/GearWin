@@ -7,6 +7,9 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/installer-e2e.yml'
   # Full certification runs only when a frozen candidate is promoted.
   push:
     branches: [release/7.1.0-certification]
