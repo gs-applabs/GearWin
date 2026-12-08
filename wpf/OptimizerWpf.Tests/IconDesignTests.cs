@@ -40,6 +40,26 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void AppIconUsesNative32BitDibFramesAndDecodesInWpf()
+        {
+            var path = Path.Combine(Root(), "wpf", "OptimizerWpf", "AppIcon.ico");
+            var bytes = File.ReadAllBytes(path);
+            Assert.Equal(7, System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4, 2)));
+            for (var i = 0; i < 7; i++)
+            {
+                var off = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(6 + i * 16 + 12, 4));
+                Assert.Equal(40, System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(off, 4)));
+                Assert.Equal(32, System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(off + 14, 2)));
+            }
+            using var stream = File.OpenRead(path);
+            var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            Assert.Equal(7, decoder.Frames.Count);
+            Assert.Contains(decoder.Frames, f => f.PixelWidth == 256 && f.PixelHeight == 256);
+        }
+
+        [Fact]
         public void SixHardwareIllustrationsUseIndexedAlphaPngWithoutBakedBackground()
         {
             var assets = Path.Combine(Root(), "wpf", "OptimizerWpf", "Assets");

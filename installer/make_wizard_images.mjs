@@ -40,7 +40,14 @@ function art(logoRle) {
  function large(w,h){return png(w,h,(x,y)=>{let u=(x+.5)/w,v=(y+.5)/h;let bgstep=Math.min(15,Math.floor((v*.85+u*.15)*16));let bg=[12+bgstep,28+bgstep*2,53+bgstep*3,255];let xx=(u-.11)/.78,yy=(v-.075)/(.78*w/h);if(xx>=0&&xx<1&&yy>=0&&yy<1){let g=gearAt(xx,yy);if(g)return [Math.min(255,g[0]+53),Math.min(255,g[1]+35),Math.min(255,g[2]+25),255];}
  if(u>.15&&u<.85&&Math.abs(v-.61)<.0025)return [77,109,155,255];
  let sz=.56,lx=(u-(1-sz)/2)/sz,ly=(v-.685)/(sz*w/h);if(lx>=0&&lx<1&&ly>=0&&ly<1){let p=lm[Math.floor(ly*96)*96+Math.floor(lx*96)];if(p)return [[0,0,0,0],[20,29,45,255],[93,161,245,255],[248,250,252,255]][p];}return bg;});}
- function ico(){let sizes=[16,24,32,48,64,128,256],data=sizes.map(s=>small(s)),offset=6+sizes.length*16,header=[0,0,1,0,sizes.length,0];for(let i=0;i<sizes.length;i++){let s=sizes[i]%256,b=data[i];header.push(s,s,0,0,1,0,32,0,...le(b.length),...le(offset));offset+=b.length;}return header.concat(...data);}
+ function buildIco(pixel) {
+ const sizes=[16,24,32,48,64,128,256],le16=n=>[n&255,(n>>8)&255],le32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
+ // Windows DIB ICO: 32-bit BGRA XOR data, bottom-up, followed by DWORD-aligned 1-bit AND mask.
+ function frame(s){const stride=Math.ceil(s/32)*4,mask=new Uint8Array(stride*s),pixels=new Uint8Array(s*s*4);for(let y=0;y<s;y++){for(let x=0;x<s;x++){const [r,g,b,a]=pixel(x,y,s),row=s-y-1,off=(row*s+x)*4;pixels[off]=b;pixels[off+1]=g;pixels[off+2]=r;pixels[off+3]=a;if(a===0)mask[row*stride+(x>>3)]|=128>>(x&7);}}
+  const header=[...le32(40),...le32(s),...le32(s*2),...le16(1),...le16(32),...le32(0),...le32(pixels.length+mask.length),...le32(0),...le32(0),...le32(0),...le32(0)];return header.concat(Array.from(pixels),Array.from(mask));}
+ const data=sizes.map(frame);let offset=6+sizes.length*16,header=[0,0,1,0,...le16(sizes.length)];for(let i=0;i<sizes.length;i++){let s=sizes[i]%256,b=data[i];header.push(s,s,0,0,1,0,32,0,...le32(b.length),...le32(offset));offset+=b.length;}return header.concat(...data);
+}
+ function ico(){return buildIco(icoPixel);}
  let output={};for(let [n,f] of [[100,1],[125,1.25],[150,1.5],[200,2]]){output[`installer/wizard/large-${n}.png`]=large(Math.round(164*f),Math.round(314*f));output[`installer/wizard/small-${n}.png`]=small(Math.round(55*f));}output["wpf/OptimizerWpf/AppIcon.ico"]=ico();for(const [kind,data] of Object.entries(hardware(png))) output[`wpf/OptimizerWpf/Assets/${kind}-icon.png`]=data;return {output,b64};
 }
 const { output } = art(logoRle);
