@@ -58,8 +58,9 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\wpf\OptimizerWpf\AppIcon.ico
-; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.py
+; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.mjs
 WizardImageFile=wizard\large-100.png,wizard\large-125.png,wizard\large-150.png,wizard\large-200.png
+WizardImageFileDynamicDark=wizard\large-100.png,wizard\large-125.png,wizard\large-150.png,wizard\large-200.png
 WizardSmallImageFile=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
 WizardSmallImageFileDynamicDark=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
 WizardSmallImageBackColor=none

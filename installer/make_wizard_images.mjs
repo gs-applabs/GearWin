@@ -1,10 +1,8 @@
 // Deterministic GearWin product icon and installer artwork; no runtime/build dependency.
-// GS mark is a four-colour raster adaptation of gs-applabs/gs-applabs assets/logo.svg, 96px.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const logoRle = "MP0RYP0lTP01PP1BNP1JLP1RJP1ZHP1hGP1lEFHGTRBB5kEIPfY9BDUO4Q45ADUK8Qo1ADEK+Q5hCv0FBmEG/QkKWQb9EQpVBv0VBlEG/RkKTQbtCiEGTQbpEh0GTQbpEh0GSQrpEh0KRQrtCiEKRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQr9HQpFCl0CIyUCHwJFCkUKVTcVM0EKRQpNAjsRN0EKRQpJAh8GEwINGwoPRQpFCkUCEwIhAhETaQpFCkUTPQIPbQpFCkECD0ECD20KRQpBDwJBAg8CaQpFCkEPSRdlCkUKQQ9JIwJVCkUKPQIPFScNK00KRQo9Ag8VJxECK0UKRQo9Ag8VJxkCJ0EKRQpBDxkSDykbAj0KRQpBEykPMRc9CkUKQRMpDzUTPQpFCkECEyUPNRM9CkUKRRchDzUTPQpFCkkXAhECEwkLAhECE0EKRQpJAkMFAjtBCkUKUTsJO0UKRQpVAisCEQIrAkkKRQphAg8GKQoHBlUKRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQr9HQpFCv0dCkUK/R0KRQo5CgkOCQ4JAhUGDQoNCjUKRQo5CgkCBQIJAgUCCQIVBg0CAQYFBj0KRQo5AgECCQYBAgkGAQIJAhEOCQIBAg0KNQpFCjkKCQoNCg0CEQ4JAgUCDQY1CkUKNQYBBgUCFQIVAhECBQIJAgEGEQI1CkUKNQIJAgUCFQIVCgkCBQIJCg0KNQpFCv0dCkUK/R0KRQr9HQpJBv0dBk0G/R0GTQb9HQZNCv0ZBlEG/RUKUQr9EQZZCv0JBmEG/QUKZQr5CjEANQrxCjUAOQ7hDjUEPfY9CEHqPRBNxlEQ/WUY/WEc/Vkk/VEs/Uk0/UE8/TVM/SVg/REw";
 function hardware(png) {
  const C={blue:[46,128,191],cyan:[52,172,198],dark:[35,59,86],slate:[87,112,139],light:[181,208,225],gold:[222,170,75],green:[33,135,118],purple:[105,106,194],ink:[25,42,66],silver:[216,226,237],mint:[98,199,168]};
  const rect=(x,y,w,h,r=0)=>(a,b)=>{if(a<x||a>x+w||b<y||b>y+h)return false;let dx=Math.max(x+r-a,0,a-(x+w-r)),dy=Math.max(y+r-b,0,b-(y+h-r));return dx*dx+dy*dy<=r*r;};
@@ -22,11 +20,7 @@ function hardware(png) {
  make("nvme",a=>{a("green",rect(15,54,211,48,6));a("mint",rect(19,58,200,4,1));for(let i=0;i<4;i++){let x=36+i*35;a("dark",rect(x,65,28,26,3));a("slate",rect(x+5,70,18,5,1));}a("purple",rect(180,65,20,26,3));for(let i=0;i<6;i++)a("gold",rect(213,58+i*7,14,4,1));a("gold",ring(25,78,7,3));});
  return icons;
 }
-function art(logoRle) {
- const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
- function b64(a){let s="";for(let i=0;i<a.length;i+=3){let x=a[i],y=a[i+1]||0,z=a[i+2]||0;s+=alphabet[x>>2]+alphabet[((x&3)<<4)|(y>>4)]+(i+1<a.length?alphabet[((y&15)<<2)|(z>>6)]:"=")+(i+2<a.length?alphabet[z&63]:"=");}return s;}
- function un64(s){let out=[];for(let i=0;i<s.length;i+=4){let a=alphabet.indexOf(s[i]),b=alphabet.indexOf(s[i+1]),c=alphabet.indexOf(s[i+2]),d=alphabet.indexOf(s[i+3]);out.push((a<<2)|(b>>4));if(c>=0)out.push(((b&15)<<4)|(c>>2));if(d>=0)out.push(((c&3)<<6)|d);}return out;}
- let lm=[];for(let v of un64(logoRle)){for(let j=0;j<(v>>2)+1;j++)lm.push(v&3);}if(lm.length!==9216)throw Error("logo raster length "+lm.length);
+function art() {
  const be=n=>[n>>>24,(n>>>16)&255,(n>>>8)&255,n&255],le=n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
  function crc(a){let c=-1;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^-1)>>>0;}
  function chunk(name,data){let a=[...name].map(x=>x.charCodeAt(0)).concat(data);return be(data.length).concat(a,be(crc(a)));}
@@ -37,9 +31,21 @@ function art(logoRle) {
  function gearAt(u,v){for(let [cx,cy,r,col,n] of gears){let x=(u-cx)/r,y=(v-cy)/r,dist=Math.hypot(x,y),a=Math.atan2(y,x),tooth=Math.cos(a*n);if(dist>.32&&dist<((tooth>.38)?1:.78))return col;}return null;}
  function icoPixel(x,y,w){let c=[0,0,0],n=0;for(let j=0;j<4;j++)for(let i=0;i<4;i++){let p=gearAt((x+(i+.5)/4)/w,(y+(j+.5)/4)/w);if(p){n++;c=p;}}return n?[...c,Math.round(n*255/16)]:[0,0,0,0];}
  function small(s){return png(s,s,(x,y)=>icoPixel(x,y,s));}
- function large(w,h){return png(w,h,(x,y)=>{let u=(x+.5)/w,v=(y+.5)/h;let bgstep=Math.min(15,Math.floor((v*.85+u*.15)*16));let bg=[12+bgstep,28+bgstep*2,53+bgstep*3,255];let xx=(u-.11)/.78,yy=(v-.075)/(.78*w/h);if(xx>=0&&xx<1&&yy>=0&&yy<1){let g=gearAt(xx,yy);if(g)return [Math.min(255,g[0]+53),Math.min(255,g[1]+35),Math.min(255,g[2]+25),255];}
- if(u>.15&&u<.85&&Math.abs(v-.61)<.0025)return [77,109,155,255];
- let sz=.56,lx=(u-(1-sz)/2)/sz,ly=(v-.685)/(sz*w/h);if(lx>=0&&lx<1&&ly>=0&&ly<1){let p=lm[Math.floor(ly*96)*96+Math.floor(lx*96)];if(p)return [[0,0,0,0],[20,29,45,255],[93,161,245,255],[248,250,252,255]][p];}return bg;});}
+ function large(w, h) {
+  const size = Math.round(w * 0.82);
+  const left = Math.round((w - size) / 2);
+  const top = Math.round((h - size) / 2);
+  return png(w, h, (x, y) => {
+   const step = Math.min(15, Math.floor(((y / h) * 0.85 + (x / w) * 0.15) * 16));
+   const background = [12 + step, 28 + step * 2, 53 + step * 3];
+   if (x < left || x >= left + size || y < top || y >= top + size) {
+    return [...background, 255];
+   }
+   const pixel = icoPixel(x - left, y - top, size);
+   const alpha = pixel[3] / 255;
+   return [...background.map((channel, i) => Math.round(channel * (1 - alpha) + pixel[i] * alpha)), 255];
+  });
+ }
  function buildIco(pixel) {
  const sizes=[16,24,32,48,64,128,256],le16=n=>[n&255,(n>>8)&255],le32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
  // Windows DIB ICO: 32-bit BGRA XOR data, bottom-up, followed by DWORD-aligned 1-bit AND mask.
@@ -48,9 +54,9 @@ function art(logoRle) {
  const data=sizes.map(frame);let offset=6+sizes.length*16,header=[0,0,1,0,...le16(sizes.length)];for(let i=0;i<sizes.length;i++){let s=sizes[i]%256,b=data[i];header.push(s,s,0,0,1,0,32,0,...le32(b.length),...le32(offset));offset+=b.length;}return header.concat(...data);
 }
  function ico(){return buildIco(icoPixel);}
- let output={};for(let [n,f] of [[100,1],[125,1.25],[150,1.5],[200,2]]){output[`installer/wizard/large-${n}.png`]=large(Math.round(164*f),Math.round(314*f));output[`installer/wizard/small-${n}.png`]=small(Math.round(55*f));}output["wpf/OptimizerWpf/AppIcon.ico"]=ico();for(const [kind,data] of Object.entries(hardware(png))) output[`wpf/OptimizerWpf/Assets/${kind}-icon.png`]=data;return {output,b64};
+ let output={};for(let [n,f] of [[100,1],[125,1.25],[150,1.5],[200,2]]){output[`installer/wizard/large-${n}.png`]=large(Math.round(164*f),Math.round(314*f));output[`installer/wizard/small-${n}.png`]=small(Math.round(55*f));}output["wpf/OptimizerWpf/AppIcon.ico"]=ico();for(const [kind,data] of Object.entries(hardware(png))) output[`wpf/OptimizerWpf/Assets/${kind}-icon.png`]=data;return {output};
 }
-const { output } = art(logoRle);
+const { output } = art();
 for (const [path, data] of Object.entries(output)) {
   const dst = resolve(root, path);
   mkdirSync(dirname(dst), {recursive: true});
