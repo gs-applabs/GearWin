@@ -279,7 +279,7 @@
                                  SelectionChanged="ListLanguages_SelectionChanged">
                             <ListBoxItem Tag="el">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="#0D5EAF">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="#0D5EAF">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
@@ -307,7 +307,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="en">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="#00247D">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="#00247D">
                                         <Grid>
                                             <Path Data="M0,0 L20,14 M20,0 L0,14" Stroke="White" StrokeThickness="3"/>
                                             <Path Data="M0,0 L20,14 M20,0 L0,14" Stroke="#CF142B" StrokeThickness="1.3"/>
@@ -322,7 +322,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="de">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                                             <Rectangle Grid.Row="0" Fill="#000000"/>
@@ -335,7 +335,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="fr">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                             <Rectangle Grid.Column="0" Fill="#0055A4"/>
@@ -348,7 +348,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="es">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                                             <Rectangle Grid.Row="0" Fill="#AA151B"/>
@@ -361,7 +361,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="ko">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="White">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="White">
                                         <Viewbox Stretch="Fill">
                                             <Canvas Width="30" Height="20">
                                                 <Path Fill="#CD2E3A" Data="M10.5,10 A4.5,4.5 0 0 1 19.5,10 Z"/>
@@ -384,7 +384,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="zh">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="#DE2910">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="#DE2910">
                                         <Grid>
                                             <Polygon Points="5,1.6 5.56,3.23 7.28,3.26 5.9,4.29 6.41,5.94 5,4.95 3.59,5.94 4.1,4.29 2.72,3.26 4.44,3.23" Fill="#FFDE00"/>
                                             <Ellipse Width="1.3" Height="1.3" Fill="#FFDE00" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,2,0,0"/>
@@ -395,7 +395,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="it">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                             <Rectangle Grid.Column="0" Fill="#008C45"/>
@@ -408,7 +408,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="ru">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                                             <Rectangle Grid.Row="0" Fill="White"/>
@@ -421,7 +421,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="ja">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="White">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="White">
                                         <Grid>
                                             <Ellipse Width="9.6" Height="9.6" Fill="#BC002D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Grid>
@@ -431,7 +431,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="pt">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                                             <Rectangle Grid.Column="0" Fill="#046A38"/>
@@ -443,7 +443,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="tr">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="#E30A17">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="#E30A17">
                                         <Grid>
                                             <Ellipse Width="6" Height="6" Fill="White" Margin="6,4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                                             <Ellipse Width="4.6" Height="4.6" Fill="#E30A17" Margin="7.3,4.7,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
@@ -455,7 +455,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="ar">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8" Background="#006C35">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" Background="#006C35">
                                         <Grid>
                                             <Rectangle Width="12" Height="1.4" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2.4"/>
                                             <Rectangle Width="1.4" Height="4" Fill="White" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,1.2" RenderTransformOrigin="0.5,0.5">
@@ -468,7 +468,7 @@
                             </ListBoxItem>
                             <ListBoxItem Tag="hi">
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#55808080" BorderThickness="0.8">
+                                    <Border Width="24" Height="16" CornerRadius="2" ClipToBounds="True" Margin="0,0,10,0">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition/><RowDefinition/><RowDefinition/>
