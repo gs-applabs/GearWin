@@ -668,6 +668,13 @@ public partial class MainWindow : Window
         RefreshStatusSnapshot();
     }
 
+    private void StatusDetails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (TxtStatusDetails == null) return;
+        TxtStatusDetails.Visibility = StatusDetailsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStatusSnapshot();
+    }
+
     private void StatusScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer scroll || scroll.ScrollableWidth <= 0) return;
@@ -681,7 +688,18 @@ public partial class MainWindow : Window
         _statusIsIdle = !busy;
         if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
+        var details = StatusService.Details();
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
+        StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
+        if (TxtStatusDetails.Visibility == Visibility.Visible)
+        {
+            var lines = details.Active.Select(m => "• " + m).ToList();
+            if (!string.IsNullOrWhiteSpace(details.Notice)) lines.Add(details.Notice);
+            if (lines.Count == 0) lines.Add(message);
+            if (details.Recent.Length > 0) { lines.Add("────────"); lines.AddRange(details.Recent); }
+            var detailText = string.Join(Environment.NewLine, lines);
+            if (TxtStatusDetails.Text != detailText) TxtStatusDetails.Text = detailText;
+        }
         ActivitySpinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshStatusMotion();
     }
