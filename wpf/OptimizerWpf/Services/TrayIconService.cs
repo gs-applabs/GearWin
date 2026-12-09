@@ -219,10 +219,13 @@ namespace OptimizerWpf.Services
 
         private static void TogglePopup()
         {
-            if (_popup is { IsVisible: true })
+            if (IsExiting || _icon is null || _mainWindow is null) return;
+
+            // WPF can dispatch Closed synchronously during Show/Close/activation.
+            // Keep a stable local reference and let only its own Closed handler clear ownership.
+            if (_popup is { } existing)
             {
-                _popup.Close();
-                _popup = null;
+                if (existing.IsVisible) existing.Close();
                 return;
             }
 
@@ -230,10 +233,19 @@ namespace OptimizerWpf.Services
             // οπότε το ίδιο κλικ το ξανάνοιγε αμέσως (άνοιγε/έκλεινε σε βρόχο αντί να κλείνει). Αγνοούμε κλικ αμέσως μετά το κλείσιμο.
             if ((DateTime.UtcNow - _popupClosedAt).TotalMilliseconds < 400) return;
 
-            _popup = new TrayPopupWindow();
-            _popup.Closed += (_, _) => { _popup = null; _popupClosedAt = DateTime.UtcNow; };
-            _popup.Show();
-            _popup.Activate();
+            var popup = new TrayPopupWindow();
+            _popup = popup;
+            popup.Closed += (_, _) =>
+            {
+                if (!ReferenceEquals(_popup, popup)) return;
+                _popup = null;
+                _popupClosedAt = DateTime.UtcNow;
+            };
+            popup.Show();
+            // Show may synchronously trigger Deactivated -> Close -> Closed.
+            // Do not activate a closed window or one no longer owned by this service.
+            if (ReferenceEquals(_popup, popup) && popup.IsVisible)
+                popup.Activate();
         }
 
         private static void RestoreMainWindow()
