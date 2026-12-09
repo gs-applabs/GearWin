@@ -295,26 +295,45 @@ namespace OptimizerWpf.Services
         public static Task<(int ProcessCount, double FreedMb)> FreeBackgroundMemoryAsync() => Task.Run(() =>
         {
             var currentPid = Environment.ProcessId;
-            // Η εφαρμογή/παιχνίδι που βρίσκεται μπροστά δεν κλαδεύεται - θα έπαιζε "κόλλημα" μέχρι να ξαναφορτώσει τη μνήμη της.
-            var foregroundPid = NativeMethods.ForegroundPid();
+            using var self = Process.GetCurrentProcess();
+            var session = self.SessionId;
             var count = 0;
             long freedBytes = 0;
-            foreach (var p in Process.GetProcesses())
+            var processes = Process.GetProcesses();
+            try
             {
-                try
+                foreach (var p in processes)
                 {
-                    if (p.Id == currentPid || p.Id == foregroundPid || CriticalProcessNames.Contains(p.ProcessName)) continue;
-                    var before = SafeWorkingSet(p);
-                    if (before <= 0) continue;
-                    if (!NativeMethods.EmptyWorkingSet(p.Handle)) continue;
-                    p.Refresh();
-                    var after = SafeWorkingSet(p);
-                    if (after < before) { freedBytes += before - after; count++; }
+                    try
+                    {
+                        // Fail closed on inaccessible or system/session-0 processes.
+                        if (p.Id == currentPid || p.SessionId != session ||
+                            CriticalProcessNames.Contains(p.ProcessName)) continue;
+                        var before = p.WorkingSet64;
+                        if (before <= 0) continue;
+                        var handle = p.Handle;
+                        // Foreground may change during enumeration; recheck immediately before the trim.
+                        var foregroundPid = NativeMethods.ForegroundPid();
+                        if (!CanTrimProcess(p.Id, currentPid, p.SessionId, session, foregroundPid)) continue;
+                        if (!NativeMethods.EmptyWorkingSet(handle)) continue;
+                        p.Refresh();
+                        var after = p.WorkingSet64;
+                        if (after >= 0 && after < before) { freedBytes += before - after; count++; }
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* inaccessible or exited process; never count a failed read as freed RAM */ }
                 }
-                catch { /* διεργασία σε άλλο επίπεδο δικαιωμάτων/ήδη τερματισμένη - αγνοείται, συνεχίζει με τις υπόλοιπες */ }
+            }
+            finally
+            {
+                foreach (var process in processes) process.Dispose();
             }
             return (count, Math.Round(freedBytes / 1024.0 / 1024.0, 1));
         });
+
+        internal static bool CanTrimProcess(int pid, int currentPid, int processSession, int ownSession, int foregroundPid) =>
+            pid > 0 && pid != currentPid && ownSession > 0 && processSession == ownSession &&
+            foregroundPid > 0 && pid != foregroundPid;
 
         private static class NativeMethods
         {
