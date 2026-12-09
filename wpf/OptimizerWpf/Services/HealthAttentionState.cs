@@ -20,6 +20,31 @@ public sealed class HealthAttentionState : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public HealthAttentionHint this[string key] => _hints.TryGetValue(key, out var hint) ? hint : Empty;
 
+    // Dynamic navigation templates carry a stable route in their data context.
+    // WPF's binding engine handles detachment when the template is discarded.
+    public static readonly DependencyProperty TargetProperty = DependencyProperty.RegisterAttached(
+        "Target", typeof(string), typeof(HealthAttentionState), new PropertyMetadata(null, OnTargetChanged));
+
+    public static string? GetTarget(DependencyObject element) => (string?)element.GetValue(TargetProperty);
+    public static void SetTarget(DependencyObject element, string? value) => element.SetValue(TargetProperty, value);
+
+    private static void OnTargetChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
+    {
+        if (target is not FrameworkElement element) return;
+        var key = args.NewValue as string;
+        if (string.IsNullOrEmpty(key))
+        {
+            System.Windows.Data.BindingOperations.ClearBinding(element, UIElement.VisibilityProperty);
+            System.Windows.Data.BindingOperations.ClearBinding(element, FrameworkElement.ToolTipProperty);
+            element.Visibility = Visibility.Collapsed;
+            return;
+        }
+        element.SetBinding(UIElement.VisibilityProperty,
+            new System.Windows.Data.Binding("[" + key + "].Visibility") { Source = Instance });
+        element.SetBinding(FrameworkElement.ToolTipProperty,
+            new System.Windows.Data.Binding("[" + key + "].Message") { Source = Instance });
+    }
+
     internal static string? Leaf(HealthIssue issue) => issue.FixType switch
     {
         "Storage" => "Storage",
