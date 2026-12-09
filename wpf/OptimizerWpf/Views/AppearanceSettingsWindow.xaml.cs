@@ -211,6 +211,11 @@ namespace OptimizerWpf.Views
                     BtnSelfUpdateNotes.Visibility = Visibility.Visible;
                 }
             }
+            catch (Exception ex)
+            {
+                _selfUpdate = null;
+                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+            }
             finally
             {
                 BtnSelfUpdateCheck.IsEnabled = true;
