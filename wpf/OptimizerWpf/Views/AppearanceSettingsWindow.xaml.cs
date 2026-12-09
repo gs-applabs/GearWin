@@ -94,6 +94,7 @@ namespace OptimizerWpf.Views
             LanguageService.Changed += ApplyTranslations;
             Closed += (_, _) =>
             {
+                _selfUpdateCancellation?.Cancel();
                 LanguageService.Changed -= ApplyTranslations;
                 if (_opacitySaveTimer != null) { _opacitySaveTimer.Stop(); _opacitySaveTimer = null; AppSettingsService.Save(); }
             };
@@ -150,6 +151,8 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - βλ. σχόλιο στο XAML/UpdateNotificationService.cs.
         private SelfUpdateInfo? _selfUpdate;
         private bool _selfUpdateBusy;
+        private System.Threading.CancellationTokenSource? _selfUpdateCancellation;
+        private void BtnSelfUpdateCancel_Click(object sender, RoutedEventArgs e) => _selfUpdateCancellation?.Cancel();
 
         private bool _perfLoading;
 
@@ -194,13 +197,18 @@ namespace OptimizerWpf.Views
         {
             if (_selfUpdateBusy) return;
             _selfUpdateBusy = true;
+            _selfUpdate = null;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _selfUpdateCancellation = cancellation;
+            BtnSelfUpdateCancel.Visibility = Visibility.Visible;
             BtnSelfUpdateCheck.IsEnabled = false;
             BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
             BtnSelfUpdateNotes.Visibility = Visibility.Collapsed;
             TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
             try
             {
-                var (info, error) = await SelfUpdateService.CheckAsync();
+                var (info, error) = await SelfUpdateService.CheckAsync(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
                 _selfUpdate = info;
                 if (error != null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), error);
                 else if (info == null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
@@ -211,8 +219,18 @@ namespace OptimizerWpf.Views
                     BtnSelfUpdateNotes.Visibility = Visibility.Visible;
                 }
             }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                TxtSelfUpdateStatus.Text = "Cancelled / Ακυρώθηκε";
+            }
+            catch (Exception ex)
+            {
+                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+            }
             finally
             {
+                _selfUpdateCancellation = null;
+                BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 BtnSelfUpdateCheck.IsEnabled = true;
                 _selfUpdateBusy = false;
             }
@@ -239,6 +257,9 @@ namespace OptimizerWpf.Views
                     LanguageService.T("SelfUpdate_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             _selfUpdateBusy = true;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _selfUpdateCancellation = cancellation;
+            BtnSelfUpdateCancel.Visibility = Visibility.Visible;
             BtnSelfUpdateInstall.IsEnabled = false;
             BtnSelfUpdateCheck.IsEnabled = false;
             BarSelfUpdate.Value = 0;
@@ -250,11 +271,16 @@ namespace OptimizerWpf.Views
                     BarSelfUpdate.Value = p;
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Downloading"), (int)Math.Round(p * 100));
                 });
-                var path = await SelfUpdateService.DownloadAsync(info, progress);
+                var path = await SelfUpdateService.DownloadAsync(info, progress, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
                 ChangeJournalService.Record(string.Format(LanguageService.T("SelfUpdate_Journal"), info.Version), (Action?)null);
                 SelfUpdateService.LaunchInstallerAfterExit(path, info);
                 TrayIconService.ExitApplication();
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                TxtSelfUpdateStatus.Text = "Cancelled / Ακυρώθηκε";
             }
             catch (System.IO.InvalidDataException)
             {
@@ -266,6 +292,8 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                _selfUpdateCancellation = null;
+                BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 BarSelfUpdate.Visibility = Visibility.Collapsed;
                 BtnSelfUpdateInstall.IsEnabled = true;
                 BtnSelfUpdateCheck.IsEnabled = true;
