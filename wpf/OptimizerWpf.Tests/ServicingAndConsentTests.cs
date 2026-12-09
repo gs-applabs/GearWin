@@ -77,7 +77,7 @@ public class ServicingAndConsentTests
 
     // E07/E08: disruptive actions ask first. The consent must precede the call.
     [Theory]
-    [InlineData("Views/NetworkView.xaml.cs", "BtnFullReset_Click", "NetworkService.FullResetAsync")]
+    [InlineData("Views/NetworkView.xaml.cs", "BtnFullReset_Click", "NetworkService.ResetAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnNetworkReset_Click", "NetworkResetAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnResetWuServices_Click", "ResetWindowsUpdateServicesAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnInstallGpedit_Click", "InstallGroupPolicyEditorAsync")]
