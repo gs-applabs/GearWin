@@ -265,21 +265,8 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_AutologonWarning}" Style="{StaticResource SubTextStyle}" Foreground="#FFE53935" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtAutologonStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10"/>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="{tr:Tr Advanced_AutologonUsername}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
-                            <TextBox x:Name="TxtAutologonUsername" Height="32" Padding="8,4" VerticalContentAlignment="Center"
-                                     Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="{tr:Tr Advanced_AutologonPassword}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
-                            <PasswordBox x:Name="PwdAutologon" Height="32" Padding="8,4" VerticalContentAlignment="Center"
-                                         Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        </StackPanel>
-                    </Grid>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Advanced_AutologonEnable}" Style="{StaticResource AccentButtonStyle}" Width="200" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
+                        <Button Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
                         <Button Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" Width="200" Click="BtnDisableAutologon_Click"/>
                     </StackPanel>
                 </StackPanel>
