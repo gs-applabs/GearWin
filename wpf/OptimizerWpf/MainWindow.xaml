@@ -42,7 +42,10 @@
         <DataTemplate x:Key="RailItemIcon">
             <RadioButton GroupName="Rail" Tag="{Binding}" Style="{StaticResource RailPillStyle}" HorizontalContentAlignment="Center" Padding="0,11"
                          AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}" Click="PcManagerRailRadio_Click" Loaded="RailRadio_Loaded">
-                <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="20" Height="20"/>
+                <Grid Width="25" Height="25">
+                    <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Ellipse svc:HealthAttentionState.Target="{Binding Tag}" Width="8" Height="8" Fill="#FFE53935" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
+                </Grid>
             </RadioButton>
         </DataTemplate>
         <!-- Πλατιά κάθετη μπάρα (PC Manager / Windows 11 Settings): εικονίδιο + κείμενο δίπλα-δίπλα, επιλεγμένο στοιχείο με pill + accent γραμμή. -->
@@ -51,9 +54,10 @@
                  "Безопасность и конфиденциальность" ξεπερνούσαν το πλάτος της μπάρας των 216px και κόβονταν)· το πλήρες όνομα είναι και tooltip. -->
             <RadioButton GroupName="Rail" Tag="{Binding}" Style="{StaticResource RailPillStyle}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Label}" Click="PcManagerRailRadio_Click" Loaded="RailRadio_Loaded">
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <Ellipse Grid.Column="2" svc:HealthAttentionState.Target="{Binding Tag}" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Grid>
             </RadioButton>
         </DataTemplate>
