@@ -4,7 +4,7 @@ name: certification
 on:
   workflow_dispatch:
   push:
-    branches: [release/7.1.0-certification]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification]
 permissions:
   contents: read
 concurrency:
