@@ -52,7 +52,10 @@ internal static class ServicingOutput
             if (LastPercent(text) is { } value && value > _last)
             {
                 _last = value;
-                progress.Report(value);
+                // A failed progress observer must not stop draining the native process
+                // pipe: otherwise SFC/DISM can block waiting for a reader.
+                try { progress.Report(value); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Servicing progress observer failed: " + ex.GetType().Name); }
             }
         }
     }
