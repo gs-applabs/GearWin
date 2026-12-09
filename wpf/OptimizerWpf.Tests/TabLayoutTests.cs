@@ -351,6 +351,34 @@ namespace OptimizerWpf.Tests
             Assert.Single(matches);
         }
 
+        [Theory]
+        [InlineData("Health_RegistryCleaner")]
+        [InlineData("Health_ScanRegistry")]
+        public void RegistryCleanerIsOnlyInCleanupAndSearchFollowsIt(string key)
+        {
+            RunSta(() =>
+            {
+                var row = Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == key));
+                Assert.Equal("Health#2", row.Leaf.Action.NavigateTag);
+                Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView("Health", 2), key, visibleOnly: false));
+                Assert.Null(MainWindow.FindSearchAnchor(new CompositeTabView("Health", 0), key, visibleOnly: false));
+            });
+        }
+
+        [Theory]
+        [InlineData("Health", 2, "System_Storage")]
+        [InlineData("Health", 3, "System_Startup")]
+        [InlineData("Network", 0, "Network_Defender")]
+        [InlineData("System", 1, "System_RestorePoints")]
+        [InlineData("System", 0, "Sys_OsTitle")]
+        public void AttentionDestinationsExistOnTheRealPage(string tag, int page, string key)
+        {
+            RunSta(() =>
+            {
+                Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView(tag, page), key, visibleOnly: false));
+            });
+        }
+
         [Fact]
         public void SearchHomeSecurityResolvesRegularHomeAndRepairUsesExplicitPage()
         {
