@@ -129,6 +129,7 @@ namespace OptimizerWpf.Tests
             var allowed = new HashSet<string>
             {
                 "Snipping Tool", "Windows RE", "Clonezilla Live", "Visual Studio Code", "Complete PC Care",
+                "Microsoft Sysinternals Autologon", // official product name, not a translatable action label
                 "Offline clone / restore kit (expert)",
                 "Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk.",
                 "PC Performance &amp; Maintenance Suite", "Cloudflare (1.1.1.1)", "Google (8.8.8.8)",
