@@ -6,6 +6,11 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 7.1.0 refresh (build 7.1.0.2)
+- New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
+- The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
+- New application icon, filled vector glyphs and transparent hardware icons.
+
 ## Unreleased — 7.1.0
 - Optional GearWin introduction at the end of interactive setup: original Spectrum R5 master, local native player, skip and reduced-motion behavior; silent setup never plays it. Real WebM/audio playback remains pending.
 

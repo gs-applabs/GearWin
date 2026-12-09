@@ -82,16 +82,15 @@ namespace OptimizerWpf.Tests
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
             Assert.NotNull(dir);
-            foreach (var dpi in new[] { 100, 125, 150, 200 })
+            // Small header logos for every DPI level; one centred product image (light and dark) for welcome/finish.
+            var art = new[] { 100, 125, 150, 200 }.Select(dpi => Path.Combine("wizard", $"small-{dpi}.png"))
+                .Concat(new[] { "wizard-product-light.png", "wizard-product-dark.png" });
+            foreach (var name in art)
             {
-                foreach (var kind in new[] { "large", "small" })
-                {
-                    var name = $"{kind}-{dpi}.png";
-                    Assert.Contains(name, iss);
-                    var bytes = File.ReadAllBytes(Path.Combine(dir!.FullName, "installer", "wizard", name));
-                    Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
-                    Assert.True(bytes.Length > 100);
-                }
+                Assert.Contains(name, iss);
+                var bytes = File.ReadAllBytes(Path.Combine(dir!.FullName, "installer", name));
+                Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
+                Assert.True(bytes.Length > 100);
             }
         }
 
