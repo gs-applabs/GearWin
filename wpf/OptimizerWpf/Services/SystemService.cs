@@ -170,35 +170,41 @@ namespace OptimizerWpf.Services
         {
             var result = new Dictionary<string, TimeSpan?>();
             DateTime? explorerStart = null;
-            // 6.9.8: ΕΝΑ στιγμιότυπο διεργασιών αντί για GetProcessesByName ανά στοιχείο εκκίνησης· τα Process αποδεσμεύονται
-            var snapshot = new Dictionary<string, Process>(StringComparer.OrdinalIgnoreCase);
+            var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            using var self = Process.GetCurrentProcess();
+            int session = self.SessionId;
+            var processes = Process.GetProcesses();
             try
             {
-                foreach (var p in Process.GetProcesses())
+                foreach (var p in processes)
                 {
-                    if (!snapshot.TryAdd(p.ProcessName, p)) p.Dispose();
+                    try
+                    {
+                        if (p.SessionId != session) continue;
+                        string name = p.ProcessName;
+                        DateTime start = p.StartTime;
+                        if (!snapshot.TryGetValue(name, out var previous) || start < previous)
+                            snapshot[name] = start;
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* process unavailable; continue observing other processes */ }
                 }
-                if (snapshot.TryGetValue("explorer", out var ex)) explorerStart = ex.StartTime;
+                if (snapshot.TryGetValue("explorer", out var explorer)) explorerStart = explorer;
             }
-            catch { explorerStart = null; }
+            finally
+            {
+                foreach (var p in processes) p.Dispose();
+            }
 
             foreach (var item in items)
             {
                 result[item.Name] = null;
                 if (explorerStart == null) continue;
-
                 var exeName = ExtractExeName(item.Command);
-                if (exeName == null) continue;
-
-                try
-                {
-                    if (!snapshot.TryGetValue(exeName, out var proc)) continue;
-                    var delta = proc.StartTime - explorerStart.Value;
-                    if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
-                }
-                catch { /* access-denied σε process ιδιοκτησίας άλλου χρήστη, ή η διεργασία μόλις τερμάτισε */ }
+                if (exeName == null || !snapshot.TryGetValue(exeName, out var started)) continue;
+                var delta = started - explorerStart.Value;
+                if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
             }
-            foreach (var p in snapshot.Values) p.Dispose();
             return result;
         }
 
