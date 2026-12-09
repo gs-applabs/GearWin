@@ -25,6 +25,7 @@ namespace OptimizerWpf.Services
             remove => Shared.Changed -= value;
         }
         public static (string Message, bool Busy) Snapshot() => Shared.Snapshot();
+        internal static (int Count, string[] Active, string Notice, string[] Recent) Details() => Shared.Details();
         public static void SetBusy(string message) => Shared.SetBusy(message);
         public static void SetIdle(string message) => Shared.SetIdle(message);
         public static void Report(string message) => Shared.Report(message);
@@ -53,6 +54,25 @@ namespace OptimizerWpf.Services
             private readonly AsyncLocal<LegacyNode?> Legacy = new();
             private string _idleMessage = "";
             private string _notice = "";
+            // Session-only, bounded explicit results; never persist arbitrary status text.
+            private readonly Queue<string> _recent = new();
+
+            private void RememberResult(string message)
+            {
+                if (string.IsNullOrWhiteSpace(message)) return;
+                _recent.Enqueue(message.Length > 4096 ? message[..4096] + "…" : message);
+                while (_recent.Count > 20) _recent.Dequeue();
+            }
+
+            internal (int Count, string[] Active, string Notice, string[] Recent) Details()
+            {
+                lock (_lock)
+                {
+                    Prune();
+                    return (_active.Count, _active.Select(e => e.Message).ToArray(),
+                        _notice, _recent.Reverse().ToArray());
+                }
+            }
 
             // Only abandoned legacy entries can expire. A tracked backup may run for hours.
             private void Prune() => _active.RemoveAll(e => e.Legacy && DateTime.UtcNow - e.Started > StaleAfter);
@@ -101,6 +121,7 @@ namespace OptimizerWpf.Services
                     if (node != null) { owned = _active.Remove(node.Entry); Legacy.Value = node.Parent; }
                     if (owned)
                     {
+                        RememberResult(message);
                         if (!string.IsNullOrWhiteSpace(message)) _idleMessage = message;
                         _notice = "";
                     }
@@ -151,6 +172,7 @@ namespace OptimizerWpf.Services
                     scope.Ended = true;
                     _active.Remove(scope.Item);
                     Prune();
+                    RememberResult(finalMessage);
                     if (!string.IsNullOrWhiteSpace(finalMessage)) _idleMessage = finalMessage;
                     _notice = "";
                 }
