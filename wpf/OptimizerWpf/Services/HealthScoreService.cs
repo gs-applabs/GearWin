@@ -13,6 +13,8 @@ namespace OptimizerWpf.Services
     }
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
+        internal int SnapshotGeneration { get; init; } = -1;
+        internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
     }
@@ -52,7 +54,23 @@ namespace OptimizerWpf.Services
         public static void Invalidate()
         {
             System.Threading.Interlocked.Increment(ref _generation);
-            Invalidated?.Invoke();
+            var handlers = Invalidated;
+            if (handlers != null)
+                foreach (Action handler in handlers.GetInvocationList())
+                    try { handler(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health invalidation: " + ex.GetType().Name); }
+        }
+
+        internal static bool IsCurrent(HealthResult result) =>
+            result.SnapshotGeneration == System.Threading.Volatile.Read(ref _generation) &&
+            result.SnapshotLanguage == LanguageService.Current;
+
+        private static void Publish(HealthResult result)
+        {
+            if (!IsCurrent(result)) return;
+            var handlers = SnapshotAvailable;
+            if (handlers == null) return;
+            foreach (Action<HealthResult> handler in handlers.GetInvocationList())
+                try { handler(result); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health subscriber: " + ex.GetType().Name); }
         }
 
         private static HealthResult GetSnapshot(bool fresh)
@@ -64,15 +82,15 @@ namespace OptimizerWpf.Services
                 var generation = System.Threading.Volatile.Read(ref _generation);
                 if (!fresh && _cached != null && _cachedLanguage == language && _cachedGeneration == generation && IsFresh(Environment.TickCount64, _cachedAt))
                 {
-                    SnapshotAvailable?.Invoke(_cached);
+                    Publish(_cached);
                     return _cached;
                 }
-                var result = ComputeCore();
+                var result = ComputeCore() with { SnapshotGeneration = generation, SnapshotLanguage = language };
                 _cached = result;
                 _cachedAt = Environment.TickCount64;
                 _cachedLanguage = language;
                 _cachedGeneration = generation;
-                SnapshotAvailable?.Invoke(result);
+                Publish(result);
                 return result;
             }
         }
