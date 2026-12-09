@@ -41,6 +41,26 @@ public class ServicingAndConsentTests
         Assert.Equal(new[] { 33 }, whole.Values);
     }
 
+    private sealed class ThrowingProgress : IProgress<int>
+    {
+        public void Report(int value) => throw new InvalidOperationException("fixture");
+    }
+
+    [Fact]
+    public async Task BrokenProgressObserverCannotInterruptNativeOutputDrain()
+    {
+        var source = "20% " + new string('x', 5000) + " 100% done";
+        var reader = new ServicingOutput.ProgressReader(new StringReader(source), new ThrowingProgress());
+        Assert.Equal(source, await HealthCleanupService.ReadBoundedOutputAsync(reader));
+    }
+
+    [Fact]
+    public void UnreadableRegistryValueIsNotMissing()
+    {
+        Assert.Equal(RegistryBackupState.Conflict, HealthCleanupService.ClassifyMuiValue(
+            "saved", null, Microsoft.Win32.RegistryValueKind.Unknown));
+    }
+
     [Fact]
     public void SfcIsDecodedAsUtf16AndOtherToolsAsOem()
     {

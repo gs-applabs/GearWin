@@ -44,8 +44,8 @@ namespace OptimizerWpf.Services
                 if (!root.TryGetProperty("tag_name", out var tagEl) || tagEl.ValueKind != JsonValueKind.String) return null;
                 var tag = tagEl.GetString()!;
                 if (!ReleaseVersion.TryParse(tag, out var version) || version.IsPrerelease) return null;
-                if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
-                if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
+                if (root.TryGetProperty("draft", out var d) && d.ValueKind != JsonValueKind.False) return null;
+                if (root.TryGetProperty("prerelease", out var p) && p.ValueKind != JsonValueKind.False) return null;
                 var notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
                 var fallbackPage = $"https://github.com/{owner}/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
                 var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
@@ -55,10 +55,12 @@ namespace OptimizerWpf.Services
                 {
                     foreach (var a in arr.EnumerateArray())
                     {
+                        if (a.ValueKind != JsonValueKind.Object) continue;
                         var name = a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
                         var url = a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                         if (name.Length == 0 || !IsRepoDownloadUrl(url, owner, repo)) continue;
-                        var size = a.TryGetProperty("size", out var s) && s.TryGetInt64(out var sz) ? sz : 0;
+                        var size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number &&
+                            s.TryGetInt64(out var sz) && sz >= 0 ? sz : 0;
                         var digest = SelfUpdateService.ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);
                         assets.Add(new ReleaseAsset(name, url!, size, digest));
                     }

@@ -161,7 +161,7 @@ namespace OptimizerWpf.Services
         private const string MuiPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
         private static readonly object RegistryGate = new();
         internal sealed record MuiBackup(string Name, string Value);
-        private const int MaxRegistryBackupBytes = 1024 * 1024;
+        private const int MaxRegistryBackupBytes = ProtectedOperationJournal.MaxJournalBytes;
 
         internal static MuiBackup ParseMuiBackup(Stream stream)
         {
@@ -243,9 +243,21 @@ namespace OptimizerWpf.Services
 
         internal static RegistryBackupState ClassifyMuiValue(string expected, object? current, RegistryValueKind? kind)
         {
-            if (current == null) return RegistryBackupState.Ready;
+            if (current == null) return kind == null ? RegistryBackupState.Ready : RegistryBackupState.Conflict;
             return current is string text && kind == RegistryValueKind.String && text == expected
                 ? RegistryBackupState.AlreadyRestored : RegistryBackupState.Conflict;
+        }
+
+        private static RegistryBackupState ReadMuiState(RegistryKey? key, MuiBackup record)
+        {
+            if (key == null) return RegistryBackupState.Ready;
+            var value = key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            // GetValue can return null for an unsupported value. Verify actual absence
+            // rather than overwriting a registry entry that cannot be decoded.
+            if (value == null)
+                return key.GetValueNames().Any(name => string.Equals(name, record.Name, StringComparison.OrdinalIgnoreCase))
+                    ? RegistryBackupState.Conflict : RegistryBackupState.Ready;
+            return ClassifyMuiValue(record.Value, value, key.GetValueKind(record.Name));
         }
 
         private static RegistryBackupEntry InspectRegistryBackup(RegistryBackupEntry entry, RegistryKey? key)
@@ -254,9 +266,7 @@ namespace OptimizerWpf.Services
             try
             {
                 var record = ReadTrustedMuiBackup(entry.FullPath);
-                var value = key?.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                var kind = value != null ? key!.GetValueKind(record.Name) : (RegistryValueKind?)null;
-                return entry with { State = ClassifyMuiValue(record.Value, value, kind), TargetName = record.Name };
+                return entry with { State = ReadMuiState(key, record), TargetName = record.Name };
             }
             catch { return entry with { State = RegistryBackupState.Invalid }; }
         }
@@ -302,14 +312,13 @@ namespace OptimizerWpf.Services
                     using var key = Registry.CurrentUser.CreateSubKey(MuiPath);
                     if (key == null) return false;
                     // Never overwrite a value recreated by Windows or another application.
-                    var existing = key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                    var kind = existing != null ? key.GetValueKind(record.Name) : (RegistryValueKind?)null;
-                    var state = ClassifyMuiValue(record.Value, existing, kind);
+                    var state = ReadMuiState(key, record);
                     if (state == RegistryBackupState.AlreadyRestored) return true;
                     if (state != RegistryBackupState.Ready) return false;
+                    if (ReadMuiState(key, record) != RegistryBackupState.Ready) return false;
                     key.SetValue(record.Name, record.Value, RegistryValueKind.String);
-                    return key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string restored &&
-                        restored == record.Value && key.GetValueKind(record.Name) == RegistryValueKind.String;
+                    key.Flush();
+                    return ReadMuiState(key, record) == RegistryBackupState.AlreadyRestored;
                 }
                 catch { return false; }
             }
@@ -347,10 +356,11 @@ namespace OptimizerWpf.Services
                             if (!IsConfirmedMissingLocalPath(target) || key.GetValue(record.Name, null) is not string value ||
                                 value != record.Value || key.GetValueKind(record.Name) != RegistryValueKind.String) return false;
                             key.DeleteValue(record.Name, throwOnMissingValue: true);
-                            if (key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null)
+                            key.Flush();
+                            if (ReadMuiState(key, record) != RegistryBackupState.Ready)
                                 return false;
                         }
-                        return staged.All(record => key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) == null);
+                        return staged.All(record => ReadMuiState(key, record) == RegistryBackupState.Ready);
                     }
                     catch { return false; }
                     finally { HealthScoreService.Invalidate(); }

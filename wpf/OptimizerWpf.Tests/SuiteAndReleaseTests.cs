@@ -457,6 +457,38 @@ namespace OptimizerWpf.Tests
 
     public class ReleaseAndInstallerTests
     {
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("42")]
+        [InlineData("\"unexpected\"")]
+        public void MalformedAssetEntryDoesNotCrashReleaseParsing(string entry)
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"assets\":[" + entry + "]}";
+            var release = GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin");
+            Assert.NotNull(release);
+            Assert.Empty(release!.Assets);
+        }
+
+        [Theory]
+        [InlineData("\"false\"")]
+        [InlineData("null")]
+        [InlineData("1")]
+        public void MalformedDraftFlagDoesNotPublishRelease(string flag)
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"draft\":" + flag + "}";
+            Assert.Null(GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin"));
+        }
+
+        [Fact]
+        public void MalformedAssetSizeDoesNotThrow()
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"assets\":[{\"name\":\"GearWin-Setup-9.9.9.exe\",\"browser_download_url\":\"https://github.com/gs-applabs/GearWin/releases/download/v9.9.9/GearWin-Setup-9.9.9.exe\",\"size\":\"unknown\"}]}";
+            var release = GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin");
+            Assert.NotNull(release);
+            Assert.Equal(0L, Assert.Single(release!.Assets).Size);
+        }
+
         private const string Owner = "gs-applabs";
 
         private static string ReleaseJson(string tag, string sha = "", bool prerelease = false, string assetUrl = "", string assetName = "GearWin-Setup-9.9.9.exe")
