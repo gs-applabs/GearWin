@@ -37,7 +37,7 @@ namespace OptimizerWpf.Tests
             var failures = new List<string>();
             var greek = new SortedSet<string>(StringComparer.Ordinal);
             var bindings = new BindingListener();
-            int pages = 0, pictures = 0;
+            int pages = 0, pictures = 0, statusLayouts = 0;
             Exception? error = null;
 
             var thread = new Thread(() =>
@@ -111,7 +111,72 @@ namespace OptimizerWpf.Tests
                         }
                     }
 
-                    if (ThemeManager.IsDarkMode != startedDark) ThemeManager.ToggleLightDark();
+                    // Complement the full 14-language page sweep with the actual
+                    // status surface in every palette/skin and configured menu mode.
+                    var settings = AppSettingsService.Current;
+                    var oldMode = settings.MenuMode;
+                    var oldPosition = settings.SidebarPosition;
+                    var oldSidebar = settings.SidebarEnabled;
+                    var oldPair = ThemeManager.CurrentPair;
+                    try
+                    {
+                        var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("StatusDetailsToggle");
+                        var scroll = (ScrollViewer)window.FindName("StatusScroll");
+                        var details = (TextBox)window.FindName("TxtStatusDetails");
+                        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+                        {
+                            ThemeManager.PreviewTheme(pair);
+                            for (int palette = 0; palette < 2; palette++)
+                            {
+                                if (palette == 1) ThemeManager.ToggleLightDark();
+                                foreach (var (menu, position) in new[] {
+                                    ("Classic", "Left"), ("Sidebar", "Left"),
+                                    ("Sidebar", "Right"), ("HorizontalModern", "Right") })
+                                {
+                                    settings.MenuMode = menu;
+                                    settings.SidebarPosition = position;
+                                    settings.SidebarEnabled = menu == "Sidebar";
+                                    window.ApplyMenuModeVisibility();
+                                    foreach (var language in new[] { "en", "ar" })
+                                    {
+                                        LanguageService.SetLanguage(language);
+                                        window.SelectTab("Home");
+                                        foreach (var width in new[] { 960.0, 1440.0 })
+                                        {
+                                            where = $"{pair.DisplayName}/{ThemeManager.IsDarkMode}/{menu}/{position}/{language}/{width}/status";
+                                            window.Width = width;
+                                            var message = "gearwin-status-fixture " + string.Join(" ", Enumerable.Repeat("long diagnostic result", 40));
+                                            using (var scope = StatusService.BeginScope(message))
+                                            {
+                                                toggle.IsChecked = true;
+                                                Pump(20);
+                                                window.UpdateLayout();
+                                                statusLayouts++;
+                                                if (!toggle.IsVisible || !details.IsVisible || details.ActualWidth <= 0 ||
+                                                    !details.Text.Contains(message, StringComparison.Ordinal) ||
+                                                    scroll.ScrollableWidth <= 0)
+                                                    failures.Add($"{where}: full status details not reachable");
+                                                toggle.IsChecked = false;
+                                                window.UpdateLayout();
+                                                if (details.Visibility != Visibility.Collapsed)
+                                                    failures.Add($"{where}: collapse did not hide details");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        settings.MenuMode = oldMode;
+                        settings.SidebarPosition = oldPosition;
+                        settings.SidebarEnabled = oldSidebar;
+                        ThemeManager.PreviewTheme(oldPair);
+                        if (ThemeManager.IsDarkMode != startedDark) ThemeManager.ToggleLightDark();
+                        window.ApplyMenuModeVisibility();
+                    }
+
                     LanguageService.SetLanguage("el");
                     dialogs.Stop();
                     window.Close();
@@ -123,7 +188,7 @@ namespace OptimizerWpf.Tests
             bool finished = thread.Join(TimeSpan.FromMinutes(25));
 
             var report = new StringBuilder()
-                .AppendLine($"pages visited: {pages}").AppendLine($"screenshots: {pictures}")
+                .AppendLine($"pages visited: {pages}").AppendLine($"screenshots: {pictures}").AppendLine($"status layouts: {statusLayouts}")
                 .AppendLine($"failures: {failures.Count}");
             foreach (var line in failures) report.AppendLine("  " + line);
             report.AppendLine($"binding errors (distinct): {bindings.Messages.Count}");
@@ -135,6 +200,7 @@ namespace OptimizerWpf.Tests
 
             Assert.True(finished, "UI sweep timed out");
             if (error != null) throw new Exception("UI sweep failed", error);
+            Assert.Equal(ThemeCatalog.AllIncludingSkins.Count * 2 * 4 * 2 * 2, statusLayouts);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(50)));
             Assert.True(greek.Count == 0, "Greek text in another language: " + string.Join(Environment.NewLine, greek.Take(50)));
         }
