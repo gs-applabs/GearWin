@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:tr="clr-namespace:OptimizerWpf"
              xmlns:views="clr-namespace:OptimizerWpf.Views"
+             xmlns:svc="clr-namespace:OptimizerWpf.Services"
              mc:Ignorable="d">
     <!-- Σύστημα - port του Optimizer.ps1's $tabSystem (~15622-16518). Βλ. SystemService.cs. -->
     <UserControl.Resources>
@@ -94,8 +95,12 @@
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_OsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                            <DockPanel Grid.Column="1" LastChildFill="True">
+                                <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}"/>
+                                <TextBlock Text="{tr:Tr Sys_OsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                            </DockPanel>
                         </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <ItemsControl x:Name="ListOsInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
                     </StackPanel>
                 </Border>
@@ -223,8 +228,12 @@
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr System_Storage}" Style="{StaticResource CardTitleStyle}"/>
+                        <DockPanel Grid.Column="1" LastChildFill="True">
+                            <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}"/>
+                            <TextBlock Text="{tr:Tr System_Storage}" Style="{StaticResource CardTitleStyle}"/>
+                        </DockPanel>
                     </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,10">
                         <Button x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
                         <Button x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>
