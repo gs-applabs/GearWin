@@ -7,7 +7,10 @@ using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    public record HealthIssue(string Title, string FixType);
+    public record HealthIssue(string Title, string FixType)
+    {
+        public string? SubjectKey { get; init; }
+    }
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
@@ -43,7 +46,14 @@ namespace OptimizerWpf.Services
                 return _sharedScan = GearWinCore.RunAsync(CoreWork.HealthScan, () => System.Threading.Tasks.Task.Run(() => GetSnapshot(false)), priority);
             }
         }
-        public static void Invalidate() => System.Threading.Interlocked.Increment(ref _generation);
+        internal static event Action<HealthResult>? SnapshotAvailable;
+        internal static event Action? Invalidated;
+
+        public static void Invalidate()
+        {
+            System.Threading.Interlocked.Increment(ref _generation);
+            Invalidated?.Invoke();
+        }
 
         private static HealthResult GetSnapshot(bool fresh)
         {
@@ -53,12 +63,16 @@ namespace OptimizerWpf.Services
                 var language = LanguageService.Current;
                 var generation = System.Threading.Volatile.Read(ref _generation);
                 if (!fresh && _cached != null && _cachedLanguage == language && _cachedGeneration == generation && IsFresh(Environment.TickCount64, _cachedAt))
+                {
+                    SnapshotAvailable?.Invoke(_cached);
                     return _cached;
+                }
                 var result = ComputeCore();
                 _cached = result;
                 _cachedAt = Environment.TickCount64;
                 _cachedLanguage = language;
                 _cachedGeneration = generation;
+                SnapshotAvailable?.Invoke(result);
                 return result;
             }
         }
@@ -90,7 +104,7 @@ namespace OptimizerWpf.Services
         }
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
-            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown"));
+            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown") { SubjectKey = subjectKey });
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {
