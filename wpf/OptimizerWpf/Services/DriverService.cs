@@ -1077,7 +1077,7 @@ try {
                     return DriverRestoreResult.NotRun with { Rejected = true };
                 if (DriverBackupManifest.ManifestDigest(source) != initialDigest)
                     return DriverRestoreResult.NotRun with { Rejected = true };
-                var stage = SecureStorage.NewPrivateTempDir("driver_restore");
+                var stage = SecureStorage.NewPrivateTempDir("driver_restore", administratorsOnly: true);
                 try
                 {
                     await Task.Run(() => DriverBackupManifest.CopyToProtectedStage(source, stage, initialManifest, initialDigest));
