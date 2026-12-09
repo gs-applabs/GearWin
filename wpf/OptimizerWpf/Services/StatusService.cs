@@ -156,7 +156,7 @@ namespace OptimizerWpf.Services
                 return new Scope(this, entry);
             }
 
-            private string Combine() => string.Join("  •  ", _active.Select(e => e.Message).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct());
+            private string Combine() => string.Join("  •  ", _active.Select(e => e.Display).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct());
             internal void Update(Scope scope, string message, Func<string>? render = null)
             {
                 lock (_lock)
