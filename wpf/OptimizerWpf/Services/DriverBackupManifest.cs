@@ -81,7 +81,9 @@ internal static class DriverBackupManifest
             var destination = Path.GetFullPath(Path.Combine(stage, Path.GetRelativePath(source, file)));
             if (!MaintenancePaths.IsWithin(stage, destination))
                 throw new IOException("Invalid driver staging target.");
-            SecureStorage.SecureDirectory(Path.GetDirectoryName(destination)!);
+            var parent = Path.GetDirectoryName(destination)!;
+            Directory.CreateDirectory(parent); // inherit the admin-only staging ACL
+            if (!SecureStorage.IsDirectoryAdminOnlyWritable(parent)) throw new IOException("Unsafe staged directory.");
             using (var input = OpenSnapshotFile(file))
             {
                 if (input.Length > maxBytes - total) throw new IOException("Driver staging exceeds size limit.");
