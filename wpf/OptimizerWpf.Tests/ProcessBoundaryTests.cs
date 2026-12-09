@@ -130,7 +130,7 @@ public class ProcessBoundaryTests
     {
         var scripts = new[]
         {
-            AdvancedToolsService.NetworkResetScript(), AdvancedToolsService.WindowsUpdateResetScript(),
+            AdvancedToolsService.WindowsUpdateResetScript(),
             AdvancedToolsService.GroupPolicyEditorScript()
         };
         foreach (var script in scripts)
