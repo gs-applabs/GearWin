@@ -176,6 +176,27 @@ internal sealed class OperationCoordinator
         }
     }
 
+    // Reserve admission before starting an installer. A failed launch restores
+    // normal admission without cancelling any queued work.
+    internal bool TryLaunchAndStop(Action launch)
+    {
+        ArgumentNullException.ThrowIfNull(launch);
+        lock (_gate)
+        {
+            if (_stopping || _active.Any(r => IsHeavyMutation(r.Kind))) return false;
+            _stopping = true;
+            try { launch(); }
+            catch
+            {
+                _stopping = false;
+                Dispatch();
+                throw;
+            }
+            StopAccepting();
+            return true;
+        }
+    }
+
     internal void StopAccepting()
     {
         lock (_gate)
@@ -299,6 +320,7 @@ internal static class GearWinCore
     }
 
     internal static bool TryStopWhenSafe() => Coordinator.TryStopWhenSafe();
+    internal static bool TryLaunchAndStop(Action launch) => Coordinator.TryLaunchAndStop(launch);
     internal static bool HasHeavyWork => Coordinator.HasHeavyWork;
 
     internal static async Task RunAsync(CoreWork kind, Func<Task> work, CorePriority priority = CorePriority.User, CancellationToken ct = default,
