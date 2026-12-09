@@ -399,7 +399,7 @@ namespace OptimizerWpf.Views
             switch (tag)
             {
                 case "Traces":
-                    mw.SelectTab("Health#0");
+                    mw.SelectTab("Health#2");
                     break;
                 case "Restore":
                     mw.SelectTab("Tweaks");
