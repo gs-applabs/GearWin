@@ -296,8 +296,7 @@ internal static class GearWinCore
     internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        var label = WorkLabel(kind);
-        var status = StatusService.BeginScope(string.Format(LanguageService.T("Core_WaitingStatus"), label));
+        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)));
         IDisposable? local = null, process = null;
         try
         {
@@ -307,7 +306,7 @@ internal static class GearWinCore
                 process = await CoreProcessLease.AcquireAsync(CoreProcessLease.Name, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             }
             ct.ThrowIfCancellationRequested();
-            status.Update(string.Format(LanguageService.T("Core_RunningStatus"), label));
+            status.UpdateLocalized(() => string.Format(LanguageService.T("Core_RunningStatus"), WorkLabel(kind)));
             var work = process == null ? local : new CombinedLease(local, process);
             return new CombinedLease(status, work);
         }
