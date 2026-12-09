@@ -697,18 +697,21 @@
              δακτύλιος είναι ορατός ΜΟΝΟ όσο τρέχει κάτι στο παρασκήνιο (busy=true), κρύβεται στο idle. -->
         <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" Height="46">
             <Grid Margin="24,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                    <Grid x:Name="ActivitySpinner" Width="14" Height="14" Margin="0,0,8,0" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" x:Name="ActivitySpinner" Width="14" Height="14" Margin="0,0,8,0" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
                         </Grid.RenderTransform>
                         <Ellipse Width="14" Height="14" StrokeThickness="2" Stroke="{DynamicResource CardBorderBrush}"/>
                         <Path Data="M 7,0 A 7,7 0 0 1 14,7" StrokeThickness="2" Stroke="{DynamicResource AccentBrush}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Grid>
-                    <TextBlock x:Name="TxtStatus" Text="Κατάσταση: Έτοιμο για χρήση"
+                    <ScrollViewer Grid.Column="1" x:Name="StatusScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="True" PreviewMouseWheel="StatusScroll_PreviewMouseWheel">
+                    <TextBlock x:Name="TxtStatus" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Κατάσταση: Έτοιμο για χρήση"
                                VerticalAlignment="Center"
                                FontSize="11" FontStyle="Italic" Foreground="{DynamicResource StatusTextBrush}"/>
-                </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Border>
 
