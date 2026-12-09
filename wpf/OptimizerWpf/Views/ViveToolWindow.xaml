@@ -66,6 +66,7 @@
 
         <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
             <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                <StackPanel>
                 <ItemsControl x:Name="ListFeatures">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -85,6 +86,25 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Expander Header="ViVeTool — 20" x:Name="CandidateExpander" Margin="4,12,4,4">
+                    <StackPanel>
+                        <TextBlock Text="{tr:Tr Health_WinREStatusUnknown}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        <ItemsControl x:Name="ListCandidates">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource MainBgBrush}" Margin="0,4" Padding="10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding IdText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Evidence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+                </StackPanel>
             </ScrollViewer>
         </Border>
 
