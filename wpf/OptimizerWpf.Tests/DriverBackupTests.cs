@@ -45,6 +45,40 @@ public sealed class DriverBackupTests : IDisposable
         Assert.Equal(DriverBackupManifest.Check.Altered, DriverBackupManifest.Verify(_root));
     }
 
+    [Theory]
+    [InlineData("Architecture", "null")]
+    [InlineData("Windows", "null")]
+    [InlineData("Sha256", "null")]
+    [InlineData("Path", "null")]
+    [InlineData("Sha256", "\"bad\"")]
+    [InlineData("Length", "-1")]
+    public void MalformedManifestFieldsAreRefused(string field, string replacement)
+    {
+        DriverBackupManifest.Write(_root);
+        var path = Path.Combine(_root, DriverBackupManifest.FileName);
+        var json = File.ReadAllText(path);
+        var pattern = "\\\"" + field + "\\\":(?:\\\"[^\\\"]*\\\"|-?[0-9]+)";
+        var changed = new System.Text.RegularExpressions.Regex(pattern).Replace(json, "\"" + field + "\":" + replacement, 1);
+        Assert.NotEqual(json, changed);
+        File.WriteAllText(path, changed);
+        Assert.Equal(DriverBackupManifest.Check.Altered, DriverBackupManifest.Verify(_root));
+    }
+
+    [Fact]
+    public void NullEntryIsRefused()
+    {
+        var path = Path.Combine(_root, DriverBackupManifest.FileName);
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Schema = 1,
+            Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
+            Windows = Environment.OSVersion.Version.ToString(),
+            Files = new object?[] { null }
+        });
+        File.WriteAllText(path, json);
+        Assert.Equal(DriverBackupManifest.Check.Altered, DriverBackupManifest.Verify(_root));
+    }
+
     [Fact]
     public void OneUpToDateOrFailingPackageDoesNotHideTheOthers()
     {

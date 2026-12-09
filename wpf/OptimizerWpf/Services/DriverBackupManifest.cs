@@ -46,23 +46,52 @@ internal static class DriverBackupManifest
     internal static void Write(string root)
     {
         var entries = Files(root).Select(file => Describe(root, file)).OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        if (entries.Count == 0) throw new IOException("Empty driver export.");
         var document = new Document(1, Architecture, Environment.OSVersion.Version.ToString(), entries);
-        using var output = new FileStream(System.IO.Path.Combine(root, FileName), FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(output, document);
-        output.Flush(flushToDisk: true);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(document);
+        if (bytes.Length > MaxManifestBytes) throw new IOException("Driver manifest exceeds limit.");
+        var target = Path.Combine(root, FileName);
+        var stage = Path.Combine(root, ".gearwin-manifest-" + Guid.NewGuid().ToString("N") + ".tmp");
+        bool owned = false;
+        try
+        {
+            using (var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                owned = true;
+                output.Write(bytes);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(stage, target, overwrite: false);
+            owned = false;
+        }
+        finally
+        {
+            if (owned)
+                try { File.Delete(stage); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     // Absent means an export made by an earlier version; it keeps the previous behaviour.
     internal static Check Verify(string root)
     {
-        var path = System.IO.Path.Combine(root, FileName);
-        if (!File.Exists(path)) return Check.Absent;
         try
         {
-            if (new FileInfo(path).Length > MaxManifestBytes) return Check.Altered;
-            var document = JsonSerializer.Deserialize<Document>(File.ReadAllBytes(path));
-            if (document is not { Schema: 1, Files.Count: > 0 }) return Check.Altered;
+            if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true)) return Check.Altered;
+            var path = Path.Combine(root, FileName);
+            // File.Exists suppresses access errors. Only confirmed absence permits legacy handling.
+            var status = MaintenancePaths.ClassifyLocalPath(path, allowRemovable: true);
+            if (status == MaintenancePaths.PathStatus.Missing) return Check.Absent;
+            if (status != MaintenancePaths.PathStatus.Ordinary) return Check.Altered;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length <= 0 || stream.Length > MaxManifestBytes) return Check.Altered;
+            var document = JsonSerializer.Deserialize<Document>(stream);
+            if (document is not { Schema: 1, Files.Count: > 0 } ||
+                document.Files.Count > MaxFiles || string.IsNullOrWhiteSpace(document.Architecture) ||
+                string.IsNullOrWhiteSpace(document.Windows)) return Check.Altered;
             if (!document.Architecture.Equals(Architecture, StringComparison.OrdinalIgnoreCase)) return Check.WrongArchitecture;
+            if (document.Files.Any(entry => entry == null || string.IsNullOrWhiteSpace(entry.Path) ||
+                entry.Length < 0 || entry.Sha256 == null || entry.Sha256.Length != 64 ||
+                !entry.Sha256.All(Uri.IsHexDigit))) return Check.Altered;
             var expected = document.Files.ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase);
             int matched = 0;
             foreach (var file in Files(root))
