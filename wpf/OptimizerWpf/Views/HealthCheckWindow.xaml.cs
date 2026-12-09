@@ -415,15 +415,9 @@ namespace OptimizerWpf.Views
                     // reboot/startup/restore point) ΔΕΝ διορθώνονται αυτόματα εδώ - πηγαίνει στην
                     // καρτέλα Σύστημα για χειροκίνητο έλεγχο/ενέργεια.
                     // Προορισμός ανάλογα με το πρώτο εύρημα: εκκίνηση -> Εκκίνηση, σημείο επαναφοράς -> Αντίγραφα, ασφάλεια -> Ασφάλεια.
-                    var first = _scoreResult?.Issues.FirstOrDefault()?.FixType;
-                    mw.SelectTab(first switch
-                    {
-                        "Startup" => "Optimization#2",
-                        "RestorePoint" => "System#1",
-                        "Defender" or "DefenderOtherAV" => "Network#0",
-                        "Storage" => "Health#2",
-                        _ => "Health",
-                    });
+                    var first = _scoreResult?.Issues.FirstOrDefault();
+                    var leaf = first == null ? null : HealthAttentionState.Leaf(first);
+                    mw.SelectTab(leaf == null ? "Health" : HealthAttentionState.Route(leaf) ?? "Health");
                     break;
                 default:
                     return;
