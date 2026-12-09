@@ -121,7 +121,7 @@ namespace OptimizerWpf.Services
 
         internal static Task<ResetResult> ResetAsync(bool renewDhcp) =>
             GearWinCore.RunAsync(CoreWork.NetworkChange, () =>
-                ExecuteResetPlanAsync(renewDhcp, RememberStaticSettingsAsync, RunResetStepAsync), mutation: true);
+                ExecuteResetPlanAsync(renewDhcp, RememberStaticSettingsAsync, RunResetStepAsync));
 
         public static async Task<string> FullResetAsync() => (await ResetAsync(true)).Describe();
 
