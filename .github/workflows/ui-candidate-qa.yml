@@ -1,0 +1,45 @@
+name: Exact candidate UI acceptance
+on:
+  push:
+    branches: [qa/7102-intro-fc443017]
+    paths: ['.github/workflows/ui-candidate-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ui-sweep:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fc443017c79f1c38b182b328491dfd990555a908
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Confirm exact source identity
+        shell: powershell
+        run: |
+          if ((git rev-parse HEAD) -ne 'fc443017c79f1c38b182b328491dfd990555a908') { throw 'Unexpected source SHA' }
+      - name: Every page in 14 languages, dark and light
+        shell: powershell
+        env:
+          GEARWIN_TEST_HOST: '1'
+          GEARWIN_UI_SWEEP: ${{ runner.temp }}/ui-sweep
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiSweepTests --logger 'console;verbosity=detailed' --blame-hang-timeout 30m --blame-hang-dump-type none
+      - name: Click every control of the secondary windows
+        if: always()
+        shell: powershell
+        env:
+          GEARWIN_UI_CLICKTHROUGH: '1'
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UIAutomationClickThroughTests --logger 'console;verbosity=detailed' --blame-hang-timeout 15m --blame-hang-dump-type none
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-sweep-${{ matrix.os }}
+          path: ${{ runner.temp }}/ui-sweep
+          if-no-files-found: warn
