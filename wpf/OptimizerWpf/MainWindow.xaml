@@ -16,6 +16,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:OptimizerWpf"
         xmlns:views="clr-namespace:OptimizerWpf.Views"
+        xmlns:svc="clr-namespace:OptimizerWpf.Services"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
         Title="GearWin - Complete PC Care"
@@ -62,6 +63,8 @@
              με την εμφάνιση/απόκρυψη του dot. -->
         <Storyboard x:Key="PulseAttentionDotStoryboard" RepeatBehavior="Forever" AutoReverse="True">
             <DoubleAnimation Storyboard.TargetName="DotHealthAttention" Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:1"/>
+            <DoubleAnimation Storyboard.TargetName="DotNetworkAttention" Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:1"/>
+            <DoubleAnimation Storyboard.TargetName="DotSystemAttention" Storyboard.TargetProperty="Opacity" From="1" To="0.3" Duration="0:0:1"/>
         </Storyboard>
     </Window.Resources>
     <!--
@@ -599,16 +602,11 @@
                 <StackPanel Orientation="Horizontal">
                     <views:HeaderGlyphIcon Kind="Heart" Width="20" Height="20" Margin="0,0,7,0"/>
                     <TextBlock x:Name="LblTabHealth" Text="Υγεία &amp; Συντήρηση"/>
-                    <!-- ΝΕΟ (roadmap: "ένδειξη προσοχής στο tab strip") - μικρή κόκκινη κουκκίδα, ορατή
-                         μόνο όταν η Βαθμολογία Υγείας είναι χαμηλή (βλ. MainWindow.xaml.cs's
-                         CheckHealthAttentionAsync, υπολογίζεται μία φορά στην εκκίνηση). -->
-                    <Ellipse x:Name="DotHealthAttention" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0"
-                             VerticalAlignment="Top" Visibility="Collapsed"
-                             ToolTip="{local:Tr Home_HealthAttentionTooltip}"/>
+                    <Ellipse x:Name="DotHealthAttention" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Health].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Health].Message}"/>
                 </StackPanel>
             </RadioButton>
             <RadioButton Tag="Network" Style="{StaticResource TabPillStyle}" Checked="TabButton_Checked">
-                <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Shield" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabNetwork" Text="Δίκτυο &amp; Ασφάλεια"/></StackPanel>
+                <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Shield" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabNetwork" Text="Δίκτυο &amp; Ασφάλεια"/><Ellipse x:Name="DotNetworkAttention" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Network].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Network].Message}"/></StackPanel>
             </RadioButton>
             <RadioButton Tag="GamesMedia" Style="{StaticResource TabPillStyle}" Checked="TabButton_Checked">
                 <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Gamepad" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabGamesMedia" Text="Παιχνίδια &amp; Πολυμέσα"/></StackPanel>
@@ -617,7 +615,7 @@
                 <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Wrench" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabTweaks" Text="Επιπλέον Ρυθμίσεις"/></StackPanel>
             </RadioButton>
             <RadioButton Tag="System" Style="{StaticResource TabPillStyle}" Checked="TabButton_Checked">
-                <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Monitor" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabSystem" Text="Σύστημα"/></StackPanel>
+                <StackPanel Orientation="Horizontal"><views:HeaderGlyphIcon Kind="Monitor" Width="20" Height="20" Margin="0,0,7,0"/><TextBlock x:Name="LblTabSystem" Text="Σύστημα"/><Ellipse x:Name="DotSystemAttention" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[System].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[System].Message}"/></StackPanel>
             </RadioButton>
         </StackPanel>
         </ScrollViewer>
