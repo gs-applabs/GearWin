@@ -68,7 +68,7 @@ namespace OptimizerWpf.Views
                 foreach (var row in _rows)
                 {
                     row.StateText = LanguageService.T("Vive_Checking");
-                    var state = await ViveToolService.QueryStateAsync(row.Feature.Ids[0]);
+                    var state = await ViveToolService.QueryGroupAsync(row.Feature.Ids);
                     if (_closed) return;
                     row.State = state;
                     row.IsOn = state == ViveFeatureState.Enabled;
@@ -77,6 +77,8 @@ namespace OptimizerWpf.Views
                         ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
                         ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
                         ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
+                        ViveFeatureState.Mixed => LanguageService.T("Health_WinREStatusUnknown") + " (Mixed)",
+                        ViveFeatureState.Default => LanguageService.T("Health_WinREStatusUnknown") + " (Default)",
                         _ => LanguageService.T("Health_WinREStatusUnknown"),
                     };
                 }
@@ -89,21 +91,39 @@ namespace OptimizerWpf.Views
 
         // Port του Win11-style toggle (ρητό αίτημα χρήστη: "δεν έχουν το κουμπί των win11") - ένας
         // διακόπτης ανά χαρακτηριστικό αντί για ζεύγος κουμπιών Ενεργοποίηση/Απενεργοποίηση.
+        private void InvalidateAllRows()
+        {
+            foreach (var row in _rows)
+            {
+                row.State = ViveFeatureState.Unknown;
+                row.IsOn = false;
+                row.StateText = LanguageService.T("Vive_StateUnknownPress");
+            }
+        }
+
+        private string ChangeLabel(string label, System.Collections.Generic.IEnumerable<string> ids)
+        {
+            var values = ids.ToArray();
+            var related = _rows.Where(r => r.Feature.Ids.Intersect(values).Any()).Select(r => r.Feature.Title);
+            return label + " [" + string.Join(", ", values) + "]\n" + string.Join("\n", related.Distinct());
+        }
+
         private async void FeatureToggle_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Win11ToggleSwitch toggle || toggle.Tag is not ViveFeatureRow row) return;
             var enable = toggle.IsChecked;
-            if (!TryBegin()) { row.IsOn = !enable; return; }
+            if (!TryBegin()) { row.IsOn = row.State == ViveFeatureState.Enabled; return; }
             try
             {
-                if (!ConfirmFeatureChange(row.Feature.Title))
+                if (!ConfirmFeatureChange(ChangeLabel(row.Feature.Title, row.Feature.Ids)))
                 {
-                    row.IsOn = !enable;
+                    row.IsOn = row.State == ViveFeatureState.Enabled;
                     return;
                 }
                 using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
                 var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
                 if (_closed) return;
+                InvalidateAllRows();
                 if (output == null)
                 {
                     row.State = ViveFeatureState.Unknown;
@@ -115,18 +135,12 @@ namespace OptimizerWpf.Views
                 }
                 activity.End(LanguageService.T("Ready"));
                 // Overlapping feature groups may have changed; require a fresh read before claiming state.
-                foreach (var other in _rows)
-                {
-                    other.State = ViveFeatureState.Unknown;
-                    other.StateText = LanguageService.T("Vive_StateUnknownPress");
-                }
-                row.StateText = $"{LanguageService.T("Vive_StatusPrefix")}{(enable ? LanguageService.T("Vive_EnabledWord") : LanguageService.T("Vive_DisabledWord"))}{LanguageService.T("Vive_RestartNeededSuffix")}";
+                row.StateText = LanguageService.T("Vive_StateUnknownPress") + LanguageService.T("Vive_RestartNeededSuffix");
                 await OfferRestartAsync(row.Feature.Title);
             }
             catch (System.Exception ex)
             {
-                row.State = ViveFeatureState.Unknown;
-                row.StateText = LanguageService.T("Health_WinREStatusUnknown");
+                if (!_closed) InvalidateAllRows();
                 ReportFailure(ex);
             }
             finally { EndOperation(); }
@@ -144,7 +158,7 @@ namespace OptimizerWpf.Views
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): δεχόταν οποιοδήποτε μη-κενό κείμενο - port της
             // επικύρωσης του ps1 original (~17609/17618, regex ^\d{4,10}$) πριν σταλεί στο ViVeTool.
             var id = TxtCustomId.Text.Trim();
-            if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^\d{4,10}$"))
+            if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[0-9]{4,10}\z") || !uint.TryParse(id, out var value) || value == 0)
             {
                 ThemedMessageBox.Show(LanguageService.T("Vive_InvalidIdMsg"), LanguageService.T("Vive_InvalidIdTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -152,15 +166,11 @@ namespace OptimizerWpf.Views
             if (!TryBegin()) return;
             try
             {
-                if (!ConfirmFeatureChange(id)) return;
+                if (!ConfirmFeatureChange(ChangeLabel(id, new[] { id }))) return;
                 using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
                 var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
                 if (_closed) return;
-                foreach (var row in _rows)
-                {
-                    row.State = ViveFeatureState.Unknown;
-                    row.StateText = LanguageService.T("Vive_StateUnknownPress");
-                }
+                InvalidateAllRows();
                 if (output == null)
                 {
                     ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedShortMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
@@ -169,7 +179,7 @@ namespace OptimizerWpf.Views
                 activity.End(LanguageService.T("Ready"));
                 await OfferRestartAsync($"Feature ID {id}");
             }
-            catch (System.Exception ex) { ReportFailure(ex); }
+            catch (System.Exception ex) { if (!_closed) InvalidateAllRows(); ReportFailure(ex); }
             finally { EndOperation(); }
         }
 
