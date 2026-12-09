@@ -194,9 +194,8 @@ namespace OptimizerWpf.Tests
                 var view = new UserControl { Content = root };
 
                 Assert.True(TabLayout.ApplySections(view, "Health", new HashSet<string> { "Backups" }));
-                Assert.Equal(2, root.Children.Count);
-                Assert.Same(backup, root.Children[0]);
-                Assert.Same(nested, root.Children[1]);
+                Assert.Single(root.Children);
+                Assert.Same(nested, root.Children[0]);
                 Assert.Equal(3, inner.Children.Count);
             });
         }
@@ -354,6 +353,7 @@ namespace OptimizerWpf.Tests
         [Theory]
         [InlineData("Health_RegistryCleaner")]
         [InlineData("Health_ScanRegistry")]
+        [InlineData("Health_RegBackupHistory")]
         public void RegistryCleanerIsOnlyInCleanupAndSearchFollowsIt(string key)
         {
             RunSta(() =>
