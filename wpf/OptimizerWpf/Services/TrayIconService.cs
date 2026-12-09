@@ -35,6 +35,14 @@ namespace OptimizerWpf.Services
         public static bool IsExiting { get; private set; }
 
         // Πραγματική έξοδος (το X του παραθύρου απλώς κρύβει στο tray) - tray μενού ΚΑΙ κλασικό μενού.
+        internal static bool TryExitForUpdate(Action launch)
+        {
+            if (IsExiting || !GearWinCore.TryLaunchAndStop(launch)) return false;
+            IsExiting = true;
+            System.Windows.Application.Current.Shutdown();
+            return true;
+        }
+
         public static void ExitApplication()
         {
             if (!GearWinCore.TryStopWhenSafe())
