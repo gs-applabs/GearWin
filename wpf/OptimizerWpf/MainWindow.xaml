@@ -695,10 +695,11 @@
              καλεί StatusService.SetBusy/SetIdle (βλ. HomeView/OptimizationView code-behind) και η
              γραμμή κατάστασης + το εικονίδιο ενημερώνονται αυτόματα - βλ. MainWindow.xaml.cs. Ο
              δακτύλιος είναι ορατός ΜΟΝΟ όσο τρέχει κάτι στο παρασκήνιο (busy=true), κρύβεται στο idle. -->
-        <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" Height="46">
-            <Grid Margin="24,0">
-                <Grid VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" MinHeight="46">
+            <Grid Margin="24,4">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Grid.Row="0" MinHeight="38" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Grid Grid.Column="0" x:Name="ActivitySpinner" Width="14" Height="14" Margin="0,0,8,0" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <RotateTransform x:Name="SpinnerRotate" Angle="0"/>
@@ -711,7 +712,15 @@
                                VerticalAlignment="Center"
                                FontSize="11" FontStyle="Italic" Foreground="{DynamicResource StatusTextBrush}"/>
                     </ScrollViewer>
+                    <ToggleButton Grid.Column="2" x:Name="StatusDetailsToggle" Content="▴" MinWidth="40" Margin="8,0,0,0"
+                                  AutomationProperties.Name="{local:Tr StatusPrefix}" ToolTip="{local:Tr StatusPrefix}"
+                                  Checked="StatusDetails_Changed" Unchecked="StatusDetails_Changed"/>
                 </Grid>
+                <TextBox Grid.Row="1" x:Name="TxtStatusDetails" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="180"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"
+                         Foreground="{DynamicResource TextBrush}" Background="{DynamicResource MainBgBrush}"
+                         BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,4,0,4" Padding="8"
+                         AutomationProperties.Name="{local:Tr StatusPrefix}"/>
             </Grid>
         </Border>
 
