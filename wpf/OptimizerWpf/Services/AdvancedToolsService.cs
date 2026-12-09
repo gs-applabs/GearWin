@@ -196,15 +196,9 @@ namespace OptimizerWpf.Services
             return key?.GetValue("AutoAdminLogon")?.ToString() == "1";
         }
 
-        public static bool EnableAutologon(string username, string password, string? domain) => ChangeWinlogon(key =>
-        {
-            var values = new List<(string, string?)>
-            {
-                ("DefaultUserName", username), ("DefaultPassword", password), ("AutoAdminLogon", "1"),
-            };
-            if (!string.IsNullOrWhiteSpace(domain)) values.Insert(1, ("DefaultDomainName", domain));
-            return ApplyRegistryStrings(key, values);
-        });
+        // Do not write plaintext Winlogon passwords. Use Microsoft's dedicated
+        // Sysinternals utility for opt-in setup; keep explicit local disable.
+        public static bool EnableAutologon(string username, string password, string? domain) => false;
 
         public static bool DisableAutologon() => ChangeWinlogon(key =>
             ApplyRegistryStrings(key, new (string, string?)[] { ("AutoAdminLogon", "0"), ("DefaultPassword", null) }));
