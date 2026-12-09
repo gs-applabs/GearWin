@@ -19,7 +19,7 @@
 #if Ver < EncodeVer(7,0,0)
   #error GearWin needs Inno Setup 7 or newer (an older compiler writes an older uninstaller that an upgrade keeps; see CHANGELOG 6.9.5)
 #endif
-#define MyAppVersion "7.1.0"
+#define MyAppVersion "7.1.0.2"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/GearWin"
 ; ΝΕΟ - ρητό αίτημα χρήστη: "το όνομα του exe να προσαρμοστεί στο όνομα της εφαρμογής" - πρέπει να
@@ -135,14 +135,14 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; Mandatory post-copy intro; no checkbox, no dependency on optional startup registration.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser
 ; ΝΕΟ - αν επιλέχθηκε το "startwithwindows" task, γράφει το LaunchWithWindowsToTray flag στο
 ; AppSettings.json ΠΡΙΝ την πρώτη εκκίνηση - η ίδια η εφαρμογή (SystemService.EnsureLaunchTaskAsync,
 ; τρέχει σε ΚΑΘΕ εκκίνηση) δημιουργεί τότε την πραγματική εργασία Task Scheduler μόνη της, ίδια
 ; δοκιμασμένη λογική με το χειροκίνητο toggle στις Ρυθμίσεις - καμία διπλή υλοποίηση εδώ.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
-; Automatic intro after successful interactive install; silent deployments never show media.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 

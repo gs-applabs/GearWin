@@ -24,7 +24,7 @@ public partial class App : Application
     // τα δύο σημεία (ο installer/VerHist ενημερώνονταν σωστά, αυτά όχι). Τώρα διαβάζεται μία φορά εδώ,
     // από το πραγματικό AssemblyVersion (που ΠΑΝΤΑ ταιριάζει με το <Version>, βλ. csproj) - αδύνατο να
     // ξαναμείνει stale σε μελλοντικά version bumps.
-    public static string DisplayVersion { get; } = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)}";
+    public static string DisplayVersion { get; } = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!}";
 
     // 6.9.1 - προσβασιμότητα: οι διακόπτες (ToggleSwitchStyle) δεν έχουν δικό τους κείμενο· τους δίνουμε όνομα από την ετικέτα της ίδιας γραμμής
     // (πρώτο μη-κενό TextBlock σε κάποιον από τους 4 πρώτους γονείς), εκτός αν ο προγραμματιστής όρισε ήδη AutomationProperties.Name.
@@ -91,8 +91,6 @@ public partial class App : Application
         // πρέπει να τρέξει η κανονική εκκίνηση (tray, ενημερώσεις, single-instance mutex). Πριν, με ήδη τρέχον GearWin το
         // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
         if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
-        Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
-        Services.PowerShellModulePath.RestrictForElevatedProcess();
         // Installer-only playback, before main application startup or services.
         var intro = Array.IndexOf(e.Args, "--installer-intro");
         if (intro >= 0)
@@ -103,9 +101,11 @@ public partial class App : Application
                 MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
                 MainWindow.Show();
             }
-            catch { Shutdown(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(); }
             return;
         }
+        Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
+        Services.PowerShellModulePath.RestrictForElevatedProcess();
         Services.CrashLogService.Install();
 
         // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.
