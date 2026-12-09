@@ -668,6 +668,13 @@ public partial class MainWindow : Window
         RefreshStatusSnapshot();
     }
 
+    private void StatusScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll || scroll.ScrollableWidth <= 0) return;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
     private void RefreshStatusSnapshot()
     {
         var (message, busy) = StatusService.Snapshot();
