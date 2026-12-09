@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace OptimizerWpf.Services
 {
     public record ViveFeature(string Title, string[] Ids, string Tooltip);
-    public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown }
+    public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown, Default, Mixed }
 
     // Port του Optimizer.ps1's ViVeTool integration (~17378-17709) - "Κρυφές/Πειραματικές
     // Λειτουργίες Windows". Κατεβάζει αυτόματα το vivetool.exe από το επίσημο GitHub repo
@@ -249,28 +249,70 @@ namespace OptimizerWpf.Services
             }
         }
 
-        // Ίδια λογική με το ps1's Test-ViveFeatureState - αριθμητικός EnabledState κωδικός πρώτα
-        // (0/3=disabled, 1/2=enabled), λεκτικό fallback δεύτερο.
-        public static async Task<ViveFeatureState> QueryStateAsync(string firstId)
+        // CLI v0.3.x reports State : Disabled (1), Enabled (2), Default (0).
+        // Multiple configurations may disagree. Never guess effective state from
+        // a substring, first match, or an unknown priority.
+        internal static ViveFeatureState ParseQueryState(string? output, string id, bool userOnly = false)
         {
-            var output = await RunCommandAsync($"/query /id:{firstId}");
-            if (output == null) return ViveFeatureState.Unknown;
-            if (output.Contains("could not be found", StringComparison.OrdinalIgnoreCase) || output.Contains("No feature configurations", StringComparison.OrdinalIgnoreCase))
-                return ViveFeatureState.NotFound;
-
-            var m = System.Text.RegularExpressions.Regex.Match(output, @"(?im)^\s*EnabledState\s*[:=]?\s*(\d)");
-            if (m.Success)
+            if (string.IsNullOrWhiteSpace(output)) return ViveFeatureState.Unknown;
+            var states = new List<ViveFeatureState>();
+            bool matchedId = false, user = false;
+            foreach (var raw in output.Split('\n'))
             {
-                return m.Groups[1].Value switch
+                var line = raw.Trim();
+                var header = System.Text.RegularExpressions.Regex.Match(line, @"^\[(\d+)\]$");
+                if (header.Success)
                 {
-                    "1" or "2" => ViveFeatureState.Enabled,
-                    "0" or "3" => ViveFeatureState.Disabled,
-                    _ => ViveFeatureState.Unknown,
-                };
+                    matchedId = header.Groups[1].Value == id;
+                    user = false;
+                    continue;
+                }
+                if (!matchedId) continue;
+                var priority = System.Text.RegularExpressions.Regex.Match(line, @"^Priority\s*:\s*([A-Za-z]+)\s*\((\d+)\)$");
+                if (priority.Success)
+                {
+                    user = priority.Groups[1].Value == "User" && priority.Groups[2].Value == "8";
+                    continue;
+                }
+                if (userOnly && !user) continue;
+                if (!line.StartsWith("State", StringComparison.Ordinal)) continue;
+                var state = System.Text.RegularExpressions.Regex.Match(line, @"^State\s*:\s*(Default|Disabled|Enabled)\s*\(([012])\)$");
+                states.Add(state.Success ? (state.Groups[1].Value, state.Groups[2].Value) switch
+                {
+                    ("Default", "0") => ViveFeatureState.Default,
+                    ("Disabled", "1") => ViveFeatureState.Disabled,
+                    ("Enabled", "2") => ViveFeatureState.Enabled,
+                    _ => ViveFeatureState.Unknown
+                } : ViveFeatureState.Unknown);
             }
-            if (output.Contains("Enabled", StringComparison.OrdinalIgnoreCase)) return ViveFeatureState.Enabled;
-            if (output.Contains("Disabled", StringComparison.OrdinalIgnoreCase)) return ViveFeatureState.Disabled;
-            return ViveFeatureState.Unknown;
+            if (states.Count == 0)
+                return output.Contains("No configuration for feature ID " + id + " was found", StringComparison.OrdinalIgnoreCase)
+                    ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
+            return CombineStates(states);
+        }
+
+        internal static ViveFeatureState CombineStates(IEnumerable<ViveFeatureState> values)
+        {
+            var states = values.Distinct().ToArray();
+            if (states.Length == 0 || states.Contains(ViveFeatureState.Unknown)) return ViveFeatureState.Unknown;
+            return states.Length == 1 ? states[0] : ViveFeatureState.Mixed;
+        }
+
+        private static bool ValidId(string? id) => id != null &&
+            System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[0-9]{4,10}\z") && uint.TryParse(id, out var value) && value > 0;
+
+        public static async Task<ViveFeatureState> QueryStateAsync(string id)
+        {
+            if (!ValidId(id)) return ViveFeatureState.Unknown;
+            return ParseQueryState(await RunCommandAsync($"/query /store:runtime /id:{id}"), id);
+        }
+
+        internal static async Task<ViveFeatureState> QueryGroupAsync(IEnumerable<string> ids)
+        {
+            var results = new List<ViveFeatureState>();
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
+                results.Add(await QueryStateAsync(id).ConfigureAwait(false));
+            return CombineStates(results);
         }
 
         public static Task<string?> EnableAsync(IEnumerable<string> ids) => ChangeAsync(ids, true);
@@ -278,11 +320,32 @@ namespace OptimizerWpf.Services
 
         private static Task<string?> ChangeAsync(IEnumerable<string> ids, bool enable)
         {
-            var values = ids.ToArray();
-            if (values.Length == 0 || values.Length > 64 || values.Any(id =>
-                !System.Text.RegularExpressions.Regex.IsMatch(id ?? "", @"\A[0-9]{4,10}\z"))) return Task.FromResult<string?>(null);
-            return GearWinCore.RunAsync(CoreWork.TweakChange, () => RunCommandAsync(
-                (enable ? "/enable " : "/disable ") + string.Join(" ", values.Select(id => $"/id:{id}")), mutation: true));
+            var values = ids.Distinct(StringComparer.Ordinal).ToArray();
+            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id)))
+                return Task.FromResult<string?>(null);
+            return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
+            {
+                // Refuse unknown or absent configurations. A successful CLI exit is
+                // not proof of the requested override or of feature availability.
+                foreach (var id in values)
+                    if (await QueryStateAsync(id).ConfigureAwait(false) is ViveFeatureState.Unknown or ViveFeatureState.NotFound)
+                        return null;
+                // Shared IDs must not be disabled as a side effect of another feature.
+                if (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1))
+                    return null;
+                var output = await RunCommandAsync((enable ? "/enable " : "/disable ") +
+                    "/id:" + string.Join(",", values) + " /priority:user /store:both", mutation: true).ConfigureAwait(false);
+                if (output == null) return null;
+                var expected = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
+                foreach (var id in values)
+                {
+                    var boot = await RunCommandAsync($"/query /store:boot /id:{id} /priority:user").ConfigureAwait(false);
+                    var runtime = await RunCommandAsync($"/query /store:runtime /id:{id} /priority:user").ConfigureAwait(false);
+                    if (ParseQueryState(boot, id, true) != expected || ParseQueryState(runtime, id, true) != expected)
+                        return null;
+                }
+                return output;
+            }, mutation: true);
         }
     }
 }
