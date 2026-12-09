@@ -11,6 +11,37 @@ namespace OptimizerWpf.Views
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
         private readonly ObservableCollection<ViveFeatureRow> _rows = new();
+        private bool _busy;
+        private bool _closed;
+
+        private bool TryBegin()
+        {
+            if (_busy || _closed) return false;
+            _busy = true;
+            ListFeatures.IsEnabled = false;
+            BtnRefreshAll.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = false;
+            return true;
+        }
+
+        private void EndOperation()
+        {
+            _busy = false;
+            if (_closed) return;
+            ListFeatures.IsEnabled = true;
+            BtnRefreshAll.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = true;
+        }
+
+        protected override void OnClosed(System.EventArgs e)
+        {
+            _closed = true;
+            base.OnClosed(e);
+        }
+
+        private void ReportFailure(System.Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool operation failed: " + ex.GetType().Name);
+            if (!_closed) TxtStatus.Text = LanguageService.T("Vive_ExecFailedShortMsg");
+        }
 
         public ViveToolWindow()
         {
@@ -29,24 +60,31 @@ namespace OptimizerWpf.Views
 
         private async void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
-            TxtStatus.Text = LanguageService.T("Vive_DownloadCheckInProgress");
-            using var activity = StatusService.BeginScope(LanguageService.T("Vive_CheckingFeatureState"));
-            foreach (var row in _rows)
+            if (!TryBegin()) return;
+            try
             {
-                row.StateText = LanguageService.T("Vive_Checking");
-                var state = await ViveToolService.QueryStateAsync(row.Feature.Ids[0]);
-                row.State = state;
-                row.IsOn = state == ViveFeatureState.Enabled;
-                row.StateText = state switch
+                TxtStatus.Text = LanguageService.T("Vive_DownloadCheckInProgress");
+                using var activity = StatusService.BeginScope(LanguageService.T("Vive_CheckingFeatureState"));
+                foreach (var row in _rows)
                 {
-                    ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
-                    ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
-                    ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
-                    _ => LanguageService.T("Health_WinREStatusUnknown"),
-                };
+                    row.StateText = LanguageService.T("Vive_Checking");
+                    var state = await ViveToolService.QueryStateAsync(row.Feature.Ids[0]);
+                    if (_closed) return;
+                    row.State = state;
+                    row.IsOn = state == ViveFeatureState.Enabled;
+                    row.StateText = state switch
+                    {
+                        ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
+                        ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
+                        ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
+                        _ => LanguageService.T("Health_WinREStatusUnknown"),
+                    };
+                }
+                activity.End(LanguageService.T("Ready"));
+                TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
             }
-            activity.End(LanguageService.T("Ready"));
-            TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
+            catch (System.Exception ex) { ReportFailure(ex); }
+            finally { EndOperation(); }
         }
 
         // Port του Win11-style toggle (ρητό αίτημα χρήστη: "δεν έχουν το κουμπί των win11") - ένας
@@ -55,27 +93,43 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Win11ToggleSwitch toggle || toggle.Tag is not ViveFeatureRow row) return;
             var enable = toggle.IsChecked;
-            if (!ConfirmFeatureChange(row.Feature.Title))
+            if (!TryBegin()) { row.IsOn = !enable; return; }
+            try
             {
-                row.IsOn = !enable;
-                return;
+                if (!ConfirmFeatureChange(row.Feature.Title))
+                {
+                    row.IsOn = !enable;
+                    return;
+                }
+                using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
+                var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
+                if (_closed) return;
+                if (output == null)
+                {
+                    row.State = ViveFeatureState.Unknown;
+                    row.StateText = LanguageService.T("Health_WinREStatusUnknown");
+                    row.IsOn = false;
+                    ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedMsg"),
+                        LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                activity.End(LanguageService.T("Ready"));
+                // Overlapping feature groups may have changed; require a fresh read before claiming state.
+                foreach (var other in _rows)
+                {
+                    other.State = ViveFeatureState.Unknown;
+                    other.StateText = LanguageService.T("Vive_StateUnknownPress");
+                }
+                row.StateText = $"{LanguageService.T("Vive_StatusPrefix")}{(enable ? LanguageService.T("Vive_EnabledWord") : LanguageService.T("Vive_DisabledWord"))}{LanguageService.T("Vive_RestartNeededSuffix")}";
+                await OfferRestartAsync(row.Feature.Title);
             }
-
-            toggle.IsEnabled = false;
-            using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
-            var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
-            activity.End(LanguageService.T("Ready"));
-            toggle.IsEnabled = true;
-
-            if (output == null)
+            catch (System.Exception ex)
             {
-                row.IsOn = !enable;
-                ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedMsg"),
-                    LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                row.State = ViveFeatureState.Unknown;
+                row.StateText = LanguageService.T("Health_WinREStatusUnknown");
+                ReportFailure(ex);
             }
-            row.StateText = $"{LanguageService.T("Vive_StatusPrefix")}{(enable ? LanguageService.T("Vive_EnabledWord") : LanguageService.T("Vive_DisabledWord"))}{LanguageService.T("Vive_RestartNeededSuffix")}";
-            OfferRestart(row.Feature.Title);
+            finally { EndOperation(); }
         }
 
         private async void BtnCustomEnable_Click(object sender, RoutedEventArgs e) => await CustomToggleAsync(enable: true);
@@ -95,27 +149,38 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(LanguageService.T("Vive_InvalidIdMsg"), LanguageService.T("Vive_InvalidIdTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (!ConfirmFeatureChange(id)) return;
-
-            using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
-            var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
-            activity.End(LanguageService.T("Ready"));
-
-            if (output == null)
+            if (!TryBegin()) return;
+            try
             {
-                ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedShortMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                if (!ConfirmFeatureChange(id)) return;
+                using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
+                var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
+                if (_closed) return;
+                foreach (var row in _rows)
+                {
+                    row.State = ViveFeatureState.Unknown;
+                    row.StateText = LanguageService.T("Vive_StateUnknownPress");
+                }
+                if (output == null)
+                {
+                    ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedShortMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                activity.End(LanguageService.T("Ready"));
+                await OfferRestartAsync($"Feature ID {id}");
             }
-            OfferRestart($"Feature ID {id}");
+            catch (System.Exception ex) { ReportFailure(ex); }
+            finally { EndOperation(); }
         }
 
-        private async void OfferRestart(string label)
+        private async System.Threading.Tasks.Task OfferRestartAsync(string label)
         {
+            if (_closed) return;
             var restart = ThemedMessageBox.Show(
                 $"{LanguageService.T("Vive_RestartOfferPrefix")}{label}{LanguageService.T("Vive_RestartOfferSuffix")}",
                 LanguageService.T("Vive_RestartTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (restart == MessageBoxResult.Yes && !await OptimizerWpf.Services.BoundedProcessOutput.SucceedsAsync(
-                    OptimizerWpf.Services.BoundedProcessOutput.Hidden(OptimizerWpf.Services.SystemExecutables.System32("shutdown.exe"), "/r /t 5")))
+            if (!_closed && restart == MessageBoxResult.Yes && !await OptimizerWpf.Services.BoundedProcessOutput.SucceedsAsync(
+                    OptimizerWpf.Services.BoundedProcessOutput.Hidden(OptimizerWpf.Services.SystemExecutables.System32("shutdown.exe"), "/r /t 5")) && !_closed)
                 ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

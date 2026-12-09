@@ -14,6 +14,7 @@ namespace OptimizerWpf.Services
     public static class SecureClipboardService
     {
         private const int ClearAfterSeconds = 30;
+        internal const int MaxClearRetries = 5;
         private const string OwnershipFormat = "GearWin.SensitiveClipboard.Generation";
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool OpenClipboard(IntPtr owner);
@@ -37,13 +38,14 @@ namespace OptimizerWpf.Services
             return bytes != null && new Guid(bytes) == token;
         }
 
+        // True means finished (cleared or no longer ours); false means temporarily unavailable.
         private static bool ClearOwnedSequence(uint sequence)
         {
-            // Validate and empty while holding the native clipboard lock.
             if (!OpenClipboard(IntPtr.Zero)) return false;
             try
             {
-                return ShouldClear(sequence, ClipboardManagerService.GetClipboardSequenceNumber()) && EmptyClipboard();
+                if (!ShouldClear(sequence, ClipboardManagerService.GetClipboardSequenceNumber())) return true;
+                return EmptyClipboard();
             }
             finally { CloseClipboard(); }
         }
@@ -73,18 +75,25 @@ namespace OptimizerWpf.Services
             catch { return; }
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(ClearAfterSeconds) };
             _timer = timer;
+            int retries = 0;
             EventHandler? tick = null;
             tick = (_, _) =>
             {
                 timer.Stop();
-                timer.Tick -= tick;
-                if (!ReferenceEquals(_timer, timer)) return;
-                _timer = null;
-                try
+                if (ReferenceEquals(_timer, timer))
                 {
-                    ClearOwnedSequence(sequence);
+                    bool completed = false;
+                    try { completed = ClearOwnedSequence(sequence); }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Clipboard clear not confirmed: " + ex.GetType().Name); }
+                    if (!completed && retries++ < MaxClearRetries)
+                    {
+                        timer.Interval = TimeSpan.FromSeconds(1);
+                        timer.Start();
+                        return;
+                    }
+                    _timer = null;
                 }
-                catch { /* clipboard locked by another application */ }
+                timer.Tick -= tick;
             };
             timer.Tick += tick;
             timer.Start();

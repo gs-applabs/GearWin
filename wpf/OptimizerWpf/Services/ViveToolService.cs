@@ -7,6 +7,8 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
+using System.Security.Cryptography;
 
 namespace OptimizerWpf.Services
 {
@@ -85,19 +87,58 @@ namespace OptimizerWpf.Services
             asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
 
         private static string RootDir => SecureStorage.RootDir;
-        private static string ToolsDir => Path.Combine(RootDir, "tools", "vivetool");
+        private static string ToolsParent => Path.Combine(RootDir, "tools");
+        private static string ToolsDir => Path.Combine(ToolsParent, "vivetool-verified-v1");
         private static void SecureDirectory(string dir) => SecureStorage.SecureDirectory(dir);
         private static string ExePath => Path.Combine(ToolsDir, "vivetool.exe");
-        private static string LegacyExePath => Path.Combine(AppContext.BaseDirectory, "vivetool.exe");
+        private const string ManifestName = "gearwin-verified-files.json";
+        private static readonly SemaphoreSlim InstallGate = new(1, 1);
+
+        private static string FileDigest(string path)
+        {
+            using var stream = File.OpenRead(path);
+            if (stream.Length > MaxExtractedBytes) throw new IOException("Tool file exceeds limit.");
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+
+        private static bool IsVerifiedInstall(string directory)
+        {
+            try
+            {
+                SecureDirectory(directory);
+                var manifest = Path.Combine(directory, ManifestName);
+                if (!SecureStorage.IsProtectedFile(manifest) || new FileInfo(manifest).Length > 65536) return false;
+                var hashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifest));
+                if (hashes == null || hashes.Count == 0 || hashes.Count > 64 ||
+                    !hashes.Keys.Any(n => n.Equals("vivetool.exe", StringComparison.OrdinalIgnoreCase))) return false;
+                if (Directory.EnumerateDirectories(directory).Any()) return false;
+                var files = Directory.GetFiles(directory);
+                if (files.Length != hashes.Count + 1) return false;
+                foreach (var file in files)
+                {
+                    var name = Path.GetFileName(file);
+                    if (name == ManifestName) continue;
+                    if (!hashes.TryGetValue(name, out var digest) || !SecureStorage.IsProtectedFile(file) ||
+                        !FileDigest(file).Equals(digest, StringComparison.OrdinalIgnoreCase)) return false;
+                }
+                return SecureStorage.IsProtectedExecutable(Path.Combine(directory, "vivetool.exe"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
+            { return false; }
+        }
 
         public static async Task<string?> EnsureAvailableAsync(IProgress<string>? progress = null)
         {
-            if (File.Exists(ExePath))
-            {
-                try { SecureDirectory(RootDir); } catch { return null; } // ποτέ εκτέλεση από φάκελο που δεν μπορεί να κλειδωθεί
-                return ExePath;
-            }
-            if (File.Exists(LegacyExePath)) return LegacyExePath; // εγκατάσταση από παλιότερη έκδοση
+            await InstallGate.WaitAsync().ConfigureAwait(false);
+            try { return await EnsureAvailableCoreAsync(progress).ConfigureAwait(false); }
+            finally { InstallGate.Release(); }
+        }
+
+        private static async Task<string?> EnsureAvailableCoreAsync(IProgress<string>? progress)
+        {
+            if (Directory.Exists(ToolsDir))
+                return IsVerifiedInstall(ToolsDir) ? ExePath : null;
+            // Do not execute legacy or partially extracted copies. Install into a new protected directory.
 
             progress?.Report(LanguageService.T("Vive_Downloading"));
             try
@@ -105,21 +146,23 @@ namespace OptimizerWpf.Services
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }; // χωρίς timeout η λήψη μπορούσε να κρεμάσει για πάντα
                 http.DefaultRequestHeaders.Add("User-Agent", "OptimizerWpf");
                 var json = await http.GetStringAsync("https://api.github.com/repos/thebookisclosed/ViVe/releases/latest");
-                var root = JsonDocument.Parse(json).RootElement;
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
                 string? assetUrl = null;
                 string? assetDigest = null; // "sha256:<hex>" όπως το δημοσιεύει το GitHub API για κάθε asset (αν υπάρχει)
+                var architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
+                var requiredAsset = architecture switch
+                {
+                    System.Runtime.InteropServices.Architecture.Arm64 => "SnapdragonArm64",
+                    System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.X86 => "IntelAmd",
+                    _ => null
+                };
+                if (requiredAsset == null) return null;
                 foreach (var asset in root.GetProperty("assets").EnumerateArray())
                 {
                     var name = asset.GetProperty("name").GetString() ?? "";
-                    if (name.Contains("IntelAmd", StringComparison.OrdinalIgnoreCase)) { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
-                }
-                if (assetUrl == null)
-                {
-                    foreach (var asset in root.GetProperty("assets").EnumerateArray())
-                    {
-                        var name = asset.GetProperty("name").GetString() ?? "";
-                        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
-                    }
+                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains(requiredAsset, StringComparison.OrdinalIgnoreCase))
+                    { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
                 }
                 if (assetUrl == null) throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
                 // Μόνο HTTPS προς το github.com (ή τα δικά του asset hosts) — το URL προέρχεται από απάντηση API.
@@ -141,18 +184,39 @@ namespace OptimizerWpf.Services
                 var exeEntry = archive.Entries.FirstOrDefault(en => string.Equals(en.Name, "ViVeTool.exe", StringComparison.OrdinalIgnoreCase));
                 if (exeEntry == null) throw new InvalidOperationException(LanguageService.T("Vive_ExeNotFound"));
 
-                SecureDirectory(RootDir);
-                Directory.CreateDirectory(ToolsDir);
-                // Αντιγράφουμε ΜΟΝΟ τα αρχεία του φακέλου όπου βρίσκεται το ViVeTool.exe (όχι υποφάκελοι), με όνομα
-                // αρχείου χωρίς διαδρομή (Path.GetFileName) - καμία δυνατότητα "zip slip" εκτός του φακέλου εργαλείου.
-                var prefix = exeEntry.FullName[..^exeEntry.Name.Length];
-                foreach (var entry in archive.Entries)
+                SecureDirectory(ToolsParent);
+                var staging = SecureStorage.NewPrivateTempDir("vivetool");
+                try
                 {
-                    if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                    if (entry.FullName.Length != prefix.Length + entry.Name.Length) continue;
-                    entry.ExtractToFile(Path.Combine(ToolsDir, Path.GetFileName(entry.Name)), true);
+                    var prefix = exeEntry.FullName[..^exeEntry.Name.Length];
+                    var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in archive.Entries)
+                    {
+                        if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                        if (entry.FullName.Length != prefix.Length + entry.Name.Length) continue;
+                        var name = Path.GetFileName(entry.Name);
+                        if (!string.Equals(name, entry.Name, StringComparison.Ordinal) ||
+                            name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase) ||
+                            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                            !hashes.TryAdd(name, ""))
+                            throw new IOException("Invalid or duplicate tool file.");
+                        var destination = Path.Combine(staging, name);
+                        entry.ExtractToFile(destination, false);
+                        hashes[name] = FileDigest(destination);
+                    }
+                    File.WriteAllText(Path.Combine(staging, ManifestName), JsonSerializer.Serialize(hashes));
+                    if (!IsVerifiedInstall(staging)) throw new IOException("Tool installation failed integrity checks.");
+                    // Same protected volume: publish the complete directory in one rename.
+                    try { Directory.Move(staging, ToolsDir); }
+                    catch (IOException) when (Directory.Exists(ToolsDir))
+                    { /* Another process may have published a complete installation. Verify below. */ }
+                    if (!IsVerifiedInstall(ToolsDir)) throw new IOException("Published tool is not verified.");
                 }
-                if (!File.Exists(ExePath)) throw new InvalidOperationException(LanguageService.T("Vive_ExeNotFound"));
+                finally
+                {
+                    if (Directory.Exists(staging))
+                        try { Directory.Delete(staging, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
 
                 progress?.Report(LanguageService.T("Vive_DownloadSuccess"));
                 return ExePath;
@@ -164,15 +228,25 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static async Task<string?> RunCommandAsync(string arguments)
+        private static async Task<string?> RunCommandAsync(string arguments, bool mutation = false)
         {
-            var exe = await EnsureAvailableAsync();
-            if (exe == null) return null;
-            using var process = Process.Start(new ProcessStartInfo(exe, arguments)
-            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true });
-            if (process == null) return null;
-            // The deadline covers reading as well; a silent hung tool must not wait forever.
-            return await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(60), 256 * 1024);
+            try
+            {
+                var exe = await EnsureAvailableAsync().ConfigureAwait(false);
+                if (exe == null) return null;
+                using var process = Process.Start(new ProcessStartInfo(exe, arguments)
+                { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+                    CreateNoWindow = true, WorkingDirectory = ToolsDir });
+                if (process == null) return null;
+                return mutation
+                    ? await BoundedProcessOutput.ReadToolMutationAsync(process, 256 * 1024).ConfigureAwait(false)
+                    : await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(60), 256 * 1024).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning("ViVeTool result not confirmed: " + ex.GetType().Name);
+                return null;
+            }
         }
 
         // Ίδια λογική με το ps1's Test-ViveFeatureState - αριθμητικός EnabledState κωδικός πρώτα
@@ -199,7 +273,16 @@ namespace OptimizerWpf.Services
             return ViveFeatureState.Unknown;
         }
 
-        public static Task<string?> EnableAsync(IEnumerable<string> ids) => RunCommandAsync("/enable " + string.Join(" ", ids.Select(id => $"/id:{id}")));
-        public static Task<string?> DisableAsync(IEnumerable<string> ids) => RunCommandAsync("/disable " + string.Join(" ", ids.Select(id => $"/id:{id}")));
+        public static Task<string?> EnableAsync(IEnumerable<string> ids) => ChangeAsync(ids, true);
+        public static Task<string?> DisableAsync(IEnumerable<string> ids) => ChangeAsync(ids, false);
+
+        private static Task<string?> ChangeAsync(IEnumerable<string> ids, bool enable)
+        {
+            var values = ids.ToArray();
+            if (values.Length == 0 || values.Length > 64 || values.Any(id =>
+                !System.Text.RegularExpressions.Regex.IsMatch(id ?? "", @"\A[0-9]{4,10}\z"))) return Task.FromResult<string?>(null);
+            return GearWinCore.RunAsync(CoreWork.TweakChange, () => RunCommandAsync(
+                (enable ? "/enable " : "/disable ") + string.Join(" ", values.Select(id => $"/id:{id}")), mutation: true));
+        }
     }
 }
