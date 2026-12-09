@@ -250,45 +250,61 @@ namespace OptimizerWpf.Services
         }
 
         // CLI v0.3.x reports State : Disabled (1), Enabled (2), Default (0).
-        // Multiple configurations may disagree. Never guess effective state from
-        // a substring, first match, or an unknown priority.
+        // Resolve known configuration priorities; never guess from a substring,
+        // first match, or an unknown priority. Configuration is not proof of feature execution.
         internal static ViveFeatureState ParseQueryState(string? output, string id, bool userOnly = false)
         {
             if (string.IsNullOrWhiteSpace(output)) return ViveFeatureState.Unknown;
-            var states = new List<ViveFeatureState>();
-            bool matchedId = false, user = false;
+            var states = new List<(int Priority, ViveFeatureState State)>();
+            bool matchedId = false;
+            int priority = -1;
+            var known = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["ImageDefault"] = 0, ["EKB"] = 1, ["Safeguard"] = 2,
+                ["ImageDefaultEditionOverride"] = 3, ["Service"] = 4,
+                ["Dynamic"] = 6, ["User"] = 8, ["Security"] = 9,
+                ["UserPolicy"] = 10, ["Test"] = 12, ["ImageOverride"] = 15
+            };
             foreach (var raw in output.Split('\n'))
             {
                 var line = raw.Trim();
-                var header = System.Text.RegularExpressions.Regex.Match(line, @"^\[(\d+)\]$");
+                var header = System.Text.RegularExpressions.Regex.Match(line, @"^\[(\d+)\](?:\s+\(.+\))?$");
                 if (header.Success)
                 {
                     matchedId = header.Groups[1].Value == id;
-                    user = false;
+                    priority = -1;
                     continue;
                 }
                 if (!matchedId) continue;
-                var priority = System.Text.RegularExpressions.Regex.Match(line, @"^Priority\s*:\s*([A-Za-z]+)\s*\((\d+)\)$");
-                if (priority.Success)
+                if (line.StartsWith("Priority", StringComparison.Ordinal))
                 {
-                    user = priority.Groups[1].Value == "User" && priority.Groups[2].Value == "8";
+                    var p = System.Text.RegularExpressions.Regex.Match(line, @"^Priority\s*:\s*([A-Za-z]+)\s*\((\d+)\)$");
+                    priority = p.Success && known.TryGetValue(p.Groups[1].Value, out var n) &&
+                        p.Groups[2].Value == n.ToString(System.Globalization.CultureInfo.InvariantCulture) ? n : -1;
                     continue;
                 }
-                if (userOnly && !user) continue;
                 if (!line.StartsWith("State", StringComparison.Ordinal)) continue;
+                if (userOnly && priority != 8) continue;
                 var state = System.Text.RegularExpressions.Regex.Match(line, @"^State\s*:\s*(Default|Disabled|Enabled)\s*\(([012])\)$");
-                states.Add(state.Success ? (state.Groups[1].Value, state.Groups[2].Value) switch
+                states.Add((priority, state.Success ? (state.Groups[1].Value, state.Groups[2].Value) switch
                 {
                     ("Default", "0") => ViveFeatureState.Default,
                     ("Disabled", "1") => ViveFeatureState.Disabled,
                     ("Enabled", "2") => ViveFeatureState.Enabled,
                     _ => ViveFeatureState.Unknown
-                } : ViveFeatureState.Unknown);
+                } : ViveFeatureState.Unknown));
             }
             if (states.Count == 0)
                 return output.Contains("No configuration for feature ID " + id + " was found", StringComparison.OrdinalIgnoreCase)
                     ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
-            return CombineStates(states);
+            if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
+                return ViveFeatureState.Unknown;
+            // Default is not an explicit enable/disable override. Resolve the highest
+            // known explicit priority, preserving conflicts at the same priority.
+            var explicitStates = states.Where(x => x.State != ViveFeatureState.Default).ToArray();
+            if (explicitStates.Length == 0) return ViveFeatureState.Default;
+            var highest = explicitStates.Max(x => x.Priority);
+            return CombineStates(explicitStates.Where(x => x.Priority == highest).Select(x => x.State));
         }
 
         internal static ViveFeatureState CombineStates(IEnumerable<ViveFeatureState> values)
