@@ -73,6 +73,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        HealthScoreService.SnapshotAvailable += OnHealthSnapshot;
+        HealthScoreService.Invalidated += QueueHealthAttentionRefresh;
+        LanguageService.Changed += QueueHealthAttentionRefresh;
+        Closed += (_, _) =>
+        {
+            _attentionClosed = true;
+            HealthScoreService.SnapshotAvailable -= OnHealthSnapshot;
+            HealthScoreService.Invalidated -= QueueHealthAttentionRefresh;
+            LanguageService.Changed -= QueueHealthAttentionRefresh;
+        };
         if (_borderless) ApplyBorderlessChrome();
         Height = Math.Min(880, SystemParameters.WorkArea.Height * 0.95);
         // Set the initial selected tab AFTER InitializeComponent, not via IsChecked="True" in XAML -
@@ -140,17 +150,10 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => AdaptTabStripToWidth();
         Loaded += (_, _) => { AdaptTabStripToWidth(); NameTabButtonsForAutomation(); };
 
-        // A hidden tray shell must not trigger a device/health scan.
-        bool initialAttentionRequested = false;
-        void RequestInitialAttention()
-        {
-            if (initialAttentionRequested || !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
-            initialAttentionRequested = true;
-            _ = CheckHealthAttentionAsync();
-        }
-        Loaded += (_, _) => RequestInitialAttention();
-        IsVisibleChanged += (_, _) => RequestInitialAttention();
-        StateChanged += (_, _) => RequestInitialAttention();
+        // Reuse the shared health snapshot, refresh after invalidation only while visible.
+        Loaded += (_, _) => RequestHealthAttention();
+        IsVisibleChanged += (_, _) => RequestHealthAttention();
+        StateChanged += (_, _) => RequestHealthAttention();
     }
 
     private static readonly (string Key, Func<MainWindow, TextBlock> Label)[] TabLabels =
@@ -236,19 +239,70 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    // ΝΕΟ (roadmap: "ένδειξη προσοχής στο tab strip") - υπολογίζεται ΜΙΑ φορά στην εκκίνηση (ίδιο
-    // HealthScoreService.Compute() που ήδη τρέχει η Αρχική) ώστε η κουκκίδα να είναι ήδη ορατή πριν
-    // καν ανοίξει ο χρήστης την καρτέλα Υγεία - χωρίς δικό της περιοδικό timer (ελάφρυνση εφαρμογής).
-    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    private bool _attentionDirty = true;
+    private bool _attentionScanning;
+    private bool _attentionClosed;
+    private int _attentionQueued;
+
+    // Publication is asynchronous, ordered by the existing snapshot lock.
+    // The health scanner never touches a WPF control.
+    private void OnHealthSnapshot(HealthResult result)
     {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         try
         {
-            var result = await Services.HealthScoreService.ComputeAsync(priority: Services.CorePriority.Background);
-            var needsAttention = !result.IsComplete || result.Score < 70;
-            DotHealthAttention.Visibility = needsAttention ? Visibility.Visible : Visibility.Collapsed;
-            RefreshHealthMotion();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_attentionClosed) return;
+                HealthAttentionState.Instance.Apply(result);
+                RefreshHealthMotion();
+                AdaptTabStripToWidth();
+            }), DispatcherPriority.DataBind);
         }
-        catch { }
+        catch (InvalidOperationException) { /* dispatcher is shutting down */ }
+    }
+
+    private void QueueHealthAttentionRefresh()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (System.Threading.Interlocked.Exchange(ref _attentionQueued, 1) != 0) return;
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+                if (_attentionClosed) return;
+                _attentionDirty = true;
+                RequestHealthAttention();
+            }), DispatcherPriority.Background);
+        }
+        catch (InvalidOperationException)
+        {
+            System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+        }
+    }
+
+    private void RequestHealthAttention()
+    {
+        if (_attentionClosed || _attentionScanning || !_attentionDirty ||
+            !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
+        _ = CheckHealthAttentionAsync();
+    }
+
+    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    {
+        _attentionScanning = true;
+        _attentionDirty = false;
+        try
+        {
+            await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health attention unavailable: " + ex.GetType().Name); }
+        finally
+        {
+            _attentionScanning = false;
+            RequestHealthAttention();
+        }
     }
 
     // ΝΕΟ - roadmap "Toast/snackbar για ολοκλήρωση εργασιών παρασκηνίου" - καλείται από όποια
@@ -586,7 +640,8 @@ public partial class MainWindow : Window
 
     private void RefreshHealthMotion()
     {
-        bool animate = DotHealthAttention.Visibility == Visibility.Visible && CanAnimateChrome();
+        bool animate = new[] { "Health", "Network", "System" }.Any(key =>
+            HealthAttentionState.Instance[key].Visibility == Visibility.Visible) && CanAnimateChrome();
         if (animate == _healthPulseRunning) return;
         _healthPulseRunning = animate;
         var pulse = (Storyboard)Resources["PulseAttentionDotStoryboard"];
