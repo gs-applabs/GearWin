@@ -257,9 +257,8 @@ namespace OptimizerWpf.Views
                 });
                 var path = await SelfUpdateService.DownloadAsync(info, progress);
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
-                ChangeJournalService.Record(string.Format(LanguageService.T("SelfUpdate_Journal"), info.Version), (Action?)null);
-                SelfUpdateService.LaunchInstallerAfterExit(path, info);
-                TrayIconService.ExitApplication();
+                if (!TrayIconService.TryExitForUpdate(() => SelfUpdateService.LaunchInstallerAfterExit(path, info)))
+                    TxtSelfUpdateStatus.Text = LanguageService.T("Tray_ExitBusy");
             }
             catch (System.IO.InvalidDataException)
             {
