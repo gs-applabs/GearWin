@@ -39,7 +39,11 @@ namespace OptimizerWpf.Views
             try
             {
                 var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background).WaitAsync(ct);
-                if (IsLoaded && generation == _scoreGeneration && !ct.IsCancellationRequested) ShowScore(result);
+                if (IsLoaded && generation == _scoreGeneration && !ct.IsCancellationRequested)
+                {
+                    if (HealthScoreService.IsCurrent(result)) ShowScore(result);
+                    else { TxtScore.Text = "—"; ScoreArc.Data = Geometry.Empty; TxtHeadline.Text = LanguageService.T("PcmHome_Unknown"); TxtDetail.Text = ""; }
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch
