@@ -1062,7 +1062,8 @@ try {
                     return DriverRestoreResult.NotRun;
                 var initial = ReadDriverInfFiles(source);
                 if (initial.Count == 0) return DriverRestoreResult.NotRun;
-                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                var initialManifest = DriverBackupManifest.Verify(source);
+                if (initialManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
                     return DriverRestoreResult.NotRun with { Rejected = true };
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
                     string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
@@ -1070,7 +1071,8 @@ try {
                 var actual = ReadDriverInfFiles(source);
                 if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return DriverRestoreResult.NotRun;
                 // Re-verify under the lease; one failing package must not hide the others.
-                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                var actualManifest = DriverBackupManifest.Verify(source);
+                if (actualManifest != initialManifest || actualManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
                     return DriverRestoreResult.NotRun with { Rejected = true };
                 foreach (var inf in actual)
                 {
