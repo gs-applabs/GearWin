@@ -48,6 +48,8 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ThemeManager.AttachWindow(this);
             ListFeatures.ItemsSource = _rows;
+            ListCandidates.ItemsSource = ViveCandidateCatalog.All;
+            CandidateExpander.Header = LanguageService.T("Health_WinREStatusUnknown") + " · " + ViveCandidateCatalog.All.Count + " · " + ViveCandidateCatalog.Observed;
             foreach (var f in ViveToolService.CuratedFeatures)
                 _rows.Add(new ViveFeatureRow { Feature = f, StateText = LanguageService.T("Vive_StateUnknownPress") });
 
