@@ -253,7 +253,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (_attentionClosed) return;
+                if (_attentionClosed || !HealthScoreService.IsCurrent(result)) return;
                 HealthAttentionState.Instance.Apply(result);
                 RefreshHealthMotion();
                 AdaptTabStripToWidth();
@@ -295,7 +295,8 @@ public partial class MainWindow : Window
         _attentionDirty = false;
         try
         {
-            await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
+            var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
+            if (!HealthScoreService.IsCurrent(result)) _attentionDirty = true;
         }
         catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health attention unavailable: " + ex.GetType().Name); }
         finally
