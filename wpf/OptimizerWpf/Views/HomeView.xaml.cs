@@ -293,11 +293,12 @@ namespace OptimizerWpf.Views
         // ξανατρέξει ολόκληρο το (ακριβό, πολλαπλά WMI queries) RefreshHealthScoreAsync.
         private IReadOnlyList<HealthIssue> _lastHealthIssues = Array.Empty<HealthIssue>();
         private Brush _lastScoreColor = Brushes.Gray;
+        private bool _healthKnown;
 
         private void RenderHealthIssues()
         {
             var baseRows = _lastHealthIssues.Count == 0
-                ? new[] { new HealthIssueRow(LanguageService.T("Home_NoIssuesFound"), _lastScoreColor) }
+                ? new[] { new HealthIssueRow(LanguageService.T(_healthKnown ? "Home_NoIssuesFound" : "Home_HealthIncomplete"), _lastScoreColor) }
                 : _lastHealthIssues.Select(i => new HealthIssueRow(i.Title, _lastScoreColor));
             var rows = baseRows
                 .Concat(GetImpactSummaryLines().Select(line => new HealthIssueRow(line, _lastScoreColor)))
@@ -1073,7 +1074,17 @@ namespace OptimizerWpf.Views
             // window stays responsive while it's working (see the async-UI rule this project follows).
             var result = await HealthScoreService.ComputeAsync().WaitAsync(token);
             if (token.IsCancellationRequested || _unloaded) return;
-
+            if (!HealthScoreService.IsCurrent(result))
+            {
+                _healthKnown = false;
+                _lastHealthIssues = Array.Empty<HealthIssue>();
+                _lastScoreColor = Brushes.Gray;
+                TxtHealthScore.Text = "—";
+                TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
+                RenderHealthIssues();
+                return;
+            }
+            _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();
             TxtHealthSparkline.Text = sparkline;
@@ -1083,7 +1094,7 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
-            var scoreColor = result.Score >= 80
+            var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? new SolidColorBrush(Color.FromRgb(90, 200, 120))
                 : result.Score >= 50
                     ? new SolidColorBrush(Color.FromRgb(230, 170, 60))
