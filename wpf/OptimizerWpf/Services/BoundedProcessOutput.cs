@@ -100,12 +100,31 @@ internal static class BoundedProcessOutput
         {
             await process.WaitForExitAsync(timer.Token).ConfigureAwait(false);
             var output = await streams.WaitAsync(timer.Token).ConfigureAwait(false);
-            return output[0].Exceeded ? null : output[0].Text;
+            return process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded ? null : output[0].Text;
         }
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(true); } catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
             return null;
+        }
+        finally
+        {
+            _ = streams.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+    }
+
+    // Mutations retain the existing coordinator lease until the external client actually exits.
+    // Never kill or automatically retry an active Windows settings change.
+    internal static async Task<string?> ReadToolMutationAsync(Process process, int limit)
+    {
+        var streams = Task.WhenAll(ReadAsync(process.StandardOutput, limit, CancellationToken.None),
+            ReadAsync(process.StandardError, ErrorChars, CancellationToken.None));
+        try
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            var output = await streams.ConfigureAwait(false);
+            return process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded ? null : output[0].Text;
         }
         finally
         {
