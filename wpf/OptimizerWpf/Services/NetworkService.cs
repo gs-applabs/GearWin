@@ -72,10 +72,80 @@ namespace OptimizerWpf.Services
             return total;
         }
 
-        public static Task<string> FullResetAsync() => GearWinCore.RunAsync(CoreWork.NetworkChange, async () =>
-            await RememberStaticSettingsAsync()
-                ? await RunConsoleAsync("netsh winsock reset && netsh int ip reset && ipconfig /release && ipconfig /renew && ipconfig /flushdns")
-                : LanguageService.T("Net_NetBackupFailed"));
+        internal sealed record ResetStep(string Tool, string[] Arguments);
+        internal sealed record ResetStepResult(ResetStep Step, bool Success, int? ExitCode, string Output);
+        internal sealed record ResetResult(bool BackupSaved, System.Collections.Generic.IReadOnlyList<ResetStepResult> Steps, int Planned)
+        {
+            public bool Success => BackupSaved && Steps.Count == Planned && Steps.All(s => s.Success);
+            public string Describe() => !BackupSaved ? LanguageService.T("Net_NetBackupFailed") :
+                string.Join(Environment.NewLine, Steps.Select(s =>
+                    s.Step.Tool + " " + string.Join(" ", s.Step.Arguments) + ": " +
+                    LanguageService.T(s.Success ? "Adv_Completed" : "Adv_Failed") +
+                    (s.ExitCode.HasValue ? " (" + s.ExitCode + ")" : "") + Environment.NewLine + s.Output)) +
+                Environment.NewLine + LanguageService.T(Success ? "Adv_Completed" : "Adv_Failed") +
+                " (" + Steps.Count(s => s.Success) + "/" + Planned + ")";
+        }
+
+        internal static ResetStep[] ResetPlan(bool renewDhcp)
+        {
+            var steps = new System.Collections.Generic.List<ResetStep>
+            {
+                new("netsh.exe", new[] { "winsock", "reset" }),
+                new("netsh.exe", new[] { "int", "ip", "reset" })
+            };
+            if (renewDhcp)
+            {
+                steps.Add(new("ipconfig.exe", new[] { "/release" }));
+                steps.Add(new("ipconfig.exe", new[] { "/renew" }));
+            }
+            steps.Add(new("ipconfig.exe", new[] { "/flushdns" }));
+            return steps.ToArray();
+        }
+
+        internal static async Task<ResetResult> ExecuteResetPlanAsync(bool renewDhcp,
+            Func<Task<bool>> backup, Func<ResetStep, Task<ResetStepResult>> execute)
+        {
+            var plan = ResetPlan(renewDhcp);
+            var results = new System.Collections.Generic.List<ResetStepResult>();
+            if (!await backup().ConfigureAwait(false)) return new(false, results, plan.Length);
+            foreach (var step in plan)
+            {
+                ResetStepResult outcome;
+                try { outcome = await execute(step).ConfigureAwait(false); }
+                catch (Exception ex) { outcome = new(step, false, null, ex.GetType().Name); }
+                results.Add(outcome);
+                if (!outcome.Success) break; // leave a truthful partial result
+            }
+            return new(true, results, plan.Length);
+        }
+
+        internal static Task<ResetResult> ResetAsync(bool renewDhcp) =>
+            GearWinCore.RunAsync(CoreWork.NetworkChange, () =>
+                ExecuteResetPlanAsync(renewDhcp, RememberStaticSettingsAsync, RunResetStepAsync), mutation: true);
+
+        public static async Task<string> FullResetAsync() => (await ResetAsync(true)).Describe();
+
+        private static async Task<ResetStepResult> RunResetStepAsync(ResetStep step)
+        {
+            var start = new ProcessStartInfo(SystemExecutables.System32(step.Tool))
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = ServicingOutput.EncodingFor(step.Tool),
+                StandardErrorEncoding = ServicingOutput.EncodingFor(step.Tool)
+            };
+            foreach (var argument in step.Arguments) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start);
+            if (process == null) return new(step, false, null, "");
+            var streams = Task.WhenAll(
+                BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, System.Threading.CancellationToken.None),
+                BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None));
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            var output = await streams.ConfigureAwait(false);
+            var text = output[0].Text + Environment.NewLine + output[1].Text;
+            if (output.Any(o => o.Exceeded)) text += Environment.NewLine + "[output truncated]";
+            return new(step, process.ExitCode == 0 && !output.Any(o => o.Exceeded), process.ExitCode, text);
+        }
 
         // False means manual DNS or IP settings could not be recorded, so a stack reset must not run.
         internal static async Task<bool> RememberStaticSettingsAsync()
