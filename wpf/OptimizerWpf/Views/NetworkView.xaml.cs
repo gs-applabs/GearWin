@@ -152,9 +152,18 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
             using var activity = StatusService.BeginScope(LanguageService.T("Net_FullResetBusy"));
-            TxtNetworkOutput.Text = await NetworkService.FullResetAsync();
-            activity.End(LanguageService.T("Ready"));
+            try
+            {
+                var result = await NetworkService.ResetAsync(true);
+                TxtNetworkOutput.Text = result.Describe();
+                activity.End(LanguageService.T(result.Success ? "Adv_Completed" : "Adv_Failed"));
+                RefreshRestoreButtons();
+            }
+            catch (Exception ex) { TxtNetworkOutput.Text = UserError.Text(ex); activity.End(LanguageService.T("Adv_Failed")); }
+            finally { button.IsEnabled = true; }
         }
 
         private async void BtnIpConfig_Click(object sender, RoutedEventArgs e) => TxtNetworkOutput.Text = await NetworkService.GetIpConfigAllAsync();
