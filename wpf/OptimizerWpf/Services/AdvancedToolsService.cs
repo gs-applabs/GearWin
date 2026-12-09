@@ -49,7 +49,7 @@ namespace OptimizerWpf.Services
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
         public static async Task<bool> NetworkResetAsync() =>
-            await NetworkService.RememberStaticSettingsAsync() && await RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
+            (await NetworkService.ResetAsync(false)).Success;
 
         public static int ClearEventLogs()
         {
@@ -131,11 +131,6 @@ namespace OptimizerWpf.Services
 
         // Native tools are called by full path inside the script.
         private static string Native(string fileName) => "& '" + SystemExecutables.System32(fileName).Replace("'", "''") + "'";
-
-        internal static string NetworkResetScript() =>
-            $"$failed=0; {Native("netsh.exe")} winsock reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
-            $"{Native("netsh.exe")} int ip reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
-            $"{Native("ipconfig.exe")} /flushdns; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; exit $failed";
 
         // A service that is already stopped makes "net stop" fail; only the restarts decide the outcome.
         internal static string WindowsUpdateResetScript() =>
