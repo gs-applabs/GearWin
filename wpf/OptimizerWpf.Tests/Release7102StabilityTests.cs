@@ -52,12 +52,25 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
-    public void DistinctPrioritiesDoNotBecomeFalseEffectiveState()
+    public void KnownPrioritiesResolveEffectiveConfiguration()
     {
         const string output = "[12345678]\nPriority : User (8)\nState : Enabled (2)\n[12345678]\nPriority : ImageDefault (0)\nState : Disabled (1)";
-        Assert.Equal(ViveFeatureState.Mixed, ViveToolService.ParseQueryState(output, "12345678"));
+        Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(output, "12345678"));
         Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(output, "12345678", true));
         Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(output, "87654321"));
+    }
+
+    [Theory]
+    [InlineData("Service (4)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Disabled)]
+    [InlineData("Service (4)", "Enabled (2)", "Default (0)", ViveFeatureState.Enabled)]
+    [InlineData("Security (9)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Enabled)]
+    [InlineData("User (8)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Mixed)]
+    [InlineData("Unknown (99)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Unknown)]
+    public void NamedHeadersAndExplicitPriorities(string priority, string first, string second, ViveFeatureState expected)
+    {
+        var output = "[12345678] (Example feature)\nPriority : " + priority + "\nState : " + first +
+            "\n[12345678] (Example feature)\nPriority : User (8)\nState : " + second;
+        Assert.Equal(expected, ViveToolService.ParseQueryState(output, "12345678"));
     }
 
     [Fact]
