@@ -6,6 +6,12 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased — 7.1.0.2
+- Status details toggle uses the active theme and skin palette; startup card no longer overlaps its notice.
+- ViVeTool resolves known priority records and refreshes on open and after mutations.
+- Core operation labels are rendered in the current language; installer and updater retain the fourth version component.
+- The approved intro is mandatory for interactive setup, with publish-time master hash verification. Native video/audio acceptance remains pending.
+
 ## 7.1.0 refresh (build 7.1.0.2)
 - New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
 - The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
