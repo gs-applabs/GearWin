@@ -320,7 +320,13 @@ internal static class GearWinCore
     }
 
     internal static bool TryStopWhenSafe() => Coordinator.TryStopWhenSafe();
-    internal static bool TryLaunchAndStop(Action launch) => Coordinator.TryLaunchAndStop(launch);
+    internal static bool TryLaunchAndStop(Action launch)
+    {
+        // Other GearWin instances (including tray-only processes) use this
+        // existing per-user maintenance mutex. Never launch while it is owned.
+        using var processLease = CoreProcessLease.TryAcquire(CoreProcessLease.Name);
+        return processLease != null && Coordinator.TryLaunchAndStop(launch);
+    }
     internal static bool HasHeavyWork => Coordinator.HasHeavyWork;
 
     internal static async Task RunAsync(CoreWork kind, Func<Task> work, CorePriority priority = CorePriority.User, CancellationToken ct = default,
