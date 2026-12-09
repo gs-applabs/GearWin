@@ -1,0 +1,54 @@
+name: Exact candidate interactive intro QA
+on:
+  push:
+    branches: [qa/7102-intro-fc443017]
+    paths: ['.github/workflows/intro-candidate-qa.yml','tools/ci/interactive-intro-test.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  interactive-intro:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: fc443017c79f1c38b182b328491dfd990555a908
+      CANDIDATE_RUN: '48306371330'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire the exact candidate installer artifact
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $meta = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $meta.head_sha -ne $env:CANDIDATE_SHA) { throw 'Candidate source identity mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP 'candidate-setup'
+          $until = (Get-Date).AddMinutes(20)
+          do {
+            gh run download $env:CANDIDATE_RUN --repo $env:GITHUB_REPOSITORY --name setup --dir $dir
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          } while ((Get-Date) -lt $until)
+          $exe = Join-Path $dir 'GearWin-Setup.exe'
+          $sum = "$exe.sha256"
+          if (!(Test-Path $exe) -or !(Test-Path $sum)) { throw 'Exact candidate artifact unavailable' }
+          $expected = [regex]::Match((Get-Content $sum -Raw),'(?i)\b[0-9a-f]{64}\b').Value
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if (!$expected -or $expected -ne $actual) { throw 'Installer checksum mismatch' }
+          "Source: $env:CANDIDATE_SHA; run: $env:CANDIDATE_RUN; SHA256: $actual" | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Run actual interactive installer and capture automatic intro
+        shell: powershell
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'candidate-setup\GearWin-Setup.exe'
+          ./tools/ci/interactive-intro-test.ps1 -Setup $setup -Out "$env:RUNNER_TEMP/intro-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intro-evidence-${{ matrix.os }}
+          path: ${{ runner.temp }}/intro-evidence
+          if-no-files-found: warn
