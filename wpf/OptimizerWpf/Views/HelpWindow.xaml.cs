@@ -20,6 +20,7 @@ namespace OptimizerWpf.Views
             if (candidate != null)
             {
                 CurrentCandidateVersion.Text = candidate;
+                CurrentCandidateDescription.Text = LanguageService.T("VerHist_CandidateDesc").Replace("7.1.0", candidate, System.StringComparison.Ordinal);
                 CurrentCandidateVersion.Visibility = Visibility.Visible;
                 CurrentCandidateDescription.Visibility = Visibility.Visible;
             }
@@ -28,7 +29,7 @@ namespace OptimizerWpf.Views
         }
 
         internal static string? CandidateHistoryLabel(string? version) =>
-            ReleaseVersion.TryParse(version, out var parsed) && parsed.IsPrerelease ? parsed.ToString() : null;
+            ReleaseVersion.TryParse(version, out var parsed) && (parsed.IsPrerelease || parsed.ToString() == "7.1.0.2") ? parsed.ToString() : null;
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 
