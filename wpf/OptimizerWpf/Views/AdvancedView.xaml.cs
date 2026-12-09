@@ -198,24 +198,7 @@ namespace OptimizerWpf.Views
                 : LanguageService.T("Advanced_AutologonStatusOff");
 
         private void BtnEnableAutologon_Click(object sender, RoutedEventArgs e)
-        {
-            var username = TxtAutologonUsername.Text.Trim();
-            var password = PwdAutologon.Password;
-            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
-            {
-                ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonMissingFields"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonConfirm"), LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                return;
-
-            var domain = Environment.UserDomainName != Environment.MachineName ? Environment.UserDomainName : null;
-            var ok = AdvancedToolsService.EnableAutologon(username, password, domain);
-            PwdAutologon.Clear();
-            ThemedMessageBox.Show(LanguageService.T(ok ? "Advanced_AutologonEnableDone" : "Advanced_AutologonEnableFailed"),
-                LanguageService.T("Advanced_Autologon"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-            RefreshAutologonStatus();
-        }
+            => ShellLauncher.Open("https://learn.microsoft.com/en-us/sysinternals/downloads/autologon");
 
         private void BtnDisableAutologon_Click(object sender, RoutedEventArgs e)
         {
