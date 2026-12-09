@@ -913,56 +913,16 @@ namespace OptimizerWpf.Views
         // ΔΕΝ αλλάζουν αυτόματα - αναφέρονται ως "χρειάζονται δική σας ενέργεια".
         private async void BtnFixAllHealth_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (_healthBusy) return;
+            if (_healthBusy || sender is not Button button) return;
             _healthBusy = true;
-            using var busy = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
-            var done = new List<string>();
-            var manual = new List<string>();
-            try
+            button.IsEnabled = false;
+            try { await HealthFixReview.RunAsync(() => IsLoaded && !_unloaded); }
+            finally
             {
-                var result = await HealthScoreService.ComputeAsync(fresh: true);
-                var handled = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var issue in result.Issues)
-                {
-                    if (issue.FixType is "Storage" or "RestorePoint" && !handled.Add(issue.FixType)) continue;
-                    try
-                    {
-                        switch (issue.FixType)
-                        {
-                            case "Storage":
-                                var freed = await SystemMaintenanceService.QuickCleanAsync();
-                                if (freed > 0) done.Add(string.Format(LanguageService.T("Home_FixAllSpace"), QuickCleanService.FormatSize(freed)));
-                                else manual.Add(issue.Title);
-                                break;
-                            case "RestorePoint":
-                                if (await SystemService.CreateRestorePointAsync()) done.Add(LanguageService.T("Home_FixAllRestorePoint"));
-                                else manual.Add(issue.Title);
-                                break;
-                            default:
-                                manual.Add(issue.Title);
-                                break;
-                        }
-                    }
-                    catch (Exception ex) { manual.Add(issue.Title + ": " + UserError.Text(ex)); }
-                }
-                // A cleanup can remove bytes without resolving low disk space.
-                // A fresh score is evidence of remaining issues, not the action's return value.
-                if (handled.Count > 0)
-                {
-                    var after = await HealthScoreService.ComputeAsync(fresh: true);
-                    foreach (var issue in after.Issues)
-                        if (!manual.Contains(issue.Title, StringComparer.Ordinal)) manual.Add(issue.Title);
-                }
+                _healthBusy = false;
+                button.IsEnabled = true;
             }
-            catch (Exception ex) { manual.Add(UserError.Text(ex)); }
-            finally { _healthBusy = false; }
-
-            var summary = new List<string>(done);
-            if (manual.Count > 0) summary.Add(string.Format(LanguageService.T("Home_FixAllManual"), string.Join(" / ", manual)));
-            if (summary.Count == 0) summary.Add(LanguageService.T("Home_FixAllNothing"));
-            (Window.GetWindow(this) as MainWindow)?.ShowToast(string.Join("  •  ", summary));
-            HealthScoreService.Invalidate();
-            await RefreshHealthScoreAsync();
+            if (IsLoaded && !_unloaded) await RefreshHealthScoreAsync();
         }
 
         // Category -> bar color, matching a reasonable visually-distinct palette (Optimizer.ps1
