@@ -714,7 +714,47 @@
                     </ScrollViewer>
                     <ToggleButton Grid.Column="2" x:Name="StatusDetailsToggle" Content="▴" MinWidth="40" Margin="8,0,0,0"
                                   AutomationProperties.Name="{local:Tr StatusPrefix}" ToolTip="{local:Tr StatusPrefix}"
-                                  Checked="StatusDetails_Changed" Unchecked="StatusDetails_Changed"/>
+                                  Checked="StatusDetails_Changed" Unchecked="StatusDetails_Changed">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Background" Value="{DynamicResource BtnDefaultBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ButtonSurfaceTextBrush}"/>
+                                <Setter Property="Padding" Value="10,4"/>
+                                <Setter Property="Cursor" Value="Hand"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                                    CornerRadius="{DynamicResource AppCornerRadius}"
+                                                    BorderBrush="{DynamicResource AppButtonBorderBrush}"
+                                                    BorderThickness="{DynamicResource AppButtonBorderThickness}"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentSurfaceTextBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource TextBrush}"/>
+                                                    <Setter TargetName="Surface" Property="BorderThickness" Value="2"/>
+                                                </Trigger>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="Surface" Property="Opacity" Value="0.5"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
                 </Grid>
                 <TextBox Grid.Row="1" x:Name="TxtStatusDetails" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="180"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"
