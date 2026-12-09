@@ -12,13 +12,15 @@ on:
         description: 'Build this ref and scan the candidate instead of the latest published release'
         type: boolean
         default: false
+  push:
+    branches: [release/7.1.0.2-certification]
   schedule:
     - cron: '17 5 * * 1'
   release:
     types: [published]
 
 concurrency:
-  group: security-scan
+  group: security-scan-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -38,7 +40,7 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Build the candidate files from this commit
-        if: inputs.candidate == true
+        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification'
         shell: pwsh
         run: |
           ./tools/ci-install-inno.ps1
@@ -50,7 +52,7 @@ jobs:
           Get-ChildItem assets | ForEach-Object { "{0}  {1}" -f $_.Name, (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
 
       - name: Download the latest release files
-        if: inputs.candidate != true
+        if: inputs.candidate != true && github.ref != 'refs/heads/release/7.1.0.2-certification'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,24 +78,41 @@ jobs:
       - name: Microsoft Defender scan (fresh signatures)
         shell: pwsh
         run: |
-          # The hosted image does not always run the Defender service: try to start it, and report NOT VERIFIED (warning) instead of failing when it cannot scan.
+          $ErrorActionPreference = 'Stop'
+          $strict = $env:GITHUB_REF_NAME -eq 'release/7.1.0.2-certification'
           try { Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service WinDefend -ErrorAction SilentlyContinue } catch { }
           $svc = Get-Service WinDefend -ErrorAction SilentlyContinue
           "WinDefend: $($svc.Status)"
-          try { Update-MpSignature -ErrorAction Stop } catch { "signature update failed: $($_.Exception.Message)" }
+          if ($svc.Status -ne 'Running') {
+            if ($strict) { throw 'Defender service unavailable; candidate not verified' }
+            Write-Warning 'Defender service unavailable; NOT VERIFIED'
+            return
+          }
+          try { Update-MpSignature -ErrorAction Stop } catch {
+            if ($strict) { throw }
+            Write-Warning 'Defender signature update failed; NOT VERIFIED'
+          }
           $dir = (Resolve-Path assets).Path
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           if (-not (Test-Path $mp)) { $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName }
-          if (-not $mp -or -not (Test-Path $mp)) { Write-Host '::warning::Defender is not available on this runner: NOT VERIFIED'; exit 0 }
-          $detected = $false
-          Get-ChildItem $dir -File -Include *.exe,*.zip | ForEach-Object {
-            $o = & $mp -Scan -ScanType 3 -File $_.FullName -DisableRemediation 2>&1 | Out-String
-            "{0}: {1}" -f $_.Name, (($o -split "`r?`n" | Where-Object { $_ -match 'found|no threats|Scan starting|Scan finished|error|0x' } | Select-Object -First 3) -join ' | ')
-            if ($o -match 'found \d+ threats' -and $o -notmatch 'found no threats') { $detected = $true; "DETECTED in $($_.Name): $o" }
-            elseif ($o -match '0x8\w+') { Write-Host "::warning::Defender could not scan $($_.Name) (NOT VERIFIED)" }
+          if (-not $mp -or -not (Test-Path $mp)) {
+            if ($strict) { throw 'Defender scanner unavailable; candidate not verified' }
+            Write-Warning 'Defender scanner unavailable; NOT VERIFIED'
+            return
           }
-          if ($detected) { throw 'Defender reported a detection in the release files' }
-          'Defender: no detection reported'
+          $targets = @(Get-ChildItem -LiteralPath $dir -File | Where-Object Extension -in '.exe','.zip')
+          if ($targets.Count -eq 0) { throw 'No executable or portable ZIP was scanned' }
+          foreach ($target in $targets) {
+            $o = & $mp -Scan -ScanType 3 -File $target.FullName -DisableRemediation 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            "Defender: $($target.Name), exit=$code"
+            $o
+            if ($code -ne 0 -or $o -match '0x8[0-9a-fA-F]{7}' -or ($o -match 'found [1-9]\d* threats')) {
+              throw "Defender detection or scan failure: $($target.Name)"
+            }
+          }
+          "Defender: $($targets.Count) completed scans, no detection reported"
+
       - name: Trace scan inside the portable zips (personal data and build paths)
         shell: pwsh
         run: |
