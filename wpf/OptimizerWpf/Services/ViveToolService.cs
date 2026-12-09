@@ -321,7 +321,7 @@ namespace OptimizerWpf.Services
         private static Task<string?> ChangeAsync(IEnumerable<string> ids, bool enable)
         {
             var values = ids.Distinct(StringComparer.Ordinal).ToArray();
-            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id)))
+            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
                 return Task.FromResult<string?>(null);
             return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
             {
