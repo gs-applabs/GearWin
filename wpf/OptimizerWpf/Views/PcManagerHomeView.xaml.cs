@@ -61,7 +61,7 @@ namespace OptimizerWpf.Views
             TxtHeadline.Text = LanguageService.T(!result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
             TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
-                : string.Join("  •  ", result.Issues.Take(3).Select(i => i.Title));
+                : string.Join("  •  ", result.Issues.Select(i => i.Title));
         }
 
         // Τόξο που ξεκινά από την κορυφή και προχωρά δεξιόστροφα· fraction 1.0 = σχεδόν πλήρης κύκλος.
@@ -100,6 +100,15 @@ namespace OptimizerWpf.Views
                 activity.End(LanguageService.T("Ready"));
                 BtnBoost.IsEnabled = true;
             }
+        }
+
+        private async void BtnFixAllHealth_Click(object sender, RoutedEventArgs e)
+        {
+            BtnFixAllHealth.IsEnabled = false;
+            try { await HealthFixReview.RunAsync(() => IsLoaded); }
+            finally { BtnFixAllHealth.IsEnabled = true; }
+            if (IsLoaded && _scoreLifetime is { IsCancellationRequested: false } lifetime)
+                await RefreshScoreAsync(++_scoreGeneration, lifetime.Token);
         }
 
         private void BtnHealthCheck_Click(object sender, RoutedEventArgs e) =>
