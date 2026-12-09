@@ -134,6 +134,23 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
+    public void ActiveLocalizedStatusUsesCurrentLabelWithoutReplacingLease()
+    {
+        var state = new StatusService.State();
+        string label = "initial language";
+        using var scope = state.BeginScope("", () => label);
+        Assert.Equal("initial language", state.Snapshot().Message);
+        label = "changed language";
+        Assert.Equal("changed language", state.Snapshot().Message);
+        Assert.Equal(new[] { "changed language" }, state.Details().Active);
+        Assert.Equal(1, state.ActiveCount);
+        scope.UpdateLocalized(() => label + " running");
+        Assert.Equal("changed language running", state.Snapshot().Message);
+        scope.Update("raw result");
+        Assert.Equal("raw result", state.Snapshot().Message);
+    }
+
+    [Fact]
     public void PlaintextAutologonSetupCannotBeInvoked()
     {
         Assert.False(AdvancedToolsService.EnableAutologon("fixture", "never-written", null));
