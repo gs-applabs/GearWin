@@ -47,6 +47,28 @@ namespace OptimizerWpf.Views
                         Style = (Style)FindResource("SubPageChipStyle"),
                         Tag = index,
                     };
+                    var title = LanguageService.T(_pages[i].TitleKey);
+                    // Keep the chip's accessible name and its navigation behavior.
+                    System.Windows.Automation.AutomationProperties.SetName(chip, title);
+                    var content = new StackPanel { Orientation = Orientation.Horizontal };
+                    content.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+                    var dot = new System.Windows.Shapes.Ellipse
+                    {
+                        Width = 8, Height = 8, Margin = new Thickness(6, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35)),
+                    };
+                    string key = tag + "#" + index;
+                    dot.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("[" + key + "].Visibility")
+                        { Source = HealthAttentionState.Instance });
+                    dot.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("[" + key + "].Message")
+                        { Source = HealthAttentionState.Instance });
+                    chip.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("[" + key + "].Message")
+                        { Source = HealthAttentionState.Instance });
+                    chip.SetBinding(System.Windows.Automation.AutomationProperties.HelpTextProperty,
+                        new System.Windows.Data.Binding("[" + key + "].Message") { Source = HealthAttentionState.Instance });
+                    content.Children.Add(dot);
+                    chip.Content = content;
                     chip.Checked += (_, _) => SelectPage(index);
                     SubStrip.Children.Add(chip);
                 }
