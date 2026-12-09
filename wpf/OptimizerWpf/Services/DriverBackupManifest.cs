@@ -36,9 +36,73 @@ internal static class DriverBackupManifest
             }
     }
 
+    // Read only the actual, non-reparse, single-link file behind the selected path.
+    // The existing native handle boundary prevents path substitution from redirecting
+    // an elevated import into unrelated files.
+    private static FileStream OpenSnapshotFile(string path)
+    {
+        if (!MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true))
+            throw new IOException("Untrusted driver source path.");
+        var handle = FileShredderService.OpenDuplicateReviewHandle(path, rename: false);
+        try
+        {
+            if (handle.IsInvalid || !FileShredderService.IsSingleLinkRegularFile(handle) ||
+                !FileShredderService.ResolvedPathEquals(handle, Path.GetFullPath(path)))
+                throw new IOException("Untrusted driver source file.");
+            return new FileStream(handle, FileAccess.Read);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    internal static string? ManifestDigest(string root)
+    {
+        var path = Path.Combine(root, FileName);
+        if (MaintenancePaths.ClassifyLocalPath(path, allowRemovable: true) == MaintenancePaths.PathStatus.Missing)
+            return null;
+        using var stream = OpenSnapshotFile(path);
+        if (stream.Length <= 0 || stream.Length > MaxManifestBytes) throw new IOException("Invalid driver manifest length.");
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    internal static void CopyToProtectedStage(string source, string stage, Check expected, string? digest)
+    {
+        if (!SecureStorage.IsDirectoryAdminOnlyWritable(stage) ||
+            Directory.EnumerateFileSystemEntries(stage).Any() ||
+            expected is Check.Altered or Check.WrongArchitecture ||
+            (expected == Check.Valid) != (digest != null))
+            throw new IOException("Untrusted driver staging directory.");
+        const long maxBytes = 32L * 1024 * 1024 * 1024;
+        long total = 0;
+        var files = Files(source).ToList();
+        if (files.Count == 0) throw new IOException("Empty driver source.");
+        if (expected == Check.Valid) files.Add(Path.Combine(source, FileName));
+        foreach (var file in files)
+        {
+            var destination = Path.GetFullPath(Path.Combine(stage, Path.GetRelativePath(source, file)));
+            if (!MaintenancePaths.IsWithin(stage, destination))
+                throw new IOException("Invalid driver staging target.");
+            SecureStorage.SecureDirectory(Path.GetDirectoryName(destination)!);
+            using (var input = OpenSnapshotFile(file))
+            {
+                if (input.Length > maxBytes - total) throw new IOException("Driver staging exceeds size limit.");
+                total += input.Length;
+                using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                input.CopyTo(output);
+                output.Flush(flushToDisk: true);
+            }
+            if (!SecureStorage.IsProtectedFile(destination)) throw new IOException("Untrusted staged driver file.");
+        }
+        if (ManifestDigest(source) != digest || ManifestDigest(stage) != digest || Verify(stage) != expected)
+            throw new IOException("Driver source changed or staging integrity failed.");
+        // Legacy imports have no original integrity evidence; record only the
+        // new staged snapshot, not an assertion of original authenticity.
+        if (expected == Check.Absent) Write(stage);
+        if (Verify(stage) != Check.Valid) throw new IOException("Staged driver verification failed.");
+    }
+
     private static Entry Describe(string root, string file)
     {
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var stream = OpenSnapshotFile(file);
         return new Entry(System.IO.Path.GetRelativePath(root, file).Replace('\\', '/'), stream.Length,
             Convert.ToHexString(SHA256.HashData(stream)));
     }
@@ -82,7 +146,7 @@ internal static class DriverBackupManifest
             var status = MaintenancePaths.ClassifyLocalPath(path, allowRemovable: true);
             if (status == MaintenancePaths.PathStatus.Missing) return Check.Absent;
             if (status != MaintenancePaths.PathStatus.Ordinary) return Check.Altered;
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var stream = OpenSnapshotFile(path);
             if (stream.Length <= 0 || stream.Length > MaxManifestBytes) return Check.Altered;
             var document = JsonSerializer.Deserialize<Document>(stream);
             if (document is not { Schema: 1, Files.Count: > 0 } ||
