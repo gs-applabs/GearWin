@@ -345,7 +345,7 @@ namespace OptimizerWpf.Services
                         return null;
                 }
                 return output;
-            }, mutation: true);
+            });
         }
     }
 }
