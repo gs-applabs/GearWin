@@ -65,6 +65,25 @@ namespace OptimizerWpf.Tests
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }
 
+        [Fact]
+        public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
+        {
+            Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
+            foreach (var language in VersionHistory7102.Languages)
+            {
+                var notes = VersionHistory7102.ForLanguage(language);
+                Assert.Contains("7.1.0.2", notes);
+                Assert.Contains("ViVeTool", notes);
+                Assert.Contains("SHA256", notes);
+                Assert.Equal(5, notes.Count(c => c == '•'));
+            }
+            var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
+            var old = xaml.IndexOf("VerHist_v710Desc", StringComparison.Ordinal);
+            var patch = xaml.IndexOf("Version710PatchNotes", StringComparison.Ordinal);
+            var next = xaml.IndexOf("VerHist_v700Title", StringComparison.Ordinal);
+            Assert.True(old >= 0 && patch > old && next > patch);
+        }
+
         [Theory]
         [InlineData("700")]
         [InlineData("6912")]
