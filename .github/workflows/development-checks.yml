@@ -1,7 +1,7 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final]
+    branches: [release/7.1.0-final, fix/gearwin-release-updater]
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 permissions:

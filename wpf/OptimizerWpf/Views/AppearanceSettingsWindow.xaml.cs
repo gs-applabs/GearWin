@@ -221,7 +221,7 @@ namespace OptimizerWpf.Views
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
-                TxtSelfUpdateStatus.Text = "Cancelled / Ακυρώθηκε";
+                TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (Exception ex)
             {
@@ -280,7 +280,7 @@ namespace OptimizerWpf.Views
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
-                TxtSelfUpdateStatus.Text = "Cancelled / Ακυρώθηκε";
+                TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (System.IO.InvalidDataException)
             {
