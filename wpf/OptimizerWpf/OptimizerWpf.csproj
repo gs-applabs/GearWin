@@ -111,8 +111,8 @@
     <Resource Include="Assets\nvme-icon.png" />
     <Resource Include="Assets\ssd-icon.png" />
     <PackageReference Include="System.Management" Version="11.0.0" />
-    <!-- Approved per-app intro: unchanged binary master, no new browser dependency. -->
-    <None Update="Assets\intro\intro.webm;Assets\intro\poster-clean.png;Assets\intro\README.txt"
+    <!-- Approved per-app intro: H.264/AAC copy of the approved master (plays without codec add-ons), no new browser dependency. -->
+    <None Update="Assets\intro\intro.mp4;Assets\intro\poster-clean.png;Assets\intro\README.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Θερμοκρασίες CPU/GPU/Δίσκου (ρητό αίτημα χρήστη, μετά από έρευνα - βλ. HANDOFF.md): καμία
          WMI κλάση δεν είναι αξιόπιστη σε όλο το hardware (επιβεβαιώθηκε ζωντανά - το
@@ -169,12 +169,12 @@
   </ItemGroup>
 
   <Target Name="VerifyPublishedInstallerIntro" AfterTargets="Publish">
-    <Error Condition="!Exists('$(PublishDir)Assets/intro/intro.webm') or !Exists('$(PublishDir)Assets/intro/poster-clean.png')"
+    <Error Condition="!Exists('$(PublishDir)Assets/intro/intro.mp4') or !Exists('$(PublishDir)Assets/intro/poster-clean.png')"
            Text="The approved installer intro payload is missing from publish output." />
-    <GetFileHash Files="$(PublishDir)Assets/intro/intro.webm" Algorithm="SHA256">
+    <GetFileHash Files="$(PublishDir)Assets/intro/intro.mp4" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_PublishedIntroHash" />
     </GetFileHash>
-    <Error Condition="'%(_PublishedIntroHash.FileHash)' != 'C667F04368A16F1A338ED26F630419DF3E8C34D0B9A60B99ADDA0A5CCF361BF9'"
+    <Error Condition="'%(_PublishedIntroHash.FileHash)' != '959ECC785DB3433BF96DD588738F922FF7DBC9538AF3861848226894891A8A72'"
            Text="The published installer intro differs from the approved master." />
   </Target>
 </Project>

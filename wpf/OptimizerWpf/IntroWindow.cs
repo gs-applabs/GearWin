@@ -16,15 +16,34 @@ namespace OptimizerWpf;
 // user settings, or persistent player profile. Windows media support varies.
 internal sealed class IntroWindow : Window
 {
-    internal const string VideoSha256 = "c667f04368a16f1a338ed26f630419df3e8c34d0b9a60b99adda0a5ccf361bf9";
+    // Process exit codes, so setup tests can tell real playback from a fallback.
+    internal const int Played = 0, PosterFallback = 3, Rejected = 4;
+    internal const string VideoSha256 = "959ecc785db3433bf96dd588738f922ff7dbc9538af3861848226894891a8a72";
     private readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
     private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromSeconds(3) };
-    private readonly MediaElement _media = new() { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
-        Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0, Visibility = Visibility.Visible };
+    // Created only after the poster is on screen: without Windows Media Player (N editions, Server, Sandbox) a
+    // MediaElement fails as soon as it exists, and the poster must still be shown.
+    private MediaElement? _media;
+    private readonly Grid _root;
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
     private bool _closed, _started, _posterOnly;
     private FileStream? _videoLock;
+
+    // While the intro plays the program does not open: a normal start waits for this lock, then shows its splash.
+    internal const string RunningMutexName = @"Local\GearWin.InstallerIntro";
+
+    internal static bool WaitWhilePlaying(TimeSpan limit, string name = RunningMutexName)
+    {
+        if (!System.Threading.Mutex.TryOpenExisting(name, out var playing)) return true;
+        using (playing)
+        {
+            try { if (!playing.WaitOne(limit)) return false; }
+            catch (System.Threading.AbandonedMutexException) { } // the intro process ended: that is the normal case
+            playing.ReleaseMutex();
+            return true;
+        }
+    }
 
     internal static string SkipLabel(string? language) => language?.ToLowerInvariant() switch
     {
@@ -48,7 +67,7 @@ internal sealed class IntroWindow : Window
         double width = Math.Max(240, Math.Min(1280, Math.Min(area.Width - 48, (area.Height - 80) * 16 / 9)));
         var root = new Grid { Width = width, Height = width * 9 / 16 };
         root.Children.Add(_poster);
-        root.Children.Add(_media);
+        _root = root;
         var skip = new Button { Content = SkipLabel(language), Padding = new Thickness(12, 6, 12, 6),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(10) };
@@ -63,14 +82,11 @@ internal sealed class IntroWindow : Window
             if (_posterOnly) Finish();
             else { System.Diagnostics.Trace.TraceWarning("Installer intro: decoder startup timeout."); ShowPosterOnly(); }
         };
-        _media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _fallback.Stop(); _media.Opacity = 1; _media.Visibility = Visibility.Visible; } };
-        _media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
-        _media.MediaFailed += (_, e) => { System.Diagnostics.Trace.TraceWarning("Installer intro: media failure " + e.ErrorException?.GetType().Name); ShowPosterOnly(); };
         ContentRendered += async (_, _) => { Activate(); await StartAsync(); };
         Closed += (_, _) =>
         {
             _closed = true; _deadline.Stop(); _fallback.Stop();
-            try { _media.Close(); } catch { }
+            try { _media?.Close(); } catch { }
             _videoLock?.Dispose(); _videoLock = null;
         };
     }
@@ -86,9 +102,10 @@ internal sealed class IntroWindow : Window
     {
         if (_closed || _posterOnly) return;
         _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
+        Environment.ExitCode = PosterFallback;
         _fallback.Stop();
-        try { _media.Close(); } catch { }
-        _media.Visibility = Visibility.Collapsed;
+        try { _media?.Close(); } catch { }
+        if (_media != null) _media.Visibility = Visibility.Collapsed;
         if (_poster.Source == null) { Finish(); return; }
         _fallback.Interval = TimeSpan.FromSeconds(3);
         _fallback.Start();
@@ -101,13 +118,13 @@ internal sealed class IntroWindow : Window
         _deadline.Start();
         try
         {
-            var video = Path.Combine(_folder, "intro.webm");
+            var video = Path.Combine(_folder, "intro.mp4");
             var poster = Path.Combine(_folder, "poster-clean.png");
             // Do not decode content from writable install locations or links.
             if (!SecureStorage.IsDirectoryAdminOnlyWritable(AppContext.BaseDirectory) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(_folder) ||
                 !SecureStorage.IsProtectedFile(video) || !SecureStorage.IsProtectedFile(poster))
-            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Finish(); return; }
+            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Environment.ExitCode = Rejected; Finish(); return; }
 
             using (var stream = new FileStream(poster, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -129,8 +146,16 @@ internal sealed class IntroWindow : Window
             if (!SystemParameters.ClientAreaAnimation) { ShowPosterOnly(); return; }
             _fallback.Interval = TimeSpan.FromSeconds(5);
             _fallback.Start(); // Bound decoder startup, not normal playback.
-            _media.Source = new Uri(video, UriKind.Absolute);
-            _media.Play();
+            var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
+                Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0 };
+            _media = media;
+            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { Environment.ExitCode = Played; _fallback.Stop(); media.Opacity = 1; } };
+            media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
+            media.MediaFailed += (_, e) => { System.Diagnostics.Trace.TraceWarning("Installer intro: media failure " + e.ErrorException?.GetType().Name); ShowPosterOnly(); };
+            if (_posterOnly) return;
+            _root.Children.Insert(1, media); // under the Skip button
+            media.Source = new Uri(video, UriKind.Absolute);
+            media.Play();
         }
         catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro: " + ex.GetType().Name); ShowPosterOnly(); }
     }

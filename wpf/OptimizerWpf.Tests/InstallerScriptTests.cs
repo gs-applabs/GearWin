@@ -73,6 +73,39 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void UninstallRemovesEveryScheduledTaskTheAppCreatesAndUpgradeRemovesTheOldIntro()
+        {
+            var iss = Iss();
+            foreach (var task in new[] { OptimizerWpf.Services.SystemService.AutostartTaskName,
+                         "OptimizerWpf_WeeklyMaintenance", OptimizerWpf.Services.AutoUpdateService.TaskName })
+                Assert.Contains($"/Delete /TN \"\"{task}\"\" /F", iss);
+            Assert.DoesNotContain("/TN \"\"GearWinDelayed", iss);
+            Assert.Contains("Type: files; Name: \"{app}\\Assets\\intro\\intro.webm\"", iss);
+        }
+
+        [Fact]
+        public void ANormalStartWaitsUntilTheIntroHasEnded()
+        {
+            var name = @"Local\GearWin.IntroTest." + Guid.NewGuid().ToString("N");
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(1), name)); // no intro running
+            using var started = new System.Threading.ManualResetEventSlim();
+            using var finish = new System.Threading.ManualResetEventSlim();
+            var intro = new System.Threading.Thread(() =>
+            {
+                using var held = new System.Threading.Mutex(true, name);
+                started.Set();
+                finish.Wait();
+                held.ReleaseMutex();
+            });
+            intro.Start();
+            started.Wait();
+            Assert.False(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromMilliseconds(200), name));
+            finish.Set();
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(10), name));
+            intro.Join();
+        }
+
+        [Fact]
         public void WizardArtUsesTransparentPngAtAllFourDpiLevels()
         {
             var iss = Iss();
@@ -111,7 +144,7 @@ namespace OptimizerWpf.Tests
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
             Assert.NotNull(dir);
             var folder = Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "Assets", "intro");
-            using var video = File.OpenRead(Path.Combine(folder, "intro.webm"));
+            using var video = File.OpenRead(Path.Combine(folder, "intro.mp4"));
             Assert.Equal(OptimizerWpf.IntroWindow.VideoSha256,
                 Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(video)).ToLowerInvariant());
             Assert.True(File.Exists(Path.Combine(folder, "poster-clean.png")));

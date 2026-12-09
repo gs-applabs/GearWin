@@ -689,7 +689,10 @@ public partial class MainWindow : Window
         var (message, busy) = StatusService.Snapshot();
         _statusIsIdle = !busy;
         if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
-        if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
+        // A finished operation leaves "Ready" in the language of that moment; show it in the current one.
+        if (!busy && (string.IsNullOrWhiteSpace(message) ||
+            LanguageService.AllTranslations.Values.Any(t => t.TryGetValue("Ready", out var ready) && ready == message)))
+            message = LanguageService.T("Ready");
         var details = StatusService.Details();
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
