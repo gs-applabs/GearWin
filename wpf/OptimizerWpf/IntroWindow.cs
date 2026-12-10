@@ -17,7 +17,9 @@ namespace OptimizerWpf;
 internal sealed class IntroWindow : Window
 {
     // Process exit codes, so setup tests can tell real playback from a fallback.
-    internal const int Played = 0, PosterFallback = 3, Rejected = 4;
+    internal const int Played = 0, PosterFallback = 3, Rejected = 4, Skipped = 5, Incomplete = 6;
+    internal int Outcome { get; private set; } = Incomplete;
+    private bool _mediaOpened;
     internal const string VideoSha256 = "959ecc785db3433bf96dd588738f922ff7dbc9538af3861848226894891a8a72";
     private readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
     private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -101,10 +103,10 @@ internal sealed class IntroWindow : Window
         root.Children.Add(_poster);
         _root = root;
         var skip = SkipButton(language, root.Width, root.Height);
-        skip.Click += (_, _) => Finish();
+        skip.Click += (_, _) => Skip();
         root.Children.Add(skip);
         Content = root;
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Finish(); } };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Skip(); } };
         _deadline.Tick += (_, _) => Finish();
         _fallback.Tick += (_, _) =>
         {
@@ -121,6 +123,13 @@ internal sealed class IntroWindow : Window
         };
     }
 
+    private void Skip()
+    {
+        if (_closed) return;
+        if (!_posterOnly) Outcome = Skipped;
+        Finish();
+    }
+
     private void Finish()
     {
         if (_closed) return;
@@ -132,7 +141,7 @@ internal sealed class IntroWindow : Window
     {
         if (_closed || _posterOnly) return;
         _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
-        Environment.ExitCode = PosterFallback;
+        Outcome = _poster.Source != null ? PosterFallback : Rejected;
         _fallback.Stop();
         try { _media?.Close(); } catch { }
         if (_media != null) _media.Visibility = Visibility.Collapsed;
@@ -154,11 +163,11 @@ internal sealed class IntroWindow : Window
             if (!SecureStorage.IsDirectoryAdminOnlyWritable(AppContext.BaseDirectory) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(_folder) ||
                 !SecureStorage.IsProtectedFile(video) || !SecureStorage.IsProtectedFile(poster))
-            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Environment.ExitCode = Rejected; Finish(); return; }
+            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Outcome = Rejected; Finish(); return; }
 
             using (var stream = new FileStream(poster, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                if (stream.Length > 2 * 1024 * 1024) { Finish(); return; }
+                if (stream.Length <= 0 || stream.Length > 2 * 1024 * 1024) { Outcome = Rejected; Finish(); return; }
                 var image = new BitmapImage();
                 image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
                 image.StreamSource = stream; image.DecodePixelWidth = 1280; image.EndInit(); image.Freeze();
@@ -168,7 +177,7 @@ internal sealed class IntroWindow : Window
             // Hold a read-only handle denying replacement during verification
             // and playback. The media source is always our fixed local path.
             var file = new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (file.Length <= 0 || file.Length > 16 * 1024 * 1024) { file.Dispose(); Finish(); return; }
+            if (file.Length <= 0 || file.Length > 16 * 1024 * 1024) { file.Dispose(); Outcome = Rejected; Finish(); return; }
             _videoLock = file;
             string actual = await Task.Run(() => Convert.ToHexString(SHA256.HashData(file)));
             if (_closed) return;
@@ -179,8 +188,14 @@ internal sealed class IntroWindow : Window
             var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
                 Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0 };
             _media = media;
-            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { Environment.ExitCode = Played; _fallback.Stop(); media.Opacity = 1; } };
-            media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
+            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _mediaOpened = true; _fallback.Stop(); media.Opacity = 1; } };
+            media.MediaEnded += (_, _) =>
+            {
+                if (_closed || _posterOnly) return;
+                // Opening a decoder is not proof of complete playback.
+                if (_mediaOpened) Outcome = Played;
+                Finish();
+            };
             media.MediaFailed += (_, e) => { System.Diagnostics.Trace.TraceWarning("Installer intro: media failure " + e.ErrorException?.GetType().Name); ShowPosterOnly(); };
             if (_posterOnly) return;
             _root.Children.Insert(1, media); // under the Skip button
