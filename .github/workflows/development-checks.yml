@@ -1,7 +1,7 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification]
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0]
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 permissions:
@@ -63,7 +63,7 @@ jobs:
             'tools/e2e-installer.ps1',
             'tools/audit/MainTabAutomationAuditTests.cs'
           )
-          $auditOnly = $env:GITHUB_REF_NAME -notin @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification') -and -not $fallback -and $env:GITHUB_EVENT_NAME -eq 'push' -and
+          $auditOnly = $env:GITHUB_REF_NAME -notin @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0') -and -not $fallback -and $env:GITHUB_EVENT_NAME -eq 'push' -and
             @($changed | Where-Object { $_ -notin $auditOnlyPaths -and $_ -notmatch '^docs/|\.md$' }).Count -eq 0
           if ($auditOnly) {
             $tokens = $null; $errors = $null
@@ -76,7 +76,7 @@ jobs:
             return
           }
           # Explicit baseline, missing successful ancestor or workflow change.
-          $full = ($env:GITHUB_REF_NAME -in @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification')) -or $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
+          $full = ($env:GITHUB_REF_NAME -in @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0')) -or $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
             ($changed -contains '.github/workflows/development-checks.yml')
           $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
