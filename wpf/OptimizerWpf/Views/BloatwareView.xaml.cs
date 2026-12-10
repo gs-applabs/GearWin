@@ -354,10 +354,11 @@ namespace OptimizerWpf.Views
                 if (row.App.MachineProductCode != null &&
                     await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                 {
+                    busy.EndKey("Bloatware_UninstallRestoreFailed");
                     ThemedMessageBox.Show(LanguageService.T("Bloatware_UninstallRestoreFailed"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                busy.UpdateLocalized(() => $"{LanguageService.T("Bloatware_Uninstall")} {row.App.DisplayName}...");
+                busy.UpdateParts(StatusService.Part.Key("Bloatware_Uninstall"), StatusService.Part.Literal(" " + row.App.DisplayName + "..."));
                 var result = await SafeUninstallService.UninstallAsync(row.App);
                 RecommendedInventoryService.Invalidate();
                 if (result.State != SafeUninstallService.Outcome.Removed)

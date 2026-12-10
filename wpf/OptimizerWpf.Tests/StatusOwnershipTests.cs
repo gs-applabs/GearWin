@@ -25,6 +25,19 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void RetainedStatusDoesNotCaptureDeepUninstallViewOrRawProfileException()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        var bloatware = File.ReadAllText(Path.Combine(root, "BloatwareView.xaml.cs"));
+        Assert.DoesNotContain("busy.UpdateLocalized(() =>", bloatware);
+        Assert.Contains("busy.EndKey(\"Bloatware_UninstallRestoreFailed\")", bloatware);
+        var optimization = File.ReadAllText(Path.Combine(root, "OptimizationView.xaml.cs"));
+        Assert.DoesNotContain("StatusService.Report(failure.Message)", optimization);
+    }
+
+    [Fact]
     public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

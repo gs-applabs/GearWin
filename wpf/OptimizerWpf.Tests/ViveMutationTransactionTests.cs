@@ -175,9 +175,50 @@ public class ViveMutationTransactionTests
         var result = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
             _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(values),
             (_, _, _) => { writes++; return Task.FromResult(true); },
-            _ => { }, () => { }, _ => throw new System.IO.IOException("checkpoint fixture"));
-        Assert.Equal(ViveMutationOutcome.Refused, result);
+            _ => { }, () => throw new InvalidOperationException("must retain uncertain checkpoint"), _ => throw new System.IO.IOException("checkpoint fixture"));
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, result);
         Assert.Equal(0, writes);
+    }
+
+    [Fact]
+    public async Task UncertainLaterCheckpointRetainsAdmittedPrefixForRecovery()
+    {
+        var runtime = new Dictionary<string, ViveFeatureState>();
+        var boot = new Dictionary<string, ViveFeatureState>();
+        var writes = new List<string>();
+        ViveMutationJournal? durable = null;
+        var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime" ? runtime : boot),
+            (store, id, state) =>
+            {
+                writes.Add(store);
+                (store == "runtime" ? runtime : boot)[id] = state;
+                return Task.FromResult(true);
+            }, journal => durable = journal,
+            () => throw new InvalidOperationException("must retain uncertain checkpoint"),
+            journal =>
+            {
+                durable = journal;
+                if (journal.Attempted == 2) throw new System.IO.IOException("checkpoint readback failed");
+            });
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, outcome);
+        Assert.Equal(new[] { "runtime" }, writes);
+        Assert.Equal(2, durable!.Attempted);
+        Assert.Empty(boot);
+        Assert.Equal(ViveFeatureState.Enabled, runtime["1234"]);
+        bool cleared = false;
+        var recovered = await ViveMutationTransaction.RecoverAsync(durable, durable.Build,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime" ? runtime : boot),
+            (store, id, state) =>
+            {
+                var values = store == "runtime" ? runtime : boot;
+                if (state == ViveFeatureState.NotFound) values.Remove(id); else values[id] = state;
+                return Task.FromResult(true);
+            }, () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RolledBack, recovered);
+        Assert.True(cleared);
+        Assert.Empty(runtime);
+        Assert.Empty(boot);
     }
 
     [Fact]

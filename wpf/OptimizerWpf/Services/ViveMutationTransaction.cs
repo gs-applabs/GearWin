@@ -183,7 +183,14 @@ internal static class ViveMutationTransaction
                     throw new InvalidOperationException("External configuration or Windows build change.");
                 // Persist the admitted prefix BEFORE invoking the external writer.
                 // A crash cannot make an unattempted member eligible for recovery.
-                checkpoint?.Invoke(journal with { Attempted = attempted.Count + 1 });
+                // Save may have durably replaced the record before throwing.
+                // Preserve it for recovery instead of clearing an uncertain prefix.
+                try { checkpoint?.Invoke(journal with { Attempted = attempted.Count + 1 }); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("ViVeTool checkpoint uncertain: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
+                }
                 attempted.Add(step);
                 if (!Current()) throw new InvalidOperationException("Windows build changed after checkpoint.");
                 if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||

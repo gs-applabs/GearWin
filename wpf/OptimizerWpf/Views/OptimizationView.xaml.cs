@@ -455,7 +455,7 @@ namespace OptimizerWpf.Views
             catch { /* retain last known state; original failure is still displayed */ }
             ToggleOfficeMode.IsChecked = AppSettingsService.Current.OfficeModeActive;
             ToggleGamingMode.IsChecked = AppSettingsService.Current.GamingModeActive;
-            StatusService.Report(failure.Message);
+            StatusService.ReportParts(UserError.StatusParts(failure));
         }
 
         private void ChkGamingFreeRam_Click(object sender, RoutedEventArgs e)
