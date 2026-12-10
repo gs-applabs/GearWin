@@ -134,6 +134,38 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task FeatureObservationsDeduplicateSharedIdsAndKeepMissingUnknown()
+    {
+        var calls = new System.Collections.Generic.List<string>();
+        var observed = await ViveToolService.ObserveIdsAsync(
+            new[] { "1234", "5678", "1234", "invalid" }, id =>
+            {
+                calls.Add(id);
+                return System.Threading.Tasks.Task.FromResult(id == "1234" ? ViveFeatureState.Enabled : ViveFeatureState.Disabled);
+            });
+        Assert.Equal(new[] { "1234", "5678" }, calls);
+        Assert.Equal(ViveFeatureState.Mixed, ViveToolService.GroupObservation(new[] { "1234", "5678" }, observed));
+        Assert.Equal(ViveFeatureState.Enabled, ViveToolService.GroupObservation(new[] { "1234", "1234" }, observed));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.GroupObservation(new[] { "1234", "9999" }, observed));
+        Assert.Equal(ViveFeatureState.Unknown, observed["invalid"]);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CancelledFeatureReadDoesNotQueryAnotherId()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        int calls = 0;
+        await Assert.ThrowsAnyAsync<System.OperationCanceledException>(() =>
+            ViveToolService.ObserveIdsAsync(new[] { "1234", "5678" }, _ =>
+            {
+                calls++;
+                cts.Cancel();
+                return System.Threading.Tasks.Task.FromResult(ViveFeatureState.Enabled);
+            }, cts.Token));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void ActiveLocalizedStatusUsesCurrentLabelWithoutReplacingLease()
     {
         var state = new StatusService.State();
