@@ -65,6 +65,8 @@ namespace OptimizerWpf.Views
                 var lifetime = _viewLifetime;
                 _viewLifetime = null;
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
+                _hardwareSceneSnapshot = null;
+                HardwareSceneHost.Content = null;
                 // Never carry an old destructive preview into a new view lifetime.
                 _diagnosticPreview = null;
                 ListDiagnosticDumps.ItemsSource = null;
@@ -114,6 +116,24 @@ namespace OptimizerWpf.Views
             finally { _deviceLoading = false; }
         }
 
+        private DeviceSummary? _hardwareSceneSnapshot;
+
+        private void HardwareScene_Expanded(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, HardwareSceneExpander)) UpdateHardwareScene();
+        }
+
+        private void HardwareScene_Collapsed(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, HardwareSceneExpander)) HardwareSceneHost.Content = null;
+        }
+
+        private void UpdateHardwareScene()
+        {
+            if (!HardwareSceneExpander.IsExpanded || _hardwareSceneSnapshot == null) return;
+            HardwareSceneHost.Content = new HardwareSnapshotScene(_hardwareSceneSnapshot);
+        }
+
         private bool _deviceLoading;
         private async System.Threading.Tasks.Task LoadMyDeviceCoreAsync(System.Threading.CancellationToken token)
         {
@@ -123,6 +143,8 @@ namespace OptimizerWpf.Views
             // καθόλου το StatusService, ασυνεπές με κάθε άλλη σάρωση της εφαρμογής.
             var d = await MyDeviceService.GetSummaryAsync(token);
             token.ThrowIfCancellationRequested();
+            _hardwareSceneSnapshot = d;
+            if (HardwareSceneExpander.IsExpanded) UpdateHardwareScene();
             var na = LanguageService.T("Sys_NotAvailable");
             string S(string? v) => string.IsNullOrWhiteSpace(v) ? na : v;
 
