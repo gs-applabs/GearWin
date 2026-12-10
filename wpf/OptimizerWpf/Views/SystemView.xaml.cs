@@ -457,7 +457,7 @@ namespace OptimizerWpf.Views
             BtnFindDuplicates.IsEnabled = false;
             BtnCancelDuplicates.IsEnabled = true;
             TxtDuplicateStatus.Text = LanguageService.T("Sys_SearchingDuplicates");
-            using var busy = StatusService.BeginScope(TxtDuplicateStatus.Text);
+            using var busy = StatusService.BeginKeyScope("Sys_SearchingDuplicates");
             try
             {
                 var progress = new Progress<int>(count =>

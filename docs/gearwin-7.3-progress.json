@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
+  "sourceCandidate": "c70f9d93a7e58e9cc00b6b0fb9962555284ead9d",
   "lastTestedBaseline": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
-  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 18 focused, installer and security passed; native focus failed at inspection. PASS 19 changes await exact CI.",
+  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 19 exact CI in progress; PASS 20 source changes and frozen WPF consumer certification pending.",
   "totals": {
     "implemented": 39,
     "verified": 39,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 native Windows 2025 48501140017 FAILED: hidden sidebar stranded navigation focus. PASS 19 transfers focus before collapse and rechecks after layout; retains original assertion with diagnostics. Horizontal and sidebar close paths share focus helper. Exact new native CI pending."
+      "proof": "PASS 18 native Windows 2025 48501140017 FAILED: hidden sidebar stranded navigation focus. PASS 19 transfers focus before collapse and rechecks after layout; retains original assertion with diagnostics. Horizontal and sidebar close paths share focus helper. Exact new native CI pending. PASS 18 Windows 2022 and 2025 both failed the same assertion; PASS 19 exact CI still running, no acceptance credit."
     },
     {
       "id": "GW73-01-07",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open."
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending."
     },
     {
       "id": "GW73-02-08",
@@ -420,7 +420,7 @@
       "task": "Verify upstream WPF contract/version compatibility",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Public Opsis.UI 0.7.0 2126ca84 CI 48502087703 success; public WPF frozen candidate 020d781f CI 47690135934 failure; independent WPF bd916ce1 also failed. No certified binary substitution."
+      "proof": "PASS 20 diagnosed prior frozen public CI 47690135934: GearWin old 7.1 fixture timeout in coordinator; Kombos 155/155 tests passed but test-output DLL missing. Existing GearWin exact-candidate QA branch reconciled to PASS 19 source at 1c32e76f56ca087347ccfe349afcbb0363db6810, with actual shared dictionaries, identity/hash tests and unconditional publication block. Existing upstream workflow updated at 39b9957d7b5988d11c741e5730b770eb40014264; CI 48504618862 uses same frozen DLL and existing Kombos fix 3d7050ba, current GearWin 7.3 native sweep. Pending, no production adoption."
     },
     {
       "id": "GW73-06-06",
@@ -428,7 +428,7 @@
       "task": "Integrate certified shared binary",
       "implementation": "open",
       "evidence": "open",
-      "proof": "Upstream gate outstanding"
+      "proof": "Exact candidate tested separately on existing fix/r3-wpf061-exact-candidate branch; production development branch retains existing shared token dictionary until native/cross-consumer acceptance."
     },
     {
       "id": "GW73-06-07",
@@ -444,7 +444,7 @@
       "task": "Full native integration and version pin acceptance",
       "implementation": "open",
       "evidence": "open",
-      "proof": "No accepted shared binary"
+      "proof": "Native acceptance included in upstream 48504618862; no accepted production binary yet."
     },
     {
       "id": "GW73-07-01",
