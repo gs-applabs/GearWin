@@ -97,4 +97,37 @@ public class SharedTelemetryTests
         Assert.False(AppSettingsService.FitsSettings(new string('α', AppSettingsService.MaxSettingsBytes / 2 + 1)));
     }
 
+
+    [Fact]
+    public void HomeNativeReadsStayOffDispatcherAndKeepSingleFlight()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "HomeView.xaml.cs"));
+        foreach (var (method, busy, worker) in new[]
+        {
+            ("RefreshNetworkGraphAsync", "_networkSampleReading", "NetworkService.GetTotalNetworkBytes()"),
+            ("RefreshDiskTopologyIfNeededAsync", "_diskTopologyReading", "Task.Run(ReadAvailableDrives)"),
+            ("RefreshDiskAsync", "_diskCapacityReading", "Task.Run(() => ReadDiskCapacity(driveName))")
+        })
+        {
+            var start = source.IndexOf("private async Task " + method + "(", StringComparison.Ordinal);
+            Assert.True(start >= 0, method);
+            var end = source.IndexOf("\n        private ", start + 1, StringComparison.Ordinal);
+            Assert.True(end > start, method);
+            var body = source[start..end];
+            Assert.Contains("if (" + busy, body.Replace("if (!_diskTopologyDirty || ", "if ("));
+            Assert.Contains(busy + " = true;", body);
+            Assert.Contains("await Task.Run(", body);
+            Assert.Contains(worker, body);
+            Assert.Contains("CanPublishSmartSample", body);
+            Assert.Contains("finally", body);
+            Assert.Contains(busy + " = false;", body);
+            Assert.DoesNotContain(".WaitAsync(", body); // do not free admission while native work survives cancellation
+        }
+        Assert.DoesNotContain("PopulateDriveList()", source);
+        Assert.DoesNotContain("private void RefreshDisk()", source);
+        Assert.DoesNotContain("private void RefreshNetworkGraph()", source);
+    }
+
 }

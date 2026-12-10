@@ -53,7 +53,9 @@ namespace OptimizerWpf.Views
         private bool _gpuReading;
         private readonly List<string> _drives = new();
         private int _driveIndex;
-        private bool _diskTopologyDirty;
+        private bool _diskTopologyDirty = true;
+        private bool _diskTopologyReading;
+        private bool _diskCapacityReading;
         private System.Windows.Interop.HwndSource? _diskMessageSource;
 
         // ΝΕΟ (χρήστης ζήτησε: "graph δίπλα στο δίκτυο, όπως στη Διαχείριση Εργασιών") - κυλιόμενο
@@ -63,12 +65,14 @@ namespace OptimizerWpf.Views
         private const int NetSampleCap = 40;
         private long? _lastNetBytes;
         private long _lastNetTime;
+        private long _networkGeneration;
+        private bool _networkSampleReading;
 
         public HomeView()
         {
             InitializeComponent();
             CanvasNetworkGraph.SizeChanged += (_, _) => DrawNetworkGraph();
-            PopulateDriveList();
+            // Native drive enumeration is deferred until the visible view starts polling.
             // ΝΕΟ - roadmap "Ταχύτερη εκκίνηση εφαρμογής" - το HomeView κατασκευάζεται συγχρονισμένα
             // ΜΕΣΑ στον constructor του MainWindow (η Αρχική είναι το μοναδικό tab που φορτώνεται
             // eager, όχι lazy, βλ. MainWindow.xaml.cs's TabHome.IsChecked=true), δηλαδή ΠΡΙΝ καν
@@ -81,9 +85,9 @@ namespace OptimizerWpf.Views
 
 
             _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(PerformanceProfileService.Current.HomeRefreshSeconds) };
-            _refreshTimer.Tick += (_, _) => { RefreshCpuRamGpu(); RefreshNetworkGraph(); };
+            _refreshTimer.Tick += (_, _) => { RefreshCpuRamGpu(); _ = RefreshNetworkGraphAsync(); };
             _diskRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            _diskRefreshTimer.Tick += (_, _) => { RefreshDiskTopologyIfNeeded(); RefreshDisk(); _ = RefreshNetworkStatusAsync(); _ = RefreshTemperaturesAsync(); _ = RefreshSmartBadgeAsync(); if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync(); };
+            _diskRefreshTimer.Tick += (_, _) => { _ = RefreshDiskTopologyIfNeededAsync(); _ = RefreshDiskAsync(); _ = RefreshNetworkStatusAsync(); _ = RefreshTemperaturesAsync(); _ = RefreshSmartBadgeAsync(); if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync(); };
 
             // Constructor-time Window.GetWindow is frequently null. Attach after Loaded.
             Window? parentWindow = null;
@@ -102,7 +106,8 @@ namespace OptimizerWpf.Views
                 if (!_diskRefreshTimer.IsEnabled)
                 {
                     MarkDiskTopologyChanged();
-                    RefreshDiskTopologyIfNeeded();
+                    _diskRefreshTimer.Start();
+                    _ = RefreshDiskTopologyIfNeededAsync();
                 }
                 if (!_initializedVisible)
                 {
@@ -115,14 +120,8 @@ namespace OptimizerWpf.Views
                 _refreshTimer.Interval = TimeSpan.FromSeconds(PollSeconds(
                     PerformanceProfileService.Current.HomeRefreshSeconds, parentWindow.IsActive));
                 if (!_refreshTimer.IsEnabled) _refreshTimer.Start();
-                if (!_diskRefreshTimer.IsEnabled)
-                {
-                    _diskRefreshTimer.Start();
-                    RefreshDisk();
-                    _ = RefreshTemperaturesAsync();
-                    _ = RefreshSmartBadgeAsync();
-                    if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
-                }
+                // The topology completion starts disk-specific sampling only after
+                // the new drive list has been published.
             }
             int pollingRefreshQueued = 0;
             Action perfChanged = () =>
@@ -189,9 +188,7 @@ namespace OptimizerWpf.Views
         private void InitializeVisibleView()
         {
             RefreshCpuRamGpu();
-            RefreshDisk();
             _ = RefreshNetworkStatusAsync();
-            _ = UpdateDiskIconAsync();
             _ = RefreshHealthScoreAsync(background: true);
             CheckHealthCheckReminder();
             _ = LoadGpuNameAsync();
@@ -462,12 +459,15 @@ namespace OptimizerWpf.Views
         private bool _networkRefreshInFlight;
         private async Task RefreshNetworkStatusAsync()
         {
-            if (_unloaded || _networkRefreshInFlight) return;
+            if (_unloaded || _networkRefreshInFlight || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
             _networkRefreshInFlight = true;
+            var generation = _networkGeneration;
+            var token = ViewToken;
             try
             {
-            var (connected, latencyMs) = await NetworkService.CheckInternetAsync().WaitAsync(ViewToken);
-            if (_unloaded) return;
+            var (connected, latencyMs) = await Task.Run(NetworkService.CheckInternetAsync);
+            if (!CanPublishSmartSample(generation, _networkGeneration,
+                !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
             DotNetworkStatus.Fill = new SolidColorBrush(connected ? Color.FromRgb(76, 175, 80) : Color.FromRgb(220, 53, 69));
             TxtNetworkStatus.Text = connected
                 ? $"{LanguageService.T("Home_NetworkConnected")}{latencyMs} ms"
@@ -493,6 +493,7 @@ namespace OptimizerWpf.Views
 
         private void ResetNetworkGraph()
         {
+            _networkGeneration++;
             _lastNetBytes = null;
             _lastNetTime = 0;
             _netSamples.Clear();
@@ -505,10 +506,37 @@ namespace OptimizerWpf.Views
             if (NetworkGraphFill.Points.Count != 0) NetworkGraphFill.ClearValue(Polygon.PointsProperty);
         }
 
-        private void RefreshNetworkGraph()
+        private async Task RefreshNetworkGraphAsync()
         {
-            long now = Environment.TickCount64;
-            var bytes = NetworkService.GetTotalNetworkBytes();
+            if (_networkSampleReading || _unloaded || !_refreshTimer.IsEnabled || !IsVisible) return;
+            _networkSampleReading = true;
+            var generation = _networkGeneration;
+            var token = ViewToken;
+            try
+            {
+                // Enumeration can stall in a network driver. Keep admission until
+                // the actual worker completes; cancellation of a view is not cancellation of native I/O.
+                var sample = await Task.Run(() =>
+                {
+                    var bytes = NetworkService.GetTotalNetworkBytes();
+                    return (Bytes: bytes, At: Environment.TickCount64);
+                });
+                if (!CanPublishSmartSample(generation, _networkGeneration,
+                    !_unloaded && _refreshTimer.IsEnabled && IsVisible, false, token.IsCancellationRequested)) return;
+                PublishNetworkSample(sample.Bytes, sample.At);
+            }
+            catch (Exception ex)
+            {
+                if (CanPublishSmartSample(generation, _networkGeneration,
+                    !_unloaded && _refreshTimer.IsEnabled && IsVisible, false, token.IsCancellationRequested))
+                    ResetNetworkGraph();
+                System.Diagnostics.Trace.TraceWarning("Home network sample failed: " + ex.GetType().Name);
+            }
+            finally { _networkSampleReading = false; }
+        }
+
+        private void PublishNetworkSample(long bytes, long now)
+        {
             if (_lastNetBytes.HasValue)
             {
                 // Ignore discontinuities rather than average a hidden/suspended interval or a reset counter.
@@ -644,20 +672,50 @@ namespace OptimizerWpf.Views
             _diskSelectionGeneration++;
             _diskIconIncompleteRetries = 0;
             _diskTopologyDirty = true;
+            // Do not display capacity from an ejected drive while enumeration is pending.
+            TxtDiskPercent.Text = TxtDiskDetail.Text = "—";
+            AnimateBar(BarDisk, 0);
             TxtCpuTemp.Text = TxtGpuTemp.Text = TxtRamTemp.Text = TxtDiskTemp.Text = "—";
             TxtCpuTemp.ToolTip = TxtGpuTemp.ToolTip = TxtRamTemp.ToolTip = TxtDiskTemp.ToolTip = null;
             TxtDiskSmart.Visibility = Visibility.Collapsed;
             _analysisCts?.Cancel();
         }
 
-        private void RefreshDiskTopologyIfNeeded()
+        private async Task RefreshDiskTopologyIfNeededAsync()
         {
-            if (!_diskTopologyDirty) return;
-            _diskTopologyDirty = false;
-            PopulateDriveList();
-            ResetDiskPresentation();
-            TxtDiskSmart.Visibility = Visibility.Collapsed;
-            _diskIconNeedsRetry = CurrentDrive != null;
+            if (!_diskTopologyDirty || _diskTopologyReading || _unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
+            _diskTopologyReading = true;
+            var generation = _diskSelectionGeneration;
+            var token = ViewToken;
+            try
+            {
+                var available = await Task.Run(ReadAvailableDrives);
+                if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
+                ApplyDriveList(available);
+                _diskTopologyDirty = false;
+                ResetDiskPresentation();
+                TxtDiskSmart.Visibility = Visibility.Collapsed;
+                _diskIconNeedsRetry = CurrentDrive != null;
+                _ = RefreshDiskAsync();
+                _ = RefreshTemperaturesAsync();
+                _ = RefreshSmartBadgeAsync();
+                if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
+            }
+            catch (Exception ex)
+            {
+                _diskTopologyDirty = true;
+                System.Diagnostics.Trace.TraceWarning("Home disk topology failed: " + ex.GetType().Name);
+            }
+            finally
+            {
+                _diskTopologyReading = false;
+                // A device change while enumerating invalidates this result.
+                // Retry only once per newer generation, not on every queued tick.
+                if (generation != _diskSelectionGeneration && _diskTopologyDirty &&
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled)
+                    _ = RefreshDiskTopologyIfNeededAsync();
+            }
         }
 
         private void ResetDiskPresentation()
@@ -672,10 +730,8 @@ namespace OptimizerWpf.Views
             ImgDiskIcon.Source = new BitmapImage(new Uri("/GearWin;component/Assets/disk-icon.png", UriKind.Relative));
         }
 
-        private void PopulateDriveList()
+        private static List<string> ReadAvailableDrives()
         {
-            var previous = CurrentDrive;
-            var previousAnalysis = AnalysisDrive;
             var available = new List<string>();
             try
             {
@@ -690,7 +746,13 @@ namespace OptimizerWpf.Views
                 }
             }
             catch { /* unknown topology: do not retain stale drive entries */ }
+            return available;
+        }
 
+        private void ApplyDriveList(List<string> available)
+        {
+            var previous = CurrentDrive;
+            var previousAnalysis = AnalysisDrive;
             _drives.Clear();
             _drives.AddRange(available);
             _driveIndex = Math.Max(0, _drives.FindIndex(d => string.Equals(d, previous, StringComparison.OrdinalIgnoreCase)));
@@ -723,14 +785,14 @@ namespace OptimizerWpf.Views
 
         private async Task SwitchDrive(int delta)
         {
-            RefreshDiskTopologyIfNeeded();
-            if (_drives.Count == 0) return;
+            await RefreshDiskTopologyIfNeededAsync();
+            if (_diskTopologyDirty || _unloaded || !IsVisible || _drives.Count == 0) return;
             _driveIndex = (_driveIndex + delta + _drives.Count) % _drives.Count;
             _diskSelectionGeneration++;
             _diskIconIncompleteRetries = 0;
             ResetDiskPresentation();
             TxtDriveLabel.Text = _drives[_driveIndex];
-            RefreshDisk();
+            _ = RefreshDiskAsync();
             _ = RefreshDiskTemperatureAsync();
             await UpdateDiskIconAsync();
         }
@@ -830,29 +892,52 @@ namespace OptimizerWpf.Views
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η ανανέωση των δίσκων να γίνεται όταν αλλάζει το ποσοστό,
         // δεν χρειάζεται live gauge") - αραιό timer (20s) + κλήση στην εκκίνηση/αλλαγή δίσκου, ΟΧΙ
         // πλέον σε κάθε 1s tick του γρήγορου timer.
-        private void RefreshDisk()
+        private static (long Total, long Free)? ReadDiskCapacity(string driveName)
         {
-            if (CurrentDrive is not string driveName) return;
             try
             {
                 var drive = new DriveInfo(driveName);
-                var total = drive.TotalSize;
-                var free = drive.TotalFreeSpace;
-                var usedPct = DiskUsedPercent(total, free);
-                if (usedPct.HasValue)
+                return (drive.TotalSize, drive.TotalFreeSpace);
+            }
+            catch { return null; }
+        }
+
+        private async Task RefreshDiskAsync()
+        {
+            if (_diskCapacityReading || _diskTopologyDirty || _unloaded || !IsVisible ||
+                !_diskRefreshTimer.IsEnabled || CurrentDrive is not string driveName) return;
+            _diskCapacityReading = true;
+            var generation = _diskSelectionGeneration;
+            var token = ViewToken;
+            try
+            {
+                var capacity = await Task.Run(() => ReadDiskCapacity(driveName));
+                if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, _diskTopologyDirty, token.IsCancellationRequested)) return;
+                if (capacity is { } sample && DiskUsedPercent(sample.Total, sample.Free) is int usedPct)
                 {
-                    var totalGb = total / 1073741824.0;
-                    var freeGb = free / 1073741824.0;
-                    TxtDiskPercent.Text = $"{usedPct.Value}%";
-                    AnimateBar(BarDisk, usedPct.Value);
+                    var totalGb = sample.Total / 1073741824.0;
+                    var freeGb = sample.Free / 1073741824.0;
+                    TxtDiskPercent.Text = $"{usedPct}%";
+                    AnimateBar(BarDisk, usedPct);
                     TxtDiskDetail.Text = $"{freeGb:0.0} GB {LanguageService.T("Sys_DrivesFreeOf")} {totalGb:0.0} GB";
                     return;
                 }
+                // Never keep apparently current numbers from an unavailable drive.
+                ResetDiskPresentation();
+                _diskIconNeedsRetry = true;
             }
-            catch { /* drive can become unready (removable media ejected mid-run) */ }
-            // Never keep apparently current numbers from an unavailable drive.
-            ResetDiskPresentation();
-            _diskIconNeedsRetry = true;
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Home disk capacity failed: " + ex.GetType().Name);
+            }
+            finally
+            {
+                _diskCapacityReading = false;
+                if (generation != _diskSelectionGeneration && !_diskTopologyDirty &&
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled)
+                    _ = RefreshDiskAsync();
+            }
         }
 
         internal static int? DiskUsedPercent(long total, long free) =>
@@ -960,8 +1045,8 @@ namespace OptimizerWpf.Views
         private async void BtnAnalyzeDisk_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (_analysisCts != null) { _analysisCts.Cancel(); return; }
-            RefreshDiskTopologyIfNeeded();
-            if (AnalysisDrive is not string driveName) return;
+            await RefreshDiskTopologyIfNeededAsync();
+            if (_analysisCts != null || _diskTopologyDirty || _unloaded || !IsVisible || AnalysisDrive is not string driveName) return;
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
