@@ -139,7 +139,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             BtnLockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Compressing"));
+            using var busy = StatusService.BeginKeyScope("FolderLock_Compressing");
             var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
             try
             {
@@ -156,7 +156,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
+                busy.EndKey("Ready");
                 BtnLockFolder.IsEnabled = true;
             }
         }
@@ -183,7 +183,7 @@ namespace OptimizerWpf.Views
             var destination = _unlockVaultPath[..^FolderLockService.VaultExtension.Length];
             if (Directory.Exists(destination) || File.Exists(destination)) destination += ".unlocked";
             BtnUnlockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Decrypting"));
+            using var busy = StatusService.BeginKeyScope("FolderLock_Decrypting");
             var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
             try
             {
@@ -203,7 +203,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
+                busy.EndKey("Ready");
                 BtnUnlockFolder.IsEnabled = true;
             }
         }
@@ -219,7 +219,7 @@ namespace OptimizerWpf.Views
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
+            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
             bool ok = false;
             try
             {
@@ -228,7 +228,7 @@ namespace OptimizerWpf.Views
                     : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
-            finally { busy.End(LanguageService.T("Ready")); }
+            finally { busy.EndKey("Ready"); }
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -237,7 +237,7 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
             BtnStartBenchmark.IsEnabled = false;
             TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
             // Keep the button and status consistent even if native admission fails.
             try
             {
@@ -259,7 +259,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 BtnStartBenchmark.IsEnabled = true;
-                busy.End(LanguageService.T("Ready"));
+                busy.EndKey("Ready");
             }
         }
 

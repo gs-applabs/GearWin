@@ -180,7 +180,7 @@ namespace OptimizerWpf.Views
         private async void BtnRetrim_Click(object sender, RoutedEventArgs e)
         {
             TxtHealthToolsStatus.Text = LanguageService.T("Health_RunningRetrim");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_OptimizingRetrim"));
+            using var busy = BusyScope.BeginKey("Health_OptimizingRetrim");
             var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
             TxtHealthToolsStatus.Text = ok ? LanguageService.T("Health_RetrimDone") : LanguageService.T("Health_RetrimFailed");
         }
@@ -188,7 +188,7 @@ namespace OptimizerWpf.Views
         private async void BtnFixShortcuts_Click(object sender, RoutedEventArgs e)
         {
             TxtHealthToolsStatus.Text = LanguageService.T("Health_ScanningShortcuts");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_FindingBrokenShortcuts"));
+            using var busy = BusyScope.BeginKey("Health_FindingBrokenShortcuts");
             if (sender is not Button button) return;
             button.IsEnabled = false;
             try
@@ -233,7 +233,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task ScanRegistryForViewAsync()
         {
             TxtRegCleanStatus.Text = LanguageService.T("Health_ScanInProgress");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_ScanningRegistry"));
+            using var busy = BusyScope.BeginKey("Health_ScanningRegistry");
             _findings.Clear();
 
             var results = await HealthCleanupService.ScanRegistryAsync();
@@ -270,7 +270,7 @@ namespace OptimizerWpf.Views
             // flow). Τώρα χρησιμοποιεί το ΙΔΙΟ μόνιμο HealthCleanupService.RegistryBackupsDir - όλα τα
             // registry backups (από ΟΠΟΙΟΔΗΠΟΤΕ σημείο της εφαρμογής) καταλήγουν πλέον σε ΕΝΑ μέρος.
             var backupDir = HealthCleanupService.RegistryBackupsDir;
-            using var busy = BusyScope.Begin(LanguageService.T("Health_DeletingRegistryItems"));
+            using var busy = BusyScope.BeginKey("Health_DeletingRegistryItems");
             // A requested restore point must not silently fail before registry mutations.
             if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
             {
@@ -340,7 +340,7 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_RestoringBackup"));
+            using var busy = BusyScope.BeginKey("Health_RestoringBackup");
             var ok = await HealthCleanupService.RestoreRegistryBackupAsync(row.FullPath);
             await RefreshRegBackupsAsync();
             TxtRegBackupStatus.Text = LanguageService.T(ok ? "Health_RestoreDone" : "Health_RestoreFailed") +
@@ -362,7 +362,7 @@ namespace OptimizerWpf.Views
             // ΝΕΟ (roadmap: "σύγκριση πριν/μετά σε καθαρισμούς") - ελεύθερος χώρος στον δίσκο συστήματος
             // πριν/μετά τον καθαρισμό, ώστε ο χρήστης να βλέπει το πραγματικό όφελος, όχι μόνο "έγινε".
             TxtBrowserCacheStatus.Text = $"{LanguageService.T("Health_ClearingCacheForPrefix")}{browser.Label}...";
-            using var busy = BusyScope.Begin($"{LanguageService.T("Health_ClearingCachePrefix")}{browser.Label}...");
+            using var busy = BusyScope.BeginLocalized(() => $"{LanguageService.T("Health_ClearingCachePrefix")}{browser.Label}...");
             try
             {
                 var removed = await HealthCleanupService.ClearBrowserCacheAsync(browser);
@@ -386,7 +386,7 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_EnablingWinRE"));
+            using var busy = BusyScope.BeginKey("Health_EnablingWinRE");
             await HealthCleanupService.EnableWinREAsync();
             await RefreshWinREAsync();
         }
@@ -421,9 +421,11 @@ namespace OptimizerWpf.Views
     internal sealed class BusyScope : IDisposable
     {
         private readonly StatusService.Scope _scope;
-        private BusyScope(string label) { _scope = StatusService.BeginScope(label); }
-        public static BusyScope Begin(string label) => new BusyScope(label);
-        public void Dispose() => _scope.End(LanguageService.T("Ready"));
+        private BusyScope(StatusService.Scope scope) { _scope = scope; }
+        public static BusyScope Begin(string label) => new BusyScope(StatusService.BeginScope(label));
+        public static BusyScope BeginKey(string key) => new BusyScope(StatusService.BeginKeyScope(key));
+        public static BusyScope BeginLocalized(Func<string> render) => new BusyScope(StatusService.BeginLocalizedScope(render));
+        public void Dispose() => _scope.EndKey("Ready");
     }
 
     public class RegistryFindingRow : INotifyPropertyChanged

@@ -89,7 +89,7 @@ namespace OptimizerWpf.Views
             _scanning = true;
             using var cancellation = new CancellationTokenSource();
             _scanCancellation = cancellation;
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Scanning");
             try { await RunScanCoreAsync(); }
             catch (Exception ex)
             {
@@ -347,7 +347,7 @@ namespace OptimizerWpf.Views
             _applying = true;
             BtnOptimizeNow.IsEnabled = false;
             TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Optimizing"));
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Optimizing");
 
             try
             {

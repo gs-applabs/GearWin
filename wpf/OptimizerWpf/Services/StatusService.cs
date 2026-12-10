@@ -69,6 +69,7 @@ namespace OptimizerWpf.Services
         public static int ActiveCount => Shared.ActiveCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
         internal static Scope BeginLocalizedScope(Func<string> render) => Shared.BeginScope("", render);
+        internal static Scope BeginKeyScope(string key) => BeginLocalizedScope(() => LanguageService.T(key));
 
         public sealed class Scope : IDisposable
         {
@@ -78,6 +79,7 @@ namespace OptimizerWpf.Services
             internal Scope(State owner, Entry item) { _owner = owner; Item = item; }
             public void Update(string message) => _owner.Update(this, message);
             internal void UpdateLocalized(Func<string> render) => _owner.Update(this, "", render);
+            internal void UpdateKey(string key) => UpdateLocalized(() => LanguageService.T(key));
             public void End(string finalMessage) => _owner.End(this, finalMessage);
             internal void EndKey(string key) => _owner.EndKey(this, key);
             public void Dispose() => End("");

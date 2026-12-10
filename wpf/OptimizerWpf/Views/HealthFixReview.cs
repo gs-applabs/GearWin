@@ -20,7 +20,7 @@ internal static class HealthFixReview
     internal static async Task RunAsync(Func<bool> stillVisible)
     {
         if (!await Gate.WaitAsync(0)) return;
-        using var activity = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
+        using var activity = StatusService.BeginKeyScope("Home_CalculatingHealthScore");
         try
         {
             var before = await HealthScoreService.ComputeAsync(fresh: true);

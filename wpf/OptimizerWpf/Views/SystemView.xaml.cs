@@ -110,7 +110,7 @@ namespace OptimizerWpf.Views
             if (_viewLifetime == null || _deviceLoading) return;
             _deviceLoading = true;
             var token = _viewLifetime.Token;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_ScanningDevice"));
+            using var busy = StatusService.BeginKeyScope("Sys_ScanningDevice");
             try { await LoadMyDeviceCoreAsync(token); }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
@@ -418,7 +418,7 @@ namespace OptimizerWpf.Views
         private async void BtnFreeMemory_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_FreeMemoryConfirm"), LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_FreeingMemory"));
+            using var busy = StatusService.BeginKeyScope("Sys_FreeingMemory");
             var result = await MemoryCleanerService.CleanAsync();
             await LoadProcessesAsync();
             ThemedMessageBox.Show(MemoryCleanerService.Describe(result),
@@ -532,7 +532,7 @@ namespace OptimizerWpf.Views
             _duplicateReviewBusy = true;
             ForgetReviewedCopy();
             BtnFindDuplicates.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
+            using var busy = StatusService.BeginKeyScope("Sys_DupVerifying");
             try
             {
                 bool done = await DuplicateFileService.RecycleReviewedAsync(copy.Group, copy.Keep, copy.Original, copy.Reviewed, lifetime.Token);
@@ -575,7 +575,7 @@ namespace OptimizerWpf.Views
             _duplicateReviewBusy = true;
             var token = lifetime.Token;
             BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = BtnCopyDuplicatePaths.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
+            using var busy = StatusService.BeginKeyScope("Sys_DupVerifying");
             try
             {
                 var outcome = await DuplicateFileService.MoveForReviewAsync(group.Group, keep.Path, target.Path, destination, token);
@@ -623,7 +623,7 @@ namespace OptimizerWpf.Views
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
             var lifetime = _viewLifetime;
             var ct = lifetime.Token;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
+            using var busy = StatusService.BeginKeyScope("Sys_DiagnosticScanning");
             try
             {
                 var preview = await QuickCleanService.ScanDiagnosticDumpsAsync(ct);
@@ -658,7 +658,7 @@ namespace OptimizerWpf.Views
             _diagnosticPreview = null;
             _diagnosticBusy = true;
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticCleaning"));
+            using var busy = StatusService.BeginKeyScope("Sys_DiagnosticCleaning");
             try
             {
                 var removed = await QuickCleanService.CleanDiagnosticDumpsAsync(preview);
@@ -720,7 +720,7 @@ namespace OptimizerWpf.Views
             _extraCleanBusy = true;
             BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = false;
             var ct = _viewLifetime.Token;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
+            using var busy = StatusService.BeginKeyScope("Sys_DiagnosticScanning");
             try { await run(ct); }
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (System.Exception ex) { TxtExtraCleanStatus.Text = UserError.Text(ex); }
@@ -734,10 +734,10 @@ namespace OptimizerWpf.Views
         private async void BtnFindLarge_Click(object sender, RoutedEventArgs e)
         {
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
             var results = await SystemService.FindLargeFilesAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -750,9 +750,9 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_OneDriveConfirm"),
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-            using var activity = StatusService.BeginScope(LanguageService.T("Sys_OneDriveFreeing"));
+            using var activity = StatusService.BeginKeyScope("Sys_OneDriveFreeing");
             var ok = await SystemService.OneDriveFreeUpSpaceAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtStorageStatus.Text = ok ? LanguageService.T("Sys_Completed") : LanguageService.T("Sys_OneDriveNotFound");
             s_storageStatusCache = TxtStorageStatus.Text;
         }
@@ -765,10 +765,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindGoogleDriveFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -779,10 +779,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindDropboxFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -805,7 +805,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             button.IsEnabled = false;
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_Shredding")}{row.Path}...");
+            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Sys_Shredding")}{row.Path}...");
             try
             {
                 var outcome = await FileShredderService.ShredDetailedAsync(row.Path);

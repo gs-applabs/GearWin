@@ -388,7 +388,7 @@ namespace OptimizerWpf.Views
         private async void BtnBoost_Click(object sender, RoutedEventArgs e)
         {
             BtnBoost.IsEnabled = false;
-            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginKeyScope("PcmHome_Boosting");
             try
             {
                 var result = await MemoryCleanerService.CleanAsync();
@@ -397,7 +397,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex)); }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 BtnBoost.IsEnabled = true;
             }
         }
@@ -965,7 +965,7 @@ namespace OptimizerWpf.Views
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;
@@ -987,7 +987,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 _analysisCts.Dispose();
                 _analysisCts = null;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");
@@ -1068,7 +1068,7 @@ namespace OptimizerWpf.Views
         private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token)
         {
             TxtHealthLabel.Text = LanguageService.T("Home_Calculating");
-            using var busy = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
+            using var busy = StatusService.BeginKeyScope("Home_CalculatingHealthScore");
             // HealthScoreService.Compute() does several WMI queries (Defender status, AV product,
             // restore points) which can take a noticeable moment - runs off the UI thread so the
             // window stays responsive while it's working (see the async-UI rule this project follows).

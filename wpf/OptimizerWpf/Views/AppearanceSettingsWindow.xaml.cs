@@ -325,10 +325,10 @@ namespace OptimizerWpf.Views
         private async void BtnUpdateCheckNow_Click(object sender, RoutedEventArgs e)
         {
             TxtUpdateCheckStatus.Text = LanguageService.T("Appr_UpdateChecking");
-            using var activity = StatusService.BeginScope(LanguageService.T("Appr_UpdateChecking"));
+            using var activity = StatusService.BeginKeyScope("Appr_UpdateChecking");
             try { await UpdateNotificationService.RunCheckAsync(); }
             catch { /* δίκτυο/API - η κατάσταση ανανεώνεται παρακάτω με ό,τι είναι γνωστό */ }
-            finally { activity.End(LanguageService.T("Ready")); }
+            finally { activity.EndKey("Ready"); }
             RefreshUpdateCheckStatus();
         }
 

@@ -42,6 +42,26 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void KeyBackedScopeAndUpdateRenderAcrossLanguageSwitches()
+    {
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("en");
+            using var scope = StatusService.BeginKeyScope("Vive_Checking");
+            Assert.Contains(LanguageService.T("Vive_Checking"), StatusService.Capture().Active);
+            LanguageService.SetLanguage("de");
+            Assert.Contains(LanguageService.T("Vive_Checking"), StatusService.Capture().Active);
+            scope.UpdateKey("Sys_CreatingRestorePoint");
+            LanguageService.SetLanguage("ar");
+            Assert.Contains(LanguageService.T("Sys_CreatingRestorePoint"), StatusService.Capture().Active);
+            scope.EndKey("Err_Cancelled");
+            Assert.Contains(LanguageService.T("Err_Cancelled"), StatusService.Capture().Recent);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void CatalogCompletionAndLiteralDiagnosticsSurviveLanguageSwitch()
     {
         var state = new StatusService.State();

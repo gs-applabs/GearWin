@@ -133,10 +133,10 @@ namespace OptimizerWpf.Views
         {
             BtnScanGames.IsEnabled = false;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
-            using var busy = StatusService.BeginScope(LanguageService.T("Games_Scanning"));
+            using var busy = StatusService.BeginKeyScope("Games_Scanning");
             try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
             catch (Exception ex) { TxtGamesSummary.Text = UserError.Text(ex); }
-            finally { busy.End(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
+            finally { busy.EndKey("Ready"); BtnScanGames.IsEnabled = true; }
             ApplyFilter();
         }
 

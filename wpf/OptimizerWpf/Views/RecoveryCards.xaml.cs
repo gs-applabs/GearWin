@@ -97,13 +97,13 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || generation != _viewGeneration) return;
                 ListBackupVersions.ItemsSource = null;
                 TxtBackupStatus.Text = LanguageService.T("Backup_Running");
-                using var scope = StatusService.BeginScope(LanguageService.T("Backup_Running"));
+                using var scope = StatusService.BeginKeyScope("Backup_Running");
                 var (success, output) = await BackupService.StartSystemImageBackupAsync(target);
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtBackupStatus.Text = LanguageService.T(success ? "Backup_Success" : "Backup_Failed");
                 // Even success must show the catalog and its verification limitations.
                 if (!string.IsNullOrWhiteSpace(output)) ListBackupVersions.ItemsSource = new[] { output };
-                scope.End(LanguageService.T("Ready"));
+                scope.EndKey("Ready");
             }
             catch (System.Exception ex)
             {
@@ -169,7 +169,7 @@ namespace OptimizerWpf.Views
             try
             {
                 button.IsEnabled = false;
-                using var busy = StatusService.BeginScope(LanguageService.T("Recovery_ExportingKit"));
+                using var busy = StatusService.BeginKeyScope("Recovery_ExportingKit");
                 string destination = picker.FileName;
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     RecoveryKitExporter.Export(folder, destination)));
@@ -250,7 +250,7 @@ namespace OptimizerWpf.Views
             if (_restoreMutation || _restoreRead) return;
             _restoreMutation = true;
             bool ok = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_CreatingRestorePoint"));
+            using var busy = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
             try
             {
                 ok = await GearWinCore.RunAsync(CoreWork.Repair, RestoreGuardService.CreateVerifiedPointAsync);
@@ -259,7 +259,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
-                busy.End(LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed"));
+                busy.EndKey(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
                 TxtRestorePointsStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
             }
             if (ok || _restoreReadPending)
@@ -280,7 +280,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_RestoreWarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             _restoreMutation = true;
             bool ok = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_RestoringSystem"));
+            using var busy = StatusService.BeginKeyScope("Sys_RestoringSystem");
             try
             {
                 ok = await GearWinCore.RunAsync(CoreWork.Repair, async () =>
@@ -294,7 +294,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
-                busy.End(LanguageService.T(ok ? "Ready" : "Sys_RestoreFailed"));
+                busy.EndKey(ok ? "Ready" : "Sys_RestoreFailed");
             }
             if (!ok)
             {
