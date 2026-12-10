@@ -177,4 +177,28 @@
     <Error Condition="'%(_PublishedIntroHash.FileHash)' != '982A11F4764321173E97D0E78ECB9EC6DA309CEEB545D004786555E034F798F6'"
            Text="The published installer intro differs from the approved master." />
   </Target>
+  <PropertyGroup>
+    <OpsisWpfReferenceRequired>true</OpsisWpfReferenceRequired>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="libs/Opsis.UI.Wpf.dll" />
+    <Content Remove="libs/Opsis.UI.Wpf.dll" />
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <Target Name="RequireOpsisWpf061" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the certified .NET 11 Opsis.UI.Wpf 0.6.1 DLL using -p:OpsisWpfDll=path. No WinForms or .NET 10 DLL substitution." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash"/></GetFileHash>
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="An alternative hash is allowed only in explicit candidate certification mode." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Candidate certification requires GitHub Actions." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64}
+))" Text="Candidate certification requires a valid expected SHA256." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(_OpsisWpfActualHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="WPF binary differs from the pinned 0.6.1 package." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfActualHash)' != '$(OpsisWpfExpectedSha256)'" Text="WPF binary differs from the verified CI candidate." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF assembly identity." />
+  </Target>
+  <Target Name="RejectUnpromotedWpfCandidatePublish" BeforeTargets="PrepareForPublish">
+    <Error Text="This WPF candidate QA branch cannot be published. Promote only after full acceptance." />
+  </Target>
 </Project>
