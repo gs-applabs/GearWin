@@ -134,6 +134,22 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
+    public void ConfigurationObservationSeparatesStoresAndUserOverrides()
+    {
+        const string runtime = "[1234]\nPriority : Service (4)\nState : Enabled (2)";
+        const string boot = "[1234]\nPriority : User (8)\nState : Disabled (1)";
+        var observed = ViveToolService.ParseConfigurationObservation("1234", runtime, boot);
+        Assert.Equal(ViveFeatureState.Enabled, observed.Runtime);
+        Assert.Equal(ViveFeatureState.Disabled, observed.Boot);
+        Assert.Equal(ViveFeatureState.Unknown, observed.RuntimeUser);
+        Assert.Equal(ViveFeatureState.Disabled, observed.BootUser);
+        Assert.True(observed.StoreMismatch);
+        var partial = ViveToolService.ParseConfigurationObservation("1234", runtime, null);
+        Assert.Equal(ViveFeatureState.Unknown, partial.Boot);
+        Assert.False(partial.StoreMismatch);
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task FeatureObservationsDeduplicateSharedIdsAndKeepMissingUnknown()
     {
         var calls = new System.Collections.Generic.List<string>();
