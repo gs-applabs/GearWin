@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "c70f9d93a7e58e9cc00b6b0fb9962555284ead9d",
-  "lastTestedBaseline": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
-  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 19 exact CI in progress; PASS 20 source changes and frozen WPF consumer certification pending.",
+  "sourceCandidate": "aa89cdb21ba64799fc0bed8a4d8866299cbdb7fd",
+  "lastTestedBaseline": "c70f9d93a7e58e9cc00b6b0fb9962555284ead9d",
+  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 19 focused/native succeeded, PASS 20 security succeeded, other gates pending.",
   "totals": {
     "implemented": 39,
     "verified": 39,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 native Windows 2025 48501140017 FAILED: hidden sidebar stranded navigation focus. PASS 19 transfers focus before collapse and rechecks after layout; retains original assertion with diagnostics. Horizontal and sidebar close paths share focus helper. Exact new native CI pending. PASS 18 Windows 2022 and 2025 both failed the same assertion; PASS 19 exact CI still running, no acceptance credit."
+      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners, prior sidebar-left focus failure fixed. PASS 21 extends to sidebar-right, actual horizontal strip opening and collapse, editor focus retention and real isolated settings-file roundtrips for four layouts; exact new test pending."
     },
     {
       "id": "GW73-01-07",
@@ -116,7 +116,7 @@
       "task": "Complete native screenshot, contrast and compact matrix",
       "implementation": "partial",
       "evidence": "partial",
-      "proof": "PASS 17 exact native 48499863802 succeeded on both runners with 364 page visits, 221 screenshots, 800 status layouts, zero binding errors, functional failures and Greek spill each. PASS 19 adds actual status brush contrast 4.5:1 across all 800 combinations, 50 compact theme screenshots and correct horizontal-enabled state. Complete broader UI contrast/compact acceptance pending."
+      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners: each 364 pages, 221 page screenshots, 800 status layout and contrast cases, 50 compact theme screenshots, zero binding/functional/Greek spill errors. Broader all-control contrast and compact coverage remain open."
     },
     {
       "id": "GW73-01-08",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending."
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending. PASS 21 health servicing operations now retain translated action and result keys, including cancellation, with literal DISM label preserved, and regression. Full audit and exact new tests pending."
     },
     {
       "id": "GW73-02-08",
@@ -420,7 +420,7 @@
       "task": "Verify upstream WPF contract/version compatibility",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 20 diagnosed prior frozen public CI 47690135934: GearWin old 7.1 fixture timeout in coordinator; Kombos 155/155 tests passed but test-output DLL missing. Existing GearWin exact-candidate QA branch reconciled to PASS 19 source at 1c32e76f56ca087347ccfe349afcbb0363db6810, with actual shared dictionaries, identity/hash tests and unconditional publication block. Existing upstream workflow updated at 39b9957d7b5988d11c741e5730b770eb40014264; CI 48504618862 uses same frozen DLL and existing Kombos fix 3d7050ba, current GearWin 7.3 native sweep. Pending, no production adoption."
+      "proof": "48504618862 frozen artifact passed; Chronikologio, PGK, Kombos, HELLENIKA passed. GearWin failed MSB4100 malformed regex condition before compilation. QA commit edbd5df3 replaces malformed condition with exact frozen hash and includes PASS 20 source status fixes; upstream b8ed5d10 triggers 48506369322. Production remains unchanged."
     },
     {
       "id": "GW73-06-06",
@@ -444,7 +444,7 @@
       "task": "Full native integration and version pin acceptance",
       "implementation": "open",
       "evidence": "open",
-      "proof": "Native acceptance included in upstream 48504618862; no accepted production binary yet."
+      "proof": "48504618862 failed before GearWin native; retriggered 48506369322 on corrected exact QA source. No accepted production binary."
     },
     {
       "id": "GW73-07-01",

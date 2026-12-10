@@ -170,6 +170,12 @@ public class StatusLifecycleTests
             using (var scope = state.BeginScope("work")) scope.EndKeySuffix("Opt_FilterDrivers", ": 3 / 5");
             LanguageService.SetLanguage("fr");
             Assert.Equal(LanguageService.T("Opt_FilterDrivers") + ": 3 / 5", state.Capture().Completion);
+            using (var scope = state.BeginScope("health tool")) scope.EndLabeledKey("Health_SfcBtn", true, ": ", "Health_ToolCancelled");
+            LanguageService.SetLanguage("de");
+            Assert.Equal(LanguageService.T("Health_SfcBtn") + ": " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
+            using (var scope = state.BeginScope("health tool")) scope.EndLabeledKey("DISM CheckHealth", false, ": ", "Health_ToolCancelled");
+            LanguageService.SetLanguage("fr");
+            Assert.Equal("DISM CheckHealth: " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
             state.ReportFormat("Opt_SelectionSaved", "42");
             LanguageService.SetLanguage("ar");
             Assert.Equal(string.Format(LanguageService.T("Opt_SelectionSaved"), "42"), state.Capture().Message);

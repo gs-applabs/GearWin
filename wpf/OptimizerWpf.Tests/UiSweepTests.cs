@@ -197,42 +197,74 @@ namespace OptimizerWpf.Tests
                     where = "navigation focus restoration";
                     try
                     {
-                        settings.MenuMode = "Sidebar";
-                        settings.SidebarEnabled = true;
-                        settings.SidebarPosition = "Left";
-                        window.ApplyMenuModeVisibility();
-                        window.Activate();
-                        Pump(120);
+                        ThemeManager.PreviewTheme(ThemeCatalog.Windows11Fluent);
                         var sidebar = (SidebarNav)window.FindName("Sidebar");
-                        var shortcut = Descendants(sidebar).OfType<Button>().FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable);
-                        if (shortcut == null || !shortcut.Focus() || !sidebar.IsKeyboardFocusWithin)
-                            failures.Add($"{where}: could not establish sidebar keyboard focus");
+                        var horizontal = (Border)window.FindName("HorizModernStrip");
+                        var tabs = (StackPanel)window.FindName("TabStrip");
+                        var hamburger = (Button)window.FindName("BtnHamburger");
+                        var search = (TextBox)window.FindName("TxtSearch");
+                        window.Activate();
+                        foreach (var (menu, position) in new[] { ("Sidebar", "Left"), ("Sidebar", "Right"), ("HorizontalModern", "Right") })
+                        {
+                            where = $"navigation focus restoration/{menu}/{position}";
+                            settings.MenuMode = menu;
+                            settings.SidebarEnabled = true;
+                            settings.SidebarPosition = position;
+                            window.ApplyMenuModeVisibility();
+                            if (menu == "HorizontalModern") hamburger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            Pump(500);
+                            FrameworkElement surface = menu == "Sidebar" ? sidebar : horizontal;
+                            var shortcut = Descendants(surface).OfType<Button>().FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable);
+                            if (shortcut == null || !shortcut.Focus() || !surface.IsKeyboardFocusWithin)
+                                failures.Add($"{where}: could not establish navigation keyboard focus");
+                            else
+                            {
+                                settings.MenuMode = "Classic";
+                                settings.SidebarEnabled = false;
+                                window.ApplyMenuModeVisibility();
+                                Pump(50);
+                                if (!tabs.IsKeyboardFocusWithin && !hamburger.IsKeyboardFocused)
+                                    failures.Add($"{where}: hidden surface stranded navigation focus; actual={System.Windows.Input.Keyboard.FocusedElement}");
+                            }
+                        }
+                        if (!search.Focus() || !search.IsKeyboardFocused)
+                            failures.Add($"{where}: could not establish search focus");
                         else
                         {
-                            settings.MenuMode = "Classic";
-                            settings.SidebarEnabled = false;
+                            settings.MenuMode = "Sidebar";
+                            settings.SidebarEnabled = true;
                             window.ApplyMenuModeVisibility();
                             Pump(50);
-                            var tabs = (StackPanel)window.FindName("TabStrip");
-                            var hamburger = (Button)window.FindName("BtnHamburger");
-                            if (!tabs.IsKeyboardFocusWithin && !hamburger.IsKeyboardFocused)
-                                failures.Add($"{where}: hidden sidebar stranded navigation focus; actual={System.Windows.Input.Keyboard.FocusedElement}, sidebar={sidebar.IsKeyboardFocusWithin}, tabs={tabs.IsKeyboardFocusWithin}");
+                            if (!search.IsKeyboardFocused) failures.Add($"{where}: navigation transition stole editor focus");
                         }
-                        foreach (var (menu, position) in new[] { ("Classic", "Left"), ("Sidebar", "Left"), ("Sidebar", "Right"), ("HorizontalModern", "Right") })
+                        var folder = Path.Combine(output, "navigation-settings-fixture");
+                        Directory.CreateDirectory(folder);
+                        var file = Path.Combine(folder, "settings.json");
+                        string? prior = null;
+                        try
                         {
-                            settings.MenuMode = menu;
-                            settings.SidebarPosition = position;
-                            settings.SidebarEnabled = menu != "Classic";
-                            var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
-                            if (restored.MenuMode != menu || restored.SidebarPosition != position || restored.SidebarEnabled != settings.SidebarEnabled)
-                                failures.Add($"{where}: settings roundtrip lost {menu}/{position}");
+                            foreach (var (menu, position) in new[] { ("Classic", "Left"), ("Sidebar", "Left"), ("Sidebar", "Right"), ("HorizontalModern", "Right") })
+                            {
+                                settings.MenuMode = menu;
+                                settings.SidebarPosition = position;
+                                settings.SidebarEnabled = menu != "Classic";
+                                var json = System.Text.Json.JsonSerializer.Serialize(settings);
+                                AppSettingsService.WriteSettingsWithBackup(file, json, prior);
+                                var restored = AppSettingsService.ParseSettings(AppSettingsService.ReadSettingsFile(file));
+                                if (restored.MenuMode != menu || restored.SidebarPosition != position || restored.SidebarEnabled != settings.SidebarEnabled)
+                                    failures.Add($"{where}: disk roundtrip lost {menu}/{position}");
+                                prior = System.Text.Json.JsonSerializer.Serialize(restored);
+                            }
                         }
+                        finally { Directory.Delete(folder, true); }
                     }
                     finally
                     {
                         settings.MenuMode = oldMode;
                         settings.SidebarPosition = oldPosition;
                         settings.SidebarEnabled = oldSidebar;
+                        ThemeManager.PreviewTheme(oldPair);
+                        if (ThemeManager.IsDarkMode != startedDark) ThemeManager.ToggleLightDark();
                         window.ApplyMenuModeVisibility();
                     }
 

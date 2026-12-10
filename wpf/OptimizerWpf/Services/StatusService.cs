@@ -43,7 +43,7 @@ namespace OptimizerWpf.Services
 
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
-        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null)
+        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null)
         {
             internal bool HasValue => !string.IsNullOrWhiteSpace(Value);
             internal string Display
@@ -52,6 +52,7 @@ namespace OptimizerWpf.Services
                 {
                     if (!HasValue) return "";
                     var text = IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!);
+                    if (Label != null) text = (LabelIsKey ? LanguageService.T(Label) : Label) + Separator + text;
                     if (Arguments == null) return Bound(text + Suffix);
                     try { return Bound(string.Format(text, Arguments.Cast<object>().ToArray())); }
                     catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments)); }
@@ -60,6 +61,8 @@ namespace OptimizerWpf.Services
             internal static ResultText Literal(string value) => new(Bound(value));
             internal static ResultText Key(string key) => new(key, true);
             internal static ResultText KeySuffix(string key, string suffix) => new(key, true, Suffix: Bound(suffix));
+            internal static ResultText LabeledKey(string label, bool labelIsKey, string separator, string key) =>
+                new(key, true, Label: Bound(label), LabelIsKey: labelIsKey, Separator: Bound(separator));
             internal static ResultText Format(string key, string[] arguments) => new(key, true, arguments.Select(Bound).ToArray());
         }
 
@@ -99,6 +102,8 @@ namespace OptimizerWpf.Services
             internal void EndKey(string key) => _owner.EndKey(this, key);
             internal void EndFormat(string key, params string[] arguments) => _owner.EndFormat(this, key, arguments);
             internal void EndKeySuffix(string key, string suffix) => _owner.EndKeySuffix(this, key, suffix);
+            internal void EndLabeledKey(string label, bool labelIsKey, string separator, string key) =>
+                _owner.EndLabeledKey(this, label, labelIsKey, separator, key);
             public void Dispose() => End("");
         }
 
@@ -270,6 +275,8 @@ namespace OptimizerWpf.Services
             internal void EndKey(Scope scope, string key) => EndResult(scope, ResultText.Key(key));
             internal void EndFormat(Scope scope, string key, string[] arguments) => EndResult(scope, ResultText.Format(key, arguments));
             internal void EndKeySuffix(Scope scope, string key, string suffix) => EndResult(scope, ResultText.KeySuffix(key, suffix));
+            internal void EndLabeledKey(Scope scope, string label, bool labelIsKey, string separator, string key) =>
+                EndResult(scope, ResultText.LabeledKey(label, labelIsKey, separator, key));
 
             private void EndResult(Scope scope, ResultText finalMessage)
             {
