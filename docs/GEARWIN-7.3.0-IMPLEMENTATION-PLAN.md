@@ -157,3 +157,9 @@ Fully accepted packages: 0/7. No release promotion. Candidate source bc0fbce1a94
 - GW73-01: restore keyboard focus to visible selected tab or hamburger if applying menu mode hides the previous navigation focus. Preserve settings and content, no second navigation mechanism. Native persistence/focus matrix open.
 - GW73-05: exact PASS 14 candidate security 48492786163 SUCCESS: Defender two scans, no detection; trace clean, secrets clean and no vulnerable packages in both listed projects. Exact PASS 15 scan and non-admin evidence pending. No new release or frozen maintenance changes.
 - Checklist 36/56 = 64.29% implementation; 32/56 = 57.14% verified individual criteria; 0/7 accepted. No partial credit for incomplete native criteria, no duplicate counting recovery or security substeps. Product candidate 6448acbce53dd3ac9d6cd8fb6f3e8af0640cebaf.
+
+## 2026-12-10 — 7.3 development pass 16
+
+- All maintenance refs unchanged; integrated R6 b4a709de. PASS 14 native 48492786208 Windows 2022 failed both completion assertions even after earlier read classification; 800 layouts, no Greek leakage. PASS 15 exact runs pending at inspection; no new native acceptance.
+- GW73-02: preserve the last meaningful owned completion independently of transient scope admission and Ready callbacks. Foreground operations still lead; retain completion as a separate rendered value, avoid duplicate text, and defer non-Home language rebuild only for foreground work. Added regression combining transient scope, background read, Ready and next genuine completion. The previous silent-cycle test now requires preservation of the prior real completion rather than an empty result. Original native completion assertions retained, with foreground and completion diagnostic evidence. No claim of native fix until exact CI.
+- Checklist remains 36/56 (64.29%) implemented, 32/56 (57.14%) verified individual criteria at inspection; no duplicate credit. No maintenance changes or promotion.

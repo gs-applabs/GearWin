@@ -705,7 +705,7 @@ public partial class MainWindow : Window
         var message = details.Message;
         var busy = details.Busy;
         _statusIsIdle = !busy;
-        if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
+        if (details.ForegroundCount == 0 && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
@@ -890,7 +890,7 @@ public partial class MainWindow : Window
         var route = CurrentNavigationRoute();
         if (route == null || _pageLanguage == LanguageService.Current) { _languageRefreshPending = false; return; }
         // Home only reads, so it rebuilds at once; other pages may own an operation the user started.
-        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ActiveCount > 0) { _languageRefreshPending = true; return; }
+        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ForegroundCount > 0) { _languageRefreshPending = true; return; }
         _languageRefreshPending = false;
         var parts = route.Split('#');
         if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;

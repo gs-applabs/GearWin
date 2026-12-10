@@ -53,6 +53,29 @@ public class StatusLifecycleTests
         Assert.Equal(expected, GearWinCore.IsBackgroundStatus((CoreWork)kind, (CorePriority)priority));
 
     [Fact]
+    public void TransientForegroundAdmissionAndReadyDoNotEraseCompletedResult()
+    {
+        var state = new StatusService.State();
+        using (var user = state.BeginScope("user")) user.EndKey("Err_Cancelled");
+        using var auto = state.BeginScope("auto", background: true);
+        using (var temporary = state.BeginScope("transient read"))
+        {
+            var frame = state.Capture();
+            Assert.Equal(1, frame.ForegroundCount);
+            Assert.StartsWith("transient read", frame.Message);
+            Assert.Contains(LanguageService.T("Err_Cancelled"), frame.Message);
+        }
+        state.ReportKey("Ready");
+        Assert.Contains(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+        using (var read = state.BeginScope("another read")) read.EndKey("Ready");
+        auto.Dispose();
+        Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+        using (var next = state.BeginScope("next action")) next.End("new real result");
+        Assert.Equal("new real result", state.Capture().Completion);
+        Assert.Equal("new real result", state.Capture().Message);
+    }
+
+    [Fact]
     public void AutomaticReadCannotEraseOrHideExplicitCompletion()
     {
         var state = new StatusService.State();
@@ -264,7 +287,8 @@ public class StatusLifecycleTests
         Assert.False(state.Snapshot().Busy);
         Assert.Equal("explicit completion", state.Snapshot().Message);
         using (state.BeginScope("new cycle")) { }
-        Assert.Equal("", state.Snapshot().Message);
+        // Silent completion is not a new result.
+        Assert.Equal("explicit completion", state.Snapshot().Message);
     }
 
     [Fact]

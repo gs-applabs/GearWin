@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "6448acbce53dd3ac9d6cd8fb6f3e8af0640cebaf",
+  "sourceCandidate": "f662dd26af3e5742a59304e93e68a54373fad0b8",
   "lastTestedBaseline": "f08240ce13cd48bae701ea2563ddeac14e95fbca",
   "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
   "totals": {
@@ -172,7 +172,7 @@
       "task": "Foreground results survive automatic page refresh",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "PASS 12 focused passed; native 48489607336 failed. PASS 13 7a5d4325 classifies nested snapshot and health reads as background, exact UI certification still pending (intermediate 782edfcc UI failed before fix)."
+      "proof": "PASS 14 native 48492786208 Windows 2022 failed both completion checks despite read classification. PASS 16 keeps last meaningful owned result independently of transient scope and Ready callbacks, with foreground precedence and new regression; actual native assertions unchanged. Pending exact new CI."
     },
     {
       "id": "GW73-02-07",
@@ -188,7 +188,7 @@
       "task": "Native status language-switch and layout acceptance",
       "implementation": "partial",
       "evidence": "failed",
-      "proof": "Intermediate PASS 13 native 48491161661 Windows 2022 failed, before nested-read classification fix. Exact final PASS 13 UI was superseded while queued. No native acceptance yet."
+      "proof": "PASS 14 native 48492786208 Windows 2022 failed two completion assertions; PASS 16 adds independent completion persistence and detailed foreground/completion diagnostics. Native acceptance pending."
     },
     {
       "id": "GW73-03-01",
@@ -308,7 +308,7 @@
       "task": "Transactional exact prior user override rollback",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "PASS 13 exact focused 48491563884 passed 2114 desktop incl five transaction tests and 7 classification cases. PASS 14 extends with explicit recovery; PASS 15 differentiates newly checkpointed zero-attempt journals from legacy uncheckpointed records, verifies consent in each of three mutation paths. Exact new recovery tests and native build matrix pending."
+      "proof": "PASS 13 exact focused 48491563884 5 transaction cases passed. PASS 14 focused 48492786216 passed 2120/2121, sole failure obsolete consent count, seven recovery fixtures passed; PASS 15 zero-attempt and strengthened consent tests still pending at inspection. Native build/crash acceptance separate."
     },
     {
       "id": "GW73-04-08",

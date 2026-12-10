@@ -51,7 +51,7 @@ namespace OptimizerWpf.Services
             internal static ResultText Key(string key) => new(key, true);
         }
 
-        internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent);
+        internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent, int ForegroundCount, string Completion);
 
         public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(3);
         private static readonly State Shared = new();
@@ -68,6 +68,7 @@ namespace OptimizerWpf.Services
         public static void Report(string message) => Shared.Report(message);
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         public static int ActiveCount => Shared.ActiveCount;
+        internal static int ForegroundCount => Shared.ForegroundCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
         internal static Scope BeginLocalizedScope(Func<string> render, bool background = false) => Shared.BeginScope("", render, background);
         internal static Scope BeginKeyScope(string key, bool background = false) => BeginLocalizedScope(() => LanguageService.T(key), background);
@@ -97,6 +98,7 @@ namespace OptimizerWpf.Services
             private readonly AsyncLocal<LegacyNode?> Legacy = new();
             private ResultText _idleMessage;
             private ResultText _notice;
+            private ResultText _completion;
             // Session-only, bounded explicit results; never persist arbitrary status text.
             private readonly Queue<ResultText> _recent = new();
 
@@ -105,6 +107,10 @@ namespace OptimizerWpf.Services
                 if (!result.HasValue) return;
                 _recent.Enqueue(result);
                 while (_recent.Count > 20) _recent.Dequeue();
+                // Ready is a state, not evidence that an earlier explicit
+                // result should be forgotten.
+                if (result.Display != LanguageService.T("Ready") || !_completion.HasValue)
+                    _completion = result;
             }
 
             internal (int Count, string[] Active, string Notice, string[] Recent) Details()
@@ -124,19 +130,29 @@ namespace OptimizerWpf.Services
                     var active = _active.Select(e => e.Display).ToArray();
                     var busy = active.Length != 0;
                     var notice = _notice.Display;
-                    var hasForeground = _active.Any(e => !e.Background);
-                    var visible = hasForeground
+                    int foreground = _active.Count(e => !e.Background);
+                    var visible = foreground > 0
                         ? active.Where((_, i) => !_active[i].Background)
                         : active.AsEnumerable();
-                    // Automatic reads remain visible, but must not hide a prior
-                    // explicit result or erase it when a view is rebuilt.
-                    var parts = visible.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct();
-                    if (!hasForeground && _idleMessage.HasValue)
-                        parts = new[] { _idleMessage.Display }.Concat(parts).Distinct();
-                    var message = string.Join("  •  ", parts);
-                    if (busy && !string.IsNullOrWhiteSpace(notice)) message += "  •  " + notice;
+                    var parts = visible.Where(m => !string.IsNullOrWhiteSpace(m));
+                    var completion = _completion.Display;
+                    var idle = _idleMessage.Display;
+                    if (foreground == 0)
+                    {
+                        if (string.IsNullOrWhiteSpace(idle) || idle == LanguageService.T("Ready"))
+                            idle = completion.Length == 0 ? idle : completion;
+                        if (idle.Length > 0) parts = new[] { idle }.Concat(parts);
+                    }
+                    else if (completion.Length > 0 && completion != LanguageService.T("Ready"))
+                    {
+                        // Foreground work leads; the last real completion
+                        // remains available during concurrent scope admission.
+                        parts = parts.Append(completion);
+                    }
+                    if (busy && !string.IsNullOrWhiteSpace(notice)) parts = parts.Append(notice);
+                    var message = string.Join("  •  ", parts.Distinct());
                     return new StatusFrame(message, busy, active.Length, active, notice,
-                        _recent.Reverse().Select(result => result.Display).ToArray());
+                        _recent.Reverse().Select(result => result.Display).ToArray(), foreground, completion);
                 }
             }
 
@@ -203,6 +219,7 @@ namespace OptimizerWpf.Services
             }
 
             internal int ActiveCount { get { lock (_lock) { Prune(); return _active.Count; } } }
+            internal int ForegroundCount { get { lock (_lock) { Prune(); return _active.Count(e => !e.Background); } } }
 
             internal Scope BeginScope(string message, Func<string>? render = null, bool background = false)
             {
