@@ -84,7 +84,7 @@ namespace OptimizerWpf.Services
             // κατάστασης, που δεν βλέπω κάτι") - μέχρι τώρα ΟΛΟ αυτό το 8s+έως 3' στάδιο αναμονής ΚΑΙ
             // η ίδια η σάρωση ήταν αόρατα στη γραμμή κατάστασης (μόνο το χειροκίνητο "Έλεγχος Τώρα" το
             // έκανε). SetBusy εδώ, SetIdle σε finally - ΠΑΝΤΑ καθαρίζει ακόμα κι αν πεταχτεί εξαίρεση.
-            using var busy = StatusService.BeginScope(LanguageService.T("UpdateNotify_AutoChecking"));
+            using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking", background: true);
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(8), wait.Token);
@@ -137,7 +137,7 @@ namespace OptimizerWpf.Services
 
             _checkInFlight = true;
             Log("RunCheckIfDueAsync: interval elapsed, running periodic check");
-            using var busy = StatusService.BeginScope(LanguageService.T("UpdateNotify_AutoChecking"));
+            using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking", background: true);
             try { await RunCheckAsync(background: true); }
             finally { _checkInFlight = false; }
         }

@@ -149,7 +149,7 @@ internal static class ViveMutationTransaction
         string? fingerprint = readFingerprint?.Invoke();
         bool Current() => readFingerprint == null || ValidFingerprint(fingerprint, build) &&
             string.Equals(fingerprint, readFingerprint(), StringComparison.Ordinal);
-        if (!Current()) return ViveMutationOutcome.Refused;
+        if (!Current() || (readFingerprint != null && checkpoint == null)) return ViveMutationOutcome.Refused;
         var target = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
         var steps = new List<Step>();
         foreach (var store in new[] { "runtime", "boot" })

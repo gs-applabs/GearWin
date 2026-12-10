@@ -176,14 +176,14 @@ namespace OptimizerWpf.Services
         }
 
         // Null when Git may run in this repository; otherwise why an elevated GearWin leaves it alone.
-        private static async Task<string?> ElevatedRefusalAsync(string repo, bool elevated, CancellationToken ct)
+        private static async Task<StatusService.Part?> ElevatedRefusalAsync(string repo, bool elevated, CancellationToken ct)
         {
             if (!elevated) return null;
             var config = await GitAsync(repo, true, ct, "config", "--local", "--list", "-z");
-            if (!config.Started) return LanguageService.T("Git_NoExe");
-            if (config.Exit != 0) return "Repository settings unavailable; update not started";
+            if (!config.Started) return StatusService.Part.Key("Git_NoExe");
+            if (config.Exit != 0) return StatusService.Part.Key("Git_StatusUnavailable");
             var setting = GitElevationPolicy.FirstUnsafeSetting(config.Output);
-            return setting == null ? null : string.Format(LanguageService.T("Git_UnsafeSetting"), setting);
+            return setting == null ? null : StatusService.Part.Format("Git_UnsafeSetting", setting);
         }
 
         public static Task<List<WingetUpdate>> ScanAsync(IEnumerable<string> roots, CancellationToken ct = default, Action? incomplete = null)
@@ -206,7 +206,7 @@ namespace OptimizerWpf.Services
                     var refusal = await ElevatedRefusalAsync(repo, elevated, ct);
                     if (refusal != null)
                     {
-                        StatusService.Report(Path.GetFileName(repo) + ": " + refusal);
+                        StatusService.ReportParts(StatusService.Part.Literal(Path.GetFileName(repo) + ": "), refusal.Value);
                         incomplete?.Invoke(); continue;
                     }
                     var fetch = await GitAsync(repo, elevated, ct, "fetch", "--quiet", "--no-recurse-submodules");
@@ -243,7 +243,7 @@ namespace OptimizerWpf.Services
             ct.ThrowIfCancellationRequested();
             if (!IsSafeRepoPath(repo)) return (false, LanguageService.T("Git_UnsafePath"));
             var refusal = await ElevatedRefusalAsync(repo, elevated, ct);
-            if (refusal != null) return (false, refusal);
+            if (refusal != null) return (false, refusal.Value.Display);
 
             // A submodule has its own settings, which were not checked.
             var status = await GitAsync(repo, elevated, ct, elevated

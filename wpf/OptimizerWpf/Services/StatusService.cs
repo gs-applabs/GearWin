@@ -64,8 +64,29 @@ namespace OptimizerWpf.Services
             }
         }
         internal static string RenderParts(IEnumerable<Part> parts) => string.Concat(parts.Select(p => p.Display));
-        internal static Part[] CopyParts(IEnumerable<Part> parts) => parts.Take(128)
-            .Select(p => new Part(Bound(p.Value), p.IsKey, p.LiteralArgument == null ? null : Bound(p.LiteralArgument))).ToArray();
+        internal const int MaxStoredPartChars = 8192;
+        internal static Part[] CopyParts(IEnumerable<Part> parts)
+        {
+            // Bound retained data as well as rendered output. A list of 128
+            // large diagnostics must not turn a short history row into a megabyte.
+            var result = new List<Part>();
+            int remaining = MaxStoredPartChars;
+            foreach (var part in parts.Take(128))
+            {
+                string value = Bound(part.Value);
+                string? argument = part.LiteralArgument == null ? null : Bound(part.LiteralArgument);
+                int cost = value.Length + (argument?.Length ?? 0);
+                if (cost > remaining)
+                {
+                    if (remaining > 0) result.Add(Part.Literal("…"));
+                    break;
+                }
+                result.Add(new Part(value, part.IsKey, argument));
+                remaining -= cost;
+                if (remaining == 0) break;
+            }
+            return result.ToArray();
+        }
 
         internal readonly record struct ResultText(string? Value, bool IsKey = false, Part[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null, Part[]? Parts = null)
         {
@@ -83,6 +104,10 @@ namespace OptimizerWpf.Services
                     catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments.Select(p => p.Display))); }
                 }
             }
+            internal int StoredChars => (Value?.Length ?? 0) + (Suffix?.Length ?? 0) +
+                (Label?.Length ?? 0) + (Separator?.Length ?? 0) +
+                (Arguments?.Sum(p => p.Value.Length + (p.LiteralArgument?.Length ?? 0)) ?? 0) +
+                (Parts?.Sum(p => p.Value.Length + (p.LiteralArgument?.Length ?? 0)) ?? 0);
             internal bool Equivalent(ResultText other) =>
                 Value == other.Value && IsKey == other.IsKey && Suffix == other.Suffix &&
                 Label == other.Label && LabelIsKey == other.LabelIsKey && Separator == other.Separator &&
@@ -104,6 +129,11 @@ namespace OptimizerWpf.Services
         // Keep only immutable keys or bounded literal observations, never delegates.
         internal readonly record struct ActivityLabel(string Value, bool IsKey = false, string? ArgumentKey = null, ResultText? Structured = null)
         {
+            internal int StoredChars => Value.Length + (ArgumentKey?.Length ?? 0) + (Structured?.StoredChars ?? 0);
+            internal bool Equivalent(ActivityLabel other) => Value == other.Value && IsKey == other.IsKey &&
+                ArgumentKey == other.ArgumentKey && (Structured.HasValue
+                    ? other.Structured.HasValue && Structured.Value.Equivalent(other.Structured.Value)
+                    : !other.Structured.HasValue);
             internal string Display
             {
                 get
@@ -116,6 +146,26 @@ namespace OptimizerWpf.Services
                     catch (FormatException) { return text + " " + LanguageService.T(ArgumentKey); }
                 }
             }
+        }
+
+        internal const int MaxHistoryRowChars = 16384;
+        internal static ActivityLabel[] BoundHistory(IEnumerable<ActivityLabel> labels)
+        {
+            var result = new List<ActivityLabel>();
+            int remaining = MaxHistoryRowChars;
+            foreach (var label in labels.Take(32))
+            {
+                if (result.Any(previous => previous.Equivalent(label))) continue;
+                if (label.StoredChars > remaining)
+                {
+                    if (remaining > 0) result.Add(new ActivityLabel("…"));
+                    break;
+                }
+                result.Add(label);
+                remaining -= label.StoredChars;
+                if (remaining == 0) break;
+            }
+            return result.ToArray();
         }
 
         internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent, int ForegroundCount, string Completion);
@@ -248,13 +298,13 @@ namespace OptimizerWpf.Services
                     // Only live work belongs in the activity log. Preserve the
                     // same foreground preference as the primary status surface.
                     var foreground = _active.Any(e => !e.Background);
-                    return _active.Where(e => !foreground || !e.Background)
+                    return BoundHistory(_active.Where(e => !foreground || !e.Background)
                         .Select(e => e.Structured.HasValue
                             ? new ActivityLabel("", Structured: e.Structured)
                             : e.HistoryKey != null
                                 ? new ActivityLabel(e.HistoryKey, true, e.HistoryArgumentKey)
                                 : new ActivityLabel(Bound(e.Display)))
-                        .Where(e => e.Structured?.HasValue == true || !string.IsNullOrWhiteSpace(e.Value)).Distinct().Take(32).ToArray();
+                        .Where(e => e.Structured?.HasValue == true || !string.IsNullOrWhiteSpace(e.Value)));
                 }
             }
 

@@ -118,7 +118,7 @@ namespace OptimizerWpf.Tests
                     var oldPosition = settings.SidebarPosition;
                     var oldSidebar = settings.SidebarEnabled;
                     var oldPair = ThemeManager.CurrentPair;
-                    int contrastChecks = 0, compactCaptures = 0;
+                    int contrastChecks = 0, compactCaptures = 0, compactPageCaptures = 0, surfaceContrastChecks = 0;
                     try
                     {
                         var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("StatusDetailsToggle");
@@ -131,6 +131,47 @@ namespace OptimizerWpf.Tests
                             for (int palette = 0; palette < 2; palette++)
                             {
                                 if (palette == 1) ThemeManager.ToggleLightDark();
+                                // Exercise every actual route in the compact viewport in
+                                // each palette/skin. Existing status matrix covers RTL and
+                                // all menu positions separately.
+                                settings.MenuMode = "Classic";
+                                settings.SidebarEnabled = false;
+                                settings.SidebarPosition = "Left";
+                                window.ApplyMenuModeVisibility();
+                                LanguageService.SetLanguage("en");
+                                window.Width = 960;
+                                Pump(100);
+                                foreach (var (fg, bg) in new[] {
+                                    ("CardTitleTextBrush", "CardBgBrush"),
+                                    ("ButtonSurfaceTextBrush", "BtnDefaultBrush"),
+                                    ("HoverSurfaceTextBrush", "BtnHoverBrush"),
+                                    ("SelectedSurfaceTextBrush", "TabSelectBrush"),
+                                    ("AccentSurfaceTextBrush", "AccentBrush"),
+                                    ("StatusTextBrush", "CardBgBrush") })
+                                {
+                                    surfaceContrastChecks++;
+                                    if (window.TryFindResource(fg) is not SolidColorBrush f ||
+                                        window.TryFindResource(bg) is not SolidColorBrush b ||
+                                        OpsisThemeBridge.ContrastRatio(f.Color, b.Color) < 4.5)
+                                        failures.Add($"{pair.DisplayName}/{ThemeManager.IsDarkMode}: {fg}/{bg} contrast below 4.5:1");
+                                }
+                                foreach (var tag in Tabs)
+                                {
+                                    int count = TabLayout.SubPages(tag)?.Count ?? 1;
+                                    for (int page = 0; page < count; page++)
+                                    {
+                                        where = $"{pair.DisplayName}/{ThemeManager.IsDarkMode}/compact/{tag}#{page}";
+                                        window.SelectTab(tag + "#" + page);
+                                        Pump(150);
+                                        window.UpdateLayout();
+                                        if (window.FindName("ContentHost") is not ContentControl { Content: not null and not PlaceholderView } host ||
+                                            !host.IsVisible || host.ActualWidth <= 0 || host.ActualHeight <= 0)
+                                            failures.Add($"{where}: compact content unavailable");
+                                        CollectGreek(window, where, greek);
+                                        Save(window, Path.Combine(output, $"compact-page-{compactPageCaptures:D4}.png"));
+                                        compactPageCaptures++;
+                                    }
+                                }
                                 foreach (var (menu, position) in new[] {
                                     ("Classic", "Left"), ("Sidebar", "Left"),
                                     ("Sidebar", "Right"), ("HorizontalModern", "Right") })
@@ -190,9 +231,12 @@ namespace OptimizerWpf.Tests
                     }
 
                     Console.WriteLine($"Native status contrast cases: {contrastChecks}; compact theme screenshots: {compactCaptures}");
+                    Console.WriteLine($"Native semantic surface contrast cases: {surfaceContrastChecks}; compact page screenshots: {compactPageCaptures}");
                     if (contrastChecks != ThemeCatalog.AllIncludingSkins.Count * 2 * 4 * 2 * 2 ||
-                        compactCaptures != ThemeCatalog.AllIncludingSkins.Count * 2)
-                        failures.Add("Native status contrast/compact matrix incomplete");
+                        compactCaptures != ThemeCatalog.AllIncludingSkins.Count * 2 ||
+                        surfaceContrastChecks != ThemeCatalog.AllIncludingSkins.Count * 2 * 6 ||
+                        compactPageCaptures != ThemeCatalog.AllIncludingSkins.Count * 2 * Tabs.Sum(tag => TabLayout.SubPages(tag)?.Count ?? 1))
+                        failures.Add("Native status/semantic surface contrast/compact matrix incomplete");
 
                     where = "navigation focus restoration";
                     try

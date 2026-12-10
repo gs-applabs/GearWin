@@ -82,7 +82,7 @@ namespace OptimizerWpf.Services
                 _source.AddHook(WndProc);
                 hooked = true;
                 _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT | 0x4000, VK_V);
-                if (!_hotkeyRegistered) StatusService.Report(LanguageService.T("Clip_HotkeyInUse"));
+                if (!_hotkeyRegistered) StatusService.ReportKey("Clip_HotkeyInUse");
                 listener = AddClipboardFormatListener(_hwnd);
                 if (!listener) throw new InvalidOperationException("Clipboard listener unavailable.");
                 lock (Lock)

@@ -282,6 +282,26 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void RetainedStructuredHistoryIsBoundedAndEquivalentAcrossCopies()
+    {
+        var parts = Enumerable.Range(0, 128).Select(i => StatusService.Part.Literal(i + new string('x', 5000))).ToArray();
+        var result = StatusService.ResultText.Composite(parts);
+        Assert.InRange(result.StoredChars, 1, StatusService.MaxStoredPartChars);
+        Assert.True(result.Equivalent(StatusService.ResultText.Composite(parts)));
+        var state = new StatusService.State();
+        using var a = state.BeginScope("", structured: result);
+        using var b = state.BeginScope("", structured: StatusService.ResultText.Composite(parts));
+        var first = state.CaptureActivityHistory();
+        Assert.Single(first);
+        Assert.True(ActionLogService.SameLabels(first, state.CaptureActivityHistory()));
+        using var c = state.BeginScope("", structured: StatusService.ResultText.Composite(parts.Reverse()));
+        var second = state.CaptureActivityHistory();
+        Assert.False(ActionLogService.SameLabels(first, second));
+        Assert.InRange(second.Sum(x => x.StoredChars), 1, StatusService.MaxHistoryRowChars);
+        Assert.InRange(ActionLogService.RenderLabels(second).Length, 1, ActionLogService.MaxMessageChars);
+    }
+
+    [Fact]
     public void AllStatusSurfacesBoundIndividualMessagesAndRecentResults()
     {
         var state = new StatusService.State();

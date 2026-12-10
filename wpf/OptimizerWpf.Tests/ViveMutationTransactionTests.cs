@@ -118,6 +118,16 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task BuildPinnedMutationRequiresDurableCheckpointBeforeAnyReadOrWrite()
+    {
+        int build = Environment.OSVersion.Version.Build;
+        Assert.Equal(ViveMutationOutcome.Refused, await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => throw new InvalidOperationException("must not query"), (_, _, _) => throw new InvalidOperationException("must not write"),
+            _ => throw new InvalidOperationException("must not save"), () => throw new InvalidOperationException("must not clear"),
+            readFingerprint: () => $"{build}:100:lab"));
+    }
+
+    [Fact]
     public async Task RecoveryPreflightRejectsUnexpectedMemberBeforeAnyWrite()
     {
         var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled\nboot:1234:NotFound", ViveFeatureState.Enabled, 2);
