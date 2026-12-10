@@ -94,6 +94,32 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void CompositeNavigationCanWrapWithoutDroppingAnyRoute()
+        {
+            RunSta(() =>
+            {
+                foreach (var tag in TabLayout.CompositeTags)
+                {
+                    var pages = TabLayout.SubPages(tag)!;
+                    var view = new CompositeTabView(tag);
+                    var strip = Assert.IsType<WrapPanel>(view.FindName("SubStrip"));
+                    if (pages.Count <= 1) continue;
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                    foreach (var chip in strip.Children.OfType<RadioButton>())
+                    {
+                        var content = Assert.IsType<Grid>(chip.Content);
+                        Assert.Equal(TextWrapping.Wrap, Assert.IsType<TextBlock>(content.Children[0]).TextWrapping);
+                        Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(chip)));
+                    }
+                    // Measure a compact row, retaining all actual route controls.
+                    strip.Measure(new Size(260, double.PositiveInfinity));
+                    Assert.True(strip.DesiredSize.Height > 0);
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                }
+            });
+        }
+
+        [Fact]
         public void EveryCompositePageCanBeSelectedThroughItsActualRadioButtons()
         {
             RunSta(() =>
