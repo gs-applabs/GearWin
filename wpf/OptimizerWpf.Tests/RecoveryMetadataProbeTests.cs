@@ -210,4 +210,13 @@ public class RecoveryMetadataProbeTests
         Assert.False(info.UseShellExecute);
         Assert.True(info.RedirectStandardOutput && info.RedirectStandardError);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledMetadataQueryNeverStartsNativeClient()
+    {
+        var canceled = new System.Threading.CancellationToken(true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RecoveryMetadataProbe.ReadPowerShellQueryAsync("Get-Date", TimeSpan.FromSeconds(1), 1024, canceled));
+    }
+
 }

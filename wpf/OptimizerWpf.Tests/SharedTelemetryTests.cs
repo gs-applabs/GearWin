@@ -206,4 +206,13 @@ public class SharedTelemetryTests
         Assert.Contains("PerformanceProfileService.SampleCpu()", popup);
     }
 
+
+    [Theory]
+    [InlineData(2000L, 0L, true)]
+    [InlineData(5999L, 1000L, false)]
+    [InlineData(6000L, 1000L, true)]
+    [InlineData(999L, 1000L, true)]
+    public void FailedGpuCounterReconstructionHasBoundedBackoff(long now, long failure, bool expected)
+        => Assert.Equal(expected, SharedTelemetryService.CounterRetryDue(now, failure));
+
 }

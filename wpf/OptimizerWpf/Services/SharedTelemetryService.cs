@@ -21,6 +21,8 @@ internal static class SharedTelemetryService
     private static Task<int?>? _inFlight;
     private static int _inFlightGeneration;
     private static int _counterGeneration;
+    private static long _counterFailureAt;
+    private const long CounterFailureBackoffMs = 5000;
     private static int _releasePending;
 
     private sealed class Consumer : IDisposable
@@ -79,6 +81,9 @@ internal static class SharedTelemetryService
         }
     }
 
+    internal static bool CounterRetryDue(long now, long failedAt) =>
+        failedAt == 0 || !IsFresh(now, failedAt, CounterFailureBackoffMs);
+
     private static int? SampleGpu(int generation)
     {
         lock (CounterGate)
@@ -87,20 +92,31 @@ internal static class SharedTelemetryService
                 if (_stopped || _consumers == 0 || generation != _generation) return null;
             int? value = null;
             var now = Environment.TickCount64;
+            // A disappearing engine can make every sample fail while games
+            // launch/exit. Bound costly PDH reconstruction; a new demand or
+            // topology generation may retry immediately.
+            if (_counterGeneration != generation) _counterFailureAt = 0;
+            if (!CounterRetryDue(now, _counterFailureAt)) return null;
             // Engines are process-dependent; periodically renew only while demanded.
             if (_counterGeneration != generation || _counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
             {
                 DisposeCounters();
                 _gpuCounters = GpuInfoService.CreateUsageCounters();
-                _counterCreated = now;
+                _counterCreated = Environment.TickCount64;
                 _counterGeneration = generation;
+                _counterFailureAt = _gpuCounters == null ? _counterCreated : 0;
             }
             else if (_gpuCounters != null)
             {
                 value = GpuInfoService.SampleUsagePercent(_gpuCounters);
                 // A failed sample may mean a process exited. Renew on next demand,
                 // rather than publishing a partial total for another 30 seconds.
-                if (!value.HasValue) DisposeCounters();
+                if (!value.HasValue)
+                {
+                    DisposeCounters();
+                    _counterFailureAt = Environment.TickCount64;
+                }
+                else _counterFailureAt = 0;
             }
 
             lock (Gate)

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 
 namespace OptimizerWpf.Services;
@@ -18,6 +19,8 @@ public static class AutoGamingModeService
     private static bool _reportedFailure;
     private static long _lastProfileProbe;
     private static long _lastFailureAt;
+    private static long _generation;
+    private static bool _tickInFlight;
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
@@ -38,6 +41,7 @@ public static class AutoGamingModeService
     public static void Start()
     {
         if (_timer != null || !AppSettingsService.Current.AutoGamingModeEnabled) return;
+        _generation++;
         _candidate = _active = null;
         _stableTicks = _misses = 0;
         Recovery.Start();
@@ -51,6 +55,7 @@ public static class AutoGamingModeService
 
     public static void Stop()
     {
+        _generation++;
         if (_timer != null) { _timer.Stop(); _timer.Tick -= OnTick; _timer = null; }
         // An interrupted session remains recoverable even after disable/exit.
         // Never start a retry timer for a disabled feature.
@@ -73,10 +78,21 @@ public static class AutoGamingModeService
 
     internal static bool ShouldRestoreActive(bool manualProfile, int misses) => manualProfile || misses >= 2;
 
-    private static void OnTick(object? sender, EventArgs e)
+    internal static bool IsCurrentProbe(long capturedGeneration, long currentGeneration, bool enabled,
+        long capturedEpoch, long currentEpoch) =>
+        capturedGeneration == currentGeneration && enabled && capturedEpoch == currentEpoch;
+
+    private static bool CanContinue(long generation, long epoch) =>
+        IsCurrentProbe(generation, _generation, _timer != null && AppSettingsService.Current.AutoGamingModeEnabled,
+            epoch, AutoGameProfileJournal.ManualEpoch);
+
+    private static async void OnTick(object? sender, EventArgs e)
     {
         if (!AppSettingsService.Current.AutoGamingModeEnabled) { Stop(); return; }
+        if (_tickInFlight || _timer == null) return;
         if (_lastFailureAt != 0 && SharedTelemetryService.IsFresh(Environment.TickCount64, _lastFailureAt, 30000)) return;
+        _tickInFlight = true;
+        var generation = _generation;
         try
         {
             // Recover an interrupted automatic session before any new one.
@@ -91,9 +107,14 @@ public static class AutoGamingModeService
             }
             var settings = AppSettingsService.Current;
             bool manual = settings.GamingModeActive || settings.OfficeModeActive;
-            var current = manual ? null : ForegroundGame();
-            string? identity = current?.Identity;
             long manualEpoch = AutoGameProfileJournal.ManualEpoch;
+            // Process.MainModule and executable identity may require native I/O.
+            // Keep the tick admitted across the actual read, including disable/re-enable.
+            var current = manual ? null : await Task.Run(ForegroundGame);
+            if (!CanContinue(generation, manualEpoch)) return;
+            settings = AppSettingsService.Current;
+            if (manual != (settings.GamingModeActive || settings.OfficeModeActive)) return;
+            string? identity = current?.Identity;
             if (Handoff.Observe(manualEpoch, _active ?? _candidate ?? identity))
             {
                 _active = _candidate = null;
@@ -118,11 +139,17 @@ public static class AutoGamingModeService
             if (current == null || _stableTicks < 2) return;
             long now = Environment.TickCount64;
             if (_lastProfileProbe != 0 && SharedTelemetryService.IsFresh(now, _lastProfileProbe, 30000)) return;
-            using var applyLease = GearWinCore.TryEnterBackground(CoreWork.ProfileChange);
-            if (applyLease == null || !settings.AutoGamingModeEnabled || settings.GamingModeActive || settings.OfficeModeActive) return;
+            // Read protected profile before taking the thread-affine mutation lease.
+            // Never await while holding a CoreProcessLease or the power lease.
             _lastProfileProbe = now;
-            var profile = GameProfileService.Load(current.Value.Path);
-            if (profile == null) return;
+            var path = current.Value.Path;
+            var profile = await Task.Run(() => GameProfileService.Load(path));
+            if (!CanContinue(generation, manualEpoch)) return;
+            settings = AppSettingsService.Current;
+            if (profile == null || settings.GamingModeActive || settings.OfficeModeActive) return;
+            using var applyLease = GearWinCore.TryEnterBackground(CoreWork.ProfileChange);
+            if (applyLease == null) { _lastProfileProbe = 0; return; }
+            if (!CanContinue(generation, manualEpoch)) return;
             // A profile read can outlive a foreground change. Recheck PID, start time
             // and canonical executable before changing any global setting.
             var confirmed = ForegroundGame();
@@ -142,10 +169,14 @@ public static class AutoGamingModeService
         {
             // Apply may have failed after writing a recovery journal. Reconcile
             // it before any further application, with the existing retry throttle.
-            Recovery.RequireRecovery();
-            _lastFailureAt = Environment.TickCount64;
-            Report(ex);
+            if (generation == _generation)
+            {
+                Recovery.RequireRecovery();
+                _lastFailureAt = Environment.TickCount64;
+                Report(ex);
+            }
         }
+        finally { _tickInFlight = false; }
     }
 
     private static (string Path, string Identity)? ForegroundGame()

@@ -345,7 +345,8 @@ namespace OptimizerWpf.Services
                 var old = ParseSettings(prior);
                 var normalized = JsonSerializer.Serialize(old);
                 if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted ||
-                    (expectedDocument != null && !SameSettingsDocument(expectedDocument, prior))))
+                    (expectedDocument != null && !string.Equals(expectedDocument, prior, StringComparison.Ordinal) &&
+                        !SameSettingsDocument(expectedDocument, prior))))
                     throw new IOException("Settings changed outside GearWin.");
                 if (normalized == json) return false;
                 var backup = path + ".bak";
