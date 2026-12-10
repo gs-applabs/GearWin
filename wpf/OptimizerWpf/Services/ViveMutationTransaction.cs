@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Text.RegularExpressions;
+
+namespace OptimizerWpf.Services;
+
+internal enum ViveMutationOutcome { Applied, Refused, RolledBack, RecoveryRequired }
+
+internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target)
+{
+    internal bool IsValid()
+    {
+        if (Build <= 0 || Plan == null || Plan.Length > 8192 ||
+            Target is not (ViveFeatureState.Enabled or ViveFeatureState.Disabled)) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var lines = Plan.Split('\n');
+        if (lines.Length is < 1 or > 128) return false;
+        foreach (var line in lines)
+        {
+            var parts = line.Split(':');
+            if (parts.Length != 3 || parts[0] is not ("runtime" or "boot") ||
+                !ViveToolService.ValidId(parts[1]) || ViveCandidateCatalog.IsUncertified(parts[1]) ||
+                parts[2] is not ("Enabled" or "Disabled" or "NotFound") ||
+                !seen.Add(parts[0] + ":" + parts[1])) return false;
+        }
+        return true;
+    }
+}
+
+internal static class ViveMutationTransaction
+{
+    private sealed record Step(string Store, string Id, ViveFeatureState Original);
+    private const string Banner = "ViVeTool v0.3.4 - Windows feature configuration tool";
+
+    // ID-specific queries return only the highest priority. Only a complete
+    // v0.3.4 user-store enumeration proves absence; reject unfamiliar output.
+    internal static IReadOnlyDictionary<string, ViveFeatureState>? ParseUserStore(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        var lines = output.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0).ToArray();
+        if (lines.Length == 0 || lines[0] != Banner) return null;
+        var result = new Dictionary<string, ViveFeatureState>(StringComparer.Ordinal);
+        int i = 1;
+        while (i < lines.Length)
+        {
+            var header = Regex.Match(lines[i++], @"^\[([0-9]+)\](?:\s+\(.+\))?$");
+            if (!header.Success || !uint.TryParse(header.Groups[1].Value, out _) || i + 2 >= lines.Length) return null;
+            var id = header.Groups[1].Value;
+            if (!Regex.IsMatch(lines[i++], @"^Priority\s*:\s*User \(8\)$")) return null;
+            var state = lines[i++] switch
+            {
+                var s when Regex.IsMatch(s, @"^State\s*:\s*Enabled \(2\)$") => ViveFeatureState.Enabled,
+                var s when Regex.IsMatch(s, @"^State\s*:\s*Disabled \(1\)$") => ViveFeatureState.Disabled,
+                _ => ViveFeatureState.Unknown
+            };
+            var type = lines[i++];
+            if (!Regex.IsMatch(type, @"^Type\s*:\s*(Override \(0\)|Experiment \(1\))$")) return null;
+            if (!Regex.IsMatch(type, @"^Type\s*:\s*Override \(0\)$")) state = ViveFeatureState.Unknown;
+            while (i < lines.Length && !lines[i].StartsWith("[", StringComparison.Ordinal))
+            {
+                if (!Regex.IsMatch(lines[i++], @"^(HasSubscriptions|Variant|PayloadKind|Payload)\s*:")) return null;
+                state = ViveFeatureState.Unknown;
+            }
+            if (!result.TryAdd(id, state)) return null;
+        }
+        return result;
+    }
+
+    private static ViveFeatureState Read(IReadOnlyDictionary<string, ViveFeatureState>? snapshot, string id) =>
+        snapshot == null ? ViveFeatureState.Unknown :
+        snapshot.TryGetValue(id, out var state) ? state : ViveFeatureState.NotFound;
+
+    private static bool Simple(ViveFeatureState s) =>
+        s is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.NotFound;
+
+    internal static async Task<ViveMutationOutcome> ExecuteAsync(string[] ids, bool enable,
+        Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
+        Func<string, string, ViveFeatureState, Task<bool>> write,
+        Action<ViveMutationJournal> save, Action clear)
+    {
+        if (ids.Length is < 1 or > 64 || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
+            ids.Any(id => !ViveToolService.ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
+            return ViveMutationOutcome.Refused;
+        var target = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
+        var steps = new List<Step>();
+        foreach (var store in new[] { "runtime", "boot" })
+        {
+            var snapshot = await query(store).ConfigureAwait(false);
+            foreach (var id in ids)
+            {
+                var original = Read(snapshot, id);
+                if (!Simple(original)) return ViveMutationOutcome.Refused;
+                if (original != target) steps.Add(new(store, id, original));
+            }
+        }
+        if (steps.Count == 0) return ViveMutationOutcome.Applied;
+        var journal = new ViveMutationJournal(Environment.OSVersion.Version.Build,
+            string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target);
+        save(journal);
+        var attempted = new List<Step>();
+        try
+        {
+            foreach (var step in steps)
+            {
+                if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original)
+                    throw new InvalidOperationException("External configuration change.");
+                attempted.Add(step);
+                if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||
+                    Read(await query(step.Store).ConfigureAwait(false), step.Id) != target)
+                    throw new InvalidOperationException("Mutation not verified.");
+            }
+            foreach (var store in new[] { "runtime", "boot" })
+            {
+                var snapshot = await query(store).ConfigureAwait(false);
+                if (ids.Any(id => Read(snapshot, id) != target))
+                    throw new InvalidOperationException("Final readback differs.");
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool transaction failed: " + ex.GetType().Name);
+            bool restored = true;
+            foreach (var step in attempted.AsEnumerable().Reverse())
+            {
+                try
+                {
+                    var current = Read(await query(step.Store).ConfigureAwait(false), step.Id);
+                    if (current == step.Original) continue;
+                    if (current != target) { restored = false; continue; }
+                    await write(step.Store, step.Id, step.Original).ConfigureAwait(false);
+                    if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original) restored = false;
+                }
+                catch (Exception failure)
+                {
+                    System.Diagnostics.Trace.TraceWarning("ViVeTool rollback not verified: " + failure.GetType().Name);
+                    restored = false;
+                }
+            }
+            if (!restored) return ViveMutationOutcome.RecoveryRequired;
+            clear();
+            return attempted.Count == 0 ? ViveMutationOutcome.Refused : ViveMutationOutcome.RolledBack;
+        }
+        clear();
+        return ViveMutationOutcome.Applied;
+    }
+}

@@ -1,0 +1,70 @@
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+public class ViveMutationTransactionTests
+{
+    private const string Banner = "ViVeTool v0.3.4 - Windows feature configuration tool\n";
+    private const string Simple = "[1234]\nPriority : User (8)\nState : Enabled (2)\nType : Override (0)\n";
+
+    [Fact]
+    public void FullStoreParserRejectsErrorsAndComplexUserOverrides()
+    {
+        Assert.Empty(ViveMutationTransaction.ParseUserStore(Banner)!);
+        Assert.Null(ViveMutationTransaction.ParseUserStore(Banner + "Failed to query feature configurations"));
+        Assert.Null(ViveMutationTransaction.ParseUserStore(Banner + Simple + Simple));
+        Assert.Null(ViveMutationTransaction.ParseUserStore("ViVeTool v0.4.0 - Windows feature configuration tool\n"));
+        Assert.Equal(ViveFeatureState.Enabled, ViveMutationTransaction.ParseUserStore(Banner + Simple)!["1234"]);
+        Assert.Equal(ViveFeatureState.Unknown, ViveMutationTransaction.ParseUserStore(Banner + Simple + "Variant : 2\n")!["1234"]);
+        Assert.Equal(ViveFeatureState.Unknown, ViveMutationTransaction.ParseUserStore(Banner + Simple.Replace("Override (0)", "Experiment (1)"))!["1234"]);
+    }
+
+    [Fact]
+    public async Task PartialFailureRestoresOnlyAttemptedStoresIncludingAbsentOverride()
+    {
+        var runtime = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Disabled };
+        var boot = new Dictionary<string, ViveFeatureState>();
+        var writes = new List<(string, string, ViveFeatureState)>();
+        bool saved = false, cleared = false;
+        var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime" ? runtime : boot),
+            (store, id, state) =>
+            {
+                Assert.True(saved);
+                writes.Add((store, id, state));
+                var map = store == "runtime" ? runtime : boot;
+                if (state == ViveFeatureState.NotFound) map.Remove(id); else map[id] = state;
+                return Task.FromResult(!(store == "boot" && state == ViveFeatureState.Enabled));
+            }, j => { Assert.True(j.IsValid()); saved = true; }, () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RolledBack, outcome);
+        Assert.Equal(ViveFeatureState.Disabled, runtime["1234"]);
+        Assert.Empty(boot);
+        Assert.True(cleared);
+        Assert.Equal(new[] { ("runtime", "1234", ViveFeatureState.Enabled), ("boot", "1234", ViveFeatureState.Enabled),
+            ("boot", "1234", ViveFeatureState.NotFound), ("runtime", "1234", ViveFeatureState.Disabled) }, writes);
+    }
+
+    [Fact]
+    public async Task UnknownSnapshotPreventsAnyWriteOrJournal()
+    {
+        var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(null),
+            (_, _, _) => throw new InvalidOperationException("must not write"),
+            _ => throw new InvalidOperationException("must not save"), () => throw new InvalidOperationException());
+        Assert.Equal(ViveMutationOutcome.Refused, outcome);
+    }
+
+    [Fact]
+    public async Task UnrestorableExternalValueRetainsJournal()
+    {
+        var runtime = new Dictionary<string, ViveFeatureState>();
+        bool saved = false, cleared = false;
+        var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(runtime),
+            (_, id, _) => { runtime[id] = ViveFeatureState.Unknown; return Task.FromResult(false); },
+            _ => saved = true, () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, outcome);
+        Assert.True(saved);
+        Assert.False(cleared);
+    }
+}

@@ -396,38 +396,50 @@ namespace OptimizerWpf.Services
             (observation.Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default) &&
             (observation.Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default);
 
-        public static Task<string?> EnableAsync(IEnumerable<string> ids) => ChangeAsync(ids, true);
-        public static Task<string?> DisableAsync(IEnumerable<string> ids) => ChangeAsync(ids, false);
+        public static async Task<string?> EnableAsync(IEnumerable<string> ids) =>
+            await ChangeWithResultAsync(ids, true).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
 
-        private static Task<string?> ChangeAsync(IEnumerable<string> ids, bool enable)
+        public static async Task<string?> DisableAsync(IEnumerable<string> ids) =>
+            await ChangeWithResultAsync(ids, false).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
+
+        internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
         {
             var values = ids.Distinct(StringComparer.Ordinal).ToArray();
-            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
-                return Task.FromResult<string?>(null);
+            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)) ||
+                (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1)))
+                return Task.FromResult(ViveMutationOutcome.Refused);
             return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
             {
-                // Refuse unknown or absent configurations. A successful CLI exit is
-                // not proof of the requested override or of feature availability.
-                foreach (var id in values)
+                var path = ProtectedOperationJournal.PathFor("vivetool-user-transaction");
+                try
                 {
-                    var observation = await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false);
-                    if (!CanChangeObservedConfiguration(observation)) return null;
+                    if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
+                        return ViveMutationOutcome.RecoveryRequired;
+                    foreach (var id in values)
+                        if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
+                            return ViveMutationOutcome.Refused;
+                    return await ViveMutationTransaction.ExecuteAsync(values, enable,
+                        async store => ViveMutationTransaction.ParseUserStore(
+                            await RunCommandAsync($"/query /store:{store} /priority:user").ConfigureAwait(false)),
+                        async (store, id, state) =>
+                        {
+                            var verb = state switch
+                            {
+                                ViveFeatureState.Enabled => "/enable",
+                                ViveFeatureState.Disabled => "/disable",
+                                ViveFeatureState.NotFound => "/reset",
+                                _ => throw new InvalidOperationException("Unrestorable user override.")
+                            };
+                            return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
+                        },
+                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
+                        () => File.Delete(path)).ConfigureAwait(false);
                 }
-                // Shared IDs must not be disabled as a side effect of another feature.
-                if (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1))
-                    return null;
-                var output = await RunCommandAsync((enable ? "/enable " : "/disable ") +
-                    "/id:" + string.Join(",", values) + " /priority:user /store:both", mutation: true).ConfigureAwait(false);
-                if (output == null) return null;
-                var expected = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
-                foreach (var id in values)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
                 {
-                    var boot = await RunCommandAsync($"/query /store:boot /id:{id} /priority:user").ConfigureAwait(false);
-                    var runtime = await RunCommandAsync($"/query /store:runtime /id:{id} /priority:user").ConfigureAwait(false);
-                    if (ParseQueryState(boot, id, true) != expected || ParseQueryState(runtime, id, true) != expected)
-                        return null;
+                    Trace.TraceWarning("ViVeTool transaction unavailable: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
                 }
-                return output;
             });
         }
     }
