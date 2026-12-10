@@ -584,7 +584,7 @@ namespace OptimizerWpf.Views
         {
             if (!AppScan.TryBegin()) return;
             SetBusy(true);
-            AppScan.SetStatus(LanguageService.T("Opt_ScanInProgress"));
+            AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanInProgress"));
 
             // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": χωρίς try/finally, μια
             // εξαίρεση μέσα στο ScanAsync άφηνε το ProgressWinget μόνιμα ορατό και τα κουμπιά μόνιμα
@@ -599,12 +599,21 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = evidence.AppSourcesConfirmed;
                 _windowsScanConfirmed = evidence.WindowsConfirmed;
 
-                AppScan.SetStatus((!_appScanConfirmed || !_windowsScanConfirmed
-                    ? string.Format(LanguageService.T("Opt_PartialScanFound"), (_updates.Count + _windowsUpdates.Count))
-                    : ((_updates.Count + _windowsUpdates.Count) == 0
-                        ? LanguageService.T("Opt_NoUpdatesFound")
-                        : $"{LanguageService.T("Opt_UpdatesFoundPrefix")}{_updates.Count + _windowsUpdates.Count}{LanguageService.T("Opt_UpdatesFoundSuffix")}"))
-                    + " · " + string.Format(LanguageService.T("Opt_LastScanned"), DateTime.Now.ToString("HH:mm:ss")));
+                var count = _updates.Count + _windowsUpdates.Count;
+                var result = new List<StatusService.Part>();
+                if (!_appScanConfirmed || !_windowsScanConfirmed)
+                    result.Add(StatusService.Part.Format("Opt_PartialScanFound", count.ToString()));
+                else if (count == 0) result.Add(StatusService.Part.Key("Opt_NoUpdatesFound"));
+                else
+                {
+                    result.Add(StatusService.Part.Key("Opt_UpdatesFoundPrefix"));
+                    result.Add(StatusService.Part.Literal(count.ToString()));
+                    result.Add(StatusService.Part.Key("Opt_UpdatesFoundSuffix"));
+                }
+                result.Add(StatusService.Part.Literal(" · "));
+                result.Add(StatusService.Part.Format("Opt_LastScanned", DateTime.Now.ToString("HH:mm:ss")));
+                AppScan.SetStatusParts(result.ToArray());
+                _updateActivity?.EndParts(result);
                 UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
                 UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
                 RefreshIgnoredButton();
@@ -614,14 +623,17 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                AppScan.SetStatus(LanguageService.T("Health_ToolCancelled"));
+                AppScan.SetStatusParts(StatusService.Part.Key("Health_ToolCancelled"));
+                _updateActivity?.EndKey("Health_ToolCancelled");
             }
             catch (Exception ex)
             {
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                AppScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}");
+                var detail = UserError.Text(ex);
+                AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(detail));
+                _updateActivity?.EndKeySuffix("Opt_ScanFailed", detail);
             }
             finally
             {
@@ -856,7 +868,8 @@ namespace OptimizerWpf.Views
                 int completedInCategory = catDone[catIndex], totalInCategory = catTotal[catIndex];
                 progressScope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"),
                     StatusService.Part.Literal(completedInCategory.ToString()), StatusService.Part.Literal(totalInCategory.ToString()), StatusService.Part.Literal(row.Update.Name));
-                AppScan.SetStatus($"{LanguageService.T("Opt_UpgradingPrefix")}{row.Update.Name}... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})");
+                AppScan.SetStatusParts(StatusService.Part.Key("Opt_UpgradingPrefix"), StatusService.Part.Literal(row.Update.Name),
+                    StatusService.Part.Literal($"... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})"));
 
                 if (string.Equals(row.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase))
                 {
@@ -895,7 +908,7 @@ namespace OptimizerWpf.Views
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
             }
-            finally { progressScope.EndKey("Ready"); }
+            finally { progressScope.Dispose(); }
 
             // Never close the user's Store window or trigger a bulk MDM update
             // as a side effect of updating selected rows.
@@ -911,7 +924,12 @@ namespace OptimizerWpf.Views
             FinishUpdateRun(appOk, appFail, winOk, winFail, dOk, dFail, openedInStore,
                 WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted);
             }
-            catch (Exception ex) { AppScan.SetStatus(LanguageService.T("Opt_ScanFailed") + UserError.Text(ex)); }
+            catch (Exception ex)
+            {
+                var detail = UserError.Text(ex);
+                AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(detail));
+                _updateActivity?.EndKeySuffix("Opt_ScanFailed", detail);
+            }
             finally
             {
                 s_installCts = null;
@@ -1012,7 +1030,7 @@ namespace OptimizerWpf.Views
 
         private void SetBusy(bool busy, bool installing = false)
         {
-            _updateActivity?.EndKey("Ready");
+            _updateActivity?.Dispose();
             _updateActivity = busy ? StatusService.BeginKeyScope(installing ? "Opt_InstallingUpdates" : "Opt_CheckingWingetUpdates") : null;
         }
 

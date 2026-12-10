@@ -84,6 +84,39 @@ public class ViveMutationTransactionTests
             () => throw new InvalidOperationException()));
     }
 
+    [Theory]
+    [InlineData("26100:200:lab")]
+    [InlineData(null)]
+    public async Task RecoveryRefusesChangedUbrOrUnavailableFingerprint(string? current)
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled", ViveFeatureState.Enabled, 1, 1, "26100:100:lab");
+        Assert.True(journal.IsValid());
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            _ => throw new InvalidOperationException("must not query"), (_, _, _) => throw new InvalidOperationException("must not write"),
+            () => throw new InvalidOperationException("must not clear"), () => current));
+        Assert.False(ViveMutationTransaction.MatchesBuild(journal with { BuildFingerprint = null }, 26100, "26100:100:lab"));
+    }
+
+    [Fact]
+    public async Task BuildChangeAfterCheckpointPreventsWriteAndRetainsJournal()
+    {
+        int build = Environment.OSVersion.Version.Build;
+        string fingerprint = $"{build}:100:lab";
+        int writes = 0; bool cleared = false; ViveMutationJournal? journal = null;
+        var values = new Dictionary<string, ViveFeatureState>();
+        var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(values),
+            (_, _, _) => { writes++; return Task.FromResult(true); },
+            j => journal = j, () => cleared = true, j => { journal = j; fingerprint = $"{build}:101:lab"; },
+            () => fingerprint);
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, outcome);
+        Assert.NotNull(journal);
+        Assert.Equal($"{build}:100:lab", journal!.BuildFingerprint);
+        Assert.Equal(1, journal.Attempted);
+        Assert.Equal(0, writes);
+        Assert.False(cleared);
+    }
+
     [Fact]
     public async Task RecoveryPreflightRejectsUnexpectedMemberBeforeAnyWrite()
     {

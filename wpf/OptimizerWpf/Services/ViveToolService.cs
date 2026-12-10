@@ -12,7 +12,10 @@ using System.Security.Cryptography;
 
 namespace OptimizerWpf.Services
 {
-    public record ViveFeature(string Title, string[] Ids, string Tooltip);
+    public record ViveFeature(string Title, string[] Ids, string Tooltip)
+    {
+        internal string? TitleKey { get; init; }
+    }
     public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown, Default, Mixed }
 
     // Configured states, not proof that the Windows component is executing.
@@ -36,26 +39,26 @@ namespace OptimizerWpf.Services
         // ViveToolWindow (ρητό αίτημα χρήστη: "μετάφρασε τα όλα" - συμπεριλαμβανομένου αυτού).
         public static IReadOnlyList<ViveFeature> CuratedFeatures => new[]
         {
-            new ViveFeature(LanguageService.T("Vive_F1Title"), new[] { "57645315" }, LanguageService.T("Vive_F1Tip")),
-            new ViveFeature(LanguageService.T("Vive_F2Title"), new[] { "57048231", "47205210", "56328729", "48433719" }, LanguageService.T("Vive_F2Tip")),
-            new ViveFeature(LanguageService.T("Vive_F3Title"), new[] { "48433719" }, LanguageService.T("Vive_F3Tip")),
-            new ViveFeature(LanguageService.T("Vive_F4Title"), new[] { "41356296", "48433719" }, LanguageService.T("Vive_F4Tip")),
-            new ViveFeature(LanguageService.T("Vive_F5Title"), new[] { "57703775" }, LanguageService.T("Vive_F5Tip")),
-            new ViveFeature(LanguageService.T("Vive_F6Title"), new[] { "55994763", "59162732" }, LanguageService.T("Vive_F6Tip")),
-            new ViveFeature(LanguageService.T("Vive_F7Title"), new[] { "57857165", "57994323", "48433719", "49453572", "58383338", "59270880", "59203365" }, LanguageService.T("Vive_F7Tip")),
-            new ViveFeature(LanguageService.T("Vive_F8Title"), new[] { "45172197", "51406324" }, LanguageService.T("Vive_F8Tip")),
-            new ViveFeature(LanguageService.T("Vive_F9Title"), new[] { "57741219" }, LanguageService.T("Vive_F9Tip")),
-            new ViveFeature(LanguageService.T("Vive_F10Title"), new[] { "54792954", "55345819" }, LanguageService.T("Vive_F10Tip")),
+            new ViveFeature(LanguageService.T("Vive_F1Title"), new[] { "57645315" }, LanguageService.T("Vive_F1Tip")) { TitleKey = "Vive_F1Title" },
+            new ViveFeature(LanguageService.T("Vive_F2Title"), new[] { "57048231", "47205210", "56328729", "48433719" }, LanguageService.T("Vive_F2Tip")) { TitleKey = "Vive_F2Title" },
+            new ViveFeature(LanguageService.T("Vive_F3Title"), new[] { "48433719" }, LanguageService.T("Vive_F3Tip")) { TitleKey = "Vive_F3Title" },
+            new ViveFeature(LanguageService.T("Vive_F4Title"), new[] { "41356296", "48433719" }, LanguageService.T("Vive_F4Tip")) { TitleKey = "Vive_F4Title" },
+            new ViveFeature(LanguageService.T("Vive_F5Title"), new[] { "57703775" }, LanguageService.T("Vive_F5Tip")) { TitleKey = "Vive_F5Title" },
+            new ViveFeature(LanguageService.T("Vive_F6Title"), new[] { "55994763", "59162732" }, LanguageService.T("Vive_F6Tip")) { TitleKey = "Vive_F6Title" },
+            new ViveFeature(LanguageService.T("Vive_F7Title"), new[] { "57857165", "57994323", "48433719", "49453572", "58383338", "59270880", "59203365" }, LanguageService.T("Vive_F7Tip")) { TitleKey = "Vive_F7Title" },
+            new ViveFeature(LanguageService.T("Vive_F8Title"), new[] { "45172197", "51406324" }, LanguageService.T("Vive_F8Tip")) { TitleKey = "Vive_F8Title" },
+            new ViveFeature(LanguageService.T("Vive_F9Title"), new[] { "57741219" }, LanguageService.T("Vive_F9Tip")) { TitleKey = "Vive_F9Title" },
+            new ViveFeature(LanguageService.T("Vive_F10Title"), new[] { "54792954", "55345819" }, LanguageService.T("Vive_F10Tip")) { TitleKey = "Vive_F10Title" },
             // REQ-570-10: δεν υπάρχει επίσημο feed για ViVeTool IDs (κανένα δεν υπάρχει, δημόσια
             // τεκμηρίωση/κοινότητα είναι η μόνη πηγή παντού) - "sync" σημαίνει περιοδική ενημέρωση
             // αυτής της curated λίστας από αξιόπιστη δημόσια πηγή (pureinfotech.com/vivetool-codes,
             // ενημερώθηκε 2026-09-29), ΟΧΙ αυτόματο live feed. Επιλέχθηκαν GA-track (όχι μόνο
             // Insider-only) χαρακτηριστικά, μεγαλύτερης εφαρμοσιμότητας.
-            new ViveFeature(LanguageService.T("Vive_F11Title"), new[] { "59213768" }, LanguageService.T("Vive_F11Tip")),
-            new ViveFeature(LanguageService.T("Vive_F12Title"), new[] { "61090762" }, LanguageService.T("Vive_F12Tip")),
-            new ViveFeature(LanguageService.T("Vive_F13Title"), new[] { "60813048" }, LanguageService.T("Vive_F13Tip")),
-            new ViveFeature(LanguageService.T("Vive_F14Title"), new[] { "58989092", "60716524", "48433719", "61391826" }, LanguageService.T("Vive_F14Tip")),
-            new ViveFeature(LanguageService.T("Vive_F15Title"), new[] { "59728252" }, LanguageService.T("Vive_F15Tip")),
+            new ViveFeature(LanguageService.T("Vive_F11Title"), new[] { "59213768" }, LanguageService.T("Vive_F11Tip")) { TitleKey = "Vive_F11Title" },
+            new ViveFeature(LanguageService.T("Vive_F12Title"), new[] { "61090762" }, LanguageService.T("Vive_F12Tip")) { TitleKey = "Vive_F12Title" },
+            new ViveFeature(LanguageService.T("Vive_F13Title"), new[] { "60813048" }, LanguageService.T("Vive_F13Tip")) { TitleKey = "Vive_F13Title" },
+            new ViveFeature(LanguageService.T("Vive_F14Title"), new[] { "58989092", "60716524", "48433719", "61391826" }, LanguageService.T("Vive_F14Tip")) { TitleKey = "Vive_F14Title" },
+            new ViveFeature(LanguageService.T("Vive_F15Title"), new[] { "59728252" }, LanguageService.T("Vive_F15Tip")) { TitleKey = "Vive_F15Title" },
         };
 
         // ΔΙΟΡΘΩΣΗ: το ViVeTool κατεβαίνει πλέον σε δικό του φάκελο χρήστη (%LocalAppData%\OptimizerWpf\tools\vivetool).
@@ -402,6 +405,33 @@ namespace OptimizerWpf.Services
         public static async Task<string?> DisableAsync(IEnumerable<string> ids) =>
             await ChangeWithResultAsync(ids, false).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
 
+        // The build number alone does not distinguish cumulative updates.
+        // Read the native registry view and reject unknown or inconsistent identity.
+        internal static string? ReadBuildFingerprint()
+        {
+            try
+            {
+                using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+                    Environment.Is64BitOperatingSystem ? Microsoft.Win32.RegistryView.Registry64 : Microsoft.Win32.RegistryView.Registry32);
+                using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false);
+                int build = Environment.OSVersion.Version.Build;
+                if (key == null || key.GetValue("CurrentBuildNumber") is not string buildText ||
+                    buildText != build.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    key.GetValue("UBR") is not int ubr || ubr < 0 ||
+                    key.GetValue("BuildLabEx") is not string lab) return null;
+                string result = buildText + ":" + ubr.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + lab;
+                return ViveMutationTransaction.ValidFingerprint(result, build) ? result : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            {
+                Trace.TraceWarning("Windows build identity unavailable: " + ex.GetType().Name);
+                return null;
+            }
+        }
+
+        internal static bool CanRecoverCurrentBuild(ViveMutationJournal journal) =>
+            ViveMutationTransaction.MatchesBuild(journal, Environment.OSVersion.Version.Build, ReadBuildFingerprint());
+
         private static string JournalPath => ProtectedOperationJournal.PathFor("vivetool-user-transaction");
 
         internal static ViveMutationJournal? ReadPendingRecovery() =>
@@ -441,9 +471,9 @@ namespace OptimizerWpf.Services
                     // Re-read under the same cross-process mutation lease. Never
                     // execute an outdated preview or recover a different build.
                     var pending = ReadPendingRecovery();
-                    if (pending == null || pending != reviewed || !NoRunningViveTool()) return ViveMutationOutcome.RecoveryRequired;
+                    if (pending == null || pending != reviewed || !CanRecoverCurrentBuild(pending) || !NoRunningViveTool()) return ViveMutationOutcome.RecoveryRequired;
                     return await ViveMutationTransaction.RecoverAsync(pending, Environment.OSVersion.Version.Build,
-                        ReadUserStoreAsync, WriteUserOverrideAsync, () => File.Delete(JournalPath)).ConfigureAwait(false);
+                        ReadUserStoreAsync, WriteUserOverrideAsync, () => File.Delete(JournalPath), ReadBuildFingerprint).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
                 {
@@ -465,14 +495,17 @@ namespace OptimizerWpf.Services
                 {
                     if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
                         return ViveMutationOutcome.RecoveryRequired;
-                    if (!NoRunningViveTool()) return ViveMutationOutcome.Refused;
+                    var admittedFingerprint = ReadBuildFingerprint();
+                    if (admittedFingerprint == null || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
                     foreach (var id in values)
                         if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
                             return ViveMutationOutcome.Refused;
+                    if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
                     return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
                         () => File.Delete(path),
-                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid(), replace: true)).ConfigureAwait(false);
+                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid(), replace: true),
+                        () => ReadBuildFingerprint() == admittedFingerprint ? admittedFingerprint : null).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
                 {
