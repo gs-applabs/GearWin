@@ -124,17 +124,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $installer = 'setup/GearWin-Setup.exe'
           $checksum = (Get-Content -LiteralPath "$installer.sha256" -Raw).Trim()
-          if ($checksum -notmatch '^(?<hash>[0-9a-fA-F]{64})  GearWin-Setup\.exe
-        shell: pwsh
-        run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/GearWin-Setup.exe" -Repository '${{ github.repository }}' -Out "${{ runner.temp }}/e2e"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-${{ matrix.os }}-${{ matrix.scenario }}
-          path: ${{ runner.temp }}/e2e
-          if-no-files-found: ignore
-          retention-days: 7
-) {
+          if ($checksum -notmatch '^(?<hash>[0-9a-fA-F]{64})  GearWin-Setup\.exe$') {
             throw 'Invalid installer checksum manifest.'
           }
           $expected = $Matches.hash
