@@ -184,7 +184,7 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
         private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply)
         {
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Network_DnsApplying")} {label}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Network_DnsApplying"), StatusService.Part.Literal(" "), StatusService.Part.Literal(label), StatusService.Part.Literal("..."));
             var ok = await apply();
             var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
             TxtDnsStatus.Text = msg;

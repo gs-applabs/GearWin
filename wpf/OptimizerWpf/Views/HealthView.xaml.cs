@@ -120,7 +120,7 @@ namespace OptimizerWpf.Views
             BtnCancelHealthTool.IsEnabled = true;
             BtnCancelHealthTool.Content = LanguageService.T("Health_CancelPending");
             BtnCancelHealthTool.ToolTip = LanguageService.T("Health_CancelPendingTip");
-            using var busy = StatusService.BeginLocalizedScope(BusyLabel);
+            using var busy = labelIsKey ? StatusService.BeginKeyScope(label) : StatusService.BeginScope(label);
             ServicingResult result;
             // A late progress report must not replace the final outcome.
             var running = true;
@@ -367,7 +367,7 @@ namespace OptimizerWpf.Views
             // ΝΕΟ (roadmap: "σύγκριση πριν/μετά σε καθαρισμούς") - ελεύθερος χώρος στον δίσκο συστήματος
             // πριν/μετά τον καθαρισμό, ώστε ο χρήστης να βλέπει το πραγματικό όφελος, όχι μόνο "έγινε".
             TxtBrowserCacheStatus.Text = $"{LanguageService.T("Health_ClearingCacheForPrefix")}{browser.Label}...";
-            using var busy = BusyScope.BeginLocalized(() => $"{LanguageService.T("Health_ClearingCachePrefix")}{browser.Label}...");
+            using var busy = BusyScope.BeginParts(StatusService.Part.Key("Health_ClearingCachePrefix"), StatusService.Part.Literal(browser.Label), StatusService.Part.Literal("..."));
             try
             {
                 var removed = await HealthCleanupService.ClearBrowserCacheAsync(browser);
@@ -429,8 +429,8 @@ namespace OptimizerWpf.Views
         private BusyScope(StatusService.Scope scope) { _scope = scope; }
         public static BusyScope Begin(string label) => new BusyScope(StatusService.BeginScope(label));
         public static BusyScope BeginKey(string key) => new BusyScope(StatusService.BeginKeyScope(key));
-        public static BusyScope BeginLocalized(Func<string> render) => new BusyScope(StatusService.BeginLocalizedScope(render));
-        public void Dispose() => _scope.EndKey("Ready");
+        public static BusyScope BeginParts(params StatusService.Part[] parts) => new BusyScope(StatusService.BeginPartsScope(parts));
+        public void Dispose() => _scope.Dispose();
     }
 
     public class RegistryFindingRow : INotifyPropertyChanged

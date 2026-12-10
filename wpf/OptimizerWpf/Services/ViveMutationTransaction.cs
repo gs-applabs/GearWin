@@ -8,12 +8,13 @@ namespace OptimizerWpf.Services;
 
 internal enum ViveMutationOutcome { Applied, Refused, RolledBack, RecoveryRequired }
 
-internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target, int Attempted = 0, int CheckpointVersion = 0)
+internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target, int Attempted = 0, int CheckpointVersion = 0, string? BuildFingerprint = null)
 {
     internal bool IsValid()
     {
         if (Build <= 0 || Plan == null || Plan.Length > 8192 ||
             Target is not (ViveFeatureState.Enabled or ViveFeatureState.Disabled)) return false;
+        if (BuildFingerprint != null && !ViveMutationTransaction.ValidFingerprint(BuildFingerprint, Build)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var lines = Plan.Split('\n');
         if (lines.Length is < 1 or > 128 || Attempted < 0 || Attempted > lines.Length || CheckpointVersion is < 0 or > 1) return false;
@@ -69,6 +70,15 @@ internal static class ViveMutationTransaction
         return result;
     }
 
+    internal static bool ValidFingerprint(string? fingerprint, int build) =>
+        fingerprint != null && fingerprint.Length <= 200 &&
+        Regex.IsMatch(fingerprint, @"\A" + build.ToString(System.Globalization.CultureInfo.InvariantCulture) + @":[0-9]{1,10}:[A-Za-z0-9._-]{1,160}\z");
+
+    internal static bool MatchesBuild(ViveMutationJournal journal, int build, string? fingerprint) =>
+        journal.Build == build && (journal.Attempted == 0 && journal.CheckpointVersion == 1 ||
+            journal.BuildFingerprint != null && ValidFingerprint(fingerprint, build) &&
+            string.Equals(journal.BuildFingerprint, fingerprint, StringComparison.Ordinal));
+
     private static ViveFeatureState Read(IReadOnlyDictionary<string, ViveFeatureState>? snapshot, string id) =>
         snapshot == null ? ViveFeatureState.Unknown :
         snapshot.TryGetValue(id, out var state) ? state : ViveFeatureState.NotFound;
@@ -78,9 +88,12 @@ internal static class ViveMutationTransaction
 
     internal static async Task<ViveMutationOutcome> RecoverAsync(ViveMutationJournal journal, int currentBuild,
         Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
-        Func<string, string, ViveFeatureState, Task<bool>> write, Action clear)
+        Func<string, string, ViveFeatureState, Task<bool>> write, Action clear, Func<string?>? readFingerprint = null)
     {
-        if (!journal.IsValid() || journal.Build != currentBuild || (journal.Attempted == 0 && journal.CheckpointVersion != 1))
+        bool Current() => readFingerprint == null
+            ? journal.BuildFingerprint == null && journal.Build == currentBuild
+            : MatchesBuild(journal, currentBuild, readFingerprint());
+        if (!journal.IsValid() || !Current() || (journal.Attempted == 0 && journal.CheckpointVersion != 1))
             return ViveMutationOutcome.RecoveryRequired;
         var steps = journal.Plan.Split('\n').Take(journal.Attempted).Select(line =>
         {
@@ -99,9 +112,10 @@ internal static class ViveMutationTransaction
             }
             foreach (var step in steps.Reverse())
             {
+                if (!Current()) return ViveMutationOutcome.RecoveryRequired;
                 var current = Read(await query(step.Store).ConfigureAwait(false), step.Id);
                 if (current == step.Original) continue;
-                if (current != journal.Target) return ViveMutationOutcome.RecoveryRequired;
+                if (current != journal.Target || !Current()) return ViveMutationOutcome.RecoveryRequired;
                 await write(step.Store, step.Id, step.Original).ConfigureAwait(false);
                 if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original)
                     return ViveMutationOutcome.RecoveryRequired;
@@ -112,6 +126,7 @@ internal static class ViveMutationTransaction
                 if (group.Any(s => Read(snapshot, s.Id) != s.Original))
                     return ViveMutationOutcome.RecoveryRequired;
             }
+            if (!Current()) return ViveMutationOutcome.RecoveryRequired;
             clear();
             return ViveMutationOutcome.RolledBack;
         }
@@ -125,11 +140,16 @@ internal static class ViveMutationTransaction
     internal static async Task<ViveMutationOutcome> ExecuteAsync(string[] ids, bool enable,
         Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
         Func<string, string, ViveFeatureState, Task<bool>> write,
-        Action<ViveMutationJournal> save, Action clear, Action<ViveMutationJournal>? checkpoint = null)
+        Action<ViveMutationJournal> save, Action clear, Action<ViveMutationJournal>? checkpoint = null, Func<string?>? readFingerprint = null)
     {
         if (ids.Length is < 1 or > 64 || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
             ids.Any(id => !ViveToolService.ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
             return ViveMutationOutcome.Refused;
+        int build = Environment.OSVersion.Version.Build;
+        string? fingerprint = readFingerprint?.Invoke();
+        bool Current() => readFingerprint == null || ValidFingerprint(fingerprint, build) &&
+            string.Equals(fingerprint, readFingerprint(), StringComparison.Ordinal);
+        if (!Current() || (readFingerprint != null && checkpoint == null)) return ViveMutationOutcome.Refused;
         var target = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
         var steps = new List<Step>();
         foreach (var store in new[] { "runtime", "boot" })
@@ -142,21 +162,37 @@ internal static class ViveMutationTransaction
                 if (original != target) steps.Add(new(store, id, original));
             }
         }
+        if (!Current()) return ViveMutationOutcome.Refused;
         if (steps.Count == 0) return ViveMutationOutcome.Applied;
-        var journal = new ViveMutationJournal(Environment.OSVersion.Version.Build,
-            string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target, CheckpointVersion: 1);
-        save(journal);
+        var journal = new ViveMutationJournal(build,
+            string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target, CheckpointVersion: 1, BuildFingerprint: fingerprint);
+        // A save can fail after a durable rename but before readback.
+        // Never start writes when journal persistence is uncertain.
+        try { save(journal); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool journal save uncertain: " + ex.GetType().Name);
+            return ViveMutationOutcome.RecoveryRequired;
+        }
         var attempted = new List<Step>();
         try
         {
             foreach (var step in steps)
             {
-                if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original)
-                    throw new InvalidOperationException("External configuration change.");
+                if (!Current() || Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original || !Current())
+                    throw new InvalidOperationException("External configuration or Windows build change.");
                 // Persist the admitted prefix BEFORE invoking the external writer.
                 // A crash cannot make an unattempted member eligible for recovery.
-                checkpoint?.Invoke(journal with { Attempted = attempted.Count + 1 });
+                // Save may have durably replaced the record before throwing.
+                // Preserve it for recovery instead of clearing an uncertain prefix.
+                try { checkpoint?.Invoke(journal with { Attempted = attempted.Count + 1 }); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("ViVeTool checkpoint uncertain: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
+                }
                 attempted.Add(step);
+                if (!Current()) throw new InvalidOperationException("Windows build changed after checkpoint.");
                 if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||
                     Read(await query(step.Store).ConfigureAwait(false), step.Id) != target)
                     throw new InvalidOperationException("Mutation not verified.");
@@ -171,14 +207,17 @@ internal static class ViveMutationTransaction
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning("ViVeTool transaction failed: " + ex.GetType().Name);
+            if (!Current()) return ViveMutationOutcome.RecoveryRequired;
             bool restored = true;
             foreach (var step in attempted.AsEnumerable().Reverse())
             {
                 try
                 {
+                    if (!Current()) return ViveMutationOutcome.RecoveryRequired;
                     var current = Read(await query(step.Store).ConfigureAwait(false), step.Id);
                     if (current == step.Original) continue;
                     if (current != target) { restored = false; continue; }
+                    if (!Current()) return ViveMutationOutcome.RecoveryRequired;
                     await write(step.Store, step.Id, step.Original).ConfigureAwait(false);
                     if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original) restored = false;
                 }
@@ -198,11 +237,21 @@ internal static class ViveMutationTransaction
                 }
                 catch { restored = false; }
             }
-            if (!restored) return ViveMutationOutcome.RecoveryRequired;
-            clear();
+            if (!restored || !Current()) return ViveMutationOutcome.RecoveryRequired;
+            if (!TryClear(clear)) return ViveMutationOutcome.RecoveryRequired;
             return attempted.Count == 0 ? ViveMutationOutcome.Refused : ViveMutationOutcome.RolledBack;
         }
-        clear();
-        return ViveMutationOutcome.Applied;
+        if (!Current()) return ViveMutationOutcome.RecoveryRequired;
+        return TryClear(clear) ? ViveMutationOutcome.Applied : ViveMutationOutcome.RecoveryRequired;
+    }
+
+    private static bool TryClear(Action clear)
+    {
+        try { clear(); return true; }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool journal cleanup uncertain: " + ex.GetType().Name);
+            return false;
+        }
     }
 }

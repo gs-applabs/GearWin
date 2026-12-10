@@ -21,6 +21,8 @@ namespace OptimizerWpf.Services
         private static int _refreshQueued;
         internal static string RenderLabels(IEnumerable<StatusService.ActivityLabel> labels) =>
             BoundMessage(string.Join("  •  ", labels.Select(x => x.Display).Distinct()));
+        internal static bool SameLabels(IReadOnlyList<StatusService.ActivityLabel> a, IReadOnlyList<StatusService.ActivityLabel> b) =>
+            a.Count == b.Count && a.Zip(b, (x, y) => x.Equivalent(y)).All(equal => equal);
         public static IReadOnlyList<string> Entries
         {
             get { lock (Lock) return _entries.Select(x => x.Display).ToArray(); }
@@ -54,7 +56,7 @@ namespace OptimizerWpf.Services
                 lock (Lock)
                 {
                     if (labels.Length == 0) { _lastLabels = null; return; }
-                    if (_lastLabels != null && _lastLabels.SequenceEqual(labels)) return;
+                    if (_lastLabels != null && SameLabels(_lastLabels, labels)) return;
                     _lastLabels = labels;
                     _entries.Add(new HistoryRow(DateTime.Now, labels));
                     if (_entries.Count > MaxEntries) _entries.RemoveRange(0, _entries.Count - MaxEntries);

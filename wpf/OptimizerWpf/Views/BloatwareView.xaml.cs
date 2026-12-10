@@ -180,7 +180,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_InstallingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
@@ -199,7 +199,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_RemovingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
@@ -299,7 +299,7 @@ namespace OptimizerWpf.Views
                     _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
                 }
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally
             {
                 if (sender is Button b) b.IsEnabled = true;
@@ -354,10 +354,11 @@ namespace OptimizerWpf.Views
                 if (row.App.MachineProductCode != null &&
                     await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                 {
+                    busy.EndKey("Bloatware_UninstallRestoreFailed");
                     ThemedMessageBox.Show(LanguageService.T("Bloatware_UninstallRestoreFailed"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                busy.UpdateLocalized(() => $"{LanguageService.T("Bloatware_Uninstall")} {row.App.DisplayName}...");
+                busy.UpdateParts(StatusService.Part.Key("Bloatware_Uninstall"), StatusService.Part.Literal(" " + row.App.DisplayName + "..."));
                 var result = await SafeUninstallService.UninstallAsync(row.App);
                 RecommendedInventoryService.Invalidate();
                 if (result.State != SafeUninstallService.Outcome.Removed)
@@ -386,7 +387,7 @@ namespace OptimizerWpf.Views
                 }
                 busy.EndKey("Bloatware_UninstallVerified");
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally { button.IsEnabled = true; _deepUninstallBusy = false; }
         }
 

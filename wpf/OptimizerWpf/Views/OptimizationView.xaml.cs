@@ -214,7 +214,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 ToggleUltimatePerformance.IsChecked = await Task.Run(TweakService.IsUltimatePerformanceActive);
-                StatusService.Report(UserError.Text(ex));
+                StatusService.ReportParts(UserError.StatusParts(ex));
             }
             finally { ToggleUltimatePerformance.IsEnabled = true; }
             await RefreshPowerStateAsync();
@@ -438,7 +438,7 @@ namespace OptimizerWpf.Views
                 if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
                 StatusService.ReportKey(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored");
             }
-            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
             finally { BtnPowerRestore.IsEnabled = true; }
             await RefreshPowerStateAsync();
         }
@@ -455,7 +455,7 @@ namespace OptimizerWpf.Views
             catch { /* retain last known state; original failure is still displayed */ }
             ToggleOfficeMode.IsChecked = AppSettingsService.Current.OfficeModeActive;
             ToggleGamingMode.IsChecked = AppSettingsService.Current.GamingModeActive;
-            StatusService.Report(failure.Message);
+            StatusService.ReportParts(UserError.StatusParts(failure));
         }
 
         private void ChkGamingFreeRam_Click(object sender, RoutedEventArgs e)
@@ -584,7 +584,7 @@ namespace OptimizerWpf.Views
         {
             if (!AppScan.TryBegin()) return;
             SetBusy(true);
-            AppScan.SetStatus(LanguageService.T("Opt_ScanInProgress"));
+            AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanInProgress"));
 
             // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": χωρίς try/finally, μια
             // εξαίρεση μέσα στο ScanAsync άφηνε το ProgressWinget μόνιμα ορατό και τα κουμπιά μόνιμα
@@ -599,12 +599,21 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = evidence.AppSourcesConfirmed;
                 _windowsScanConfirmed = evidence.WindowsConfirmed;
 
-                AppScan.SetStatus((!_appScanConfirmed || !_windowsScanConfirmed
-                    ? string.Format(LanguageService.T("Opt_PartialScanFound"), (_updates.Count + _windowsUpdates.Count))
-                    : ((_updates.Count + _windowsUpdates.Count) == 0
-                        ? LanguageService.T("Opt_NoUpdatesFound")
-                        : $"{LanguageService.T("Opt_UpdatesFoundPrefix")}{_updates.Count + _windowsUpdates.Count}{LanguageService.T("Opt_UpdatesFoundSuffix")}"))
-                    + " · " + string.Format(LanguageService.T("Opt_LastScanned"), DateTime.Now.ToString("HH:mm:ss")));
+                var count = _updates.Count + _windowsUpdates.Count;
+                var result = new List<StatusService.Part>();
+                if (!_appScanConfirmed || !_windowsScanConfirmed)
+                    result.Add(StatusService.Part.Format("Opt_PartialScanFound", count.ToString()));
+                else if (count == 0) result.Add(StatusService.Part.Key("Opt_NoUpdatesFound"));
+                else
+                {
+                    result.Add(StatusService.Part.Key("Opt_UpdatesFoundPrefix"));
+                    result.Add(StatusService.Part.Literal(count.ToString()));
+                    result.Add(StatusService.Part.Key("Opt_UpdatesFoundSuffix"));
+                }
+                result.Add(StatusService.Part.Literal(" · "));
+                result.Add(StatusService.Part.Format("Opt_LastScanned", DateTime.Now.ToString("HH:mm:ss")));
+                AppScan.SetStatusParts(result.ToArray());
+                _updateActivity?.EndParts(result);
                 UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
                 UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
                 RefreshIgnoredButton();
@@ -614,14 +623,17 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                AppScan.SetStatus(LanguageService.T("Health_ToolCancelled"));
+                AppScan.SetStatusParts(StatusService.Part.Key("Health_ToolCancelled"));
+                _updateActivity?.EndKey("Health_ToolCancelled");
             }
             catch (Exception ex)
             {
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                AppScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}");
+                var parts = UserError.StatusParts(ex, "Opt_ScanFailed");
+                AppScan.SetStatusParts(parts);
+                _updateActivity?.EndParts(parts);
             }
             finally
             {
@@ -854,8 +866,10 @@ namespace OptimizerWpf.Views
                 var catIndex = IsWindowsSource(row.Update) ? 1 : 0;
                 catDone[catIndex]++;
                 int completedInCategory = catDone[catIndex], totalInCategory = catTotal[catIndex];
-                progressScope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"), completedInCategory, totalInCategory, row.Update.Name));
-                AppScan.SetStatus($"{LanguageService.T("Opt_UpgradingPrefix")}{row.Update.Name}... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})");
+                progressScope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"),
+                    StatusService.Part.Literal(completedInCategory.ToString()), StatusService.Part.Literal(totalInCategory.ToString()), StatusService.Part.Literal(row.Update.Name));
+                AppScan.SetStatusParts(StatusService.Part.Key("Opt_UpgradingPrefix"), StatusService.Part.Literal(row.Update.Name),
+                    StatusService.Part.Literal($"... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})"));
 
                 if (string.Equals(row.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase))
                 {
@@ -894,7 +908,7 @@ namespace OptimizerWpf.Views
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
             }
-            finally { progressScope.EndKey("Ready"); }
+            finally { progressScope.Dispose(); }
 
             // Never close the user's Store window or trigger a bulk MDM update
             // as a side effect of updating selected rows.
@@ -910,7 +924,12 @@ namespace OptimizerWpf.Views
             FinishUpdateRun(appOk, appFail, winOk, winFail, dOk, dFail, openedInStore,
                 WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted);
             }
-            catch (Exception ex) { AppScan.SetStatus(LanguageService.T("Opt_ScanFailed") + UserError.Text(ex)); }
+            catch (Exception ex)
+            {
+                var parts = UserError.StatusParts(ex, "Opt_ScanFailed");
+                AppScan.SetStatusParts(parts);
+                _updateActivity?.EndParts(parts);
+            }
             finally
             {
                 s_installCts = null;
@@ -984,7 +1003,8 @@ namespace OptimizerWpf.Views
                 if (ct.IsCancellationRequested) break;
                 i++;
                 int completedDriver = i, totalDrivers = rows.Count;
-                scope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), completedDriver, totalDrivers, row.Title));
+                scope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key("Opt_FilterDrivers"),
+                    StatusService.Part.Literal(completedDriver.ToString()), StatusService.Part.Literal(totalDrivers.ToString()), StatusService.Part.Literal(row.Title));
                 bool done;
                 string? problem;
                 try
@@ -1010,7 +1030,7 @@ namespace OptimizerWpf.Views
 
         private void SetBusy(bool busy, bool installing = false)
         {
-            _updateActivity?.EndKey("Ready");
+            _updateActivity?.Dispose();
             _updateActivity = busy ? StatusService.BeginKeyScope(installing ? "Opt_InstallingUpdates" : "Opt_CheckingWingetUpdates") : null;
         }
 
@@ -1119,7 +1139,7 @@ namespace OptimizerWpf.Views
                         LanguageService.T("Prov_ProjectBtn"), MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
                     Clipboard.SetText(commands);
             }
-            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
         }
 
         private void BtnAddGitFolder_Click(object sender, RoutedEventArgs e)
@@ -1165,7 +1185,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 UpdatesHubService.ReportDriverScan(null);
-                result = new[] { StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(UserError.Text(ex)) };
+                result = UserError.StatusParts(ex, "Opt_ScanFailed");
             }
             finally
             {
@@ -1250,7 +1270,7 @@ namespace OptimizerWpf.Views
             DriverScan.SetStatusParts(StatusService.Part.Key("Opt_EnumeratingDevices"));
             s_driverScope?.UpdateKey("Opt_EnumeratingDevicesShort");
             var devices = await DriverService.GetSystemDevicesAsync(ct);
-            var progress = new Progress<string>(name => s_driverScope?.UpdateLocalized(() => $"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
+            var progress = new Progress<string>(name => s_driverScope?.UpdateParts(StatusService.Part.Key("Opt_CheckingCatalogPrefix"), StatusService.Part.Literal(name), StatusService.Part.Literal("...")));
             var (candidates, looksBlocked) = await DriverService.ScanCatalogAsync(devices, progress, ct);
             foreach (var c in candidates)
                 _driverUpdates.Add(new UnifiedDriverRow
@@ -1471,7 +1491,7 @@ namespace OptimizerWpf.Views
                 }
                 var installingText = $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}";
                 TxtDriverStatus.Text = installingText;
-                using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}");
+                using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_WuInstallingPrefix"), StatusService.Part.Literal(row.WuUpdate.Title));
                 bool installed;
                 string? problem;
                 try
@@ -1519,7 +1539,7 @@ namespace OptimizerWpf.Views
                 return;
             }
 
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_DownloadVerifyInstallPrefix")}{candidate.Title}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_DownloadVerifyInstallPrefix"), StatusService.Part.Literal(candidate.Title), StatusService.Part.Literal("..."));
             var ok = await DriverService.InstallCatalogDriverAsync(candidate);
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
             activity.EndKey("Ready");

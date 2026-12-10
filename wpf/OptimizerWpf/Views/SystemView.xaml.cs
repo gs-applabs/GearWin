@@ -113,7 +113,7 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginKeyScope("Sys_ScanningDevice");
             try { await LoadMyDeviceCoreAsync(token); }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
             finally { _deviceLoading = false; }
         }
 
@@ -409,7 +409,7 @@ namespace OptimizerWpf.Views
                 }
             }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
             finally { _processLoading = false; }
         }
 
@@ -805,7 +805,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             button.IsEnabled = false;
-            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Sys_Shredding")}{row.Path}...");
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_Shredding"), StatusService.Part.Literal(row.Path), StatusService.Part.Literal("..."));
             try
             {
                 var outcome = await FileShredderService.ShredDetailedAsync(row.Path);
@@ -819,7 +819,7 @@ namespace OptimizerWpf.Views
                 if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);
                 ThemedMessageBox.Show(message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
             finally { button.IsEnabled = true; }
         }
 

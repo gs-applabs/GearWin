@@ -965,7 +965,7 @@ namespace OptimizerWpf.Views
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Home_DiskAnalysisBusyPrefix"), StatusService.Part.Literal(driveName), StatusService.Part.Literal("..."));
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;
@@ -1061,7 +1061,7 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded && !background) StatusService.Report(UserError.Text(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
+            catch (Exception ex) { if (!_unloaded && !background) StatusService.ReportParts(UserError.StatusParts(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
             finally { _healthBusy = false; }
         }
 

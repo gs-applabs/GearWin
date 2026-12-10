@@ -229,6 +229,33 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void LiveStructuredActivityHistoryUsesCatalogKeysAndKeepsLiteralArguments()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("el");
+            var parts = new[] { StatusService.Part.Key("Opt_CheckingCatalogPrefix"), StatusService.Part.Literal("fixture GPU") };
+            using var work = state.BeginScope("", structured: StatusService.ResultText.Composite(parts));
+            var first = state.CaptureActivityHistory();
+            parts[1] = StatusService.Part.Literal("changed");
+            work.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key("Opt_FilterDrivers"),
+                StatusService.Part.Literal("1"), StatusService.Part.Literal("2"), StatusService.Part.Literal("fixture GPU"));
+            var second = state.CaptureActivityHistory();
+            LanguageService.SetLanguage("en");
+            Assert.Equal(LanguageService.T("Opt_CheckingCatalogPrefix") + "fixture GPU", ActionLogService.RenderLabels(first));
+            var expected = string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), "1", "2", "fixture GPU");
+            Assert.Equal(expected, ActionLogService.RenderLabels(second));
+            Assert.Contains(expected, state.Capture().Message);
+            work.Dispose();
+            work.UpdateParts(StatusService.Part.Key("Ready"));
+            Assert.Empty(state.CaptureActivityHistory());
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void FormattedCatalogArgumentsAndScanCacheRemainLocalized()
     {
         var state = new StatusService.State();
@@ -252,6 +279,68 @@ public class StatusLifecycleTests
             Assert.Equal("literal", scan.Status);
         }
         finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
+    public void ScanStateFaultyObserverCannotBlockAdmissionCompletionOrOtherObservers()
+    {
+        var scan = new ScanState();
+        int observed = 0;
+        scan.Changed += () => throw new InvalidOperationException("observer");
+        scan.Changed += () => observed++;
+        Assert.True(scan.TryBegin());
+        Assert.False(scan.TryBegin());
+        scan.SetStatusParts(StatusService.Part.Key("Ready"));
+        scan.End();
+        Assert.False(scan.Busy);
+        Assert.Equal(3, observed);
+        Assert.True(scan.TryBegin());
+        scan.End();
+        Assert.Equal(5, observed);
+    }
+
+    [Fact]
+    public void InventoryScanCountRemainsLocalizedInCacheAndOwnedCompletion()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        var scan = new ScanState();
+        try
+        {
+            LanguageService.SetLanguage("el");
+            var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal("7"), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+            scan.SetStatusParts(parts);
+            using (var scope = state.BeginScope("inventory")) scope.EndParts(parts);
+            LanguageService.SetLanguage("en");
+            var expected = LanguageService.T("Adv_GhostFoundPrefix") + "7" + LanguageService.T("Adv_GhostFoundSuffix");
+            Assert.Equal(expected, scan.Status);
+            Assert.Equal(expected, state.Capture().Completion);
+            LanguageService.SetLanguage("fr");
+            expected = LanguageService.T("Adv_GhostFoundPrefix") + "7" + LanguageService.T("Adv_GhostFoundSuffix");
+            Assert.Equal(expected, scan.Status);
+            Assert.Equal(expected, state.Capture().Completion);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
+    public void RetainedStructuredHistoryIsBoundedAndEquivalentAcrossCopies()
+    {
+        var parts = Enumerable.Range(0, 128).Select(i => StatusService.Part.Literal(i + new string('x', 5000))).ToArray();
+        var result = StatusService.ResultText.Composite(parts);
+        Assert.InRange(result.StoredChars, 1, StatusService.MaxStoredPartChars);
+        Assert.True(result.Equivalent(StatusService.ResultText.Composite(parts)));
+        var state = new StatusService.State();
+        using var a = state.BeginScope("", structured: result);
+        using var b = state.BeginScope("", structured: StatusService.ResultText.Composite(parts));
+        var first = state.CaptureActivityHistory();
+        Assert.Single(first);
+        Assert.True(ActionLogService.SameLabels(first, state.CaptureActivityHistory()));
+        using var c = state.BeginScope("", structured: StatusService.ResultText.Composite(parts.Reverse()));
+        var second = state.CaptureActivityHistory();
+        Assert.False(ActionLogService.SameLabels(first, second));
+        Assert.InRange(second.Sum(x => x.StoredChars), 1, StatusService.MaxHistoryRowChars);
+        Assert.InRange(ActionLogService.RenderLabels(second).Length, 1, ActionLogService.MaxMessageChars);
     }
 
     [Fact]

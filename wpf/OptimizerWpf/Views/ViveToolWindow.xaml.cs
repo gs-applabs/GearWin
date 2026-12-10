@@ -74,7 +74,9 @@ namespace OptimizerWpf.Views
             // με τη screenshot αναφορά της 2.8.2) - η λίστα IDs βασίζεται σε δημόσια τεκμηρίωση, όχι σε
             // επαλήθευση πάνω σε συγκεκριμένο build από τον ίδιο τον προγραμματιστή αυτού του port.
             var build = System.Environment.OSVersion.Version.Build;
-            TxtBuildInfo.Text = $"Windows Build: {build}{LanguageService.T("Vive_BuildInfoSuffix")}";
+            var fingerprint = ViveToolService.ReadBuildFingerprint();
+            var buildLabel = fingerprint == null ? build.ToString() : string.Join(".", fingerprint.Split(':').Take(2));
+            TxtBuildInfo.Text = $"Windows Build: {buildLabel}{LanguageService.T("Vive_BuildInfoSuffix")}";
             RefreshRecoveryState();
             Loaded += InitialRefresh;
         }
@@ -93,7 +95,7 @@ namespace OptimizerWpf.Views
             ListFeatures.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = !_busy && !_recoveryBlocked;
             BtnRecoverPending.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
             BtnRecoverPending.IsEnabled = !_busy && readable && journal != null && (journal.Attempted > 0 || journal.CheckpointVersion == 1) &&
-                journal.Build == System.Environment.OSVersion.Version.Build;
+                ViveToolService.CanRecoverCurrentBuild(journal);
             TxtRecoveryJournal.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
             TxtRecoveryJournal.Text = _recoveryBlocked
                 ? LanguageService.T("Health_RestoreFailed") + System.Environment.NewLine +
@@ -108,7 +110,7 @@ namespace OptimizerWpf.Views
             {
                 var reviewed = ViveToolService.ReadPendingRecovery();
                 if (reviewed == null || (reviewed.Attempted == 0 && reviewed.CheckpointVersion != 1) ||
-                    reviewed.Build != System.Environment.OSVersion.Version.Build) return;
+                    !ViveToolService.CanRecoverCurrentBuild(reviewed)) return;
                 var preview = string.Join(System.Environment.NewLine, reviewed.Plan.Split('\n').Take(reviewed.Attempted));
                 if (!ConfirmFeatureChange(LanguageService.T("Health_RestoreBackup") + System.Environment.NewLine + preview)) return;
                 using var activity = StatusService.BeginKeyScope("Health_RestoreBackup");
@@ -144,12 +146,12 @@ namespace OptimizerWpf.Views
                 using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
                 _manualRefresh = refresh;
                 BtnCancelRefresh.IsEnabled = true;
-                using var activity = StatusService.BeginLocalizedScope(() => LanguageService.T("Vive_CheckingFeatureState"));
+                using var activity = StatusService.BeginKeyScope("Vive_CheckingFeatureState");
                 var progress = new System.Progress<(int Completed, int Total)>(value =>
                 {
                     if (_closed || !ReferenceEquals(_manualRefresh, refresh) || refresh.IsCancellationRequested) return;
                     string Render() => $"{LanguageService.T("Vive_CheckingFeatureState")} {value.Completed}/{value.Total}";
-                    activity.UpdateLocalized(Render);
+                    activity.UpdateParts(StatusService.Part.Key("Vive_CheckingFeatureState"), StatusService.Part.Literal($" {value.Completed}/{value.Total}"));
                     TxtStatus.Text = Render();
                 });
                 try
@@ -281,7 +283,8 @@ namespace OptimizerWpf.Views
                     row.IsOn = row.State == ViveFeatureState.Enabled;
                     return;
                 }
-                using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
+                using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(enable ? "Adv_FeatureEnable" : "Adv_FeatureDisable"),
+                    StatusService.Part.Literal(": "), row.Feature.TitleKey is string titleKey ? StatusService.Part.Key(titleKey) : StatusService.Part.Literal(row.Feature.Title), StatusService.Part.Literal("..."));
                 var outcome = await ViveToolService.ChangeWithResultAsync(row.Feature.Ids, enable);
                 if (_closed) return;
                 InvalidateResearchRows();
@@ -326,7 +329,8 @@ namespace OptimizerWpf.Views
             try
             {
                 if (!ConfirmFeatureChange(ChangeLabel(id, new[] { id }))) return;
-                using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
+                using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(enable ? "Adv_FeatureEnable" : "Adv_FeatureDisable"),
+                    StatusService.Part.Key("Vive_CustomIdSuffix"), StatusService.Part.Literal(id), StatusService.Part.Literal("..."));
                 var outcome = await ViveToolService.ChangeWithResultAsync(new[] { id }, enable);
                 if (_closed) return;
                 InvalidateResearchRows();
