@@ -218,7 +218,7 @@ public partial class MainWindow : Window
             // 6.9.4: οι περιγραφές των καρτελών φαίνονται ΠΑΝΤΑ και οι καρτέλες μένουν σε ΜΙΑ γραμμή: αν δεν χωράνε, μικραίνει σταδιακά το
             // padding/γράμμα (18/13 -> 4/10)· μόνο αν ούτε έτσι χωράνε μένει η οριζόντια κύλιση (με όλα τα κείμενα ορατά).
             foreach (var (tab, label) in tabs) { label.Visibility = Visibility.Visible; tab.ToolTip = null; }
-            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 11.0, 1.0) })
+            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 11.0, 1.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
             {
                 foreach (var (tab, label) in tabs) { tab.Padding = new Thickness(pad, 9, pad, 9); tab.Margin = new Thickness(0, 0, gap, 0); label.FontSize = size; }
                 TabStripScroll.UpdateLayout();
@@ -240,7 +240,7 @@ public partial class MainWindow : Window
         {
             if (_currentTabTag != tag || TabStripScroll.Visibility != Visibility.Visible) return;
             var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(tab => (string?)tab.Tag == tag);
-            selected?.BringIntoView();
+            if (TabStripScroll.ScrollableWidth > 0) selected?.BringIntoView();
         }), DispatcherPriority.Loaded);
     }
 
