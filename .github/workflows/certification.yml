@@ -4,7 +4,7 @@ name: certification
 on:
   workflow_dispatch:
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0]
 permissions:
   contents: read
 concurrency:
@@ -74,12 +74,14 @@ jobs:
         run: |
           ./tools/ci-install-inno.ps1
           ./tools/build-setup-ci.ps1
+          ./tools/ci/verify-candidate-setup.ps1 -Directory installer/Output
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-setup
           path: |
             installer/Output/GearWin-Setup.exe
             installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
           if-no-files-found: error
 
   reinstall:
@@ -97,6 +99,9 @@ jobs:
         with:
           name: candidate-setup
           path: setup
+      - name: Verify the exact installer from this run before use
+        shell: pwsh
+        run: ./tools/ci/verify-candidate-setup.ps1 -Directory setup
       - shell: pwsh
         run: ./tools/ci/reinstall-test.ps1 -Setup "$PWD/setup/GearWin-Setup.exe" -Out "$env:RUNNER_TEMP/reinstall"
       - uses: actions/upload-artifact@v4
@@ -118,6 +123,9 @@ jobs:
         with:
           name: candidate-setup
           path: setup
+      - name: Verify the exact installer from this run before use
+        shell: pwsh
+        run: ./tools/ci/verify-candidate-setup.ps1 -Directory setup
       - name: Published 7.0.0 and candidate on the same machine
         shell: pwsh
         run: |
@@ -155,6 +163,9 @@ jobs:
         with:
           name: candidate-setup
           path: setup
+      - name: Verify the exact installer from this run before use
+        shell: pwsh
+        run: ./tools/ci/verify-candidate-setup.ps1 -Directory setup
       - name: Install and measure for five hours (the longest a free job allows)
         shell: pwsh
         run: |
