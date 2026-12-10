@@ -41,6 +41,17 @@ public class StatusLifecycleTests
         Assert.False(state.Capture().Busy);
     }
 
+    [Theory]
+    [InlineData((int)CoreWork.SystemSnapshot, (int)CorePriority.User, true)]
+    [InlineData((int)CoreWork.HealthScan, (int)CorePriority.User, true)]
+    [InlineData((int)CoreWork.HardwareScan, (int)CorePriority.User, true)]
+    [InlineData((int)CoreWork.ProcessSnapshot, (int)CorePriority.User, true)]
+    [InlineData((int)CoreWork.TweakChange, (int)CorePriority.User, false)]
+    [InlineData((int)CoreWork.Backup, (int)CorePriority.User, false)]
+    [InlineData((int)CoreWork.UpdateScan, (int)CorePriority.Background, true)]
+    public void NestedReadLeaseDoesNotBecomeAForegroundStatus(int kind, int priority, bool expected) =>
+        Assert.Equal(expected, GearWinCore.IsBackgroundStatus((CoreWork)kind, (CorePriority)priority));
+
     [Fact]
     public void AutomaticReadCannotEraseOrHideExplicitCompletion()
     {

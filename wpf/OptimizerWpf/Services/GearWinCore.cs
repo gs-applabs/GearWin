@@ -292,11 +292,16 @@ internal static class GearWinCore
         _ => LanguageService.T("Core_HardwareCheck")
     };
 
+    // Nested read leases can be started by view reconstruction; user actions
+    // retain their explicit view scopes. Scheduling priority itself is unchanged.
+    internal static bool IsBackgroundStatus(CoreWork kind, CorePriority priority) =>
+        priority == CorePriority.Background || OperationCoordinator.IsSnapshot(kind) || kind == CoreWork.HealthScan;
+
     // Track pending and running work from admission to disposal, including exceptions.
     internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)), background: priority == CorePriority.Background);
+        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)), background: IsBackgroundStatus(kind, priority));
         IDisposable? local = null, process = null;
         try
         {
