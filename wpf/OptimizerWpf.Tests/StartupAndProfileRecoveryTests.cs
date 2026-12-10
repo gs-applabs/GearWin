@@ -19,6 +19,47 @@ public class StartupAndProfileRecoveryTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task UndoOutcomeIsNotChangedByFaultyObserver()
+    {
+        int calls = 0, observed = 0;
+        Action fault = () => throw new InvalidOperationException("observer fixture");
+        Action observe = () => observed++;
+        ChangeJournalService.Changed += fault;
+        ChangeJournalService.Changed += observe;
+        try
+        {
+            var entry = ChangeJournalService.Record("undo observer fixture", (Action)(() => calls++));
+            Assert.True(await ChangeJournalService.UndoAsync(entry));
+            Assert.True(entry.IsUndone);
+            Assert.False(entry.CanUndo);
+            Assert.False(await ChangeJournalService.UndoAsync(entry));
+            Assert.Equal(1, calls);
+            Assert.True(observed >= 2);
+        }
+        finally
+        {
+            ChangeJournalService.Changed -= fault;
+            ChangeJournalService.Changed -= observe;
+        }
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task FailedUndoRemainsRetryableAfterNotification()
+    {
+        int attempts = 0;
+        var entry = ChangeJournalService.Record("undo retry fixture", (Action)(() =>
+        {
+            if (++attempts == 1) throw new InvalidOperationException("fixture");
+        }));
+        Assert.False(await ChangeJournalService.UndoAsync(entry));
+        Assert.False(entry.IsUndone);
+        Assert.True(entry.CanUndo);
+        Assert.True(await ChangeJournalService.UndoAsync(entry));
+        Assert.True(entry.IsUndone);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
     public void DelayTaskUsesLeastPrivilegeWithoutChangingGearWinAutostart()
     {
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";

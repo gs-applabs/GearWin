@@ -16,6 +16,21 @@ public class ViveToolHostTests
         Assert.Equal(expected, ViveToolService.ValidId(id));
 
     [Fact]
+    public void MutationOutcomesRetainDistinctCatalogResultsWithoutReady()
+    {
+        foreach (var outcome in System.Enum.GetValues<ViveMutationOutcome>())
+        {
+            var parts = ViveToolService.MutationStatusParts(outcome);
+            Assert.All(parts.Where(p => p.IsKey), p => Assert.NotEqual("Ready", p.Value));
+            var state = new StatusService.State();
+            using (var scope = state.BeginScope("mutation")) scope.EndParts(parts);
+            Assert.Equal(StatusService.RenderParts(parts), state.Capture().Completion);
+        }
+        Assert.Contains(ViveToolService.MutationStatusParts(ViveMutationOutcome.RecoveryRequired), p => p.Value == "Health_RestoreFailed");
+        Assert.Contains(ViveToolService.MutationStatusParts(ViveMutationOutcome.RolledBack), p => p.Value == "Health_RestoreDone");
+    }
+
+    [Fact]
     public void UnknownOrMixedStoreNeverAuthorizesMutation()
     {
         Assert.False(ViveToolService.CanChangeObservedConfiguration(ViveConfigurationObservation.Unknown));

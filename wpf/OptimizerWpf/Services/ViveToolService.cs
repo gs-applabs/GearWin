@@ -399,6 +399,15 @@ namespace OptimizerWpf.Services
             (observation.Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default) &&
             (observation.Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default);
 
+        // Verified configuration readback is not proof of actual feature availability.
+        internal static StatusService.Part[] MutationStatusParts(ViveMutationOutcome outcome) => outcome switch
+        {
+            ViveMutationOutcome.Applied => new[] { StatusService.Part.Key("Vive_StatusUpdated"), StatusService.Part.Key("Vive_RestartNeededSuffix") },
+            ViveMutationOutcome.RolledBack => new[] { StatusService.Part.Key("Vive_ExecFailedShortMsg"), StatusService.Part.Literal(" · "), StatusService.Part.Key("Health_RestoreDone") },
+            ViveMutationOutcome.RecoveryRequired => new[] { StatusService.Part.Key("Vive_ExecFailedShortMsg"), StatusService.Part.Literal(" · "), StatusService.Part.Key("Health_RestoreFailed") },
+            _ => new[] { StatusService.Part.Key("Vive_ExecFailedShortMsg") }
+        };
+
         public static async Task<string?> EnableAsync(IEnumerable<string> ids) =>
             await ChangeWithResultAsync(ids, true).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
 

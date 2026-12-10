@@ -170,8 +170,8 @@ namespace OptimizerWpf.Views
                     throw;
                 }
                 finally { _manualRefresh = null; BtnCancelRefresh.IsEnabled = false; }
+                activity.EndKey("Vive_StatusUpdated");
                 if (_closed) return;
-                activity.EndKey("Ready");
                 TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
             }
             catch (System.Exception ex) { ReportFailure(ex); }
@@ -285,17 +285,17 @@ namespace OptimizerWpf.Views
                 }
                 using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(enable ? "Adv_FeatureEnable" : "Adv_FeatureDisable"),
                     StatusService.Part.Literal(": "), row.Feature.TitleKey is string titleKey ? StatusService.Part.Key(titleKey) : StatusService.Part.Literal(row.Feature.Title), StatusService.Part.Literal("..."));
-                var outcome = await ViveToolService.ChangeWithResultAsync(row.Feature.Ids, enable);
+                var outcome = await RunOwnedMutationAsync(row.Feature.Ids, enable, activity);
                 if (_closed) return;
+                InvalidateAllRows();
                 InvalidateResearchRows();
-                await RefreshRowsAsync();
-                if (_closed) return;
                 if (outcome != ViveMutationOutcome.Applied)
                 {
-                    ShowMutationFailure(outcome, activity);
+                    ShowMutationFailure(outcome);
                     return;
                 }
-                activity.EndKey("Ready");
+                await RefreshRowsAsync();
+                if (_closed) return;
                 // Overlapping feature groups may have changed; require a fresh read before claiming state.
                 row.StateText += LanguageService.T("Vive_RestartNeededSuffix");
                 await OfferRestartAsync(row.Feature.Title);
@@ -331,24 +331,42 @@ namespace OptimizerWpf.Views
                 if (!ConfirmFeatureChange(ChangeLabel(id, new[] { id }))) return;
                 using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(enable ? "Adv_FeatureEnable" : "Adv_FeatureDisable"),
                     StatusService.Part.Key("Vive_CustomIdSuffix"), StatusService.Part.Literal(id), StatusService.Part.Literal("..."));
-                var outcome = await ViveToolService.ChangeWithResultAsync(new[] { id }, enable);
+                var outcome = await RunOwnedMutationAsync(new[] { id }, enable, activity);
                 if (_closed) return;
+                InvalidateAllRows();
                 InvalidateResearchRows();
-                await RefreshRowsAsync();
-                if (_closed) return;
                 if (outcome != ViveMutationOutcome.Applied)
                 {
-                    ShowMutationFailure(outcome, activity);
+                    ShowMutationFailure(outcome);
                     return;
                 }
-                activity.EndKey("Ready");
+                await RefreshRowsAsync();
+                if (_closed) return;
                 await OfferRestartAsync($"Feature ID {id}");
             }
             catch (System.Exception ex) { ReportFailure(ex); }
             finally { EndOperation(); }
         }
 
-        private static void ShowMutationFailure(ViveMutationOutcome outcome, StatusService.Scope activity)
+        private static async System.Threading.Tasks.Task<ViveMutationOutcome> RunOwnedMutationAsync(
+            System.Collections.Generic.IEnumerable<string> ids, bool enable, StatusService.Scope activity)
+        {
+            // Complete the owning scope before any window-lifetime or refresh
+            // decision; closing the dialog cannot erase a committed outcome.
+            try
+            {
+                var outcome = await ViveToolService.ChangeWithResultAsync(ids, enable);
+                activity.EndParts(ViveToolService.MutationStatusParts(outcome));
+                return outcome;
+            }
+            catch (System.Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                throw;
+            }
+        }
+
+        private static void ShowMutationFailure(ViveMutationOutcome outcome)
         {
             // Reuse the existing translated generic restoration and failure
             // catalog entries; the journal path is an invariant diagnostic.
@@ -358,7 +376,6 @@ namespace OptimizerWpf.Views
             else if (outcome == ViveMutationOutcome.RecoveryRequired)
                 message += System.Environment.NewLine + LanguageService.T("Health_RestoreFailed") +
                     System.Environment.NewLine + ProtectedOperationJournal.PathFor("vivetool-user-transaction");
-            activity.EndKey(outcome == ViveMutationOutcome.RecoveryRequired ? "Health_RestoreFailed" : "Vive_ExecFailedShortMsg");
             ThemedMessageBox.Show(message, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 

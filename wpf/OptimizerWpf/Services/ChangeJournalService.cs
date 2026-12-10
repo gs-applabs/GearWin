@@ -36,6 +36,17 @@ namespace OptimizerWpf.Services
 
         public static event Action? Changed;
 
+        private static void NotifyChanged()
+        {
+            var handlers = Changed;
+            if (handlers == null) return;
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try { handler(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Change journal observer failed: " + ex.GetType().Name); }
+            }
+        }
+
         // Νεότερο πρώτο.
         public static IReadOnlyList<ChangeEntry> Entries
         {
@@ -53,7 +64,7 @@ namespace OptimizerWpf.Services
                 _entries.Add(entry);
                 if (_entries.Count > MaxEntries) _entries.RemoveAt(0);
             }
-            Changed?.Invoke();
+            NotifyChanged();
             return entry;
         }
 
@@ -68,17 +79,20 @@ namespace OptimizerWpf.Services
                 await undo();
                 entry.IsUndone = true;
                 entry.UndoAction = null;
-                Changed?.Invoke();
                 return true;
             }
             catch { return false; }
-            finally { System.Threading.Volatile.Write(ref entry.UndoInFlight, 0); }
+            finally
+            {
+                System.Threading.Volatile.Write(ref entry.UndoInFlight, 0);
+                NotifyChanged();
+            }
         }
 
         public static void Clear()
         {
             lock (_gate) _entries.Clear();
-            Changed?.Invoke();
+            NotifyChanged();
         }
     }
 }
