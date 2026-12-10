@@ -129,6 +129,10 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.
 
+[InstallDelete]
+; Replaced by intro.mp4 (plays without codec add-ons); an upgrade would otherwise keep the old file.
+Type: files; Name: "{app}\Assets\intro\intro.webm"
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
@@ -144,7 +148,9 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; F
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; The program requires administrator rights. A postinstall entry starts as the non-elevated original user by default,
+; which fails with error 740, so it uses the rights the setup already has.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; ΝΕΟ - ρητό αίτημα χρήστη: "έλεγξε αν υπάρχει πρόβλεψη για ορθή απεγκατάσταση/διόρθωση και επαναφορά
@@ -158,12 +164,13 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; απεγκαταστάτης (PrivilegesRequired=admin) όσο και το ίδιο το exe (app.manifest) απαιτούν ήδη admin -
 ; καμία επιπλέον προτροπή UAC αφού ο γονικός απεγκαταστάτης είναι ήδη elevated.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--reset-tweaks"; Flags: runhidden waituntilterminated; Check: ShouldResetTweaks; RunOnceId: "ResetTweaks"
-
 ; 6.1.0 - αφαίρεση των εργασιών Task Scheduler που δημιουργεί η εφαρμογή (εκκίνηση με τα Windows,
 ; εβδομαδιαία συντήρηση) - αλλιώς θα έμεναν να δείχνουν σε exe που δεν υπάρχει πια. Σφάλμα (η εργασία
 ; δεν υπάρχει) αγνοείται σιωπηλά.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""GearWin\Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelAutostartTask"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMaintenance"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelMaintTask"
+; The nightly update task stayed behind after an uninstall. Delayed-start tasks of the user's own programs are kept.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_NightlyUpdates"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelUpdateTask"
 
 ; ΣΗΜΕΙΩΣΗ ("διόρθωση"): το Inno Setup δεν έχει ξεχωριστή λειτουργία "Repair" σαν το MSI - η καθιερωμένη
 ; πρακτική του (και αυτή που υποστηρίζεται ήδη εδώ χωρίς επιπλέον κώδικα) είναι η επανεκτέλεση του ΙΔΙΟΥ

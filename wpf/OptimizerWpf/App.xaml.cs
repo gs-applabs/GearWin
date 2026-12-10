@@ -82,6 +82,7 @@ public partial class App : Application
     }
 
     private static System.Threading.Mutex? _singleInstanceMutex;
+    private static System.Threading.Mutex? _introMutex;
     private static DateTime _lastErrorDialog = DateTime.MinValue;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -98,6 +99,7 @@ public partial class App : Application
             try
             {
                 ShutdownMode = ShutdownMode.OnMainWindowClose;
+                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName); // held until this process ends
                 MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
                 MainWindow.Show();
             }
@@ -185,6 +187,7 @@ public partial class App : Application
         // Single-instance: η αυτόματη εκκίνηση με τα Windows (--tray) + μια χειροκίνητη εκκίνηση έδιναν ΔΥΟ
         // διεργασίες — διπλά tray icons, διπλά timers/ειδοποιήσεις, και σύγκρουση στο ETW "NT Kernel Logger".
         // Τα headless modes παραπάνω (--reset-tweaks/--auto-maintenance) δεν επηρεάζονται — έχουν ήδη επιστρέψει.
+        IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30));
         _singleInstanceMutex = new System.Threading.Mutex(true, @"Local\GearWin.SingleInstance", out bool isFirstInstance);
         if (!isFirstInstance)
         {
