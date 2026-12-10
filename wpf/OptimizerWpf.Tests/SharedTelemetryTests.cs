@@ -237,4 +237,29 @@ public class SharedTelemetryTests
         Assert.Contains("if (_discovery is { IsCompleted: false }) return _discovery;", Read("Services/SdioService.cs"));
     }
 
+
+    [Fact]
+    public void HeavyCompositeReadsAndListRebuildsFollowVisibleDemand()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        string Read(string path) => System.IO.File.ReadAllText(System.IO.Path.Combine(root, path));
+        var system = Read("SystemView.xaml.cs");
+        Assert.Contains("InitFontsSectionAsync(_viewLifetime.Token)", system);
+        Assert.Contains("Task.Run(() => System.Windows.Media.Fonts.SystemFontFamilies", system);
+        Assert.Contains("DiscoverCloudFoldersAsync(_viewLifetime.Token)", system);
+        Assert.Contains("token.IsCancellationRequested || !IsLoaded || !ListInstalledFonts.IsVisible", system);
+        var health = Read("HealthView.xaml.cs");
+        Assert.Contains("Task.Run(() => HealthCleanupService.DetectBrowsers(), token)", health);
+        Assert.Contains("Task.Run(DiskHealthHistoryService.GetAll, token)", health);
+        var updates = Read("OptimizationView.xaml.cs");
+        Assert.Contains("Interlocked.Exchange(ref refreshQueued, 1)", updates);
+        Assert.Contains("if (IsLoaded && ComboVendor.IsVisible) RebuildUnified();", updates);
+        Assert.Contains("LoadWhenVisible(TxtPageFileStatus, ShowPageFileStatusAsync)", Read("PowerToolsCards.xaml.cs"));
+        var apps = Read("BloatwareView.xaml.cs");
+        Assert.True(apps.IndexOf("foreach (var app in BloatwareService.RecommendedApps)", StringComparison.Ordinal) <
+            apps.IndexOf("_recommendedView = new ListCollectionView", StringComparison.Ordinal));
+    }
+
 }

@@ -117,13 +117,19 @@ namespace OptimizerWpf.Views
             // 6.9.1: ενιαία λίστα (εφαρμογές + Windows + οδηγοί) με φίλτρα· ανακατασκευάζεται όταν αλλάζει οποιαδήποτε από τις τρεις πηγές
             ListWingetUpdates.ItemsSource = _unified;
             // 6.9.6: οι static συλλογές αλλάζουν από όποιο νήμα· κάθε View ξαναχτίζει τη λίστα του στο ΔΙΚΟ ΤΟΥ dispatcher (παλιά View άλλου νήματος δεν σκάνε)
+            // Rebuilding the complete list per collection notification is
+            // quadratic for inventory bursts. Coalesce on the owning Dispatcher.
+            int refreshQueued = 0;
             void OnResultsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
             {
-                if (Dispatcher.CheckAccess()) { if (IsLoaded) RebuildUnified(); }
-                else if (!Dispatcher.HasShutdownStarted)
-                    Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded) RebuildUnified(); }));
+                if (Dispatcher.HasShutdownStarted ||
+                    System.Threading.Interlocked.Exchange(ref refreshQueued, 1) != 0) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    System.Threading.Interlocked.Exchange(ref refreshQueued, 0);
+                    if (IsLoaded && ComboVendor.IsVisible) RebuildUnified();
+                }), System.Windows.Threading.DispatcherPriority.Background);
             }
-            RebuildUnified();
             ListDriverUpdates.ItemsSource = _driverUpdates;
             // Keep filesystem/PATH discovery out of every composite constructor.
             BtnInstallSdi.Visibility = Visibility.Collapsed;
@@ -131,7 +137,12 @@ namespace OptimizerWpf.Views
             ListDriverStore.ItemsSource = _driverStoreEntries;
 
             BorderDriverResults.Visibility = Visibility.Collapsed;   // 6.9.1: οι οδηγοί εμφανίζονται στην ενιαία λίστα ενημερώσεων
-            if (s_vendorCache != null) ShowVendorExtras(s_vendorCache);
+            Loaded += (_, _) =>
+            {
+                if (!ComboVendor.IsVisible || s_vendorCache == null) return;
+                PanelVendorExtraButtons.Children.Clear();
+                ShowVendorExtras(s_vendorCache);
+            };
             _driverWasBusy = DriverScan.Busy;
             ApplyAppScanUi();
             ApplyDriverScanUi();
@@ -147,7 +158,7 @@ namespace OptimizerWpf.Views
                 DriverScan.Changed -= OnDriverScanChanged;
                 AppScan.Changed += OnAppScanChanged;
                 DriverScan.Changed += OnDriverScanChanged;
-                RebuildUnified();
+                if (ComboVendor.IsVisible) RebuildUnified();
                 ApplyAppScanUi();
                 ApplyDriverScanUi();
             };
@@ -571,7 +582,7 @@ namespace OptimizerWpf.Views
             if (DriverScan.Status != null) TxtDriverStatus.Text = DriverScan.Status;
             BorderDriverResults.Visibility = Visibility.Collapsed;
             // Όταν τελειώνει μια σάρωση που ξεκίνησε από ΑΛΛΟ (πλέον κλειστό) View, οι έξτρα κάρτες κατασκευαστή πρέπει να εμφανιστούν εδώ.
-            if (_driverWasBusy && !busy && s_vendorCache != null)
+            if (_driverWasBusy && !busy && s_vendorCache != null && ComboVendor.IsVisible)
             {
                 TxtVendorExtra.Text = "";
                 PanelVendorExtraButtons.Children.Clear();

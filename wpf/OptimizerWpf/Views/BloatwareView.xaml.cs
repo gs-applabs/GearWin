@@ -94,6 +94,9 @@ namespace OptimizerWpf.Views
             // Ρητό αίτημα χρήστη: "στις προτεινόμενες εφαρμογές υπήρχε ομαδοποίηση... να είναι
             // διακριτά τα είδη" - ομαδοποίηση κατά App.Group (ίδιες ομάδες με το ps1 original) μέσω
             // ListCollectionView, βλ. ItemsControl.GroupStyle στο XAML για τις επικεφαλίδες.
+            // Populate before creating the grouped view; avoid a group update and
+            // collection notification for each catalog item during construction.
+            foreach (var app in BloatwareService.RecommendedApps) _recommended.Add(new RecommendedAppRow(app));
             _recommendedView = new ListCollectionView(_recommended);
             _recommendedView.GroupDescriptions.Add(new PropertyGroupDescription("App.Group"));
             ListRecommended.ItemsSource = _recommendedView;
@@ -110,7 +113,6 @@ namespace OptimizerWpf.Views
             _builtin.Add(new BuiltinAppRow(LanguageService.T("Bloatware_PhotoViewerClassic"), "PhotoViewer"));
             _builtin.Add(new BuiltinAppRow("HEVC Video Extensions", "HEVCVideoExtensions"));
 
-            foreach (var app in BloatwareService.RecommendedApps) _recommended.Add(new RecommendedAppRow(app));
             Loaded += async (_, _) =>
             {
                 if (ListRecommended.IsVisible) await CheckRecommendedInstalledAsync();

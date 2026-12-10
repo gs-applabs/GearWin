@@ -38,9 +38,18 @@ namespace OptimizerWpf.Views
             {
                 try
                 {
-                    if (ListBrowsers.IsVisible) ListBrowsers.ItemsSource = HealthCleanupService.DetectBrowsers().Select(BrowserRow.From).ToList();
-                    if (ListDiskTrend.IsVisible) LoadDiskTrend();
+                    var token = _lifetime.Token;
+                    if (ListBrowsers.IsVisible)
+                    {
+                        var browsers = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                            () => System.Threading.Tasks.Task.Run(() => HealthCleanupService.DetectBrowsers(), token), ct: token);
+                        if (token.IsCancellationRequested || !IsLoaded) return;
+                        ListBrowsers.ItemsSource = browsers.Select(BrowserRow.From).ToList();
+                    }
+                    if (ListDiskTrend.IsVisible) await LoadDiskTrendAsync(token);
+                    if (token.IsCancellationRequested || !IsLoaded) return;
                     if (TxtWinREStatus.IsVisible) await RefreshWinREAsync();
+                    if (token.IsCancellationRequested || !IsLoaded) return;
                     if (ListRegBackups.IsVisible) await RefreshRegBackupsAsync();
                 }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health view inventory: " + ex.GetType().Name); }
@@ -50,9 +59,11 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - roadmap "Τάση υγείας δίσκου (S.M.A.R.T.)" - δείχνει τα στιγμιότυπα που έχει ήδη
         // καταγράψει το SystemView (βλ. DiskHealthHistoryService) - αν ο χρήστης δεν έχει ανοίξει ποτέ
         // την καρτέλα Σύστημα, δεν υπάρχει ακόμα ιστορικό - honest empty state, όχι ψεύτικα δεδομένα.
-        private void LoadDiskTrend()
+        private async System.Threading.Tasks.Task LoadDiskTrendAsync(System.Threading.CancellationToken token)
         {
-            var all = DiskHealthHistoryService.GetAll();
+            var all = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                () => System.Threading.Tasks.Task.Run(DiskHealthHistoryService.GetAll, token), ct: token);
+            if (token.IsCancellationRequested || !IsLoaded || !ListDiskTrend.IsVisible) return;
             var rows = all.Where(kv => kv.Value.Count > 0).Select(kv =>
             {
                 var entries = kv.Value.TakeLast(10);

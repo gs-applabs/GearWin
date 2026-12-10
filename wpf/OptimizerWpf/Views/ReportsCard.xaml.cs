@@ -51,7 +51,7 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await Task.Run(() => SystemReportService.Save(path, content));
-                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
+                using var explorer = Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 Complete("Center_ReportSaved", path);
             }
             catch (Exception ex) { Complete("Center_ReportFailed", UserError.Text(ex)); }
@@ -96,7 +96,7 @@ namespace OptimizerWpf.Views
                 var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"GearWin_ProblemReport_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 await ProblemReportService.CreateAsync(path, version);
-                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
+                using var explorer = Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 Complete("Reports_ProblemBundleDone", path);
             }
             catch (Exception ex) { Fail(ex); }

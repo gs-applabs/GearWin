@@ -53,12 +53,8 @@ namespace OptimizerWpf.Views
                 // CompositeTabView removes unselected cards before Loaded.
                 if (ListProcesses.IsVisible) _ = LoadProcessesAsync();
                 if (ListMotherboard.IsVisible) _ = LoadMyDeviceAsync();
-                if (ListInstalledFonts.IsVisible) InitFontsSection();
-                if (BtnFindLarge.IsVisible)
-                {
-                    if (SystemService.FindGoogleDriveFolder() != null) BtnGoogleDrive.Visibility = Visibility.Visible;
-                    if (SystemService.FindDropboxFolder() != null) BtnDropbox.Visibility = Visibility.Visible;
-                }
+                if (ListInstalledFonts.IsVisible) _ = InitFontsSectionAsync(_viewLifetime.Token);
+                if (BtnFindLarge.IsVisible) _ = DiscoverCloudFoldersAsync(_viewLifetime.Token);
             };
             Unloaded += (_, _) =>
             {
@@ -81,19 +77,41 @@ namespace OptimizerWpf.Views
         // REQ-580-02 follow-up: μεταφέρθηκε εδώ από το Views/AppearanceSettingsWindow.xaml(.cs) -
         // ζωντανή προεπισκόπηση γραμματοσειρών (TxtFontPreviewText's Text bindάρεται απευθείας μέσω
         // ElementName σε κάθε γραμμή - καμία χειροκίνητη ανανέωση χρειάζεται σε κάθε πληκτρολόγηση).
-        private void InitFontsSection()
+        private async System.Threading.Tasks.Task InitFontsSectionAsync(System.Threading.CancellationToken token)
         {
             TxtFontPreviewText.Text = LanguageService.T("Appr_FontsDefaultPreviewText");
-
-            var installedFonts = System.Windows.Media.Fonts.SystemFontFamilies
-                .Select(f => f.Source)
-                .Distinct()
-                .OrderBy(name => name, System.StringComparer.OrdinalIgnoreCase)
-                .Select(name => new InstalledFontRow(name, new FontFamily(name)))
-                .ToList();
-            ListInstalledFonts.ItemsSource = installedFonts;
-
             ListSuggestedFonts.ItemsSource = FontSuggestionService.SuggestedFonts;
+            try
+            {
+                // Only plain names cross threads; construct presentation objects on the UI.
+                var names = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => System.Windows.Media.Fonts.SystemFontFamilies
+                        .Select(f => f.Source).Distinct()
+                        .OrderBy(name => name, System.StringComparer.OrdinalIgnoreCase).ToArray(), token), ct: token);
+                if (token.IsCancellationRequested || !IsLoaded || !ListInstalledFonts.IsVisible) return;
+                ListInstalledFonts.ItemsSource = names.Select(name => new InstalledFontRow(name, new FontFamily(name))).ToList();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Font inventory: " + ex.GetType().Name); }
+        }
+
+        private async System.Threading.Tasks.Task DiscoverCloudFoldersAsync(System.Threading.CancellationToken token)
+        {
+            try
+            {
+                var folders = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() =>
+                    {
+                        var google = SystemService.FindGoogleDriveFolder();
+                        token.ThrowIfCancellationRequested();
+                        return (Google: google, Dropbox: SystemService.FindDropboxFolder());
+                    }, token), ct: token);
+                if (token.IsCancellationRequested || !IsLoaded || !BtnFindLarge.IsVisible) return;
+                BtnGoogleDrive.Visibility = folders.Google != null ? Visibility.Visible : Visibility.Collapsed;
+                BtnDropbox.Visibility = folders.Dropbox != null ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Cloud discovery: " + ex.GetType().Name); }
         }
 
         private void BtnPreviewDownloadFont_Click(object sender, RoutedEventArgs e)

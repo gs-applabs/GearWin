@@ -56,9 +56,16 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private void ShowPageFileStatus()
+        private bool _pageFileReading;
+        private async System.Threading.Tasks.Task ShowPageFileStatusAsync()
         {
-            var report = PageFileStatus.Read();
+            if (_pageFileReading || !IsLoaded || !TxtPageFileStatus.IsVisible) return;
+            _pageFileReading = true;
+            try
+            {
+                var report = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(PageFileStatus.Read));
+                if (!IsLoaded || !TxtPageFileStatus.IsVisible) return;
             var key = report.Mode switch
             {
                 PageFileMode.Automatic => "Page_Automatic",
@@ -67,10 +74,13 @@ namespace OptimizerWpf.Views
                 PageFileMode.None => "Page_None",
                 _ => "Opt_Unknown"
             };
-            TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+                TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+            }
+            catch (Exception ex) { if (IsLoaded) TxtPageFileStatus.Text = UserError.Text(ex); }
+            finally { _pageFileReading = false; }
         }
 
-        private void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => ShowPageFileStatus();
+        private async void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => await ShowPageFileStatusAsync();
 
         private void BtnPageFileSettings_Click(object sender, RoutedEventArgs e)
         {
@@ -311,7 +321,7 @@ namespace OptimizerWpf.Views
             LoadWhenVisible(CmbBenchmarkDrive, LoadBenchmarkDrivesAsync);
             LoadWhenVisible(ListStartup, LoadStartupAsync);
             LoadWhenVisible(ListServices, LoadServicesAsync);
-            LoadWhenVisible(TxtPageFileStatus, () => { ShowPageFileStatus(); return System.Threading.Tasks.Task.CompletedTask; });
+            LoadWhenVisible(TxtPageFileStatus, ShowPageFileStatusAsync);
         }
     }
 }

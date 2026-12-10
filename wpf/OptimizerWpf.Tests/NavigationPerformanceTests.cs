@@ -14,7 +14,7 @@ namespace OptimizerWpf.Tests;
 
 public class NavigationPerformanceTests
 {
-    private sealed record Visit(int Round, string Route, double Milliseconds);
+    private sealed record Visit(int Round, string Route, double Milliseconds, double SelectionMs, double LayoutMs, double IdleMs);
     private sealed record Resources(int Round, long PrivateBytes, long WorkingSetBytes,
         int Handles, int Threads, double CpuMilliseconds, double ElapsedMilliseconds, long ManagedBytes);
 
@@ -53,7 +53,9 @@ public class NavigationPerformanceTests
                     {
                         var elapsed = Stopwatch.StartNew();
                         window.SelectTab(route);
+                        double selected = elapsed.Elapsed.TotalMilliseconds;
                         window.UpdateLayout();
+                        double laidOut = elapsed.Elapsed.TotalMilliseconds;
                         window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                         elapsed.Stop();
                         if (window.FindName("ContentHost") is not ContentControl { Content: not null and not PlaceholderView } host)
@@ -61,7 +63,8 @@ public class NavigationPerformanceTests
                         if (host.Content is CompositeTabView page &&
                             page.TabTag + "#" + page.CurrentPage != route)
                             throw new InvalidOperationException("Wrong route " + route);
-                        visits.Add(new Visit(round, route, elapsed.Elapsed.TotalMilliseconds));
+                        visits.Add(new Visit(round, route, elapsed.Elapsed.TotalMilliseconds, selected,
+                            laidOut - selected, elapsed.Elapsed.TotalMilliseconds - laidOut));
                     }
                     process.Refresh();
                     resources.Add(new Resources(round, process.PrivateMemorySize64, process.WorkingSet64,
@@ -95,7 +98,15 @@ public class NavigationPerformanceTests
             routes = visits.Where(v => v.Round > 0).GroupBy(v => v.Route).Select(g =>
             {
                 var samples = g.Select(v => v.Milliseconds).OrderBy(v => v).ToArray();
-                return new { route = g.Key, samples = samples.Length, medianMs = samples[samples.Length / 2], maxMs = samples[^1] };
+                double Median(IEnumerable<double> values)
+                {
+                    var ordered = values.OrderBy(v => v).ToArray();
+                    return ordered[ordered.Length / 2];
+                }
+                return new { route = g.Key, samples = samples.Length, medianMs = samples[samples.Length / 2], maxMs = samples[^1],
+                    selectionMedianMs = Median(g.Select(v => v.SelectionMs)),
+                    layoutMedianMs = Median(g.Select(v => v.LayoutMs)),
+                    idleMedianMs = Median(g.Select(v => v.IdleMs)) };
             }).OrderByDescending(g => g.medianMs).ToArray(),
             resourceDeltaAfterWarmup = new
             {
