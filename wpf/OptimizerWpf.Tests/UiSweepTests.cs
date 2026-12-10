@@ -202,6 +202,29 @@ namespace OptimizerWpf.Tests
                         Pump(80);
                         if (scene.Children.OfType<TextBlock>().Count() != 4)
                             failures.Add($"{where}: visible scene failed to restore inventory");
+                        // Repeated visibility transitions must release the viewport and
+                        // preserve exactly one visible scene, not accumulate children.
+                        using (var process = Process.GetCurrentProcess())
+                        {
+                            process.Refresh();
+                            var cpuBefore = process.TotalProcessorTime;
+                            var memoryBefore = process.PrivateMemorySize64;
+                            var elapsed = Stopwatch.StartNew();
+                            for (int cycle = 0; cycle < 12; cycle++)
+                            {
+                                scene.Visibility = Visibility.Collapsed;
+                                Pump(20);
+                                if (scene.Children.Count != 0)
+                                    failures.Add($"{where}: cycle {cycle} retained hidden children");
+                                scene.Visibility = Visibility.Visible;
+                                Pump(20);
+                                if (scene.Children.OfType<TextBlock>().Count() != 4 ||
+                                    scene.Children.OfType<Viewport3D>().Count() != (expected3D ? 1 : 0))
+                                    failures.Add($"{where}: cycle {cycle} did not restore exactly one scene");
+                            }
+                            process.Refresh();
+                            Console.WriteLine($"Hardware scene process diagnostic (not isolated GPU/CPU budget): cycles=12 elapsedMs={elapsed.ElapsedMilliseconds}, cpuMs={(process.TotalProcessorTime - cpuBefore).TotalMilliseconds:F0}, privateBytesDelta={process.PrivateMemorySize64 - memoryBefore}");
+                        }
                         sceneHost.Content = null;
                         Pump(80);
                         if (scene.Children.Count != 0) failures.Add($"{where}: unloaded scene retained children");
@@ -250,6 +273,7 @@ namespace OptimizerWpf.Tests
             Assert.Equal(ThemeCatalog.AllIncludingSkins.Count * 2 * 4 * 2 * 2, statusLayouts);
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(50)));
             Assert.True(greek.Count == 0, "Greek text in another language: " + string.Join(Environment.NewLine, greek.Take(50)));
+            Assert.True(bindings.Messages.Count == 0, "WPF binding errors: " + string.Join(Environment.NewLine, bindings.Messages.Take(50)));
         }
 
         private static void CollectGreek(DependencyObject root, string page, SortedSet<string> found)

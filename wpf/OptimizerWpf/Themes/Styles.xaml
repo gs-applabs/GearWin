@@ -17,6 +17,10 @@
          SubmenuItem template δείχνει πλέον ΚΑΙ το InputGestureText (Ctrl+1 κ.λπ.) σε ξεχωριστή στήλη
          δεξιά - πριν υπήρχε μόνο ως ιδιότητα χωρίς οπτική αναπαράσταση στο default template. -->
     <Style TargetType="MenuItem">
+        <!-- Popup/detached items have no ItemsControl visual ancestor. Avoid
+             the default theme's ancestor alignment bindings during rebuilds. -->
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Style.Triggers>
             <Trigger Property="Role" Value="TopLevelHeader">

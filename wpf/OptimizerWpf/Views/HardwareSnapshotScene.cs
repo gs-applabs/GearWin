@@ -84,13 +84,13 @@ internal sealed class HardwareSnapshotScene : StackPanel
         if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.HighContrast)) QueueRefresh();
     }
 
-    internal static double ViewportHeight(double width) =>
+    internal static double CalculateViewportHeight(double width) =>
         !double.IsFinite(width) || width <= 0 ? 190 : Math.Clamp(width * 0.32, 90, 190);
 
     private void ResizeViewport()
     {
         if (Children.Count > 0 && Children[0] is Viewport3D viewport)
-            viewport.Height = ViewportHeight(ActualWidth);
+            viewport.Height = CalculateViewportHeight(ActualWidth);
     }
 
     private void Refresh()
@@ -167,7 +167,7 @@ internal sealed class HardwareSnapshotScene : StackPanel
         group.Freeze();
         var viewport = new Viewport3D
         {
-            Height = ViewportHeight(ActualWidth),
+            Height = CalculateViewportHeight(ActualWidth),
             ClipToBounds = true,
             IsHitTestVisible = false,
             Focusable = false,

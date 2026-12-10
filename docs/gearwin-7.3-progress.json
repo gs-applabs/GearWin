@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "b33e832fde739e1399705709e0595a6a7428f14d",
-  "lastTestedBaseline": "6448acbce53dd3ac9d6cd8fb6f3e8af0640cebaf",
-  "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
+  "sourceCandidate": "7152b619dcf77a7ef128fafa36e463131d03c3a0",
+  "lastTestedBaseline": "7152b619dcf77a7ef128fafa36e463131d03c3a0",
+  "method": "56 equal checklist units, 8 per original package; done means implemented for its defined supported scope; verified means focused/e2e/native bounded individual evidence on the last tested baseline or unchanged earlier evidence, not final release certification; pending/partial/failed earns zero. PASS 17 source changes await exact new CI.",
   "totals": {
-    "implemented": 36,
-    "verified": 33,
+    "implemented": 39,
+    "verified": 39,
     "total": 56,
     "fullyAcceptedPackages": 0
   },
@@ -15,21 +15,21 @@
       "id": "GW73-01",
       "title": "UI/navigation",
       "implemented": 5,
-      "verified": 3,
+      "verified": 5,
       "total": 8
     },
     {
       "id": "GW73-02",
       "title": "StatusService/UI",
-      "implemented": 6,
-      "verified": 5,
+      "implemented": 7,
+      "verified": 7,
       "total": 8
     },
     {
       "id": "GW73-03",
       "title": "Hardware health",
-      "implemented": 5,
-      "verified": 5,
+      "implemented": 6,
+      "verified": 6,
       "total": 8
     },
     {
@@ -42,8 +42,8 @@
     {
       "id": "GW73-05",
       "title": "Reliability/security",
-      "implemented": 5,
-      "verified": 5,
+      "implemented": 6,
+      "verified": 6,
       "total": 8
     },
     {
@@ -83,8 +83,8 @@
       "package": "GW73-01",
       "task": "All 25 theme pairs, both palettes, retained menu modes",
       "implementation": "done",
-      "evidence": "partial",
-      "proof": "Native 800 status layout cases traversed; overall UI sweep failed"
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). All 25 theme pairs, both palettes, four menu/position configurations."
     },
     {
       "id": "GW73-01-04",
@@ -99,8 +99,8 @@
       "package": "GW73-01",
       "task": "RTL and all 14 language page navigation",
       "implementation": "done",
-      "evidence": "partial",
-      "proof": "364 page visits on each runner, no Greek spill; overall UI sweep failed"
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). All 14 languages exercised."
     },
     {
       "id": "GW73-01-06",
@@ -115,8 +115,8 @@
       "package": "GW73-01",
       "task": "Complete native screenshot, contrast and compact matrix",
       "implementation": "partial",
-      "evidence": "failed",
-      "proof": "PASS 12 native 48489607336 failed both runners; 364 page visits and 800 layout cases on Windows 2022; exact new run pending."
+      "evidence": "partial",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). PASS 17 adds explicit MenuItem alignment and makes binding errors fail native acceptance. Contrast/compact full acceptance still open."
     },
     {
       "id": "GW73-01-08",
@@ -171,8 +171,8 @@
       "package": "GW73-02",
       "task": "Foreground results survive automatic page refresh",
       "implementation": "done",
-      "evidence": "pending",
-      "proof": "PASS 14 native 48492786208 Windows 2022 failed both completion checks despite read classification. PASS 16 keeps last meaningful owned result independently of transient scope and Ready callbacks, with foreground precedence and new regression; actual native assertions unchanged. Pending exact new CI."
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Both original completion assertions retained and passed; focused CI 48494778665 2124 desktop tests."
     },
     {
       "id": "GW73-02-07",
@@ -186,9 +186,9 @@
       "id": "GW73-02-08",
       "package": "GW73-02",
       "task": "Native status language-switch and layout acceptance",
-      "implementation": "partial",
-      "evidence": "failed",
-      "proof": "PASS 14 native 48492786208 Windows 2022 failed two completion assertions; PASS 16 adds independent completion persistence and detailed foreground/completion diagnostics. Native acceptance pending."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Catalog and literal completion survive language switch; accessible expanded/collapsed status layout checked."
     },
     {
       "id": "GW73-03-01",
@@ -234,9 +234,9 @@
       "id": "GW73-03-06",
       "package": "GW73-03",
       "task": "Native VM rendering and accessibility evidence",
-      "implementation": "partial",
-      "evidence": "pending",
-      "proof": "PASS 15 native UI sweep now hosts real HardwareSnapshotScene using fixture inventory; checks four accessible text rows, actual WPF tier/contrast fallback, screenshot, hide/show, language refresh while hidden and unload. New run pending."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Actual WPF tier 2, 3D viewport, four accessible rows, hidden/unloaded cleanup and language refresh passed with fixture inventory. Physical GPU not claimed."
     },
     {
       "id": "GW73-03-07",
@@ -252,7 +252,7 @@
       "task": "Measure hidden/idle CPU GPU memory budgets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 15 coalesces palette/language/render-tier refresh and aborts queued render work on hide/unload; hidden scene retains no children in native fixture. Exact CPU/GPU/memory budget measurements still absent."
+      "proof": "PASS 16 native hide/show and unload verified. PASS 17 adds 12 repeated visibility cycles and process-level elapsed/CPU/private-memory diagnostic. No isolated idle or physical GPU budget measurement; no acceptance credit."
     },
     {
       "id": "GW73-04-01",
@@ -370,9 +370,9 @@
       "id": "GW73-05-07",
       "package": "GW73-05",
       "task": "Current exact development security audit and non-admin tests",
-      "implementation": "partial",
-      "evidence": "pending",
-      "proof": "Exact PASS 15 security-scan 48493687706 SUCCESS, preceding PASS 14 48492786163 SUCCESS. PASS 16 adds opt-in Windows hosted standard-user fixture using actual protected journal creation, real local standard-user logon/token, read success and write/delete/rename/plant denial, final journal integrity; strict candidate workflow invokes it and removes disposable account. Exact new security CI pending."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 security CI 48494778546 SUCCESS: two Defender scans clean, checksum, trace, gitleaks and NuGet checks passed. Actual standard-user fixture read allowed; overwrite/rename/delete/plant denied; journal intact."
     },
     {
       "id": "GW73-05-08",
@@ -499,8 +499,8 @@
       "package": "GW73-07",
       "task": "Full native release and VM gates",
       "implementation": "partial",
-      "evidence": "failed",
-      "proof": "UI failure; dev release-only jobs skipped"
+      "evidence": "partial",
+      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open."
     },
     {
       "id": "GW73-07-08",

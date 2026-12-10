@@ -108,12 +108,15 @@ public class HardwareSceneTests
     }
 
     [Theory]
+    [InlineData(double.NaN, 190)]
+    [InlineData(double.PositiveInfinity, 190)]
+    [InlineData(-1, 190)]
     [InlineData(0, 190)]
     [InlineData(200, 90)]
     [InlineData(400, 128)]
     [InlineData(1000, 190)]
     public void SchematicViewportScalesWithoutUnboundedLayout(double width, double expected) =>
-        Assert.Equal(expected, HardwareSnapshotScene.ViewportHeight(width), 6);
+        Assert.Equal(expected, HardwareSnapshotScene.CalculateViewportHeight(width), 6);
 
     [Theory]
     [InlineData(0, false, false)]
