@@ -18,6 +18,21 @@ namespace OptimizerWpf.Tests
 
         // 6.9.9: το in-app update ξεκινά τον installer ως παιδί του GearWin.exe: το taskkill /T του installer θα τον σκότωνε μαζί με την εφαρμογή
         [Fact]
+        public void InstallerNumericMetadataMatchesApplicationFileVersion()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = project.Descendants("FileVersion").Single().Value;
+            var version = project.Descendants("Version").Single().Value;
+            var lines = Iss().Split('\n').Select(line => line.Trim()).ToArray();
+            Assert.Contains("VersionInfoVersion=" + fileVersion, lines);
+            Assert.Contains("VersionInfoProductVersion=" + fileVersion, lines);
+            Assert.Contains("#define MyAppVersion \"" + version + "\"", lines);
+        }
+
+        [Fact]
         public void SilentSetupClosesTheAppWithoutKillingItsOwnProcessTree()
         {
             var iss = Iss();

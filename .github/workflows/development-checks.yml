@@ -145,6 +145,16 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        with:
+          name: gearwin-dev-setup-${{ github.sha }}
+          path: |
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: focused-development-evidence

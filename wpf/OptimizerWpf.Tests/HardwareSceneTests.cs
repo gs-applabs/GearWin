@@ -69,6 +69,30 @@ public class HardwareSceneTests
         Assert.DoesNotContain("101 GB", invalid[3].Detail);
     }
 
+    [Fact]
+    public void InvalidOrUnmatchedGpuReadingsAreNotPresentedAsMeasurements()
+    {
+        var snapshot = Snapshot(true) with
+        {
+            Gpus = new[] { new GpuFullInfo("Fixture GPU", null, null, null, null, null, null) }
+        };
+        string Translate(string key) => key == "Gpu_Live" ? "{0} | {1} | {2} | {3}" : key;
+        foreach (var reading in new[]
+        {
+            new GpuLiveReading(true, 101, -1, null, double.NaN),
+            new GpuLiveReading(true, -1, -1, null, double.PositiveInfinity),
+            new GpuLiveReading(false, 25, 1073741824, null, -1)
+        })
+        {
+            var items = HardwareSceneModel.Project(snapshot, "unavailable", new[] { reading }, Translate);
+            Assert.Equal("Fixture GPU: unavailable | unavailable | unavailable | unavailable", items[2].Detail);
+        }
+        // A uniquely identified sensor may be present even without a DXGI adapter match.
+        var sensor = HardwareSceneModel.Project(snapshot, "unavailable",
+            new[] { new GpuLiveReading(false, null, null, 42, null) }, Translate);
+        Assert.Contains("42 °C", sensor[2].Detail);
+    }
+
     [Theory]
     [InlineData(0, false, false)]
     [InlineData(1, false, false)]

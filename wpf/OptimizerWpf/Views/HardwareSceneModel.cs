@@ -47,10 +47,10 @@ internal static class HardwareSceneModel
                 .Where(x => Known(x.Gpu.Name)).Take(4);
             gpuDetail = string.Join(Environment.NewLine, readings.Select(x =>
                 x.Gpu.Name + ": " + string.Format(translate("Gpu_Live"),
-                    x.Live.UsagePercent is int usage ? usage + "%" : unavailable,
-                    x.Live.DedicatedUsedBytes is long bytes ? $"{bytes / 1073741824.0:0.0} GB" : unavailable,
+                    x.Live.Matched && x.Live.UsagePercent is int usage && usage >= 0 && usage <= 100 ? usage + "%" : unavailable,
+                    x.Live.Matched && x.Live.DedicatedUsedBytes is long bytes && bytes >= 0 ? $"{bytes / 1073741824.0:0.0} GB" : unavailable,
                     x.Live.TemperatureCelsius is int temp ? temp + " °C" : unavailable,
-                    x.Live.Volts is double volts ? $"{volts:0.000} V" : unavailable)));
+                    x.Live.Volts is double volts && double.IsFinite(volts) && volts >= 0 ? $"{volts:0.000} V" : unavailable)));
         }
         var diskDetail = drivesKnown ? Names(snapshot.Drives.Where(d => Known(d.Letter)).Select(DiskDetail)) : unavailable;
         return new[]
