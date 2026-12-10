@@ -13,11 +13,14 @@ namespace OptimizerWpf.Views;
 // remains present even when WPF cannot use hardware acceleration.
 internal sealed class HardwareSnapshotScene : StackPanel
 {
-    private DeviceSummary? _snapshot;
+    private readonly DeviceSummary _snapshot;
+    private readonly IReadOnlyList<GpuLiveReading>? _gpuReadings;
 
-    internal HardwareSnapshotScene(DeviceSummary snapshot)
+    internal HardwareSnapshotScene(DeviceSummary snapshot, IReadOnlyList<GpuLiveReading>? gpuReadings = null)
     {
         _snapshot = snapshot;
+        _gpuReadings = gpuReadings;
+        IsVisibleChanged += (_, _) => Refresh();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -39,9 +42,9 @@ internal sealed class HardwareSnapshotScene : StackPanel
     private void Refresh()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(Refresh)); return; }
-        if (!IsLoaded || _snapshot == null) return;
         Children.Clear();
-        var items = HardwareSceneModel.Project(_snapshot, LanguageService.T("Sys_NotAvailable"));
+        if (!IsLoaded || !IsVisible) return;
+        var items = HardwareSceneModel.Project(_snapshot, LanguageService.T("Sys_NotAvailable"), _gpuReadings);
         // No animation, sampling, or software 3D on a low-tier desktop/VM.
         if (CanRender3D(RenderCapability.Tier >> 16, SystemParameters.HighContrast))
         {
