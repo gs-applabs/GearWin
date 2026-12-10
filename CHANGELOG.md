@@ -9,6 +9,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
 - Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).
+- Setup: starting GearWin from the last page no longer fails with "requires elevation" (error 740).
+- Intro: the Skip button has its approved look again.
 - Status bar: a finished operation no longer leaves "Ready" in the previous language after a language switch.
 - Status surface: horizontal scrolling including the mouse wheel; expandable, selectable, wrapped active-task details, task count and bounded recent results. The toggle follows the active OpsisUI palette and skin. Core work labels render in the current language.
 - Corrected startup card text overlap and tray window reentrant close; added a source-wide XAML grid-overlap regression and skin/menu/RTL layout coverage.

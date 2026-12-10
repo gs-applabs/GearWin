@@ -148,7 +148,9 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; F
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; The program requires administrator rights. A postinstall entry starts as the non-elevated original user by default,
+; which fails with error 740, so it uses the rights the setup already has.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; ΝΕΟ - ρητό αίτημα χρήστη: "έλεγξε αν υπάρχει πρόβλεψη για ορθή απεγκατάσταση/διόρθωση και επαναφορά

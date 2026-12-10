@@ -106,6 +106,16 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void EveryStartOfTheElevatedProgramKeepsTheSetupRights()
+        {
+            // postinstall defaults to the non-elevated user: the program would fail to start with error 740.
+            var run = Iss().Split('\n').Where(l => l.StartsWith("Filename: \"{app}\\{#MyAppExeName}\"")).ToArray();
+            Assert.NotEmpty(run);
+            Assert.All(run.Where(l => l.Contains("postinstall")), l => Assert.Contains("runascurrentuser", l));
+            Assert.All(run, l => Assert.DoesNotContain("runasoriginaluser", l));
+        }
+
+        [Fact]
         public void WizardArtUsesTransparentPngAtAllFourDpiLevels()
         {
             var iss = Iss();
