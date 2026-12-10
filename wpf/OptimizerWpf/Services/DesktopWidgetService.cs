@@ -33,13 +33,13 @@ namespace OptimizerWpf.Services
         // (Exit handler στο App.xaml.cs) - καμία ανάγκη να αγγίξει τη ρύθμιση εκεί.
         public static void Stop(bool persistDisabled = false)
         {
-            _window?.Close();
+            // Persist disabled preference together with position in Window_Closing,
+            // not two separate durable settings writes for one close.
+            if (persistDisabled) AppSettingsService.Current.DesktopWidgetEnabled = false;
+            var window = _window;
+            if (window != null) window.Close();
+            else if (persistDisabled) AppSettingsService.Save();
             _window = null;
-            if (persistDisabled)
-            {
-                AppSettingsService.Current.DesktopWidgetEnabled = false;
-                AppSettingsService.Save();
-            }
         }
     }
 }

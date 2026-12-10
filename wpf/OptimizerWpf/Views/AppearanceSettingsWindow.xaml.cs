@@ -414,9 +414,12 @@ namespace OptimizerWpf.Views
         // (εφαρμόζεται απευθείας στο MainWindow σε κάθε ValueChanged, όχι μόνο στο "Αποθήκευση").
         private void SliderOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_loading) return;
             var percent = (int)Math.Round(SliderOpacity.Value);
             TxtOpacityValue.Text = $"{percent}%";
-            AppSettingsService.Current.WindowOpacityPercent = percent;
+            var settings = AppSettingsService.Current;
+            if (settings.WindowOpacityPercent == percent) return;
+            settings.WindowOpacityPercent = percent;
             // Αποθήκευση με debounce (όχι εγγραφή στο δίσκο σε κάθε tick του slider)
             if (_opacitySaveTimer == null)
             {

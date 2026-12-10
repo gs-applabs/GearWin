@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using OptimizerWpf.Services;
@@ -8,7 +7,6 @@ namespace OptimizerWpf.Views
 {
     public partial class TrayPopupWindow : Window
     {
-        private PerformanceCounter? _cpuCounter;
         private readonly DispatcherTimer _timer;
         private bool _networkCheckInFlight;
         private readonly System.Threading.CancellationTokenSource _lifetime = new();
@@ -32,9 +30,6 @@ namespace OptimizerWpf.Views
             PopupPlacement.PlaceBottomRightOnCursorMonitor(this);
 
             if (_closed || _timer.IsEnabled) return;
-            try { _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total"); _cpuCounter.NextValue(); }
-            catch { _cpuCounter?.Dispose(); _cpuCounter = null; }
-
             Refresh();
             _timer.Start();
         }
@@ -42,8 +37,10 @@ namespace OptimizerWpf.Views
         private async void Refresh()
         {
             if (_closed) return;
-            try { if (_cpuCounter != null) TxtCpu.Text = $"{_cpuCounter.NextValue():0}%"; }
-            catch { }
+            // Reuse the governor/Home/widget sample instead of creating a
+            // PDH handle and doing a synchronous counter read for each popup.
+            var cpu = PerformanceProfileService.SampleCpu();
+            TxtCpu.Text = cpu >= 0 ? $"{cpu:0}%" : "--";
 
             if (NativeMethods.GlobalMemoryStatusEx(out var mem) && mem.ullTotalPhys > 0)
                 TxtRam.Text = $"{mem.dwMemoryLoad}%";
@@ -97,8 +94,6 @@ namespace OptimizerWpf.Views
                 _timer.Tick -= OnTick;
                 _lifetime.Cancel();
                 _lifetime.Dispose();
-                _cpuCounter?.Dispose();
-                _cpuCounter = null;
             }
             base.OnClosed(e);
         }

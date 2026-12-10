@@ -201,7 +201,7 @@
                         <TextBlock Text="{tr:Tr Opt_NightlyUpdatesDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="TxtNightlyUpdatesStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
-                    <ToggleButton x:Name="ToggleNightlyUpdates" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleNightlyUpdates_Click"/>
+                    <ToggleButton x:Name="ToggleNightlyUpdates" AutomationProperties.Name="{tr:Tr Opt_NightlyUpdates}" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleNightlyUpdates_Click"/>
                 </Grid>
             </Border>
 
@@ -212,7 +212,7 @@
                         <TextBlock Text="{tr:Tr Opt_NightlyWindowsUpdates}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Text="{tr:Tr Opt_NightlyWindowsUpdatesDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
-                    <ToggleButton x:Name="ToggleNightlyWindowsUpdates" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleNightlyWindowsUpdates_Click"/>
+                    <ToggleButton x:Name="ToggleNightlyWindowsUpdates" AutomationProperties.Name="{tr:Tr Opt_NightlyWindowsUpdates}" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleNightlyWindowsUpdates_Click"/>
                 </Grid>
             </Border>
 

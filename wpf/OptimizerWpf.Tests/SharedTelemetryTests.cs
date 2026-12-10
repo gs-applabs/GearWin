@@ -167,4 +167,43 @@ public class SharedTelemetryTests
         Assert.Contains("if (ContentHost.Content is not CompositeTabView) App.NameUnlabelledToggles(ContentHost);", shell);
     }
 
+
+    [Theory]
+    [InlineData(120L, 2000L, 60)]
+    [InlineData(60L, 1000L, 60)]
+    public void OverlayRateUsesMonotonicElapsedTime(long count, long elapsed, int expected)
+        => Assert.Equal(expected, GameOverlayService.Rate(count, elapsed));
+
+    [Theory]
+    [InlineData(0L, 1000L)]
+    [InlineData(120L, 0L)]
+    [InlineData(120L, -1L)]
+    [InlineData(long.MaxValue, 1L)]
+    public void OverlayRateRejectsUnknownOrOverflow(long count, long elapsed)
+        => Assert.Null(GameOverlayService.Rate(count, elapsed));
+
+    [Fact]
+    public void WidgetDoesNotBlockDispatcherOnNativeEtwTransitionsOrOpenAnotherCpuCounter()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = System.IO.Path.Combine(dir!.FullName, "OptimizerWpf");
+        string Read(string path) => System.IO.File.ReadAllText(System.IO.Path.Combine(root, path));
+        var widget = Read("Views/DesktopWidgetWindow.xaml.cs");
+        Assert.DoesNotContain("GameOverlayService.Start(", widget);
+        Assert.DoesNotContain("GameOverlayService.Stop()", widget);
+        Assert.Contains("GameOverlayService.RequestTarget(null)", widget);
+        Assert.Contains("GameOverlayService.RequestTarget(game.Value.Pid)", widget);
+        Assert.Contains("GameOverlayService.SampleFps(game.Value.Pid)", widget);
+        var overlay = Read("Services/GameOverlayService.cs");
+        Assert.Contains("if (_workerActive) return;", overlay);
+        Assert.Contains("if (revision != _requestRevision) continue;", overlay);
+        Assert.Contains("if (!Monitor.TryEnter(Lock)) return null;", overlay);
+        Assert.Contains("OnEvent(data, targetPid, frames)", overlay);
+        Assert.Contains("GameOverlayService.Shutdown()", Read("App.xaml.cs"));
+        var popup = Read("Views/TrayPopupWindow.xaml.cs");
+        Assert.DoesNotContain("new PerformanceCounter", popup);
+        Assert.Contains("PerformanceProfileService.SampleCpu()", popup);
+    }
+
 }
