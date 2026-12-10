@@ -17,6 +17,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Catalog-backed status results survive language changes, bounded status messages, exact version ordering and hashing, and automatic development UI sweep.
 - Live status translation across existing maintenance views and exact installed intro payload verification before and after in-app update.
 - Preserve explicit status results while automatic health reads run; foreground work has presentation priority and background work remains visible in details.
+- ViVeTool user-store transactions capture prior overrides, verify every write, roll back attempted changes on failure and retain protected recovery evidence when restoration cannot be verified.
 
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.

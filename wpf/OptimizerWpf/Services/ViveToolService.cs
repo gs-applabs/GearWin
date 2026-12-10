@@ -308,7 +308,7 @@ namespace OptimizerWpf.Services
                 } : ViveFeatureState.Unknown));
             }
             if (states.Count == 0)
-                return System.Text.RegularExpressions.Regex.IsMatch(output, @"(?im)^\s*No configuration for feature ID " + System.Text.RegularExpressions.Regex.Escape(id) + @" was found\.?\s*$")
+                return System.Text.RegularExpressions.Regex.IsMatch(output, @"(?im)^\s*No configuration for feature ID " + System.Text.RegularExpressions.Regex.Escape(id) + @" was found(?: in the (?:Runtime|Boot) store)?\.?\s*$")
                     ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
             if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
                 return ViveFeatureState.Unknown;

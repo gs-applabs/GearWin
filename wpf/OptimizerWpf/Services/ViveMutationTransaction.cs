@@ -138,6 +138,16 @@ internal static class ViveMutationTransaction
                     restored = false;
                 }
             }
+            // Read all attempted members again before discarding recovery evidence.
+            foreach (var group in attempted.GroupBy(s => s.Store))
+            {
+                try
+                {
+                    var snapshot = await query(group.Key).ConfigureAwait(false);
+                    if (group.Any(step => Read(snapshot, step.Id) != step.Original)) restored = false;
+                }
+                catch { restored = false; }
+            }
             if (!restored) return ViveMutationOutcome.RecoveryRequired;
             clear();
             return attempted.Count == 0 ? ViveMutationOutcome.Refused : ViveMutationOutcome.RolledBack;

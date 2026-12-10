@@ -45,6 +45,15 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public void JournalRejectsUncertifiedOrDuplicateTargets()
+    {
+        Assert.False(new ViveMutationJournal(26100, "runtime:1234:Enabled\nruntime:1234:Disabled", ViveFeatureState.Enabled).IsValid());
+        Assert.False(new ViveMutationJournal(26100, "runtime:1234:Default", ViveFeatureState.Enabled).IsValid());
+        Assert.False(new ViveMutationJournal(26100, "other:1234:Disabled", ViveFeatureState.Enabled).IsValid());
+        Assert.True(new ViveMutationJournal(26100, "runtime:1234:NotFound\nboot:1234:Disabled", ViveFeatureState.Enabled).IsValid());
+    }
+
+    [Fact]
     public async Task UnknownSnapshotPreventsAnyWriteOrJournal()
     {
         var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,

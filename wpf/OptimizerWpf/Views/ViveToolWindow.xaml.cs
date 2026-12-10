@@ -232,15 +232,14 @@ namespace OptimizerWpf.Views
                     return;
                 }
                 using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
-                var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
+                var outcome = await ViveToolService.ChangeWithResultAsync(row.Feature.Ids, enable);
                 if (_closed) return;
                 InvalidateResearchRows();
                 await RefreshRowsAsync();
                 if (_closed) return;
-                if (output == null)
+                if (outcome != ViveMutationOutcome.Applied)
                 {
-                    ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedMsg"),
-                        LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    ShowMutationFailure(outcome, activity);
                     return;
                 }
                 activity.EndKey("Ready");
@@ -277,14 +276,14 @@ namespace OptimizerWpf.Views
             {
                 if (!ConfirmFeatureChange(ChangeLabel(id, new[] { id }))) return;
                 using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
-                var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
+                var outcome = await ViveToolService.ChangeWithResultAsync(new[] { id }, enable);
                 if (_closed) return;
                 InvalidateResearchRows();
                 await RefreshRowsAsync();
                 if (_closed) return;
-                if (output == null)
+                if (outcome != ViveMutationOutcome.Applied)
                 {
-                    ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedShortMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    ShowMutationFailure(outcome, activity);
                     return;
                 }
                 activity.EndKey("Ready");
@@ -292,6 +291,20 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex) { ReportFailure(ex); }
             finally { EndOperation(); }
+        }
+
+        private static void ShowMutationFailure(ViveMutationOutcome outcome, StatusService.Scope activity)
+        {
+            // Reuse the existing translated generic restoration and failure
+            // catalog entries; the journal path is an invariant diagnostic.
+            string message = LanguageService.T("Vive_ExecFailedShortMsg");
+            if (outcome == ViveMutationOutcome.RolledBack)
+                message += System.Environment.NewLine + LanguageService.T("Health_RestoreDone");
+            else if (outcome == ViveMutationOutcome.RecoveryRequired)
+                message += System.Environment.NewLine + LanguageService.T("Health_RestoreFailed") +
+                    System.Environment.NewLine + ProtectedOperationJournal.PathFor("vivetool-user-transaction");
+            activity.EndKey(outcome == ViveMutationOutcome.RecoveryRequired ? "Health_RestoreFailed" : "Vive_ExecFailedShortMsg");
+            ThemedMessageBox.Show(message, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         private async System.Threading.Tasks.Task OfferRestartAsync(string label)
