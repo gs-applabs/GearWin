@@ -66,6 +66,7 @@ namespace OptimizerWpf.Views
                 _viewLifetime = null;
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
                 _hardwareSceneSnapshot = null;
+                _hardwareSceneGpu = null;
                 HardwareSceneHost.Content = null;
                 // Never carry an old destructive preview into a new view lifetime.
                 _diagnosticPreview = null;
@@ -117,6 +118,7 @@ namespace OptimizerWpf.Views
         }
 
         private DeviceSummary? _hardwareSceneSnapshot;
+        private IReadOnlyList<GpuLiveReading>? _hardwareSceneGpu;
 
         private void HardwareScene_Expanded(object sender, RoutedEventArgs e)
         {
@@ -131,7 +133,7 @@ namespace OptimizerWpf.Views
         private void UpdateHardwareScene()
         {
             if (!HardwareSceneExpander.IsExpanded || _hardwareSceneSnapshot == null) return;
-            HardwareSceneHost.Content = new HardwareSnapshotScene(_hardwareSceneSnapshot);
+            HardwareSceneHost.Content = new HardwareSnapshotScene(_hardwareSceneSnapshot, _hardwareSceneGpu);
         }
 
         private bool _deviceLoading;
@@ -144,6 +146,7 @@ namespace OptimizerWpf.Views
             var d = await MyDeviceService.GetSummaryAsync(token);
             token.ThrowIfCancellationRequested();
             _hardwareSceneSnapshot = d;
+            _hardwareSceneGpu = null;
             if (HardwareSceneExpander.IsExpanded) UpdateHardwareScene();
             var na = LanguageService.T("Sys_NotAvailable");
             string S(string? v) => string.IsNullOrWhiteSpace(v) ? na : v;
@@ -297,7 +300,12 @@ namespace OptimizerWpf.Views
             try
             {
                 var live = await GpuAdapterService.ReadAsync(gpus.Select(g => (g.Name, g.PnpDeviceId)).ToArray(), token);
-                if (token.IsCancellationRequested || !ReferenceEquals(ListGpuInfo.ItemsSource, rows)) return;
+                if (token.IsCancellationRequested || !ReferenceEquals(ListGpuInfo.ItemsSource, rows) || live.Count != gpus.Count) return;
+                if (ReferenceEquals(_hardwareSceneSnapshot?.Gpus, gpus))
+                {
+                    _hardwareSceneGpu = live;
+                    if (HardwareSceneExpander.IsExpanded) UpdateHardwareScene();
+                }
                 ListGpuInfo.ItemsSource = rows.Select((row, i) => row with
                 {
                     Details = row.Details + "\n" + (!live[i].Matched && live[i].TemperatureCelsius == null && live[i].Volts == null
