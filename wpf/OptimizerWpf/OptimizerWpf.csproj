@@ -174,7 +174,7 @@
     <GetFileHash Files="$(PublishDir)Assets/intro/intro.mp4" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="_PublishedIntroHash" />
     </GetFileHash>
-    <Error Condition="'%(_PublishedIntroHash.FileHash)' != '959ECC785DB3433BF96DD588738F922FF7DBC9538AF3861848226894891A8A72'"
+    <Error Condition="'%(_PublishedIntroHash.FileHash)' != '982A11F4764321173E97D0E78ECB9EC6DA309CEEB545D004786555E034F798F6'"
            Text="The published installer intro differs from the approved master." />
   </Target>
 </Project>

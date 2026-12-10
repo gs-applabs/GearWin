@@ -20,7 +20,7 @@ internal sealed class IntroWindow : Window
     internal const int Played = 0, PosterFallback = 3, Rejected = 4, Skipped = 5, Incomplete = 6;
     internal int Outcome { get; private set; } = Incomplete;
     private bool _mediaOpened;
-    internal const string VideoSha256 = "959ecc785db3433bf96dd588738f922ff7dbc9538af3861848226894891a8a72";
+    internal const string VideoSha256 = "982a11f4764321173e97d0e78ecb9ec6da309ceeb545d004786555e034f798f6";
     private readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
     private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromSeconds(3) };
     // Created only after the poster is on screen: without Windows Media Player (N editions, Server, Sandbox) a
