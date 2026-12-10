@@ -282,6 +282,30 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void InventoryScanCountRemainsLocalizedInCacheAndOwnedCompletion()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        var scan = new ScanState();
+        try
+        {
+            LanguageService.SetLanguage("el");
+            var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal("7"), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+            scan.SetStatusParts(parts);
+            using (var scope = state.BeginScope("inventory")) scope.EndParts(parts);
+            LanguageService.SetLanguage("en");
+            var expected = LanguageService.T("Adv_GhostFoundPrefix") + "7" + LanguageService.T("Adv_GhostFoundSuffix");
+            Assert.Equal(expected, scan.Status);
+            Assert.Equal(expected, state.Capture().Completion);
+            LanguageService.SetLanguage("fr");
+            expected = LanguageService.T("Adv_GhostFoundPrefix") + "7" + LanguageService.T("Adv_GhostFoundSuffix");
+            Assert.Equal(expected, scan.Status);
+            Assert.Equal(expected, state.Capture().Completion);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void RetainedStructuredHistoryIsBoundedAndEquivalentAcrossCopies()
     {
         var parts = Enumerable.Range(0, 128).Select(i => StatusService.Part.Literal(i + new string('x', 5000))).ToArray();

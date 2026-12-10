@@ -31,7 +31,7 @@ public class StatusOwnershipTests
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Services"))) dir = dir.Parent;
         var root = Path.Combine(dir!.FullName, "OptimizerWpf");
         var offenders = new List<string>();
-        var pattern = new Regex(@"\b(?:StatusService\.(?:Report|BeginScope)|(?:AppScan|DriverScan)\.SetStatus)\s*\(\s*(?:\$""\{\s*)?LanguageService\.T\s*\(");
+        var pattern = new Regex(@"\b(?:StatusService\.(?:Report|BeginScope)|\w+\.SetStatus)\s*\(\s*(?:\$""\{\s*)?LanguageService\.T\s*\(");
         foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');

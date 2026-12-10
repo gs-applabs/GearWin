@@ -407,17 +407,18 @@ namespace OptimizerWpf.Views
             using var status = StatusService.BeginKeyScope("Adv_ScanningGhostDevices");
             try
             {
-                GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _ghostDevices.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
                 foreach (var device in results) _ghostDevices.Add(device);
-                GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.EndKey("Ready");
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                GhostScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _ghostDevices.Clear();
-                GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
                 status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
             }
@@ -444,17 +445,18 @@ namespace OptimizerWpf.Views
             using var status = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _scheduledTasks.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
                 foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
-                ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.EndKey("Ready");
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                ScheduledScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _scheduledTasks.Clear();
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
                 status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
             }
