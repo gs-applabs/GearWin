@@ -177,6 +177,48 @@ namespace OptimizerWpf.Tests
                         window.ApplyMenuModeVisibility();
                     }
 
+                    where = "navigation focus restoration";
+                    try
+                    {
+                        settings.MenuMode = "Sidebar";
+                        settings.SidebarEnabled = true;
+                        settings.SidebarPosition = "Left";
+                        window.ApplyMenuModeVisibility();
+                        window.Activate();
+                        Pump(120);
+                        var sidebar = (SidebarNav)window.FindName("Sidebar");
+                        var shortcut = Descendants(sidebar).OfType<Button>().FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable);
+                        if (shortcut == null || !shortcut.Focus() || !sidebar.IsKeyboardFocusWithin)
+                            failures.Add($"{where}: could not establish sidebar keyboard focus");
+                        else
+                        {
+                            settings.MenuMode = "Classic";
+                            settings.SidebarEnabled = false;
+                            window.ApplyMenuModeVisibility();
+                            Pump(50);
+                            var tabs = (StackPanel)window.FindName("TabStrip");
+                            var hamburger = (Button)window.FindName("BtnHamburger");
+                            if (!tabs.IsKeyboardFocusWithin && !hamburger.IsKeyboardFocused)
+                                failures.Add($"{where}: hidden sidebar stranded navigation focus");
+                        }
+                        foreach (var (menu, position) in new[] { ("Classic", "Left"), ("Sidebar", "Left"), ("Sidebar", "Right"), ("HorizontalModern", "Right") })
+                        {
+                            settings.MenuMode = menu;
+                            settings.SidebarPosition = position;
+                            settings.SidebarEnabled = menu == "Sidebar";
+                            var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+                            if (restored.MenuMode != menu || restored.SidebarPosition != position || restored.SidebarEnabled != settings.SidebarEnabled)
+                                failures.Add($"{where}: settings roundtrip lost {menu}/{position}");
+                        }
+                    }
+                    finally
+                    {
+                        settings.MenuMode = oldMode;
+                        settings.SidebarPosition = oldPosition;
+                        settings.SidebarEnabled = oldSidebar;
+                        window.ApplyMenuModeVisibility();
+                    }
+
                     where = "hardware scene native lifecycle";
                     var scene = new HardwareSnapshotScene(HardwareSceneTests.Snapshot(true, "Fixture CPU"));
                     var sceneHost = new Window { Owner = window, Width = 480, Height = 400, Content = scene, ShowInTaskbar = false };
@@ -274,6 +316,16 @@ namespace OptimizerWpf.Tests
             Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(50)));
             Assert.True(greek.Count == 0, "Greek text in another language: " + string.Join(Environment.NewLine, greek.Take(50)));
             Assert.True(bindings.Messages.Count == 0, "WPF binding errors: " + string.Join(Environment.NewLine, bindings.Messages.Take(50)));
+        }
+
+        private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var nested in Descendants(child)) yield return nested;
+            }
         }
 
         private static void CollectGreek(DependencyObject root, string page, SortedSet<string> found)

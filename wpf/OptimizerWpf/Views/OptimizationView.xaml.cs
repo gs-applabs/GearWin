@@ -279,7 +279,7 @@ namespace OptimizerWpf.Views
                 return;
             }
             ToggleScheduledMaintenance.IsEnabled = false;
-            using var status = StatusService.BeginScope(LanguageService.T("Ready"));
+            using var status = StatusService.BeginKeyScope("Ready");
             var previous = AppSettingsService.Current.ScheduledMaintenanceEnabled;
             bool ok = false;
             try
@@ -312,7 +312,7 @@ namespace OptimizerWpf.Views
                 UpdateScheduledMaintenanceStatusText(ok);
                 if (!ok) TxtScheduledMaintenanceStatus.Text = LanguageService.T("Opt_ScheduledMaintenanceFailed");
                 ScheduledMaintenanceGate.Release();
-                status.End(LanguageService.T("Ready"));
+                status.EndKey("Ready");
             }
             if (!ok)
                 ThemedMessageBox.Show(LanguageService.T("Opt_ScheduledMaintenanceFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -336,19 +336,19 @@ namespace OptimizerWpf.Views
             {
                 if (isOn)
                 {
-                    activity = StatusService.BeginScope(LanguageService.T("Opt_EnablingOfficeMode"));
+                    activity = StatusService.BeginKeyScope("Opt_EnablingOfficeMode");
                     // ΔΙΟΡΘΩΣΗ: πριν, το Gaming Mode εμφανιζόταν "κλειστό" αλλά τα Windows έμεναν στις ρυθμίσεις του - τώρα απενεργοποιείται πραγματικά.
                     if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                         throw new InvalidOperationException(LanguageService.T("Health_DeletePartialFailed"));
                     await PowerModeService.ApplyManualProfileAsync("Office", true);
                     TxtGamingModeStatus.Text = "";
-                    activity.End(LanguageService.T("Opt_OfficeModeEnabled"));
+                    activity.EndKey("Opt_OfficeModeEnabled");
                 }
                 else
                 {
-                    activity = StatusService.BeginScope(LanguageService.T("Opt_DisablingOfficeMode"));
+                    activity = StatusService.BeginKeyScope("Opt_DisablingOfficeMode");
                     await PowerModeService.ApplyManualProfileAsync("Office", false);
-                    activity.End(LanguageService.T("Opt_OfficeModeDisabled"));
+                    activity.EndKey("Opt_OfficeModeDisabled");
                 }
             }
             catch (Exception ex)
@@ -372,7 +372,7 @@ namespace OptimizerWpf.Views
                 {
                     var officeWasOn = ToggleOfficeMode.IsChecked == true;
                     if (officeWasOn) ToggleOfficeMode.IsChecked = false;
-                    activity = StatusService.BeginScope(LanguageService.T("Opt_EnablingGamingMode"));
+                    activity = StatusService.BeginKeyScope("Opt_EnablingGamingMode");
 
                     // Το Gaming Mode αλλάζει ρυθμίσεις συστήματος (registry, πλάνο ενέργειας) - ίδια προστασία με τις άλλες μαζικές ενέργειες.
                     var guard = await RestoreGuardService.EnsureRecentAsync();
@@ -383,14 +383,14 @@ namespace OptimizerWpf.Views
                         new Func<Task>(() => PowerModeService.ApplyManualProfileAsync("Gaming", false)));
                     TxtGamingModeStatus.Text = guard == RestoreGuardResult.Created ? LanguageService.T("Opt_RestorePointCreated") : "";
                     if (AppSettingsService.Current.GamingModeFreeRam) await FreeRamAsync();
-                    activity.End(LanguageService.T("Opt_GamingModeEnabled"));
+                    activity.EndKey("Opt_GamingModeEnabled");
                 }
                 else
                 {
-                    activity = StatusService.BeginScope(LanguageService.T("Opt_DisablingGamingMode"));
+                    activity = StatusService.BeginKeyScope("Opt_DisablingGamingMode");
                     await PowerModeService.ApplyManualProfileAsync("Gaming", false);
                     TxtGamingModeStatus.Text = "";
-                    activity.End(LanguageService.T("Opt_GamingModeDisabled"));
+                    activity.EndKey("Opt_GamingModeDisabled");
                 }
             }
             catch (Exception ex)
@@ -436,7 +436,7 @@ namespace OptimizerWpf.Views
                 ToggleGamingMode.IsChecked = AppSettingsService.Current.GamingModeActive;
                 TxtGamingModeStatus.Text = "";
                 if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
-                StatusService.Report(LanguageService.T(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored"));
+                StatusService.ReportKey(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored");
             }
             catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
             finally { BtnPowerRestore.IsEnabled = true; }
@@ -474,14 +474,14 @@ namespace OptimizerWpf.Views
         // Ελευθερώνει RAM (MemoryCleanerService) και δείχνει την ΠΡΑΓΜΑΤΙΚΗ μέτρηση ελεύθερης μνήμης πριν/μετά.
         private async Task FreeRamAsync()
         {
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_FreeingRam"));
+            using var activity = StatusService.BeginKeyScope("Opt_FreeingRam");
             try
             {
                 var r = await MemoryCleanerService.CleanAsync();
                 TxtFreeRamResult.Text = MemoryCleanerService.Describe(r);
             }
             catch { TxtFreeRamResult.Text = ""; }
-            finally { activity.End(LanguageService.T("Ready")); }
+            finally { activity.EndKey("Ready"); }
         }
 
         private void ToggleNightlyWindowsUpdates_Click(object sender, RoutedEventArgs e)
@@ -747,18 +747,18 @@ namespace OptimizerWpf.Views
         private void BtnSaveSelection_Click(object sender, RoutedEventArgs e)
         {
             var keys = UpdateSelection.Selected(AllUpdateRows, _driverUpdates);
-            if (keys.Count == 0) { StatusService.Report(LanguageService.T("Opt_SelectionEmpty")); return; }
+            if (keys.Count == 0) { StatusService.ReportKey("Opt_SelectionEmpty"); return; }
             AppSettingsService.Current.SavedUpdateSelection = keys;
             AppSettingsService.Save();
-            StatusService.Report(string.Format(LanguageService.T("Opt_SelectionSaved"), keys.Count));
+            StatusService.ReportFormat("Opt_SelectionSaved", keys.Count.ToString());
         }
 
         private void BtnSelectSaved_Click(object sender, RoutedEventArgs e)
         {
             if (AppScan.Busy || DriverScan.Busy) return;
             var saved = AppSettingsService.Current.SavedUpdateSelection ?? new();
-            if (saved.Count == 0) { StatusService.Report(LanguageService.T("Opt_SelectionEmpty")); return; }
-            StatusService.Report(string.Format(LanguageService.T("Opt_SelectionApplied"), UpdateSelection.Apply(saved, AllUpdateRows, _driverUpdates)));
+            if (saved.Count == 0) { StatusService.ReportKey("Opt_SelectionEmpty"); return; }
+            StatusService.ReportFormat("Opt_SelectionApplied", UpdateSelection.Apply(saved, AllUpdateRows, _driverUpdates).ToString());
         }
 
         private void BtnCheckMsStore_Click(object sender, RoutedEventArgs e)
@@ -842,7 +842,7 @@ namespace OptimizerWpf.Views
             // try/finally: μια εξαίρεση στη μέση του βρόχου άφηνε το progress bar μόνιμα ορατό και τα κουμπιά
             // απενεργοποιημένα (ίδιο μοτίβο που ήδη διορθώθηκε στο BtnScanWinget_Click).
             // 6.9.4: πρόοδος ανά κατηγορία στη γραμμή κατάστασης ("Εφαρμογές 2/5: όνομα", "Windows 1/2: ...")
-            var progressScope = StatusService.BeginScope(LanguageService.T("Opt_InstallingUpdates"));
+            var progressScope = StatusService.BeginKeyScope("Opt_InstallingUpdates");
             var catTotal = new[] { selected.Count(r => !IsWindowsSource(r.Update)), selected.Count(r => IsWindowsSource(r.Update)) };
             var catDone = new int[2];
             try
@@ -893,7 +893,7 @@ namespace OptimizerWpf.Views
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
             }
-            finally { progressScope.End(LanguageService.T("Ready")); }
+            finally { progressScope.EndKey("Ready"); }
 
             // Never close the user's Store window or trigger a bulk MDM update
             // as a side effect of updating selected rows.
@@ -961,7 +961,7 @@ namespace OptimizerWpf.Views
         private async Task<(List<string> Ok, List<string> Failed)> UpdateSelectedDriversAsync(List<UnifiedDriverRow> rows, System.Threading.CancellationToken ct)
         {
             var okNames = new List<string>(); var failNames = new List<string>();
-            using var scope = StatusService.BeginScope(LanguageService.T("Opt_CreatingRestorePoint"));
+            using var scope = StatusService.BeginKeyScope("Opt_CreatingRestorePoint");
             if (ct.IsCancellationRequested) return (okNames, failNames);
             if (!await PrepareDriverBackupAsync())
             {
@@ -999,8 +999,8 @@ namespace OptimizerWpf.Views
 
         private void SetBusy(bool busy, bool installing = false)
         {
-            _updateActivity?.End(LanguageService.T("Ready"));
-            _updateActivity = busy ? StatusService.BeginScope(LanguageService.T(installing ? "Opt_InstallingUpdates" : "Opt_CheckingWingetUpdates")) : null;
+            _updateActivity?.EndKey("Ready");
+            _updateActivity = busy ? StatusService.BeginKeyScope(installing ? "Opt_InstallingUpdates" : "Opt_CheckingWingetUpdates") : null;
         }
 
         // ΝΕΟ - roadmap "winget pin" - βλ. σχόλιο στο XAML/WingetService.PinAsync.
@@ -1018,7 +1018,7 @@ namespace OptimizerWpf.Views
                 if (ok)
                 {
                     _updates.Remove(row);
-                    StatusService.Report(string.Format(LanguageService.T("Opt_UninstallDone"), row.Update.Name));
+                    StatusService.ReportFormat("Opt_UninstallDone", row.Update.Name);
                 }
                 else
                 {
@@ -1044,9 +1044,9 @@ namespace OptimizerWpf.Views
             if (dlg.ShowDialog() != true) return;
 
             TxtWingetPortableStatus.Text = LanguageService.T("Opt_WingetExporting");
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_WingetExporting"));
+            using var activity = StatusService.BeginKeyScope("Opt_WingetExporting");
             var ok = await WingetService.ExportAsync(dlg.FileName);
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtWingetPortableStatus.Text = LanguageService.T(ok ? "Opt_WingetExportDone" : "Opt_WingetExportFailed");
         }
 
@@ -1057,9 +1057,9 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Opt_WingetImportConfirm"), LanguageService.T("Opt_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             TxtWingetPortableStatus.Text = LanguageService.T("Opt_WingetImporting");
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_WingetImporting"));
+            using var activity = StatusService.BeginKeyScope("Opt_WingetImporting");
             var ok = await WingetService.ImportAsync(dlg.FileName);
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtWingetPortableStatus.Text = LanguageService.T(ok ? "Opt_WingetImportDone" : "Opt_WingetImportFailed");
         }
 
@@ -1118,7 +1118,7 @@ namespace OptimizerWpf.Views
             var roots = AppSettingsService.Current.GitRepoRoots;
             if (!roots.Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase)) roots.Add(dlg.SelectedPath);
             AppSettingsService.Save();
-            StatusService.Report(string.Format(LanguageService.T("Opt_GitFolderAdded"), dlg.SelectedPath));
+            StatusService.ReportFormat("Opt_GitFolderAdded", dlg.SelectedPath);
         }
 
         // 6.8.0: εφαρμογές (+Windows Update) και οδηγοί μαζί - οι δύο σαρώσεις είναι ανεξάρτητες και η καθεμία single-flight (ScanState).
@@ -1141,7 +1141,7 @@ namespace OptimizerWpf.Views
         {
             if (!DriverScan.TryBegin()) return;
             s_driverCts = new System.Threading.CancellationTokenSource();
-            var scope = StatusService.BeginScope(LanguageService.T("Opt_CheckingVendorSources"));
+            var scope = StatusService.BeginKeyScope("Opt_CheckingVendorSources");
             s_driverScope = scope;
             var ticked = UpdateSelection.Ticked(_driverUpdates);
             try { await ScanDriversCoreAsync(s_driverCts.Token); }
@@ -1155,7 +1155,7 @@ namespace OptimizerWpf.Views
                 s_driverCts = null;
                 s_driverScope = null;
                 // 6.9.0: η γραμμή κατάστασης δείχνει το αποτέλεσμα όταν τελειώσει η σάρωση (όχι «παγωμένο» μήνυμα προόδου)
-                scope.End(DriverScan.Status ?? LanguageService.T("Ready"));
+                if (DriverScan.Status is string result) scope.End(result); else scope.EndKey("Ready");
                 DriverScan.End();
             }
         }
@@ -1173,7 +1173,7 @@ namespace OptimizerWpf.Views
             // DriverScan, "εμφανίζεται πάντα πρώτη") ώστε τα ονόματα GPU τους να είναι διαθέσιμα για
             // trust-overlap πριν προστεθούν τα WU αποτελέσματα.
             DriverScan.SetStatus(LanguageService.T("Opt_CheckingVendorSources"));
-            s_driverScope?.Update(LanguageService.T("Opt_ScanningVendorSources"));
+            s_driverScope?.UpdateKey("Opt_ScanningVendorSources");
             UpdatesHubService.ReportDriverScan(null);
             s_vendorCache = null;
             var vendor = await DriverService.ScanVendorSourcesAsync(ct);
@@ -1205,7 +1205,7 @@ namespace OptimizerWpf.Views
             }
 
             DriverScan.SetStatus(LanguageService.T("Opt_CheckingWuDrivers"));
-            s_driverScope?.Update(LanguageService.T("Opt_ScanningWuDrivers"));
+            s_driverScope?.UpdateKey("Opt_ScanningWuDrivers");
             var wuResult = await DriverService.ScanCoordinatedAsync(CorePriority.User, ct);
             foreach (var u in wuResult.Updates)
             {
@@ -1224,7 +1224,7 @@ namespace OptimizerWpf.Views
             }
 
             DriverScan.SetStatus(LanguageService.T("Opt_EnumeratingDevices"));
-            s_driverScope?.Update(LanguageService.T("Opt_EnumeratingDevicesShort"));
+            s_driverScope?.UpdateKey("Opt_EnumeratingDevicesShort");
             var devices = await DriverService.GetSystemDevicesAsync(ct);
             var progress = new Progress<string>(name => s_driverScope?.Update($"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
             var (candidates, looksBlocked) = await DriverService.ScanCatalogAsync(devices, progress, ct);
@@ -1347,7 +1347,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task RunSdioAsync(SdioAction action, Button button)
         {
             button.IsEnabled = false;
-            using var activity = StatusService.BeginScope(LanguageService.T(action == SdioAction.Download ? "Opt_SdioDownloadBtn" : "Opt_SdioIntegrateBtn"));
+            using var activity = StatusService.BeginKeyScope(action == SdioAction.Download ? "Opt_SdioDownloadBtn" : "Opt_SdioIntegrateBtn");
             try
             {
                 var (started, exit, logDir) = await SdioService.RunAsync(action);
@@ -1361,7 +1361,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
             catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
-            finally { activity.End(LanguageService.T("Ready")); button.IsEnabled = true; }
+            finally { activity.EndKey("Ready"); button.IsEnabled = true; }
         }
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
@@ -1391,7 +1391,7 @@ namespace OptimizerWpf.Views
 
         private async Task<bool> PrepareDriverBackupAsync()
         {
-            using var scope = StatusService.BeginScope(LanguageService.T("Opt_CreatingRestorePoint"));
+            using var scope = StatusService.BeginKeyScope("Opt_CreatingRestorePoint");
             try
             {
                 // Require a recent restore point (or successful creation) and
@@ -1400,7 +1400,7 @@ namespace OptimizerWpf.Views
                 bool ready = point == RestoreGuardResult.AlreadyRecent || point == RestoreGuardResult.Created ||
                     (point == RestoreGuardResult.Disabled && await SystemService.CreateRestorePointAsync());
                 if (!ready) return false;
-                scope.Update(LanguageService.T("Opt_DriverExporting"));
+                scope.UpdateKey("Opt_DriverExporting");
                 return DriverService.DriverBackupReady(ready, await DriverService.ExportCurrentDriversAsync());
             }
             catch { return false; }
@@ -1442,7 +1442,7 @@ namespace OptimizerWpf.Views
                 }
                 var installingText = $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}";
                 TxtDriverStatus.Text = installingText;
-                using var activity = StatusService.BeginScope(installingText);
+                using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}");
                 bool installed;
                 string? problem;
                 try
@@ -1455,7 +1455,7 @@ namespace OptimizerWpf.Views
                 // 6.9.0: το αποτέλεσμα φαίνεται (κάρτα + γραμμή κατάστασης), η γραμμή δεν μένει «παγωμένη» στο «Εγκατάσταση…»
                 var resultText = string.Format(LanguageService.T(installed ? "Opt_DriverWuDone" : "Opt_DriverWuFailed"), row.WuUpdate.Title);
                 TxtDriverStatus.Text = resultText;
-                activity.End(resultText);
+                activity.EndFormat(installed ? "Opt_DriverWuDone" : "Opt_DriverWuFailed", row.WuUpdate.Title);
                 if (installed) { _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); }
                 else if (problem != null) ThemedMessageBox.Show(resultText + "\n\n" + problem, LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -1490,10 +1490,10 @@ namespace OptimizerWpf.Views
                 return;
             }
 
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Opt_DownloadVerifyInstallPrefix")}{candidate.Title}...");
+            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_DownloadVerifyInstallPrefix")}{candidate.Title}...");
             var ok = await DriverService.InstallCatalogDriverAsync(candidate);
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
 
             if (ok)
             {
@@ -1527,7 +1527,7 @@ namespace OptimizerWpf.Views
 
             var destPath = System.IO.Path.Combine(dialog.FolderName, $"DriverBackup_{DateTime.Now:yyyy-MM-dd_HHmmss}_{Guid.NewGuid():N}");
             TxtDriverBackupStatus.Text = LanguageService.T("Opt_BackupInProgress");
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_DriverBackupBusy"));
+            using var activity = StatusService.BeginKeyScope("Opt_DriverBackupBusy");
             BtnDriverBackup.IsEnabled = false;
             BtnDriverRestore.IsEnabled = false;
 
@@ -1536,7 +1536,7 @@ namespace OptimizerWpf.Views
             catch { /* αποτυχία → μήνυμα παρακάτω */ }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
@@ -1556,7 +1556,7 @@ namespace OptimizerWpf.Views
             if (confirm != MessageBoxResult.Yes) return;
 
             TxtDriverBackupStatus.Text = LanguageService.T("Opt_RestoreInProgress");
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_RestoringDrivers"));
+            using var activity = StatusService.BeginKeyScope("Opt_RestoringDrivers");
             BtnDriverBackup.IsEnabled = false;
             BtnDriverRestore.IsEnabled = false;
 
@@ -1565,7 +1565,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name); }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
@@ -1584,7 +1584,7 @@ namespace OptimizerWpf.Views
             ProgressDriverStore.Visibility = Visibility.Visible;
             BtnScanDriverStore.IsEnabled = false;
             TxtDriverStoreStatus.Text = LanguageService.T("Opt_DriverStoreScanInProgress");
-            using var activity = StatusService.BeginScope(LanguageService.T("Opt_ScanningDriverStore"));
+            using var activity = StatusService.BeginKeyScope("Opt_ScanningDriverStore");
             _driverStoreEntries.Clear();
 
             // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception" - ίδιο μοτίβο διόρθωσης
@@ -1607,7 +1607,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 ProgressDriverStore.Visibility = Visibility.Collapsed;
                 BtnScanDriverStore.IsEnabled = true;
                 s_driverStoreStatusCache = TxtDriverStoreStatus.Text;

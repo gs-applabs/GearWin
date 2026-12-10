@@ -266,7 +266,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Adv_FullMaintenanceConfirm"),
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (sender is Button button) button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Adv_MaintenanceStarted"));
+            using var busy = StatusService.BeginKeyScope("Adv_MaintenanceStarted");
             TxtMaintenanceStatus.Text = LanguageService.T("Adv_MaintenanceStarted");
             try
             {
@@ -404,7 +404,7 @@ namespace OptimizerWpf.Views
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
             if (!GhostScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_ScanningGhostDevices"));
+            using var status = StatusService.BeginKeyScope("Adv_ScanningGhostDevices");
             try
             {
                 GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
@@ -412,13 +412,13 @@ namespace OptimizerWpf.Views
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
                 foreach (var device in results) _ghostDevices.Add(device);
                 GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                status.EndKey("Ready");
             }
             catch (Exception ex)
             {
                 _ghostDevices.Clear();
                 GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
             }
             finally { GhostScan.End(); }
@@ -441,7 +441,7 @@ namespace OptimizerWpf.Views
         private async void BtnScanScheduledTasks_Click(object sender, RoutedEventArgs e)
         {
             if (!ScheduledScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            using var status = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
                 ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
@@ -449,13 +449,13 @@ namespace OptimizerWpf.Views
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
                 foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
                 ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                status.EndKey("Ready");
             }
             catch (Exception ex)
             {
                 _scheduledTasks.Clear();
                 ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
             }
             finally { ScheduledScan.End(); }

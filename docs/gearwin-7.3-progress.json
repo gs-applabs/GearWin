@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "7152b619dcf77a7ef128fafa36e463131d03c3a0",
-  "lastTestedBaseline": "7152b619dcf77a7ef128fafa36e463131d03c3a0",
-  "method": "56 equal checklist units, 8 per original package; done means implemented for its defined supported scope; verified means focused/e2e/native bounded individual evidence on the last tested baseline or unchanged earlier evidence, not final release certification; pending/partial/failed earns zero. PASS 17 source changes await exact new CI.",
+  "sourceCandidate": "bfb5ff66a8501ad144a1211f93ac87783e4c55a8",
+  "lastTestedBaseline": "bfb5ff66a8501ad144a1211f93ac87783e4c55a8",
+  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 17 focused and security passed; native and installer pending at inspection. PASS 18 changes await exact CI.",
   "totals": {
     "implemented": 39,
     "verified": 39,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 15 6448acbc restores focus to visible selected tab or hamburger when menu-mode transition hides focused shortcut surface, without stealing editor focus. Existing persisted mode/position preserved. Full native focus/persistence matrix not yet accepted."
+      "proof": "PASS 18 adds actual sidebar keyboard focus transition to Classic and checks four menu/position settings serialization roundtrips in native test. Exact CI and full all-layout/editor-focus matrix still pending."
     },
     {
       "id": "GW73-01-07",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Free-form results intentionally literal; remaining call-site audit"
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending."
     },
     {
       "id": "GW73-02-08",
@@ -300,7 +300,7 @@
       "task": "Build-scoped curated compatibility and dependency validation",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Native per-build provenance incomplete"
+      "proof": "Native per-build provenance incomplete PASS 18 rejects noncanonical/zero IDs in full user-store parsing; exact build provenance remains open."
     },
     {
       "id": "GW73-04-07",
@@ -420,7 +420,7 @@
       "task": "Verify upstream WPF contract/version compatibility",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Upstream bd916ce1 not certified"
+      "proof": "Opsis.UI independent WPF bd916ce1 CI 47690070801 failed; public candidate/ui-0.7.0 d075624c CI 48498804439 passed, but does not certify the required WPF binary/host contract. No unapproved binary adopted."
     },
     {
       "id": "GW73-06-06",

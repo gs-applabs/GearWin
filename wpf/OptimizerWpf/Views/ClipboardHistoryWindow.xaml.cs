@@ -75,7 +75,7 @@ namespace OptimizerWpf.Views
             CoreFeatureLifecycle.Apply();
             RefreshList();
             if (AppSettingsService.Current.ClipboardHistoryEnabled && !ClipboardManagerService.IsRunning)
-                StatusService.Report(LanguageService.T("Clip_CaptureFailed"));
+                StatusService.ReportKey("Clip_CaptureFailed");
         }
 
         private void RefreshList()

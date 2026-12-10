@@ -153,6 +153,28 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void FormattedCatalogResultsKeepLiteralArgumentsAndTranslateOnRead()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("en");
+            var arguments = new[] { "driver-fixture" };
+            using (var scope = state.BeginScope("work"))
+                scope.EndFormat("Opt_UninstallDone", arguments);
+            arguments[0] = "changed";
+            LanguageService.SetLanguage("de");
+            Assert.Equal(string.Format(LanguageService.T("Opt_UninstallDone"), "driver-fixture"), state.Capture().Completion);
+            Assert.Contains("driver-fixture", state.Capture().Recent[0]);
+            state.ReportFormat("Opt_SelectionSaved", "42");
+            LanguageService.SetLanguage("ar");
+            Assert.Equal(string.Format(LanguageService.T("Opt_SelectionSaved"), "42"), state.Capture().Message);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void AllStatusSurfacesBoundIndividualMessagesAndRecentResults()
     {
         var state = new StatusService.State();

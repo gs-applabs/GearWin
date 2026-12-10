@@ -43,12 +43,23 @@ namespace OptimizerWpf.Services
 
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
-        private readonly record struct ResultText(string? Value, bool IsKey = false)
+        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null)
         {
             internal bool HasValue => !string.IsNullOrWhiteSpace(Value);
-            internal string Display => !HasValue ? "" : Bound(IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!));
+            internal string Display
+            {
+                get
+                {
+                    if (!HasValue) return "";
+                    var text = IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!);
+                    if (Arguments == null) return Bound(text);
+                    try { return Bound(string.Format(text, Arguments.Cast<object>().ToArray())); }
+                    catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments)); }
+                }
+            }
             internal static ResultText Literal(string value) => new(Bound(value));
             internal static ResultText Key(string key) => new(key, true);
+            internal static ResultText Format(string key, string[] arguments) => new(key, true, arguments.Select(Bound).ToArray());
         }
 
         internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent, int ForegroundCount, string Completion);
@@ -67,6 +78,7 @@ namespace OptimizerWpf.Services
         public static void SetIdle(string message) => Shared.SetIdle(message);
         public static void Report(string message) => Shared.Report(message);
         internal static void ReportKey(string key) => Shared.ReportKey(key);
+        internal static void ReportFormat(string key, params string[] arguments) => Shared.ReportFormat(key, arguments);
         public static int ActiveCount => Shared.ActiveCount;
         internal static int ForegroundCount => Shared.ForegroundCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
@@ -84,6 +96,7 @@ namespace OptimizerWpf.Services
             internal void UpdateKey(string key) => UpdateLocalized(() => LanguageService.T(key));
             public void End(string finalMessage) => _owner.End(this, finalMessage);
             internal void EndKey(string key) => _owner.EndKey(this, key);
+            internal void EndFormat(string key, params string[] arguments) => _owner.EndFormat(this, key, arguments);
             public void Dispose() => End("");
         }
 
@@ -206,6 +219,7 @@ namespace OptimizerWpf.Services
 
             internal void Report(string message) => ReportResult(ResultText.Literal(message));
             internal void ReportKey(string key) => ReportResult(ResultText.Key(key));
+            internal void ReportFormat(string key, params string[] arguments) => ReportResult(ResultText.Format(key, arguments));
 
             private void ReportResult(ResultText result)
             {
@@ -252,6 +266,7 @@ namespace OptimizerWpf.Services
 
             internal void End(Scope scope, string finalMessage) => EndResult(scope, ResultText.Literal(finalMessage));
             internal void EndKey(Scope scope, string key) => EndResult(scope, ResultText.Key(key));
+            internal void EndFormat(Scope scope, string key, string[] arguments) => EndResult(scope, ResultText.Format(key, arguments));
 
             private void EndResult(Scope scope, ResultText finalMessage)
             {
