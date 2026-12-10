@@ -11,11 +11,7 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <!-- Scope adoption to this view; retain the established keyboard and button template. -->
-        <Style x:Key="RecoveryPrimaryButton" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
-            <Setter Property="Background" Value="{DynamicResource OpsisAccentBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource OpsisPrimaryTextBrush}"/>
-            <Setter Property="MinHeight" Value="32"/>
-        </Style>
+
     </UserControl.Resources>
     <StackPanel>
             <!-- Σημεία Επαναφοράς -->
@@ -31,7 +27,7 @@
                     </Grid>
 <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,10">
-                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource RecoveryPrimaryButton}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
+                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
                         <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
                         <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
                     </WrapPanel>
@@ -66,7 +62,7 @@
                     <StackPanel x:Name="BackupControls" Margin="0,0,0,10">
                         <ComboBox x:Name="ListBackupTargetDrives" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
                         <WrapPanel>
-                            <Button Content="{tr:Tr Backup_StartButton}" Style="{StaticResource RecoveryPrimaryButton}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
+                            <Button Content="{tr:Tr Backup_StartButton}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
                             <Button Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,0,8" Click="BtnViewBackupVersions_Click"/>
                         </WrapPanel>
                     </StackPanel>
@@ -110,7 +106,7 @@
                         <Button x:Name="BtnChooseTo" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferTo_Click"/>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnTransferCheck" Style="{StaticResource RecoveryPrimaryButton}" Padding="12,8"
+                        <Button x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CheckTransfer_Click"/>
                         <Button x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CopyTransfer_Click"/>
