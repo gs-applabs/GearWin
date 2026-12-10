@@ -183,6 +183,12 @@ namespace OptimizerWpf.Tests
             Assert.True(verify >= 0 && execute > verify);
             Assert.Contains("Get-FileHash -LiteralPath $installer -Algorithm SHA256", workflow[verify..execute]);
             Assert.Contains("throw \"Installer SHA-256 mismatch", workflow[verify..execute]);
+            Assert.Contains("$provenance.commit -ne $env:GITHUB_SHA", workflow[verify..execute]);
+            Assert.Contains("$provenance.version -ne $versions[0].InnerText", workflow[verify..execute]);
+            Assert.Contains("$provenance.bytes -ne (Get-Item -LiteralPath $installer).Length", workflow[verify..execute]);
+            Assert.Contains("[string]$provenance.runId -ne $env:GITHUB_RUN_ID", workflow[verify..execute]);
+            Assert.Contains("installer/Output/GearWin-Setup.provenance.json", workflow);
+            Assert.DoesNotContain("7.1.0-candidate", workflow);
         }
 
         [Fact]
