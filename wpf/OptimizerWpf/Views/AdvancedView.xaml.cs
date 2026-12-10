@@ -315,7 +315,32 @@ namespace OptimizerWpf.Views
             TxtMaintenanceStatus.Text = $"{LanguageService.T("Adv_LogsClearedPrefix")}{count}{LanguageService.T("Adv_LogsClearedSuffix")}";
         }
 
-        private void BtnGc_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.CollectGarbage(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed"); }
+        private bool _gcInFlight;
+        private async void BtnGc_Click(object sender, RoutedEventArgs e)
+        {
+            if (_gcInFlight) return;
+            _gcInFlight = true;
+            var button = sender as System.Windows.Controls.Button;
+            if (button != null) button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Core_Memory");
+            try
+            {
+                await GearWinCore.RunAsync(CoreWork.Memory,
+                    () => System.Threading.Tasks.Task.Run(AdvancedToolsService.CollectGarbage));
+                activity.EndKey("Adv_Completed");
+                if (IsLoaded) TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed");
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtMaintenanceStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                _gcInFlight = false;
+                if (button != null) button.IsEnabled = true;
+            }
+        }
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
         private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e)

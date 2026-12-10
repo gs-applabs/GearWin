@@ -397,7 +397,7 @@ namespace OptimizerWpf.Views
         private void AnimationStyle_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.AnimationStyleOverride = sender switch
+            var style = sender switch
             {
                 var s when s == RadioAnimGears => "Gears",
                 var s when s == RadioAnimOrbit => "Orbit",
@@ -406,6 +406,9 @@ namespace OptimizerWpf.Views
                 var s when s == RadioAnimGridPulse => "GridPulse",
                 _ => "Theme",
             };
+            var settings = AppSettingsService.Current;
+            if (settings.AnimationStyleOverride == style) return;
+            settings.AnimationStyleOverride = style;
             AppSettingsService.Save();
             ThemeManager.RefreshBackgrounds();
         }
@@ -441,7 +444,10 @@ namespace OptimizerWpf.Views
         private void SidebarPosition_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.SidebarPosition = RadioLeft.IsChecked == true ? "Left" : "Right";
+            var settings = AppSettingsService.Current;
+            var position = RadioLeft.IsChecked == true ? "Left" : "Right";
+            if (settings.SidebarPosition == position) return;
+            settings.SidebarPosition = position;
             AppSettingsService.Save();
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
@@ -449,7 +455,10 @@ namespace OptimizerWpf.Views
         private void MenuMode_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.MenuMode = RadioMenuSidebar.IsChecked == true ? "Sidebar" : "HorizontalModern";
+            var settings = AppSettingsService.Current;
+            var mode = RadioMenuSidebar.IsChecked == true ? "Sidebar" : "HorizontalModern";
+            if (settings.MenuMode == mode) return;
+            settings.MenuMode = mode;
             AppSettingsService.Save();
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }

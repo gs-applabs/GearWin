@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using OptimizerWpf.Services;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests;
+
+public class NavigationPerformanceTests
+{
+    private sealed record Visit(int Round, string Route, double Milliseconds);
+    private sealed record Resources(int Round, long PrivateBytes, long WorkingSetBytes,
+        int Handles, int Threads, double CpuMilliseconds, double ElapsedMilliseconds, long ManagedBytes);
+
+    [Fact]
+    public void MeasureNavigationAndResources()
+    {
+        var output = Environment.GetEnvironmentVariable("GEARWIN_NAV_PERF");
+        if (string.IsNullOrWhiteSpace(output)) return; // independent opt-in CI invocation
+        Assert.Equal("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+        var visits = new List<Visit>();
+        var resources = new List<Resources>();
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            MainWindow? window = null;
+            try
+            {
+                if (Application.Current == null) { var app = new App(); app.InitializeComponent(); }
+                Application.Current!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                ThemeManager.LoadPersisted();
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                window = new MainWindow { Width = 1200, Height = 800 };
+                window.Show();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var routes = NavItems.All.SelectMany(n => Enumerable.Range(0,
+                    TabLayout.IsComposite(n.Tag) ? TabLayout.SubPages(n.Tag)!.Count : 1)
+                    .Select(i => n.Tag + "#" + i)).ToArray();
+                if (routes.Length == 0) throw new InvalidOperationException("No routes");
+                using var process = Process.GetCurrentProcess();
+                var clock = Stopwatch.StartNew();
+                // Round 0 warms the actual views. Subsequent rounds measure
+                // route selection, layout and queued idle callbacks (not scan completion).
+                for (int round = 0; round < 4; round++)
+                {
+                    foreach (var route in routes)
+                    {
+                        var elapsed = Stopwatch.StartNew();
+                        window.SelectTab(route);
+                        window.UpdateLayout();
+                        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        elapsed.Stop();
+                        if (window.FindName("ContentHost") is not ContentControl { Content: not null and not PlaceholderView } host)
+                            throw new InvalidOperationException("Missing route " + route);
+                        if (host.Content is CompositeTabView page &&
+                            page.TabTag + "#" + page.CurrentPage != route)
+                            throw new InvalidOperationException("Wrong route " + route);
+                        visits.Add(new Visit(round, route, elapsed.Elapsed.TotalMilliseconds));
+                    }
+                    process.Refresh();
+                    resources.Add(new Resources(round, process.PrivateMemorySize64, process.WorkingSet64,
+                        process.HandleCount, process.Threads.Count, process.TotalProcessorTime.TotalMilliseconds,
+                        clock.Elapsed.TotalMilliseconds, GC.GetTotalMemory(false)));
+                }
+            }
+            catch (Exception ex) { error = ex; }
+            finally { window?.Close(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null) throw new InvalidOperationException("Navigation measurement failed", error);
+        var measured = visits.Where(v => v.Round > 0).Select(v => v.Milliseconds).OrderBy(v => v).ToArray();
+        Assert.NotEmpty(measured);
+        Assert.Equal(4, resources.Count);
+        Assert.Equal(visits.Count(v => v.Round == 0) * 3, measured.Length);
+        double Percentile(double p) => measured[Math.Clamp((int)Math.Ceiling(p * measured.Length) - 1, 0, measured.Length - 1)];
+        var report = new
+        {
+            commit = Environment.GetEnvironmentVariable("GITHUB_SHA"),
+            runId = Environment.GetEnvironmentVariable("GITHUB_RUN_ID"),
+            measuredVisits = measured.Length, warmupVisits = visits.Count(v => v.Round == 0),
+            medianMs = Percentile(0.5), p95Ms = Percentile(0.95), maxMs = measured[^1],
+            resources, visits,
+            note = "WPF test host, including test harness and active background reads; no forced GC; not installed-app idle or physical GPU measurement."
+        };
+        File.WriteAllText(output, System.Text.Json.JsonSerializer.Serialize(report,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+}

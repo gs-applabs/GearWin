@@ -206,4 +206,23 @@ public class ProcessBoundaryTests
             _ => throw new InvalidOperationException("must not delete"));
         Assert.Equal(new AdvancedToolsService.CredentialCleanupResult(false, 0, 0), result);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task BackgroundLaunchRetainsExitEvidence(int code)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/d /c exit /b {code}")
+        { UseShellExecute = false, CreateNoWindow = true };
+        Assert.Equal(code, await BoundedProcessOutput.RunForExitAsync(info));
+    }
+
+    [Fact]
+    public async Task BackgroundPowerShellMutationClientRetainsExitAndErrorEvidence()
+    {
+        // Read-only fixtures exercise the mutation-client transport, not Windows settings.
+        Assert.True(await BoundedProcessOutput.RunPowerShellMutationAsync("Write-Output 'fixture'"));
+        Assert.False(await BoundedProcessOutput.RunPowerShellMutationAsync("throw 'fixture error'"));
+    }
+
 }
