@@ -184,6 +184,26 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void CompositeResultsRetainLiteralDataAndTranslateAllKeys()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("en");
+            var parts = new[] { StatusService.Part.Key("Opt_FilterDrivers"), StatusService.Part.Literal(": driver-fixture | "), StatusService.Part.Key("Health_ToolCancelled") };
+            using (var scope = state.BeginScope("work")) scope.EndParts(parts);
+            parts[1] = StatusService.Part.Literal("changed");
+            LanguageService.SetLanguage("ar");
+            Assert.Equal(LanguageService.T("Opt_FilterDrivers") + ": driver-fixture | " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
+            Assert.DoesNotContain("changed", state.Capture().Recent[0]);
+            state.ReportParts(new[] { StatusService.Part.Literal(new string('x', 10000)) });
+            Assert.Equal(4097, state.Capture().Message.Length);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void AllStatusSurfacesBoundIndividualMessagesAndRecentResults()
     {
         var state = new StatusService.State();

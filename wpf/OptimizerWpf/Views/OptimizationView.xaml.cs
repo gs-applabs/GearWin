@@ -924,24 +924,32 @@ namespace OptimizerWpf.Views
         // 6.9.8: ΕΝΑ τελικό pop-up για όλη την εκτέλεση: ανά κατηγορία «ΟΚ / σύνολο» και οι αποτυχίες· μετά το γρανάζι γίνεται «Επανασάρωση»
         internal static string BuildUpdateSummary(IReadOnlyList<string> appOk, IReadOnlyList<string> appFail, IReadOnlyList<string> winOk, IReadOnlyList<string> winFail,
             IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired,
-            string? interrupted = null, IReadOnlyList<string>? notStarted = null)
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null) =>
+            StatusService.RenderParts(BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore, restartRequired, interrupted, notStarted, separator: Environment.NewLine));
+
+        internal static StatusService.Part[] BuildUpdateSummaryParts(IReadOnlyList<string> appOk, IReadOnlyList<string> appFail, IReadOnlyList<string> winOk, IReadOnlyList<string> winFail,
+            IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired,
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null, bool cancelled = false, string separator = " | ")
         {
-            var lines = new List<string>();
+            var parts = new List<StatusService.Part>();
+            void Literal(string value) => parts.Add(StatusService.Part.Literal(value));
+            void Key(string key) => parts.Add(StatusService.Part.Key(key));
+            void NextLine() { if (parts.Count > 0) Literal(separator); }
             void Line(string labelKey, IReadOnlyList<string> ok, IReadOnlyList<string> fail)
             {
                 if (ok.Count + fail.Count == 0) return;
-                var l = $"{LanguageService.T(labelKey)}: {ok.Count} / {ok.Count + fail.Count}";
-                if (fail.Count > 0) l += $" - {LanguageService.T("Opt_UpdateSummaryFailed")}: {string.Join(", ", fail)}";
-                lines.Add(l);
+                NextLine(); Key(labelKey); Literal($": {ok.Count} / {ok.Count + fail.Count}");
+                if (fail.Count > 0) { Literal(" - "); Key("Opt_UpdateSummaryFailed"); Literal(": " + string.Join(", ", fail)); }
             }
             Line("Opt_FilterApps", appOk, appFail);
             Line("Opt_FilterWindows", winOk, winFail);
             Line("Opt_FilterDrivers", drvOk, drvFail);
-            if (openedInStore > 0) lines.Add($"{openedInStore}{LanguageService.T("Opt_UpgradeOpenedInStoreSuffix")}");
-            if (interrupted != null) lines.Add($"{LanguageService.T("Opt_UpdateInterrupted")}: {interrupted}");
-            if (notStarted is { Count: > 0 }) lines.Add($"{LanguageService.T("Opt_UpdateNotStarted")}: {string.Join(", ", notStarted)}");
-            if (restartRequired) lines.Add(LanguageService.T("Opt_RestartRequiredAfterUpdates"));
-            return string.Join(Environment.NewLine, lines);
+            if (openedInStore > 0) { NextLine(); Literal(openedInStore.ToString()); Key("Opt_UpgradeOpenedInStoreSuffix"); }
+            if (interrupted != null) { NextLine(); Key("Opt_UpdateInterrupted"); Literal(": " + interrupted); }
+            if (notStarted is { Count: > 0 }) { NextLine(); Key("Opt_UpdateNotStarted"); Literal(": " + string.Join(", ", notStarted)); }
+            if (restartRequired) { NextLine(); Key("Opt_RestartRequiredAfterUpdates"); }
+            if (cancelled) { NextLine(); Key("Health_ToolCancelled"); }
+            return parts.ToArray();
         }
 
         private void FinishUpdateRun(List<string> appOk, List<string> appFail, List<string> winOk, List<string> winFail, List<string> drvOk, List<string> drvFail, List<string> openedInStore, bool restartRequired, bool cancelled = false,
@@ -951,7 +959,7 @@ namespace OptimizerWpf.Views
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
             var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0;
             AppScan.SetStatus(summary.Replace(Environment.NewLine, " | "));
-            _updateActivity?.End(summary.Replace(Environment.NewLine, " | "));
+            _updateActivity?.EndParts(BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled));
             _updateActivity = null;   // 6.9.1: η γραμμή κατάστασης δείχνει το αποτέλεσμα
             s_rescanPending = true;
             ApplyGearUi();

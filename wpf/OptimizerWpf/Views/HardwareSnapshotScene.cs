@@ -22,14 +22,25 @@ internal sealed class HardwareSnapshotScene : StackPanel
     {
         _snapshot = snapshot;
         _gpuReadings = gpuReadings;
-        IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); else ClearScene(); };
+        IsVisibleChanged += (_, _) => SynchronizeVisibility();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         SizeChanged += (_, _) => ResizeViewport();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e) => SynchronizeVisibility();
+
+    internal bool HasActiveSubscriptions => _subscribed;
+    internal bool HasPendingRefresh => _queuedRefresh?.Status == System.Windows.Threading.DispatcherOperationStatus.Pending;
+
+    private void SynchronizeVisibility()
     {
+        if (!IsLoaded || !IsVisible || Dispatcher.HasShutdownStarted)
+        {
+            DetachSubscriptions();
+            ClearScene();
+            return;
+        }
         if (!_subscribed)
         {
             ThemeManager.Changed += QueueRefresh;
@@ -43,6 +54,12 @@ internal sealed class HardwareSnapshotScene : StackPanel
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        DetachSubscriptions();
+        ClearScene();
+    }
+
+    private void DetachSubscriptions()
+    {
         if (_subscribed)
         {
             ThemeManager.Changed -= QueueRefresh;
@@ -51,7 +68,6 @@ internal sealed class HardwareSnapshotScene : StackPanel
             SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
             _subscribed = false;
         }
-        ClearScene();
     }
 
     private void ClearScene()

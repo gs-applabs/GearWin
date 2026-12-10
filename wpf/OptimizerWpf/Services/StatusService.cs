@@ -43,14 +43,24 @@ namespace OptimizerWpf.Services
 
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
-        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null)
+        // Catalog and literal fragments stay immutable in the existing result store.
+        internal readonly record struct Part(string Value, bool IsKey = false)
         {
-            internal bool HasValue => !string.IsNullOrWhiteSpace(Value);
+            internal static Part Key(string key) => new(key, true);
+            internal static Part Literal(string value) => new(value);
+            internal string Display => IsKey ? LanguageService.T(Value) : Value;
+        }
+        internal static string RenderParts(IEnumerable<Part> parts) => string.Concat(parts.Select(p => p.Display));
+
+        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null, Part[]? Parts = null)
+        {
+            internal bool HasValue => Parts is { Length: > 0 } || !string.IsNullOrWhiteSpace(Value);
             internal string Display
             {
                 get
                 {
                     if (!HasValue) return "";
+                    if (Parts != null) return Bound(RenderParts(Parts));
                     var text = IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!);
                     if (Label != null) text = (LabelIsKey ? LanguageService.T(Label) : Label) + Separator + text;
                     if (Arguments == null) return Bound(text + Suffix);
@@ -63,6 +73,8 @@ namespace OptimizerWpf.Services
             internal static ResultText KeySuffix(string key, string suffix) => new(key, true, Suffix: Bound(suffix));
             internal static ResultText LabeledKey(string label, bool labelIsKey, string separator, string key) =>
                 new(key, true, Label: Bound(label), LabelIsKey: labelIsKey, Separator: Bound(separator));
+            internal static ResultText Composite(IEnumerable<Part> parts) =>
+                new(null, Parts: parts.Take(128).Select(p => new Part(Bound(p.Value), p.IsKey)).ToArray());
             internal static ResultText Format(string key, string[] arguments) => new(key, true, arguments.Select(Bound).ToArray());
         }
 
@@ -83,6 +95,7 @@ namespace OptimizerWpf.Services
         public static void Report(string message) => Shared.Report(message);
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         internal static void ReportFormat(string key, params string[] arguments) => Shared.ReportFormat(key, arguments);
+        internal static void ReportParts(params Part[] parts) => Shared.ReportParts(parts);
         public static int ActiveCount => Shared.ActiveCount;
         internal static int ForegroundCount => Shared.ForegroundCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
@@ -104,6 +117,7 @@ namespace OptimizerWpf.Services
             internal void EndKeySuffix(string key, string suffix) => _owner.EndKeySuffix(this, key, suffix);
             internal void EndLabeledKey(string label, bool labelIsKey, string separator, string key) =>
                 _owner.EndLabeledKey(this, label, labelIsKey, separator, key);
+            internal void EndParts(IEnumerable<Part> parts) => _owner.EndParts(this, parts);
             public void Dispose() => End("");
         }
 
@@ -228,6 +242,7 @@ namespace OptimizerWpf.Services
             internal void ReportKey(string key) => ReportResult(ResultText.Key(key));
             internal void ReportFormat(string key, params string[] arguments) => ReportResult(ResultText.Format(key, arguments));
 
+            internal void ReportParts(IEnumerable<Part> parts) => ReportResult(ResultText.Composite(parts));
             private void ReportResult(ResultText result)
             {
                 lock (_lock)
@@ -278,6 +293,7 @@ namespace OptimizerWpf.Services
             internal void EndLabeledKey(Scope scope, string label, bool labelIsKey, string separator, string key) =>
                 EndResult(scope, ResultText.LabeledKey(label, labelIsKey, separator, key));
 
+            internal void EndParts(Scope scope, IEnumerable<Part> parts) => EndResult(scope, ResultText.Composite(parts));
             private void EndResult(Scope scope, ResultText finalMessage)
             {
                 lock (_lock)

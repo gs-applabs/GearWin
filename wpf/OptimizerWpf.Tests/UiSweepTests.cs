@@ -288,11 +288,12 @@ namespace OptimizerWpf.Tests
                         if (scene.Children.Count != 0) failures.Add($"{where}: hidden scene retained children");
                         LanguageService.SetLanguage("de");
                         Pump(80);
-                        if (scene.Children.Count != 0) failures.Add($"{where}: hidden scene rebuilt");
+                        if (scene.Children.Count != 0 || scene.HasActiveSubscriptions || scene.HasPendingRefresh)
+                            failures.Add($"{where}: hidden scene retained activity");
                         scene.Visibility = Visibility.Visible;
                         Pump(80);
-                        if (scene.Children.OfType<TextBlock>().Count() != 4)
-                            failures.Add($"{where}: visible scene failed to restore inventory");
+                        if (scene.Children.OfType<TextBlock>().Count() != 4 || !scene.HasActiveSubscriptions)
+                            failures.Add($"{where}: visible scene failed to restore inventory/subscriptions");
                         // Repeated visibility transitions must release the viewport and
                         // preserve exactly one visible scene, not accumulate children.
                         using (var process = Process.GetCurrentProcess())
@@ -305,8 +306,8 @@ namespace OptimizerWpf.Tests
                             {
                                 scene.Visibility = Visibility.Collapsed;
                                 Pump(20);
-                                if (scene.Children.Count != 0)
-                                    failures.Add($"{where}: cycle {cycle} retained hidden children");
+                                if (scene.Children.Count != 0 || scene.HasActiveSubscriptions || scene.HasPendingRefresh)
+                                    failures.Add($"{where}: cycle {cycle} retained hidden activity");
                                 scene.Visibility = Visibility.Visible;
                                 Pump(20);
                                 if (scene.Children.OfType<TextBlock>().Count() != 4 ||
@@ -318,7 +319,8 @@ namespace OptimizerWpf.Tests
                         }
                         sceneHost.Content = null;
                         Pump(80);
-                        if (scene.Children.Count != 0) failures.Add($"{where}: unloaded scene retained children");
+                        if (scene.Children.Count != 0 || scene.HasActiveSubscriptions || scene.HasPendingRefresh)
+                            failures.Add($"{where}: unloaded scene retained activity");
                         Console.WriteLine($"Hardware scene native tier={RenderCapability.Tier >> 16}, contrast={SystemParameters.HighContrast}, expected3D={expected3D}");
                     }
                     finally { sceneHost.Close(); window.Activate(); }
