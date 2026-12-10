@@ -399,6 +399,13 @@ public partial class MainWindow : Window
         // και ποτέ ξανά. Τώρα έχει x:Name ώστε να μπορεί να ξαναοριστεί εδώ, ίδιο μοτίβο με το
         // ListPcManagerRail ακριβώς από πάνω.
         ListHorizModernShortcuts.ItemsSource = SidebarShortcuts.All;
+        if (HorizModernStrip.Visibility == Visibility.Visible)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (HorizModernStrip.Visibility != Visibility.Visible) return;
+                HorizModernStrip.BeginAnimation(WidthProperty, null);
+                HorizModernStrip.Width = FitHorizModernStrip();
+            }), DispatcherPriority.Loaded);
         RefreshPageForLanguage();
 
         // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
@@ -1091,9 +1098,17 @@ public partial class MainWindow : Window
         SearchBox.Visibility = Visibility.Collapsed;
         SearchPopup.IsOpen = false;
         HorizModernStrip.Visibility = Visibility.Visible;
+        HorizModernScroll.ScrollToHorizontalOffset(0);
         UpdateLayout();
 
         var targetWidth = FitHorizModernStrip();
+        if (!SystemParameters.ClientAreaAnimation || !Services.PerformanceProfileService.Current.TabFadeEnabled)
+        {
+            HorizModernStrip.Width = targetWidth;
+            SizeChanged -= HorizStripWindowSizeChanged;
+            SizeChanged += HorizStripWindowSizeChanged;
+            return;
+        }
         HorizModernStrip.Width = 0;
         var anim = new DoubleAnimation(0, targetWidth, new Duration(System.TimeSpan.FromMilliseconds(400))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
         anim.Completed += (_, _) => { if (HorizModernStrip.Visibility == Visibility.Visible) { HorizModernStrip.BeginAnimation(WidthProperty, null); HorizModernStrip.Width = targetWidth; } };
@@ -1138,6 +1153,13 @@ public partial class MainWindow : Window
         TitleTextPanel.Visibility = Visibility.Visible;
         SearchBox.Visibility = Visibility.Visible;
         TxtSearch.Visibility = Visibility.Visible;
+    }
+
+    private void HorizModernScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (HorizModernScroll.ScrollableWidth <= 0) return;
+        HorizModernScroll.ScrollToHorizontalOffset(HorizModernScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private void HorizModernItem_Click(object sender, RoutedEventArgs e)
