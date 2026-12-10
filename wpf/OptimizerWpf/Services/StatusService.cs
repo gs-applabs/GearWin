@@ -14,10 +14,22 @@ namespace OptimizerWpf.Services
         {
             public string Message = "";
             internal Func<string>? Render;
-            internal string Display => Render?.Invoke() ?? Message;
+            internal string Display => Render?.Invoke() ?? RenderLegacyText(Message);
             public readonly DateTime Started = DateTime.UtcNow;
             internal bool Legacy;
         }
+
+        // Legacy completion callbacks may capture Ready before a language switch
+        // and publish it later. Recognize only the reserved catalog Ready phrase,
+        // never translate arbitrary tool output or user-provided filenames.
+        private static readonly Lazy<HashSet<string>> ReadyAliases = new(() =>
+            LanguageService.AllTranslations.Values.Where(d => d.ContainsKey("Ready"))
+                .Select(d => d["Ready"]).ToHashSet(StringComparer.Ordinal));
+
+        internal static string RenderLegacyText(string message) =>
+            message.Length != 0 && ReadyAliases.Value.Contains(message) ? LanguageService.T("Ready") : message;
+
+        internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent);
 
         public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(3);
         private static readonly State Shared = new();
@@ -28,6 +40,7 @@ namespace OptimizerWpf.Services
         }
         public static (string Message, bool Busy) Snapshot() => Shared.Snapshot();
         internal static (int Count, string[] Active, string Notice, string[] Recent) Details() => Shared.Details();
+        internal static StatusFrame Capture() => Shared.Capture();
         public static void SetBusy(string message) => Shared.SetBusy(message);
         public static void SetIdle(string message) => Shared.SetIdle(message);
         public static void Report(string message) => Shared.Report(message);
@@ -70,27 +83,34 @@ namespace OptimizerWpf.Services
 
             internal (int Count, string[] Active, string Notice, string[] Recent) Details()
             {
-                lock (_lock)
-                {
-                    Prune();
-                    return (_active.Count, _active.Select(e => e.Display).ToArray(),
-                        _notice, _recent.Reverse().ToArray());
-                }
+                var frame = Capture();
+                return (frame.Count, frame.Active, frame.Notice, frame.Recent);
             }
 
             // Only abandoned legacy entries can expire. A tracked backup may run for hours.
             private void Prune() => _active.RemoveAll(e => e.Legacy && DateTime.UtcNow - e.Started > StaleAfter);
 
-            internal (string Message, bool Busy) Snapshot()
+            internal StatusFrame Capture()
             {
                 lock (_lock)
                 {
                     Prune();
-                    bool busy = _active.Count != 0;
-                    var text = busy ? Combine() : _idleMessage;
-                    if (busy && !string.IsNullOrWhiteSpace(_notice)) text += "  •  " + _notice;
-                    return (text, busy);
+                    var active = _active.Select(e => e.Display).ToArray();
+                    var busy = active.Length != 0;
+                    var notice = RenderLegacyText(_notice);
+                    var message = busy
+                        ? string.Join("  •  ", active.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
+                        : RenderLegacyText(_idleMessage);
+                    if (busy && !string.IsNullOrWhiteSpace(notice)) message += "  •  " + notice;
+                    return new StatusFrame(message, busy, active.Length, active, notice,
+                        _recent.Reverse().Select(RenderLegacyText).ToArray());
                 }
+            }
+
+            internal (string Message, bool Busy) Snapshot()
+            {
+                var frame = Capture();
+                return (frame.Message, frame.Busy);
             }
 
             private void Publish()
@@ -156,7 +176,6 @@ namespace OptimizerWpf.Services
                 return new Scope(this, entry);
             }
 
-            private string Combine() => string.Join("  •  ", _active.Select(e => e.Display).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct());
             internal void Update(Scope scope, string message, Func<string>? render = null)
             {
                 lock (_lock)
