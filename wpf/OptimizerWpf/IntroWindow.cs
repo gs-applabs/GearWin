@@ -54,6 +54,38 @@ internal sealed class IntroWindow : Window
         "hindi" => "छोड़ें", _ => "Skip"
     };
 
+    // The approved look of the family intro (intro.css of the other apps), not the classic Windows button.
+    private const string SkipTemplate = """
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+          <Grid>
+            <Border x:Name="Focus" Margin="-3" CornerRadius="9" BorderThickness="2" BorderBrush="#79DDFF" Visibility="Collapsed"/>
+            <Border x:Name="Face" CornerRadius="6" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                    Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#79DDFF"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+        """;
+
+    internal static Button SkipButton(string? language, double width, double height) => new()
+    {
+        Content = SkipLabel(language) + " ⏵",
+        Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(SkipTemplate),
+        Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x10, 0x1B, 0x30)),
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0x79, 0x96, 0xB6)),
+        Foreground = new SolidColorBrush(Color.FromRgb(0xEE, 0xF6, 0xFF)),
+        FontFamily = new FontFamily("Segoe UI"), FontSize = 14, FontWeight = FontWeights.Medium,
+        Padding = new Thickness(14, 7, 14, 7), Cursor = Cursors.Hand, FocusVisualStyle = null,
+        FlowDirection = string.Equals(language, "arabic", StringComparison.OrdinalIgnoreCase) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, height * 0.03, width * 0.02, 0)
+    };
+
     internal IntroWindow(string? language)
     {
         Title = "GearWin · GS App Labs";
@@ -68,9 +100,7 @@ internal sealed class IntroWindow : Window
         var root = new Grid { Width = width, Height = width * 9 / 16 };
         root.Children.Add(_poster);
         _root = root;
-        var skip = new Button { Content = SkipLabel(language), Padding = new Thickness(12, 6, 12, 6),
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(10) };
+        var skip = SkipButton(language, root.Width, root.Height);
         skip.Click += (_, _) => Finish();
         root.Children.Add(skip);
         Content = root;
