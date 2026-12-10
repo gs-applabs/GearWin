@@ -14,6 +14,7 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<ViveCandidateRow> _candidateRows = new();
         private bool _busy;
         private bool _closed;
+        private bool _recoveryBlocked;
         private System.Threading.CancellationTokenSource? _manualRefresh;
         private readonly System.Threading.CancellationTokenSource _windowLifetime = new();
 
@@ -22,7 +23,7 @@ namespace OptimizerWpf.Views
             if (_busy || _closed) return false;
             _busy = true;
             ListFeatures.IsEnabled = false;
-            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = false;
+            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = BtnRecoverPending.IsEnabled = false;
             return true;
         }
 
@@ -30,8 +31,8 @@ namespace OptimizerWpf.Views
         {
             _busy = false;
             if (_closed) { _windowLifetime.Dispose(); return; }
-            ListFeatures.IsEnabled = true;
-            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = true;
+            RefreshRecoveryState();
+            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = true;
         }
 
         protected override void OnClosed(System.EventArgs e)
@@ -74,7 +75,55 @@ namespace OptimizerWpf.Views
             // επαλήθευση πάνω σε συγκεκριμένο build από τον ίδιο τον προγραμματιστή αυτού του port.
             var build = System.Environment.OSVersion.Version.Build;
             TxtBuildInfo.Text = $"Windows Build: {build}{LanguageService.T("Vive_BuildInfoSuffix")}";
+            RefreshRecoveryState();
             Loaded += InitialRefresh;
+        }
+
+        private void RefreshRecoveryState()
+        {
+            ViveMutationJournal? journal = null;
+            bool readable = true;
+            try { journal = ViveToolService.ReadPendingRecovery(); }
+            catch (System.Exception ex)
+            {
+                readable = false;
+                System.Diagnostics.Trace.TraceWarning("ViVeTool journal unavailable: " + ex.GetType().Name);
+            }
+            _recoveryBlocked = !readable || journal != null;
+            ListFeatures.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = !_busy && !_recoveryBlocked;
+            BtnRecoverPending.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
+            BtnRecoverPending.IsEnabled = !_busy && readable && journal is { Attempted: > 0 } &&
+                journal.Build == System.Environment.OSVersion.Version.Build;
+            TxtRecoveryJournal.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
+            TxtRecoveryJournal.Text = _recoveryBlocked
+                ? LanguageService.T("Health_RestoreFailed") + System.Environment.NewLine +
+                    ProtectedOperationJournal.PathFor("vivetool-user-transaction")
+                : "";
+        }
+
+        private async void BtnRecoverPending_Click(object sender, RoutedEventArgs e)
+        {
+            if (!TryBegin()) return;
+            try
+            {
+                var reviewed = ViveToolService.ReadPendingRecovery();
+                if (reviewed == null || reviewed.Attempted == 0 ||
+                    reviewed.Build != System.Environment.OSVersion.Version.Build) return;
+                var preview = string.Join(System.Environment.NewLine, reviewed.Plan.Split('\n').Take(reviewed.Attempted));
+                if (!ConfirmFeatureChange(LanguageService.T("Health_RestoreBackup") + System.Environment.NewLine + preview)) return;
+                using var activity = StatusService.BeginKeyScope("Health_RestoreBackup");
+                var outcome = await ViveToolService.RecoverPendingAsync(reviewed);
+                var key = outcome == ViveMutationOutcome.RolledBack ? "Health_RestoreDone" : "Health_RestoreFailed";
+                activity.EndKey(key);
+                if (_closed) return;
+                InvalidateAllRows();
+                InvalidateResearchRows();
+                TxtStatus.Text = LanguageService.T(key);
+                ThemedMessageBox.Show(LanguageService.T(key), LanguageService.T("Health_RestoreBackup"),
+                    MessageBoxButton.OK, outcome == ViveMutationOutcome.RolledBack ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (System.Exception ex) { ReportFailure(ex); }
+            finally { EndOperation(); }
         }
 
         private void InitialRefresh(object sender, RoutedEventArgs e)
@@ -222,6 +271,7 @@ namespace OptimizerWpf.Views
         private async void FeatureToggle_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Win11ToggleSwitch toggle || toggle.Tag is not ViveFeatureRow row) return;
+            if (_recoveryBlocked) { row.IsOn = row.State == ViveFeatureState.Enabled; return; }
             var enable = toggle.IsChecked;
             if (!TryBegin()) { row.IsOn = row.State == ViveFeatureState.Enabled; return; }
             try
@@ -265,6 +315,7 @@ namespace OptimizerWpf.Views
         {
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): δεχόταν οποιοδήποτε μη-κενό κείμενο - port της
             // επικύρωσης του ps1 original (~17609/17618, regex ^\d{4,10}$) πριν σταλεί στο ViVeTool.
+            if (_recoveryBlocked) return;
             var id = TxtCustomId.Text.Trim();
             if (!ViveToolService.ValidId(id))
             {
