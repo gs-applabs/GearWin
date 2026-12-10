@@ -451,9 +451,16 @@
     </Style>
 
     <!-- Accent (primary/CTA) button - solid accent fill -->
+    <!-- Single shared accent action adapter: keep the existing GearWin template,
+         auto-fit behavior, skin borders, keyboard focus and actual surface contrast. -->
     <Style x:Key="AccentButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OpsisAccentBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentSurfaceTextBrush}"/>
+    </Style>
+
+    <!-- Opt-in table surface contract. Local columns and selection behavior remain owned by each view. -->
+    <Style x:Key="GearWinSharedTableStyle" TargetType="DataGrid" BasedOn="{StaticResource OpsisDataGridStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource CardTitleTextBrush}"/>
     </Style>
 
     <!-- Theme-aware row for the theme picker popup's ListBox (see MainWindow.xaml BtnThemePicker) -
