@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "774055489ca327b7537eeb4d766ab08248bf6391",
-  "lastTestedBaseline": "782edfcca74e8275afa5ac33a6cb1e08d199fa41",
+  "sourceCandidate": "6448acbce53dd3ac9d6cd8fb6f3e8af0640cebaf",
+  "lastTestedBaseline": "f08240ce13cd48bae701ea2563ddeac14e95fbca",
   "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
   "totals": {
     "implemented": 36,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Existing navigation/settings reused; full native verification absent"
+      "proof": "PASS 15 6448acbc restores focus to visible selected tab or hamburger when menu-mode transition hides focused shortcut surface, without stealing editor focus. Existing persisted mode/position preserved. Full native focus/persistence matrix not yet accepted."
     },
     {
       "id": "GW73-01-07",
@@ -235,8 +235,8 @@
       "package": "GW73-03",
       "task": "Native VM rendering and accessibility evidence",
       "implementation": "partial",
-      "evidence": "open",
-      "proof": "No isolated scene acceptance"
+      "evidence": "pending",
+      "proof": "PASS 15 native UI sweep now hosts real HardwareSnapshotScene using fixture inventory; checks four accessible text rows, actual WPF tier/contrast fallback, screenshot, hide/show, language refresh while hidden and unload. New run pending."
     },
     {
       "id": "GW73-03-07",
@@ -250,9 +250,9 @@
       "id": "GW73-03-08",
       "package": "GW73-03",
       "task": "Measure hidden/idle CPU GPU memory budgets",
-      "implementation": "open",
+      "implementation": "partial",
       "evidence": "open",
-      "proof": "No exact scene performance evidence"
+      "proof": "PASS 15 coalesces palette/language/render-tier refresh and aborts queued render work on hide/unload; hidden scene retains no children in native fixture. Exact CPU/GPU/memory budget measurements still absent."
     },
     {
       "id": "GW73-04-01",
@@ -308,7 +308,7 @@
       "task": "Transactional exact prior user override rollback",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "Four initial transaction regressions passed on 782edfcc (CI 48491161670); PASS 14 fc6c3511 and 6bfd9b4a add durable admitted-prefix checkpoints, same-build explicit recovery preview and full readback; 77405548 refuses when ViVeTool process may still be active. Legacy/uncheckpointed journal and unsupported states stay blocked. New recovery tests pending, no native build acceptance."
+      "proof": "PASS 13 exact focused 48491563884 passed 2114 desktop incl five transaction tests and 7 classification cases. PASS 14 extends with explicit recovery; PASS 15 differentiates newly checkpointed zero-attempt journals from legacy uncheckpointed records, verifies consent in each of three mutation paths. Exact new recovery tests and native build matrix pending."
     },
     {
       "id": "GW73-04-08",
@@ -364,15 +364,15 @@
       "task": "Cross-feature rollback and repair coverage",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 14 adds guarded interrupted-process recovery in existing ViVeTool window, with explicit confirmation and protected journal, blocks uncertain or legacy state, surviving CLI check. Cross-feature audit and real crash/restore validation outstanding."
+      "proof": "PASS 15 adds safe zero-attempt journal clearing without mutation; legacy uncheckpointed journals stay blocked. Full cross-feature repair and crash validation not accepted."
     },
     {
       "id": "GW73-05-07",
       "package": "GW73-05",
       "task": "Current exact development security audit and non-admin tests",
       "implementation": "partial",
-      "evidence": "pending",
-      "proof": "PASS 14 77405548 enables existing strict security-scan on dev/gearwin-7.3.0 (build exact source, SHA256, Defender fresh signatures, secrets and vulnerable NuGet); run 48492621867 started. Non-admin and scan completion outstanding."
+      "evidence": "partial",
+      "proof": "Exact PASS 14 security-scan 48492786163 SUCCESS: Defender 2 completed scans, no detection; trace clean, gitleaks no leaks, both projects no known vulnerable packages. PASS 15 exact scan and non-admin native test outstanding."
     },
     {
       "id": "GW73-05-08",
