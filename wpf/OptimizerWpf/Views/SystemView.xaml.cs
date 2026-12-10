@@ -805,7 +805,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             button.IsEnabled = false;
-            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Sys_Shredding")}{row.Path}...");
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_Shredding"), StatusService.Part.Literal(row.Path), StatusService.Part.Literal("..."));
             try
             {
                 var outcome = await FileShredderService.ShredDetailedAsync(row.Path);

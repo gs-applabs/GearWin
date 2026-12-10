@@ -854,7 +854,8 @@ namespace OptimizerWpf.Views
                 var catIndex = IsWindowsSource(row.Update) ? 1 : 0;
                 catDone[catIndex]++;
                 int completedInCategory = catDone[catIndex], totalInCategory = catTotal[catIndex];
-                progressScope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"), completedInCategory, totalInCategory, row.Update.Name));
+                progressScope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"),
+                    StatusService.Part.Literal(completedInCategory.ToString()), StatusService.Part.Literal(totalInCategory.ToString()), StatusService.Part.Literal(row.Update.Name));
                 AppScan.SetStatus($"{LanguageService.T("Opt_UpgradingPrefix")}{row.Update.Name}... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})");
 
                 if (string.Equals(row.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase))
@@ -958,8 +959,9 @@ namespace OptimizerWpf.Views
             var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted);
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
             var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0;
-            AppScan.SetStatus(summary.Replace(Environment.NewLine, " | "));
-            _updateActivity?.EndParts(BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled));
+            var resultParts = BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled);
+            AppScan.SetStatusParts(resultParts);
+            _updateActivity?.EndParts(resultParts);
             _updateActivity = null;   // 6.9.1: η γραμμή κατάστασης δείχνει το αποτέλεσμα
             s_rescanPending = true;
             ApplyGearUi();
@@ -983,7 +985,8 @@ namespace OptimizerWpf.Views
                 if (ct.IsCancellationRequested) break;
                 i++;
                 int completedDriver = i, totalDrivers = rows.Count;
-                scope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), completedDriver, totalDrivers, row.Title));
+                scope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key("Opt_FilterDrivers"),
+                    StatusService.Part.Literal(completedDriver.ToString()), StatusService.Part.Literal(totalDrivers.ToString()), StatusService.Part.Literal(row.Title));
                 bool done;
                 string? problem;
                 try
@@ -1154,9 +1157,18 @@ namespace OptimizerWpf.Views
             var scope = StatusService.BeginKeyScope("Opt_CheckingVendorSources");
             s_driverScope = scope;
             var ticked = UpdateSelection.Ticked(_driverUpdates);
-            try { await ScanDriversCoreAsync(s_driverCts.Token); }
-            catch (OperationCanceledException) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus(LanguageService.T("Health_ToolCancelled")); }
-            catch (Exception ex) { UpdatesHubService.ReportDriverScan(null); DriverScan.SetStatus($"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}"); }
+            StatusService.Part[] result = Array.Empty<StatusService.Part>();
+            try { result = await ScanDriversCoreAsync(s_driverCts.Token); }
+            catch (OperationCanceledException)
+            {
+                UpdatesHubService.ReportDriverScan(null);
+                result = new[] { StatusService.Part.Key("Health_ToolCancelled") };
+            }
+            catch (Exception ex)
+            {
+                UpdatesHubService.ReportDriverScan(null);
+                result = new[] { StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(UserError.Text(ex)) };
+            }
             finally
             {
                 // A rescan keeps the drivers the user had ticked, if exactly those are offered again.
@@ -1165,14 +1177,18 @@ namespace OptimizerWpf.Views
                 s_driverCts = null;
                 s_driverScope = null;
                 // 6.9.0: η γραμμή κατάστασης δείχνει το αποτέλεσμα όταν τελειώσει η σάρωση (όχι «παγωμένο» μήνυμα προόδου)
-                if (DriverScan.Status is string result) scope.End(result); else scope.EndKey("Ready");
-                DriverScan.End();
+                try
+                {
+                    DriverScan.SetStatusParts(result);
+                    if (result.Length > 0) scope.EndParts(result); else scope.EndKey("Ready");
+                }
+                finally { scope.Dispose(); DriverScan.End(); }
             }
         }
 
         private static StatusService.Scope? s_driverScope;
 
-        private async Task ScanDriversCoreAsync(System.Threading.CancellationToken ct)
+        private async Task<StatusService.Part[]> ScanDriversCoreAsync(System.Threading.CancellationToken ct)
         {
             _driverUpdates.Clear();
             TxtVendorExtra.Text = "";
@@ -1182,7 +1198,7 @@ namespace OptimizerWpf.Views
             // IObit Driver Booster") - AMD/NVIDIA τρέχουν ΠΡΩΤΑ (ίδια σειρά με το ps1's Complete-
             // DriverScan, "εμφανίζεται πάντα πρώτη") ώστε τα ονόματα GPU τους να είναι διαθέσιμα για
             // trust-overlap πριν προστεθούν τα WU αποτελέσματα.
-            DriverScan.SetStatus(LanguageService.T("Opt_CheckingVendorSources"));
+            DriverScan.SetStatusParts(StatusService.Part.Key("Opt_CheckingVendorSources"));
             s_driverScope?.UpdateKey("Opt_ScanningVendorSources");
             UpdatesHubService.ReportDriverScan(null);
             s_vendorCache = null;
@@ -1214,7 +1230,7 @@ namespace OptimizerWpf.Views
                 });
             }
 
-            DriverScan.SetStatus(LanguageService.T("Opt_CheckingWuDrivers"));
+            DriverScan.SetStatusParts(StatusService.Part.Key("Opt_CheckingWuDrivers"));
             s_driverScope?.UpdateKey("Opt_ScanningWuDrivers");
             var wuResult = await DriverService.ScanCoordinatedAsync(CorePriority.User, ct);
             foreach (var u in wuResult.Updates)
@@ -1233,10 +1249,10 @@ namespace OptimizerWpf.Views
                 });
             }
 
-            DriverScan.SetStatus(LanguageService.T("Opt_EnumeratingDevices"));
+            DriverScan.SetStatusParts(StatusService.Part.Key("Opt_EnumeratingDevices"));
             s_driverScope?.UpdateKey("Opt_EnumeratingDevicesShort");
             var devices = await DriverService.GetSystemDevicesAsync(ct);
-            var progress = new Progress<string>(name => s_driverScope?.UpdateLocalized(() => $"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
+            var progress = new Progress<string>(name => s_driverScope?.UpdateParts(StatusService.Part.Key("Opt_CheckingCatalogPrefix"), StatusService.Part.Literal(name), StatusService.Part.Literal("...")));
             var (candidates, looksBlocked) = await DriverService.ScanCatalogAsync(devices, progress, ct);
             foreach (var c in candidates)
                 _driverUpdates.Add(new UnifiedDriverRow
@@ -1272,25 +1288,30 @@ namespace OptimizerWpf.Views
                     VendorDownloadUrl = sdioScan.ReportPath,
                 });
 
-            var parts = new List<string>();
-            parts.Add(wuResult.PolicyBlocked
-                ? LanguageService.T("Opt_WuPolicyBlocked")
-                : $"Windows Update: {wuResult.Updates.Count}{LanguageService.T("Opt_UpdatesSuffix")}" +
-                    (wuResult.ScanSucceeded ? "" : $" · {LanguageService.T("Opt_Unknown")}"));
-            parts.Add($"Update Catalog: {candidates.Count}" + (looksBlocked
-                ? $" · {LanguageService.T("Opt_Unknown")}" : $"{LanguageService.T("Opt_CatalogUpdatesMid")}{devices.Count}{LanguageService.T("Opt_CatalogUpdatesSuffix")}"));
-            var unversioned = devices.Count(d => !DriverService.KnownDriverVersion(d.CurrentVersion));
-            if (unversioned > 0) parts.Add(string.Format(LanguageService.T("Drv_Unversioned"), unversioned));
-            if (vendor.HasKnownProviderFailure) parts.Add("OEM / vendor: " + LanguageService.T("Opt_Unknown"));
+            var parts = new List<StatusService.Part>();
+            void Literal(string text) => parts.Add(StatusService.Part.Literal(text));
+            void Key(string key) => parts.Add(StatusService.Part.Key(key));
             bool incomplete = looksBlocked || wuResult.PolicyBlocked || !wuResult.ScanSucceeded || vendor.HasKnownProviderFailure;
             ct.ThrowIfCancellationRequested();
-            DriverScan.SetStatus(_driverUpdates.Count == 0
-                ? $"{LanguageService.T(incomplete ? "Opt_Unknown" : "Opt_NoDriverUpdatesFound")} {string.Join(" ", parts)}"
-                : $"{LanguageService.T("Opt_DriverUpdatesFoundPrefix")}{_driverUpdates.Count}{LanguageService.T("Opt_DriverUpdatesFoundSuffix")} {string.Join(" ", parts)}");
+            if (_driverUpdates.Count == 0) Key(incomplete ? "Opt_Unknown" : "Opt_NoDriverUpdatesFound");
+            else { Key("Opt_DriverUpdatesFoundPrefix"); Literal(_driverUpdates.Count.ToString()); Key("Opt_DriverUpdatesFoundSuffix"); }
+            Literal(" ");
+            if (wuResult.PolicyBlocked) Key("Opt_WuPolicyBlocked");
+            else
+            {
+                Literal($"Windows Update: {wuResult.Updates.Count}"); Key("Opt_UpdatesSuffix");
+                if (!wuResult.ScanSucceeded) { Literal(" · "); Key("Opt_Unknown"); }
+            }
+            Literal($" Update Catalog: {candidates.Count}");
+            if (looksBlocked) { Literal(" · "); Key("Opt_Unknown"); }
+            else { Key("Opt_CatalogUpdatesMid"); Literal(devices.Count.ToString()); Key("Opt_CatalogUpdatesSuffix"); }
+            var unversioned = devices.Count(d => !DriverService.KnownDriverVersion(d.CurrentVersion));
+            if (unversioned > 0) { Literal(" "); parts.Add(StatusService.Part.Format("Drv_Unversioned", unversioned.ToString())); }
+            if (vendor.HasKnownProviderFailure) { Literal(" OEM / vendor: "); Key("Opt_Unknown"); }
             UpdatesHubService.ReportDriverScan(incomplete ? null : _driverUpdates.Count);
             s_vendorCache = vendor;
-
             ShowVendorExtras(vendor);
+            return parts.ToArray();
         }
 
         // Dell Command Update / SDIO / OEM (Lenovo/HP) - port των αντίστοιχων ενοτήτων του
@@ -1452,7 +1473,7 @@ namespace OptimizerWpf.Views
                 }
                 var installingText = $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}";
                 TxtDriverStatus.Text = installingText;
-                using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_WuInstallingPrefix")}{row.WuUpdate.Title}");
+                using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_WuInstallingPrefix"), StatusService.Part.Literal(row.WuUpdate.Title));
                 bool installed;
                 string? problem;
                 try
@@ -1500,7 +1521,7 @@ namespace OptimizerWpf.Views
                 return;
             }
 
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Opt_DownloadVerifyInstallPrefix")}{candidate.Title}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_DownloadVerifyInstallPrefix"), StatusService.Part.Literal(candidate.Title), StatusService.Part.Literal("..."));
             var ok = await DriverService.InstallCatalogDriverAsync(candidate);
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
             activity.EndKey("Ready");

@@ -15,7 +15,12 @@ namespace OptimizerWpf.Services
         public bool Busy { get; private set; }
         public bool Installing { get; private set; }
         /// <summary>Τελευταίο μήνυμα κατάστασης (επιβιώνει της αλλαγής καρτέλας). null = κανένα ακόμα.</summary>
-        public string? Status { get; private set; }
+        private string? _status;
+        private StatusService.Part[]? _statusParts;
+        public string? Status
+        {
+            get { lock (_gate) return _statusParts == null ? _status : StatusService.RenderParts(_statusParts); }
+        }
 
         /// <summary>Ενεργοποιείται (στο νήμα που κάλεσε την αλλαγή) όταν αλλάξει η κατάσταση ή το μήνυμα.</summary>
         public event Action? Changed;
@@ -41,14 +46,20 @@ namespace OptimizerWpf.Services
 
         public void SetStatus(string? text)
         {
-            lock (_gate) Status = text;
+            lock (_gate) { _status = text; _statusParts = null; }
+            Changed?.Invoke();
+        }
+
+        internal void SetStatusParts(params StatusService.Part[] parts)
+        {
+            lock (_gate) { _status = null; _statusParts = StatusService.CopyParts(parts); }
             Changed?.Invoke();
         }
 
         /// <summary>Μόνο για δοκιμές: επαναφορά σε αρχική κατάσταση.</summary>
         internal void Reset()
         {
-            lock (_gate) { Busy = false; Installing = false; Status = null; }
+            lock (_gate) { Busy = false; Installing = false; _status = null; _statusParts = null; }
             Changed = null;
         }
     }

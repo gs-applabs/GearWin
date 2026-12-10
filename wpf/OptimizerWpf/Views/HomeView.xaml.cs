@@ -965,7 +965,7 @@ namespace OptimizerWpf.Views
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Home_DiskAnalysisBusyPrefix"), StatusService.Part.Literal(driveName), StatusService.Part.Literal("..."));
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;

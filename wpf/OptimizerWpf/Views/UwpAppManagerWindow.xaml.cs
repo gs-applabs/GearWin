@@ -62,7 +62,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show($"{LanguageService.T("Uwp_UninstallConfirmPrefix")}{app.PackageFullName};", LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             _scanning = true;
             button.IsEnabled = false;
-            using var busy = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Uwp_UninstallConfirmPrefix")}{app.PackageFullName}...");
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Uwp_UninstallConfirmPrefix"), StatusService.Part.Literal(app.PackageFullName), StatusService.Part.Literal("..."));
             try
             {
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)

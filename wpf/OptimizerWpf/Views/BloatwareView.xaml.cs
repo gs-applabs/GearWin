@@ -180,7 +180,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_InstallingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
@@ -199,7 +199,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginLocalizedScope(() => $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_RemovingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
