@@ -39,7 +39,9 @@ namespace OptimizerWpf.Tests
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
-            if (parsed.IsPrerelease || current == "7.1.0.2")
+            Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.2"));
+            Assert.Contains("## v7.1.0.2 ", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
+            if (parsed.IsPrerelease)
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
                 Assert.Contains("x:Name=\"CurrentCandidateVersion\"", tab);
@@ -51,15 +53,10 @@ namespace OptimizerWpf.Tests
                     @"^## v(\d+\.\d+\.\d+)\s", RegexOptions.Multiline)
                     .Select(m => Version.Parse(m.Groups[1].Value)).Max();
                 Assert.NotNull(stable);
-                if (current == "7.1.0.2") Assert.Equal(new Version(7, 1, 0), versions[0]);
-                else Assert.Equal(stable, versions[0]);
+                Assert.Equal(stable, versions[0]);
                 Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
-                if (current == "7.1.0.2")
-                {
-                    Assert.Contains("## Unreleased — 7.1.0.2", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
-                    Assert.Equal("710", keys[0]);
-                }
             }
+            else if (current == "7.1.0.2") Assert.Equal("710", keys[0]);
             else Assert.Equal(current.Replace(".", ""), keys[0]);
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);

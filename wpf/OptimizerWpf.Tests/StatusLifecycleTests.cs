@@ -184,6 +184,31 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void ActivityHistoryUsesImmutableCatalogLabelsAndExcludesIdleCompletion()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("el");
+            state.ReportKey("Ready");
+            using var work = state.BeginScope("", () => string.Format(LanguageService.T("Core_WaitingStatus"), LanguageService.T("Core_HardwareCheck")), true,
+                "Core_WaitingStatus", "Core_HardwareCheck");
+            var snapshot = state.CaptureActivityHistory();
+            Assert.Single(snapshot);
+            work.UpdateCatalog("Core_RunningStatus", "Core_HardwareCheck");
+            var running = state.CaptureActivityHistory();
+            work.Dispose();
+            Assert.Empty(state.CaptureActivityHistory());
+            LanguageService.SetLanguage("en");
+            Assert.Equal(string.Format(LanguageService.T("Core_WaitingStatus"), LanguageService.T("Core_HardwareCheck")), ActionLogService.RenderLabels(snapshot));
+            Assert.Equal(string.Format(LanguageService.T("Core_RunningStatus"), LanguageService.T("Core_HardwareCheck")), ActionLogService.RenderLabels(running));
+            Assert.DoesNotContain(LanguageService.T("Ready"), ActionLogService.RenderLabels(running));
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void CompositeResultsRetainLiteralDataAndTranslateAllKeys()
     {
         var state = new StatusService.State();
