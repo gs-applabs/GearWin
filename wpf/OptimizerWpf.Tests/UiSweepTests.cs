@@ -118,11 +118,13 @@ namespace OptimizerWpf.Tests
                     var oldPosition = settings.SidebarPosition;
                     var oldSidebar = settings.SidebarEnabled;
                     var oldPair = ThemeManager.CurrentPair;
+                    int contrastChecks = 0, compactCaptures = 0;
                     try
                     {
                         var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("StatusDetailsToggle");
                         var scroll = (ScrollViewer)window.FindName("StatusScroll");
                         var details = (TextBox)window.FindName("TxtStatusDetails");
+                        var statusText = (TextBlock)window.FindName("TxtStatus");
                         foreach (var pair in ThemeCatalog.AllIncludingSkins)
                         {
                             ThemeManager.PreviewTheme(pair);
@@ -135,7 +137,7 @@ namespace OptimizerWpf.Tests
                                 {
                                     settings.MenuMode = menu;
                                     settings.SidebarPosition = position;
-                                    settings.SidebarEnabled = menu == "Sidebar";
+                                    settings.SidebarEnabled = menu != "Classic";
                                     window.ApplyMenuModeVisibility();
                                     foreach (var language in new[] { "en", "ar" })
                                     {
@@ -152,6 +154,16 @@ namespace OptimizerWpf.Tests
                                                 Pump(20);
                                                 window.UpdateLayout();
                                                 statusLayouts++;
+                                                contrastChecks++;
+                                                if (statusText.Foreground is not SolidColorBrush statusBrush ||
+                                                    window.TryFindResource("CardBgBrush") is not SolidColorBrush cardBrush ||
+                                                    OpsisThemeBridge.ContrastRatio(statusBrush.Color, cardBrush.Color) < 4.5)
+                                                    failures.Add($"{where}: status contrast below 4.5:1");
+                                                if (width == 960 && language == "en" && menu == "Classic")
+                                                {
+                                                    Save(window, Path.Combine(output, $"compact-{compactCaptures:D2}.png"));
+                                                    compactCaptures++;
+                                                }
                                                 if (!toggle.IsVisible || !details.IsVisible || details.ActualWidth <= 0 ||
                                                     !details.Text.Contains(message, StringComparison.Ordinal) ||
                                                     scroll.ScrollableWidth <= 0)
@@ -177,6 +189,11 @@ namespace OptimizerWpf.Tests
                         window.ApplyMenuModeVisibility();
                     }
 
+                    Console.WriteLine($"Native status contrast cases: {contrastChecks}; compact theme screenshots: {compactCaptures}");
+                    if (contrastChecks != ThemeCatalog.AllIncludingSkins.Count * 2 * 4 * 2 * 2 ||
+                        compactCaptures != ThemeCatalog.AllIncludingSkins.Count * 2)
+                        failures.Add("Native status contrast/compact matrix incomplete");
+
                     where = "navigation focus restoration";
                     try
                     {
@@ -199,13 +216,13 @@ namespace OptimizerWpf.Tests
                             var tabs = (StackPanel)window.FindName("TabStrip");
                             var hamburger = (Button)window.FindName("BtnHamburger");
                             if (!tabs.IsKeyboardFocusWithin && !hamburger.IsKeyboardFocused)
-                                failures.Add($"{where}: hidden sidebar stranded navigation focus");
+                                failures.Add($"{where}: hidden sidebar stranded navigation focus; actual={System.Windows.Input.Keyboard.FocusedElement}, sidebar={sidebar.IsKeyboardFocusWithin}, tabs={tabs.IsKeyboardFocusWithin}");
                         }
                         foreach (var (menu, position) in new[] { ("Classic", "Left"), ("Sidebar", "Left"), ("Sidebar", "Right"), ("HorizontalModern", "Right") })
                         {
                             settings.MenuMode = menu;
                             settings.SidebarPosition = position;
-                            settings.SidebarEnabled = menu == "Sidebar";
+                            settings.SidebarEnabled = menu != "Classic";
                             var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
                             if (restored.MenuMode != menu || restored.SidebarPosition != position || restored.SidebarEnabled != settings.SidebarEnabled)
                                 failures.Add($"{where}: settings roundtrip lost {menu}/{position}");
@@ -289,6 +306,12 @@ namespace OptimizerWpf.Tests
                     Pump(50);
                     if (!status.Text.Contains("gearwin-literal-result", StringComparison.Ordinal))
                         failures.Add($"{where}: literal completion replaced; actual='{status.Text}', active={string.Join("|", StatusService.Capture().Active)}, foreground={StatusService.Capture().ForegroundCount}, completion={StatusService.Capture().Completion}");
+                    using (var scope = StatusService.BeginScope("fixture"))
+                        scope.EndFormat("Opt_UninstallDone", "driver-fixture");
+                    LanguageService.SetLanguage("fr");
+                    Pump(50);
+                    if (!status.Text.Contains(string.Format(LanguageService.T("Opt_UninstallDone"), "driver-fixture"), StringComparison.Ordinal))
+                        failures.Add($"{where}: formatted completion replaced or stale");
                     LanguageService.SetLanguage("el");
                     dialogs.Stop();
                     window.Close();

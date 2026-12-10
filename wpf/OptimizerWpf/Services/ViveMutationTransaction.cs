@@ -46,7 +46,8 @@ internal static class ViveMutationTransaction
         while (i < lines.Length)
         {
             var header = Regex.Match(lines[i++], @"^\[([0-9]+)\](?:\s+\(.+\))?$");
-            if (!header.Success || !ViveToolService.ValidId(header.Groups[1].Value) || i + 2 >= lines.Length) return null;
+            if (!header.Success || !uint.TryParse(header.Groups[1].Value, out var numericId) ||
+                numericId == 0 || header.Groups[1].Value != numericId.ToString(System.Globalization.CultureInfo.InvariantCulture) || i + 2 >= lines.Length) return null;
             var id = header.Groups[1].Value;
             if (!Regex.IsMatch(lines[i++], @"^Priority\s*:\s*User \(8\)$")) return null;
             var state = lines[i++] switch

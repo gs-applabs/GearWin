@@ -853,7 +853,8 @@ namespace OptimizerWpf.Views
                 started++;
                 var catIndex = IsWindowsSource(row.Update) ? 1 : 0;
                 catDone[catIndex]++;
-                progressScope.Update(string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"), catDone[catIndex], catTotal[catIndex], row.Update.Name));
+                int completedInCategory = catDone[catIndex], totalInCategory = catTotal[catIndex];
+                progressScope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T(catIndex == 1 ? "Opt_FilterWindows" : "Opt_FilterApps"), completedInCategory, totalInCategory, row.Update.Name));
                 AppScan.SetStatus($"{LanguageService.T("Opt_UpgradingPrefix")}{row.Update.Name}... ({succeeded.Count + failed.Count + openedInStore.Count + 1}/{selected.Count})");
 
                 if (string.Equals(row.Update.Source, "msstore", StringComparison.OrdinalIgnoreCase))
@@ -973,7 +974,8 @@ namespace OptimizerWpf.Views
             {
                 if (ct.IsCancellationRequested) break;
                 i++;
-                scope.Update(string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), i, rows.Count, row.Title));
+                int completedDriver = i, totalDrivers = rows.Count;
+                scope.UpdateLocalized(() => string.Format(LanguageService.T("Opt_UpdateProgress"), LanguageService.T("Opt_FilterDrivers"), completedDriver, totalDrivers, row.Title));
                 bool done;
                 string? problem;
                 try
@@ -987,7 +989,7 @@ namespace OptimizerWpf.Views
                     !done ? "failed" : row.WuUpdate != null ? "installed" : "accepted; active version not necessarily verified");
                 if (done) { okNames.Add(row.Title); _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); } else failNames.Add(problem == null ? row.Title : row.Title + " · " + problem);
             }
-            scope.End($"{LanguageService.T("Opt_FilterDrivers")}: {okNames.Count} / {rows.Count}" + (failNames.Count > 0 ? $" ({failNames.Count})" : ""));
+            scope.EndKeySuffix("Opt_FilterDrivers", $": {okNames.Count} / {rows.Count}" + (failNames.Count > 0 ? $" ({failNames.Count})" : ""));
             return (okNames, failNames);
         }
 
@@ -1226,7 +1228,7 @@ namespace OptimizerWpf.Views
             DriverScan.SetStatus(LanguageService.T("Opt_EnumeratingDevices"));
             s_driverScope?.UpdateKey("Opt_EnumeratingDevicesShort");
             var devices = await DriverService.GetSystemDevicesAsync(ct);
-            var progress = new Progress<string>(name => s_driverScope?.Update($"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
+            var progress = new Progress<string>(name => s_driverScope?.UpdateLocalized(() => $"{LanguageService.T("Opt_CheckingCatalogPrefix")}{name}..."));
             var (candidates, looksBlocked) = await DriverService.ScanCatalogAsync(devices, progress, ct);
             foreach (var c in candidates)
                 _driverUpdates.Add(new UnifiedDriverRow

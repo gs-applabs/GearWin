@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "bfb5ff66a8501ad144a1211f93ac87783e4c55a8",
-  "lastTestedBaseline": "bfb5ff66a8501ad144a1211f93ac87783e4c55a8",
-  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 17 focused and security passed; native and installer pending at inspection. PASS 18 changes await exact CI.",
+  "sourceCandidate": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
+  "lastTestedBaseline": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
+  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 18 focused, installer and security passed; native focus failed at inspection. PASS 19 changes await exact CI.",
   "totals": {
     "implemented": 39,
     "verified": 39,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 adds actual sidebar keyboard focus transition to Classic and checks four menu/position settings serialization roundtrips in native test. Exact CI and full all-layout/editor-focus matrix still pending."
+      "proof": "PASS 18 native Windows 2025 48501140017 FAILED: hidden sidebar stranded navigation focus. PASS 19 transfers focus before collapse and rechecks after layout; retains original assertion with diagnostics. Horizontal and sidebar close paths share focus helper. Exact new native CI pending."
     },
     {
       "id": "GW73-01-07",
@@ -116,7 +116,7 @@
       "task": "Complete native screenshot, contrast and compact matrix",
       "implementation": "partial",
       "evidence": "partial",
-      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). PASS 17 adds explicit MenuItem alignment and makes binding errors fail native acceptance. Contrast/compact full acceptance still open."
+      "proof": "PASS 17 exact native 48499863802 succeeded on both runners with 364 page visits, 221 screenshots, 800 status layouts, zero binding errors, functional failures and Greek spill each. PASS 19 adds actual status brush contrast 4.5:1 across all 800 combinations, 50 compact theme screenshots and correct horizontal-enabled state. Complete broader UI contrast/compact acceptance pending."
     },
     {
       "id": "GW73-01-08",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending."
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open."
     },
     {
       "id": "GW73-02-08",
@@ -252,7 +252,7 @@
       "task": "Measure hidden/idle CPU GPU memory budgets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 16 native hide/show and unload verified. PASS 17 adds 12 repeated visibility cycles and process-level elapsed/CPU/private-memory diagnostic. No isolated idle or physical GPU budget measurement; no acceptance credit."
+      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance."
     },
     {
       "id": "GW73-04-01",
@@ -300,7 +300,7 @@
       "task": "Build-scoped curated compatibility and dependency validation",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Native per-build provenance incomplete PASS 18 rejects noncanonical/zero IDs in full user-store parsing; exact build provenance remains open."
+      "proof": "Native per-build provenance incomplete PASS 18 rejects noncanonical/zero IDs in full user-store parsing; exact build provenance remains open. PASS 19 preserves valid unrelated small canonical store IDs while rejecting zero/leading-zero aliases; mutation admission unchanged. Exact build compatibility remains open."
     },
     {
       "id": "GW73-04-07",
@@ -420,7 +420,7 @@
       "task": "Verify upstream WPF contract/version compatibility",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Opsis.UI independent WPF bd916ce1 CI 47690070801 failed; public candidate/ui-0.7.0 d075624c CI 48498804439 passed, but does not certify the required WPF binary/host contract. No unapproved binary adopted."
+      "proof": "Public Opsis.UI 0.7.0 2126ca84 CI 48502087703 success; public WPF frozen candidate 020d781f CI 47690135934 failure; independent WPF bd916ce1 also failed. No certified binary substitution."
     },
     {
       "id": "GW73-06-06",

@@ -15,6 +15,7 @@ public class ViveMutationTransactionTests
         Assert.Null(ViveMutationTransaction.ParseUserStore(Banner + Simple + Simple));
         Assert.Null(ViveMutationTransaction.ParseUserStore(Banner + Simple.Replace("[1234]", "[01234]")));
         Assert.Null(ViveMutationTransaction.ParseUserStore(Banner + Simple.Replace("[1234]", "[0]")));
+        Assert.Equal(ViveFeatureState.Enabled, ViveMutationTransaction.ParseUserStore(Banner + Simple.Replace("[1234]", "[1]"))!["1"]);
         Assert.Null(ViveMutationTransaction.ParseUserStore("ViVeTool v0.4.0 - Windows feature configuration tool\n"));
         Assert.Equal(ViveFeatureState.Enabled, ViveMutationTransaction.ParseUserStore(Banner + Simple)!["1234"]);
         Assert.Equal(ViveFeatureState.Unknown, ViveMutationTransaction.ParseUserStore(Banner + Simple + "Variant : 2\n")!["1234"]);

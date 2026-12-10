@@ -1145,6 +1145,7 @@ public partial class MainWindow : Window
     {
         SizeChanged -= HorizStripWindowSizeChanged;
         HorizModernStrip.BeginAnimation(WidthProperty, null);
+        if (HorizModernStrip.IsKeyboardFocusWithin) FocusStableNavigation();
         HorizModernStrip.Visibility = Visibility.Collapsed;
         TitleTextPanel.Visibility = Visibility.Visible;
         SearchBox.Visibility = Visibility.Visible;
@@ -1172,20 +1173,43 @@ public partial class MainWindow : Window
     // αλλαγή να φανεί άμεσα χωρίς επανεκκίνηση.
     public void ApplyMenuModeVisibility()
     {
-        bool restoreNavigationFocus = HorizModernStrip.IsKeyboardFocusWithin || Sidebar.IsKeyboardFocusWithin;
-        HideHorizModernStrip();
-
+        var focusedSurface = HorizModernStrip.IsKeyboardFocusWithin ? (FrameworkElement)HorizModernStrip
+            : Sidebar.IsKeyboardFocusWithin ? Sidebar : null;
         var settings = AppSettingsService.Current;
+        var skin = ThemeManager.CurrentSkin;
+        bool sidebarWillRemain = settings.MenuMode == "Sidebar" && settings.SidebarEnabled &&
+            (skin?.Nav ?? SkinNav.Tabs) == SkinNav.Tabs && !ThemeManager.IsWindowsClassicSkin;
+
+        // WPF can retain logical keyboard focus on a collapsed descendant until
+        // the next layout pass. Transfer focus before hiding its old surface.
+        bool transfer = focusedSurface == HorizModernStrip || (focusedSurface == Sidebar && !sidebarWillRemain);
+        if (transfer) FocusStableNavigation();
+
+        HideHorizModernStrip();
         _sidebarVisible = settings.MenuMode == "Sidebar" && settings.SidebarEnabled;
         ApplySidebarLayout();
         ApplyPcManagerSkinLayout();
-        if (restoreNavigationFocus && !HorizModernStrip.IsKeyboardFocusWithin && !Sidebar.IsKeyboardFocusWithin)
+
+        if (transfer && IsLoaded)
         {
-            // Do not steal focus from an editor or active content. Only restore
-            // when the previously focused navigation surface has been hidden.
-            var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(rb => rb.IsChecked == true && rb.IsVisible && rb.IsEnabled);
-            if (selected?.Focus() != true && BtnHamburger.IsVisible && BtnHamburger.IsEnabled) BtnHamburger.Focus();
+            UpdateLayout();
+            if (focusedSurface!.IsKeyboardFocusWithin || Keyboard.FocusedElement is not UIElement { IsVisible: true })
+                FocusStableNavigation();
         }
+    }
+
+    private void FocusStableNavigation()
+    {
+        var selected = TabStrip.Children.OfType<RadioButton>()
+            .FirstOrDefault(rb => rb.IsChecked == true && rb.IsVisible && rb.IsEnabled);
+        if (selected != null)
+        {
+            selected.BringIntoView();
+            if (Keyboard.Focus(selected) == selected) return;
+        }
+        if (BtnHamburger.IsVisible && BtnHamburger.IsEnabled && Keyboard.Focus(BtnHamburger) == BtnHamburger) return;
+        if (ClassicMenu.IsVisible && ClassicMenu.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEnabled && i.IsVisible) is MenuItem item)
+            Keyboard.Focus(item);
     }
 
     // Υποστηρίζει ΚΑΙ τις δύο θέσεις (Δεξιά/Αριστερά, ρύθμιση "Μενού" του AppearanceSettingsWindow) -
@@ -1210,6 +1234,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(Sidebar, 3);
             Grid.SetColumn(ContentHostBorder, 1);
         }
+        if (!_sidebarVisible && Sidebar.IsKeyboardFocusWithin) FocusStableNavigation();
         Sidebar.Visibility = _sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 

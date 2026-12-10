@@ -167,6 +167,9 @@ public class StatusLifecycleTests
             LanguageService.SetLanguage("de");
             Assert.Equal(string.Format(LanguageService.T("Opt_UninstallDone"), "driver-fixture"), state.Capture().Completion);
             Assert.Contains("driver-fixture", state.Capture().Recent[0]);
+            using (var scope = state.BeginScope("work")) scope.EndKeySuffix("Opt_FilterDrivers", ": 3 / 5");
+            LanguageService.SetLanguage("fr");
+            Assert.Equal(LanguageService.T("Opt_FilterDrivers") + ": 3 / 5", state.Capture().Completion);
             state.ReportFormat("Opt_SelectionSaved", "42");
             LanguageService.SetLanguage("ar");
             Assert.Equal(string.Format(LanguageService.T("Opt_SelectionSaved"), "42"), state.Capture().Message);
