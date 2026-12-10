@@ -138,6 +138,39 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void IntroExitCodeDistinguishesCompletePlaybackAndFallback()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var app = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "App.xaml.cs"));
+            var player = File.ReadAllText(Path.Combine(dir.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            var opened = player.IndexOf("media.MediaOpened +=", StringComparison.Ordinal);
+            var ended = player.IndexOf("media.MediaEnded +=", StringComparison.Ordinal);
+            Assert.True(opened >= 0 && ended > opened);
+            Assert.DoesNotContain("Outcome = Played", player[opened..ended]);
+            Assert.Contains("if (_mediaOpened) Outcome = Played;", player[ended..]);
+            Assert.Contains("Outcome = Skipped;", player);
+            Assert.Contains("Outcome { get; private set; } = Incomplete;", player);
+            Assert.Contains("Shutdown(introWindow.Outcome)", app);
+            Assert.Contains("if (!IntroWindow.WaitWhilePlaying", app);
+        }
+
+        [Fact]
+        public void InstallerAcceptanceChecksTheDownloadedArtifactBeforeExecution()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var workflow = File.ReadAllText(Path.Combine(dir!.FullName, ".github", "workflows", "installer-e2e.yml"));
+            var verify = workflow.IndexOf("Verify the exact installer before running it", StringComparison.Ordinal);
+            var execute = workflow.IndexOf("run: ./tools/e2e-installer.ps1", StringComparison.Ordinal);
+            Assert.True(verify >= 0 && execute > verify);
+            Assert.Contains("Get-FileHash -LiteralPath $installer -Algorithm SHA256", workflow[verify..execute]);
+            Assert.Contains("throw \"Installer SHA-256 mismatch", workflow[verify..execute]);
+        }
+
+        [Fact]
         public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
             var iss = Iss();
