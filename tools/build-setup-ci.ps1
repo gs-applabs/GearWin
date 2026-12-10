@@ -51,7 +51,11 @@ try {
     $versions = @($project.SelectNodes('/Project/PropertyGroup/Version'))
     if ($versions.Count -ne 1) { throw 'Expected exactly one application version' }
     $version = $versions[0].InnerText
-    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?    try { & $iscc OptimizerWpf.iss; if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' } } finally { Pop-Location }
+    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid application version' }
+    $setupPath = Join-Path $root "installer/Output/GearWin-Setup-$version.exe"
+    if (Test-Path -LiteralPath $setupPath) { Remove-Item -LiteralPath $setupPath -Force }
+    Push-Location installer
+    try { & $iscc OptimizerWpf.iss; if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' } } finally { Pop-Location }
     $setup = Get-Item -LiteralPath $setupPath
     $aliasPath = Join-Path $root 'installer/Output/GearWin-Setup.exe'
     Copy-Item -LiteralPath $setup.FullName -Destination $aliasPath -Force
@@ -59,31 +63,9 @@ try {
     if ((Get-FileHash -LiteralPath $aliasPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Installer copy hash mismatch' }
     "$hash  GearWin-Setup.exe" | Set-Content installer/Output/GearWin-Setup.exe.sha256
     $commit = git rev-parse HEAD
-    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}
-} finally { Pop-Location }
-) { throw 'Invalid application version' }
-    $setupPath = Join-Path $root "installer/Output/GearWin-Setup-$version.exe"
-    if (Test-Path -LiteralPath $setupPath) { Remove-Item -LiteralPath $setupPath -Force }
-    Push-Location installer
-    try { & $iscc OptimizerWpf.iss; if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' } } finally { Pop-Location }
-    $setup = Get-ChildItem installer/Output -Filter 'GearWin-Setup-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    Copy-Item $setup.FullName (Join-Path $root 'installer/Output/GearWin-Setup.exe') -Force
-    (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  GearWin-Setup.exe' | Set-Content installer/Output/GearWin-Setup.exe.sha256
-    "Built $($setup.Name)"
-} finally { Pop-Location }
-) { throw 'Cannot identify installer source commit' }
+    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify installer source commit' }
     if ($env:GITHUB_SHA -and $env:GITHUB_SHA -ne $commit) { throw 'Installer source does not match workflow commit' }
     [ordered]@{ version = $version; commit = $commit; file = 'GearWin-Setup.exe'; sha256 = $hash; bytes = $setup.Length; runId = $env:GITHUB_RUN_ID } |
         ConvertTo-Json | Set-Content installer/Output/GearWin-Setup.provenance.json
-    "Built $($setup.Name)"
-} finally { Pop-Location }
-) { throw 'Invalid application version' }
-    $setupPath = Join-Path $root "installer/Output/GearWin-Setup-$version.exe"
-    if (Test-Path -LiteralPath $setupPath) { Remove-Item -LiteralPath $setupPath -Force }
-    Push-Location installer
-    try { & $iscc OptimizerWpf.iss; if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' } } finally { Pop-Location }
-    $setup = Get-ChildItem installer/Output -Filter 'GearWin-Setup-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    Copy-Item $setup.FullName (Join-Path $root 'installer/Output/GearWin-Setup.exe') -Force
-    (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  GearWin-Setup.exe' | Set-Content installer/Output/GearWin-Setup.exe.sha256
     "Built $($setup.Name)"
 } finally { Pop-Location }
