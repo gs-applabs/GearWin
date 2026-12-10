@@ -52,12 +52,8 @@
                     <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
                 </Grid>
                 <Expander x:Name="HardwareSceneExpander" Margin="0,0,0,12"
-                          Expanded="HardwareScene_Expanded" Collapsed="HardwareScene_Collapsed">
-                    <Expander.Header>
-                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
-                            <Run Text="{tr:Tr Core_SystemSnapshot}"/><Run Text=" · 3D"/>
-                        </TextBlock>
-                    </Expander.Header>
+                          Header="{tr:Tr Core_SystemSnapshot}" AutomationProperties.Name="{tr:Tr Core_SystemSnapshot}"
+                          ToolTip="3D" Expanded="HardwareScene_Expanded" Collapsed="HardwareScene_Collapsed">
                     <ContentControl x:Name="HardwareSceneHost" Margin="0,8,0,0"/>
                 </Expander>
             </StackPanel>
