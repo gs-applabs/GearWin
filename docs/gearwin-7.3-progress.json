@@ -1,0 +1,514 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "sourceCandidate": "bc0fbce1a940d50aee6a3a1165b7d21e5c8c0f5e",
+  "lastTestedBaseline": "9b71f74356541b223663fa5800926cb90b4dcb91",
+  "method": "56 equal checklist units, 8 per existing package; done is code present, no partial credit; verified is bounded acceptance of individual unit on last tested baseline, not complete native/release certification; pending or partial/failed evidence receives zero. Historical 7/14 scale retained for comparability, not mixed with this denominator.",
+  "totals": {
+    "implemented": 35,
+    "verified": 32,
+    "total": 56,
+    "fullyAcceptedPackages": 0
+  },
+  "packages": [
+    {
+      "id": "GW73-01",
+      "title": "UI/navigation",
+      "implemented": 5,
+      "verified": 3,
+      "total": 8
+    },
+    {
+      "id": "GW73-02",
+      "title": "StatusService/UI",
+      "implemented": 6,
+      "verified": 5,
+      "total": 8
+    },
+    {
+      "id": "GW73-03",
+      "title": "Hardware health",
+      "implemented": 5,
+      "verified": 5,
+      "total": 8
+    },
+    {
+      "id": "GW73-04",
+      "title": "ViVeTool",
+      "implemented": 5,
+      "verified": 5,
+      "total": 8
+    },
+    {
+      "id": "GW73-05",
+      "title": "Reliability/security",
+      "implemented": 5,
+      "verified": 5,
+      "total": 8
+    },
+    {
+      "id": "GW73-06",
+      "title": "Common integrations",
+      "implemented": 4,
+      "verified": 4,
+      "total": 8
+    },
+    {
+      "id": "GW73-07",
+      "title": "Packaging/release",
+      "implemented": 5,
+      "verified": 5,
+      "total": 8
+    }
+  ],
+  "items": [
+    {
+      "id": "GW73-01-01",
+      "package": "GW73-01",
+      "task": "Responsive composite tabs and scroll active tab",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused 48485570466; TabLayout regression"
+    },
+    {
+      "id": "GW73-01-02",
+      "package": "GW73-01",
+      "task": "Adaptive horizontal shortcut strip and sidebar",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; accessibility and compact layout fixtures"
+    },
+    {
+      "id": "GW73-01-03",
+      "package": "GW73-01",
+      "task": "All 25 theme pairs, both palettes, retained menu modes",
+      "implementation": "done",
+      "evidence": "partial",
+      "proof": "Native 800 status layout cases traversed; overall UI sweep failed"
+    },
+    {
+      "id": "GW73-01-04",
+      "package": "GW73-01",
+      "task": "Keyboard and accessible control names",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + both click-through jobs passed"
+    },
+    {
+      "id": "GW73-01-05",
+      "package": "GW73-01",
+      "task": "RTL and all 14 language page navigation",
+      "implementation": "done",
+      "evidence": "partial",
+      "proof": "364 page visits on each runner, no Greek spill; overall UI sweep failed"
+    },
+    {
+      "id": "GW73-01-06",
+      "package": "GW73-01",
+      "task": "Per-layout persistence and focus restoration",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Existing navigation/settings reused; full native verification absent"
+    },
+    {
+      "id": "GW73-01-07",
+      "package": "GW73-01",
+      "task": "Complete native screenshot, contrast and compact matrix",
+      "implementation": "partial",
+      "evidence": "failed",
+      "proof": "48485570414: both UI sweeps failed"
+    },
+    {
+      "id": "GW73-01-08",
+      "package": "GW73-01",
+      "task": "Physical multi-monitor and DPI acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No physical evidence"
+    },
+    {
+      "id": "GW73-02-01",
+      "package": "GW73-02",
+      "task": "Single owned scope/frame and deterministic lifecycle",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused lifecycle/concurrency fixtures"
+    },
+    {
+      "id": "GW73-02-02",
+      "package": "GW73-02",
+      "task": "Bounded messages, recent results and expanded details",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; 20-entry and length fixtures"
+    },
+    {
+      "id": "GW73-02-03",
+      "package": "GW73-02",
+      "task": "Catalog-key completion/notice and live scope translation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; key-backed lifecycle fixtures"
+    },
+    {
+      "id": "GW73-02-04",
+      "package": "GW73-02",
+      "task": "Migrate maintenance view catalog call sites",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; 14 view changes"
+    },
+    {
+      "id": "GW73-02-05",
+      "package": "GW73-02",
+      "task": "Cancellable read progress and scope visibility",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; ViVe cancellation/progress fixtures"
+    },
+    {
+      "id": "GW73-02-06",
+      "package": "GW73-02",
+      "task": "Foreground results survive automatic page refresh",
+      "implementation": "done",
+      "evidence": "pending",
+      "proof": "PASS 12 bc0fbce1; two new lifecycle fixtures; prior UI failed"
+    },
+    {
+      "id": "GW73-02-07",
+      "package": "GW73-02",
+      "task": "All user-facing operation results audited for language/ownership",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Free-form results intentionally literal; remaining call-site audit"
+    },
+    {
+      "id": "GW73-02-08",
+      "package": "GW73-02",
+      "task": "Native status language-switch and layout acceptance",
+      "implementation": "partial",
+      "evidence": "failed",
+      "proof": "48485570414: 800 layouts each; two completion assertions failed"
+    },
+    {
+      "id": "GW73-03-01",
+      "package": "GW73-03",
+      "task": "Opt-in WPF schematic using existing DeviceSummary",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused HardwareScene tests"
+    },
+    {
+      "id": "GW73-03-02",
+      "package": "GW73-03",
+      "task": "Matched telemetry and unavailable-value handling",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused invalid/unmatched GPU fixtures"
+    },
+    {
+      "id": "GW73-03-03",
+      "package": "GW73-03",
+      "task": "Bounded display and omitted adapters disclosure",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-03-04",
+      "package": "GW73-03",
+      "task": "High contrast and render-tier text fallback",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused fallback fixtures"
+    },
+    {
+      "id": "GW73-03-05",
+      "package": "GW73-03",
+      "task": "Responsive sizing and loaded/unloaded event lifetime",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused viewport sizing; lifecycle source"
+    },
+    {
+      "id": "GW73-03-06",
+      "package": "GW73-03",
+      "task": "Native VM rendering and accessibility evidence",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "No isolated scene acceptance"
+    },
+    {
+      "id": "GW73-03-07",
+      "package": "GW73-03",
+      "task": "Physical GPU sensor mapping and multi-adapter validation",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No physical evidence"
+    },
+    {
+      "id": "GW73-03-08",
+      "package": "GW73-03",
+      "task": "Measure hidden/idle CPU GPU memory budgets",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No exact scene performance evidence"
+    },
+    {
+      "id": "GW73-04-01",
+      "package": "GW73-04",
+      "task": "Research catalog with source references and blocked activation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused candidate mutation refusal"
+    },
+    {
+      "id": "GW73-04-02",
+      "package": "GW73-04",
+      "task": "Canonical ID validation and deduplicated reads",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-03",
+      "package": "GW73-04",
+      "task": "Boot/runtime/user observations and conservative parsing",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-04",
+      "package": "GW73-04",
+      "task": "Read-only research observations with bounded cancel/progress",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-05",
+      "package": "GW73-04",
+      "task": "Both-store preflight, shared-ID guard and post-write readback",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused source/fixture evidence"
+    },
+    {
+      "id": "GW73-04-06",
+      "package": "GW73-04",
+      "task": "Build-scoped curated compatibility and dependency validation",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Native per-build provenance incomplete"
+    },
+    {
+      "id": "GW73-04-07",
+      "package": "GW73-04",
+      "task": "Transactional exact prior user override rollback",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Not implemented"
+    },
+    {
+      "id": "GW73-04-08",
+      "package": "GW73-04",
+      "task": "Native feature activation/rollback build matrix",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No native evidence"
+    },
+    {
+      "id": "GW73-05-01",
+      "package": "GW73-05",
+      "task": "Owned status lifetime and subscriber/renderer fault isolation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-05-02",
+      "package": "GW73-05",
+      "task": "Bounded read admission and safe cancellation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-05-03",
+      "package": "GW73-05",
+      "task": "Protected updater staging and candidate integrity",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + E2E"
+    },
+    {
+      "id": "GW73-05-04",
+      "package": "GW73-05",
+      "task": "Intro exit outcomes, pinned assets and startup gate",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + installed hash E2E"
+    },
+    {
+      "id": "GW73-05-05",
+      "package": "GW73-05",
+      "task": "Installer upgrade, in-app and uninstall acceptance",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461 six scenarios"
+    },
+    {
+      "id": "GW73-05-06",
+      "package": "GW73-05",
+      "task": "Cross-feature rollback and repair coverage",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Existing journals; ViVe rollback and full audit outstanding"
+    },
+    {
+      "id": "GW73-05-07",
+      "package": "GW73-05",
+      "task": "Current exact development security audit and non-admin tests",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Maintenance audit passed, not final 7.3 evidence"
+    },
+    {
+      "id": "GW73-05-08",
+      "package": "GW73-05",
+      "task": "Physical recovery/restore acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No exact physical acceptance"
+    },
+    {
+      "id": "GW73-06-01",
+      "package": "GW73-06",
+      "task": "Reuse shared OpsisUI token dictionary",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; pinned dictionary 2007d82f"
+    },
+    {
+      "id": "GW73-06-02",
+      "package": "GW73-06",
+      "task": "Existing shared accent adapter and skin resource use",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-06-03",
+      "package": "GW73-06",
+      "task": "Single updater/status/navigation ownership, no duplicate engine",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused existing contracts"
+    },
+    {
+      "id": "GW73-06-04",
+      "package": "GW73-06",
+      "task": "Retain GearWin settings and product identity",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + exact version E2E"
+    },
+    {
+      "id": "GW73-06-05",
+      "package": "GW73-06",
+      "task": "Verify upstream WPF contract/version compatibility",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Upstream bd916ce1 not certified"
+    },
+    {
+      "id": "GW73-06-06",
+      "package": "GW73-06",
+      "task": "Integrate certified shared binary",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Upstream gate outstanding"
+    },
+    {
+      "id": "GW73-06-07",
+      "package": "GW73-06",
+      "task": "Shared updater contract regression across applications",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Cross-app verification outstanding"
+    },
+    {
+      "id": "GW73-06-08",
+      "package": "GW73-06",
+      "task": "Full native integration and version pin acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No accepted shared binary"
+    },
+    {
+      "id": "GW73-07-01",
+      "package": "GW73-07",
+      "task": "Coordinated development assembly and installer version",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused and E2E 7.3.0-dev.1"
+    },
+    {
+      "id": "GW73-07-02",
+      "package": "GW73-07",
+      "task": "Published maintenance history and development changelog",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused history fixtures"
+    },
+    {
+      "id": "GW73-07-03",
+      "package": "GW73-07",
+      "task": "Exact SHA artifact and provenance",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 artifact 16372583519"
+    },
+    {
+      "id": "GW73-07-04",
+      "package": "GW73-07",
+      "task": "Verified baseline upgrade and uninstall matrix",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461 six scenarios"
+    },
+    {
+      "id": "GW73-07-05",
+      "package": "GW73-07",
+      "task": "Installed R6 bytes and obsolete WebM cleanup",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461; in-app verified"
+    },
+    {
+      "id": "GW73-07-06",
+      "package": "GW73-07",
+      "task": "Release manifests, final version and final distribution assets",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Development candidate only"
+    },
+    {
+      "id": "GW73-07-07",
+      "package": "GW73-07",
+      "task": "Full native release and VM gates",
+      "implementation": "partial",
+      "evidence": "failed",
+      "proof": "UI failure; dev release-only jobs skipped"
+    },
+    {
+      "id": "GW73-07-08",
+      "package": "GW73-07",
+      "task": "Interactive playback/audio, UAC, SmartScreen and publication",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Not verified; no publication authorization"
+    }
+  ]
+}

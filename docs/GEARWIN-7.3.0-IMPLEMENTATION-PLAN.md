@@ -118,3 +118,20 @@ The user authorized parallel 7.3 development on 2026-12-10, not promotion of the
 
 - Exact PASS 11 9b71f743: focused CI 48485570466 SUCCESS (2100 desktop, 117 migration, 1 icon), installer E2E 48485570461 SUCCESS (six scenarios; R6 installed hashes verified). Native UI 48485570414 FAILED on both Windows runners, each completed 364 page visits and 800 status layout cases, but both language-switch completion checks failed. Click-through passed. Same failures on PASS 10 48484549531. Maintenance unchanged at integrated R6 b4a709de.
 - GW73-02/05: distinguish automatic read status from foreground user operations inside the existing StatusService. Background admission and updates no longer clear explicit results, foreground messages take precedence, automatic results cannot overwrite history; automatic Home health refresh and the existing coordinator background priority use this path. Preserve real background busy/count/details and manual refresh semantics. Added lifecycle regressions and diagnostic evidence to the unchanged failing native assertions. Candidate fix awaits new CI; no claim of native acceptance.
+
+## Detailed delta accounting — PASS 12 (supersedes coarse progress scale)
+
+The 56 equal checklist units below decompose the seven original packages, eight each, without adding product scope. Implementation counts only `done`; partial/open counts zero. Evidence counts only `focused` or `e2e` for the individual criterion on exact PASS 11 baseline, not final release certification. Newly changed code is pending. Native failed/partial evidence counts zero. Historical 7/14 (50%) is a separate scale and must not be interpreted as a measured jump. See [machine-readable criteria](gearwin-7.3-progress.json) for all 56 items and proof.
+
+| Package | Implemented | Verified individual criteria |
+| --- | ---: | ---: |
+| GW73-01 UI/navigation | 5/8 (62.5%) | 3/8 (37.5%) |
+| GW73-02 StatusService/UI | 6/8 (75.0%) | 5/8 (62.5%) |
+| GW73-03 Hardware health | 5/8 (62.5%) | 5/8 (62.5%) |
+| GW73-04 ViVeTool | 5/8 (62.5%) | 5/8 (62.5%) |
+| GW73-05 Reliability/security | 5/8 (62.5%) | 5/8 (62.5%) |
+| GW73-06 Common integrations | 4/8 (50.0%) | 4/8 (50.0%) |
+| GW73-07 Packaging/release | 5/8 (62.5%) | 5/8 (62.5%) |
+| Total | 35/56 (62.50%) | 32/56 (57.14%) |
+
+Fully accepted packages: 0/7. No release promotion. Candidate source bc0fbce1a940d50aee6a3a1165b7d21e5c8c0f5e; last tested baseline 9b71f74356541b223663fa5800926cb90b4dcb91. Final exact candidate CI remains pending. The 7.1.0.2 canonical roadmap is not reweighted.
