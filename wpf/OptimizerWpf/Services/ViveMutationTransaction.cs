@@ -8,7 +8,7 @@ namespace OptimizerWpf.Services;
 
 internal enum ViveMutationOutcome { Applied, Refused, RolledBack, RecoveryRequired }
 
-internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target)
+internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target, int Attempted = 0)
 {
     internal bool IsValid()
     {
@@ -16,7 +16,7 @@ internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureSt
             Target is not (ViveFeatureState.Enabled or ViveFeatureState.Disabled)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var lines = Plan.Split('\n');
-        if (lines.Length is < 1 or > 128) return false;
+        if (lines.Length is < 1 or > 128 || Attempted < 0 || Attempted > lines.Length) return false;
         foreach (var line in lines)
         {
             var parts = line.Split(':');
@@ -75,10 +75,56 @@ internal static class ViveMutationTransaction
     private static bool Simple(ViveFeatureState s) =>
         s is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.NotFound;
 
+    internal static async Task<ViveMutationOutcome> RecoverAsync(ViveMutationJournal journal, int currentBuild,
+        Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
+        Func<string, string, ViveFeatureState, Task<bool>> write, Action clear)
+    {
+        if (!journal.IsValid() || journal.Build != currentBuild || journal.Attempted == 0)
+            return ViveMutationOutcome.RecoveryRequired;
+        var steps = journal.Plan.Split('\n').Take(journal.Attempted).Select(line =>
+        {
+            var p = line.Split(':');
+            return new Step(p[0], p[1], Enum.Parse<ViveFeatureState>(p[2]));
+        }).ToArray();
+        try
+        {
+            // Validate every admitted member before any recovery write. An
+            // incompatible value leaves the entire recovery record untouched.
+            foreach (var group in steps.GroupBy(s => s.Store))
+            {
+                var snapshot = await query(group.Key).ConfigureAwait(false);
+                if (group.Any(s => { var v = Read(snapshot, s.Id); return v != s.Original && v != journal.Target; }))
+                    return ViveMutationOutcome.RecoveryRequired;
+            }
+            foreach (var step in steps.Reverse())
+            {
+                var current = Read(await query(step.Store).ConfigureAwait(false), step.Id);
+                if (current == step.Original) continue;
+                if (current != journal.Target) return ViveMutationOutcome.RecoveryRequired;
+                await write(step.Store, step.Id, step.Original).ConfigureAwait(false);
+                if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original)
+                    return ViveMutationOutcome.RecoveryRequired;
+            }
+            foreach (var group in steps.GroupBy(s => s.Store))
+            {
+                var snapshot = await query(group.Key).ConfigureAwait(false);
+                if (group.Any(s => Read(snapshot, s.Id) != s.Original))
+                    return ViveMutationOutcome.RecoveryRequired;
+            }
+            clear();
+            return ViveMutationOutcome.RolledBack;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool recovery retained: " + ex.GetType().Name);
+            return ViveMutationOutcome.RecoveryRequired;
+        }
+    }
+
     internal static async Task<ViveMutationOutcome> ExecuteAsync(string[] ids, bool enable,
         Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
         Func<string, string, ViveFeatureState, Task<bool>> write,
-        Action<ViveMutationJournal> save, Action clear)
+        Action<ViveMutationJournal> save, Action clear, Action<ViveMutationJournal>? checkpoint = null)
     {
         if (ids.Length is < 1 or > 64 || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
             ids.Any(id => !ViveToolService.ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
@@ -106,6 +152,9 @@ internal static class ViveMutationTransaction
             {
                 if (Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original)
                     throw new InvalidOperationException("External configuration change.");
+                // Persist the admitted prefix BEFORE invoking the external writer.
+                // A crash cannot make an unattempted member eligible for recovery.
+                checkpoint?.Invoke(journal with { Attempted = attempted.Count + 1 });
                 attempted.Add(step);
                 if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||
                     Read(await query(step.Store).ConfigureAwait(false), step.Id) != target)

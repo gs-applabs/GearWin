@@ -54,6 +54,57 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task RecoveryRestoresOnlyDurablyAdmittedPrefix()
+    {
+        var runtime = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Enabled };
+        var boot = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Enabled };
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled\nboot:1234:NotFound", ViveFeatureState.Enabled, 1);
+        bool cleared = false;
+        var outcome = await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime" ? runtime : boot),
+            (store, id, state) => { Assert.Equal("runtime", store); runtime[id] = state; return Task.FromResult(true); },
+            () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RolledBack, outcome);
+        Assert.Equal(ViveFeatureState.Disabled, runtime["1234"]);
+        Assert.Equal(ViveFeatureState.Enabled, boot["1234"]);
+        Assert.True(cleared);
+    }
+
+    [Theory]
+    [InlineData(26000, 1)]
+    [InlineData(26100, 0)]
+    public async Task RecoveryRejectsDifferentBuildAndLegacyUncheckpointedRecord(int build, int attempted)
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled", ViveFeatureState.Enabled, attempted);
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, await ViveMutationTransaction.RecoverAsync(journal, build,
+            _ => throw new InvalidOperationException(), (_, _, _) => throw new InvalidOperationException(),
+            () => throw new InvalidOperationException()));
+    }
+
+    [Fact]
+    public async Task RecoveryPreflightRejectsUnexpectedMemberBeforeAnyWrite()
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled\nboot:1234:NotFound", ViveFeatureState.Enabled, 2);
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(new Dictionary<string, ViveFeatureState>
+            { ["1234"] = store == "runtime" ? ViveFeatureState.Enabled : ViveFeatureState.Unknown }),
+            (_, _, _) => throw new InvalidOperationException("must not write"), () => throw new InvalidOperationException("must not clear")));
+    }
+
+    [Fact]
+    public async Task FailedCheckpointNeverStartsNextMutation()
+    {
+        var values = new Dictionary<string, ViveFeatureState>();
+        int writes = 0;
+        var result = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(values),
+            (_, _, _) => { writes++; return Task.FromResult(true); },
+            _ => { }, () => { }, _ => throw new System.IO.IOException("checkpoint fixture"));
+        Assert.Equal(ViveMutationOutcome.Refused, result);
+        Assert.Equal(0, writes);
+    }
+
+    [Fact]
     public async Task UnknownSnapshotPreventsAnyWriteOrJournal()
     {
         var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,

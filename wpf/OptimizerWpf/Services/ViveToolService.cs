@@ -402,6 +402,45 @@ namespace OptimizerWpf.Services
         public static async Task<string?> DisableAsync(IEnumerable<string> ids) =>
             await ChangeWithResultAsync(ids, false).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
 
+        private static string JournalPath => ProtectedOperationJournal.PathFor("vivetool-user-transaction");
+
+        internal static ViveMutationJournal? ReadPendingRecovery() =>
+            ProtectedOperationJournal.Read<ViveMutationJournal>(JournalPath, j => j.IsValid());
+
+        private static async Task<IReadOnlyDictionary<string, ViveFeatureState>?> ReadUserStoreAsync(string store) =>
+            ViveMutationTransaction.ParseUserStore(await RunCommandAsync($"/query /store:{store} /priority:user").ConfigureAwait(false));
+
+        private static async Task<bool> WriteUserOverrideAsync(string store, string id, ViveFeatureState state)
+        {
+            var verb = state switch
+            {
+                ViveFeatureState.Enabled => "/enable",
+                ViveFeatureState.Disabled => "/disable",
+                ViveFeatureState.NotFound => "/reset",
+                _ => throw new InvalidOperationException("Unrestorable user override.")
+            };
+            return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
+        }
+
+        internal static Task<ViveMutationOutcome> RecoverPendingAsync(ViveMutationJournal reviewed) =>
+            GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
+            {
+                try
+                {
+                    // Re-read under the same cross-process mutation lease. Never
+                    // execute an outdated preview or recover a different build.
+                    var pending = ReadPendingRecovery();
+                    if (pending == null || pending != reviewed) return ViveMutationOutcome.RecoveryRequired;
+                    return await ViveMutationTransaction.RecoverAsync(pending, Environment.OSVersion.Version.Build,
+                        ReadUserStoreAsync, WriteUserOverrideAsync, () => File.Delete(JournalPath)).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+                {
+                    Trace.TraceWarning("ViVeTool recovery unavailable: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
+                }
+            });
+
         internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
         {
             var values = ids.Distinct(StringComparer.Ordinal).ToArray();
@@ -418,22 +457,10 @@ namespace OptimizerWpf.Services
                     foreach (var id in values)
                         if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
                             return ViveMutationOutcome.Refused;
-                    return await ViveMutationTransaction.ExecuteAsync(values, enable,
-                        async store => ViveMutationTransaction.ParseUserStore(
-                            await RunCommandAsync($"/query /store:{store} /priority:user").ConfigureAwait(false)),
-                        async (store, id, state) =>
-                        {
-                            var verb = state switch
-                            {
-                                ViveFeatureState.Enabled => "/enable",
-                                ViveFeatureState.Disabled => "/disable",
-                                ViveFeatureState.NotFound => "/reset",
-                                _ => throw new InvalidOperationException("Unrestorable user override.")
-                            };
-                            return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
-                        },
+                    return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
-                        () => File.Delete(path)).ConfigureAwait(false);
+                        () => File.Delete(path),
+                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid(), replace: true)).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
                 {
