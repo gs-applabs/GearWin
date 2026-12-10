@@ -105,6 +105,33 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task RecoveryAlreadyRestoredClearsWithoutWriting()
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:NotFound", ViveFeatureState.Enabled, 1);
+        bool cleared = false;
+        var outcome = await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(new Dictionary<string, ViveFeatureState>()),
+            (_, _, _) => throw new InvalidOperationException("must not write"), () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RolledBack, outcome);
+        Assert.True(cleared);
+    }
+
+    [Fact]
+    public async Task RecoveryFailedReadbackRetainsJournal()
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled", ViveFeatureState.Enabled, 1);
+        bool cleared = false;
+        int writes = 0;
+        var outcome = await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(new Dictionary<string, ViveFeatureState>
+            { ["1234"] = ViveFeatureState.Enabled }),
+            (_, _, _) => { writes++; return Task.FromResult(true); }, () => cleared = true);
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, outcome);
+        Assert.Equal(1, writes);
+        Assert.False(cleared);
+    }
+
+    [Fact]
     public async Task UnknownSnapshotPreventsAnyWriteOrJournal()
     {
         var outcome = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,

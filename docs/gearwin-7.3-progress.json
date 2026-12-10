@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "597c48c84aed86d3e9a5bd7d77099ac25f00bb58",
-  "lastTestedBaseline": "612d0f19ec8cbb19581536b4c7b626956786f15a",
+  "sourceCandidate": "774055489ca327b7537eeb4d766ab08248bf6391",
+  "lastTestedBaseline": "782edfcca74e8275afa5ac33a6cb1e08d199fa41",
   "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
   "totals": {
     "implemented": 36,
@@ -172,7 +172,7 @@
       "task": "Foreground results survive automatic page refresh",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "PASS 12 focused 48489607030 passed; native 48489607336 failed both runners. PASS 13 7a5d4325 classifies nested SystemSnapshot, HardwareScan, ProcessSnapshot and HealthScan as background for status; seven classification fixtures; native confirmation pending."
+      "proof": "PASS 12 focused passed; native 48489607336 failed. PASS 13 7a5d4325 classifies nested snapshot and health reads as background, exact UI certification still pending (intermediate 782edfcc UI failed before fix)."
     },
     {
       "id": "GW73-02-07",
@@ -188,7 +188,7 @@
       "task": "Native status language-switch and layout acceptance",
       "implementation": "partial",
       "evidence": "failed",
-      "proof": "PASS 12 native 48489607336 failed both runners: actual status showed SystemSnapshot foreground; PASS 13 targeted fix pending."
+      "proof": "Intermediate PASS 13 native 48491161661 Windows 2022 failed, before nested-read classification fix. Exact final PASS 13 UI was superseded while queued. No native acceptance yet."
     },
     {
       "id": "GW73-03-01",
@@ -308,7 +308,7 @@
       "task": "Transactional exact prior user override rollback",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "PASS 13 782edfcc and 597c48c8 implement supported simple User overrides and proven absence, strict v0.3.4 full-store parsing, protected pre-write journal, per-store per-ID readback, rollback and final readback; reject complex/unknown values; crash recovery remains blocked for review, native matrix pending."
+      "proof": "Four initial transaction regressions passed on 782edfcc (CI 48491161670); PASS 14 fc6c3511 and 6bfd9b4a add durable admitted-prefix checkpoints, same-build explicit recovery preview and full readback; 77405548 refuses when ViVeTool process may still be active. Legacy/uncheckpointed journal and unsupported states stay blocked. New recovery tests pending, no native build acceptance."
     },
     {
       "id": "GW73-04-08",
@@ -364,15 +364,15 @@
       "task": "Cross-feature rollback and repair coverage",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "ViVeTool guarded rollback implemented for simple overrides; retained journal blocks writes after interruption or unverified restoration; explicit interrupted-process recovery and cross-feature audit outstanding."
+      "proof": "PASS 14 adds guarded interrupted-process recovery in existing ViVeTool window, with explicit confirmation and protected journal, blocks uncertain or legacy state, surviving CLI check. Cross-feature audit and real crash/restore validation outstanding."
     },
     {
       "id": "GW73-05-07",
       "package": "GW73-05",
       "task": "Current exact development security audit and non-admin tests",
       "implementation": "partial",
-      "evidence": "open",
-      "proof": "Maintenance audit passed, not final 7.3 evidence"
+      "evidence": "pending",
+      "proof": "PASS 14 77405548 enables existing strict security-scan on dev/gearwin-7.3.0 (build exact source, SHA256, Defender fresh signatures, secrets and vulnerable NuGet); run 48492621867 started. Non-admin and scan completion outstanding."
     },
     {
       "id": "GW73-05-08",
