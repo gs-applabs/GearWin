@@ -465,7 +465,7 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try
             {
-            var (connected, latencyMs) = await Task.Run(NetworkService.CheckInternetAsync);
+            var (connected, latencyMs) = await NetworkService.CheckInternetAsync();
             if (!CanPublishSmartSample(generation, _networkGeneration,
                 !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
             DotNetworkStatus.Fill = new SolidColorBrush(connected ? Color.FromRgb(76, 175, 80) : Color.FromRgb(220, 53, 69));

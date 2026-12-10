@@ -96,14 +96,18 @@ public partial class MainWindow : Window
         TxtAppVersion.Text = $"Complete PC Care  ·  {App.DisplayVersion}";
         RefreshThemeToggleLabel();
 
-        PopulateClassicMenu();
-
+        // ApplyLanguage below constructs the localized menu and search index once.
         SyncThemePicker();
 
-        _searchIndex = BuildSearchIndex();
-
         StatusService.Changed += OnStatusChanged;
-        Closed += (_, _) => StatusService.Changed -= OnStatusChanged;
+        Closed += (_, _) =>
+        {
+            StatusService.Changed -= OnStatusChanged;
+            _navigationAccessibilityRefresh?.Abort();
+            _navigationAccessibilityRefresh = null;
+            _languagePageRefresh?.Abort();
+            _languagePageRefresh = null;
+        };
         StatusService.ReportKey("Ready");
 
         ThemeManager.AttachBackground(AppBackground);
@@ -705,7 +709,16 @@ public partial class MainWindow : Window
         var message = details.Message;
         var busy = details.Busy;
         _statusIsIdle = !busy;
-        if (details.ForegroundCount == 0 && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
+        if (details.ForegroundCount == 0 && _languageRefreshPending &&
+            _languagePageRefresh?.Status != DispatcherOperationStatus.Pending &&
+            !Dispatcher.HasShutdownStarted)
+        {
+            _languagePageRefresh = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _languagePageRefresh = null;
+                RefreshPageForLanguage();
+            }));
+        }
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
@@ -882,6 +895,8 @@ public partial class MainWindow : Window
 
     private string? _pageLanguage;
     private bool _languageRefreshPending;
+    private DispatcherOperation? _languagePageRefresh;
+    private DispatcherOperation? _navigationAccessibilityRefresh;
 
     // Text that a page assigns from code is read when the page is built, so a language change
     // rebuilds the visible page. While an operation owns a status scope the rebuild waits.
@@ -946,7 +961,15 @@ public partial class MainWindow : Window
         SyncRailSelection();
         AdaptTabStripToWidth();
         RevealSelectedTab();
-        Dispatcher.BeginInvoke(new Action(() => App.NameUnlabelledToggles(ContentHost)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        // CompositeTabView already names its current page on its own coalesced
+        // idle callback; the shell covers only non-composite routes.
+        if (ContentHost.Content is not CompositeTabView &&
+            _navigationAccessibilityRefresh?.Status != DispatcherOperationStatus.Pending)
+            _navigationAccessibilityRefresh = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _navigationAccessibilityRefresh = null;
+                if (ContentHost.Content is not CompositeTabView) App.NameUnlabelledToggles(ContentHost);
+            }), DispatcherPriority.ApplicationIdle);
     }
 
     // Γεμίζει ΟΛΟΚΛΗΡΟ το κλασικό μενού (4 ομάδες: Εργαλεία/Προβολή/Ρυθμίσεις/Βοήθεια) από το κοινό

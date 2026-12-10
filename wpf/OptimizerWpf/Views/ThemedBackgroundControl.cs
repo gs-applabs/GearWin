@@ -33,17 +33,28 @@ namespace OptimizerWpf.Views
 
         public void ApplyTheme(string style, bool isDark, bool animated)
         {
+            // The fallback drawing is completely static, even when the global
+            // animation setting is enabled. Never invalidate it periodically.
+            var animate = animated && HasAnimatedDrawing(style);
+            if (_style == style && _isDark == isDark && _animated == animate) return;
             _style = style;
             _isDark = isDark;
-            _animated = animated;
-            if (animated) _timer.Start(); else { _timer.Stop(); _phase = 0; }
+            _animated = animate;
+            if (!animate) { _timer.Stop(); _phase = 0; }
             InvalidateVisual();
         }
 
         // Παύει/συνεχίζει το animation χωρίς να αγγίζει την επιλογή του χρήστη (_animated) - το
         // Resume() σέβεται ΠΑΝΤΑ αν ο χρήστης έχει απενεργοποιήσει τα κινούμενα φόντα καθόλου.
+        internal static bool HasAnimatedDrawing(string style) => style is
+            "VistaAurora" or "OfficeGradient" or "XPHills" or "CyberGrid" or "MatrixRain" or
+            "NordicWaves" or "Aero7Glass" or "Retro98Teal" or "MacGradient" or "Waves" or
+            "GridPulse" or "Gears" or "Orbit" or "Particles" or "SolarizedFlat" or "GitHubCommits" or
+            "VsCodeLines" or "TerminalScan" or "DiscordBubbles" or "SteamDeckPulse" or "RgbRainbow" or
+            "PcbTraces" or "SynthwaveSun" or "FluentAcrylic" or "DosBlueBlocks";
+
         public void Pause() => _timer.Stop();
-        public void Resume() { if (_animated) _timer.Start(); }
+        public void Resume() { if (_animated && IsLoaded && IsVisible) _timer.Start(); }
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ζήτησε: "τα κινούμενα φόντα να έχουν μέγεθος μέχρι και εκεί που τελειώνουν
         // οι καρτέλες") - το FrameworkElement.OnRender ΔΕΝ περικόπτει αυτόματα ό,τι ζωγραφίζεται εκτός

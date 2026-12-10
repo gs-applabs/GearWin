@@ -130,4 +130,41 @@ public class SharedTelemetryTests
         Assert.DoesNotContain("private void RefreshNetworkGraph()", source);
     }
 
+
+    [Theory]
+    [InlineData("StandardDark", false)]
+    [InlineData("unknown", false)]
+    [InlineData("VistaAurora", true)]
+    [InlineData("Gears", true)]
+    [InlineData("FluentAcrylic", true)]
+    public void StaticBackgroundStylesNeverRequireAnimationTicks(string style, bool animated)
+        => Assert.Equal(animated, ThemedBackgroundControl.HasAnimatedDrawing(style));
+
+    [Fact]
+    public void EveryAnimatedBackgroundSwitchBranchIsAccountedFor()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "ThemedBackgroundControl.cs"));
+        var cases = System.Text.RegularExpressions.Regex.Matches(source, "case \"([^\"]+)\": Draw");
+        Assert.NotEmpty(cases.Cast<System.Text.RegularExpressions.Match>());
+        foreach (System.Text.RegularExpressions.Match match in cases)
+            Assert.True(ThemedBackgroundControl.HasAnimatedDrawing(match.Groups[1].Value), match.Groups[1].Value);
+    }
+
+    [Fact]
+    public void ConnectivityAndShellDispatchHaveOneAdmissionPoint()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = System.IO.Path.Combine(dir!.FullName, "OptimizerWpf");
+        var network = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Services", "NetworkService.cs"));
+        Assert.Contains("return _connectivityTask = Task.Run(CheckInternetCoreAsync);", network);
+        Assert.Contains("if (_connectivityTask is { IsCompleted: false }) return _connectivityTask;", network);
+        var shell = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "MainWindow.xaml.cs"));
+        Assert.Contains("_languagePageRefresh?.Status != DispatcherOperationStatus.Pending", shell);
+        Assert.Contains("_navigationAccessibilityRefresh?.Status != DispatcherOperationStatus.Pending", shell);
+        Assert.Contains("if (ContentHost.Content is not CompositeTabView) App.NameUnlabelledToggles(ContentHost);", shell);
+    }
+
 }

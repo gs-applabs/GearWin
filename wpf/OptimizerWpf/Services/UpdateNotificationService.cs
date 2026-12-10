@@ -89,13 +89,16 @@ namespace OptimizerWpf.Services
             {
                 await Task.Delay(TimeSpan.FromSeconds(8), wait.Token);
                 var waited = 0;
-                while (!_stopped && generation == _generation && waited < 18 && !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+                while (!_stopped && generation == _generation && waited < 18 &&
+                    !await Task.Run(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable, wait.Token))
                 {
                     await Task.Delay(TimeSpan.FromSeconds(10), wait.Token);
                     waited++;
                 }
                 if (_stopped || generation != _generation || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
-                Log($"StartupCheckAsync: network available={System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()} after {waited * 10}s wait - running check");
+                var networkAvailable = await Task.Run(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable, wait.Token);
+                if (_stopped || generation != _generation || wait.IsCancellationRequested || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
+                Log($"StartupCheckAsync: network available={networkAvailable} after {waited * 10}s wait - running check");
                 await RunCheckAsync(announce: true, background: true);
             }
             catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
