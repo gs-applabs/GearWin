@@ -317,7 +317,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(notice, title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             s_usageReviewBusy = true;
             BtnUsageReview.IsEnabled = false;
-            using var busy = StatusService.BeginScope(title);
+            using var busy = StatusService.BeginKeyScope("Bloatware_UsageTitle");
             try
             {
                 var apps = await BloatwareService.LoadInstalledAppsAsync();
@@ -357,19 +357,21 @@ namespace OptimizerWpf.Views
                     ThemedMessageBox.Show(LanguageService.T("Bloatware_UninstallRestoreFailed"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                busy.Update($"{LanguageService.T("Bloatware_Uninstall")} {row.App.DisplayName}...");
+                busy.UpdateLocalized(() => $"{LanguageService.T("Bloatware_Uninstall")} {row.App.DisplayName}...");
                 var result = await SafeUninstallService.UninstallAsync(row.App);
                 RecommendedInventoryService.Invalidate();
                 if (result.State != SafeUninstallService.Outcome.Removed)
                 {
-                    string message = result.State switch
+                    string key = result.State switch
                     {
-                        SafeUninstallService.Outcome.WindowsSettingsOpened => LanguageService.T("Bloatware_UninstallSettingsOpened"),
-                        SafeUninstallService.Outcome.RestartRequired => LanguageService.T("Bloatware_UninstallRestart"),
-                        SafeUninstallService.Outcome.NotVerified => LanguageService.T("Bloatware_UninstallUnverified"),
-                        _ => LanguageService.T("Bloatware_UninstallFailed") + (result.ExitCode is int code ? $" ({code})" : "")
+                        SafeUninstallService.Outcome.WindowsSettingsOpened => "Bloatware_UninstallSettingsOpened",
+                        SafeUninstallService.Outcome.RestartRequired => "Bloatware_UninstallRestart",
+                        SafeUninstallService.Outcome.NotVerified => "Bloatware_UninstallUnverified",
+                        _ => "Bloatware_UninstallFailed"
                     };
-                    busy.End(message);
+                    string suffix = key == "Bloatware_UninstallFailed" && result.ExitCode is int code ? $" ({code})" : "";
+                    string message = LanguageService.T(key) + suffix;
+                    busy.EndKeySuffix(key, suffix);
                     ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
