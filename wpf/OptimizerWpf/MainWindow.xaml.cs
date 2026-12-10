@@ -686,11 +686,12 @@ public partial class MainWindow : Window
 
     private void RefreshStatusSnapshot()
     {
-        var (message, busy) = StatusService.Snapshot();
+        var details = StatusService.Capture();
+        var message = details.Message;
+        var busy = details.Busy;
         _statusIsIdle = !busy;
         if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
-        var details = StatusService.Details();
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
         if (TxtStatusDetails.Visibility == Visibility.Visible)
