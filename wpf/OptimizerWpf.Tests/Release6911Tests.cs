@@ -39,6 +39,8 @@ namespace OptimizerWpf.Tests
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
+            Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.2"));
+            Assert.Contains("## v7.1.0.2 ", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
             if (parsed.IsPrerelease)
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
@@ -54,9 +56,29 @@ namespace OptimizerWpf.Tests
                 Assert.Equal(stable, versions[0]);
                 Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
             }
+            else if (current == "7.1.0.2") Assert.Equal("710", keys[0]);
             else Assert.Equal(current.Replace(".", ""), keys[0]);
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
+        }
+
+        [Fact]
+        public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
+        {
+            Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
+            foreach (var language in VersionHistory7102.Languages)
+            {
+                var notes = VersionHistory7102.ForLanguage(language);
+                Assert.Contains("7.1.0.2", notes);
+                Assert.Contains("ViVeTool", notes);
+                Assert.Contains("SHA256", notes);
+                Assert.Equal(5, notes.Count(c => c == '•'));
+            }
+            var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
+            var old = xaml.IndexOf("VerHist_v710Desc", StringComparison.Ordinal);
+            var patch = xaml.IndexOf("Version710PatchNotes", StringComparison.Ordinal);
+            var next = xaml.IndexOf("VerHist_v700Title", StringComparison.Ordinal);
+            Assert.True(old >= 0 && patch > old && next > patch);
         }
 
         [Theory]
@@ -79,6 +101,29 @@ namespace OptimizerWpf.Tests
         [InlineData("v7.2.0-rc.1", "7.1.0", false)]
         public void PublishedUpdateComparisonPreservesPrereleaseIdentity(string tag, string current, bool expected) =>
             Assert.Equal(expected, SelfUpdateService.IsPublishedUpdateNewer(tag, ReleaseVersion.ParseOrNull(current)!));
+
+        [Fact]
+        public void FourPartFallbackAndDevelopmentVersionPreserveUpdateOrdering()
+        {
+            var maintenance = ReleaseVersion.FromVersion(new Version(7, 1, 0, 2));
+            Assert.Equal("7.1.0.2", maintenance.ToString());
+            Assert.True(maintenance > ReleaseVersion.ParseOrNull("7.1.0")!);
+            var candidate = ReleaseVersion.ParseOrNull("7.3.0-dev.1")!;
+            Assert.True(candidate > maintenance);
+            Assert.True(SelfUpdateService.IsPublishedUpdateNewer("v7.3.0", candidate));
+        }
+
+        [Fact]
+        public void DevelopmentInstallerFileVersionMatchesAssemblyAndVisibleVersion()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = Assert.Single(project.Descendants("FileVersion")).Value;
+            var assemblyVersion = Assert.Single(project.Descendants("AssemblyVersion")).Value;
+            Assert.Equal(fileVersion, assemblyVersion);
+            var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
+            Assert.Contains("VersionInfoVersion=" + fileVersion, installer);
+            Assert.Equal("v" + ProjectVersion(), OptimizerWpf.App.DisplayVersion);
+        }
 
         [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()

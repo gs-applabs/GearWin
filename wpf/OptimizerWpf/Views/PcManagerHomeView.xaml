@@ -28,10 +28,11 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtHeadline" Text="{tr:Tr PcmHome_Scanning}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="TxtDetail" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,20"/>
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" Style="{StaticResource AccentButtonStyle}" MinWidth="170" Padding="24,12" FontSize="15" Margin="0,0,12,0" Click="BtnBoost_Click"/>
-                            <Button x:Name="BtnHealthCheck" Content="{tr:Tr HealthCheck_Title}" Style="{StaticResource FlatButtonStyle}" MinWidth="170" Padding="24,12" FontSize="15" Click="BtnHealthCheck_Click"/>
-                        </StackPanel>
+                        <WrapPanel>
+                            <Button x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" Style="{StaticResource AccentButtonStyle}" MinWidth="170" Padding="24,12" FontSize="15" Margin="0,0,12,8" Click="BtnBoost_Click"/>
+                            <Button x:Name="BtnHealthCheck" Content="{tr:Tr HealthCheck_Title}" Style="{StaticResource FlatButtonStyle}" MinWidth="170" Padding="24,12" FontSize="15" Margin="0,0,12,8" Click="BtnHealthCheck_Click"/>
+                            <Button x:Name="BtnFixAllHealth" Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource FlatButtonStyle}" Padding="18,12" Margin="0,0,0,8" Click="BtnFixAllHealth_Click"/>
+                        </WrapPanel>
                         <TextBlock x:Name="TxtBoostResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
                     </StackPanel>
                 </Grid>

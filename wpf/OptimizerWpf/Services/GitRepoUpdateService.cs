@@ -176,14 +176,14 @@ namespace OptimizerWpf.Services
         }
 
         // Null when Git may run in this repository; otherwise why an elevated GearWin leaves it alone.
-        private static async Task<string?> ElevatedRefusalAsync(string repo, bool elevated, CancellationToken ct)
+        private static async Task<StatusService.Part?> ElevatedRefusalAsync(string repo, bool elevated, CancellationToken ct)
         {
             if (!elevated) return null;
             var config = await GitAsync(repo, true, ct, "config", "--local", "--list", "-z");
-            if (!config.Started) return "Trusted Git executable unavailable; update not started";
-            if (config.Exit != 0) return "Repository settings unavailable; update not started";
+            if (!config.Started) return StatusService.Part.Key("Git_NoExe");
+            if (config.Exit != 0) return StatusService.Part.Key("Git_StatusUnavailable");
             var setting = GitElevationPolicy.FirstUnsafeSetting(config.Output);
-            return setting == null ? null : string.Format(LanguageService.T("Git_UnsafeSetting"), setting);
+            return setting == null ? null : StatusService.Part.Format("Git_UnsafeSetting", setting);
         }
 
         public static Task<List<WingetUpdate>> ScanAsync(IEnumerable<string> roots, CancellationToken ct = default, Action? incomplete = null)
@@ -206,7 +206,7 @@ namespace OptimizerWpf.Services
                     var refusal = await ElevatedRefusalAsync(repo, elevated, ct);
                     if (refusal != null)
                     {
-                        StatusService.Report(Path.GetFileName(repo) + ": " + refusal);
+                        StatusService.ReportParts(StatusService.Part.Literal(Path.GetFileName(repo) + ": "), refusal.Value);
                         incomplete?.Invoke(); continue;
                     }
                     var fetch = await GitAsync(repo, elevated, ct, "fetch", "--quiet", "--no-recurse-submodules");
@@ -241,29 +241,29 @@ namespace OptimizerWpf.Services
         internal static async Task<(bool Ok, string? Reason)> PullAsync(string repo, bool elevated, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            if (!IsSafeRepoPath(repo)) return (false, "Unsafe repository path rejected");
+            if (!IsSafeRepoPath(repo)) return (false, LanguageService.T("Git_UnsafePath"));
             var refusal = await ElevatedRefusalAsync(repo, elevated, ct);
-            if (refusal != null) return (false, refusal);
+            if (refusal != null) return (false, refusal.Value.Display);
 
             // A submodule has its own settings, which were not checked.
             var status = await GitAsync(repo, elevated, ct, elevated
                 ? new[] { "status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=all" }
                 : new[] { "status", "--porcelain=v1", "--untracked-files=normal" });
-            if (!status.Started) return (false, "Trusted Git executable unavailable; update not started");
-            if (status.Exit != 0) return (false, "Repository status unavailable; update not started");
+            if (!status.Started) return (false, LanguageService.T("Git_NoExe"));
+            if (status.Exit != 0) return (false, LanguageService.T("Git_StatusUnavailable"));
             if (!string.IsNullOrWhiteSpace(status.Output))
-                return (false, "Repository has local changes; update not started");
+                return (false, LanguageService.T("Git_LocalChanges"));
 
             var ahead = await GitAsync(repo, elevated, ct, "rev-list", "--count", "@{u}..HEAD");
             if (ahead.Exit != 0 || ParseBehindCount(ahead.Output) is not 0)
-                return (false, "Local commits or unknown upstream; update not started");
+                return (false, LanguageService.T("Git_LocalCommits"));
 
             ct.ThrowIfCancellationRequested();
             // Do not interrupt a checkout because its caller stopped waiting.
             // Override configured rebase/autostash and recursive submodule updates.
             var r = await GitAsync(repo, elevated, CancellationToken.None, "pull", "--ff-only", "--no-rebase",
                 "--no-autostash", "--no-recurse-submodules");
-            if (!r.Started) return (false, "Trusted Git executable unavailable; update not started");
+            if (!r.Started) return (false, LanguageService.T("Git_NoExe"));
             if (r.Exit != 0)
             {
                 var line = r.Output.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Length > 0);
@@ -273,7 +273,7 @@ namespace OptimizerWpf.Services
             var head = await GitAsync(repo, elevated, CancellationToken.None, "rev-parse", "--verify", "HEAD");
             var upstream = await GitAsync(repo, elevated, CancellationToken.None, "rev-parse", "--verify", "@{u}");
             if (head.Exit != 0 || upstream.Exit != 0 || !IsVerifiedRevision(head.Output, upstream.Output))
-                return (false, "Git update result unconfirmed: HEAD does not match verified upstream");
+                return (false, LanguageService.T("Git_Unconfirmed"));
             return (true, null);
         }
     }

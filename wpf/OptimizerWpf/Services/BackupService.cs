@@ -71,18 +71,18 @@ namespace OptimizerWpf.Services
         internal static async Task<(bool Success, string Output)> StartSystemImageBackupAsync(BackupTarget target)
         {
             if (!await BackupGate.WaitAsync(0))
-                return (false, "A system image backup is already running.");
+                return (false, LanguageService.T("Bkp_AlreadyRunning"));
 
             try
             {
                 using var lease = await GearWinCore.EnterAsync(CoreWork.Backup);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, "Backup volume changed after confirmation. No backup started.");
+                    return (false, LanguageService.T("Bkp_VolumeChanged"));
 
                 // Capture catalog IDs before backup; an unreadable baseline is not proof of no backups.
                 var previous = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, "Backup volume changed during catalog baseline. No backup started.");
+                    return (false, LanguageService.T("Bkp_VolumeChangedBaseline"));
 
                 // wbadmin accepts a volume GUID for the backup target. Do not rely on a
                 // drive letter that can be reassigned by Windows while the job is queued.
@@ -90,17 +90,14 @@ namespace OptimizerWpf.Services
                     "-allCritical", "-vssCopy", "-quiet");
                 if (!backup.Success) return backup;
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, "Backup reported success but the confirmed volume identity changed; verification unavailable.");
+                    return (false, LanguageService.T("Bkp_IdentityChanged"));
                 var catalog = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)) ||
                     !catalog.Success || string.IsNullOrWhiteSpace(catalog.Output))
-                    return (false, "Windows Backup reported success but the backup catalog could not be checked; " +
-                        "do not assume the image can be restored. " + catalog.Output);
+                    return (false, LanguageService.T("Bkp_CatalogUnchecked") + " " + catalog.Output);
                 if (!previous.Success || !HasNewCatalogVersion(previous.Output, catalog.Output))
-                    return (false, "Windows Backup completed, but a new catalog identifier could not be established. " +
-                        "Check the catalog manually (including first backups). Do not assume the image is restorable.\n" + catalog.Output);
-                return (true, "A new Windows Backup catalog identifier was observed on the confirmed volume. " +
-                    "Actual WinRE restoration and boot have not been verified.\n" + catalog.Output);
+                    return (false, LanguageService.T("Bkp_NoNewId") + "\n" + catalog.Output);
+                return (true, LanguageService.T("Bkp_NewId") + "\n" + catalog.Output);
             }
             catch (Exception ex) when (ex is ManagementException or IOException or UnauthorizedAccessException or
                 System.Runtime.InteropServices.COMException or ArgumentException or OperationCanceledException or TimeoutException)
@@ -112,7 +109,7 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Success, string Output)> GetBackupVersionsAsync(string targetDrive)
         {
-            if (!await BackupGate.WaitAsync(0)) return (false, "A backup or catalog query is already active.");
+            if (!await BackupGate.WaitAsync(0)) return (false, LanguageService.T("Bkp_QueryActive"));
             try
             {
                 var drive = NormalizeDrive(targetDrive);
@@ -219,7 +216,7 @@ namespace OptimizerWpf.Services
             {
                 using var process = Process.Start(startInfo);
                 if (process is null)
-                    return (false, "Windows Backup could not be started.");
+                    return (false, LanguageService.T("Bkp_NotStarted"));
                 var stdout = HealthCleanupService.ReadBoundedOutputAsync(process.StandardOutput, 32768);
                 var stderr = HealthCleanupService.ReadBoundedOutputAsync(process.StandardError, 32768);
                 await process.WaitForExitAsync();

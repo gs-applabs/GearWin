@@ -180,7 +180,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_InstallingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
@@ -191,7 +191,7 @@ namespace OptimizerWpf.Views
                 "PhotoViewer" => BloatwareService.InstallPhotoViewer(),
                 _ => false,
             };
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_CompletedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedManualSuffix")}";
         }
 
@@ -199,14 +199,14 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: BuiltinAppRow row }) return;
             TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_RemovingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
             var ok = row.Key switch
             {
                 "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
                 "PhotoViewer" => BloatwareService.RemovePhotoViewer(),
                 _ => await BloatwareService.RemoveAppxAsync(row.Key),
             };
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_RemovedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedSuffix")}";
         }
 
@@ -248,7 +248,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Bloatware_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             _recommendedBusy = true;
             button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Bloatware_Install"));
+            using var busy = StatusService.BeginKeyScope("Bloatware_Install");
             int failed = 0;
             try
             {
@@ -284,7 +284,7 @@ namespace OptimizerWpf.Views
             if (_deepUninstallBusy) return;
             _deepUninstallBusy = true;
             if (sender is Button button) button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Bloatware_LoadingInstalled"));
+            using var busy = StatusService.BeginKeyScope("Bloatware_LoadingInstalled");
             try
             {
                 var startupItems = await SystemService.LoadStartupItemsAsync();
@@ -299,7 +299,7 @@ namespace OptimizerWpf.Views
                     _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
                 }
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally
             {
                 if (sender is Button b) b.IsEnabled = true;
@@ -317,7 +317,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(notice, title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             s_usageReviewBusy = true;
             BtnUsageReview.IsEnabled = false;
-            using var busy = StatusService.BeginScope(title);
+            using var busy = StatusService.BeginKeyScope("Bloatware_UsageTitle");
             try
             {
                 var apps = await BloatwareService.LoadInstalledAppsAsync();
@@ -348,28 +348,31 @@ namespace OptimizerWpf.Views
 
             _deepUninstallBusy = true;
             button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_CreatingRestorePoint"));
+            using var busy = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
             try
             {
                 if (row.App.MachineProductCode != null &&
                     await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                 {
+                    busy.EndKey("Bloatware_UninstallRestoreFailed");
                     ThemedMessageBox.Show(LanguageService.T("Bloatware_UninstallRestoreFailed"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                busy.Update($"{LanguageService.T("Bloatware_Uninstall")} {row.App.DisplayName}...");
+                busy.UpdateParts(StatusService.Part.Key("Bloatware_Uninstall"), StatusService.Part.Literal(" " + row.App.DisplayName + "..."));
                 var result = await SafeUninstallService.UninstallAsync(row.App);
                 RecommendedInventoryService.Invalidate();
                 if (result.State != SafeUninstallService.Outcome.Removed)
                 {
-                    string message = result.State switch
+                    string key = result.State switch
                     {
-                        SafeUninstallService.Outcome.WindowsSettingsOpened => LanguageService.T("Bloatware_UninstallSettingsOpened"),
-                        SafeUninstallService.Outcome.RestartRequired => LanguageService.T("Bloatware_UninstallRestart"),
-                        SafeUninstallService.Outcome.NotVerified => LanguageService.T("Bloatware_UninstallUnverified"),
-                        _ => LanguageService.T("Bloatware_UninstallFailed") + (result.ExitCode is int code ? $" ({code})" : "")
+                        SafeUninstallService.Outcome.WindowsSettingsOpened => "Bloatware_UninstallSettingsOpened",
+                        SafeUninstallService.Outcome.RestartRequired => "Bloatware_UninstallRestart",
+                        SafeUninstallService.Outcome.NotVerified => "Bloatware_UninstallUnverified",
+                        _ => "Bloatware_UninstallFailed"
                     };
-                    busy.End(message);
+                    string suffix = key == "Bloatware_UninstallFailed" && result.ExitCode is int code ? $" ({code})" : "";
+                    string message = LanguageService.T(key) + suffix;
+                    busy.EndKeySuffix(key, suffix);
                     ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
@@ -382,9 +385,9 @@ namespace OptimizerWpf.Views
                     ThemedMessageBox.Show(note + "\n\n" + string.Join("\n", residuals),
                         LanguageService.T("Bloatware_ResidualFilesTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
-                busy.End(LanguageService.T("Bloatware_UninstallVerified"));
+                busy.EndKey("Bloatware_UninstallVerified");
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally { button.IsEnabled = true; _deepUninstallBusy = false; }
         }
 
@@ -421,7 +424,7 @@ namespace OptimizerWpf.Views
             var ct = lifetime.Token;
             _featureReadLifetime = lifetime;
             ListAllFeatures.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Adv_ScanningFeatures"));
+            using var busy = StatusService.BeginKeyScope("Adv_ScanningFeatures");
             try
             {
                 // All view instances use the same actual read, including a
@@ -443,7 +446,7 @@ namespace OptimizerWpf.Views
                 if (!InventoryCurrent(lifetime)) return;
                 if (scanned == null)
                 {
-                    busy.End(LanguageService.T("Adv_FeatureScanFailed"));
+                    busy.EndKey("Adv_FeatureScanFailed");
                     if (!silent)
                         ThemedMessageBox.Show(string.IsNullOrWhiteSpace(error) ? LanguageService.T("Adv_FeatureScanFailed")
                             : $"{LanguageService.T("Adv_FeatureScanFailed")}\n\n{error}",
@@ -455,14 +458,14 @@ namespace OptimizerWpf.Views
                         curatedNames.TryGetValue(item.FeatureName, out var friendly) ? friendly : item.FeatureName) { IsEnabled = item.Enabled })
                     .OrderBy(item => item.DisplayName).ToList();
                 UpdateAllFeaturesDisplay();
-                busy.End(LanguageService.T("Ready"));
+                busy.EndKey("Ready");
             }
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (System.Exception ex)
             {
                 if (InventoryCurrent(lifetime))
                 {
-                    busy.End(LanguageService.T("Adv_FeatureScanFailed"));
+                    busy.EndKey("Adv_FeatureScanFailed");
                     if (!silent) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
@@ -512,7 +515,7 @@ namespace OptimizerWpf.Views
             ProgressOptionalFeature.Visibility = Visibility.Visible;
             using var activity = StatusService.BeginScope($"{row.DisplayName}...");
             var success = await AdvancedToolsService.SetFeatureEnabledAsync(row.FeatureName, targetState);
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             ProgressOptionalFeature.Visibility = Visibility.Collapsed;
             button.IsEnabled = true;
 

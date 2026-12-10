@@ -18,6 +18,21 @@ namespace OptimizerWpf.Tests
 
         // 6.9.9: το in-app update ξεκινά τον installer ως παιδί του GearWin.exe: το taskkill /T του installer θα τον σκότωνε μαζί με την εφαρμογή
         [Fact]
+        public void InstallerNumericMetadataMatchesApplicationFileVersion()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = project.Descendants("FileVersion").Single().Value;
+            var version = project.Descendants("Version").Single().Value;
+            var lines = Iss().Split('\n').Select(line => line.Trim()).ToArray();
+            Assert.Contains("VersionInfoVersion=" + fileVersion, lines);
+            Assert.Contains("VersionInfoProductVersion=" + fileVersion, lines);
+            Assert.Contains("#define MyAppVersion \"" + version + "\"", lines);
+        }
+
+        [Fact]
         public void SilentSetupClosesTheAppWithoutKillingItsOwnProcessTree()
         {
             var iss = Iss();
@@ -73,19 +88,155 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void IntroIsOptionalSilentSafeAndUsesThePinnedMaster()
+        public void UninstallRemovesEveryScheduledTaskTheAppCreatesAndUpgradeRemovesTheOldIntro()
+        {
+            var iss = Iss();
+            foreach (var task in new[] { OptimizerWpf.Services.SystemService.AutostartTaskName,
+                         "OptimizerWpf_WeeklyMaintenance", OptimizerWpf.Services.AutoUpdateService.TaskName })
+                Assert.Contains($"/Delete /TN \"\"{task}\"\" /F", iss);
+            Assert.DoesNotContain("/TN \"\"GearWinDelayed", iss);
+            Assert.Contains("Type: files; Name: \"{app}\\Assets\\intro\\intro.webm\"", iss);
+        }
+
+        [Fact]
+        public void ANormalStartWaitsUntilTheIntroHasEnded()
+        {
+            var name = @"Local\GearWin.IntroTest." + Guid.NewGuid().ToString("N");
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(1), name)); // no intro running
+            using var started = new System.Threading.ManualResetEventSlim();
+            using var finish = new System.Threading.ManualResetEventSlim();
+            var intro = new System.Threading.Thread(() =>
+            {
+                using var held = new System.Threading.Mutex(true, name);
+                started.Set();
+                finish.Wait();
+                held.ReleaseMutex();
+            });
+            intro.Start();
+            started.Wait();
+            Assert.False(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromMilliseconds(200), name));
+            finish.Set();
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(10), name));
+            intro.Join();
+        }
+
+        [Fact]
+        public void EveryStartOfTheElevatedProgramKeepsTheSetupRights()
+        {
+            // postinstall defaults to the non-elevated user: the program would fail to start with error 740.
+            var run = Iss().Split('\n').Where(l => l.StartsWith("Filename: \"{app}\\{#MyAppExeName}\"")).ToArray();
+            Assert.NotEmpty(run);
+            Assert.All(run.Where(l => l.Contains("postinstall")), l => Assert.Contains("runascurrentuser", l));
+            Assert.All(run, l => Assert.DoesNotContain("runasoriginaluser", l));
+        }
+
+        [Fact]
+        public void WizardArtUsesTransparentPngAtAllFourDpiLevels()
+        {
+            var iss = Iss();
+            Assert.Contains("WizardSmallImageBackColor=none", iss);
+            Assert.Contains("WizardSmallImageBackColorDynamicDark=none", iss);
+            Assert.Contains("WizardSmallImageFileDynamicDark=", iss);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            // Small header logos for every DPI level; one centred product image (light and dark) for welcome/finish.
+            var art = new[] { 100, 125, 150, 200 }.Select(dpi => Path.Combine("wizard", $"small-{dpi}.png"))
+                .Concat(new[] { "wizard-product-light.png", "wizard-product-dark.png" });
+            foreach (var name in art)
+            {
+                Assert.Contains(name, iss);
+                var bytes = File.ReadAllBytes(Path.Combine(dir!.FullName, "installer", name));
+                Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
+                Assert.True(bytes.Length > 100);
+            }
+        }
+
+        [Fact]
+        public void IntroExitCodeDistinguishesCompletePlaybackAndFallback()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var app = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "App.xaml.cs"));
+            var player = File.ReadAllText(Path.Combine(dir.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            var opened = player.IndexOf("media.MediaOpened +=", StringComparison.Ordinal);
+            var ended = player.IndexOf("media.MediaEnded +=", StringComparison.Ordinal);
+            Assert.True(opened >= 0 && ended > opened);
+            Assert.DoesNotContain("Outcome = Played", player[opened..ended]);
+            Assert.Contains("if (_mediaOpened) Outcome = Played;", player[ended..]);
+            Assert.Contains("Outcome = Skipped;", player);
+            Assert.Contains("Outcome { get; private set; } = Incomplete;", player);
+            Assert.Contains("Shutdown(introWindow.Outcome)", app);
+            Assert.Contains("if (!IntroWindow.WaitWhilePlaying", app);
+        }
+
+        [Fact]
+        public void InstallerAcceptanceChecksTheDownloadedArtifactBeforeExecution()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var workflow = File.ReadAllText(Path.Combine(dir!.FullName, ".github", "workflows", "installer-e2e.yml"));
+            var verify = workflow.IndexOf("Verify the exact installer before running it", StringComparison.Ordinal);
+            var execute = workflow.IndexOf("run: ./tools/e2e-installer.ps1", StringComparison.Ordinal);
+            Assert.True(verify >= 0 && execute > verify);
+            Assert.Contains("Get-FileHash -LiteralPath $installer -Algorithm SHA256", workflow[verify..execute]);
+            Assert.Contains("throw \"Installer SHA-256 mismatch", workflow[verify..execute]);
+            Assert.Contains("$provenance.commit -ne $env:GITHUB_SHA", workflow[verify..execute]);
+            Assert.Contains("$provenance.version -ne $versions[0].InnerText", workflow[verify..execute]);
+            Assert.Contains("$provenance.bytes -ne (Get-Item -LiteralPath $installer).Length", workflow[verify..execute]);
+            Assert.Contains("[string]$provenance.runId -ne $env:GITHUB_RUN_ID", workflow[verify..execute]);
+            Assert.Contains("installer/Output/GearWin-Setup.provenance.json", workflow);
+            Assert.DoesNotContain("7.1.0-candidate", workflow);
+        }
+
+        [Fact]
+        public void InstallerAcceptanceRejectsMissingBaselineAndFailedUninstall()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("Missing or ambiguous verified upgrade baseline", script);
+            Assert.Contains("Published upgrade baseline hash mismatch", script);
+            Assert.Contains("Check ($code -eq 0) \"the uninstaller completed successfully", script);
+            Assert.Contains("$displayVersion -ceq $expected", script);
+            Assert.DoesNotContain("skipUninstallChecks", script);
+        }
+
+        [Fact]
+        public void E2eVerifiesInstalledIntroPayloadAfterInstallAndSelfUpdate()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("foreach ($name in 'intro.mp4', 'poster-clean.png')", script);
+            Assert.Contains("Get-FileHash -LiteralPath $master -Algorithm SHA256", script);
+            Assert.Contains("Get-FileHash -LiteralPath $actual -Algorithm SHA256", script);
+            Assert.Contains("legacy WebM intro is absent", script);
+            Assert.Equal(2, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
+        }
+
+        [Fact]
+        public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
             var iss = Iss();
             var intro = iss.Split('\n').Single(line => line.Contains("Parameters: \"--installer-intro"));
-            Assert.Contains("postinstall", intro);
+            Assert.DoesNotContain("postinstall", intro);
             Assert.Contains("skipifsilent", intro);
-            Assert.Contains("unchecked", intro);
+            Assert.DoesNotContain("unchecked", intro);
+            Assert.Contains("waituntilterminated", intro);
+            Assert.DoesNotContain("Description:", intro);
+            Assert.DoesNotContain("IntroDescription=", iss);
+            Assert.True(iss.IndexOf(intro, StringComparison.Ordinal) < iss.IndexOf("Check: WantsRelaunch", StringComparison.Ordinal));
             Assert.DoesNotContain("nowait", intro);
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
             Assert.NotNull(dir);
             var folder = Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "Assets", "intro");
-            using var video = File.OpenRead(Path.Combine(folder, "intro.webm"));
+            using var video = File.OpenRead(Path.Combine(folder, "intro.mp4"));
             Assert.Equal(OptimizerWpf.IntroWindow.VideoSha256,
                 Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(video)).ToLowerInvariant());
             Assert.True(File.Exists(Path.Combine(folder, "poster-clean.png")));
@@ -101,7 +252,7 @@ namespace OptimizerWpf.Tests
             Assert.Equal(14, languages.Distinct().Count());
             Assert.Contains("turkish", languages);
             foreach (var lang in languages)
-                foreach (var key in new[] { "IntroDescription", "ResetPromptText", "UpdateDetected", "StartWithWindows" })
+                foreach (var key in new[] { "ResetPromptText", "UpdateDetected", "StartWithWindows" })
                     Assert.Contains(lang + "." + key + "=", iss);
             Assert.Equal("Atla", OptimizerWpf.IntroWindow.SkipLabel("turkish"));
         }

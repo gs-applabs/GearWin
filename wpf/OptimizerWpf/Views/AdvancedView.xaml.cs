@@ -89,62 +89,89 @@ namespace OptimizerWpf.Views
             await RefreshWslAsync();
         }
 
+        private bool _wslBusy;
         private async System.Threading.Tasks.Task RefreshWslAsync()
         {
+            if (_wslBusy || !IsLoaded) return;
+            _wslBusy = true;
+            BorderWsl.IsEnabled = false;
+            try
+            {
+                TxtWslStatus.Text = LanguageService.T("Wsl_Working");
+                var ok = await RefreshWslCoreAsync();
+                if (IsLoaded) TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
+            }
+            finally { _wslBusy = false; BorderWsl.IsEnabled = true; }
+        }
+
+        private async System.Threading.Tasks.Task<bool> RefreshWslCoreAsync()
+        {
             var distros = await WslService.ListDistrosAsync();
+            if (!IsLoaded) return false;
             _wslDistros.Clear();
+            if (distros == null) return false;
             foreach (var d in distros) _wslDistros.Add(new WslDistroRow(d));
+            return true;
+        }
+
+        private async System.Threading.Tasks.Task RunWslActionAsync(
+            Func<System.Threading.Tasks.Task<bool>> action, bool refresh = true,
+            string progress = "Wsl_Working", string? success = null)
+        {
+            if (_wslBusy || !IsLoaded) return;
+            _wslBusy = true;
+            BorderWsl.IsEnabled = false;
+            try
+            {
+                TxtWslStatus.Text = LanguageService.T(progress);
+                var ok = await action();
+                if (!IsLoaded) return;
+                if (refresh) ok = await RefreshWslCoreAsync() && ok;
+                if (IsLoaded) TxtWslStatus.Text = ok
+                    ? (success == null ? "" : LanguageService.T(success))
+                    : LanguageService.T("Wsl_ActionFailed");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("WSL action failed: " + ex.GetType().Name);
+                if (IsLoaded) TxtWslStatus.Text = LanguageService.T("Wsl_ActionFailed");
+            }
+            finally { _wslBusy = false; BorderWsl.IsEnabled = true; }
         }
 
         private async void BtnRefreshWsl_Click(object sender, RoutedEventArgs e) => await RefreshWslAsync();
 
         private void BtnWslOpenShell_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WslDistroRow row }) return;
-            WslService.OpenShell(row.Distro.Name);
+            if (_wslBusy || sender is not Button { Tag: WslDistroRow row }) return;
+            if (!WslService.OpenShell(row.Distro.Name)) TxtWslStatus.Text = LanguageService.T("Wsl_ActionFailed");
         }
 
         private async void BtnWslSetDefault_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: WslDistroRow row }) return;
-            await WslService.SetDefaultAsync(row.Distro.Name);
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.SetDefaultAsync(row.Distro.Name));
         }
 
         private async void BtnWslTerminate_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: WslDistroRow row }) return;
-            await WslService.TerminateAsync(row.Distro.Name);
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.TerminateAsync(row.Distro.Name));
         }
 
-        // ΚΑΤΑΣΤΡΟΦΙΚΟ - διαγράφει ΟΛΑ τα δεδομένα της διανομής, βλ. σχόλιο στο WslService.UnregisterAsync.
         private async void BtnWslUnregister_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WslDistroRow row }) return;
+            if (_wslBusy || sender is not Button { Tag: WslDistroRow row }) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Wsl_UnregisterConfirmPrefix")}{row.Distro.Name}{LanguageService.T("Wsl_UnregisterConfirmSuffix")}",
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-
-            TxtWslStatus.Text = LanguageService.T("Wsl_Working");
-            var ok = await WslService.UnregisterAsync(row.Distro.Name);
-            TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.UnregisterAsync(row.Distro.Name));
         }
 
-        private async void BtnWslShutdownAll_Click(object sender, RoutedEventArgs e)
-        {
-            TxtWslStatus.Text = LanguageService.T("Wsl_Working");
-            var ok = await WslService.ShutdownAllAsync();
-            TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
-            await RefreshWslAsync();
-        }
+        private async void BtnWslShutdownAll_Click(object sender, RoutedEventArgs e) =>
+            await RunWslActionAsync(WslService.ShutdownAllAsync);
 
-        private async void BtnWslUpdate_Click(object sender, RoutedEventArgs e)
-        {
-            TxtWslStatus.Text = LanguageService.T("Wsl_Updating");
-            var ok = await WslService.UpdateAsync();
-            TxtWslStatus.Text = LanguageService.T(ok ? "Wsl_UpdateDone" : "Wsl_ActionFailed");
-        }
+        private async void BtnWslUpdate_Click(object sender, RoutedEventArgs e) =>
+            await RunWslActionAsync(WslService.UpdateAsync, refresh: false, progress: "Wsl_Updating", success: "Wsl_UpdateDone");
 
         // ΝΕΟ - roadmap "RGB conflict detector" - βλ. σχόλιο στο XAML/RgbConflictService.cs.
         private void BtnCheckRgbConflicts_Click(object sender, RoutedEventArgs e)
@@ -171,24 +198,7 @@ namespace OptimizerWpf.Views
                 : LanguageService.T("Advanced_AutologonStatusOff");
 
         private void BtnEnableAutologon_Click(object sender, RoutedEventArgs e)
-        {
-            var username = TxtAutologonUsername.Text.Trim();
-            var password = PwdAutologon.Password;
-            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
-            {
-                ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonMissingFields"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonConfirm"), LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                return;
-
-            var domain = Environment.UserDomainName != Environment.MachineName ? Environment.UserDomainName : null;
-            var ok = AdvancedToolsService.EnableAutologon(username, password, domain);
-            PwdAutologon.Clear();
-            ThemedMessageBox.Show(LanguageService.T(ok ? "Advanced_AutologonEnableDone" : "Advanced_AutologonEnableFailed"),
-                LanguageService.T("Advanced_Autologon"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-            RefreshAutologonStatus();
-        }
+            => ShellLauncher.Open("https://learn.microsoft.com/en-us/sysinternals/downloads/autologon");
 
         private void BtnDisableAutologon_Click(object sender, RoutedEventArgs e)
         {
@@ -256,7 +266,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Adv_FullMaintenanceConfirm"),
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (sender is Button button) button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Adv_MaintenanceStarted"));
+            using var busy = StatusService.BeginKeyScope("Adv_MaintenanceStarted");
             TxtMaintenanceStatus.Text = LanguageService.T("Adv_MaintenanceStarted");
             try
             {
@@ -394,21 +404,22 @@ namespace OptimizerWpf.Views
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
             if (!GhostScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_ScanningGhostDevices"));
+            using var status = StatusService.BeginKeyScope("Adv_ScanningGhostDevices");
             try
             {
-                GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _ghostDevices.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
                 foreach (var device in results) _ghostDevices.Add(device);
-                GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                GhostScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _ghostDevices.Clear();
-                GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
             }
             finally { GhostScan.End(); }
@@ -431,21 +442,22 @@ namespace OptimizerWpf.Views
         private async void BtnScanScheduledTasks_Click(object sender, RoutedEventArgs e)
         {
             if (!ScheduledScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            using var status = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _scheduledTasks.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
                 foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
-                ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                ScheduledScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _scheduledTasks.Clear();
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
             }
             finally { ScheduledScan.End(); }

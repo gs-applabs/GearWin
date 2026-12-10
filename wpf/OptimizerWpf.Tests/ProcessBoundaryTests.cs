@@ -47,6 +47,38 @@ public class ProcessBoundaryTests
         Assert.True(process.WaitForExit(5000));
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(3, false)]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    public async Task ExternalToolOutputRequiresSuccessfulExit(int exitCode, bool mutation)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(SystemExecutables.System32("cmd.exe"),
+            $"/d /c echo fixture & exit /b {exitCode}")
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var output = mutation
+            ? await BoundedProcessOutput.ReadToolMutationAsync(process, 4096)
+            : await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(10), 4096);
+        if (exitCode == 0) Assert.Contains("fixture", output!);
+        else Assert.Null(output);
+    }
+
+    [Fact]
+    public void WslInventoryIgnoresLocalizedHeadersAndKeepsNamesWithSpaces()
+    {
+        var distros = WslService.ParseDistros("  NOM                 ETAT           VERSION\r\n" +
+            "* Ubuntu Test         Running        2\r\n" +
+            "  Debian              Stopped        1\r\n" +
+            "  bogus               Not a row      X\r\n");
+        Assert.Equal(2, distros.Count);
+        Assert.Equal("Ubuntu Test", distros[0].Name);
+        Assert.True(distros[0].IsDefault);
+        Assert.Equal("1", distros[1].Version);
+        Assert.False(distros[1].IsDefault);
+    }
+
     // A08: a launch nobody observes cannot report failure. Only shell opens may be fire-and-forget.
     [Fact]
     public void NoHiddenProcessIsStartedAndForgotten()
@@ -98,7 +130,7 @@ public class ProcessBoundaryTests
     {
         var scripts = new[]
         {
-            AdvancedToolsService.NetworkResetScript(), AdvancedToolsService.WindowsUpdateResetScript(),
+            AdvancedToolsService.WindowsUpdateResetScript(),
             AdvancedToolsService.GroupPolicyEditorScript()
         };
         foreach (var script in scripts)

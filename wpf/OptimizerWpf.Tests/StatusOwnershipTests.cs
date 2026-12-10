@@ -23,4 +23,34 @@ public class StatusOwnershipTests
         }
         Assert.True(offenders.Count == 0, string.Join(", ", offenders));
     }
+
+    [Fact]
+    public void RetainedStatusDoesNotCaptureDeepUninstallViewOrRawProfileException()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        var bloatware = File.ReadAllText(Path.Combine(root, "BloatwareView.xaml.cs"));
+        Assert.DoesNotContain("busy.UpdateLocalized(() =>", bloatware);
+        Assert.Contains("busy.EndKey(\"Bloatware_UninstallRestoreFailed\")", bloatware);
+        var optimization = File.ReadAllText(Path.Combine(root, "OptimizationView.xaml.cs"));
+        Assert.DoesNotContain("StatusService.Report(failure.Message)", optimization);
+    }
+
+    [Fact]
+    public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Services"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf");
+        var offenders = new List<string>();
+        var pattern = new Regex(@"\b(?:StatusService\.(?:Report|BeginScope)|\w+\.SetStatus)\s*\(\s*(?:\$""\{\s*)?LanguageService\.T\s*\(");
+        foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (relative.StartsWith("bin/") || relative.StartsWith("obj/") || relative == "Services/StatusService.cs") continue;
+            if (pattern.IsMatch(string.Join("\n", File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//"))))) offenders.Add(relative);
+        }
+        Assert.True(offenders.Count == 0, string.Join(", ", offenders));
+    }
 }

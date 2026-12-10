@@ -73,6 +73,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        HealthScoreService.SnapshotAvailable += OnHealthSnapshot;
+        HealthScoreService.Invalidated += QueueHealthAttentionRefresh;
+        LanguageService.Changed += QueueHealthAttentionRefresh;
+        Closed += (_, _) =>
+        {
+            _attentionClosed = true;
+            HealthScoreService.SnapshotAvailable -= OnHealthSnapshot;
+            HealthScoreService.Invalidated -= QueueHealthAttentionRefresh;
+            LanguageService.Changed -= QueueHealthAttentionRefresh;
+        };
         if (_borderless) ApplyBorderlessChrome();
         Height = Math.Min(880, SystemParameters.WorkArea.Height * 0.95);
         // Set the initial selected tab AFTER InitializeComponent, not via IsChecked="True" in XAML -
@@ -94,7 +104,7 @@ public partial class MainWindow : Window
 
         StatusService.Changed += OnStatusChanged;
         Closed += (_, _) => StatusService.Changed -= OnStatusChanged;
-        StatusService.Report(LanguageService.T("Ready"));
+        StatusService.ReportKey("Ready");
 
         ThemeManager.AttachBackground(AppBackground);
         ThemeManager.Changed += ApplyPcManagerSkinLayout;
@@ -140,17 +150,10 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => AdaptTabStripToWidth();
         Loaded += (_, _) => { AdaptTabStripToWidth(); NameTabButtonsForAutomation(); };
 
-        // A hidden tray shell must not trigger a device/health scan.
-        bool initialAttentionRequested = false;
-        void RequestInitialAttention()
-        {
-            if (initialAttentionRequested || !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
-            initialAttentionRequested = true;
-            _ = CheckHealthAttentionAsync();
-        }
-        Loaded += (_, _) => RequestInitialAttention();
-        IsVisibleChanged += (_, _) => RequestInitialAttention();
-        StateChanged += (_, _) => RequestInitialAttention();
+        // Reuse the shared health snapshot, refresh after invalidation only while visible.
+        Loaded += (_, _) => RequestHealthAttention();
+        IsVisibleChanged += (_, _) => RequestHealthAttention();
+        StateChanged += (_, _) => RequestHealthAttention();
     }
 
     private static readonly (string Key, Func<MainWindow, TextBlock> Label)[] TabLabels =
@@ -215,7 +218,7 @@ public partial class MainWindow : Window
             // 6.9.4: οι περιγραφές των καρτελών φαίνονται ΠΑΝΤΑ και οι καρτέλες μένουν σε ΜΙΑ γραμμή: αν δεν χωράνε, μικραίνει σταδιακά το
             // padding/γράμμα (18/13 -> 4/10)· μόνο αν ούτε έτσι χωράνε μένει η οριζόντια κύλιση (με όλα τα κείμενα ορατά).
             foreach (var (tab, label) in tabs) { label.Visibility = Visibility.Visible; tab.ToolTip = null; }
-            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
+            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 11.0, 1.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
             {
                 foreach (var (tab, label) in tabs) { tab.Padding = new Thickness(pad, 9, pad, 9); tab.Margin = new Thickness(0, 0, gap, 0); label.FontSize = size; }
                 TabStripScroll.UpdateLayout();
@@ -229,6 +232,18 @@ public partial class MainWindow : Window
     // GEARWIN.MD: όταν η λωρίδα καρτελών δεν χωράει, η ρόδα του ποντικιού με hover να την κυλάει -
     // το ScrollViewer δέχεται wheel μόνο κατακόρυφα από προεπιλογή, εδώ είναι καθαρά οριζόντια λωρίδα
     // (VerticalScrollBarVisibility="Disabled"), οπότε προωθείται απευθείας σε οριζόντια κύλιση.
+    private void RevealSelectedTab()
+    {
+        if (TabStripScroll.Visibility != Visibility.Visible) return;
+        var tag = _currentTabTag;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_currentTabTag != tag || TabStripScroll.Visibility != Visibility.Visible) return;
+            var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(tab => (string?)tab.Tag == tag);
+            if (TabStripScroll.ScrollableWidth > 0) selected?.BringIntoView();
+        }), DispatcherPriority.Loaded);
+    }
+
     private void TabStripScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (TabStripScroll.ScrollableWidth <= 0) return;
@@ -236,19 +251,71 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    // ΝΕΟ (roadmap: "ένδειξη προσοχής στο tab strip") - υπολογίζεται ΜΙΑ φορά στην εκκίνηση (ίδιο
-    // HealthScoreService.Compute() που ήδη τρέχει η Αρχική) ώστε η κουκκίδα να είναι ήδη ορατή πριν
-    // καν ανοίξει ο χρήστης την καρτέλα Υγεία - χωρίς δικό της περιοδικό timer (ελάφρυνση εφαρμογής).
-    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    private bool _attentionDirty = true;
+    private bool _attentionScanning;
+    private bool _attentionClosed;
+    private int _attentionQueued;
+
+    // Publication is asynchronous, ordered by the existing snapshot lock.
+    // The health scanner never touches a WPF control.
+    private void OnHealthSnapshot(HealthResult result)
     {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         try
         {
-            var result = await Services.HealthScoreService.ComputeAsync(priority: Services.CorePriority.Background);
-            var needsAttention = !result.IsComplete || result.Score < 70;
-            DotHealthAttention.Visibility = needsAttention ? Visibility.Visible : Visibility.Collapsed;
-            RefreshHealthMotion();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_attentionClosed || !HealthScoreService.IsCurrent(result)) return;
+                HealthAttentionState.Instance.Apply(result);
+                RefreshHealthMotion();
+                AdaptTabStripToWidth();
+            }), DispatcherPriority.DataBind);
         }
-        catch { }
+        catch (InvalidOperationException) { /* dispatcher is shutting down */ }
+    }
+
+    private void QueueHealthAttentionRefresh()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (System.Threading.Interlocked.Exchange(ref _attentionQueued, 1) != 0) return;
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+                if (_attentionClosed) return;
+                _attentionDirty = true;
+                RequestHealthAttention();
+            }), DispatcherPriority.Background);
+        }
+        catch (InvalidOperationException)
+        {
+            System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+        }
+    }
+
+    private void RequestHealthAttention()
+    {
+        if (_attentionClosed || _attentionScanning || !_attentionDirty ||
+            !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
+        _ = CheckHealthAttentionAsync();
+    }
+
+    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    {
+        _attentionScanning = true;
+        _attentionDirty = false;
+        try
+        {
+            var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
+            if (!HealthScoreService.IsCurrent(result)) _attentionDirty = true;
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health attention unavailable: " + ex.GetType().Name); }
+        finally
+        {
+            _attentionScanning = false;
+            RequestHealthAttention();
+        }
     }
 
     // ΝΕΟ - roadmap "Toast/snackbar για ολοκλήρωση εργασιών παρασκηνίου" - καλείται από όποια
@@ -332,13 +399,17 @@ public partial class MainWindow : Window
         // και ποτέ ξανά. Τώρα έχει x:Name ώστε να μπορεί να ξαναοριστεί εδώ, ίδιο μοτίβο με το
         // ListPcManagerRail ακριβώς από πάνω.
         ListHorizModernShortcuts.ItemsSource = SidebarShortcuts.All;
+        if (HorizModernStrip.Visibility == Visibility.Visible)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (HorizModernStrip.Visibility != Visibility.Visible) return;
+                HorizModernStrip.BeginAnimation(WidthProperty, null);
+                HorizModernStrip.Width = FitHorizModernStrip();
+            }), DispatcherPriority.Loaded);
         RefreshPageForLanguage();
 
-        // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
-        // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
-        // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
-        // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
-        if (_statusIsIdle) StatusService.Report(LanguageService.T("Ready"));
+        // Re-render the current result without replacing it on a language switch.
+        RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();
     }
@@ -477,16 +548,16 @@ public partial class MainWindow : Window
         ("Health#0", new[] { "Timeline_Title" }),
         ("System#1", new[] { "Appr_FontsInstalledTitle", "Appr_FontsSuggestedTitle" }),
         ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark", "Page_Title" }),
-        ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder", "Sys_DiagnosticCleanupTitle" }),
+        ("Health#2", new[] { "Health_RegistryCleaner", "Health_ScanRegistry", "Health_RegBackupHistory", "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder", "Sys_DiagnosticCleanupTitle" }),
         ("Health#3", new[] { "Advanced_ScheduledTasks", "Advanced_BootTimeline", "System_Startup", "System_Services" }),
-        ("Health#0", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),
+        ("Health#0", new[] { "Health_Tools", "Health_WinRE", "Health_DiskTrend" }),
         ("Network#0", new[] { "Network_PrivacyTitle", "Network_PasswordManagerTitle", "Network_WifiPasswordsTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),
         ("Network#1", new[] { "Network_TrafficPerApp", "Network_QuickDns", "Network_HostsEditor" }),
         ("Tweaks", new[] { "Tweaks_NamedProfilesTitle", "Tweaks_Main", "Tweaks_AiCopilot", "Tweaks_Performance", "Tweaks_LighterWindows", "Tweaks_Encryption", "Tweaks_VisualEffects", "Tweaks_RightClick" }),
         ("GamesMedia#0", new[] { "Games_LibraryTitle", "Games_PerGameTitle", "Games_TweaksTitle", "Games_ShaderTitle", "Games_SaveBackupTitle" }),
         ("System#0", new[] { "Media_CodecsTitle", "Media_MovedTitle" }),
         ("System#1", new[] { "Reports_Title" }),
-        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected", "Migration_ExportProfile", "Migration_CreatePlan", "Migration_CompareDestination", "Migration_VerifyLocalWindows" }),
+        ("System#1", new[] { "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected", "Migration_ExportProfile", "Migration_CreatePlan", "Migration_CompareDestination", "Migration_VerifyLocalWindows" }),
         ("System#0", new[] { "Sys_MbTitle", "Sys_DrivesTitle", "Sys_OsTitle", "Sys_NetTitle", "Sys_CpuTitle", "Sys_BatteryTitle", "Sys_RamTitle", "Sys_GpuTitle" }),
         ("System#0", new[] { "Media_DisplaysTitle", "Media_AudioTitle", "Media_PrivacyTitle" }),
         ("System#1", new[] { "Advanced_Maintenance", "Advanced_Toolbox", "UsbHistory_Title", "Wsl_Title", "Rgb_Title" }),
@@ -586,7 +657,8 @@ public partial class MainWindow : Window
 
     private void RefreshHealthMotion()
     {
-        bool animate = DotHealthAttention.Visibility == Visibility.Visible && CanAnimateChrome();
+        bool animate = new[] { "Health", "Network", "System" }.Any(key =>
+            HealthAttentionState.Instance[key].Visibility == Visibility.Visible) && CanAnimateChrome();
         if (animate == _healthPulseRunning) return;
         _healthPulseRunning = animate;
         var pulse = (Storyboard)Resources["PulseAttentionDotStoryboard"];
@@ -613,13 +685,39 @@ public partial class MainWindow : Window
         RefreshStatusSnapshot();
     }
 
+    private void StatusDetails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (TxtStatusDetails == null) return;
+        TxtStatusDetails.Visibility = StatusDetailsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStatusSnapshot();
+    }
+
+    private void StatusScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll || scroll.ScrollableWidth <= 0) return;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
     private void RefreshStatusSnapshot()
     {
-        var (message, busy) = StatusService.Snapshot();
+        var details = StatusService.Capture();
+        var message = details.Message;
+        var busy = details.Busy;
         _statusIsIdle = !busy;
-        if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
+        if (details.ForegroundCount == 0 && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
         if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
+        StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
+        if (TxtStatusDetails.Visibility == Visibility.Visible)
+        {
+            var lines = details.Active.Select(m => "• " + m).ToList();
+            if (!string.IsNullOrWhiteSpace(details.Notice)) lines.Add(details.Notice);
+            if (lines.Count == 0) lines.Add(message);
+            if (details.Recent.Length > 0) { lines.Add("────────"); lines.AddRange(details.Recent); }
+            var detailText = string.Join(Environment.NewLine, lines);
+            if (TxtStatusDetails.Text != detailText) TxtStatusDetails.Text = detailText;
+        }
         ActivitySpinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshStatusMotion();
     }
@@ -792,7 +890,7 @@ public partial class MainWindow : Window
         var route = CurrentNavigationRoute();
         if (route == null || _pageLanguage == LanguageService.Current) { _languageRefreshPending = false; return; }
         // Home only reads, so it rebuilds at once; other pages may own an operation the user started.
-        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ActiveCount > 0) { _languageRefreshPending = true; return; }
+        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ForegroundCount > 0) { _languageRefreshPending = true; return; }
         _languageRefreshPending = false;
         var parts = route.Split('#');
         if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
@@ -819,6 +917,7 @@ public partial class MainWindow : Window
             current.SelectPage(subPage);
             RecordNavigation();
             SyncRailSelection();
+            RevealSelectedTab();
             return;
         }
         // Only the Home/Optimization tabs are fully ported so far - every other tab shows a labeled
@@ -846,6 +945,7 @@ public partial class MainWindow : Window
         } else ContentHost.Opacity = 1;
         SyncRailSelection();
         AdaptTabStripToWidth();
+        RevealSelectedTab();
         Dispatcher.BeginInvoke(new Action(() => App.NameUnlabelledToggles(ContentHost)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
@@ -994,9 +1094,17 @@ public partial class MainWindow : Window
         SearchBox.Visibility = Visibility.Collapsed;
         SearchPopup.IsOpen = false;
         HorizModernStrip.Visibility = Visibility.Visible;
+        HorizModernScroll.ScrollToHorizontalOffset(0);
         UpdateLayout();
 
         var targetWidth = FitHorizModernStrip();
+        if (!SystemParameters.ClientAreaAnimation || !Services.PerformanceProfileService.Current.TabFadeEnabled)
+        {
+            HorizModernStrip.Width = targetWidth;
+            SizeChanged -= HorizStripWindowSizeChanged;
+            SizeChanged += HorizStripWindowSizeChanged;
+            return;
+        }
         HorizModernStrip.Width = 0;
         var anim = new DoubleAnimation(0, targetWidth, new Duration(System.TimeSpan.FromMilliseconds(400))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
         anim.Completed += (_, _) => { if (HorizModernStrip.Visibility == Visibility.Visible) { HorizModernStrip.BeginAnimation(WidthProperty, null); HorizModernStrip.Width = targetWidth; } };
@@ -1037,10 +1145,18 @@ public partial class MainWindow : Window
     {
         SizeChanged -= HorizStripWindowSizeChanged;
         HorizModernStrip.BeginAnimation(WidthProperty, null);
+        if (HorizModernStrip.IsKeyboardFocusWithin) FocusStableNavigation();
         HorizModernStrip.Visibility = Visibility.Collapsed;
         TitleTextPanel.Visibility = Visibility.Visible;
         SearchBox.Visibility = Visibility.Visible;
         TxtSearch.Visibility = Visibility.Visible;
+    }
+
+    private void HorizModernScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (HorizModernScroll.ScrollableWidth <= 0) return;
+        HorizModernScroll.ScrollToHorizontalOffset(HorizModernScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private void HorizModernItem_Click(object sender, RoutedEventArgs e)
@@ -1057,12 +1173,43 @@ public partial class MainWindow : Window
     // αλλαγή να φανεί άμεσα χωρίς επανεκκίνηση.
     public void ApplyMenuModeVisibility()
     {
-        HideHorizModernStrip();
-
+        var focusedSurface = HorizModernStrip.IsKeyboardFocusWithin ? (FrameworkElement)HorizModernStrip
+            : Sidebar.IsKeyboardFocusWithin ? Sidebar : null;
         var settings = AppSettingsService.Current;
+        var skin = ThemeManager.CurrentSkin;
+        bool sidebarWillRemain = settings.MenuMode == "Sidebar" && settings.SidebarEnabled &&
+            (skin?.Nav ?? SkinNav.Tabs) == SkinNav.Tabs && !ThemeManager.IsWindowsClassicSkin;
+
+        // WPF can retain logical keyboard focus on a collapsed descendant until
+        // the next layout pass. Transfer focus before hiding its old surface.
+        bool transfer = focusedSurface == HorizModernStrip || (focusedSurface == Sidebar && !sidebarWillRemain);
+        if (transfer) FocusStableNavigation();
+
+        HideHorizModernStrip();
         _sidebarVisible = settings.MenuMode == "Sidebar" && settings.SidebarEnabled;
         ApplySidebarLayout();
         ApplyPcManagerSkinLayout();
+
+        if (transfer && IsLoaded)
+        {
+            UpdateLayout();
+            if (focusedSurface!.IsKeyboardFocusWithin || Keyboard.FocusedElement is not UIElement { IsVisible: true })
+                FocusStableNavigation();
+        }
+    }
+
+    private void FocusStableNavigation()
+    {
+        var selected = TabStrip.Children.OfType<RadioButton>()
+            .FirstOrDefault(rb => rb.IsChecked == true && rb.IsVisible && rb.IsEnabled);
+        if (selected != null)
+        {
+            selected.BringIntoView();
+            if (Keyboard.Focus(selected) == selected) return;
+        }
+        if (BtnHamburger.IsVisible && BtnHamburger.IsEnabled && Keyboard.Focus(BtnHamburger) == BtnHamburger) return;
+        if (ClassicMenu.IsVisible && ClassicMenu.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEnabled && i.IsVisible) is MenuItem item)
+            Keyboard.Focus(item);
     }
 
     // Υποστηρίζει ΚΑΙ τις δύο θέσεις (Δεξιά/Αριστερά, ρύθμιση "Μενού" του AppearanceSettingsWindow) -
@@ -1087,6 +1234,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(Sidebar, 3);
             Grid.SetColumn(ContentHostBorder, 1);
         }
+        if (!_sidebarVisible && Sidebar.IsKeyboardFocusWithin) FocusStableNavigation();
         Sidebar.Visibility = _sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 

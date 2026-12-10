@@ -1,8 +1,13 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final]
-    paths-ignore: ['docs/**', '**/*.md']
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0]
+    # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/GEARWIN-7.3.0-IMPLEMENTATION-PLAN.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,7 +68,7 @@ jobs:
             'tools/e2e-installer.ps1',
             'tools/audit/MainTabAutomationAuditTests.cs'
           )
-          $auditOnly = -not $fallback -and $env:GITHUB_EVENT_NAME -eq 'push' -and
+          $auditOnly = $env:GITHUB_REF_NAME -notin @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0') -and -not $fallback -and $env:GITHUB_EVENT_NAME -eq 'push' -and
             @($changed | Where-Object { $_ -notin $auditOnlyPaths -and $_ -notmatch '^docs/|\.md$' }).Count -eq 0
           if ($auditOnly) {
             $tokens = $null; $errors = $null
@@ -76,7 +81,7 @@ jobs:
             return
           }
           # Explicit baseline, missing successful ancestor or workflow change.
-          $full = $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
+          $full = ($env:GITHUB_REF_NAME -in @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0')) -or $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
             ($changed -contains '.github/workflows/development-checks.yml')
           $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
@@ -139,6 +144,16 @@ jobs:
             ./tools/ci-install-inno.ps1
             ./tools/build-setup-ci.ps1
           }
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        with:
+          name: gearwin-dev-setup-${{ github.sha }}
+          path: |
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
+          retention-days: 30
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:

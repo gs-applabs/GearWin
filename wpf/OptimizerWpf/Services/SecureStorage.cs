@@ -67,7 +67,7 @@ namespace OptimizerWpf.Services
         internal static bool IsProtectedExecutable(string? path) =>
             string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) && IsProtectedFile(path);
 
-        private static DirectorySecurity NewSecurity()
+        private static DirectorySecurity NewSecurity(bool allowUserRead = true)
         {
             var security = new DirectorySecurity();
             security.SetOwner(Admin);
@@ -75,7 +75,7 @@ namespace OptimizerWpf.Services
             var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
             security.AddAccessRule(new FileSystemAccessRule(SystemSid, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
             security.AddAccessRule(new FileSystemAccessRule(Admin, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
+            if (allowUserRead) security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
             return security;
         }
 
@@ -100,13 +100,20 @@ namespace OptimizerWpf.Services
 
         public static void EnsureRoot() => SecureDirectory(RootDir);
 
-        public static string NewPrivateTempDir(string prefix)
+        public static string NewPrivateTempDir(string prefix, bool administratorsOnly = false)
         {
             if (string.IsNullOrEmpty(prefix) || prefix.Length > 40 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(prefix, @"\A[A-Za-z0-9_-]+\z"))
                 throw new ArgumentException("Invalid temporary directory prefix.", nameof(prefix));
             var dir = Path.Combine(RootDir, "tmp", $"{prefix}_{Guid.NewGuid():N}");
-            SecureDirectory(dir);
+            if (administratorsOnly)
+            {
+                SecureDirectory(Path.GetDirectoryName(dir)!);
+                if (Directory.Exists(dir)) throw new IOException("Staging directory already exists.");
+                new DirectoryInfo(dir).Create(NewSecurity(allowUserRead: false));
+                if (!IsDirectoryAdminOnlyWritable(dir)) throw new IOException("Private staging unavailable.");
+            }
+            else SecureDirectory(dir);
             // Do not purge old directories by age alone: another process may still own
             // a long-running job. Orphan cleanup requires explicit ownership evidence.
             return dir;

@@ -170,35 +170,41 @@ namespace OptimizerWpf.Services
         {
             var result = new Dictionary<string, TimeSpan?>();
             DateTime? explorerStart = null;
-            // 6.9.8: ΕΝΑ στιγμιότυπο διεργασιών αντί για GetProcessesByName ανά στοιχείο εκκίνησης· τα Process αποδεσμεύονται
-            var snapshot = new Dictionary<string, Process>(StringComparer.OrdinalIgnoreCase);
+            var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            using var self = Process.GetCurrentProcess();
+            int session = self.SessionId;
+            var processes = Process.GetProcesses();
             try
             {
-                foreach (var p in Process.GetProcesses())
+                foreach (var p in processes)
                 {
-                    if (!snapshot.TryAdd(p.ProcessName, p)) p.Dispose();
+                    try
+                    {
+                        if (p.SessionId != session) continue;
+                        string name = p.ProcessName;
+                        DateTime start = p.StartTime;
+                        if (!snapshot.TryGetValue(name, out var previous) || start < previous)
+                            snapshot[name] = start;
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* process unavailable; continue observing other processes */ }
                 }
-                if (snapshot.TryGetValue("explorer", out var ex)) explorerStart = ex.StartTime;
+                if (snapshot.TryGetValue("explorer", out var explorer)) explorerStart = explorer;
             }
-            catch { explorerStart = null; }
+            finally
+            {
+                foreach (var p in processes) p.Dispose();
+            }
 
             foreach (var item in items)
             {
                 result[item.Name] = null;
                 if (explorerStart == null) continue;
-
                 var exeName = ExtractExeName(item.Command);
-                if (exeName == null) continue;
-
-                try
-                {
-                    if (!snapshot.TryGetValue(exeName, out var proc)) continue;
-                    var delta = proc.StartTime - explorerStart.Value;
-                    if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
-                }
-                catch { /* access-denied σε process ιδιοκτησίας άλλου χρήστη, ή η διεργασία μόλις τερμάτισε */ }
+                if (exeName == null || !snapshot.TryGetValue(exeName, out var started)) continue;
+                var delta = started - explorerStart.Value;
+                if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
             }
-            foreach (var p in snapshot.Values) p.Dispose();
             return result;
         }
 
@@ -295,26 +301,45 @@ namespace OptimizerWpf.Services
         public static Task<(int ProcessCount, double FreedMb)> FreeBackgroundMemoryAsync() => Task.Run(() =>
         {
             var currentPid = Environment.ProcessId;
-            // Η εφαρμογή/παιχνίδι που βρίσκεται μπροστά δεν κλαδεύεται - θα έπαιζε "κόλλημα" μέχρι να ξαναφορτώσει τη μνήμη της.
-            var foregroundPid = NativeMethods.ForegroundPid();
+            using var self = Process.GetCurrentProcess();
+            var session = self.SessionId;
             var count = 0;
             long freedBytes = 0;
-            foreach (var p in Process.GetProcesses())
+            var processes = Process.GetProcesses();
+            try
             {
-                try
+                foreach (var p in processes)
                 {
-                    if (p.Id == currentPid || p.Id == foregroundPid || CriticalProcessNames.Contains(p.ProcessName)) continue;
-                    var before = SafeWorkingSet(p);
-                    if (before <= 0) continue;
-                    if (!NativeMethods.EmptyWorkingSet(p.Handle)) continue;
-                    p.Refresh();
-                    var after = SafeWorkingSet(p);
-                    if (after < before) { freedBytes += before - after; count++; }
+                    try
+                    {
+                        // Fail closed on inaccessible or system/session-0 processes.
+                        if (p.Id == currentPid || p.SessionId != session ||
+                            CriticalProcessNames.Contains(p.ProcessName)) continue;
+                        var before = p.WorkingSet64;
+                        if (before <= 0) continue;
+                        var handle = p.Handle;
+                        // Foreground may change during enumeration; recheck immediately before the trim.
+                        var foregroundPid = NativeMethods.ForegroundPid();
+                        if (!CanTrimProcess(p.Id, currentPid, p.SessionId, session, foregroundPid)) continue;
+                        if (!NativeMethods.EmptyWorkingSet(handle)) continue;
+                        p.Refresh();
+                        var after = p.WorkingSet64;
+                        if (after >= 0 && after < before) { freedBytes += before - after; count++; }
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* inaccessible or exited process; never count a failed read as freed RAM */ }
                 }
-                catch { /* διεργασία σε άλλο επίπεδο δικαιωμάτων/ήδη τερματισμένη - αγνοείται, συνεχίζει με τις υπόλοιπες */ }
+            }
+            finally
+            {
+                foreach (var process in processes) process.Dispose();
             }
             return (count, Math.Round(freedBytes / 1024.0 / 1024.0, 1));
         });
+
+        internal static bool CanTrimProcess(int pid, int currentPid, int processSession, int ownSession, int foregroundPid) =>
+            pid > 0 && pid != currentPid && ownSession > 0 && processSession == ownSession &&
+            foregroundPid > 0 && pid != foregroundPid;
 
         private static class NativeMethods
         {

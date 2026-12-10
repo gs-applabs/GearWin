@@ -41,9 +41,9 @@
          ενημερωμένα OptimizerWpf.dll/.exe - σιωπηλή αποτυχία ενημέρωσης. ΠΡΕΠΕΙ να ενημερώνεται σε
          ΚΑΘΕ έκδοση, μαζί με τα υπόλοιπα 3 σημεία (MainWindow.xaml/SplashWindow.xaml τίτλοι,
          installer/OptimizerWpf.iss's MyAppVersion) - βλ. HANDOFF.md/commit history για το μοτίβο. -->
-    <Version>7.1.0</Version>
-    <AssemblyVersion>7.1.0.1</AssemblyVersion>
-    <FileVersion>7.1.0.1</FileVersion>
+    <Version>7.3.0-dev.1</Version>
+    <AssemblyVersion>7.3.0.0</AssemblyVersion>
+    <FileVersion>7.3.0.0</FileVersion>
     <Authors>gs-applabs</Authors>
     <Company>gs-applabs</Company>
     <Product>GearWin - Complete PC Care</Product>
@@ -92,6 +92,7 @@
          ApplicationIcon παραπάνω για το ίδιο το exe/taskbar. -->
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <Resource Include="AppIcon.ico" />
+    <EmbeddedResource Include="Assets\version-history-7102.json" LogicalName="version-history-7102.json" />
     <EmbeddedResource Include="Assets\recommended-icons.json" LogicalName="recommended-icons.json" />
     <EmbeddedResource Include="Assets\recommended-icons\*.png" LogicalName="recommended-icon.%(Filename)%(Extension)" />
     <!-- 6.6.0: εικονίδια της σουίτας για το SuiteShowcaseWindow + ενσωματωμένο αντίγραφο του καταλόγου (fallback όταν δεν υπάρχει δίκτυο). -->
@@ -110,8 +111,8 @@
     <Resource Include="Assets\nvme-icon.png" />
     <Resource Include="Assets\ssd-icon.png" />
     <PackageReference Include="System.Management" Version="11.0.0" />
-    <!-- Approved per-app intro: unchanged binary master, no new browser dependency. -->
-    <None Update="Assets\intro\intro.webm;Assets\intro\poster-clean.png;Assets\intro\README.txt"
+    <!-- Approved per-app intro: H.264/AAC copy of the approved master (plays without codec add-ons), no new browser dependency. -->
+    <None Update="Assets\intro\intro.mp4;Assets\intro\poster-clean.png;Assets\intro\README.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Θερμοκρασίες CPU/GPU/Δίσκου (ρητό αίτημα χρήστη, μετά από έρευνα - βλ. HANDOFF.md): καμία
          WMI κλάση δεν είναι αξιόπιστη σε όλο το hardware (επιβεβαιώθηκε ζωντανά - το
@@ -167,17 +168,36 @@
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <Target Name="VerifyPublishedInstallerIntro" AfterTargets="Publish">
+    <Error Condition="!Exists('$(PublishDir)Assets/intro/intro.mp4') or !Exists('$(PublishDir)Assets/intro/poster-clean.png')"
+           Text="The approved installer intro payload is missing from publish output." />
+    <GetFileHash Files="$(PublishDir)Assets/intro/intro.mp4" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_PublishedIntroHash" />
+    </GetFileHash>
+    <Error Condition="'%(_PublishedIntroHash.FileHash)' != '982A11F4764321173E97D0E78ECB9EC6DA309CEEB545D004786555E034F798F6'"
+           Text="The published installer intro differs from the approved master." />
+  </Target>
   <PropertyGroup>
+    <OpsisWpfReferenceRequired>true</OpsisWpfReferenceRequired>
     <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+    <None Remove="libs/Opsis.UI.Wpf.dll" />
+    <Content Remove="libs/Opsis.UI.Wpf.dll" />
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <Target Name="RequireOpsisWpf061" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the certified .NET 11 Opsis.UI.Wpf 0.6.1 DLL using -p:OpsisWpfDll=path. No WinForms or .NET 10 DLL substitution." />
     <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash"/></GetFileHash>
-    <Error Condition="'$(_OpsisWpfActualHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="WPF candidate binary differs from the certified 0.6.1 package." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="An alternative hash is allowed only in explicit candidate certification mode." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Candidate certification requires GitHub Actions." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(OpsisWpfExpectedSha256)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Candidate certification requires the exact frozen SHA256." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(_OpsisWpfActualHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="WPF binary differs from the pinned 0.6.1 package." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfActualHash)' != '$(OpsisWpfExpectedSha256)'" Text="WPF binary differs from the verified CI candidate." />
     <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity"/></GetAssemblyIdentity>
     <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF assembly identity." />
+  </Target>
+  <Target Name="RejectUnpromotedWpfCandidatePublish" BeforeTargets="PrepareForPublish">
+    <Error Text="This WPF candidate QA branch cannot be published. Promote only after full acceptance." />
   </Target>
 </Project>

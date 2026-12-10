@@ -1062,7 +1062,9 @@ try {
                     return DriverRestoreResult.NotRun;
                 var initial = ReadDriverInfFiles(source);
                 if (initial.Count == 0) return DriverRestoreResult.NotRun;
-                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                var initialDigest = DriverBackupManifest.ManifestDigest(source);
+                var initialManifest = DriverBackupManifest.Verify(source);
+                if (initialManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
                     return DriverRestoreResult.NotRun with { Rejected = true };
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
                     string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
@@ -1070,12 +1072,30 @@ try {
                 var actual = ReadDriverInfFiles(source);
                 if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return DriverRestoreResult.NotRun;
                 // Re-verify under the lease; one failing package must not hide the others.
-                if (DriverBackupManifest.Verify(source) is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                var actualManifest = DriverBackupManifest.Verify(source);
+                if (actualManifest != initialManifest || actualManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
                     return DriverRestoreResult.NotRun with { Rejected = true };
-                foreach (var inf in actual)
+                if (DriverBackupManifest.ManifestDigest(source) != initialDigest)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
+                var stage = SecureStorage.NewPrivateTempDir("driver_restore", administratorsOnly: true);
+                try
                 {
-                    if (!MaintenancePaths.IsOrdinaryLocalPath(inf, allowRemovable: true)) { codes.Add(-1); continue; }
-                    codes.Add(await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install"));
+                    await Task.Run(() => DriverBackupManifest.CopyToProtectedStage(source, stage, initialManifest, initialDigest));
+                    var staged = ReadDriverInfFiles(stage);
+                    var expectedNames = actual.Select(p => Path.GetRelativePath(source, p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (!expectedNames.SetEquals(staged.Select(p => Path.GetRelativePath(stage, p))))
+                        return DriverRestoreResult.NotRun with { Rejected = true };
+                    foreach (var inf in staged)
+                    {
+                        if (!SecureStorage.IsProtectedFile(inf)) { codes.Add(-1); continue; }
+                        codes.Add(await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install"));
+                    }
+                }
+                finally
+                {
+                    try { if (SecureStorage.IsDirectoryAdminOnlyWritable(stage)) Directory.Delete(stage, true); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
                 }
                 return Tally(codes); // tool completion, not proof every device changed driver
             }

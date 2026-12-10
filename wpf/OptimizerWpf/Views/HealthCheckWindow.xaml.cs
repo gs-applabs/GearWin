@@ -89,7 +89,7 @@ namespace OptimizerWpf.Views
             _scanning = true;
             using var cancellation = new CancellationTokenSource();
             _scanCancellation = cancellation;
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Scanning");
             try { await RunScanCoreAsync(); }
             catch (Exception ex)
             {
@@ -347,7 +347,7 @@ namespace OptimizerWpf.Views
             _applying = true;
             BtnOptimizeNow.IsEnabled = false;
             TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Optimizing"));
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Optimizing");
 
             try
             {
@@ -399,7 +399,7 @@ namespace OptimizerWpf.Views
             switch (tag)
             {
                 case "Traces":
-                    mw.SelectTab("Health#0");
+                    mw.SelectTab("Health#2");
                     break;
                 case "Restore":
                     mw.SelectTab("Tweaks");
@@ -415,15 +415,9 @@ namespace OptimizerWpf.Views
                     // reboot/startup/restore point) ΔΕΝ διορθώνονται αυτόματα εδώ - πηγαίνει στην
                     // καρτέλα Σύστημα για χειροκίνητο έλεγχο/ενέργεια.
                     // Προορισμός ανάλογα με το πρώτο εύρημα: εκκίνηση -> Εκκίνηση, σημείο επαναφοράς -> Αντίγραφα, ασφάλεια -> Ασφάλεια.
-                    var first = _scoreResult?.Issues.FirstOrDefault()?.FixType;
-                    mw.SelectTab(first switch
-                    {
-                        "Startup" => "Optimization#2",
-                        "RestorePoint" => "System#1",
-                        "Defender" or "DefenderOtherAV" => "Network#0",
-                        "Storage" => "Health#2",
-                        _ => "Health",
-                    });
+                    var first = _scoreResult?.Issues.FirstOrDefault();
+                    var leaf = first == null ? null : HealthAttentionState.Leaf(first);
+                    mw.SelectTab(leaf == null ? "Health" : HealthAttentionState.Route(leaf) ?? "Health");
                     break;
                 default:
                     return;

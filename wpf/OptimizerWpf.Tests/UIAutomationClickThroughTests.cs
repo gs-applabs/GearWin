@@ -87,6 +87,14 @@ namespace OptimizerWpf.Tests
                     {
                         foreach (var w in Application.Current!.Windows.OfType<Window>().ToList())
                         {
+                            // A button that asks for a password or a name opens a modal prompt: cancel it like a user would.
+                            if (w is PasswordPromptDialog or TextInputDialog && w.IsLoaded)
+                            {
+                                Console.WriteLine($"(cancelled input prompt) {w.GetType().Name}");
+                                Heartbeat();
+                                try { w.Close(); } catch { /* already closing - fine */ }
+                                continue;
+                            }
                             if (w is not OptimizerWpf.ThemedMessageBox box || !box.IsLoaded) continue;
                             // TxtMessage is an internal x:Name field (default WPF FieldModifier) -
                             // visible here because OptimizerWpf.csproj already has

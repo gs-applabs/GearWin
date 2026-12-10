@@ -58,7 +58,7 @@ public class RecoveryMetadataProbeTests
         if (expected) Assert.Equal(literal, result.Output);
         if (outExceeded || errExceeded)
         {
-            Assert.Contains("result unknown", result.Output);
+            Assert.Equal(OptimizerWpf.Services.LanguageService.T("Rec_Truncated"), result.Output);
             Assert.DoesNotContain(literal, result.Output);
         }
     }

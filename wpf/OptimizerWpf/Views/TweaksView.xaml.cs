@@ -229,7 +229,7 @@ namespace OptimizerWpf.Views
             BtnBitLockerKeys.IsEnabled = false;
             TxtBitLockerStatus.Visibility = Visibility.Visible;
             TxtBitLockerStatus.Text = LanguageService.T("BitLocker_Scanning");
-            using var activity = StatusService.BeginScope(LanguageService.T("BitLocker_Scanning"));
+            using var activity = StatusService.BeginKeyScope("BitLocker_Scanning");
             try
             {
                 var drives = await BitLockerKeyService.GetDrivesAsync();
@@ -241,7 +241,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 BtnBitLockerKeys.IsEnabled = true;
             }
         }
@@ -587,7 +587,9 @@ namespace OptimizerWpf.Views
                 var (pending, _, unknown) = TweakPresets.Plan(preset, rows, row => row.Tweak.Id, row => states[row]);
                 if (pending.Count == 0)
                 {
-                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, 0, 0, unknown.Count);
+                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), LanguageService.T(preset.NameKey), 0, 0, unknown.Count);
+                    StatusService.ReportFormatParts("Preset_Result", StatusService.Part.Key(preset.NameKey),
+                        StatusService.Part.Literal("0"), StatusService.Part.Literal("0"), StatusService.Part.Literal(unknown.Count.ToString()));
                     return;
                 }
                 var list = string.Join("\n", pending.Select(row => "• " + row.Tweak.Label + (row.Tweak.RequiresAdmin ? " 🛡" : "")));
@@ -599,8 +601,10 @@ namespace OptimizerWpf.Views
                     try { await row.ApplyRequestedAsync(true); applied++; }
                     catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Preset " + row.Tweak.Id + ": " + ex.Message); failed++; }
                 }
-                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, applied, failed, unknown.Count);
-                StatusService.Report(TxtTweakProfileStatus.Text);
+                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), LanguageService.T(preset.NameKey), applied, failed, unknown.Count);
+                StatusService.ReportFormatParts("Preset_Result", StatusService.Part.Key(preset.NameKey),
+                    StatusService.Part.Literal(applied.ToString()), StatusService.Part.Literal(failed.ToString()),
+                    StatusService.Part.Literal(unknown.Count.ToString()));
             }
             catch (Exception ex) { TxtTweakProfileStatus.Text = name + ": " + UserError.Text(ex); }
             finally { PanelTweakPresets.IsEnabled = true; }

@@ -15,9 +15,9 @@
     <Viewbox Stretch="Uniform">
         <Canvas Width="16" Height="16">
             <Rectangle Canvas.Left="6" Canvas.Top="1" Width="4" Height="9" RadiusX="2" RadiusY="2"
-                       Fill="#FFE53935" Stroke="#FFCFD8DC" StrokeThickness="0.75"/>
+                       Fill="#FFE53935"/>
             <Ellipse Canvas.Left="4" Canvas.Top="8" Width="8" Height="8"
-                     Fill="#FFE53935" Stroke="#FFCFD8DC" StrokeThickness="0.75"/>
+                     Fill="#FFE53935"/>
         </Canvas>
     </Viewbox>
 </UserControl>

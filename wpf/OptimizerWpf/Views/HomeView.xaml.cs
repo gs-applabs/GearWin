@@ -192,7 +192,7 @@ namespace OptimizerWpf.Views
             RefreshDisk();
             _ = RefreshNetworkStatusAsync();
             _ = UpdateDiskIconAsync();
-            _ = RefreshHealthScoreAsync();
+            _ = RefreshHealthScoreAsync(background: true);
             CheckHealthCheckReminder();
             _ = LoadGpuNameAsync();
             RefreshRecentActivity();
@@ -293,11 +293,12 @@ namespace OptimizerWpf.Views
         // ξανατρέξει ολόκληρο το (ακριβό, πολλαπλά WMI queries) RefreshHealthScoreAsync.
         private IReadOnlyList<HealthIssue> _lastHealthIssues = Array.Empty<HealthIssue>();
         private Brush _lastScoreColor = Brushes.Gray;
+        private bool _healthKnown;
 
         private void RenderHealthIssues()
         {
             var baseRows = _lastHealthIssues.Count == 0
-                ? new[] { new HealthIssueRow(LanguageService.T("Home_NoIssuesFound"), _lastScoreColor) }
+                ? new[] { new HealthIssueRow(LanguageService.T(_healthKnown ? "Home_NoIssuesFound" : "Home_HealthIncomplete"), _lastScoreColor) }
                 : _lastHealthIssues.Select(i => new HealthIssueRow(i.Title, _lastScoreColor));
             var rows = baseRows
                 .Concat(GetImpactSummaryLines().Select(line => new HealthIssueRow(line, _lastScoreColor)))
@@ -387,7 +388,7 @@ namespace OptimizerWpf.Views
         private async void BtnBoost_Click(object sender, RoutedEventArgs e)
         {
             BtnBoost.IsEnabled = false;
-            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginKeyScope("PcmHome_Boosting");
             try
             {
                 var result = await MemoryCleanerService.CleanAsync();
@@ -396,7 +397,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex)); }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 BtnBoost.IsEnabled = true;
             }
         }
@@ -913,56 +914,16 @@ namespace OptimizerWpf.Views
         // ΔΕΝ αλλάζουν αυτόματα - αναφέρονται ως "χρειάζονται δική σας ενέργεια".
         private async void BtnFixAllHealth_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            if (_healthBusy) return;
+            if (_healthBusy || sender is not Button button) return;
             _healthBusy = true;
-            using var busy = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
-            var done = new List<string>();
-            var manual = new List<string>();
-            try
+            button.IsEnabled = false;
+            try { await HealthFixReview.RunAsync(() => IsLoaded && !_unloaded); }
+            finally
             {
-                var result = await HealthScoreService.ComputeAsync(fresh: true);
-                var handled = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var issue in result.Issues)
-                {
-                    if (issue.FixType is "Storage" or "RestorePoint" && !handled.Add(issue.FixType)) continue;
-                    try
-                    {
-                        switch (issue.FixType)
-                        {
-                            case "Storage":
-                                var freed = await SystemMaintenanceService.QuickCleanAsync();
-                                if (freed > 0) done.Add(string.Format(LanguageService.T("Home_FixAllSpace"), QuickCleanService.FormatSize(freed)));
-                                else manual.Add(issue.Title);
-                                break;
-                            case "RestorePoint":
-                                if (await SystemService.CreateRestorePointAsync()) done.Add(LanguageService.T("Home_FixAllRestorePoint"));
-                                else manual.Add(issue.Title);
-                                break;
-                            default:
-                                manual.Add(issue.Title);
-                                break;
-                        }
-                    }
-                    catch (Exception ex) { manual.Add(issue.Title + ": " + UserError.Text(ex)); }
-                }
-                // A cleanup can remove bytes without resolving low disk space.
-                // A fresh score is evidence of remaining issues, not the action's return value.
-                if (handled.Count > 0)
-                {
-                    var after = await HealthScoreService.ComputeAsync(fresh: true);
-                    foreach (var issue in after.Issues)
-                        if (!manual.Contains(issue.Title, StringComparer.Ordinal)) manual.Add(issue.Title);
-                }
+                _healthBusy = false;
+                button.IsEnabled = true;
             }
-            catch (Exception ex) { manual.Add(UserError.Text(ex)); }
-            finally { _healthBusy = false; }
-
-            var summary = new List<string>(done);
-            if (manual.Count > 0) summary.Add(string.Format(LanguageService.T("Home_FixAllManual"), string.Join(" / ", manual)));
-            if (summary.Count == 0) summary.Add(LanguageService.T("Home_FixAllNothing"));
-            (Window.GetWindow(this) as MainWindow)?.ShowToast(string.Join("  •  ", summary));
-            HealthScoreService.Invalidate();
-            await RefreshHealthScoreAsync();
+            if (IsLoaded && !_unloaded) await RefreshHealthScoreAsync();
         }
 
         // Category -> bar color, matching a reasonable visually-distinct palette (Optimizer.ps1
@@ -1004,7 +965,7 @@ namespace OptimizerWpf.Views
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Home_DiskAnalysisBusyPrefix"), StatusService.Part.Literal(driveName), StatusService.Part.Literal("..."));
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;
@@ -1026,7 +987,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 _analysisCts.Dispose();
                 _analysisCts = null;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");
@@ -1093,27 +1054,37 @@ namespace OptimizerWpf.Views
             RenderHealthIssues();
         }
 
-        private async Task RefreshHealthScoreAsync()
+        private async Task RefreshHealthScoreAsync(bool background = false)
         {
             if (_healthBusy) return;
             _healthBusy = true;
             var token = ViewToken;
-            try { await RefreshHealthScoreCoreAsync(token); }
+            try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded) StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { if (!_unloaded && !background) StatusService.ReportParts(UserError.StatusParts(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
             finally { _healthBusy = false; }
         }
 
-        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token)
+        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token, bool background)
         {
             TxtHealthLabel.Text = LanguageService.T("Home_Calculating");
-            using var busy = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
+            using var busy = StatusService.BeginKeyScope("Home_CalculatingHealthScore", background);
             // HealthScoreService.Compute() does several WMI queries (Defender status, AV product,
             // restore points) which can take a noticeable moment - runs off the UI thread so the
             // window stays responsive while it's working (see the async-UI rule this project follows).
-            var result = await HealthScoreService.ComputeAsync().WaitAsync(token);
+            var result = await HealthScoreService.ComputeAsync(priority: background ? CorePriority.Background : CorePriority.User).WaitAsync(token);
             if (token.IsCancellationRequested || _unloaded) return;
-
+            if (!HealthScoreService.IsCurrent(result))
+            {
+                _healthKnown = false;
+                _lastHealthIssues = Array.Empty<HealthIssue>();
+                _lastScoreColor = Brushes.Gray;
+                TxtHealthScore.Text = "—";
+                TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
+                RenderHealthIssues();
+                return;
+            }
+            _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();
             TxtHealthSparkline.Text = sparkline;
@@ -1123,7 +1094,7 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
-            var scoreColor = result.Score >= 80
+            var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? new SolidColorBrush(Color.FromRgb(90, 200, 120))
                 : result.Score >= 50
                     ? new SolidColorBrush(Color.FromRgb(230, 170, 60))

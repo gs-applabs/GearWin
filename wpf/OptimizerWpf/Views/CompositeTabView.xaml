@@ -8,7 +8,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel x:Name="SubStrip" Grid.Row="0" Orientation="Horizontal" Margin="0,4,0,10" Visibility="Collapsed"/>
+        <WrapPanel x:Name="SubStrip" Grid.Row="0" Orientation="Horizontal" Margin="0,4,0,10" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Continue"/>
         <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="PageHost" Margin="0,0,0,24"/>
         </ScrollViewer>

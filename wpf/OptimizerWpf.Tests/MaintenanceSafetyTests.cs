@@ -334,6 +334,18 @@ public class MaintenanceSafetyTests
         => Assert.Equal(expected, MemoryCleanerService.NeedsMaintenance(new MemoryCleanerService.MemoryStats(total, available, 0, 0, 0)));
 
     [Theory]
+    [InlineData(12, 10, 1, 1, 11, true)]
+    [InlineData(10, 10, 1, 1, 11, false)]
+    [InlineData(11, 10, 1, 1, 11, false)]
+    [InlineData(12, 10, 0, 1, 11, false)]
+    [InlineData(12, 10, 2, 1, 11, false)]
+    [InlineData(12, 10, 1, 1, -1, false)]
+    [InlineData(12, 10, 0, 0, 11, false)]
+    public void MemoryTrimRequiresOwnInteractiveSessionAndKnownBackgroundProcess(
+        int pid, int current, int session, int ownSession, int foreground, bool expected) =>
+        Assert.Equal(expected, SystemService.CanTrimProcess(pid, current, session, ownSession, foreground));
+
+    [Theory]
     [InlineData(1.0, true, 2.0)]
     [InlineData(4.0, true, 4.0)]
     [InlineData(1.0, false, 8.0)]

@@ -19,7 +19,7 @@
 #if Ver < EncodeVer(7,0,0)
   #error GearWin needs Inno Setup 7 or newer (an older compiler writes an older uninstaller that an upgrade keeps; see CHANGELOG 6.9.5)
 #endif
-#define MyAppVersion "7.1.0"
+#define MyAppVersion "7.3.0-dev.1"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/GearWin"
 ; ΝΕΟ - ρητό αίτημα χρήστη: "το όνομα του exe να προσαρμοστεί στο όνομα της εφαρμογής" - πρέπει να
@@ -40,9 +40,9 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
-VersionInfoVersion=7.1.0.1
+VersionInfoVersion=7.3.0.0
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion=7.1.0.1
+VersionInfoProductVersion=7.3.0.0
 VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoCopyright=Copyright (c) 2026 gs-applabs
 DefaultDirName={autopf}\{#MyAppName}
@@ -58,9 +58,13 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\wpf\OptimizerWpf\AppIcon.ico
-; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.py
-WizardImageFile=wizard\large-100.bmp,wizard\large-125.bmp,wizard\large-150.bmp,wizard\large-200.bmp
-WizardSmallImageFile=wizard\small-100.bmp,wizard\small-125.bmp,wizard\small-150.bmp,wizard\small-200.bmp
+; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.mjs
+WizardImageFile=wizard-product-light.png
+WizardImageFileDynamicDark=wizard-product-dark.png
+WizardSmallImageFile=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
+WizardSmallImageFileDynamicDark=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
+WizardSmallImageBackColor=none
+WizardSmallImageBackColorDynamicDark=none
 DisableWelcomePage=no
 
 ; Ρητό αίτημα χρήστη: "είναι δωρεάν εφαρμογή με άδεια ανοιχτού κώδικα, ουδεμία ευθύνη φέρει η
@@ -125,12 +129,18 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.
 
+[InstallDelete]
+; Replaced by intro.mp4 (plays without codec add-ons); an upgrade would otherwise keep the old file.
+Type: files; Name: "{app}\Assets\intro\intro.webm"
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; Mandatory post-copy intro; no checkbox, no dependency on optional startup registration.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser
 ; ΝΕΟ - αν επιλέχθηκε το "startwithwindows" task, γράφει το LaunchWithWindowsToTray flag στο
 ; AppSettings.json ΠΡΙΝ την πρώτη εκκίνηση - η ίδια η εφαρμογή (SystemService.EnsureLaunchTaskAsync,
 ; τρέχει σε ΚΑΘΕ εκκίνηση) δημιουργεί τότε την πραγματική εργασία Task Scheduler μόνη της, ίδια
@@ -138,9 +148,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
- ; Optional local video, unchecked by default; skip all silent installs.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:IntroDescription}"; Flags: postinstall skipifsilent unchecked runascurrentuser
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; The program requires administrator rights. A postinstall entry starts as the non-elevated original user by default,
+; which fails with error 740, so it uses the rights the setup already has.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; ΝΕΟ - ρητό αίτημα χρήστη: "έλεγξε αν υπάρχει πρόβλεψη για ορθή απεγκατάσταση/διόρθωση και επαναφορά
@@ -154,12 +164,13 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; απεγκαταστάτης (PrivilegesRequired=admin) όσο και το ίδιο το exe (app.manifest) απαιτούν ήδη admin -
 ; καμία επιπλέον προτροπή UAC αφού ο γονικός απεγκαταστάτης είναι ήδη elevated.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--reset-tweaks"; Flags: runhidden waituntilterminated; Check: ShouldResetTweaks; RunOnceId: "ResetTweaks"
-
 ; 6.1.0 - αφαίρεση των εργασιών Task Scheduler που δημιουργεί η εφαρμογή (εκκίνηση με τα Windows,
 ; εβδομαδιαία συντήρηση) - αλλιώς θα έμεναν να δείχνουν σε exe που δεν υπάρχει πια. Σφάλμα (η εργασία
 ; δεν υπάρχει) αγνοείται σιωπηλά.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""GearWin\Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelAutostartTask"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMaintenance"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelMaintTask"
+; The nightly update task stayed behind after an uninstall. Delayed-start tasks of the user's own programs are kept.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_NightlyUpdates"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelUpdateTask"
 
 ; ΣΗΜΕΙΩΣΗ ("διόρθωση"): το Inno Setup δεν έχει ξεχωριστή λειτουργία "Repair" σαν το MSI - η καθιερωμένη
 ; πρακτική του (και αυτή που υποστηρίζεται ήδη εδώ χωρίς επιπλέον κώδικα) είναι η επανεκτέλεση του ΙΔΙΟΥ
@@ -168,20 +179,6 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMa
 ; πραγματικά αλλαγμένα αρχεία (όχι όλα) σε αυτό το σενάριο.
 
 [CustomMessages]
-greek.IntroDescription=Προβολή εισαγωγής GearWin
-english.IntroDescription=Watch the GearWin introduction
-german.IntroDescription=GearWin-Einführung ansehen
-french.IntroDescription=Voir l’introduction GearWin
-arabic.IntroDescription=مشاهدة مقدمة GearWin
-hindi.IntroDescription=GearWin परिचय देखें
-spanish.IntroDescription=Ver la introducción de GearWin
-italian.IntroDescription=Guarda l’introduzione GearWin
-russian.IntroDescription=Посмотреть вступление GearWin
-chinese.IntroDescription=观看 GearWin 简介
-japanese.IntroDescription=GearWin のイントロを見る
-portuguese.IntroDescription=Ver a introdução do GearWin
-korean.IntroDescription=GearWin 소개 보기
-turkish.IntroDescription=GearWin tanıtımını izle
 
 greek.ResetPromptText=Το {#MyAppName} άλλαξε ορισμένες ρυθμίσεις των Windows (π.χ. απόρρητο, εκκίνηση, δίκτυο, απόδοση). Θέλετε να επαναφερθούν όλες αυτές οι αλλαγές στις προηγούμενες τιμές τους πριν ολοκληρωθεί η απεγκατάσταση;
 english.ResetPromptText={#MyAppName} changed some Windows settings (e.g. privacy, startup, network, performance). Do you want to restore all of these changes to their previous values before uninstalling?

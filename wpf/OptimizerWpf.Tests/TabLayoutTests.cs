@@ -94,6 +94,32 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void CompositeNavigationCanWrapWithoutDroppingAnyRoute()
+        {
+            RunSta(() =>
+            {
+                foreach (var tag in TabLayout.CompositeTags)
+                {
+                    var pages = TabLayout.SubPages(tag)!;
+                    var view = new CompositeTabView(tag);
+                    var strip = Assert.IsType<WrapPanel>(view.FindName("SubStrip"));
+                    if (pages.Count <= 1) continue;
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                    foreach (var chip in strip.Children.OfType<RadioButton>())
+                    {
+                        var content = Assert.IsType<Grid>(chip.Content);
+                        Assert.Equal(TextWrapping.Wrap, Assert.IsType<TextBlock>(content.Children[0]).TextWrapping);
+                        Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(chip)));
+                    }
+                    // Measure a compact row, retaining all actual route controls.
+                    strip.Measure(new Size(260, double.PositiveInfinity));
+                    Assert.True(strip.DesiredSize.Height > 0);
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                }
+            });
+        }
+
+        [Fact]
         public void EveryCompositePageCanBeSelectedThroughItsActualRadioButtons()
         {
             RunSta(() =>
@@ -194,9 +220,8 @@ namespace OptimizerWpf.Tests
                 var view = new UserControl { Content = root };
 
                 Assert.True(TabLayout.ApplySections(view, "Health", new HashSet<string> { "Backups" }));
-                Assert.Equal(2, root.Children.Count);
-                Assert.Same(backup, root.Children[0]);
-                Assert.Same(nested, root.Children[1]);
+                Assert.Single(root.Children);
+                Assert.Same(nested, root.Children[0]);
                 Assert.Equal(3, inner.Children.Count);
             });
         }
@@ -349,6 +374,35 @@ namespace OptimizerWpf.Tests
             var matches = tab.Descendants().Where(e => e.Attributes().Any(a =>
                 (a.Name.LocalName == "Text" || a.Name.LocalName == "Content") && a.Value == "{tr:Tr " + key + "}"));
             Assert.Single(matches);
+        }
+
+        [Theory]
+        [InlineData("Health_RegistryCleaner")]
+        [InlineData("Health_ScanRegistry")]
+        [InlineData("Health_RegBackupHistory")]
+        public void RegistryCleanerIsOnlyInCleanupAndSearchFollowsIt(string key)
+        {
+            RunSta(() =>
+            {
+                var row = Assert.Single(MainWindow.BuildSearchIndex().Where(r => r.SettingKey == key));
+                Assert.Equal("Health#2", row.Leaf.Action.NavigateTag);
+                Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView("Health", 2), key, visibleOnly: false));
+                Assert.Null(MainWindow.FindSearchAnchor(new CompositeTabView("Health", 0), key, visibleOnly: false));
+            });
+        }
+
+        [Theory]
+        [InlineData("Health", 2, "System_Storage")]
+        [InlineData("Health", 3, "System_Startup")]
+        [InlineData("Network", 0, "Network_Defender")]
+        [InlineData("System", 1, "System_RestorePoints")]
+        [InlineData("System", 0, "Sys_OsTitle")]
+        public void AttentionDestinationsExistOnTheRealPage(string tag, int page, string key)
+        {
+            RunSta(() =>
+            {
+                Assert.NotNull(MainWindow.FindSearchAnchor(new CompositeTabView(tag, page), key, visibleOnly: false));
+            });
         }
 
         [Fact]

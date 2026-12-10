@@ -41,6 +41,26 @@ public class ServicingAndConsentTests
         Assert.Equal(new[] { 33 }, whole.Values);
     }
 
+    private sealed class ThrowingProgress : IProgress<int>
+    {
+        public void Report(int value) => throw new InvalidOperationException("fixture");
+    }
+
+    [Fact]
+    public async Task BrokenProgressObserverCannotInterruptNativeOutputDrain()
+    {
+        var source = "20% " + new string('x', 5000) + " 100% done";
+        var reader = new ServicingOutput.ProgressReader(new StringReader(source), new ThrowingProgress());
+        Assert.Equal(source, await HealthCleanupService.ReadBoundedOutputAsync(reader));
+    }
+
+    [Fact]
+    public void UnreadableRegistryValueIsNotMissing()
+    {
+        Assert.Equal(RegistryBackupState.Conflict, HealthCleanupService.ClassifyMuiValue(
+            "saved", null, Microsoft.Win32.RegistryValueKind.Unknown));
+    }
+
     [Fact]
     public void SfcIsDecodedAsUtf16AndOtherToolsAsOem()
     {
@@ -57,7 +77,7 @@ public class ServicingAndConsentTests
 
     // E07/E08: disruptive actions ask first. The consent must precede the call.
     [Theory]
-    [InlineData("Views/NetworkView.xaml.cs", "BtnFullReset_Click", "NetworkService.FullResetAsync")]
+    [InlineData("Views/NetworkView.xaml.cs", "BtnFullReset_Click", "NetworkService.ResetAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnNetworkReset_Click", "NetworkResetAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnResetWuServices_Click", "ResetWindowsUpdateServicesAsync")]
     [InlineData("Views/AdvancedView.xaml.cs", "BtnInstallGpedit_Click", "InstallGroupPolicyEditorAsync")]
@@ -80,7 +100,25 @@ public class ServicingAndConsentTests
     public void HiddenFeatureChangesAskFirst()
     {
         var source = Source("Views/ViveToolWindow.xaml.cs");
-        Assert.Equal(2, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
+        // Three independent mutation paths, each must obtain consent before
+        // calling the actual service and must return on refusal.
+        foreach (var (handler, action) in new[]
+        {
+            ("private async void FeatureToggle_Click(", "ViveToolService.ChangeWithResultAsync(row.Feature.Ids"),
+            ("private async System.Threading.Tasks.Task CustomToggleAsync(", "ViveToolService.ChangeWithResultAsync(new[] { id }"),
+            ("private async void BtnRecoverPending_Click(", "ViveToolService.RecoverPendingAsync(reviewed)")
+        })
+        {
+            int start = source.IndexOf(handler, StringComparison.Ordinal);
+            Assert.True(start >= 0, handler);
+            int next = source.IndexOf("\n        private ", start + handler.Length, StringComparison.Ordinal);
+            var body = next < 0 ? source[start..] : source[start..next];
+            int ask = body.IndexOf("if (!ConfirmFeatureChange(", StringComparison.Ordinal);
+            int act = body.IndexOf(action, StringComparison.Ordinal);
+            Assert.True(ask >= 0 && act > ask, handler);
+            Assert.Contains("return;", body[ask..act]);
+        }
+        Assert.Equal(3, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
     }
 
     // E07: one-click cleanup and boost never change firewall, antivirus or DNS settings.

@@ -1,0 +1,168 @@
+name: certification
+# Acceptance of a frozen candidate on free standard GitHub runners (public repository). Runs when the candidate is
+# pushed to the certification branch, next to installer-e2e, recovery-vm, linux endurance and product snapshots.
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0]
+permissions:
+  contents: read
+concurrency:
+  group: certification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  boot-clone:
+    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-utils ovmf fdisk util-linux
+      - name: Copy a bootable disk and boot the copy (BIOS and UEFI)
+        run: |
+          mkdir -p "$RUNNER_TEMP/boot"
+          sudo env GITHUB_ACTIONS=true BOOT_ARTIFACTS="$RUNNER_TEMP/boot" python3 -u tools/ci/boot_clone_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-clone-logs
+          path: ${{ runner.temp }}/boot
+          if-no-files-found: warn
+
+  ui-sweep:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Every page in 14 languages, dark and light
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+          GEARWIN_UI_SWEEP: ${{ runner.temp }}/ui-sweep
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiSweepTests --logger 'console;verbosity=detailed' --blame-hang-timeout 30m --blame-hang-dump-type none
+      - name: Click every control of the secondary windows
+        if: always()
+        shell: pwsh
+        env:
+          GEARWIN_UI_CLICKTHROUGH: '1'
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UIAutomationClickThroughTests --logger 'console;verbosity=detailed' --blame-hang-timeout 15m --blame-hang-dump-type none
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-sweep-${{ matrix.os }}
+          path: ${{ runner.temp }}/ui-sweep
+          if-no-files-found: warn
+
+  setup:
+    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - shell: pwsh
+        run: |
+          ./tools/ci-install-inno.ps1
+          ./tools/build-setup-ci.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-setup
+          path: |
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+          if-no-files-found: error
+
+  reinstall:
+    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-setup
+          path: setup
+      - shell: pwsh
+        run: ./tools/ci/reinstall-test.ps1 -Setup "$PWD/setup/GearWin-Setup.exe" -Out "$env:RUNNER_TEMP/reinstall"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reinstall-${{ matrix.os }}
+          path: ${{ runner.temp }}/reinstall
+
+  startup:
+    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    needs: setup
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-setup
+          path: setup
+      - name: Published 7.0.0 and candidate on the same machine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'startup'
+          gh release download v7.0.0 --repo $env:GITHUB_REPOSITORY --pattern 'GearWin-Setup*.exe' --dir old
+          $dir = Join-Path $env:ProgramFiles 'GearWin - Complete PC Care'
+          function Install($file) {
+            $p = Start-Process $file -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+            if (-not $p.WaitForExit(240000) -or $p.ExitCode -ne 0) { throw "install failed: $file" }
+          }
+          Install (Get-ChildItem old -Filter *.exe | Select-Object -First 1).FullName
+          ./tools/ci/measure-startup.ps1 -Label '7.0.0' -Out $out
+          Install (Resolve-Path setup/GearWin-Setup.exe).Path
+          ./tools/ci/measure-startup.ps1 -Label 'candidate' -Out $out
+          Get-Content (Join-Path $out '*.txt') | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup
+          path: ${{ runner.temp }}/startup
+
+  endurance:
+    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, tray]
+    runs-on: windows-2022
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-setup
+          path: setup
+      - name: Install and measure for five hours (the longest a free job allows)
+        shell: pwsh
+        run: |
+          $p = Start-Process (Resolve-Path setup/GearWin-Setup.exe).Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          if (-not $p.WaitForExit(240000) -or $p.ExitCode -ne 0) { throw 'install failed' }
+          ./tools/ci/measure-endurance.ps1 -Mode '${{ matrix.mode }}' -Minutes 300 -Out "$env:RUNNER_TEMP/endurance"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endurance-${{ matrix.mode }}
+          path: ${{ runner.temp }}/endurance

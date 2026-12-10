@@ -173,6 +173,28 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void SharedDictionaryIsByteIdenticalToPinnedUpstreamAndRecoveryReusesAccentStyle()
+    {
+        var dir = new System.IO.DirectoryInfo(System.AppContext.BaseDirectory);
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "CHANGELOG.md"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var root = System.IO.Path.Combine(dir!.FullName, "wpf", "OptimizerWpf");
+        var bytes = System.IO.File.ReadAllBytes(System.IO.Path.Combine(root, "Themes", "OpsisUI6Midnight.xaml"));
+        // Git blob identity, not a package-signature or security assertion.
+        // Normalize checkout CRLF because Git stores the generated dictionary as LF.
+        var lf = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n"));
+        var prefix = System.Text.Encoding.ASCII.GetBytes("blob " + lf.Length + "\0");
+        var blob = System.Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(prefix.Concat(lf).ToArray())).ToLowerInvariant();
+        Assert.Equal("2007d82ff5cff51463d613e39ae17ea6cd9ff538", blob);
+        var recovery = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Views", "RecoveryCards.xaml"));
+        Assert.DoesNotContain("RecoveryPrimaryButton", recovery);
+        Assert.Contains("StaticResource AccentButtonStyle", recovery);
+        var styles = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Themes", "Styles.xaml"));
+        Assert.Contains("x:Key=\"AccentButtonStyle\" TargetType=\"Button\" BasedOn=\"{StaticResource FlatButtonStyle}\"", styles);
+        Assert.Contains("DynamicResource OpsisAccentBrush", styles);
+    }
+
+    [Fact]
     public void WindowsAccent_FallsBackToDefaultBlue()
     {
         var c = ThemeCatalog.AccentFromDwm(null);

@@ -7,11 +7,27 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
+using System.Security.Cryptography;
 
 namespace OptimizerWpf.Services
 {
-    public record ViveFeature(string Title, string[] Ids, string Tooltip);
-    public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown }
+    public record ViveFeature(string Title, string[] Ids, string Tooltip)
+    {
+        internal string? TitleKey { get; init; }
+    }
+    public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown, Default, Mixed }
+
+    // Configured states, not proof that the Windows component is executing.
+    internal sealed record ViveConfigurationObservation(ViveFeatureState Runtime, ViveFeatureState Boot,
+        ViveFeatureState RuntimeUser, ViveFeatureState BootUser)
+    {
+        internal static readonly ViveConfigurationObservation Unknown = new(
+            ViveFeatureState.Unknown, ViveFeatureState.Unknown, ViveFeatureState.Unknown, ViveFeatureState.Unknown);
+        internal bool StoreMismatch =>
+            (Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled) &&
+            (Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled) && Runtime != Boot;
+    }
 
     // Port του Optimizer.ps1's ViVeTool integration (~17378-17709) - "Κρυφές/Πειραματικές
     // Λειτουργίες Windows". Κατεβάζει αυτόματα το vivetool.exe από το επίσημο GitHub repo
@@ -23,26 +39,26 @@ namespace OptimizerWpf.Services
         // ViveToolWindow (ρητό αίτημα χρήστη: "μετάφρασε τα όλα" - συμπεριλαμβανομένου αυτού).
         public static IReadOnlyList<ViveFeature> CuratedFeatures => new[]
         {
-            new ViveFeature(LanguageService.T("Vive_F1Title"), new[] { "57645315" }, LanguageService.T("Vive_F1Tip")),
-            new ViveFeature(LanguageService.T("Vive_F2Title"), new[] { "57048231", "47205210", "56328729", "48433719" }, LanguageService.T("Vive_F2Tip")),
-            new ViveFeature(LanguageService.T("Vive_F3Title"), new[] { "48433719" }, LanguageService.T("Vive_F3Tip")),
-            new ViveFeature(LanguageService.T("Vive_F4Title"), new[] { "41356296", "48433719" }, LanguageService.T("Vive_F4Tip")),
-            new ViveFeature(LanguageService.T("Vive_F5Title"), new[] { "57703775" }, LanguageService.T("Vive_F5Tip")),
-            new ViveFeature(LanguageService.T("Vive_F6Title"), new[] { "55994763", "59162732" }, LanguageService.T("Vive_F6Tip")),
-            new ViveFeature(LanguageService.T("Vive_F7Title"), new[] { "57857165", "57994323", "48433719", "49453572", "58383338", "59270880", "59203365" }, LanguageService.T("Vive_F7Tip")),
-            new ViveFeature(LanguageService.T("Vive_F8Title"), new[] { "45172197", "51406324" }, LanguageService.T("Vive_F8Tip")),
-            new ViveFeature(LanguageService.T("Vive_F9Title"), new[] { "57741219" }, LanguageService.T("Vive_F9Tip")),
-            new ViveFeature(LanguageService.T("Vive_F10Title"), new[] { "54792954", "55345819" }, LanguageService.T("Vive_F10Tip")),
+            new ViveFeature(LanguageService.T("Vive_F1Title"), new[] { "57645315" }, LanguageService.T("Vive_F1Tip")) { TitleKey = "Vive_F1Title" },
+            new ViveFeature(LanguageService.T("Vive_F2Title"), new[] { "57048231", "47205210", "56328729", "48433719" }, LanguageService.T("Vive_F2Tip")) { TitleKey = "Vive_F2Title" },
+            new ViveFeature(LanguageService.T("Vive_F3Title"), new[] { "48433719" }, LanguageService.T("Vive_F3Tip")) { TitleKey = "Vive_F3Title" },
+            new ViveFeature(LanguageService.T("Vive_F4Title"), new[] { "41356296", "48433719" }, LanguageService.T("Vive_F4Tip")) { TitleKey = "Vive_F4Title" },
+            new ViveFeature(LanguageService.T("Vive_F5Title"), new[] { "57703775" }, LanguageService.T("Vive_F5Tip")) { TitleKey = "Vive_F5Title" },
+            new ViveFeature(LanguageService.T("Vive_F6Title"), new[] { "55994763", "59162732" }, LanguageService.T("Vive_F6Tip")) { TitleKey = "Vive_F6Title" },
+            new ViveFeature(LanguageService.T("Vive_F7Title"), new[] { "57857165", "57994323", "48433719", "49453572", "58383338", "59270880", "59203365" }, LanguageService.T("Vive_F7Tip")) { TitleKey = "Vive_F7Title" },
+            new ViveFeature(LanguageService.T("Vive_F8Title"), new[] { "45172197", "51406324" }, LanguageService.T("Vive_F8Tip")) { TitleKey = "Vive_F8Title" },
+            new ViveFeature(LanguageService.T("Vive_F9Title"), new[] { "57741219" }, LanguageService.T("Vive_F9Tip")) { TitleKey = "Vive_F9Title" },
+            new ViveFeature(LanguageService.T("Vive_F10Title"), new[] { "54792954", "55345819" }, LanguageService.T("Vive_F10Tip")) { TitleKey = "Vive_F10Title" },
             // REQ-570-10: δεν υπάρχει επίσημο feed για ViVeTool IDs (κανένα δεν υπάρχει, δημόσια
             // τεκμηρίωση/κοινότητα είναι η μόνη πηγή παντού) - "sync" σημαίνει περιοδική ενημέρωση
             // αυτής της curated λίστας από αξιόπιστη δημόσια πηγή (pureinfotech.com/vivetool-codes,
             // ενημερώθηκε 2026-09-29), ΟΧΙ αυτόματο live feed. Επιλέχθηκαν GA-track (όχι μόνο
             // Insider-only) χαρακτηριστικά, μεγαλύτερης εφαρμοσιμότητας.
-            new ViveFeature(LanguageService.T("Vive_F11Title"), new[] { "59213768" }, LanguageService.T("Vive_F11Tip")),
-            new ViveFeature(LanguageService.T("Vive_F12Title"), new[] { "61090762" }, LanguageService.T("Vive_F12Tip")),
-            new ViveFeature(LanguageService.T("Vive_F13Title"), new[] { "60813048" }, LanguageService.T("Vive_F13Tip")),
-            new ViveFeature(LanguageService.T("Vive_F14Title"), new[] { "58989092", "60716524", "48433719", "61391826" }, LanguageService.T("Vive_F14Tip")),
-            new ViveFeature(LanguageService.T("Vive_F15Title"), new[] { "59728252" }, LanguageService.T("Vive_F15Tip")),
+            new ViveFeature(LanguageService.T("Vive_F11Title"), new[] { "59213768" }, LanguageService.T("Vive_F11Tip")) { TitleKey = "Vive_F11Title" },
+            new ViveFeature(LanguageService.T("Vive_F12Title"), new[] { "61090762" }, LanguageService.T("Vive_F12Tip")) { TitleKey = "Vive_F12Title" },
+            new ViveFeature(LanguageService.T("Vive_F13Title"), new[] { "60813048" }, LanguageService.T("Vive_F13Tip")) { TitleKey = "Vive_F13Title" },
+            new ViveFeature(LanguageService.T("Vive_F14Title"), new[] { "58989092", "60716524", "48433719", "61391826" }, LanguageService.T("Vive_F14Tip")) { TitleKey = "Vive_F14Title" },
+            new ViveFeature(LanguageService.T("Vive_F15Title"), new[] { "59728252" }, LanguageService.T("Vive_F15Tip")) { TitleKey = "Vive_F15Title" },
         };
 
         // ΔΙΟΡΘΩΣΗ: το ViVeTool κατεβαίνει πλέον σε δικό του φάκελο χρήστη (%LocalAppData%\OptimizerWpf\tools\vivetool).
@@ -85,19 +101,58 @@ namespace OptimizerWpf.Services
             asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
 
         private static string RootDir => SecureStorage.RootDir;
-        private static string ToolsDir => Path.Combine(RootDir, "tools", "vivetool");
+        private static string ToolsParent => Path.Combine(RootDir, "tools");
+        private static string ToolsDir => Path.Combine(ToolsParent, "vivetool-verified-v1");
         private static void SecureDirectory(string dir) => SecureStorage.SecureDirectory(dir);
         private static string ExePath => Path.Combine(ToolsDir, "vivetool.exe");
-        private static string LegacyExePath => Path.Combine(AppContext.BaseDirectory, "vivetool.exe");
+        private const string ManifestName = "gearwin-verified-files.json";
+        private static readonly SemaphoreSlim InstallGate = new(1, 1);
+
+        private static string FileDigest(string path)
+        {
+            using var stream = File.OpenRead(path);
+            if (stream.Length > MaxExtractedBytes) throw new IOException("Tool file exceeds limit.");
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+
+        private static bool IsVerifiedInstall(string directory)
+        {
+            try
+            {
+                SecureDirectory(directory);
+                var manifest = Path.Combine(directory, ManifestName);
+                if (!SecureStorage.IsProtectedFile(manifest) || new FileInfo(manifest).Length > 65536) return false;
+                var hashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifest));
+                if (hashes == null || hashes.Count == 0 || hashes.Count > 64 ||
+                    !hashes.Keys.Any(n => n.Equals("vivetool.exe", StringComparison.OrdinalIgnoreCase))) return false;
+                if (Directory.EnumerateDirectories(directory).Any()) return false;
+                var files = Directory.GetFiles(directory);
+                if (files.Length != hashes.Count + 1) return false;
+                foreach (var file in files)
+                {
+                    var name = Path.GetFileName(file);
+                    if (name == ManifestName) continue;
+                    if (!hashes.TryGetValue(name, out var digest) || !SecureStorage.IsProtectedFile(file) ||
+                        !FileDigest(file).Equals(digest, StringComparison.OrdinalIgnoreCase)) return false;
+                }
+                return SecureStorage.IsProtectedExecutable(Path.Combine(directory, "vivetool.exe"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
+            { return false; }
+        }
 
         public static async Task<string?> EnsureAvailableAsync(IProgress<string>? progress = null)
         {
-            if (File.Exists(ExePath))
-            {
-                try { SecureDirectory(RootDir); } catch { return null; } // ποτέ εκτέλεση από φάκελο που δεν μπορεί να κλειδωθεί
-                return ExePath;
-            }
-            if (File.Exists(LegacyExePath)) return LegacyExePath; // εγκατάσταση από παλιότερη έκδοση
+            await InstallGate.WaitAsync().ConfigureAwait(false);
+            try { return await EnsureAvailableCoreAsync(progress).ConfigureAwait(false); }
+            finally { InstallGate.Release(); }
+        }
+
+        private static async Task<string?> EnsureAvailableCoreAsync(IProgress<string>? progress)
+        {
+            if (Directory.Exists(ToolsDir))
+                return IsVerifiedInstall(ToolsDir) ? ExePath : null;
+            // Do not execute legacy or partially extracted copies. Install into a new protected directory.
 
             progress?.Report(LanguageService.T("Vive_Downloading"));
             try
@@ -105,21 +160,23 @@ namespace OptimizerWpf.Services
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }; // χωρίς timeout η λήψη μπορούσε να κρεμάσει για πάντα
                 http.DefaultRequestHeaders.Add("User-Agent", "OptimizerWpf");
                 var json = await http.GetStringAsync("https://api.github.com/repos/thebookisclosed/ViVe/releases/latest");
-                var root = JsonDocument.Parse(json).RootElement;
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
                 string? assetUrl = null;
                 string? assetDigest = null; // "sha256:<hex>" όπως το δημοσιεύει το GitHub API για κάθε asset (αν υπάρχει)
+                var architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
+                var requiredAsset = architecture switch
+                {
+                    System.Runtime.InteropServices.Architecture.Arm64 => "SnapdragonArm64",
+                    System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.X86 => "IntelAmd",
+                    _ => null
+                };
+                if (requiredAsset == null) return null;
                 foreach (var asset in root.GetProperty("assets").EnumerateArray())
                 {
                     var name = asset.GetProperty("name").GetString() ?? "";
-                    if (name.Contains("IntelAmd", StringComparison.OrdinalIgnoreCase)) { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
-                }
-                if (assetUrl == null)
-                {
-                    foreach (var asset in root.GetProperty("assets").EnumerateArray())
-                    {
-                        var name = asset.GetProperty("name").GetString() ?? "";
-                        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
-                    }
+                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains(requiredAsset, StringComparison.OrdinalIgnoreCase))
+                    { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
                 }
                 if (assetUrl == null) throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
                 // Μόνο HTTPS προς το github.com (ή τα δικά του asset hosts) — το URL προέρχεται από απάντηση API.
@@ -141,18 +198,39 @@ namespace OptimizerWpf.Services
                 var exeEntry = archive.Entries.FirstOrDefault(en => string.Equals(en.Name, "ViVeTool.exe", StringComparison.OrdinalIgnoreCase));
                 if (exeEntry == null) throw new InvalidOperationException(LanguageService.T("Vive_ExeNotFound"));
 
-                SecureDirectory(RootDir);
-                Directory.CreateDirectory(ToolsDir);
-                // Αντιγράφουμε ΜΟΝΟ τα αρχεία του φακέλου όπου βρίσκεται το ViVeTool.exe (όχι υποφάκελοι), με όνομα
-                // αρχείου χωρίς διαδρομή (Path.GetFileName) - καμία δυνατότητα "zip slip" εκτός του φακέλου εργαλείου.
-                var prefix = exeEntry.FullName[..^exeEntry.Name.Length];
-                foreach (var entry in archive.Entries)
+                SecureDirectory(ToolsParent);
+                var staging = SecureStorage.NewPrivateTempDir("vivetool");
+                try
                 {
-                    if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
-                    if (entry.FullName.Length != prefix.Length + entry.Name.Length) continue;
-                    entry.ExtractToFile(Path.Combine(ToolsDir, Path.GetFileName(entry.Name)), true);
+                    var prefix = exeEntry.FullName[..^exeEntry.Name.Length];
+                    var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in archive.Entries)
+                    {
+                        if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                        if (entry.FullName.Length != prefix.Length + entry.Name.Length) continue;
+                        var name = Path.GetFileName(entry.Name);
+                        if (!string.Equals(name, entry.Name, StringComparison.Ordinal) ||
+                            name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase) ||
+                            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                            !hashes.TryAdd(name, ""))
+                            throw new IOException("Invalid or duplicate tool file.");
+                        var destination = Path.Combine(staging, name);
+                        entry.ExtractToFile(destination, false);
+                        hashes[name] = FileDigest(destination);
+                    }
+                    File.WriteAllText(Path.Combine(staging, ManifestName), JsonSerializer.Serialize(hashes));
+                    if (!IsVerifiedInstall(staging)) throw new IOException("Tool installation failed integrity checks.");
+                    // Same protected volume: publish the complete directory in one rename.
+                    try { Directory.Move(staging, ToolsDir); }
+                    catch (IOException) when (Directory.Exists(ToolsDir))
+                    { /* Another process may have published a complete installation. Verify below. */ }
+                    if (!IsVerifiedInstall(ToolsDir)) throw new IOException("Published tool is not verified.");
                 }
-                if (!File.Exists(ExePath)) throw new InvalidOperationException(LanguageService.T("Vive_ExeNotFound"));
+                finally
+                {
+                    if (Directory.Exists(staging))
+                        try { Directory.Delete(staging, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
 
                 progress?.Report(LanguageService.T("Vive_DownloadSuccess"));
                 return ExePath;
@@ -164,42 +242,277 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static async Task<string?> RunCommandAsync(string arguments)
+        private static async Task<string?> RunCommandAsync(string arguments, bool mutation = false, CancellationToken token = default)
         {
-            var exe = await EnsureAvailableAsync();
-            if (exe == null) return null;
-            using var process = Process.Start(new ProcessStartInfo(exe, arguments)
-            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true });
-            if (process == null) return null;
-            // The deadline covers reading as well; a silent hung tool must not wait forever.
-            return await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(60), 256 * 1024);
-        }
-
-        // Ίδια λογική με το ps1's Test-ViveFeatureState - αριθμητικός EnabledState κωδικός πρώτα
-        // (0/3=disabled, 1/2=enabled), λεκτικό fallback δεύτερο.
-        public static async Task<ViveFeatureState> QueryStateAsync(string firstId)
-        {
-            var output = await RunCommandAsync($"/query /id:{firstId}");
-            if (output == null) return ViveFeatureState.Unknown;
-            if (output.Contains("could not be found", StringComparison.OrdinalIgnoreCase) || output.Contains("No feature configurations", StringComparison.OrdinalIgnoreCase))
-                return ViveFeatureState.NotFound;
-
-            var m = System.Text.RegularExpressions.Regex.Match(output, @"(?im)^\s*EnabledState\s*[:=]?\s*(\d)");
-            if (m.Success)
+            try
             {
-                return m.Groups[1].Value switch
-                {
-                    "1" or "2" => ViveFeatureState.Enabled,
-                    "0" or "3" => ViveFeatureState.Disabled,
-                    _ => ViveFeatureState.Unknown,
-                };
+                token.ThrowIfCancellationRequested();
+                var exe = await EnsureAvailableAsync().ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (exe == null) return null;
+                using var process = Process.Start(new ProcessStartInfo(exe, arguments)
+                { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+                    CreateNoWindow = true, WorkingDirectory = ToolsDir });
+                if (process == null) return null;
+                return mutation
+                    ? await BoundedProcessOutput.ReadToolMutationAsync(process, 256 * 1024).ConfigureAwait(false)
+                    : await BoundedProcessOutput.ReadToolAsync(process, TimeSpan.FromSeconds(60), 256 * 1024).ConfigureAwait(false);
             }
-            if (output.Contains("Enabled", StringComparison.OrdinalIgnoreCase)) return ViveFeatureState.Enabled;
-            if (output.Contains("Disabled", StringComparison.OrdinalIgnoreCase)) return ViveFeatureState.Disabled;
-            return ViveFeatureState.Unknown;
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning("ViVeTool result not confirmed: " + ex.GetType().Name);
+                return null;
+            }
         }
 
-        public static Task<string?> EnableAsync(IEnumerable<string> ids) => RunCommandAsync("/enable " + string.Join(" ", ids.Select(id => $"/id:{id}")));
-        public static Task<string?> DisableAsync(IEnumerable<string> ids) => RunCommandAsync("/disable " + string.Join(" ", ids.Select(id => $"/id:{id}")));
+        // CLI v0.3.x reports State : Disabled (1), Enabled (2), Default (0).
+        // Resolve known configuration priorities; never guess from a substring,
+        // first match, or an unknown priority. Configuration is not proof of feature execution.
+        internal static ViveFeatureState ParseQueryState(string? output, string id, bool userOnly = false)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return ViveFeatureState.Unknown;
+            var states = new List<(int Priority, ViveFeatureState State)>();
+            bool matchedId = false;
+            int priority = -1;
+            var known = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["ImageDefault"] = 0, ["EKB"] = 1, ["Safeguard"] = 2,
+                ["ImageDefaultEditionOverride"] = 3, ["Service"] = 4,
+                ["Dynamic"] = 6, ["User"] = 8, ["Security"] = 9,
+                ["UserPolicy"] = 10, ["Test"] = 12, ["ImageOverride"] = 15
+            };
+            foreach (var raw in output.Split('\n'))
+            {
+                var line = raw.Trim();
+                var header = System.Text.RegularExpressions.Regex.Match(line, @"^\[(\d+)\](?:\s+\(.+\))?$");
+                if (header.Success)
+                {
+                    matchedId = header.Groups[1].Value == id;
+                    priority = -1;
+                    continue;
+                }
+                if (!matchedId) continue;
+                if (line.StartsWith("Priority", StringComparison.Ordinal))
+                {
+                    var p = System.Text.RegularExpressions.Regex.Match(line, @"^Priority\s*:\s*([A-Za-z]+)\s*\((\d+)\)$");
+                    priority = p.Success && known.TryGetValue(p.Groups[1].Value, out var n) &&
+                        p.Groups[2].Value == n.ToString(System.Globalization.CultureInfo.InvariantCulture) ? n : -1;
+                    continue;
+                }
+                if (!line.StartsWith("State", StringComparison.Ordinal)) continue;
+                if (userOnly && priority != 8) continue;
+                var state = System.Text.RegularExpressions.Regex.Match(line, @"^State\s*:\s*(Default|Disabled|Enabled)\s*\(([012])\)$");
+                states.Add((priority, state.Success ? (state.Groups[1].Value, state.Groups[2].Value) switch
+                {
+                    ("Default", "0") => ViveFeatureState.Default,
+                    ("Disabled", "1") => ViveFeatureState.Disabled,
+                    ("Enabled", "2") => ViveFeatureState.Enabled,
+                    _ => ViveFeatureState.Unknown
+                } : ViveFeatureState.Unknown));
+            }
+            if (states.Count == 0)
+                return System.Text.RegularExpressions.Regex.IsMatch(output, @"(?im)^\s*No configuration for feature ID " + System.Text.RegularExpressions.Regex.Escape(id) + @" was found(?: in the (?:Runtime|Boot) store)?\.?\s*$")
+                    ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
+            if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
+                return ViveFeatureState.Unknown;
+            // Default is not an explicit enable/disable override. Resolve the highest
+            // known explicit priority, preserving conflicts at the same priority.
+            var explicitStates = states.Where(x => x.State != ViveFeatureState.Default).ToArray();
+            if (explicitStates.Length == 0) return ViveFeatureState.Default;
+            var highest = explicitStates.Max(x => x.Priority);
+            return CombineStates(explicitStates.Where(x => x.Priority == highest).Select(x => x.State));
+        }
+
+        internal static ViveFeatureState CombineStates(IEnumerable<ViveFeatureState> values)
+        {
+            var states = values.Distinct().ToArray();
+            if (states.Length == 0 || states.Contains(ViveFeatureState.Unknown)) return ViveFeatureState.Unknown;
+            return states.Length == 1 ? states[0] : ViveFeatureState.Mixed;
+        }
+
+        internal static bool ValidId(string? id) => id != null &&
+            System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[1-9][0-9]{3,9}\z") && uint.TryParse(id, out var value) && value > 0;
+
+        public static async Task<ViveFeatureState> QueryStateAsync(string id)
+        {
+            if (!ValidId(id)) return ViveFeatureState.Unknown;
+            return ParseQueryState(await RunCommandAsync($"/query /store:runtime /id:{id}"), id);
+        }
+
+        internal static ViveConfigurationObservation ParseConfigurationObservation(string id, string? runtime, string? boot) =>
+            new(ParseQueryState(runtime, id), ParseQueryState(boot, id),
+                ParseQueryState(runtime, id, true), ParseQueryState(boot, id, true));
+
+        internal static async Task<ViveConfigurationObservation> QueryConfigurationAsync(string id, CancellationToken token)
+        {
+            if (!ValidId(id)) return ViveConfigurationObservation.Unknown;
+            token.ThrowIfCancellationRequested();
+            var runtime = await RunCommandAsync($"/query /store:runtime /id:{id}", token: token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var boot = await RunCommandAsync($"/query /store:boot /id:{id}", token: token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return ParseConfigurationObservation(id, runtime, boot);
+        }
+
+        // One observation per distinct ID per refresh. Never persist these
+        // results or reuse them as authorization for a mutation.
+        private static async Task<IReadOnlyDictionary<string, T>> ObserveDistinctAsync<T>(
+            IEnumerable<string> ids, Func<string, Task<T>> query, T unknown, CancellationToken cancellationToken,
+            IProgress<(int Completed, int Total)>? progress = null)
+        {
+            var distinct = ids.Distinct(StringComparer.Ordinal).ToArray();
+            var results = new Dictionary<string, T>(StringComparer.Ordinal);
+            progress?.Report((0, distinct.Length));
+            foreach (var id in distinct)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                results[id] = ValidId(id) ? await query(id).ConfigureAwait(false) : unknown;
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report((results.Count, distinct.Length));
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return results;
+        }
+
+        internal static Task<IReadOnlyDictionary<string, ViveFeatureState>> ObserveIdsAsync(
+            IEnumerable<string> ids, Func<string, Task<ViveFeatureState>> query,
+            CancellationToken cancellationToken = default, IProgress<(int Completed, int Total)>? progress = null) =>
+            ObserveDistinctAsync(ids, query, ViveFeatureState.Unknown, cancellationToken, progress);
+
+        internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsAsync(
+            IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
+            ObserveDistinctAsync(ids, id => QueryConfigurationAsync(id, token), ViveConfigurationObservation.Unknown, token, progress);
+
+        internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
+            IReadOnlyDictionary<string, ViveFeatureState> observations) =>
+            CombineStates(ids.Distinct(StringComparer.Ordinal).Select(id =>
+                observations.TryGetValue(id, out var state) ? state : ViveFeatureState.Unknown));
+
+        internal static async Task<ViveFeatureState> QueryGroupAsync(IEnumerable<string> ids)
+        {
+            var values = ids.ToArray();
+            var observations = await ObserveIdsAsync(values, QueryStateAsync).ConfigureAwait(false);
+            return GroupObservation(values, observations);
+        }
+
+        internal static bool CanChangeObservedConfiguration(ViveConfigurationObservation observation) =>
+            (observation.Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default) &&
+            (observation.Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default);
+
+        public static async Task<string?> EnableAsync(IEnumerable<string> ids) =>
+            await ChangeWithResultAsync(ids, true).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
+
+        public static async Task<string?> DisableAsync(IEnumerable<string> ids) =>
+            await ChangeWithResultAsync(ids, false).ConfigureAwait(false) == ViveMutationOutcome.Applied ? "Verified" : null;
+
+        // The build number alone does not distinguish cumulative updates.
+        // Read the native registry view and reject unknown or inconsistent identity.
+        internal static string? ReadBuildFingerprint()
+        {
+            try
+            {
+                using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+                    Environment.Is64BitOperatingSystem ? Microsoft.Win32.RegistryView.Registry64 : Microsoft.Win32.RegistryView.Registry32);
+                using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false);
+                int build = Environment.OSVersion.Version.Build;
+                if (key == null || key.GetValue("CurrentBuildNumber") is not string buildText ||
+                    buildText != build.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    key.GetValue("UBR") is not int ubr || ubr < 0 ||
+                    key.GetValue("BuildLabEx") is not string lab) return null;
+                string result = buildText + ":" + ubr.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + lab;
+                return ViveMutationTransaction.ValidFingerprint(result, build) ? result : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            {
+                Trace.TraceWarning("Windows build identity unavailable: " + ex.GetType().Name);
+                return null;
+            }
+        }
+
+        internal static bool CanRecoverCurrentBuild(ViveMutationJournal journal) =>
+            ViveMutationTransaction.MatchesBuild(journal, Environment.OSVersion.Version.Build, ReadBuildFingerprint());
+
+        private static string JournalPath => ProtectedOperationJournal.PathFor("vivetool-user-transaction");
+
+        internal static ViveMutationJournal? ReadPendingRecovery() =>
+            ProtectedOperationJournal.Read<ViveMutationJournal>(JournalPath, j => j.IsValid());
+
+        private static async Task<IReadOnlyDictionary<string, ViveFeatureState>?> ReadUserStoreAsync(string store) =>
+            ViveMutationTransaction.ParseUserStore(await RunCommandAsync($"/query /store:{store} /priority:user").ConfigureAwait(false));
+
+        private static async Task<bool> WriteUserOverrideAsync(string store, string id, ViveFeatureState state)
+        {
+            var verb = state switch
+            {
+                ViveFeatureState.Enabled => "/enable",
+                ViveFeatureState.Disabled => "/disable",
+                ViveFeatureState.NotFound => "/reset",
+                _ => throw new InvalidOperationException("Unrestorable user override.")
+            };
+            return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
+        }
+
+        // An external CLI may survive the parent application crash. Do not
+        // race it during recovery, or claim that an unknown process is safe.
+        private static bool NoRunningViveTool()
+        {
+            Process[] processes;
+            try { processes = Process.GetProcessesByName("vivetool"); }
+            catch { return false; }
+            try { return processes.Length == 0; }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
+
+        internal static Task<ViveMutationOutcome> RecoverPendingAsync(ViveMutationJournal reviewed) =>
+            GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
+            {
+                try
+                {
+                    // Re-read under the same cross-process mutation lease. Never
+                    // execute an outdated preview or recover a different build.
+                    var pending = ReadPendingRecovery();
+                    if (pending == null || pending != reviewed || !CanRecoverCurrentBuild(pending) || !NoRunningViveTool()) return ViveMutationOutcome.RecoveryRequired;
+                    return await ViveMutationTransaction.RecoverAsync(pending, Environment.OSVersion.Version.Build,
+                        ReadUserStoreAsync, WriteUserOverrideAsync, () => File.Delete(JournalPath), ReadBuildFingerprint).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+                {
+                    Trace.TraceWarning("ViVeTool recovery unavailable: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
+                }
+            });
+
+        internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
+        {
+            var values = ids.Distinct(StringComparer.Ordinal).ToArray();
+            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)) ||
+                (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1)))
+                return Task.FromResult(ViveMutationOutcome.Refused);
+            return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
+            {
+                var path = ProtectedOperationJournal.PathFor("vivetool-user-transaction");
+                try
+                {
+                    if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
+                        return ViveMutationOutcome.RecoveryRequired;
+                    var admittedFingerprint = ReadBuildFingerprint();
+                    if (admittedFingerprint == null || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
+                    foreach (var id in values)
+                        if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
+                            return ViveMutationOutcome.Refused;
+                    if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
+                    return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
+                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
+                        () => File.Delete(path),
+                        journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid(), replace: true),
+                        () => ReadBuildFingerprint() == admittedFingerprint ? admittedFingerprint : null).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+                {
+                    Trace.TraceWarning("ViVeTool transaction unavailable: " + ex.GetType().Name);
+                    return ViveMutationOutcome.RecoveryRequired;
+                }
+            });
+        }
     }
 }

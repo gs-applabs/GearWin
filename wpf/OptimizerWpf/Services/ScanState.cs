@@ -15,12 +15,28 @@ namespace OptimizerWpf.Services
         public bool Busy { get; private set; }
         public bool Installing { get; private set; }
         /// <summary>Τελευταίο μήνυμα κατάστασης (επιβιώνει της αλλαγής καρτέλας). null = κανένα ακόμα.</summary>
-        public string? Status { get; private set; }
+        private string? _status;
+        private StatusService.Part[]? _statusParts;
+        public string? Status
+        {
+            get { lock (_gate) return _statusParts == null ? _status : StatusService.RenderParts(_statusParts); }
+        }
 
         /// <summary>Ενεργοποιείται (στο νήμα που κάλεσε την αλλαγή) όταν αλλάξει η κατάσταση ή το μήνυμα.</summary>
         public event Action? Changed;
 
         /// <summary>Ξεκινά εργασία. False αν τρέχει ήδη μία (ο καλών πρέπει να επιστρέψει χωρίς να κάνει τίποτα).</summary>
+        private void NotifyChanged()
+        {
+            var handlers = Changed;
+            if (handlers == null) return;
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try { handler(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Scan observer failed: " + ex.GetType().Name); }
+            }
+        }
+
         public bool TryBegin(bool installing = false)
         {
             lock (_gate)
@@ -29,26 +45,32 @@ namespace OptimizerWpf.Services
                 Busy = true;
                 Installing = installing;
             }
-            Changed?.Invoke();
+            NotifyChanged();
             return true;
         }
 
         public void End()
         {
             lock (_gate) { Busy = false; Installing = false; }
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         public void SetStatus(string? text)
         {
-            lock (_gate) Status = text;
-            Changed?.Invoke();
+            lock (_gate) { _status = text; _statusParts = null; }
+            NotifyChanged();
+        }
+
+        internal void SetStatusParts(params StatusService.Part[] parts)
+        {
+            lock (_gate) { _status = null; _statusParts = StatusService.CopyParts(parts); }
+            NotifyChanged();
         }
 
         /// <summary>Μόνο για δοκιμές: επαναφορά σε αρχική κατάσταση.</summary>
         internal void Reset()
         {
-            lock (_gate) { Busy = false; Installing = false; Status = null; }
+            lock (_gate) { Busy = false; Installing = false; _status = null; _statusParts = null; }
             Changed = null;
         }
     }

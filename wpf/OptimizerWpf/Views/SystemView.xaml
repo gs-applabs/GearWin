@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:tr="clr-namespace:OptimizerWpf"
              xmlns:views="clr-namespace:OptimizerWpf.Views"
+             xmlns:svc="clr-namespace:OptimizerWpf.Services"
              mc:Ignorable="d">
     <!-- Σύστημα - port του Optimizer.ps1's $tabSystem (~15622-16518). Βλ. SystemService.cs. -->
     <UserControl.Resources>
@@ -36,18 +37,26 @@
             <!-- ΝΕΟ - ρητό αίτημα χρήστη: "στο σύστημα βάλε επικεφαλίδα Πληροφορίες Συστήματος" - έλειπε
                  εντελώς μια επικεφαλίδα πάνω από την ενότητα "Η Συσκευή Μου" (μητρική/δίσκοι/CPU/κ.λπ.),
                  ίδιο μοτίβο με τα υπόλοιπα section headers της καρτέλας (Εκκίνηση/Διεργασίες/κ.λπ.). -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
-                <TextBlock Grid.Column="1" Text="{tr:Tr Sys_InfoHeader}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
-                <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα οι πληροφοριες
-                     συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
-                     σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
-                     μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
-                <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
-                <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
-                <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
-            </Grid>
+            <!-- Keep this header and optional preview in the existing Info section slot. -->
+            <StackPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Column="1" Text="{tr:Tr Sys_InfoHeader}" Style="{StaticResource CardTitleStyle}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα οι πληροφοριες
+                         συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
+                         σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
+                         μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
+                    <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
+                    <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
+                    <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
+                </Grid>
+                <Expander x:Name="HardwareSceneExpander" Margin="0,0,0,12"
+                          Header="{tr:Tr Core_SystemSnapshot}" AutomationProperties.Name="{tr:Tr Core_SystemSnapshot}"
+                          ToolTip="3D" Expanded="HardwareScene_Expanded" Collapsed="HardwareScene_Collapsed">
+                    <ContentControl x:Name="HardwareSceneHost" Margin="0,8,0,0"/>
+                </Expander>
+            </StackPanel>
 
             <UniformGrid Columns="2" Margin="0,0,0,16">
                 <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
@@ -94,8 +103,12 @@
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_OsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                            <DockPanel Grid.Column="1" LastChildFill="True">
+                                <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}"/>
+                                <TextBlock Text="{tr:Tr Sys_OsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                            </DockPanel>
                         </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <ItemsControl x:Name="ListOsInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
                     </StackPanel>
                 </Border>
@@ -223,8 +236,12 @@
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr System_Storage}" Style="{StaticResource CardTitleStyle}"/>
+                        <DockPanel Grid.Column="1" LastChildFill="True">
+                            <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}"/>
+                            <TextBlock Text="{tr:Tr System_Storage}" Style="{StaticResource CardTitleStyle}"/>
+                        </DockPanel>
                     </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,10">
                         <Button x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
                         <Button x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>

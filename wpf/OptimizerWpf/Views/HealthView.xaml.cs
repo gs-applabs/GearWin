@@ -109,25 +109,27 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _toolCts;
 
-        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, IProgress<int>, System.Threading.Tasks.Task<ServicingResult>> action)
+        private async void RunHealthToolAsync(string label, System.Func<System.Threading.CancellationToken, IProgress<int>, System.Threading.Tasks.Task<ServicingResult>> action, bool labelIsKey = true)
         {
             if (_toolRunning) return;
             _toolRunning = true;
-            TxtHealthToolsStatus.Text = $"{busyLabel}...";
+            string BusyLabel() => labelIsKey ? LanguageService.T(label) : label;
+            TxtHealthToolsStatus.Text = $"{BusyLabel()}...";
             _toolCts = new System.Threading.CancellationTokenSource();
             BtnCancelHealthTool.Visibility = Visibility.Visible;
             BtnCancelHealthTool.IsEnabled = true;
             BtnCancelHealthTool.Content = LanguageService.T("Health_CancelPending");
             BtnCancelHealthTool.ToolTip = LanguageService.T("Health_CancelPendingTip");
-            using var busy = BusyScope.Begin(busyLabel);
+            using var busy = labelIsKey ? StatusService.BeginKeyScope(label) : StatusService.BeginScope(label);
             ServicingResult result;
             // A late progress report must not replace the final outcome.
             var running = true;
-            var progress = new Progress<int>(percent => { if (running) TxtHealthToolsStatus.Text = $"{busyLabel}... {percent}%"; });
+            var progress = new Progress<int>(percent => { if (running) TxtHealthToolsStatus.Text = $"{BusyLabel()}... {percent}%"; });
             try { result = await action(_toolCts.Token, progress); }
             catch (OperationCanceledException) when (_toolCts.IsCancellationRequested)
             {
-                TxtHealthToolsStatus.Text = $"{busyLabel}: {LanguageService.T("Health_ToolCancelled")}";
+                TxtHealthToolsStatus.Text = $"{BusyLabel()}: {LanguageService.T("Health_ToolCancelled")}";
+                busy.EndLabeledKey(label, labelIsKey, ": ", "Health_ToolCancelled");
                 return;
             }
             catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, UserError.Text(ex)); }
@@ -138,16 +140,19 @@ namespace OptimizerWpf.Views
                 BtnCancelHealthTool.Visibility = Visibility.Collapsed;
                 _toolCts.Dispose(); _toolCts = null;
             }
-            TxtHealthToolsStatus.Text = result.Outcome switch
+            var resultKey = result.Outcome switch
             {
-                ServicingOutcome.Completed => busyLabel + LanguageService.T("Health_ToolCompletedSuffix"),
-                ServicingOutcome.RestartRequired => busyLabel + LanguageService.T("Vive_RestartNeededSuffix"),
-                ServicingOutcome.Unconfirmed => busyLabel + ": " + LanguageService.T("PcmHome_Unknown"),
-                _ => busyLabel + LanguageService.T("Health_ToolFailedSuffix")
+                ServicingOutcome.Completed => "Health_ToolCompletedSuffix",
+                ServicingOutcome.RestartRequired => "Vive_RestartNeededSuffix",
+                ServicingOutcome.Unconfirmed => "PcmHome_Unknown",
+                _ => "Health_ToolFailedSuffix"
             };
+            var separator = result.Outcome == ServicingOutcome.Unconfirmed ? ": " : "";
+            TxtHealthToolsStatus.Text = BusyLabel() + separator + LanguageService.T(resultKey);
+            busy.EndLabeledKey(label, labelIsKey, separator, resultKey);
             var output = result.Output;
             var shown = output.Length > 3000 ? output[..3000] + LanguageService.T("Health_OutputTruncatedSuffix") : output;
-            ThemedMessageBox.Show(string.IsNullOrWhiteSpace(shown) ? LanguageService.T("Health_NoOutput") : shown, busyLabel, MessageBoxButton.OK,
+            ThemedMessageBox.Show(string.IsNullOrWhiteSpace(shown) ? LanguageService.T("Health_NoOutput") : shown, BusyLabel(), MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
@@ -158,29 +163,29 @@ namespace OptimizerWpf.Views
             TxtHealthToolsStatus.Text = LanguageService.T("Health_CancelRequested");
         }
 
-        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_SfcBtn"), (ct, percent) => HealthCleanupService.RunSfcScanAsync(ct, percent));
-        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", (ct, percent) => HealthCleanupService.RunDismCheckHealthAsync(ct, percent));
+        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("Health_SfcBtn", (ct, percent) => HealthCleanupService.RunSfcScanAsync(ct, percent));
+        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", (ct, percent) => HealthCleanupService.RunDismCheckHealthAsync(ct, percent), labelIsKey: false);
 
         private void BtnDismRestoreHealth_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_DismRestoreConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_DismRestoreFullBtn"), (ct, percent) => HealthCleanupService.RunDismRestoreHealthAsync(ct, percent));
+            RunHealthToolAsync("Health_DismRestoreFullBtn", (ct, percent) => HealthCleanupService.RunDismRestoreHealthAsync(ct, percent));
         }
 
         private void BtnChkdsk_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_ChkdskConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_ChkdskBtn"), (ct, percent) => HealthCleanupService.RunChkdskAsync(ct, percent));
+            RunHealthToolAsync("Health_ChkdskBtn", (ct, percent) => HealthCleanupService.RunChkdskAsync(ct, percent));
         }
 
-        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_WinSxsBtn"), (ct, percent) => HealthCleanupService.RunWinSxsCleanupAsync(ct, percent));
+        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("Health_WinSxsBtn", (ct, percent) => HealthCleanupService.RunWinSxsCleanupAsync(ct, percent));
 
         private async void BtnRetrim_Click(object sender, RoutedEventArgs e)
         {
             TxtHealthToolsStatus.Text = LanguageService.T("Health_RunningRetrim");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_OptimizingRetrim"));
+            using var busy = BusyScope.BeginKey("Health_OptimizingRetrim");
             var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
             TxtHealthToolsStatus.Text = ok ? LanguageService.T("Health_RetrimDone") : LanguageService.T("Health_RetrimFailed");
         }
@@ -188,7 +193,7 @@ namespace OptimizerWpf.Views
         private async void BtnFixShortcuts_Click(object sender, RoutedEventArgs e)
         {
             TxtHealthToolsStatus.Text = LanguageService.T("Health_ScanningShortcuts");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_FindingBrokenShortcuts"));
+            using var busy = BusyScope.BeginKey("Health_FindingBrokenShortcuts");
             if (sender is not Button button) return;
             button.IsEnabled = false;
             try
@@ -233,7 +238,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task ScanRegistryForViewAsync()
         {
             TxtRegCleanStatus.Text = LanguageService.T("Health_ScanInProgress");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_ScanningRegistry"));
+            using var busy = BusyScope.BeginKey("Health_ScanningRegistry");
             _findings.Clear();
 
             var results = await HealthCleanupService.ScanRegistryAsync();
@@ -270,7 +275,7 @@ namespace OptimizerWpf.Views
             // flow). Τώρα χρησιμοποιεί το ΙΔΙΟ μόνιμο HealthCleanupService.RegistryBackupsDir - όλα τα
             // registry backups (από ΟΠΟΙΟΔΗΠΟΤΕ σημείο της εφαρμογής) καταλήγουν πλέον σε ΕΝΑ μέρος.
             var backupDir = HealthCleanupService.RegistryBackupsDir;
-            using var busy = BusyScope.Begin(LanguageService.T("Health_DeletingRegistryItems"));
+            using var busy = BusyScope.BeginKey("Health_DeletingRegistryItems");
             // A requested restore point must not silently fail before registry mutations.
             if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
             {
@@ -340,7 +345,7 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_RestoringBackup"));
+            using var busy = BusyScope.BeginKey("Health_RestoringBackup");
             var ok = await HealthCleanupService.RestoreRegistryBackupAsync(row.FullPath);
             await RefreshRegBackupsAsync();
             TxtRegBackupStatus.Text = LanguageService.T(ok ? "Health_RestoreDone" : "Health_RestoreFailed") +
@@ -362,7 +367,7 @@ namespace OptimizerWpf.Views
             // ΝΕΟ (roadmap: "σύγκριση πριν/μετά σε καθαρισμούς") - ελεύθερος χώρος στον δίσκο συστήματος
             // πριν/μετά τον καθαρισμό, ώστε ο χρήστης να βλέπει το πραγματικό όφελος, όχι μόνο "έγινε".
             TxtBrowserCacheStatus.Text = $"{LanguageService.T("Health_ClearingCacheForPrefix")}{browser.Label}...";
-            using var busy = BusyScope.Begin($"{LanguageService.T("Health_ClearingCachePrefix")}{browser.Label}...");
+            using var busy = BusyScope.BeginParts(StatusService.Part.Key("Health_ClearingCachePrefix"), StatusService.Part.Literal(browser.Label), StatusService.Part.Literal("..."));
             try
             {
                 var removed = await HealthCleanupService.ClearBrowserCacheAsync(browser);
@@ -386,7 +391,7 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_EnablingWinRE"));
+            using var busy = BusyScope.BeginKey("Health_EnablingWinRE");
             await HealthCleanupService.EnableWinREAsync();
             await RefreshWinREAsync();
         }
@@ -421,9 +426,11 @@ namespace OptimizerWpf.Views
     internal sealed class BusyScope : IDisposable
     {
         private readonly StatusService.Scope _scope;
-        private BusyScope(string label) { _scope = StatusService.BeginScope(label); }
-        public static BusyScope Begin(string label) => new BusyScope(label);
-        public void Dispose() => _scope.End(LanguageService.T("Ready"));
+        private BusyScope(StatusService.Scope scope) { _scope = scope; }
+        public static BusyScope Begin(string label) => new BusyScope(StatusService.BeginScope(label));
+        public static BusyScope BeginKey(string key) => new BusyScope(StatusService.BeginKeyScope(key));
+        public static BusyScope BeginParts(params StatusService.Part[] parts) => new BusyScope(StatusService.BeginPartsScope(parts));
+        public void Dispose() => _scope.Dispose();
     }
 
     public class RegistryFindingRow : INotifyPropertyChanged

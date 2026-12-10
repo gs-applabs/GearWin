@@ -6,6 +6,45 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased — 7.3.0-dev.1
+- Development candidate, not a published release. Inherits the latest 7.1.0.2 maintenance fixes.
+- Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
+- Optional schematic hardware visualization with existing telemetry and accessible text fallback.
+- Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.
+- Reject invalid GPU counters and voltage readings; build the exact versioned installer and attach its source commit and SHA256 to the development artifact.
+- Cancellable ViVeTool read refresh with actual distinct-ID progress; canonical ID validation and both-store checks before mutation. Shared skin radius and responsive refresh controls; isolated status renderer failures; disclose omitted GPU inventory. Automatic development installer E2E matrix.
+- Read-only research ID observations, responsive hardware schematic with live high-contrast/render-tier fallback, and strict verified upgrade/uninstall acceptance.
+- Catalog-backed status results survive language changes, bounded status messages, exact version ordering and hashing, and automatic development UI sweep.
+- Live status translation across existing maintenance views and exact installed intro payload verification before and after in-app update.
+- Preserve explicit status results while automatic health reads run; foreground work has presentation priority and background work remains visible in details.
+- ViVeTool user-store transactions capture prior overrides, verify every write, roll back attempted changes on failure and retain protected recovery evidence when restoration cannot be verified.
+- ViVeTool interrupted-transaction recovery uses durable pre-write attempt checkpoints, explicit confirmation, exact build and journal review, and verified restoration of admitted members only.
+- Distinguish new zero-attempt journals from legacy records; retain consent checks for all mutation paths. Coalesce hardware scene refresh, release hidden visuals, add native lifecycle/accessible inventory sweep and restore navigation focus when a menu closes.
+- Preserve the last meaningful status completion across transient scope admission, Ready callbacks and language rebuilds; only foreground work defers non-Home page translation.
+- Strict candidate security workflow adds a disposable standard-user test of actual protected operation journal access and integrity.
+
+## v7.1.0.2 — 2026-12-10 (7.1.0 maintenance release)
+- Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
+- Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).
+- Setup: starting GearWin from the last page no longer fails with "requires elevation" (error 740).
+- Intro: the Skip button has its approved look again.
+- Intro: the owner's R6 video, ending with the current three-gear icon.
+- Status bar: a finished operation no longer leaves "Ready" in the previous language after a language switch.
+- Status surface: horizontal scrolling including the mouse wheel; expandable, selectable, wrapped active-task details, task count and bounded recent results. The toggle follows the active OpsisUI palette and skin. Core work labels render in the current language.
+- Corrected startup card text overlap and tray window reentrant close; added a source-wide XAML grid-overlap regression and skin/menu/RTL layout coverage.
+- Health: one generation-aware snapshot feeds attention markers in menus, tabs, sidebars and exact Restart, Storage, Startup, Restore Point and Defender destinations. Stale or incomplete scans do not report false health; shared consented Fix All preview and results across Home skins.
+- Registry Cleaner and rollback history share the Health/Cleanup destination. Registry reads and backup manifests reject ambiguous or damaged data.
+- ViVeTool: verify installation integrity, validate IDs, coordinate mutations, read boot/runtime overrides, resolve known priorities and named headers, disclose shared IDs, auto-refresh on open and after changes. Twenty new research entries are read-only and not certified for activation.
+- Unified backup-first network reset with explicit per-step/partial outcomes, protected driver import staging and atomic backup verification; improved WSL inventory and mutation ownership, clipboard contention, memory-trim eligibility, process handle disposal, lifecycle cleanup and servicing output resilience.
+- Auto sign-in: no new plaintext Winlogon password storage or collection in GearWin. Malformed release metadata is rejected, update checks are cancellable, stale offers are rejected, and installer launch is blocked during conflicting maintenance.
+- Installer: the approved intro starts automatically without a checkbox after copying files, before relaunch; silent updates skip it. Added publish-time SHA256 verification and foreground playback handling. Full version 7.1.0.2 is used by application, installer and updater.
+- In-app version history supplements the existing 7.1.0 entry in all 14 supported languages. Native video/audio, physical hardware and final candidate certification remain pending.
+
+## v7.1.0 — Published release (refresh build 7.1.0.2)
+- New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
+- The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
+- New application icon, filled vector glyphs and transparent hardware icons.
+
 ## Unreleased — 7.1.0
 - Optional GearWin introduction at the end of interactive setup: original Spectrum R5 master, local native player, skip and reduced-motion behavior; silent setup never plays it. Real WebM/audio playback remains pending.
 

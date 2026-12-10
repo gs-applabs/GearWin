@@ -99,7 +99,8 @@ namespace OptimizerWpf.Views
             // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
             if (ok)
             {
-                StatusService.Report(row.IsEnabled ? $"{row.Item.Name}{LanguageService.T("Sys_StartupEnabledSuffix")}" : $"{row.Item.Name}{LanguageService.T("Sys_StartupDisabledSuffix")}");
+                StatusService.ReportParts(StatusService.Part.Literal(row.Item.Name),
+                    StatusService.Part.Key(row.IsEnabled ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix"));
             }
             else
             {
@@ -139,12 +140,20 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             BtnLockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Compressing"));
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
+            using var busy = StatusService.BeginKeyScope("FolderLock_Compressing");
+            bool running = true;
+            var progress = new Progress<string>(key =>
+            {
+                if (!running) return;
+                TxtFolderLockStatus.Text = LanguageService.T(key);
+                busy.UpdateKey(key);
+            });
             try
             {
                 await FolderLockService.LockFolderAsync(_lockFolderPath, pwd, progress);
-                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), _lockFolderPath + FolderLockService.VaultExtension);
+                var vaultPath = _lockFolderPath + FolderLockService.VaultExtension;
+                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), vaultPath);
+                busy.EndFormat("Vault_CopyCreated", vaultPath);
                 TxtLockFolderPath.Text = "";
                 PwdLock.Password = "";
                 PwdLockConfirm.Password = "";
@@ -152,11 +161,13 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
+                var detail = UserError.Text(ex);
+                TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Failed") + detail;
+                busy.EndKeySuffix("FolderLock_Failed", detail);
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
+                running = false;
                 BtnLockFolder.IsEnabled = true;
             }
         }
@@ -183,12 +194,19 @@ namespace OptimizerWpf.Views
             var destination = _unlockVaultPath[..^FolderLockService.VaultExtension.Length];
             if (Directory.Exists(destination) || File.Exists(destination)) destination += ".unlocked";
             BtnUnlockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Decrypting"));
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
+            using var busy = StatusService.BeginKeyScope("FolderLock_Decrypting");
+            bool running = true;
+            var progress = new Progress<string>(key =>
+            {
+                if (!running) return;
+                TxtFolderLockStatus.Text = LanguageService.T(key);
+                busy.UpdateKey(key);
+            });
             try
             {
                 await FolderLockService.UnlockFolderAsync(_unlockVaultPath, pwd, destination, progress);
                 TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_UnlockedDonePrefix")}{destination}";
+                busy.EndKeySuffix("FolderLock_UnlockedDonePrefix", destination);
                 TxtUnlockVaultPath.Text = "";
                 PwdUnlock.Password = "";
                 _unlockVaultPath = null;
@@ -196,14 +214,17 @@ namespace OptimizerWpf.Views
             catch (UnauthorizedAccessException)
             {
                 TxtFolderLockStatus.Text = LanguageService.T("FolderLock_WrongPassword");
+                busy.EndKey("FolderLock_WrongPassword");
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
+                var detail = UserError.Text(ex);
+                TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Failed") + detail;
+                busy.EndKeySuffix("FolderLock_Failed", detail);
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
+                running = false;
                 BtnUnlockFolder.IsEnabled = true;
             }
         }
@@ -219,7 +240,7 @@ namespace OptimizerWpf.Views
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_UpdatingServicePrefix"), StatusService.Part.Literal(row.Service.DisplayName), StatusService.Part.Literal("..."));
             bool ok = false;
             try
             {
@@ -228,7 +249,7 @@ namespace OptimizerWpf.Views
                     : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
-            finally { busy.End(LanguageService.T("Ready")); }
+            finally { busy.EndKey("Ready"); }
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -237,7 +258,7 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
             BtnStartBenchmark.IsEnabled = false;
             TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_BenchmarkRunningPrefix"), StatusService.Part.Literal(drive), StatusService.Part.Literal("..."));
             // Keep the button and status consistent even if native admission fails.
             try
             {
@@ -259,7 +280,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 BtnStartBenchmark.IsEnabled = true;
-                busy.End(LanguageService.T("Ready"));
+                busy.EndKey("Ready");
             }
         }
 

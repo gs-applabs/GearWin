@@ -30,7 +30,7 @@ namespace OptimizerWpf.Tests
         {
             var (ok, reason) = await WingetService.UninstallAsync("x\" & calc & \"", "npm (global)");
             Assert.False(ok);
-            Assert.Contains("Unsafe", reason);
+            Assert.Equal(OptimizerWpf.Services.LanguageService.T("Pkg_UnsafeId"), reason);
         }
 
         [Fact]

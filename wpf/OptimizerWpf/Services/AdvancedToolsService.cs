@@ -26,7 +26,7 @@ namespace OptimizerWpf.Services
         public static async Task<(bool Success, string Output)> FullMaintenanceAsync()
         {
             if (!await FullMaintenanceGate.WaitAsync(0))
-                return (false, "Maintenance is already running.");
+                return (false, LanguageService.T("Svc_MaintenanceRunning"));
             try
             {
                 var removed = await SystemMaintenanceService.QuickCleanAsync();
@@ -49,7 +49,7 @@ namespace OptimizerWpf.Services
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
         public static async Task<bool> NetworkResetAsync() =>
-            await NetworkService.RememberStaticSettingsAsync() && await RunMaintenanceAsync(NetworkResetScript(), CoreWork.NetworkChange);
+            (await NetworkService.ResetAsync(false)).Success;
 
         public static int ClearEventLogs()
         {
@@ -132,11 +132,6 @@ namespace OptimizerWpf.Services
         // Native tools are called by full path inside the script.
         private static string Native(string fileName) => "& '" + SystemExecutables.System32(fileName).Replace("'", "''") + "'";
 
-        internal static string NetworkResetScript() =>
-            $"$failed=0; {Native("netsh.exe")} winsock reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
-            $"{Native("netsh.exe")} int ip reset; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; " +
-            $"{Native("ipconfig.exe")} /flushdns; if ($LASTEXITCODE -ne 0) {{ $failed=1 }}; exit $failed";
-
         // A service that is already stopped makes "net stop" fail; only the restarts decide the outcome.
         internal static string WindowsUpdateResetScript() =>
             $"{Native("net.exe")} stop wuauserv; {Native("net.exe")} stop bits; " +
@@ -196,15 +191,9 @@ namespace OptimizerWpf.Services
             return key?.GetValue("AutoAdminLogon")?.ToString() == "1";
         }
 
-        public static bool EnableAutologon(string username, string password, string? domain) => ChangeWinlogon(key =>
-        {
-            var values = new List<(string, string?)>
-            {
-                ("DefaultUserName", username), ("DefaultPassword", password), ("AutoAdminLogon", "1"),
-            };
-            if (!string.IsNullOrWhiteSpace(domain)) values.Insert(1, ("DefaultDomainName", domain));
-            return ApplyRegistryStrings(key, values);
-        });
+        // Do not write plaintext Winlogon passwords. Use Microsoft's dedicated
+        // Sysinternals utility for opt-in setup; keep explicit local disable.
+        public static bool EnableAutologon(string username, string password, string? domain) => false;
 
         public static bool DisableAutologon() => ChangeWinlogon(key =>
             ApplyRegistryStrings(key, new (string, string?)[] { ("AutoAdminLogon", "0"), ("DefaultPassword", null) }));
@@ -257,7 +246,8 @@ namespace OptimizerWpf.Services
             }
         }
 
-        public static readonly (string FeatureName, string DisplayName)[] CuratedFeatures =
+        // A property, so the translated name follows the current language.
+        public static (string FeatureName, string DisplayName)[] CuratedFeatures => new (string FeatureName, string DisplayName)[]
         {
             ("NetFx3", ".NET Framework 3.5"),
             ("Containers-DisposableClientVM", "Windows Sandbox"),
@@ -325,7 +315,7 @@ namespace OptimizerWpf.Services
 
                 using var document = JsonDocument.Parse(output);
                 var root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Array) return (null, "Invalid optional feature inventory.");
+                if (root.ValueKind != JsonValueKind.Array) return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
                 var elements = root.EnumerateArray();
                 var list = elements
                     .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))

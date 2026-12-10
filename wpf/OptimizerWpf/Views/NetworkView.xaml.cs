@@ -152,9 +152,18 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            using var activity = StatusService.BeginScope(LanguageService.T("Net_FullResetBusy"));
-            TxtNetworkOutput.Text = await NetworkService.FullResetAsync();
-            activity.End(LanguageService.T("Ready"));
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Net_FullResetBusy");
+            try
+            {
+                var result = await NetworkService.ResetAsync(true);
+                TxtNetworkOutput.Text = result.Describe();
+                activity.EndKey(result.Success ? "Adv_Completed" : "Adv_Failed");
+                RefreshRestoreButtons();
+            }
+            catch (Exception ex) { TxtNetworkOutput.Text = UserError.Text(ex); activity.EndKey("Adv_Failed"); }
+            finally { button.IsEnabled = true; }
         }
 
         private async void BtnIpConfig_Click(object sender, RoutedEventArgs e) => TxtNetworkOutput.Text = await NetworkService.GetIpConfigAllAsync();
@@ -167,19 +176,19 @@ namespace OptimizerWpf.Views
             // εφαρμογή ζητούν επιβεβαίωση, ΚΑΙ καμία ένδειξη ολοκλήρωσης μετά.
             if (ThemedMessageBox.Show(LanguageService.T("Net_RestartWifiConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            using var activity = StatusService.BeginScope(LanguageService.T("Net_RestartingWifi"));
+            using var activity = StatusService.BeginKeyScope("Net_RestartingWifi");
             var ok = await NetworkService.RestartWifiAdaptersAsync();
-            activity.End(ok ? LanguageService.T("Net_WifiRestartedOk") : LanguageService.T("Net_WifiRestartFailed"));
+            activity.EndKey(ok ? "Net_WifiRestartedOk" : "Net_WifiRestartFailed");
         }
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
         private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply)
         {
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Network_DnsApplying")} {label}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Network_DnsApplying"), StatusService.Part.Literal(" "), StatusService.Part.Literal(label), StatusService.Part.Literal("..."));
             var ok = await apply();
             var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
             TxtDnsStatus.Text = msg;
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             RefreshRestoreButtons();
         }
 
@@ -197,9 +206,9 @@ namespace OptimizerWpf.Views
         private async void BtnLoadFirewallRules_Click(object sender, RoutedEventArgs e)
         {
             TxtFirewallStatus.Text = LanguageService.T("Net_LoadingRules");
-            using var activity = StatusService.BeginScope(LanguageService.T("Net_LoadingFirewallRules"));
+            using var activity = StatusService.BeginKeyScope("Net_LoadingFirewallRules");
             var rules = await NetworkService.LoadFirewallRulesAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             _allRules = rules?.ToList() ?? new();
             TxtFirewallStatus.Text = rules == null ? LanguageService.T("Net_InventoryFailed")
                 : $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
@@ -210,9 +219,9 @@ namespace OptimizerWpf.Views
         private async void BtnLoadOpenPorts_Click(object sender, RoutedEventArgs e)
         {
             TxtOpenPortsStatus.Text = LanguageService.T("Net_LoadingRules");
-            using var activity = StatusService.BeginScope(LanguageService.T("Network_OpenPorts"));
+            using var activity = StatusService.BeginKeyScope("Network_OpenPorts");
             var ports = await NetworkService.LoadListeningPortsAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             ListOpenPorts.ItemsSource = ports;
             TxtOpenPortsStatus.Text = ports == null ? LanguageService.T("Net_InventoryFailed")
                 : $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
@@ -303,9 +312,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnDnsRestore_Click(object sender, RoutedEventArgs e)
         {
-            using var activity = StatusService.BeginScope(LanguageService.T("Net_DnsRestore"));
+            using var activity = StatusService.BeginKeyScope("Net_DnsRestore");
             var result = await NetworkService.RestorePreviousDnsAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
                 : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
             RefreshRestoreButtons();
@@ -313,9 +322,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnIpRestore_Click(object sender, RoutedEventArgs e)
         {
-            using var activity = StatusService.BeginScope(LanguageService.T("Net_IpRestore"));
+            using var activity = StatusService.BeginKeyScope("Net_IpRestore");
             var result = await NetworkService.RestorePreviousStaticAddressAsync();
-            activity.End(LanguageService.T("Ready"));
+            activity.EndKey("Ready");
             TxtDnsStatus.Text = result == null ? LanguageService.T("Net_Failed")
                 : string.Format(LanguageService.T("Net_IpRestored"), result.Restored, result.Changed, result.Failed);
             RefreshRestoreButtons();
@@ -356,8 +365,8 @@ namespace OptimizerWpf.Views
         private async void BtnQuickScan_Click(object sender, RoutedEventArgs e)
         {
             var scan = NetworkService.RunQuickScanAsync();
-            StatusService.Report(LanguageService.T("Net_DefenderScanStarted"));
-            StatusService.Report(LanguageService.T(await scan ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed"));
+            StatusService.ReportKey("Net_DefenderScanStarted");
+            StatusService.ReportKey(await scan ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed");
         }
 
         // ===== Κίνηση δικτύου ανά εφαρμογή (v4.3.5) - βλ. NetworkTrafficService =====

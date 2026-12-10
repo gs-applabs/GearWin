@@ -7,9 +7,14 @@ using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    public record HealthIssue(string Title, string FixType);
+    public record HealthIssue(string Title, string FixType)
+    {
+        public string? SubjectKey { get; init; }
+    }
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
+        internal int SnapshotGeneration { get; init; } = -1;
+        internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
     }
@@ -43,7 +48,30 @@ namespace OptimizerWpf.Services
                 return _sharedScan = GearWinCore.RunAsync(CoreWork.HealthScan, () => System.Threading.Tasks.Task.Run(() => GetSnapshot(false)), priority);
             }
         }
-        public static void Invalidate() => System.Threading.Interlocked.Increment(ref _generation);
+        internal static event Action<HealthResult>? SnapshotAvailable;
+        internal static event Action? Invalidated;
+
+        public static void Invalidate()
+        {
+            System.Threading.Interlocked.Increment(ref _generation);
+            var handlers = Invalidated;
+            if (handlers != null)
+                foreach (Action handler in handlers.GetInvocationList())
+                    try { handler(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health invalidation: " + ex.GetType().Name); }
+        }
+
+        internal static bool IsCurrent(HealthResult result) =>
+            result.SnapshotGeneration == System.Threading.Volatile.Read(ref _generation) &&
+            result.SnapshotLanguage == LanguageService.Current;
+
+        private static void Publish(HealthResult result)
+        {
+            if (!IsCurrent(result)) return;
+            var handlers = SnapshotAvailable;
+            if (handlers == null) return;
+            foreach (Action<HealthResult> handler in handlers.GetInvocationList())
+                try { handler(result); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health subscriber: " + ex.GetType().Name); }
+        }
 
         private static HealthResult GetSnapshot(bool fresh)
         {
@@ -53,12 +81,16 @@ namespace OptimizerWpf.Services
                 var language = LanguageService.Current;
                 var generation = System.Threading.Volatile.Read(ref _generation);
                 if (!fresh && _cached != null && _cachedLanguage == language && _cachedGeneration == generation && IsFresh(Environment.TickCount64, _cachedAt))
+                {
+                    Publish(_cached);
                     return _cached;
-                var result = ComputeCore();
+                }
+                var result = ComputeCore() with { SnapshotGeneration = generation, SnapshotLanguage = language };
                 _cached = result;
                 _cachedAt = Environment.TickCount64;
                 _cachedLanguage = language;
                 _cachedGeneration = generation;
+                Publish(result);
                 return result;
             }
         }
@@ -90,7 +122,7 @@ namespace OptimizerWpf.Services
         }
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
-            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown"));
+            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown") { SubjectKey = subjectKey });
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {

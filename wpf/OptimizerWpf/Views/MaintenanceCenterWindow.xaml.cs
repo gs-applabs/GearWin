@@ -246,16 +246,16 @@ namespace OptimizerWpf.Views
         {
             _delayBusy = true;
             BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = false;
-            using var busy = StatusService.BeginScope("Startup delay");
+            using var busy = StatusService.BeginKeyScope("Center_TabStartup");
             try
             {
                 var ok = seconds.HasValue
                     ? await StartupDelayService.ApplyDelayAsync(item, seconds.Value)
                     : await StartupDelayService.RemoveDelayAsync(item);
                 await LoadStartupItemsAsync();
-                TxtStartupStatus.Text = ok
-                    ? LanguageService.T(seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved")
-                    : LanguageService.T("Center_DelayUnverified");
+                var resultKey = ok ? (seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved") : "Center_DelayUnverified";
+                TxtStartupStatus.Text = LanguageService.T(resultKey);
+                busy.EndKey(resultKey);
             }
             catch (Exception ex) { TxtStartupStatus.Text = UserError.Text(ex); }
             finally { BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = true; _delayBusy = false; }

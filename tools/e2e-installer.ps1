@@ -26,7 +26,6 @@ $DataDir = Join-Path $env:LOCALAPPDATA 'OptimizerWpf'
 $Menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\GearWin - Complete PC Care'
 $report = New-Object System.Collections.Generic.List[string]
 $failures = 0
-$skipUninstallChecks = $false
 
 function Check([bool]$ok, [string]$what) {
     $mark = if ($ok) { 'PASS' } else { 'FAIL' }
@@ -39,19 +38,28 @@ function Run-Setup([string]$exe, [string[]]$arguments, [string]$logName) {
     # NOT Start-Process -Wait (it also waits for the uninstaller's helper processes) and never forever: 6.9.5 timeout per step
     $p = Start-Process -FilePath $exe -ArgumentList ($arguments + "/LOG=`"$log`"") -PassThru
     if (-not $p.WaitForExit(240000)) {
-        if ($Scenario -eq 'from-latest' -and $logName -eq 'uninstall.log') {
-            # Inno keeps the existing unins000.exe when it has a NEWER Inno version ("Existing file is a newer version. Skipping"): the CI builds the new setup with the runner's Inno 6.7.1, the published release was built with Inno 7.1.1, so the old uninstaller (with the old "restore settings?" prompt) stays. Not a product bug: release builds use Inno 7
-            $script:report.Add("- _KNOWN LIMITATION_ ${logName}: the uninstaller kept from the old release (built with a newer Inno than the CI runner has) still shows its old prompt (killed after 4 minutes); uninstall is verified by the fresh scenarios")
-            $script:skipUninstallChecks = $true
-        } else {
-            $script:report.Add("- **FAIL** ${logName}: $exe did not finish within 4 minutes (killed); see the log in the artifact")
-            $script:failures++
-        }
+        $script:report.Add("- **FAIL** ${logName}: $exe did not finish within 4 minutes (killed); see the log in the artifact")
+        $script:failures++
         Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'unins*' -or $_.ProcessName -like '_unins*' } | Stop-Process -Force -ErrorAction SilentlyContinue
         try { $p.Kill() } catch { }
         return -1
     }
     return $p.ExitCode
+}
+# Verify the shipped payload against tracked source, not playback in silent CI.
+function Check-IntroPayload {
+    $source = Join-Path $PSScriptRoot '..\wpf\OptimizerWpf\Assets\intro'
+    $installed = Join-Path $MachineDir 'Assets\intro'
+    foreach ($name in 'intro.mp4', 'poster-clean.png') {
+        $master = Join-Path $source $name
+        $actual = Join-Path $installed $name
+        $matches = (Test-Path -LiteralPath $master -PathType Leaf) -and
+            (Test-Path -LiteralPath $actual -PathType Leaf) -and
+            ((Get-FileHash -LiteralPath $master -Algorithm SHA256).Hash -eq
+                (Get-FileHash -LiteralPath $actual -Algorithm SHA256).Hash)
+        Check $matches "installed intro payload matches tracked source: $name"
+    }
+    Check (-not (Test-Path -LiteralPath (Join-Path $installed 'intro.webm'))) 'legacy WebM intro is absent'
 }
 function Reg-Key([string]$path) { Test-Path "HKLM:\$path" }
 function Exe-Copies { @($MachineDir) | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Filter 'GearWin.exe' -Recurse -ErrorAction SilentlyContinue } }
@@ -72,15 +80,20 @@ $report.Add('')
 # ---- 1. the old version ---------------------------------------------------------------------------------------------------------------
 if ($Scenario -eq 'from-latest') {
     $tag = (& gh release view --repo $Repository --json tagName --jq .tagName)
+    if ($LASTEXITCODE -ne 0 -or -not $tag) { throw 'Cannot identify published upgrade baseline' }
     $oldDir = Join-Path $Out 'old'
     New-Item -ItemType Directory -Force $oldDir | Out-Null
-    & gh release download $tag --repo $Repository --pattern 'GearWin-Setup-*.exe' --dir $oldDir --clobber 2>&1 | Out-Host
-    $oldSetup = Get-ChildItem $oldDir -Filter 'GearWin-Setup-*.exe' | Select-Object -First 1
-    if (-not $oldSetup) {
-        $report.Add("- skipped: release $tag has no GearWin-Setup asset (nothing to upgrade from)")
-        $report | Set-Content (Join-Path $Out 'report.md'); if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
-        exit 0
-    }
+    $releaseJson = & gh api "repos/$Repository/releases/tags/$tag"
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read published upgrade baseline metadata' }
+    $release = ($releaseJson -join "`n") | ConvertFrom-Json
+    $assets = @($release.assets | Where-Object { $_.name -match '^GearWin-Setup-[0-9][0-9A-Za-z.-]*\.exe$' })
+    if ($assets.Count -ne 1 -or $assets[0].digest -notmatch '^sha256:[0-9a-fA-F]{64}$') { throw 'Missing or ambiguous verified upgrade baseline' }
+    $asset = $assets[0]
+    & gh release download $tag --repo $Repository --pattern $asset.name --dir $oldDir --clobber 2>&1 | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Published upgrade baseline download failed' }
+    $oldSetup = Get-Item -LiteralPath (Join-Path $oldDir $asset.name)
+    if ((Get-FileHash -LiteralPath $oldSetup.FullName -Algorithm SHA256).Hash -ne $asset.digest.Substring(7)) { throw 'Published upgrade baseline hash mismatch' }
+    $report.Add("- Upgrade baseline: $tag / $($asset.name) / $($asset.digest)")
     $code = Run-Setup $oldSetup.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'old-setup.log'
     Check ($code -eq 0) "the old setup ($tag) installed (exit code $code)"
     Check ((Exe-Copies).Count -ge 1) 'the old version is installed'
@@ -100,13 +113,20 @@ Check (Test-Path (Join-Path $MachineDir 'Recovery\gearwin_clone.py')) 'offline c
 Check (Test-Path (Join-Path $MachineDir 'Recovery\partclone_adapter.py')) 'used-block partition imaging script is included in Program Files'
 Check (Test-Path (Join-Path $MachineDir 'Recovery\disk_layout.py')) 'whole disk layout record script is included in Program Files'
 Check (Test-Path (Join-Path $MachineDir 'Recovery\README.md')) 'offline cloning manual is included in Program Files'
-$expected = (Get-Item $NewSetup).VersionInfo.ProductVersion
+$expected = (Get-Item -LiteralPath $NewSetup).VersionInfo.ProductVersion
 if ($expected) { $expected = $expected.Split('+')[0].Trim() }
-if ($expected -and (Test-Path $exe)) { Check (((Get-Item $exe).VersionInfo.ProductVersion) -like "$expected*") "the installed program is version $expected" }
+Check ([bool]$expected) 'the installer contains product version metadata'
+if ($expected -and (Test-Path -LiteralPath $exe)) {
+    $installed = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+    Check ($installed -and $installed.Split('+')[0].Trim() -ceq $expected) "the installed program is exactly version $expected"
+    $displayVersion = (Get-ItemProperty -LiteralPath "HKLM:\$UninstallKey" -Name DisplayVersion -ErrorAction SilentlyContinue).DisplayVersion
+    Check ($displayVersion -ceq $expected) "the registered uninstall display version is exactly $expected"
+}
 Check (Reg-Key $UninstallKey) 'the uninstall entry exists (HKLM)'
 Check (@(Exe-Copies).Count -eq 1) "exactly one GearWin.exe is installed (found $(@(Exe-Copies).Count))"
 Check ((Test-Path $Menu) -and @(Get-ChildItem $Menu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count -ge 1) 'the all-users Start menu shortcut exists'
 Check (Test-Path (Join-Path $MachineDir 'unins000.exe')) 'the uninstaller is there'
+Check-IntroPayload
 if ($Scenario -eq 'from-latest') {
     $stray = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$MachineDir*" -and $_.StartTime -lt (Get-Date).AddSeconds(-2) })
     Write-Host "still running after the upgrade: $($stray.Count)"
@@ -222,14 +242,19 @@ if ($Scenario -eq 'in-app') {
     $again = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $app.Id })
     Check ($again.Count -ge 1) 'the program was started again by the installer (/RELAUNCH=1)'
     Check ((Test-Path $exe)) 'GearWin.exe is still in Program Files after the in-app update'
+    Check-IntroPayload
+    if (Test-Path -LiteralPath $exe) {
+        $after = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+        Check ($after -and $after.Split('+')[0].Trim() -ceq $expected) 'in-app update retained the exact candidate version'
+    }
     Stop-GearWin
 }
 
 # ---- 4. uninstall ---------------------------------------------------------------------------------------------------------------------
 $uninstaller = Join-Path $MachineDir 'unins000.exe'
 $code = Run-Setup $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'uninstall.log'
+Check ($code -eq 0) "the uninstaller completed successfully (exit $code)"
 for ($i = 0; $i -lt 90 -and (Test-Path (Join-Path $MachineDir 'GearWin.exe')); $i++) { Start-Sleep -Seconds 1 }
-if (-not $skipUninstallChecks) {
 for ($i = 0; $i -lt 60 -and (Test-Path $MachineDir); $i++) { Start-Sleep -Seconds 1 }   # the uninstaller's helper process removes the folder a moment after the first process exits
 Check (-not (Test-Path (Join-Path $MachineDir 'GearWin.exe'))) 'the program file is gone after the uninstall'
 Check (-not (Test-Path $MachineDir) -or @(Get-ChildItem $MachineDir -Recurse -File -ErrorAction SilentlyContinue).Count -eq 0) 'no files are left in the Program Files folder'
@@ -237,7 +262,6 @@ Check (-not (Reg-Key $UninstallKey)) 'the uninstall entry is gone (HKLM)'
 Check (-not (Test-Path $Menu)) 'the Start menu folder is gone'
 Check (@(Exe-Copies).Count -eq 0) 'no GearWin.exe is left in the program folder'
 
-}
 $report.Add('')
 $report.Add('- _NOT VERIFIED_ the UAC prompt (the runner is an administrator without prompts), SmartScreen, a real graphics card, several monitors and per-monitor DPI cannot be tested on a runner.')
 $report.Add('')

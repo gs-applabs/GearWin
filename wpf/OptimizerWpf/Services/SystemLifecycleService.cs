@@ -9,34 +9,47 @@ namespace OptimizerWpf.Services;
 internal static class SystemLifecycleService
 {
     private static readonly object Gate = new();
-    private static bool _subscribed;
+    private static Application? _application;
 
     internal static void Start(Application app)
     {
+        app.Dispatcher.VerifyAccess();
         lock (Gate)
         {
-            if (_subscribed) return;
-            _subscribed = true;
+            if (_application != null) return;
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            try
+            {
+                app.SessionEnding += OnSessionEnding;
+                _application = app;
+            }
+            catch
+            {
+                SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                throw;
+            }
         }
-        app.SessionEnding += (_, e) =>
-        {
-            if (!ShouldDelaySessionEnd(GearWinCore.HasHeavyWork)) return;
-            // Ask Windows to wait instead of cutting a repair, backup or driver change.
-            e.Cancel = true;
-            var message = LanguageService.T("Tray_ExitBusy");
-            StatusService.Report(message);
-            TrayIconService.ShowNotificationBalloon("GearWin", message);
-        };
     }
 
-    // SystemEvents is a static source: an unreleased handler outlives the application.
+    private static void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+    {
+        if (!ShouldDelaySessionEnd(GearWinCore.HasHeavyWork)) return;
+        e.Cancel = true;
+        var message = LanguageService.T("Tray_ExitBusy");
+        StatusService.Report(message);
+        TrayIconService.ShowNotificationBalloon("GearWin", message);
+    }
+
+    // Detach both event sources; repeated starts must never accumulate handlers.
     internal static void Stop()
     {
         lock (Gate)
         {
-            if (!_subscribed) return;
-            _subscribed = false;
+            var app = _application;
+            if (app == null) return;
+            app.Dispatcher.VerifyAccess();
+            _application = null;
+            app.SessionEnding -= OnSessionEnding;
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         }
     }

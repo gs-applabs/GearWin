@@ -44,7 +44,7 @@ namespace OptimizerWpf.Services
         private static Version ReadCurrent()
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v == null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+            return v ?? new Version(0, 0, 0);
         }
 
         public static bool TryParseTag(string? tag, out Version version)
@@ -101,9 +101,9 @@ namespace OptimizerWpf.Services
             var result = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
-                return (null, "Release metadata unavailable");
+                return (null, LanguageService.T("Upd_MetaUnavailable"));
             var info = ParseRelease(result.Release.Json);
-            if (info == null) return (null, "No unique matching release installer");
+            if (info == null) return (null, LanguageService.T("Upd_NoInstaller"));
             return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
 

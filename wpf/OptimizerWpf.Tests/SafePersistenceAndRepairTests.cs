@@ -225,8 +225,13 @@ public class SafePersistenceAndRepairTests
             using (var lease = CoreProcessLease.TryAcquire(AppSettingsService.SettingsMutexName(path)))
             {
                 Assert.NotNull(lease);
-                var result = Task.Run(() => Record.Exception(() => AppSettingsService.WriteSettingsWithBackup(
-                    path, "{\"Language\":\"en\"}", baseline, expectedDocument: prior))).GetAwaiter().GetResult();
+                // A dedicated thread: a pool task that is waited for can run inline on this thread, and a named mutex
+                // is re-entrant for its owner, which would make the competing writer succeed.
+                Exception? result = null;
+                var competing = new System.Threading.Thread(() => result = Record.Exception(() => AppSettingsService.WriteSettingsWithBackup(
+                    path, "{\"Language\":\"en\"}", baseline, expectedDocument: prior)));
+                competing.Start();
+                competing.Join();
                 Assert.IsType<IOException>(result);
                 Assert.Equal(prior, File.ReadAllText(path));
                 Assert.False(File.Exists(path + ".bak"));
