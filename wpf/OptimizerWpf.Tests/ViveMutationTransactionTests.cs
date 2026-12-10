@@ -105,6 +105,17 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task NewJournalWithZeroAdmittedStepsClearsWithoutMutation()
+    {
+        var journal = new ViveMutationJournal(26100, "runtime:1234:Disabled", ViveFeatureState.Enabled, 0, 1);
+        bool cleared = false;
+        Assert.Equal(ViveMutationOutcome.RolledBack, await ViveMutationTransaction.RecoverAsync(journal, 26100,
+            _ => throw new InvalidOperationException("must not query"),
+            (_, _, _) => throw new InvalidOperationException("must not write"), () => cleared = true));
+        Assert.True(cleared);
+    }
+
+    [Fact]
     public async Task RecoveryAlreadyRestoredClearsWithoutWriting()
     {
         var journal = new ViveMutationJournal(26100, "runtime:1234:NotFound", ViveFeatureState.Enabled, 1);

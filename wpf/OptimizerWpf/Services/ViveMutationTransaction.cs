@@ -8,7 +8,7 @@ namespace OptimizerWpf.Services;
 
 internal enum ViveMutationOutcome { Applied, Refused, RolledBack, RecoveryRequired }
 
-internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target, int Attempted = 0)
+internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureState Target, int Attempted = 0, int CheckpointVersion = 0)
 {
     internal bool IsValid()
     {
@@ -16,7 +16,7 @@ internal sealed record ViveMutationJournal(int Build, string Plan, ViveFeatureSt
             Target is not (ViveFeatureState.Enabled or ViveFeatureState.Disabled)) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var lines = Plan.Split('\n');
-        if (lines.Length is < 1 or > 128 || Attempted < 0 || Attempted > lines.Length) return false;
+        if (lines.Length is < 1 or > 128 || Attempted < 0 || Attempted > lines.Length || CheckpointVersion is < 0 or > 1) return false;
         foreach (var line in lines)
         {
             var parts = line.Split(':');
@@ -79,7 +79,7 @@ internal static class ViveMutationTransaction
         Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
         Func<string, string, ViveFeatureState, Task<bool>> write, Action clear)
     {
-        if (!journal.IsValid() || journal.Build != currentBuild || journal.Attempted == 0)
+        if (!journal.IsValid() || journal.Build != currentBuild || (journal.Attempted == 0 && journal.CheckpointVersion != 1))
             return ViveMutationOutcome.RecoveryRequired;
         var steps = journal.Plan.Split('\n').Take(journal.Attempted).Select(line =>
         {
@@ -143,7 +143,7 @@ internal static class ViveMutationTransaction
         }
         if (steps.Count == 0) return ViveMutationOutcome.Applied;
         var journal = new ViveMutationJournal(Environment.OSVersion.Version.Build,
-            string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target);
+            string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target, CheckpointVersion: 1);
         save(journal);
         var attempted = new List<Step>();
         try

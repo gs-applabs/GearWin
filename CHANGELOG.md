@@ -19,6 +19,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Preserve explicit status results while automatic health reads run; foreground work has presentation priority and background work remains visible in details.
 - ViVeTool user-store transactions capture prior overrides, verify every write, roll back attempted changes on failure and retain protected recovery evidence when restoration cannot be verified.
 - ViVeTool interrupted-transaction recovery uses durable pre-write attempt checkpoints, explicit confirmation, exact build and journal review, and verified restoration of admitted members only.
+- Distinguish new zero-attempt journals from legacy records; retain consent checks for all mutation paths. Coalesce hardware scene refresh, release hidden visuals, add native lifecycle/accessible inventory sweep and restore navigation focus when a menu closes.
 
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.

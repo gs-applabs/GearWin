@@ -100,7 +100,25 @@ public class ServicingAndConsentTests
     public void HiddenFeatureChangesAskFirst()
     {
         var source = Source("Views/ViveToolWindow.xaml.cs");
-        Assert.Equal(2, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
+        // Three independent mutation paths, each must obtain consent before
+        // calling the actual service and must return on refusal.
+        foreach (var (handler, action) in new[]
+        {
+            ("private async void FeatureToggle_Click(", "ViveToolService.ChangeWithResultAsync(row.Feature.Ids"),
+            ("private async System.Threading.Tasks.Task CustomToggleAsync(", "ViveToolService.ChangeWithResultAsync(new[] { id }"),
+            ("private async void BtnRecoverPending_Click(", "ViveToolService.RecoverPendingAsync(reviewed)")
+        })
+        {
+            int start = source.IndexOf(handler, StringComparison.Ordinal);
+            Assert.True(start >= 0, handler);
+            int next = source.IndexOf("\n        private ", start + handler.Length, StringComparison.Ordinal);
+            var body = next < 0 ? source[start..] : source[start..next];
+            int ask = body.IndexOf("if (!ConfirmFeatureChange(", StringComparison.Ordinal);
+            int act = body.IndexOf(action, StringComparison.Ordinal);
+            Assert.True(ask >= 0 && act > ask, handler);
+            Assert.Contains("return;", body[ask..act]);
+        }
+        Assert.Equal(3, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
     }
 
     // E07: one-click cleanup and boost never change firewall, antivirus or DNS settings.

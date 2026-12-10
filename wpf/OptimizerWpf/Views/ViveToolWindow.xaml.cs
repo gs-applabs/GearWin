@@ -92,7 +92,7 @@ namespace OptimizerWpf.Views
             _recoveryBlocked = !readable || journal != null;
             ListFeatures.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = !_busy && !_recoveryBlocked;
             BtnRecoverPending.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
-            BtnRecoverPending.IsEnabled = !_busy && readable && journal is { Attempted: > 0 } &&
+            BtnRecoverPending.IsEnabled = !_busy && readable && journal != null && (journal.Attempted > 0 || journal.CheckpointVersion == 1) &&
                 journal.Build == System.Environment.OSVersion.Version.Build;
             TxtRecoveryJournal.Visibility = _recoveryBlocked ? Visibility.Visible : Visibility.Collapsed;
             TxtRecoveryJournal.Text = _recoveryBlocked
@@ -107,7 +107,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var reviewed = ViveToolService.ReadPendingRecovery();
-                if (reviewed == null || reviewed.Attempted == 0 ||
+                if (reviewed == null || (reviewed.Attempted == 0 && reviewed.CheckpointVersion != 1) ||
                     reviewed.Build != System.Environment.OSVersion.Version.Build) return;
                 var preview = string.Join(System.Environment.NewLine, reviewed.Plan.Split('\n').Take(reviewed.Attempted));
                 if (!ConfirmFeatureChange(LanguageService.T("Health_RestoreBackup") + System.Environment.NewLine + preview)) return;

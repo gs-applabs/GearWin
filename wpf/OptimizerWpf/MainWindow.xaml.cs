@@ -1172,12 +1172,20 @@ public partial class MainWindow : Window
     // αλλαγή να φανεί άμεσα χωρίς επανεκκίνηση.
     public void ApplyMenuModeVisibility()
     {
+        bool restoreNavigationFocus = HorizModernStrip.IsKeyboardFocusWithin || Sidebar.IsKeyboardFocusWithin;
         HideHorizModernStrip();
 
         var settings = AppSettingsService.Current;
         _sidebarVisible = settings.MenuMode == "Sidebar" && settings.SidebarEnabled;
         ApplySidebarLayout();
         ApplyPcManagerSkinLayout();
+        if (restoreNavigationFocus && !HorizModernStrip.IsKeyboardFocusWithin && !Sidebar.IsKeyboardFocusWithin)
+        {
+            // Do not steal focus from an editor or active content. Only restore
+            // when the previously focused navigation surface has been hidden.
+            var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(rb => rb.IsChecked == true && rb.IsVisible && rb.IsEnabled);
+            if (selected?.Focus() != true && BtnHamburger.IsVisible && BtnHamburger.IsEnabled) BtnHamburger.Focus();
+        }
     }
 
     // Υποστηρίζει ΚΑΙ τις δύο θέσεις (Δεξιά/Αριστερά, ρύθμιση "Μενού" του AppearanceSettingsWindow) -

@@ -7,7 +7,7 @@ namespace OptimizerWpf.Tests;
 
 public class HardwareSceneTests
 {
-    private static DeviceSummary Snapshot(bool complete, string? cpuName = null)
+    internal static DeviceSummary Snapshot(bool complete, string? cpuName = null)
     {
         return new DeviceSummary(
             new MotherboardInfo(null, null, null, null, null, null, null, null, null, false, 0, 0, null, Array.Empty<string>()),

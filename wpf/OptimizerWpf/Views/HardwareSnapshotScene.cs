@@ -15,12 +15,14 @@ internal sealed class HardwareSnapshotScene : StackPanel
 {
     private readonly DeviceSummary _snapshot;
     private readonly IReadOnlyList<GpuLiveReading>? _gpuReadings;
+    private System.Windows.Threading.DispatcherOperation? _queuedRefresh;
+    private bool _subscribed;
 
     internal HardwareSnapshotScene(DeviceSummary snapshot, IReadOnlyList<GpuLiveReading>? gpuReadings = null)
     {
         _snapshot = snapshot;
         _gpuReadings = gpuReadings;
-        IsVisibleChanged += (_, _) => Refresh();
+        IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); else ClearScene(); };
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         SizeChanged += (_, _) => ResizeViewport();
@@ -28,27 +30,58 @@ internal sealed class HardwareSnapshotScene : StackPanel
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ThemeManager.Changed += Refresh;
-        LanguageService.Changed += Refresh;
-        RenderCapability.TierChanged += OnTierChanged;
-        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+        if (!_subscribed)
+        {
+            ThemeManager.Changed += QueueRefresh;
+            LanguageService.Changed += QueueRefresh;
+            RenderCapability.TierChanged += OnTierChanged;
+            SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+            _subscribed = true;
+        }
         Refresh();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        ThemeManager.Changed -= Refresh;
-        LanguageService.Changed -= Refresh;
-        RenderCapability.TierChanged -= OnTierChanged;
-        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+        if (_subscribed)
+        {
+            ThemeManager.Changed -= QueueRefresh;
+            LanguageService.Changed -= QueueRefresh;
+            RenderCapability.TierChanged -= OnTierChanged;
+            SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+            _subscribed = false;
+        }
+        ClearScene();
+    }
+
+    private void ClearScene()
+    {
+        _queuedRefresh?.Abort();
+        _queuedRefresh = null;
         Children.Clear();
     }
 
-    private void OnTierChanged(object? sender, EventArgs e) => Refresh();
+    private void QueueRefresh()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(new Action(QueueRefresh));
+            return;
+        }
+        if (!IsLoaded || !IsVisible || Dispatcher.HasShutdownStarted ||
+            _queuedRefresh?.Status == System.Windows.Threading.DispatcherOperationStatus.Pending) return;
+        _queuedRefresh = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _queuedRefresh = null;
+            Refresh();
+        }), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void OnTierChanged(object? sender, EventArgs e) => QueueRefresh();
 
     private void OnSystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.HighContrast)) Refresh();
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.HighContrast)) QueueRefresh();
     }
 
     internal static double ViewportHeight(double width) =>
@@ -82,6 +115,7 @@ internal sealed class HardwareSnapshotScene : StackPanel
                 Text = LanguageService.T(item.TitleKey) + ": " + item.Detail,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3)
             };
+            System.Windows.Automation.AutomationProperties.SetName(line, line.Text);
             line.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             Children.Add(line);
         }

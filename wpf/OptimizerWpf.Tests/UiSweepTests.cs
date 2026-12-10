@@ -177,6 +177,38 @@ namespace OptimizerWpf.Tests
                         window.ApplyMenuModeVisibility();
                     }
 
+                    where = "hardware scene native lifecycle";
+                    var scene = new HardwareSnapshotScene(HardwareSceneTests.Snapshot(true, "Fixture CPU"));
+                    var sceneHost = new Window { Owner = window, Width = 480, Height = 400, Content = scene, ShowInTaskbar = false };
+                    try
+                    {
+                        sceneHost.Show();
+                        Pump(150);
+                        var textRows = scene.Children.OfType<TextBlock>().ToArray();
+                        var expected3D = HardwareSnapshotScene.CanRender3D(RenderCapability.Tier >> 16, SystemParameters.HighContrast);
+                        if (textRows.Length != 4 || !textRows.Any(t => t.Text.Contains("Fixture CPU", StringComparison.Ordinal)) ||
+                            textRows.Any(t => System.Windows.Automation.AutomationProperties.GetName(t) != t.Text))
+                            failures.Add($"{where}: accessible inventory missing");
+                        if (scene.Children.OfType<Viewport3D>().Count() != (expected3D ? 1 : 0))
+                            failures.Add($"{where}: render-tier fallback mismatch");
+                        Save(sceneHost, Path.Combine(output, "hardware-scene-native.png"));
+                        scene.Visibility = Visibility.Collapsed;
+                        Pump(80);
+                        if (scene.Children.Count != 0) failures.Add($"{where}: hidden scene retained children");
+                        LanguageService.SetLanguage("de");
+                        Pump(80);
+                        if (scene.Children.Count != 0) failures.Add($"{where}: hidden scene rebuilt");
+                        scene.Visibility = Visibility.Visible;
+                        Pump(80);
+                        if (scene.Children.OfType<TextBlock>().Count() != 4)
+                            failures.Add($"{where}: visible scene failed to restore inventory");
+                        sceneHost.Content = null;
+                        Pump(80);
+                        if (scene.Children.Count != 0) failures.Add($"{where}: unloaded scene retained children");
+                        Console.WriteLine($"Hardware scene native tier={RenderCapability.Tier >> 16}, contrast={SystemParameters.HighContrast}, expected3D={expected3D}");
+                    }
+                    finally { sceneHost.Close(); window.Activate(); }
+
                     where = "status completion language switch";
                     LanguageService.SetLanguage("en");
                     using (var scope = StatusService.BeginScope("fixture"))
