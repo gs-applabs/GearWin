@@ -239,11 +239,13 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static async Task<string?> RunCommandAsync(string arguments, bool mutation = false)
+        private static async Task<string?> RunCommandAsync(string arguments, bool mutation = false, CancellationToken token = default)
         {
             try
             {
+                token.ThrowIfCancellationRequested();
                 var exe = await EnsureAvailableAsync().ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
                 if (exe == null) return null;
                 using var process = Process.Start(new ProcessStartInfo(exe, arguments)
                 { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
@@ -342,9 +344,9 @@ namespace OptimizerWpf.Services
         {
             if (!ValidId(id)) return ViveConfigurationObservation.Unknown;
             token.ThrowIfCancellationRequested();
-            var runtime = await RunCommandAsync($"/query /store:runtime /id:{id}").ConfigureAwait(false);
+            var runtime = await RunCommandAsync($"/query /store:runtime /id:{id}", token: token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            var boot = await RunCommandAsync($"/query /store:boot /id:{id}").ConfigureAwait(false);
+            var boot = await RunCommandAsync($"/query /store:boot /id:{id}", token: token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return ParseConfigurationObservation(id, runtime, boot);
         }

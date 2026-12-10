@@ -84,15 +84,16 @@
                                         <TextBlock Text="{Binding StateText}" Style="{StaticResource SubTextStyle}" FontStyle="Italic" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding ObservationText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
                                     </StackPanel>
-                                    <views:Win11ToggleSwitch Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" Tag="{Binding}" IsChecked="{Binding IsOn}" Click="FeatureToggle_Click"/>
+                                    <views:Win11ToggleSwitch Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" Tag="{Binding}" AutomationProperties.Name="{Binding Feature.Title}" IsChecked="{Binding IsOn}" Click="FeatureToggle_Click"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Expander Header="ViVeTool — 20" x:Name="CandidateExpander" Margin="4,12,4,4">
+                <Expander Header="ViVeTool — 20" x:Name="CandidateExpander" AutomationProperties.Name="ViVeTool" Margin="4,12,4,4">
                     <StackPanel>
                         <TextBlock Text="{tr:Tr Health_WinREStatusUnknown}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnResearchRefresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left" MinHeight="36" Margin="0,6,0,6" Click="BtnResearchRefresh_Click"/>
                         <ItemsControl x:Name="ListCandidates">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -101,6 +102,7 @@
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding IdText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding Evidence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ObservationText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

@@ -11,6 +11,7 @@ namespace OptimizerWpf.Views
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
         private readonly ObservableCollection<ViveFeatureRow> _rows = new();
+        private readonly ObservableCollection<ViveCandidateRow> _candidateRows = new();
         private bool _busy;
         private bool _closed;
         private System.Threading.CancellationTokenSource? _manualRefresh;
@@ -21,7 +22,7 @@ namespace OptimizerWpf.Views
             if (_busy || _closed) return false;
             _busy = true;
             ListFeatures.IsEnabled = false;
-            BtnRefreshAll.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = false;
+            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = false;
             return true;
         }
 
@@ -30,7 +31,7 @@ namespace OptimizerWpf.Views
             _busy = false;
             if (_closed) { _windowLifetime.Dispose(); return; }
             ListFeatures.IsEnabled = true;
-            BtnRefreshAll.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = true;
+            BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = true;
         }
 
         protected override void OnClosed(System.EventArgs e)
@@ -46,6 +47,7 @@ namespace OptimizerWpf.Views
         {
             if (_closed) return;
             InvalidateAllRows();
+            InvalidateResearchRows();
             if (ex is System.OperationCanceledException)
             {
                 TxtStatus.Text = LanguageService.T("Err_Cancelled");
@@ -60,7 +62,9 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ThemeManager.AttachWindow(this);
             ListFeatures.ItemsSource = _rows;
-            ListCandidates.ItemsSource = ViveCandidateCatalog.All;
+            foreach (var candidate in ViveCandidateCatalog.All)
+                _candidateRows.Add(new ViveCandidateRow(candidate));
+            ListCandidates.ItemsSource = _candidateRows;
             CandidateExpander.Header = LanguageService.T("Health_WinREStatusUnknown") + " · " + ViveCandidateCatalog.All.Count + " · " + ViveCandidateCatalog.Observed;
             foreach (var f in ViveToolService.CuratedFeatures)
                 _rows.Add(new ViveFeatureRow { Feature = f, StateText = LanguageService.T("Vive_StateUnknownPress") });
@@ -79,7 +83,10 @@ namespace OptimizerWpf.Views
             BtnRefresh_Click(sender, e);
         }
 
-        private async void BtnRefresh_Click(object sender, RoutedEventArgs e)
+        private async void BtnRefresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(false);
+        private async void BtnResearchRefresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync(true);
+
+        private async System.Threading.Tasks.Task RefreshAsync(bool research)
         {
             if (!TryBegin()) return;
             try
@@ -96,7 +103,16 @@ namespace OptimizerWpf.Views
                     activity.UpdateLocalized(Render);
                     TxtStatus.Text = Render();
                 });
-                try { await RefreshRowsAsync(refresh.Token, progress); }
+                try
+                {
+                    if (research) await RefreshResearchRowsAsync(refresh.Token, progress);
+                    else await RefreshRowsAsync(refresh.Token, progress);
+                }
+                catch (System.OperationCanceledException)
+                {
+                    activity.End(LanguageService.T("Err_Cancelled"));
+                    throw;
+                }
                 finally { _manualRefresh = null; BtnCancelRefresh.IsEnabled = false; }
                 if (_closed) return;
                 activity.End(LanguageService.T("Ready"));
@@ -144,19 +160,38 @@ namespace OptimizerWpf.Views
                 row.State = state;
                 row.IsOn = state == ViveFeatureState.Enabled;
                 row.StateText = StateLabel(state);
-                // The CLI's invariant store/priority identifiers are intentional.
-                // Unknown user evidence must not be interpreted as Microsoft ownership.
-                row.ObservationText = string.Join(System.Environment.NewLine,
-                    row.Feature.Ids.Distinct().Select(id =>
-                    {
-                        var value = observations.TryGetValue(id, out var item) ? item : ViveConfigurationObservation.Unknown;
-                        return id + " · Runtime: " + StateLabel(value.Runtime) +
-                            " · Boot: " + StateLabel(value.Boot) +
-                            System.Environment.NewLine + "User / Runtime: " + StateLabel(value.RuntimeUser) +
-                            " · User / Boot: " + StateLabel(value.BootUser) +
-                            (value.StoreMismatch ? " · Runtime ≠ Boot" : "");
-                    }));
+                row.ObservationText = FormatObservations(row.Feature.Ids, observations);
             }
+        }
+
+        // Same readback formatter and bounded service for research and curated IDs.
+        private static string FormatObservations(System.Collections.Generic.IEnumerable<string> ids,
+            System.Collections.Generic.IReadOnlyDictionary<string, ViveConfigurationObservation> observations) =>
+            string.Join(System.Environment.NewLine, ids.Distinct().Select(id =>
+            {
+                var value = observations.TryGetValue(id, out var item) ? item : ViveConfigurationObservation.Unknown;
+                return id + " · Runtime: " + StateLabel(value.Runtime) +
+                    " · Boot: " + StateLabel(value.Boot) +
+                    System.Environment.NewLine + "User / Runtime: " + StateLabel(value.RuntimeUser) +
+                    " · User / Boot: " + StateLabel(value.BootUser) +
+                    (value.StoreMismatch ? " · Runtime ≠ Boot" : "");
+            }));
+
+        private void InvalidateResearchRows()
+        {
+            foreach (var row in _candidateRows) row.ObservationText = LanguageService.T("Vive_StateUnknownPress");
+        }
+
+        private async System.Threading.Tasks.Task RefreshResearchRowsAsync(System.Threading.CancellationToken token,
+            System.IProgress<(int Completed, int Total)> progress)
+        {
+            foreach (var row in _candidateRows) row.ObservationText = LanguageService.T("Vive_Checking");
+            using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token, token);
+            refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
+            var observations = await ViveToolService.ObserveConfigurationsAsync(
+                _candidateRows.SelectMany(row => row.Candidate.Ids), refresh.Token, progress);
+            if (_closed) return;
+            foreach (var row in _candidateRows) row.ObservationText = FormatObservations(row.Candidate.Ids, observations);
         }
 
         // Port του Win11-style toggle (ρητό αίτημα χρήστη: "δεν έχουν το κουμπί των win11") - ένας
@@ -194,6 +229,7 @@ namespace OptimizerWpf.Views
                 using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
                 var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
                 if (_closed) return;
+                InvalidateResearchRows();
                 await RefreshRowsAsync();
                 if (_closed) return;
                 if (output == null)
@@ -238,6 +274,7 @@ namespace OptimizerWpf.Views
                 using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
                 var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
                 if (_closed) return;
+                InvalidateResearchRows();
                 await RefreshRowsAsync();
                 if (_closed) return;
                 if (output == null)
@@ -264,6 +301,22 @@ namespace OptimizerWpf.Views
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+    }
+
+    internal sealed class ViveCandidateRow : INotifyPropertyChanged
+    {
+        public ViveCandidate Candidate { get; }
+        public string Title => Candidate.Title;
+        public string IdText => Candidate.IdText;
+        public string Evidence => Candidate.Evidence;
+        private string _observationText = LanguageService.T("Vive_StateUnknownPress");
+        public string ObservationText
+        {
+            get => _observationText;
+            set { _observationText = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ObservationText))); }
+        }
+        internal ViveCandidateRow(ViveCandidate candidate) => Candidate = candidate;
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public class ViveFeatureRow : INotifyPropertyChanged

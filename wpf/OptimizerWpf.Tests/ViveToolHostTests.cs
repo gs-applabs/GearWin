@@ -40,6 +40,35 @@ public class ViveToolHostTests
         Assert.Equal(new[] { (0, 2), (1, 2), (2, 2) }, progress.Values);
     }
 
+    [Fact]
+    public async System.Threading.Tasks.Task ResearchIdsRemainReadOnlyEvenThroughCustomMutation()
+    {
+        foreach (var item in ViveCandidateCatalog.All)
+        foreach (var id in item.Ids)
+        {
+            Assert.True(ViveCandidateCatalog.IsUncertified(id));
+            Assert.Null(await ViveToolService.EnableAsync(new[] { id }));
+            Assert.Null(await ViveToolService.DisableAsync(new[] { id }));
+        }
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CancelledReadDoesNotLaunchTheNextId()
+    {
+        using var cancel = new System.Threading.CancellationTokenSource();
+        var progress = new InlineProgress();
+        int calls = 0;
+        await Assert.ThrowsAnyAsync<System.OperationCanceledException>(() =>
+            ViveToolService.ObserveIdsAsync(new[] { "1234", "2345" }, _ =>
+            {
+                calls++;
+                cancel.Cancel();
+                return System.Threading.Tasks.Task.FromResult(ViveFeatureState.Enabled);
+            }, cancel.Token, progress));
+        Assert.Equal(1, calls);
+        Assert.Equal(new[] { (0, 2) }, progress.Values);
+    }
+
     [Theory]
     [InlineData("github.com")]
     [InlineData("GitHub.com")]

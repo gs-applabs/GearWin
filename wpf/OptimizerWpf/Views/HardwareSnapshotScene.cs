@@ -23,12 +23,15 @@ internal sealed class HardwareSnapshotScene : StackPanel
         IsVisibleChanged += (_, _) => Refresh();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        SizeChanged += (_, _) => ResizeViewport();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         ThemeManager.Changed += Refresh;
         LanguageService.Changed += Refresh;
+        RenderCapability.TierChanged += OnTierChanged;
+        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
         Refresh();
     }
 
@@ -36,7 +39,25 @@ internal sealed class HardwareSnapshotScene : StackPanel
     {
         ThemeManager.Changed -= Refresh;
         LanguageService.Changed -= Refresh;
+        RenderCapability.TierChanged -= OnTierChanged;
+        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
         Children.Clear();
+    }
+
+    private void OnTierChanged(object? sender, EventArgs e) => Refresh();
+
+    private void OnSystemParameterChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.HighContrast)) Refresh();
+    }
+
+    internal static double ViewportHeight(double width) =>
+        !double.IsFinite(width) || width <= 0 ? 190 : Math.Clamp(width * 0.32, 90, 190);
+
+    private void ResizeViewport()
+    {
+        if (Children.Count > 0 && Children[0] is Viewport3D viewport)
+            viewport.Height = ViewportHeight(ActualWidth);
     }
 
     private void Refresh()
@@ -112,7 +133,7 @@ internal sealed class HardwareSnapshotScene : StackPanel
         group.Freeze();
         var viewport = new Viewport3D
         {
-            Height = 190,
+            Height = ViewportHeight(ActualWidth),
             ClipToBounds = true,
             IsHitTestVisible = false,
             Focusable = false,

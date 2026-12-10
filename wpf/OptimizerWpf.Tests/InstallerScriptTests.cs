@@ -192,6 +192,20 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void InstallerAcceptanceRejectsMissingBaselineAndFailedUninstall()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("Missing or ambiguous verified upgrade baseline", script);
+            Assert.Contains("Published upgrade baseline hash mismatch", script);
+            Assert.Contains("Check ($code -eq 0) \"the uninstaller completed successfully", script);
+            Assert.Contains("$displayVersion -ceq $expected", script);
+            Assert.DoesNotContain("skipUninstallChecks", script);
+        }
+
+        [Fact]
         public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
             var iss = Iss();
