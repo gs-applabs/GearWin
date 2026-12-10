@@ -46,15 +46,27 @@ namespace OptimizerWpf.Services
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
         // Catalog and literal fragments stay immutable in the existing result store.
-        internal readonly record struct Part(string Value, bool IsKey = false)
+        internal readonly record struct Part(string Value, bool IsKey = false, string? LiteralArgument = null)
         {
             internal static Part Key(string key) => new(key, true);
             internal static Part Literal(string value) => new(value);
-            internal string Display => IsKey ? LanguageService.T(Value) : Value;
+            internal static Part Format(string key, string literalArgument) => new(key, true, literalArgument);
+            internal string Display
+            {
+                get
+                {
+                    var text = IsKey ? LanguageService.T(Value) : Value;
+                    if (LiteralArgument == null) return text;
+                    try { return string.Format(text, LiteralArgument); }
+                    catch (FormatException) { return text + " " + LiteralArgument; }
+                }
+            }
         }
         internal static string RenderParts(IEnumerable<Part> parts) => string.Concat(parts.Select(p => p.Display));
+        internal static Part[] CopyParts(IEnumerable<Part> parts) => parts.Take(128)
+            .Select(p => new Part(Bound(p.Value), p.IsKey, p.LiteralArgument == null ? null : Bound(p.LiteralArgument))).ToArray();
 
-        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null, Part[]? Parts = null)
+        private readonly record struct ResultText(string? Value, bool IsKey = false, Part[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null, Part[]? Parts = null)
         {
             internal bool HasValue => Parts is { Length: > 0 } || !string.IsNullOrWhiteSpace(Value);
             internal string Display
@@ -66,8 +78,8 @@ namespace OptimizerWpf.Services
                     var text = IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!);
                     if (Label != null) text = (LabelIsKey ? LanguageService.T(Label) : Label) + Separator + text;
                     if (Arguments == null) return Bound(text + Suffix);
-                    try { return Bound(string.Format(text, Arguments.Cast<object>().ToArray())); }
-                    catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments)); }
+                    try { return Bound(string.Format(text, Arguments.Select(p => (object)p.Display).ToArray())); }
+                    catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments.Select(p => p.Display))); }
                 }
             }
             internal static ResultText Literal(string value) => new(Bound(value));
@@ -76,8 +88,9 @@ namespace OptimizerWpf.Services
             internal static ResultText LabeledKey(string label, bool labelIsKey, string separator, string key) =>
                 new(key, true, Label: Bound(label), LabelIsKey: labelIsKey, Separator: Bound(separator));
             internal static ResultText Composite(IEnumerable<Part> parts) =>
-                new(null, Parts: parts.Take(128).Select(p => new Part(Bound(p.Value), p.IsKey)).ToArray());
-            internal static ResultText Format(string key, string[] arguments) => new(key, true, arguments.Select(Bound).ToArray());
+                new(null, Parts: CopyParts(parts));
+            internal static ResultText Format(string key, string[] arguments) => FormatParts(key, arguments.Select(Part.Literal));
+            internal static ResultText FormatParts(string key, IEnumerable<Part> arguments) => new(key, true, CopyParts(arguments));
         }
 
         // Historical activity is a snapshot of active scopes, not a copy of the
@@ -117,6 +130,7 @@ namespace OptimizerWpf.Services
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         internal static void ReportFormat(string key, params string[] arguments) => Shared.ReportFormat(key, arguments);
         internal static void ReportParts(params Part[] parts) => Shared.ReportParts(parts);
+        internal static void ReportFormatParts(string key, params Part[] arguments) => Shared.ReportFormatParts(key, arguments);
         public static int ActiveCount => Shared.ActiveCount;
         internal static int ForegroundCount => Shared.ForegroundCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
@@ -285,6 +299,7 @@ namespace OptimizerWpf.Services
             internal void ReportFormat(string key, params string[] arguments) => ReportResult(ResultText.Format(key, arguments));
 
             internal void ReportParts(IEnumerable<Part> parts) => ReportResult(ResultText.Composite(parts));
+            internal void ReportFormatParts(string key, IEnumerable<Part> arguments) => ReportResult(ResultText.FormatParts(key, arguments));
             private void ReportResult(ResultText result)
             {
                 lock (_lock)

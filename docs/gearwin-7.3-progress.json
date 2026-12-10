@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "c3799ccded421c94c40b7d771517d9ae730dc7d5",
-  "lastTestedBaseline": "aa89cdb21ba64799fc0bed8a4d8866299cbdb7fd",
-  "method": "56 equal checklist units; partial earns zero. PASS 20 4/4 CI success, PASS 21 focused/security passed, PASS 22 security passed and other CI active. QA history repair awaiting exact native evidence.",
+  "sourceCandidate": "2a216294148ed21926c280ebb99c412d53c18eb0",
+  "lastTestedBaseline": "2a216294148ed21926c280ebb99c412d53c18eb0",
+  "method": "56 equal bounded criteria. PASS25 focused/security success; native/installer active. Private WPF attempt2 failed before test evidence. Staged QA changes not counted.",
   "totals": {
-    "implemented": 39,
-    "verified": 39,
+    "implemented": 41,
+    "verified": 41,
     "total": 56,
     "fullyAcceptedPackages": 0
   },
@@ -14,8 +14,8 @@
     {
       "id": "GW73-01",
       "title": "UI/navigation",
-      "implemented": 5,
-      "verified": 5,
+      "implemented": 6,
+      "verified": 6,
       "total": 8
     },
     {
@@ -49,8 +49,8 @@
     {
       "id": "GW73-06",
       "title": "Common integrations",
-      "implemented": 4,
-      "verified": 4,
+      "implemented": 5,
+      "verified": 5,
       "total": 8
     },
     {
@@ -106,9 +106,9 @@
       "id": "GW73-01-06",
       "package": "GW73-01",
       "task": "Per-layout persistence and focus restoration",
-      "implementation": "partial",
-      "evidence": "open",
-      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners, prior sidebar-left focus failure fixed. PASS 21 extends to sidebar-right, actual horizontal strip opening and collapse, editor focus retention and real isolated settings-file roundtrips for four layouts; exact new test pending."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "PASS22 exact native 48507808906 Windows2022 succeeded; Windows2025 had zero functional failures including expanded actual sidebar left/right/horizontal focus, editor focus retention, isolated disk roundtrips; only unrelated Greek history failed. PASS24 exact QA 48509481823 Windows2025 native passed all these tests with zero functional/binding/language failures. Certified bounded navigation criterion."
     },
     {
       "id": "GW73-01-07",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending. PASS 21 health servicing operations now retain translated action and result keys, including cancellation, with literal DISM label preserved, and regression. Full audit and exact new tests pending. PASS 22 represents update-run summaries as immutable catalog/literal fragments in the same bounded result store, preserving literal names and re-rendering keys on language change; startup toggle result uses same mechanism. Added regression. Remaining audit open. PASS 24 WPF native 48506369322 found stale Greek activity history in en/Home#0; QA candidate patch stores immutable active catalog keys and localized template arguments, omits idle/completion from action history, re-renders on language switch. Unstructured literal history and full audit remain open."
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending. PASS 21 health servicing operations now retain translated action and result keys, including cancellation, with literal DISM label preserved, and regression. Full audit and exact new tests pending. PASS 22 represents update-run summaries as immutable catalog/literal fragments in the same bounded result store, preserving literal names and re-rendering keys on language change; startup toggle result uses same mechanism. Added regression. Remaining audit open. PASS 24 WPF native 48506369322 found stale Greek activity history in en/Home#0; QA candidate patch stores immutable active catalog keys and localized template arguments, omits idle/completion from action history, re-renders on language switch. Unstructured literal history and full audit remain open. PASS25 exact WPF QA native passed 48509481823 with zero Greek spill. Transfer certified activity-history repair to development branch without WPF adoption. Full app result audit still open. PASS26 staged driver-scan results and update summaries in immutable catalog/literal parts in ScanState and StatusService; tweak preset arguments retain their catalog identity, including no-op result. Regression tests cache and result language switch. Remaining full audit open."
     },
     {
       "id": "GW73-02-08",
@@ -418,9 +418,9 @@
       "id": "GW73-06-05",
       "package": "GW73-06",
       "task": "Verify upstream WPF contract/version compatibility",
-      "implementation": "partial",
-      "evidence": "open",
-      "proof": "48504618862 frozen artifact passed; Chronikologio, PGK, Kombos, HELLENIKA passed. GearWin failed MSB4100 malformed regex condition before compilation. QA commit edbd5df3 replaces malformed condition with exact frozen hash and includes PASS 20 source status fixes; upstream b8ed5d10 triggers 48506369322. Production remains unchanged. PASS 22 48506369322 artifact and four consumers passed; GearWin build and existing application tests passed (native sweep in progress at inspection). No adoption before native and private/full acceptance gates. PASS 24 48506369322 failed native only: 364 pages, 800 status contrast cases, zero binding/functional errors, 2 Greek history rows. Other four consumers passed. Existing QA branch reconciled to PASS22 and repaired history localization, no production adoption."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Frozen public 48509481823 passed all five consumers with exact .NET11 WPF 0.6.1. GearWin QA 4c4b3204 passed 2131 desktop tests and native 364 pages / 800 contrast cases, zero binding/functional/Greek spill errors. This verifies upstream binary contract/version compatibility only; private independent release workflow 47690070801 failed, log expired (BlobNotFound); adoption and production pin remain separate open criteria."
     },
     {
       "id": "GW73-06-06",
@@ -428,7 +428,7 @@
       "task": "Integrate certified shared binary",
       "implementation": "open",
       "evidence": "open",
-      "proof": "Exact candidate tested separately on existing fix/r3-wpf061-exact-candidate branch; production development branch retains existing shared token dictionary until native/cross-consumer acceptance."
+      "proof": "Frozen public 48509481823 passed 5/5, private independent 47690070801 remains failed with unavailable logs; WPF package is still prerelease. Keep production reference unchanged until independent release acceptance; no substitute DLL. Private 47690070801 attempt 2 failed in about 5 seconds with no step list, logs return BlobNotFound and no artifacts; consumer jobs skipped. Cannot diagnose runner/startup cause from returned evidence; do not promote binary."
     },
     {
       "id": "GW73-06-07",
@@ -444,7 +444,7 @@
       "task": "Full native integration and version pin acceptance",
       "implementation": "open",
       "evidence": "open",
-      "proof": "48504618862 failed before GearWin native; retriggered 48506369322 on corrected exact QA source. No accepted production binary."
+      "proof": "Exact public QA 48509481823 native passed; development production binary integration and exact independent release gates pending. PASS26 QA reconciles PASS25 and staged StatusService changes without modifying dev or publishing."
     },
     {
       "id": "GW73-07-01",
@@ -500,7 +500,7 @@
       "task": "Full native release and VM gates",
       "implementation": "partial",
       "evidence": "partial",
-      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open."
+      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open. PASS22 installer 48507808935 all six E2E and offline clone passed; release-only native gates skipped."
     },
     {
       "id": "GW73-07-08",

@@ -214,3 +214,17 @@ Fully accepted packages: 0/7. No release promotion. Candidate source bc0fbce1a94
 - PASS20 all four workflows passed; PASS21 focused/security passed; PASS22 security 48507808920 passed, other three exact dev gates active. Preserve current development HEAD and active CI. Maintenance unchanged.
 - Frozen WPF 48506369322 artifact and four consumers passed; GearWin build and existing tests passed, native failed on two Greek activity-history lines on English Home. 364 pages, 800 contrast cases, no functional/binding errors. Root cause: ActionLogService stored localized aggregate StatusService string including Ready/active coordinator work. Existing QA branch reconciled to PASS22, stores immutable catalog activity labels, current-language rendering and core waiting/running template keys, excludes idle/completion; retains bounded literal observations. Regression added; full audit and exact native gate remain open. No production binary promotion.
 - 39/56 (69.64%) certified bounded criteria, 17 remaining. No speculative credit.
+
+## 2026-12-10 — 7.3 development pass 25
+
+- PASS22 development 48507808899 passed 2129 desktop, 117 migration, 1 icon; security 48507808920 and installer 48507808935 passed all six E2E plus offline clone. Native 48507808906 Windows2022 passed; Windows2025 failed only two Greek action-history rows, zero functional and binding failures.
+- Frozen public WPF 48509481823 passed all five consumers; exact QA 4c4b320432a4083f2afa1fd088ee605c9268da60 passed 2131 desktop tests, 364 page visits, 800 status layout/contrast cases, zero functional/binding/Greek spill errors. Close GW73-01-06 (expanded focus and persisted layout tests) and GW73-06-05 (upstream contract/version). Private independent release 47690070801 remains failed; logs return BlobNotFound, published WPF asset still prerelease. Do not promote production binary or count adoption/version-pin gates. Merge certified action history repair only into dev, retaining existing token dictionary; new exact CI pending.
+- Maintenance master/Claude ef9885a00d5fb1dce8e4c6b2c1d1fc97ff4877ce changed only canonical ROADMAP from b4a709d; synchronized exact ROADMAP, record released 7.1.0.2 in changelog and no longer label stable 7.1.0.2 as prerelease in Help. Preserve 7.3.0-dev.1 candidate label and localized maintenance notes. No modification of maintenance refs or published release.
+- 41/56 (73.21%) bounded criteria verified; 15 remaining, 0/7 full packages. Current exact development candidate still requires CI. No duplicate engines.
+
+## 2026-12-10 — 7.3 development pass 26 (isolated QA staging)
+
+- PASS25 focused 48514794630 SUCCESS 2130 desktop, 117 migration, 1 icon; security 48514794597 SUCCESS. Native/installer still active at staging; no dev push/cancellation. Maintenance refs unchanged.
+- Private WPF 47690070801 retried (attempt 2), failed within about 5 seconds; wpf job 149044891928 has no step list, logs return BlobNotFound and no artifacts; consumer jobs skipped. No verified cause, no production DLL substitution, no publication. Public exact 48509481823 remains 5/5 passed.
+- Existing WPF QA branch reconciles PASS25 maintenance docs and Help history fixes, stages immutable driver-scan and update cache/result parts and translated preset arguments, with regression. Retains actual unknown/blocked provider states and literal diagnostic data; no duplicate engine. Full operation-result audit and physical/release gates remain open.
+- 41/56 (73.21%) bounded criteria verified; 15 remaining, 0/7 full packages. No speculative completion credit.

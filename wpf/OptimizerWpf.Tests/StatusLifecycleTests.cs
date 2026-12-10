@@ -229,6 +229,32 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void FormattedCatalogArgumentsAndScanCacheRemainLocalized()
+    {
+        var state = new StatusService.State();
+        var scan = new ScanState();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("el");
+            var parts = new[] { StatusService.Part.Key("Opt_FilterDrivers"), StatusService.Part.Literal(" | "), StatusService.Part.Format("Drv_Unversioned", "3") };
+            scan.SetStatusParts(parts);
+            using (var scope = state.BeginScope("scan")) scope.EndParts(parts);
+            parts[0] = StatusService.Part.Literal("changed");
+            LanguageService.SetLanguage("en");
+            var expected = LanguageService.T("Opt_FilterDrivers") + " | " + string.Format(LanguageService.T("Drv_Unversioned"), "3");
+            Assert.Equal(expected, scan.Status);
+            Assert.Equal(expected, state.Capture().Completion);
+            state.ReportFormatParts("Preset_Result", new[] { StatusService.Part.Key("Opt_FilterDrivers"), StatusService.Part.Literal("1"), StatusService.Part.Literal("2"), StatusService.Part.Literal("3") });
+            LanguageService.SetLanguage("fr");
+            Assert.Equal(string.Format(LanguageService.T("Preset_Result"), LanguageService.T("Opt_FilterDrivers"), "1", "2", "3"), state.Capture().Message);
+            scan.SetStatus("literal");
+            Assert.Equal("literal", scan.Status);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void AllStatusSurfacesBoundIndividualMessagesAndRecentResults()
     {
         var state = new StatusService.State();
