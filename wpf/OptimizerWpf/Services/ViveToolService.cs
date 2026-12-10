@@ -15,6 +15,17 @@ namespace OptimizerWpf.Services
     public record ViveFeature(string Title, string[] Ids, string Tooltip);
     public enum ViveFeatureState { Enabled, Disabled, NotFound, Unknown, Default, Mixed }
 
+    // Configured states, not proof that the Windows component is executing.
+    internal sealed record ViveConfigurationObservation(ViveFeatureState Runtime, ViveFeatureState Boot,
+        ViveFeatureState RuntimeUser, ViveFeatureState BootUser)
+    {
+        internal static readonly ViveConfigurationObservation Unknown = new(
+            ViveFeatureState.Unknown, ViveFeatureState.Unknown, ViveFeatureState.Unknown, ViveFeatureState.Unknown);
+        internal bool StoreMismatch =>
+            (Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled) &&
+            (Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled) && Runtime != Boot;
+    }
+
     // Port του Optimizer.ps1's ViVeTool integration (~17378-17709) - "Κρυφές/Πειραματικές
     // Λειτουργίες Windows". Κατεβάζει αυτόματα το vivetool.exe από το επίσημο GitHub repo
     // (thebookisclosed/ViVe) αν δεν υπάρχει ήδη τοπικά.
@@ -323,21 +334,44 @@ namespace OptimizerWpf.Services
             return ParseQueryState(await RunCommandAsync($"/query /store:runtime /id:{id}"), id);
         }
 
+        internal static ViveConfigurationObservation ParseConfigurationObservation(string id, string? runtime, string? boot) =>
+            new(ParseQueryState(runtime, id), ParseQueryState(boot, id),
+                ParseQueryState(runtime, id, true), ParseQueryState(boot, id, true));
+
+        internal static async Task<ViveConfigurationObservation> QueryConfigurationAsync(string id, CancellationToken token)
+        {
+            if (!ValidId(id)) return ViveConfigurationObservation.Unknown;
+            token.ThrowIfCancellationRequested();
+            var runtime = await RunCommandAsync($"/query /store:runtime /id:{id}").ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var boot = await RunCommandAsync($"/query /store:boot /id:{id}").ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return ParseConfigurationObservation(id, runtime, boot);
+        }
+
         // One observation per distinct ID per refresh. Never persist these
         // results or reuse them as authorization for a mutation.
-        internal static async Task<IReadOnlyDictionary<string, ViveFeatureState>> ObserveIdsAsync(
-            IEnumerable<string> ids, Func<string, Task<ViveFeatureState>> query,
-            CancellationToken cancellationToken = default)
+        private static async Task<IReadOnlyDictionary<string, T>> ObserveDistinctAsync<T>(
+            IEnumerable<string> ids, Func<string, Task<T>> query, T unknown, CancellationToken cancellationToken)
         {
-            var results = new Dictionary<string, ViveFeatureState>(StringComparer.Ordinal);
+            var results = new Dictionary<string, T>(StringComparer.Ordinal);
             foreach (var id in ids.Distinct(StringComparer.Ordinal))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                results[id] = ValidId(id) ? await query(id).ConfigureAwait(false) : ViveFeatureState.Unknown;
+                results[id] = ValidId(id) ? await query(id).ConfigureAwait(false) : unknown;
             }
             cancellationToken.ThrowIfCancellationRequested();
             return results;
         }
+
+        internal static Task<IReadOnlyDictionary<string, ViveFeatureState>> ObserveIdsAsync(
+            IEnumerable<string> ids, Func<string, Task<ViveFeatureState>> query,
+            CancellationToken cancellationToken = default) =>
+            ObserveDistinctAsync(ids, query, ViveFeatureState.Unknown, cancellationToken);
+
+        internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsAsync(
+            IEnumerable<string> ids, CancellationToken token) =>
+            ObserveDistinctAsync(ids, id => QueryConfigurationAsync(id, token), ViveConfigurationObservation.Unknown, token);
 
         internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
             IReadOnlyDictionary<string, ViveFeatureState> observations) =>
