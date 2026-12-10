@@ -7,6 +7,10 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [dev/gearwin-7.3.0]
+    paths:
+      - '.github/workflows/installer-e2e.yml'
   # Full certification runs only when a frozen candidate is promoted.
   push:
     branches: [release/7.1.0-certification, release/7.1.0.2-certification]
@@ -114,6 +118,36 @@ jobs:
         with:
           name: setup
           path: setup
+      - name: Verify the exact installer before running it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = 'setup/GearWin-Setup.exe'
+          $checksum = (Get-Content -LiteralPath "$installer.sha256" -Raw).Trim()
+          if ($checksum -notmatch '^(?<hash>[0-9a-fA-F]{64})  GearWin-Setup\.exe
+        shell: pwsh
+        run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/GearWin-Setup.exe" -Repository '${{ github.repository }}' -Out "${{ runner.temp }}/e2e"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.os }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+) {
+            throw 'Invalid installer checksum manifest.'
+          }
+          $expected = $Matches.hash
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Installer SHA-256 mismatch. Expected $expected but found $actual."
+          }
+          $windows = Get-CimInstance Win32_OperatingSystem
+          @(
+            "Installer SHA-256: $actual"
+            "Windows: $($windows.Caption) ($($windows.Version), build $($windows.BuildNumber))"
+            "Architecture: $($windows.OSArchitecture)"
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - name: Install, upgrade, smoke test, uninstall (${{ matrix.scenario }} on ${{ matrix.os }})
         shell: pwsh
         run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/GearWin-Setup.exe" -Repository '${{ github.repository }}' -Out "${{ runner.temp }}/e2e"
