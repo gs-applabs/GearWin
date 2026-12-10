@@ -28,6 +28,7 @@ namespace OptimizerWpf.Services
             }
             public readonly DateTime Started = DateTime.UtcNow;
             internal bool Legacy;
+            internal bool Background;
         }
 
         // Legacy completion callbacks may capture Ready before a language switch
@@ -68,8 +69,8 @@ namespace OptimizerWpf.Services
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         public static int ActiveCount => Shared.ActiveCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
-        internal static Scope BeginLocalizedScope(Func<string> render) => Shared.BeginScope("", render);
-        internal static Scope BeginKeyScope(string key) => BeginLocalizedScope(() => LanguageService.T(key));
+        internal static Scope BeginLocalizedScope(Func<string> render, bool background = false) => Shared.BeginScope("", render, background);
+        internal static Scope BeginKeyScope(string key, bool background = false) => BeginLocalizedScope(() => LanguageService.T(key), background);
 
         public sealed class Scope : IDisposable
         {
@@ -123,9 +124,16 @@ namespace OptimizerWpf.Services
                     var active = _active.Select(e => e.Display).ToArray();
                     var busy = active.Length != 0;
                     var notice = _notice.Display;
-                    var message = busy
-                        ? string.Join("  •  ", active.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
-                        : _idleMessage.Display;
+                    var hasForeground = _active.Any(e => !e.Background);
+                    var visible = hasForeground
+                        ? active.Where((_, i) => !_active[i].Background)
+                        : active.AsEnumerable();
+                    // Automatic reads remain visible, but must not hide a prior
+                    // explicit result or erase it when a view is rebuilt.
+                    var parts = visible.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct();
+                    if (!hasForeground && _idleMessage.HasValue)
+                        parts = new[] { _idleMessage.Display }.Concat(parts).Distinct();
+                    var message = string.Join("  •  ", parts);
                     if (busy && !string.IsNullOrWhiteSpace(notice)) message += "  •  " + notice;
                     return new StatusFrame(message, busy, active.Length, active, notice,
                         _recent.Reverse().Select(result => result.Display).ToArray());
@@ -196,10 +204,19 @@ namespace OptimizerWpf.Services
 
             internal int ActiveCount { get { lock (_lock) { Prune(); return _active.Count; } } }
 
-            internal Scope BeginScope(string message, Func<string>? render = null)
+            internal Scope BeginScope(string message, Func<string>? render = null, bool background = false)
             {
-                var entry = new Entry { Message = Bound(message), Render = render };
-                lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = default; _active.Add(entry); _notice = default; }
+                var entry = new Entry { Message = Bound(message), Render = render, Background = background };
+                lock (_lock)
+                {
+                    Prune();
+                    if (!background)
+                    {
+                        if (!_active.Any(e => !e.Background)) _idleMessage = default;
+                        _notice = default;
+                    }
+                    _active.Add(entry);
+                }
                 Publish();
                 return new Scope(this, entry);
             }
@@ -211,7 +228,7 @@ namespace OptimizerWpf.Services
                     if (scope.Ended || (scope.Item.Message == message && scope.Item.Render == render && !_notice.HasValue)) return;
                     scope.Item.Message = Bound(message);
                     scope.Item.Render = render;
-                    _notice = default;
+                    if (!scope.Item.Background) _notice = default;
                 }
                 Publish();
             }
@@ -227,9 +244,12 @@ namespace OptimizerWpf.Services
                     scope.Ended = true;
                     _active.Remove(scope.Item);
                     Prune();
-                    RememberResult(finalMessage);
-                    if (finalMessage.HasValue) _idleMessage = finalMessage;
-                    _notice = default;
+                    if (!scope.Item.Background)
+                    {
+                        RememberResult(finalMessage);
+                        if (finalMessage.HasValue) _idleMessage = finalMessage;
+                        _notice = default;
+                    }
                 }
                 Publish();
             }

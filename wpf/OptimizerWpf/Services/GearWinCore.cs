@@ -296,7 +296,7 @@ internal static class GearWinCore
     internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)));
+        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)), background: priority == CorePriority.Background);
         IDisposable? local = null, process = null;
         try
         {

@@ -192,7 +192,7 @@ namespace OptimizerWpf.Views
             RefreshDisk();
             _ = RefreshNetworkStatusAsync();
             _ = UpdateDiskIconAsync();
-            _ = RefreshHealthScoreAsync();
+            _ = RefreshHealthScoreAsync(background: true);
             CheckHealthCheckReminder();
             _ = LoadGpuNameAsync();
             RefreshRecentActivity();
@@ -1054,25 +1054,25 @@ namespace OptimizerWpf.Views
             RenderHealthIssues();
         }
 
-        private async Task RefreshHealthScoreAsync()
+        private async Task RefreshHealthScoreAsync(bool background = false)
         {
             if (_healthBusy) return;
             _healthBusy = true;
             var token = ViewToken;
-            try { await RefreshHealthScoreCoreAsync(token); }
+            try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded) StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { if (!_unloaded && !background) StatusService.Report(UserError.Text(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
             finally { _healthBusy = false; }
         }
 
-        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token)
+        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token, bool background)
         {
             TxtHealthLabel.Text = LanguageService.T("Home_Calculating");
-            using var busy = StatusService.BeginKeyScope("Home_CalculatingHealthScore");
+            using var busy = StatusService.BeginKeyScope("Home_CalculatingHealthScore", background);
             // HealthScoreService.Compute() does several WMI queries (Defender status, AV product,
             // restore points) which can take a noticeable moment - runs off the UI thread so the
             // window stays responsive while it's working (see the async-UI rule this project follows).
-            var result = await HealthScoreService.ComputeAsync().WaitAsync(token);
+            var result = await HealthScoreService.ComputeAsync(priority: background ? CorePriority.Background : CorePriority.User).WaitAsync(token);
             if (token.IsCancellationRequested || _unloaded) return;
             if (!HealthScoreService.IsCurrent(result))
             {

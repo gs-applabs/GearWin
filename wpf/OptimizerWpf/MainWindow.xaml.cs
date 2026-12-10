@@ -408,11 +408,7 @@ public partial class MainWindow : Window
             }), DispatcherPriority.Loaded);
         RefreshPageForLanguage();
 
-        // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
-        // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
-        // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
-        // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
-        // Preserve the actual completion; Capture renders catalog keys in the current language.
+        // Re-render the current result without replacing it on a language switch.
         RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();

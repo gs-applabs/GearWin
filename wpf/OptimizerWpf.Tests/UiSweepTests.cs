@@ -185,13 +185,13 @@ namespace OptimizerWpf.Tests
                     Pump(50);
                     var status = (TextBlock)window.FindName("TxtStatus");
                     if (!status.Text.Contains(LanguageService.T("Err_Cancelled"), StringComparison.Ordinal))
-                        failures.Add($"{where}: catalog completion replaced or stale");
+                        failures.Add($"{where}: catalog completion replaced or stale; actual='{status.Text}', active={string.Join("|", StatusService.Capture().Active)}");
                     using (var scope = StatusService.BeginScope("fixture"))
                         scope.End("gearwin-literal-result");
                     LanguageService.SetLanguage("ar");
                     Pump(50);
                     if (!status.Text.Contains("gearwin-literal-result", StringComparison.Ordinal))
-                        failures.Add($"{where}: literal completion replaced");
+                        failures.Add($"{where}: literal completion replaced; actual='{status.Text}', active={string.Join("|", StatusService.Capture().Active)}");
                     LanguageService.SetLanguage("el");
                     dialogs.Stop();
                     window.Close();

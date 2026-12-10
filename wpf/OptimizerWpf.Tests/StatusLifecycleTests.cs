@@ -42,6 +42,38 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void AutomaticReadCannotEraseOrHideExplicitCompletion()
+    {
+        var state = new StatusService.State();
+        using (var user = state.BeginScope("user")) user.End("literal completion");
+        using (var automatic = state.BeginScope("automatic scan", background: true))
+        {
+            Assert.True(state.Capture().Busy);
+            Assert.Contains("literal completion", state.Capture().Message);
+            Assert.Contains("automatic scan", state.Capture().Active);
+            automatic.Update("new automatic scan");
+            Assert.Contains("literal completion", state.Capture().Message);
+            automatic.EndKey("Ready");
+        }
+        Assert.Equal("literal completion", state.Capture().Message);
+        Assert.Equal(new[] { "literal completion" }, state.Capture().Recent);
+    }
+
+    [Fact]
+    public void ForegroundWorkKeepsPriorityOverBackgroundRead()
+    {
+        var state = new StatusService.State();
+        using var auto = state.BeginScope("automatic", background: true);
+        using var user = state.BeginScope("foreground");
+        Assert.Equal("foreground", state.Capture().Message);
+        Assert.Equal(2, state.Capture().Count);
+        user.EndKey("Err_Cancelled");
+        Assert.Contains(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+        auto.Dispose();
+        Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+    }
+
+    [Fact]
     public void KeyBackedScopeAndUpdateRenderAcrossLanguageSwitches()
     {
         var original = LanguageService.Current;
