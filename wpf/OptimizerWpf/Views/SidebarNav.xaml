@@ -15,7 +15,7 @@
         δευτερεύοντα παράθυρα δεν έχει χτιστεί ακόμα στο WPF).
     -->
     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-            BorderThickness="1" CornerRadius="8" Padding="6">
+            BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="6">
         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
             <ItemsControl x:Name="ListItems">
                 <ItemsControl.ItemTemplate>
@@ -23,11 +23,11 @@
                         <!-- Λίγο πιο συμπαγές μέγεθος (84x84 από 92x96, ρητό αίτημα χρήστη: "να χωράει
                              ακριβώς χωρίς scrollbar") - πιο κοντά στο 86x90 του ps1 original ούτως ή άλλως. -->
                         <Button Click="Shortcut_Click" Tag="{Binding}" Style="{StaticResource FlatButtonStyle}" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}"
-                                Width="88" Height="84" Margin="0,0,0,4" Padding="0">
+                                Width="88" MinHeight="84" Margin="0,0,0,4" Padding="4,8">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="24" Height="24" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center"
-                                           FontSize="10.5" Foreground="{DynamicResource TextBrush}" Width="80"/>
+                                           FontSize="11" Foreground="{DynamicResource TextBrush}" Width="76"/>
                             </StackPanel>
                         </Button>
                     </DataTemplate>
