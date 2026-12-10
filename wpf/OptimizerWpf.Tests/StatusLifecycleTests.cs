@@ -7,6 +7,44 @@ namespace OptimizerWpf.Tests;
 public class StatusLifecycleTests
 {
     [Fact]
+    public void CapturedFrameHasConsistentCountMessageAndDetails()
+    {
+        var state = new StatusService.State();
+        using var a = state.BeginScope("first");
+        using var b = state.BeginScope("second");
+        state.Report("notice");
+        var frame = state.Capture();
+        Assert.True(frame.Busy);
+        Assert.Equal(2, frame.Count);
+        Assert.Equal(new[] { "first", "second" }, frame.Active);
+        Assert.Contains("first", frame.Message);
+        Assert.Contains("second", frame.Message);
+        Assert.Contains(frame.Notice, frame.Message);
+        b.End("completed");
+        Assert.Equal(2, frame.Count);
+        Assert.Equal(1, state.Capture().Count);
+        Assert.Contains("completed", state.Capture().Recent);
+    }
+
+    [Fact]
+    public void DelayedReadyCompletionUsesCurrentCatalogLanguage()
+    {
+        var state = new StatusService.State();
+        var expected = LanguageService.T("Ready");
+        foreach (var catalog in LanguageService.AllTranslations.Values)
+        {
+            using var scope = state.BeginScope("work");
+            scope.End(catalog["Ready"]);
+            var frame = state.Capture();
+            Assert.Equal(expected, frame.Message);
+            Assert.Equal(expected, frame.Recent[0]);
+            Assert.False(frame.Busy);
+        }
+        state.Report("literal user result");
+        Assert.Equal("literal user result", state.Snapshot().Message);
+    }
+
+    [Fact]
     public void UnmatchedLegacyIdleCannotEndTrackedOperation()
     {
         var before = StatusService.ActiveCount;
