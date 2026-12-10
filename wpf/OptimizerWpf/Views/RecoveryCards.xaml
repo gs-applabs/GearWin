@@ -10,8 +10,6 @@
     <!-- Σημεία επαναφοράς + System Image Backup - μετακινήθηκαν από την καρτέλα Σύστημα στην Υγεία (6.1.0). -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <!-- Scope adoption to this view; retain the established keyboard and button template. -->
-
     </UserControl.Resources>
     <StackPanel>
             <!-- Σημεία Επαναφοράς -->
