@@ -57,7 +57,10 @@ namespace OptimizerWpf.Services
 
         public static ReleaseVersion? ParseOrNull(string? text) => TryParse(text, out var v) ? v : null;
 
-        public static ReleaseVersion FromVersion(Version v) => new(new[] { v.Major, v.Minor, Math.Max(0, v.Build) }, Array.Empty<string>());
+        public static ReleaseVersion FromVersion(Version v) =>
+            new(v.Revision >= 0
+                ? new[] { v.Major, v.Minor, Math.Max(0, v.Build), v.Revision }
+                : new[] { v.Major, v.Minor, Math.Max(0, v.Build) }, Array.Empty<string>());
 
         public int CompareTo(ReleaseVersion? other)
         {
