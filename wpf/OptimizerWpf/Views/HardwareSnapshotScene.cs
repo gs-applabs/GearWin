@@ -82,8 +82,32 @@ internal sealed class HardwareSnapshotScene : StackPanel
         {
             if (!items[i].Observed) continue;
             var x = -3.55 + i * 1.85;
-            group.Children.Add(Box(x, 0, -0.75, 1.5, 0.55, 1.5, accent));
-            group.Children.Add(Box(x + 0.16, 0.55, -0.58, 1.18, 0.18, 1.16, neutral));
+            // Different schematic silhouettes identify the four categories;
+            // geometry never represents measured size, count or performance.
+            switch (i)
+            {
+                case 0: // CPU package and heat spreader
+                    group.Children.Add(Box(x, 0, -0.75, 1.5, 0.18, 1.5, neutral));
+                    group.Children.Add(Box(x + 0.16, 0.18, -0.59, 1.18, 0.30, 1.18, accent));
+                    group.Children.Add(Box(x + 0.31, 0.48, -0.44, 0.88, 0.08, 0.88, neutral));
+                    break;
+                case 1: // RAM symbol, one stylized module (not actual DIMM count)
+                    group.Children.Add(Box(x, 0, -0.22, 1.5, 0.12, 0.44, neutral));
+                    group.Children.Add(Box(x + 0.05, 0.12, -0.10, 1.4, 0.88, 0.2, accent));
+                    for (int chip = 0; chip < 3; chip++)
+                        group.Children.Add(Box(x + 0.18 + chip * 0.41, 0.38, 0.10, 0.30, 0.38, 0.07, neutral));
+                    break;
+                case 2: // GPU symbol: PCB and two raised cooling blocks
+                    group.Children.Add(Box(x, 0, -0.65, 1.5, 0.16, 1.3, neutral));
+                    group.Children.Add(Box(x + 0.05, 0.16, -0.57, 1.40, 0.32, 1.14, accent));
+                    group.Children.Add(Box(x + 0.16, 0.48, -0.38, 0.53, 0.12, 0.76, neutral));
+                    group.Children.Add(Box(x + 0.81, 0.48, -0.38, 0.53, 0.12, 0.76, neutral));
+                    break;
+                case 3: // Storage symbol
+                    group.Children.Add(Box(x + 0.12, 0, -0.78, 1.26, 0.38, 1.56, accent));
+                    group.Children.Add(Box(x + 0.22, 0.38, -0.68, 1.06, 0.09, 1.36, neutral));
+                    break;
+            }
         }
         group.Freeze();
         var viewport = new Viewport3D
