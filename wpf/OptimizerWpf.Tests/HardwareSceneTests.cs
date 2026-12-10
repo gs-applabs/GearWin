@@ -44,6 +44,31 @@ public class HardwareSceneTests
         Assert.False(items[3].Observed);
     }
 
+    [Fact]
+    public void SceneDoesNotInventTemperatureOrUseAnIncompleteGpuReadback()
+    {
+        var snapshot = Snapshot(true) with
+        {
+            Gpus = new[] { new GpuFullInfo("Fixture GPU", null, null, null, null, null, null) },
+            Drives = new[] { new StorageDriveInfo("D", "", "Fixture disk", "Unknown", "", "", "", "", "", 50, 100) }
+        };
+        string Translate(string key) => key == "Gpu_Live" ? "{0} | {1} | {2} | {3}" : key;
+        var partial = HardwareSceneModel.Project(snapshot, "unavailable", Array.Empty<GpuLiveReading>(), Translate);
+        Assert.Equal("Fixture GPU", partial[2].Detail);
+        Assert.Contains("Sys_DriveHealthUnknown", partial[3].Detail);
+        var observed = HardwareSceneModel.Project(snapshot, "unavailable",
+            new[] { new GpuLiveReading(true, 23, null, null, null) }, Translate);
+        Assert.Contains("23%", observed[2].Detail);
+        Assert.Contains("unavailable", observed[2].Detail);
+        Assert.DoesNotContain("°C", observed[2].Detail);
+        var invalid = HardwareSceneModel.Project(snapshot with
+        {
+            Drives = new[] { snapshot.Drives[0] with { FreeGb = 101 } }
+        }, "unavailable", translate: Translate);
+        Assert.Contains("unavailable", invalid[3].Detail);
+        Assert.DoesNotContain("101 GB", invalid[3].Detail);
+    }
+
     [Theory]
     [InlineData(0, false, false)]
     [InlineData(1, false, false)]
