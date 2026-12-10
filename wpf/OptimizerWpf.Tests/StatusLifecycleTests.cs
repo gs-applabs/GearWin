@@ -282,6 +282,24 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void ScanStateFaultyObserverCannotBlockAdmissionCompletionOrOtherObservers()
+    {
+        var scan = new ScanState();
+        int observed = 0;
+        scan.Changed += () => throw new InvalidOperationException("observer");
+        scan.Changed += () => observed++;
+        Assert.True(scan.TryBegin());
+        Assert.False(scan.TryBegin());
+        scan.SetStatusParts(StatusService.Part.Key("Ready"));
+        scan.End();
+        Assert.False(scan.Busy);
+        Assert.Equal(3, observed);
+        Assert.True(scan.TryBegin());
+        scan.End();
+        Assert.Equal(5, observed);
+    }
+
+    [Fact]
     public void InventoryScanCountRemainsLocalizedInCacheAndOwnedCompletion()
     {
         var original = LanguageService.Current;

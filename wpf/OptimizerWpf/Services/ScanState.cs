@@ -26,6 +26,17 @@ namespace OptimizerWpf.Services
         public event Action? Changed;
 
         /// <summary>Ξεκινά εργασία. False αν τρέχει ήδη μία (ο καλών πρέπει να επιστρέψει χωρίς να κάνει τίποτα).</summary>
+        private void NotifyChanged()
+        {
+            var handlers = Changed;
+            if (handlers == null) return;
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try { handler(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Scan observer failed: " + ex.GetType().Name); }
+            }
+        }
+
         public bool TryBegin(bool installing = false)
         {
             lock (_gate)
@@ -34,26 +45,26 @@ namespace OptimizerWpf.Services
                 Busy = true;
                 Installing = installing;
             }
-            Changed?.Invoke();
+            NotifyChanged();
             return true;
         }
 
         public void End()
         {
             lock (_gate) { Busy = false; Installing = false; }
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         public void SetStatus(string? text)
         {
             lock (_gate) { _status = text; _statusParts = null; }
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         internal void SetStatusParts(params StatusService.Part[] parts)
         {
             lock (_gate) { _status = null; _statusParts = StatusService.CopyParts(parts); }
-            Changed?.Invoke();
+            NotifyChanged();
         }
 
         /// <summary>Μόνο για δοκιμές: επαναφορά σε αρχική κατάσταση.</summary>

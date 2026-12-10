@@ -1061,7 +1061,7 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded && !background) StatusService.Report(UserError.Text(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
+            catch (Exception ex) { if (!_unloaded && !background) StatusService.ReportParts(UserError.StatusParts(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
             finally { _healthBusy = false; }
         }
 

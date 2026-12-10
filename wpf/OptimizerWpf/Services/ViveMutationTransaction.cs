@@ -166,7 +166,14 @@ internal static class ViveMutationTransaction
         if (steps.Count == 0) return ViveMutationOutcome.Applied;
         var journal = new ViveMutationJournal(build,
             string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target, CheckpointVersion: 1, BuildFingerprint: fingerprint);
-        save(journal);
+        // A save can fail after a durable rename but before readback.
+        // Never start writes when journal persistence is uncertain.
+        try { save(journal); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool journal save uncertain: " + ex.GetType().Name);
+            return ViveMutationOutcome.RecoveryRequired;
+        }
         var attempted = new List<Step>();
         try
         {
@@ -224,11 +231,20 @@ internal static class ViveMutationTransaction
                 catch { restored = false; }
             }
             if (!restored || !Current()) return ViveMutationOutcome.RecoveryRequired;
-            clear();
+            if (!TryClear(clear)) return ViveMutationOutcome.RecoveryRequired;
             return attempted.Count == 0 ? ViveMutationOutcome.Refused : ViveMutationOutcome.RolledBack;
         }
         if (!Current()) return ViveMutationOutcome.RecoveryRequired;
-        clear();
-        return ViveMutationOutcome.Applied;
+        return TryClear(clear) ? ViveMutationOutcome.Applied : ViveMutationOutcome.RecoveryRequired;
+    }
+
+    private static bool TryClear(Action clear)
+    {
+        try { clear(); return true; }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning("ViVeTool journal cleanup uncertain: " + ex.GetType().Name);
+            return false;
+        }
     }
 }

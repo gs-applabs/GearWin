@@ -299,7 +299,7 @@ namespace OptimizerWpf.Views
                     _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
                 }
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally
             {
                 if (sender is Button b) b.IsEnabled = true;
@@ -386,7 +386,7 @@ namespace OptimizerWpf.Views
                 }
                 busy.EndKey("Bloatware_UninstallVerified");
             }
-            catch (Exception ex) { busy.End(UserError.Text(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally { button.IsEnabled = true; _deepUninstallBusy = false; }
         }
 

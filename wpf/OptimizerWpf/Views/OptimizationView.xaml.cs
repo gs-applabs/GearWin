@@ -214,7 +214,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 ToggleUltimatePerformance.IsChecked = await Task.Run(TweakService.IsUltimatePerformanceActive);
-                StatusService.Report(UserError.Text(ex));
+                StatusService.ReportParts(UserError.StatusParts(ex));
             }
             finally { ToggleUltimatePerformance.IsEnabled = true; }
             await RefreshPowerStateAsync();
@@ -438,7 +438,7 @@ namespace OptimizerWpf.Views
                 if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
                 StatusService.ReportKey(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored");
             }
-            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
             finally { BtnPowerRestore.IsEnabled = true; }
             await RefreshPowerStateAsync();
         }
@@ -631,9 +631,9 @@ namespace OptimizerWpf.Views
                 _appScanConfirmed = _windowsScanConfirmed = false;
                 UpdatesHubService.ReportAppScan(null);
                 UpdatesHubService.ReportWindowsUpdateScan(null);
-                var detail = UserError.Text(ex);
-                AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(detail));
-                _updateActivity?.EndKeySuffix("Opt_ScanFailed", detail);
+                var parts = UserError.StatusParts(ex, "Opt_ScanFailed");
+                AppScan.SetStatusParts(parts);
+                _updateActivity?.EndParts(parts);
             }
             finally
             {
@@ -926,9 +926,9 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                var detail = UserError.Text(ex);
-                AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(detail));
-                _updateActivity?.EndKeySuffix("Opt_ScanFailed", detail);
+                var parts = UserError.StatusParts(ex, "Opt_ScanFailed");
+                AppScan.SetStatusParts(parts);
+                _updateActivity?.EndParts(parts);
             }
             finally
             {
@@ -1139,7 +1139,7 @@ namespace OptimizerWpf.Views
                         LanguageService.T("Prov_ProjectBtn"), MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
                     Clipboard.SetText(commands);
             }
-            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
         }
 
         private void BtnAddGitFolder_Click(object sender, RoutedEventArgs e)
@@ -1185,7 +1185,7 @@ namespace OptimizerWpf.Views
             catch (Exception ex)
             {
                 UpdatesHubService.ReportDriverScan(null);
-                result = new[] { StatusService.Part.Key("Opt_ScanFailed"), StatusService.Part.Literal(UserError.Text(ex)) };
+                result = UserError.StatusParts(ex, "Opt_ScanFailed");
             }
             finally
             {
