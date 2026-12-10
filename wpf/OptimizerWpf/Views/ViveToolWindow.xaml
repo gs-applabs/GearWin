@@ -78,7 +78,8 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="{Binding Feature.Title}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" ToolTip="{Binding Feature.Tooltip}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding StateText}" Style="{StaticResource SubTextStyle}" FontStyle="Italic"/>
+                                        <TextBlock Text="{Binding StateText}" Style="{StaticResource SubTextStyle}" FontStyle="Italic" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding ObservationText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
                                     </StackPanel>
                                     <views:Win11ToggleSwitch Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0" Tag="{Binding}" IsChecked="{Binding IsOn}" Click="FeatureToggle_Click"/>
                                 </Grid>
