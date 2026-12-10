@@ -10,8 +10,10 @@ namespace OptimizerWpf.Views;
 internal sealed record HardwareSceneItem(string TitleKey, string Detail, bool Observed);
 internal static class HardwareSceneModel
 {
-    internal static IReadOnlyList<HardwareSceneItem> Project(DeviceSummary snapshot, string unavailable)
+    internal static IReadOnlyList<HardwareSceneItem> Project(DeviceSummary snapshot, string unavailable,
+        IReadOnlyList<GpuLiveReading>? gpuReadings = null, Func<string, string>? translate = null)
     {
+        translate ??= LanguageService.T;
         static bool Known(string? value) => !string.IsNullOrWhiteSpace(value) && value != "?";
         string Names(IEnumerable<string> names)
         {
@@ -23,12 +25,40 @@ internal static class HardwareSceneModel
         var cpuKnown = Known(snapshot.Cpu.Name);
         var gpuKnown = snapshot.Gpus.Any(g => Known(g.Name));
         var drivesKnown = snapshot.Drives.Any(d => Known(d.Letter));
+        string DiskDetail(StorageDriveInfo drive)
+        {
+            var health = translate(drive.Health switch
+            {
+                "Healthy" => "Sys_DriveHealthy", "Warning" => "Sys_DriveWarning",
+                _ => "Sys_DriveHealthUnknown"
+            });
+            var size = double.IsFinite(drive.FreeGb) && double.IsFinite(drive.TotalGb) &&
+                drive.TotalGb > 0 && drive.FreeGb >= 0 && drive.FreeGb <= drive.TotalGb
+                ? $"{drive.FreeGb:0.#} GB {translate("Sys_DrivesFreeOf")} {drive.TotalGb:0.#} GB"
+                : unavailable;
+            return $"{drive.Letter}: {health} · {size}";
+        }
+        string gpuDetail = Names(snapshot.Gpus.Select(g => g.Name));
+        // Reuse the already-completed adapter read, only when it covers the
+        // same inventory rows. A null measurement stays unavailable.
+        if (gpuReadings != null && gpuReadings.Count == snapshot.Gpus.Count && gpuKnown)
+        {
+            var readings = snapshot.Gpus.Select((g, i) => (Gpu: g, Live: gpuReadings[i]))
+                .Where(x => Known(x.Gpu.Name)).Take(4);
+            gpuDetail = string.Join(Environment.NewLine, readings.Select(x =>
+                x.Gpu.Name + ": " + string.Format(translate("Gpu_Live"),
+                    x.Live.UsagePercent is int usage ? usage + "%" : unavailable,
+                    x.Live.DedicatedUsedBytes is long bytes ? $"{bytes / 1073741824.0:0.0} GB" : unavailable,
+                    x.Live.TemperatureCelsius is int temp ? temp + " °C" : unavailable,
+                    x.Live.Volts is double volts ? $"{volts:0.000} V" : unavailable)));
+        }
+        var diskDetail = drivesKnown ? Names(snapshot.Drives.Where(d => Known(d.Letter)).Select(DiskDetail)) : unavailable;
         return new[]
         {
             new HardwareSceneItem("Sys_CpuTitle", cpuKnown ? snapshot.Cpu.Name! : unavailable, cpuKnown),
             new HardwareSceneItem("Sys_RamTitle", ramKnown ? $"{snapshot.Ram.TotalGb:0.##} GB" : unavailable, ramKnown),
-            new HardwareSceneItem("Sys_GpuTitle", Names(snapshot.Gpus.Select(g => g.Name)), gpuKnown),
-            new HardwareSceneItem("Sys_DrivesTitle", Names(snapshot.Drives.Select(d => d.Letter)), drivesKnown),
+            new HardwareSceneItem("Sys_GpuTitle", gpuDetail, gpuKnown),
+            new HardwareSceneItem("Sys_DrivesTitle", diskDetail, drivesKnown),
         };
     }
 }
