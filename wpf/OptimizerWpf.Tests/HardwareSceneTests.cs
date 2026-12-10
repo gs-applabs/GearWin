@@ -45,6 +45,20 @@ public class HardwareSceneTests
     }
 
     [Fact]
+    public void BoundedLiveGpuInventoryDisclosesOmittedAdapters()
+    {
+        var snapshot = Snapshot(true) with
+        {
+            Gpus = Enumerable.Range(1, 6).Select(i => new GpuFullInfo("GPU " + i, null, null, null, null, null, null)).ToArray()
+        };
+        var readings = Enumerable.Range(1, 6).Select(i => new GpuLiveReading(true, i, null, null, null)).ToArray();
+        var items = HardwareSceneModel.Project(snapshot, "unavailable", readings, key => key == "Gpu_Live" ? "{0} | {1} | {2} | {3}" : key);
+        Assert.EndsWith("(+2)", items[2].Detail);
+        Assert.Contains("GPU 4", items[2].Detail);
+        Assert.DoesNotContain("GPU 5", items[2].Detail);
+    }
+
+    [Fact]
     public void SceneDoesNotInventTemperatureOrUseAnIncompleteGpuReadback()
     {
         var snapshot = Snapshot(true) with

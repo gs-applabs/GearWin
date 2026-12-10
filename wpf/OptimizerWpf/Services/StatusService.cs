@@ -14,7 +14,18 @@ namespace OptimizerWpf.Services
         {
             public string Message = "";
             internal Func<string>? Render;
-            internal string Display => Render?.Invoke() ?? RenderLegacyText(Message);
+            internal string Display
+            {
+                get
+                {
+                    try { return Render?.Invoke() ?? RenderLegacyText(Message); }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("Status renderer failed: " + ex.GetType().Name);
+                        return RenderLegacyText(Message);
+                    }
+                }
+            }
             public readonly DateTime Started = DateTime.UtcNow;
             internal bool Legacy;
         }

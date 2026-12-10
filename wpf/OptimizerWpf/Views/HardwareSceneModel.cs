@@ -44,13 +44,14 @@ internal static class HardwareSceneModel
         if (gpuReadings != null && gpuReadings.Count == snapshot.Gpus.Count && gpuKnown)
         {
             var readings = snapshot.Gpus.Select((g, i) => (Gpu: g, Live: gpuReadings[i]))
-                .Where(x => Known(x.Gpu.Name)).Take(4);
-            gpuDetail = string.Join(Environment.NewLine, readings.Select(x =>
+                .Where(x => Known(x.Gpu.Name)).ToArray();
+            gpuDetail = string.Join(Environment.NewLine, readings.Take(4).Select(x =>
                 x.Gpu.Name + ": " + string.Format(translate("Gpu_Live"),
                     x.Live.Matched && x.Live.UsagePercent is int usage && usage >= 0 && usage <= 100 ? usage + "%" : unavailable,
                     x.Live.Matched && x.Live.DedicatedUsedBytes is long bytes && bytes >= 0 ? $"{bytes / 1073741824.0:0.0} GB" : unavailable,
                     x.Live.TemperatureCelsius is int temp ? temp + " °C" : unavailable,
                     x.Live.Volts is double volts && double.IsFinite(volts) && volts >= 0 ? $"{volts:0.000} V" : unavailable)));
+            if (readings.Length > 4) gpuDetail += $" (+{readings.Length - 4})";
         }
         var diskDetail = drivesKnown ? Names(snapshot.Drives.Where(d => Known(d.Letter)).Select(DiskDetail)) : unavailable;
         return new[]

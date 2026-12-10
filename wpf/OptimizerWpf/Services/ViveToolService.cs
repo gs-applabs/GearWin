@@ -306,7 +306,7 @@ namespace OptimizerWpf.Services
                 } : ViveFeatureState.Unknown));
             }
             if (states.Count == 0)
-                return output.Contains("No configuration for feature ID " + id + " was found", StringComparison.OrdinalIgnoreCase)
+                return System.Text.RegularExpressions.Regex.IsMatch(output, @"(?im)^\s*No configuration for feature ID " + System.Text.RegularExpressions.Regex.Escape(id) + @" was found\.?\s*$")
                     ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
             if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
                 return ViveFeatureState.Unknown;
@@ -325,8 +325,8 @@ namespace OptimizerWpf.Services
             return states.Length == 1 ? states[0] : ViveFeatureState.Mixed;
         }
 
-        private static bool ValidId(string? id) => id != null &&
-            System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[0-9]{4,10}\z") && uint.TryParse(id, out var value) && value > 0;
+        internal static bool ValidId(string? id) => id != null &&
+            System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[1-9][0-9]{3,9}\z") && uint.TryParse(id, out var value) && value > 0;
 
         public static async Task<ViveFeatureState> QueryStateAsync(string id)
         {
@@ -352,13 +352,18 @@ namespace OptimizerWpf.Services
         // One observation per distinct ID per refresh. Never persist these
         // results or reuse them as authorization for a mutation.
         private static async Task<IReadOnlyDictionary<string, T>> ObserveDistinctAsync<T>(
-            IEnumerable<string> ids, Func<string, Task<T>> query, T unknown, CancellationToken cancellationToken)
+            IEnumerable<string> ids, Func<string, Task<T>> query, T unknown, CancellationToken cancellationToken,
+            IProgress<(int Completed, int Total)>? progress = null)
         {
+            var distinct = ids.Distinct(StringComparer.Ordinal).ToArray();
             var results = new Dictionary<string, T>(StringComparer.Ordinal);
-            foreach (var id in ids.Distinct(StringComparer.Ordinal))
+            progress?.Report((0, distinct.Length));
+            foreach (var id in distinct)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 results[id] = ValidId(id) ? await query(id).ConfigureAwait(false) : unknown;
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report((results.Count, distinct.Length));
             }
             cancellationToken.ThrowIfCancellationRequested();
             return results;
@@ -366,12 +371,12 @@ namespace OptimizerWpf.Services
 
         internal static Task<IReadOnlyDictionary<string, ViveFeatureState>> ObserveIdsAsync(
             IEnumerable<string> ids, Func<string, Task<ViveFeatureState>> query,
-            CancellationToken cancellationToken = default) =>
-            ObserveDistinctAsync(ids, query, ViveFeatureState.Unknown, cancellationToken);
+            CancellationToken cancellationToken = default, IProgress<(int Completed, int Total)>? progress = null) =>
+            ObserveDistinctAsync(ids, query, ViveFeatureState.Unknown, cancellationToken, progress);
 
         internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsAsync(
-            IEnumerable<string> ids, CancellationToken token) =>
-            ObserveDistinctAsync(ids, id => QueryConfigurationAsync(id, token), ViveConfigurationObservation.Unknown, token);
+            IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
+            ObserveDistinctAsync(ids, id => QueryConfigurationAsync(id, token), ViveConfigurationObservation.Unknown, token, progress);
 
         internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
             IReadOnlyDictionary<string, ViveFeatureState> observations) =>
@@ -384,6 +389,10 @@ namespace OptimizerWpf.Services
             var observations = await ObserveIdsAsync(values, QueryStateAsync).ConfigureAwait(false);
             return GroupObservation(values, observations);
         }
+
+        internal static bool CanChangeObservedConfiguration(ViveConfigurationObservation observation) =>
+            (observation.Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default) &&
+            (observation.Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default);
 
         public static Task<string?> EnableAsync(IEnumerable<string> ids) => ChangeAsync(ids, true);
         public static Task<string?> DisableAsync(IEnumerable<string> ids) => ChangeAsync(ids, false);
@@ -398,8 +407,10 @@ namespace OptimizerWpf.Services
                 // Refuse unknown or absent configurations. A successful CLI exit is
                 // not proof of the requested override or of feature availability.
                 foreach (var id in values)
-                    if (await QueryStateAsync(id).ConfigureAwait(false) is ViveFeatureState.Unknown or ViveFeatureState.NotFound)
-                        return null;
+                {
+                    var observation = await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false);
+                    if (!CanChangeObservedConfiguration(observation)) return null;
+                }
                 // Shared IDs must not be disabled as a side effect of another feature.
                 if (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1))
                     return null;

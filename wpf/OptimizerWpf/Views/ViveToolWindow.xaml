@@ -26,7 +26,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="12" Margin="0,0,0,10">
             <StackPanel>
                 <TextBlock Text="{tr:Tr Vive_Header}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Text="{tr:Tr Vive_Warning}"/>
@@ -34,7 +34,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="12" Margin="0,0,0,10">
             <StackPanel>
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -57,20 +57,23 @@
             </StackPanel>
         </Border>
 
-        <Button x:Name="BtnRefreshAll" Grid.Row="2" Content="{tr:Tr Vive_RefreshAll}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Height="36" Margin="0,0,0,10" Click="BtnRefresh_Click"/>
+        <WrapPanel Grid.Row="2" Margin="0,0,0,6">
+            <Button x:Name="BtnRefreshAll" Content="{tr:Tr Vive_RefreshAll}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" MinHeight="36" Margin="0,0,8,4" Click="BtnRefresh_Click"/>
+            <Button x:Name="BtnCancelRefresh" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" IsEnabled="False" MinWidth="100" MinHeight="36" Margin="0,0,0,4" Click="BtnCancelRefresh_Click"/>
+        </WrapPanel>
 
         <StackPanel Grid.Row="3">
             <TextBlock Text="{tr:Tr Vive_ListNote}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
-            <TextBlock x:Name="TxtStatus" Text="" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
+            <TextBlock x:Name="TxtStatus" Text="" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
         </StackPanel>
 
-        <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+        <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
             <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                 <StackPanel>
                 <ItemsControl x:Name="ListFeatures">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{DynamicResource MainBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                            <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>

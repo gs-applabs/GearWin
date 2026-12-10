@@ -13,6 +13,7 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<ViveFeatureRow> _rows = new();
         private bool _busy;
         private bool _closed;
+        private System.Threading.CancellationTokenSource? _manualRefresh;
         private readonly System.Threading.CancellationTokenSource _windowLifetime = new();
 
         private bool TryBegin()
@@ -84,14 +85,31 @@ namespace OptimizerWpf.Views
             try
             {
                 TxtStatus.Text = LanguageService.T("Vive_DownloadCheckInProgress");
-                using var activity = StatusService.BeginScope(LanguageService.T("Vive_CheckingFeatureState"));
-                await RefreshRowsAsync();
+                using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+                _manualRefresh = refresh;
+                BtnCancelRefresh.IsEnabled = true;
+                using var activity = StatusService.BeginLocalizedScope(() => LanguageService.T("Vive_CheckingFeatureState"));
+                var progress = new System.Progress<(int Completed, int Total)>(value =>
+                {
+                    if (_closed || !ReferenceEquals(_manualRefresh, refresh) || refresh.IsCancellationRequested) return;
+                    string Render() => $"{LanguageService.T("Vive_CheckingFeatureState")} {value.Completed}/{value.Total}";
+                    activity.UpdateLocalized(Render);
+                    TxtStatus.Text = Render();
+                });
+                try { await RefreshRowsAsync(refresh.Token, progress); }
+                finally { _manualRefresh = null; BtnCancelRefresh.IsEnabled = false; }
                 if (_closed) return;
                 activity.End(LanguageService.T("Ready"));
                 TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
             }
             catch (System.Exception ex) { ReportFailure(ex); }
             finally { EndOperation(); }
+        }
+
+        private void BtnCancelRefresh_Click(object sender, RoutedEventArgs e)
+        {
+            BtnCancelRefresh.IsEnabled = false;
+            _manualRefresh?.Cancel();
         }
 
         private static string StateLabel(ViveFeatureState state) => state switch
@@ -104,7 +122,8 @@ namespace OptimizerWpf.Views
             _ => LanguageService.T("Health_WinREStatusUnknown"),
         };
 
-        private async System.Threading.Tasks.Task RefreshRowsAsync()
+        private async System.Threading.Tasks.Task RefreshRowsAsync(System.Threading.CancellationToken token = default,
+            System.IProgress<(int Completed, int Total)>? progress = null)
         {
             foreach (var row in _rows)
             {
@@ -113,10 +132,10 @@ namespace OptimizerWpf.Views
             }
             // Bound admission of new CLI reads; an already-started command retains
             // its existing process timeout. Never abort a feature mutation.
-            using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+            using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token, token);
             refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
             var observations = await ViveToolService.ObserveConfigurationsAsync(
-                _rows.SelectMany(r => r.Feature.Ids), refresh.Token);
+                _rows.SelectMany(r => r.Feature.Ids), refresh.Token, progress);
             if (_closed) return;
             var runtime = observations.ToDictionary(x => x.Key, x => x.Value.Runtime);
             foreach (var row in _rows)
@@ -207,7 +226,7 @@ namespace OptimizerWpf.Views
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): δεχόταν οποιοδήποτε μη-κενό κείμενο - port της
             // επικύρωσης του ps1 original (~17609/17618, regex ^\d{4,10}$) πριν σταλεί στο ViVeTool.
             var id = TxtCustomId.Text.Trim();
-            if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[0-9]{4,10}\z") || !uint.TryParse(id, out var value) || value == 0)
+            if (!ViveToolService.ValidId(id))
             {
                 ThemedMessageBox.Show(LanguageService.T("Vive_InvalidIdMsg"), LanguageService.T("Vive_InvalidIdTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;

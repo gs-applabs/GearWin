@@ -27,6 +27,21 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void FaultyLocalizedRendererCannotHideOtherOperationsOrLeakScope()
+    {
+        var state = new StatusService.State();
+        using var a = state.BeginScope("fallback", () => throw new InvalidOperationException("fixture"));
+        using var b = state.BeginScope("other operation");
+        Assert.Equal(2, state.Capture().Count);
+        Assert.Contains("fallback", state.Capture().Active);
+        Assert.Contains("other operation", state.Capture().Active);
+        a.Dispose();
+        Assert.Equal(1, state.Capture().Count);
+        b.Dispose();
+        Assert.False(state.Capture().Busy);
+    }
+
+    [Fact]
     public void DelayedReadyCompletionUsesCurrentCatalogLanguage()
     {
         var state = new StatusService.State();

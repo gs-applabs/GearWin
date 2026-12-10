@@ -11,9 +11,10 @@ on:
     branches: [dev/gearwin-7.3.0]
     paths:
       - '.github/workflows/installer-e2e.yml'
-  # Full certification runs only when a frozen candidate is promoted.
+  # Run development installer acceptance on the real dev SHA as well;
+  # this does not promote or publish a candidate.
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
