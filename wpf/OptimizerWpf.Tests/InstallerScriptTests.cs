@@ -206,6 +206,20 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void E2eVerifiesInstalledIntroPayloadAfterInstallAndSelfUpdate()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("foreach ($name in 'intro.mp4', 'poster-clean.png')", script);
+            Assert.Contains("Get-FileHash -LiteralPath $master -Algorithm SHA256", script);
+            Assert.Contains("Get-FileHash -LiteralPath $actual -Algorithm SHA256", script);
+            Assert.Contains("legacy WebM intro is absent", script);
+            Assert.Equal(2, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
+        }
+
+        [Fact]
         public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
             var iss = Iss();

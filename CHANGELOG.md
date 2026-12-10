@@ -15,7 +15,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Cancellable ViVeTool read refresh with actual distinct-ID progress; canonical ID validation and both-store checks before mutation. Shared skin radius and responsive refresh controls; isolated status renderer failures; disclose omitted GPU inventory. Automatic development installer E2E matrix.
 - Read-only research ID observations, responsive hardware schematic with live high-contrast/render-tier fallback, and strict verified upgrade/uninstall acceptance.
 - Catalog-backed status results survive language changes, bounded status messages, exact version ordering and hashing, and automatic development UI sweep.
-- Live status translation across existing maintenance views.
+- Live status translation across existing maintenance views and exact installed intro payload verification before and after in-app update.
 
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.

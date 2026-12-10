@@ -46,6 +46,21 @@ function Run-Setup([string]$exe, [string[]]$arguments, [string]$logName) {
     }
     return $p.ExitCode
 }
+# Verify the shipped payload against tracked source, not playback in silent CI.
+function Check-IntroPayload {
+    $source = Join-Path $PSScriptRoot '..\wpf\OptimizerWpf\Assets\intro'
+    $installed = Join-Path $MachineDir 'Assets\intro'
+    foreach ($name in 'intro.mp4', 'poster-clean.png') {
+        $master = Join-Path $source $name
+        $actual = Join-Path $installed $name
+        $matches = (Test-Path -LiteralPath $master -PathType Leaf) -and
+            (Test-Path -LiteralPath $actual -PathType Leaf) -and
+            ((Get-FileHash -LiteralPath $master -Algorithm SHA256).Hash -eq
+                (Get-FileHash -LiteralPath $actual -Algorithm SHA256).Hash)
+        Check $matches "installed intro payload matches tracked source: $name"
+    }
+    Check (-not (Test-Path -LiteralPath (Join-Path $installed 'intro.webm'))) 'legacy WebM intro is absent'
+}
 function Reg-Key([string]$path) { Test-Path "HKLM:\$path" }
 function Exe-Copies { @($MachineDir) | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Filter 'GearWin.exe' -Recurse -ErrorAction SilentlyContinue } }
 function Screenshot([string]$name) {
@@ -111,6 +126,7 @@ Check (Reg-Key $UninstallKey) 'the uninstall entry exists (HKLM)'
 Check (@(Exe-Copies).Count -eq 1) "exactly one GearWin.exe is installed (found $(@(Exe-Copies).Count))"
 Check ((Test-Path $Menu) -and @(Get-ChildItem $Menu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count -ge 1) 'the all-users Start menu shortcut exists'
 Check (Test-Path (Join-Path $MachineDir 'unins000.exe')) 'the uninstaller is there'
+Check-IntroPayload
 if ($Scenario -eq 'from-latest') {
     $stray = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$MachineDir*" -and $_.StartTime -lt (Get-Date).AddSeconds(-2) })
     Write-Host "still running after the upgrade: $($stray.Count)"
@@ -226,6 +242,11 @@ if ($Scenario -eq 'in-app') {
     $again = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $app.Id })
     Check ($again.Count -ge 1) 'the program was started again by the installer (/RELAUNCH=1)'
     Check ((Test-Path $exe)) 'GearWin.exe is still in Program Files after the in-app update'
+    Check-IntroPayload
+    if (Test-Path -LiteralPath $exe) {
+        $after = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+        Check ($after -and $after.Split('+')[0].Trim() -ceq $expected) 'in-app update retained the exact candidate version'
+    }
     Stop-GearWin
 }
 

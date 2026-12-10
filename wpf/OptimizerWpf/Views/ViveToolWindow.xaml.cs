@@ -231,7 +231,7 @@ namespace OptimizerWpf.Views
                     row.IsOn = row.State == ViveFeatureState.Enabled;
                     return;
                 }
-                using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
+                using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}: {row.Feature.Title}...");
                 var output = enable ? await ViveToolService.EnableAsync(row.Feature.Ids) : await ViveToolService.DisableAsync(row.Feature.Ids);
                 if (_closed) return;
                 InvalidateResearchRows();
@@ -276,7 +276,7 @@ namespace OptimizerWpf.Views
             try
             {
                 if (!ConfirmFeatureChange(ChangeLabel(id, new[] { id }))) return;
-                using var activity = StatusService.BeginScope($"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
+                using var activity = StatusService.BeginLocalizedScope(() => $"{(enable ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Vive_CustomIdSuffix")}{id}...");
                 var output = enable ? await ViveToolService.EnableAsync(new[] { id }) : await ViveToolService.DisableAsync(new[] { id });
                 if (_closed) return;
                 InvalidateResearchRows();
