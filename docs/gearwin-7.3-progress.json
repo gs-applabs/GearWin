@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "bc0fbce1a940d50aee6a3a1165b7d21e5c8c0f5e",
-  "lastTestedBaseline": "9b71f74356541b223663fa5800926cb90b4dcb91",
-  "method": "56 equal checklist units, 8 per existing package; done is code present, no partial credit; verified is bounded acceptance of individual unit on last tested baseline, not complete native/release certification; pending or partial/failed evidence receives zero. Historical 7/14 scale retained for comparability, not mixed with this denominator.",
+  "sourceCandidate": "597c48c84aed86d3e9a5bd7d77099ac25f00bb58",
+  "lastTestedBaseline": "612d0f19ec8cbb19581536b4c7b626956786f15a",
+  "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
   "totals": {
-    "implemented": 35,
+    "implemented": 36,
     "verified": 32,
     "total": 56,
     "fullyAcceptedPackages": 0
@@ -35,7 +35,7 @@
     {
       "id": "GW73-04",
       "title": "ViVeTool",
-      "implemented": 5,
+      "implemented": 6,
       "verified": 5,
       "total": 8
     },
@@ -116,7 +116,7 @@
       "task": "Complete native screenshot, contrast and compact matrix",
       "implementation": "partial",
       "evidence": "failed",
-      "proof": "48485570414: both UI sweeps failed"
+      "proof": "PASS 12 native 48489607336 failed both runners; 364 page visits and 800 layout cases on Windows 2022; exact new run pending."
     },
     {
       "id": "GW73-01-08",
@@ -172,7 +172,7 @@
       "task": "Foreground results survive automatic page refresh",
       "implementation": "done",
       "evidence": "pending",
-      "proof": "PASS 12 bc0fbce1; two new lifecycle fixtures; prior UI failed"
+      "proof": "PASS 12 focused 48489607030 passed; native 48489607336 failed both runners. PASS 13 7a5d4325 classifies nested SystemSnapshot, HardwareScan, ProcessSnapshot and HealthScan as background for status; seven classification fixtures; native confirmation pending."
     },
     {
       "id": "GW73-02-07",
@@ -188,7 +188,7 @@
       "task": "Native status language-switch and layout acceptance",
       "implementation": "partial",
       "evidence": "failed",
-      "proof": "48485570414: 800 layouts each; two completion assertions failed"
+      "proof": "PASS 12 native 48489607336 failed both runners: actual status showed SystemSnapshot foreground; PASS 13 targeted fix pending."
     },
     {
       "id": "GW73-03-01",
@@ -306,9 +306,9 @@
       "id": "GW73-04-07",
       "package": "GW73-04",
       "task": "Transactional exact prior user override rollback",
-      "implementation": "open",
-      "evidence": "open",
-      "proof": "Not implemented"
+      "implementation": "done",
+      "evidence": "pending",
+      "proof": "PASS 13 782edfcc and 597c48c8 implement supported simple User overrides and proven absence, strict v0.3.4 full-store parsing, protected pre-write journal, per-store per-ID readback, rollback and final readback; reject complex/unknown values; crash recovery remains blocked for review, native matrix pending."
     },
     {
       "id": "GW73-04-08",
@@ -364,7 +364,7 @@
       "task": "Cross-feature rollback and repair coverage",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Existing journals; ViVe rollback and full audit outstanding"
+      "proof": "ViVeTool guarded rollback implemented for simple overrides; retained journal blocks writes after interruption or unverified restoration; explicit interrupted-process recovery and cross-feature audit outstanding."
     },
     {
       "id": "GW73-05-07",
