@@ -6,7 +6,7 @@
 **Authority:** The existing `ROADMAP.md` governs canonical 7.1.0.2 work-package accounting; this document is the 7.3.0 delta, not a second completion scoreboard.
 
 ## Release gate before 7.3 rollout
-The 7.1.0.2 exact candidate `61d7004a5f73a576c208c9faacab012f5dac8203` is **NOT approved for promotion** because the current certification Windows 2022 UI sweep fails (Greek status in English), installer E2E and endurance have not all passed, and physical Intro WebM playback is not confirmed. See [issue #20](https://github.com/gs-applabs/GearWin/issues/20). Published `v7.1.0` is not identical to the new certification candidate. Do not edit the existing published binary in-place or claim a release occurred.
+The user authorized parallel 7.3 development on 2026-12-10, not promotion of the 7.1.0.2 candidate. PR #25 merged the exact maintenance tree at `fc443017c79f1c38b182b328491dfd990555a908` into this development branch (`b36088e6`). 8/9 principal maintenance workflows passed; full certification failed a Windows 2022 intermittent Ready translation, and independent interactive installer QA failed to complete the wizard (video/audio not verified). Independent UI sweep passed both runners. The maintenance certification branch and existing published release remain unchanged.
 
 ## 7.3.0 scope — in implementation order
 
@@ -26,3 +26,10 @@ The 7.1.0.2 exact candidate `61d7004a5f73a576c208c9faacab012f5dac8203` is **NOT 
 - Do not work on archived repositories. Preserve release history and existing PR ownership.
 - Native Windows evidence is mandatory for GPU sensors, WebM playback, DPI and restore behavior. Green source unit tests alone are insufficient.
 - Track work package scores separately: current 7.1.0.2 canonical planning baseline 167/184 = 90.8% source; **0/10 counted current candidate final acceptance gates** = **72.6% final**. 7.3.0 has 0/7 delta packages completed at creation, not a certification claim.
+
+## 2026-12-10 — 7.3 development pass 01
+
+- GW73-02 partial: one synchronized status frame for message, count, active scopes, notices and recent results; normalize only the reserved Ready phrase from legacy delayed callbacks in any of the 14 catalog languages. Retain actual arbitrary messages and active operation ownership. Regression fixtures for atomic snapshots and delayed localized completion. Broader structured localization, cancellable progress and native acceptance remain open.
+- GW73-04 partial: distinct feature IDs queried once per refresh, per-ID localized configuration observations in the existing UI, missing evidence remains unknown; closing the window stops scheduling additional reads without interrupting active mutations. Regression fixtures for shared IDs, missing observations and cancellation. Build-scoped provenance, exact feature activation, dependency validation, rollback and native matrix still open. No uncertified research IDs promoted.
+- Existing focused development workflow runs full regression on this branch. No new runtime engine or separate status manager. CI pending at record time.
+- Delta scoring convention: 0 missing, 1 partial, 2 complete, equal weight for 7 packages. GW73-02=1, GW73-04=1; others=0; 2/14 = 14.3% source delta, 0/7 packages fully completed. This is separate from the 7.1.0.2 baseline and not a release-certification score. Final gates not passed for 7.3.0. Version metadata remains inherited until coordinated GW73-07.
