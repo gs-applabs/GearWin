@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
 - Optional schematic hardware visualization with existing telemetry and accessible text fallback.
 - Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.
+- Reject invalid GPU counters and voltage readings; build the exact versioned installer and attach its source commit and SHA256 to the development artifact.
 
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
@@ -28,7 +29,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Installer: the approved intro starts automatically without a checkbox after copying files, before relaunch; silent updates skip it. Added publish-time SHA256 verification and foreground playback handling. Full version 7.1.0.2 is used by application, installer and updater.
 - In-app version history supplements the existing 7.1.0 entry in all 14 supported languages. Native video/audio, physical hardware and final candidate certification remain pending.
 
-## 7.1.0 refresh (build 7.1.0.2)
+## v7.1.0 — Published release (refresh build 7.1.0.2)
 - New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
 - The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
 - New application icon, filled vector glyphs and transparent hardware icons.
