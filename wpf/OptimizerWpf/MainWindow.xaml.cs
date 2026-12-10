@@ -394,6 +394,7 @@ public partial class MainWindow : Window
         // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
         // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
         if (_statusIsIdle) StatusService.Report(LanguageService.T("Ready"));
+        RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();
     }

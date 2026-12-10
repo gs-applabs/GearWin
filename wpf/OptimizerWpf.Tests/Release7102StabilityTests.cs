@@ -52,12 +52,25 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
-    public void DistinctPrioritiesDoNotBecomeFalseEffectiveState()
+    public void KnownPrioritiesResolveEffectiveConfiguration()
     {
         const string output = "[12345678]\nPriority : User (8)\nState : Enabled (2)\n[12345678]\nPriority : ImageDefault (0)\nState : Disabled (1)";
-        Assert.Equal(ViveFeatureState.Mixed, ViveToolService.ParseQueryState(output, "12345678"));
+        Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(output, "12345678"));
         Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(output, "12345678", true));
         Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(output, "87654321"));
+    }
+
+    [Theory]
+    [InlineData("Service (4)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Disabled)]
+    [InlineData("Service (4)", "Enabled (2)", "Default (0)", ViveFeatureState.Enabled)]
+    [InlineData("Security (9)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Enabled)]
+    [InlineData("User (8)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Mixed)]
+    [InlineData("Unknown (99)", "Enabled (2)", "Disabled (1)", ViveFeatureState.Unknown)]
+    public void NamedHeadersAndExplicitPriorities(string priority, string first, string second, ViveFeatureState expected)
+    {
+        var output = "[12345678] (Example feature)\nPriority : " + priority + "\nState : " + first +
+            "\n[12345678] (Example feature)\nPriority : User (8)\nState : " + second;
+        Assert.Equal(expected, ViveToolService.ParseQueryState(output, "12345678"));
     }
 
     [Fact]
@@ -118,6 +131,23 @@ public sealed class Release7102StabilityTests
         Assert.Equal(20, detail.Recent.Length);
         Assert.Equal("done 24", detail.Recent[0]);
         Assert.Equal(2, detail.Count);
+    }
+
+    [Fact]
+    public void ActiveLocalizedStatusUsesCurrentLabelWithoutReplacingLease()
+    {
+        var state = new StatusService.State();
+        string label = "initial language";
+        using var scope = state.BeginScope("", () => label);
+        Assert.Equal("initial language", state.Snapshot().Message);
+        label = "changed language";
+        Assert.Equal("changed language", state.Snapshot().Message);
+        Assert.Equal(new[] { "changed language" }, state.Details().Active);
+        Assert.Equal(1, state.ActiveCount);
+        scope.UpdateLocalized(() => label + " running");
+        Assert.Equal("changed language running", state.Snapshot().Message);
+        scope.Update("raw result");
+        Assert.Equal("raw result", state.Snapshot().Message);
     }
 
     [Fact]

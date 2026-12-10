@@ -44,7 +44,7 @@ namespace OptimizerWpf.Services
         private static Version ReadCurrent()
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v == null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+            return v ?? new Version(0, 0, 0);
         }
 
         public static bool TryParseTag(string? tag, out Version version)

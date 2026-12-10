@@ -39,7 +39,7 @@ namespace OptimizerWpf.Tests
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
-            if (parsed.IsPrerelease)
+            if (parsed.IsPrerelease || current == "7.1.0.2")
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
                 Assert.Contains("x:Name=\"CurrentCandidateVersion\"", tab);
@@ -51,12 +51,37 @@ namespace OptimizerWpf.Tests
                     @"^## v(\d+\.\d+\.\d+)\s", RegexOptions.Multiline)
                     .Select(m => Version.Parse(m.Groups[1].Value)).Max();
                 Assert.NotNull(stable);
-                Assert.Equal(stable, versions[0]);
+                if (current == "7.1.0.2") Assert.Equal(new Version(7, 1, 0), versions[0]);
+                else Assert.Equal(stable, versions[0]);
                 Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
+                if (current == "7.1.0.2")
+                {
+                    Assert.Contains("## Unreleased — 7.1.0.2", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
+                    Assert.Equal("710", keys[0]);
+                }
             }
             else Assert.Equal(current.Replace(".", ""), keys[0]);
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
+        }
+
+        [Fact]
+        public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
+        {
+            Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
+            foreach (var language in VersionHistory7102.Languages)
+            {
+                var notes = VersionHistory7102.ForLanguage(language);
+                Assert.Contains("7.1.0.2", notes);
+                Assert.Contains("ViVeTool", notes);
+                Assert.Contains("SHA256", notes);
+                Assert.Equal(5, notes.Count(c => c == '•'));
+            }
+            var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
+            var old = xaml.IndexOf("VerHist_v710Desc", StringComparison.Ordinal);
+            var patch = xaml.IndexOf("Version710PatchNotes", StringComparison.Ordinal);
+            var next = xaml.IndexOf("VerHist_v700Title", StringComparison.Ordinal);
+            Assert.True(old >= 0 && patch > old && next > patch);
         }
 
         [Theory]

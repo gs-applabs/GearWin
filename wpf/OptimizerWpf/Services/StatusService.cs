@@ -13,6 +13,8 @@ namespace OptimizerWpf.Services
         public sealed class Entry
         {
             public string Message = "";
+            internal Func<string>? Render;
+            internal string Display => Render?.Invoke() ?? Message;
             public readonly DateTime Started = DateTime.UtcNow;
             internal bool Legacy;
         }
@@ -31,6 +33,7 @@ namespace OptimizerWpf.Services
         public static void Report(string message) => Shared.Report(message);
         public static int ActiveCount => Shared.ActiveCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
+        internal static Scope BeginLocalizedScope(Func<string> render) => Shared.BeginScope("", render);
 
         public sealed class Scope : IDisposable
         {
@@ -39,6 +42,7 @@ namespace OptimizerWpf.Services
             internal bool Ended;
             internal Scope(State owner, Entry item) { _owner = owner; Item = item; }
             public void Update(string message) => _owner.Update(this, message);
+            internal void UpdateLocalized(Func<string> render) => _owner.Update(this, "", render);
             public void End(string finalMessage) => _owner.End(this, finalMessage);
             public void Dispose() => End("");
         }
@@ -69,7 +73,7 @@ namespace OptimizerWpf.Services
                 lock (_lock)
                 {
                     Prune();
-                    return (_active.Count, _active.Select(e => e.Message).ToArray(),
+                    return (_active.Count, _active.Select(e => e.Display).ToArray(),
                         _notice, _recent.Reverse().ToArray());
                 }
             }
@@ -144,21 +148,22 @@ namespace OptimizerWpf.Services
 
             internal int ActiveCount { get { lock (_lock) { Prune(); return _active.Count; } } }
 
-            internal Scope BeginScope(string message)
+            internal Scope BeginScope(string message, Func<string>? render = null)
             {
-                var entry = new Entry { Message = message };
+                var entry = new Entry { Message = message, Render = render };
                 lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = ""; _active.Add(entry); _notice = ""; }
                 Publish();
                 return new Scope(this, entry);
             }
 
-            private string Combine() => string.Join("  •  ", _active.Select(e => e.Message).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct());
-            internal void Update(Scope scope, string message)
+            private string Combine() => string.Join("  •  ", _active.Select(e => e.Display).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct());
+            internal void Update(Scope scope, string message, Func<string>? render = null)
             {
                 lock (_lock)
                 {
-                    if (scope.Ended || (scope.Item.Message == message && _notice.Length == 0)) return;
+                    if (scope.Ended || (scope.Item.Message == message && scope.Item.Render == render && _notice.Length == 0)) return;
                     scope.Item.Message = message;
+                    scope.Item.Render = render;
                     _notice = "";
                 }
                 Publish();

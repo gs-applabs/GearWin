@@ -22,16 +22,16 @@
                             <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <DockPanel Grid.Column="1" LastChildFill="True">
                                 <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Message}"/>
-                                <TextBlock Text="{tr:Tr System_Startup}" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="{tr:Tr System_Startup}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
                             </DockPanel>
                         </Grid>
-<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <!-- 6.5.5: η καθυστέρηση εκκίνησης ζούσε μόνο στο Κέντρο Συντήρησης (Ctrl+J) - εδώ, δίπλα στη λίστα εκκίνησης, ανοίγει κατευθείαν σε εκείνη την καρτέλα. -->
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="{tr:Tr Center_TabStartup}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnStartupDelay_Click"/>
                             <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshStartup_Click"/>
                         </StackPanel>
                     </Grid>
+                    <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListStartup">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

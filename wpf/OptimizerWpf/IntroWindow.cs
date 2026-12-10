@@ -20,7 +20,7 @@ internal sealed class IntroWindow : Window
     private readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
     private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly MediaElement _media = new() { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
-        Stretch = Stretch.Uniform, Volume = 0.72, Visibility = Visibility.Collapsed };
+        Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0, Visibility = Visibility.Visible };
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
     private bool _closed, _started, _posterOnly;
@@ -39,6 +39,8 @@ internal sealed class IntroWindow : Window
     {
         Title = "GearWin · GS App Labs";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = true;
+        ShowActivated = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
         Background = new SolidColorBrush(Color.FromRgb(5, 8, 19));
@@ -59,12 +61,12 @@ internal sealed class IntroWindow : Window
         {
             _fallback.Stop();
             if (_posterOnly) Finish();
-            else ShowPosterOnly(); // Decoder never signalled MediaOpened.
+            else { System.Diagnostics.Trace.TraceWarning("Installer intro: decoder startup timeout."); ShowPosterOnly(); }
         };
-        _media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _fallback.Stop(); _media.Visibility = Visibility.Visible; } };
+        _media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _fallback.Stop(); _media.Opacity = 1; _media.Visibility = Visibility.Visible; } };
         _media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
-        _media.MediaFailed += (_, _) => ShowPosterOnly();
-        ContentRendered += async (_, _) => await StartAsync();
+        _media.MediaFailed += (_, e) => { System.Diagnostics.Trace.TraceWarning("Installer intro: media failure " + e.ErrorException?.GetType().Name); ShowPosterOnly(); };
+        ContentRendered += async (_, _) => { Activate(); await StartAsync(); };
         Closed += (_, _) =>
         {
             _closed = true; _deadline.Stop(); _fallback.Stop();
@@ -105,7 +107,7 @@ internal sealed class IntroWindow : Window
             if (!SecureStorage.IsDirectoryAdminOnlyWritable(AppContext.BaseDirectory) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(_folder) ||
                 !SecureStorage.IsProtectedFile(video) || !SecureStorage.IsProtectedFile(poster))
-            { Finish(); return; }
+            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Finish(); return; }
 
             using (var stream = new FileStream(poster, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -123,13 +125,13 @@ internal sealed class IntroWindow : Window
             _videoLock = file;
             string actual = await Task.Run(() => Convert.ToHexString(SHA256.HashData(file)));
             if (_closed) return;
-            if (!string.Equals(actual, VideoSha256, StringComparison.OrdinalIgnoreCase)) { Finish(); return; }
+            if (!string.Equals(actual, VideoSha256, StringComparison.OrdinalIgnoreCase)) { System.Diagnostics.Trace.TraceWarning("Installer intro: master hash mismatch."); ShowPosterOnly(); return; }
             if (!SystemParameters.ClientAreaAnimation) { ShowPosterOnly(); return; }
             _fallback.Interval = TimeSpan.FromSeconds(5);
             _fallback.Start(); // Bound decoder startup, not normal playback.
             _media.Source = new Uri(video, UriKind.Absolute);
             _media.Play();
         }
-        catch { ShowPosterOnly(); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro: " + ex.GetType().Name); ShowPosterOnly(); }
     }
 }

@@ -6,6 +6,17 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
+- Status surface: horizontal scrolling including the mouse wheel; expandable, selectable, wrapped active-task details, task count and bounded recent results. The toggle follows the active OpsisUI palette and skin. Core work labels render in the current language.
+- Corrected startup card text overlap and tray window reentrant close; added a source-wide XAML grid-overlap regression and skin/menu/RTL layout coverage.
+- Health: one generation-aware snapshot feeds attention markers in menus, tabs, sidebars and exact Restart, Storage, Startup, Restore Point and Defender destinations. Stale or incomplete scans do not report false health; shared consented Fix All preview and results across Home skins.
+- Registry Cleaner and rollback history share the Health/Cleanup destination. Registry reads and backup manifests reject ambiguous or damaged data.
+- ViVeTool: verify installation integrity, validate IDs, coordinate mutations, read boot/runtime overrides, resolve known priorities and named headers, disclose shared IDs, auto-refresh on open and after changes. Twenty new research entries are read-only and not certified for activation.
+- Unified backup-first network reset with explicit per-step/partial outcomes, protected driver import staging and atomic backup verification; improved WSL inventory and mutation ownership, clipboard contention, memory-trim eligibility, process handle disposal, lifecycle cleanup and servicing output resilience.
+- Auto sign-in: no new plaintext Winlogon password storage or collection in GearWin. Malformed release metadata is rejected, update checks are cancellable, stale offers are rejected, and installer launch is blocked during conflicting maintenance.
+- Installer: the approved intro starts automatically without a checkbox after copying files, before relaunch; silent updates skip it. Added publish-time SHA256 verification and foreground playback handling. Full version 7.1.0.2 is used by application, installer and updater.
+- In-app version history supplements the existing 7.1.0 entry in all 14 supported languages. Native video/audio, physical hardware and final candidate certification remain pending.
+
 ## 7.1.0 refresh (build 7.1.0.2)
 - New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
 - The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
