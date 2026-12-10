@@ -92,6 +92,8 @@ namespace OptimizerWpf.Views
             ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
             ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
             ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
+            ViveFeatureState.Mixed => LanguageService.T("Health_WinREStatusUnknown") + " · Mixed",
+            ViveFeatureState.Default => LanguageService.T("Health_WinREStatusUnknown") + " · Default (0)",
             _ => LanguageService.T("Health_WinREStatusUnknown"),
         };
 
@@ -102,20 +104,28 @@ namespace OptimizerWpf.Views
                 row.StateText = LanguageService.T("Vive_Checking");
                 row.ObservationText = "";
             }
-            var observations = await ViveToolService.ObserveIdsAsync(
-                _rows.SelectMany(r => r.Feature.Ids), ViveToolService.QueryStateAsync, _windowLifetime.Token);
+            var observations = await ViveToolService.ObserveConfigurationsAsync(
+                _rows.SelectMany(r => r.Feature.Ids), _windowLifetime.Token);
             if (_closed) return;
+            var runtime = observations.ToDictionary(x => x.Key, x => x.Value.Runtime);
             foreach (var row in _rows)
             {
-                var state = ViveToolService.GroupObservation(row.Feature.Ids, observations);
+                var state = ViveToolService.GroupObservation(row.Feature.Ids, runtime);
                 row.State = state;
                 row.IsOn = state == ViveFeatureState.Enabled;
                 row.StateText = StateLabel(state);
-                // Numeric ID plus the observed configuration label; never infer that
-                // an enabled configuration proves the corresponding UI is active.
+                // The CLI's invariant store/priority identifiers are intentional.
+                // Unknown user evidence must not be interpreted as Microsoft ownership.
                 row.ObservationText = string.Join(System.Environment.NewLine,
-                    row.Feature.Ids.Distinct().Select(id => id + " · " +
-                        StateLabel(observations.TryGetValue(id, out var value) ? value : ViveFeatureState.Unknown)));
+                    row.Feature.Ids.Distinct().Select(id =>
+                    {
+                        var value = observations.TryGetValue(id, out var item) ? item : ViveConfigurationObservation.Unknown;
+                        return id + " · Runtime: " + StateLabel(value.Runtime) +
+                            " · Boot: " + StateLabel(value.Boot) +
+                            System.Environment.NewLine + "User / Runtime: " + StateLabel(value.RuntimeUser) +
+                            " · User / Boot: " + StateLabel(value.BootUser) +
+                            (value.StoreMismatch ? " · Runtime ≠ Boot" : "");
+                    }));
             }
         }
 
