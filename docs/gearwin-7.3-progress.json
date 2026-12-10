@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "f662dd26af3e5742a59304e93e68a54373fad0b8",
-  "lastTestedBaseline": "f08240ce13cd48bae701ea2563ddeac14e95fbca",
+  "sourceCandidate": "b33e832fde739e1399705709e0595a6a7428f14d",
+  "lastTestedBaseline": "6448acbce53dd3ac9d6cd8fb6f3e8af0640cebaf",
   "method": "56 equal checklist units, 8 per existing package; done is implemented for its defined supported scope, no partial credit; verified is bounded acceptance of individual criterion on last tested baseline (or unchanged older E2E evidence), not complete native/release certification; pending or partial/failed evidence receives zero.",
   "totals": {
     "implemented": 36,
-    "verified": 32,
+    "verified": 33,
     "total": 56,
     "fullyAcceptedPackages": 0
   },
@@ -36,7 +36,7 @@
       "id": "GW73-04",
       "title": "ViVeTool",
       "implemented": 6,
-      "verified": 5,
+      "verified": 6,
       "total": 8
     },
     {
@@ -307,8 +307,8 @@
       "package": "GW73-04",
       "task": "Transactional exact prior user override rollback",
       "implementation": "done",
-      "evidence": "pending",
-      "proof": "PASS 13 exact focused 48491563884 5 transaction cases passed. PASS 14 focused 48492786216 passed 2120/2121, sole failure obsolete consent count, seven recovery fixtures passed; PASS 15 zero-attempt and strengthened consent tests still pending at inspection. Native build/crash acceptance separate."
+      "evidence": "focused",
+      "proof": "PASS 15 6448acbc exact focused CI 48493504963 SUCCESS 2122/2122 desktop; all 13 ViveMutationTransactionTests cases passed, including zero-attempt format, partial write rollback, interrupted-prefix recovery, invalid build, unverified readback, failure retention, consent test. No change to transaction code in PASS 16. Bounded supported-scope criterion verified; native build/crash matrix GW73-04-08 remains open."
     },
     {
       "id": "GW73-04-08",
@@ -371,8 +371,8 @@
       "package": "GW73-05",
       "task": "Current exact development security audit and non-admin tests",
       "implementation": "partial",
-      "evidence": "partial",
-      "proof": "Exact PASS 14 security-scan 48492786163 SUCCESS: Defender 2 completed scans, no detection; trace clean, gitleaks no leaks, both projects no known vulnerable packages. PASS 15 exact scan and non-admin native test outstanding."
+      "evidence": "pending",
+      "proof": "Exact PASS 15 security-scan 48493687706 SUCCESS, preceding PASS 14 48492786163 SUCCESS. PASS 16 adds opt-in Windows hosted standard-user fixture using actual protected journal creation, real local standard-user logon/token, read success and write/delete/rename/plant denial, final journal integrity; strict candidate workflow invokes it and removes disposable account. Exact new security CI pending."
     },
     {
       "id": "GW73-05-08",

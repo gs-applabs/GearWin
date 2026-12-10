@@ -21,6 +21,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - ViVeTool interrupted-transaction recovery uses durable pre-write attempt checkpoints, explicit confirmation, exact build and journal review, and verified restoration of admitted members only.
 - Distinguish new zero-attempt journals from legacy records; retain consent checks for all mutation paths. Coalesce hardware scene refresh, release hidden visuals, add native lifecycle/accessible inventory sweep and restore navigation focus when a menu closes.
 - Preserve the last meaningful status completion across transient scope admission, Ready callbacks and language rebuilds; only foreground work defers non-Home page translation.
+- Strict candidate security workflow adds a disposable standard-user test of actual protected operation journal access and integrity.
 
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.

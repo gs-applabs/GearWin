@@ -144,6 +144,32 @@ jobs:
           Expand-Archive gl.zip gl -Force
           ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
 
+      - name: Protected journal ACL under a real standard user
+        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable hosted Windows runner required' }
+          $name = 'gwacl' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+          $password = 'Gw!9a' + [Guid]::NewGuid().ToString('N')
+          Write-Host "::add-mask::$password"
+          $created = $false
+          try {
+            $account = New-LocalUser -Name $name -Password (ConvertTo-SecureString $password -AsPlainText -Force) -Description 'Disposable GearWin ACL fixture'
+            $created = $true
+            $users = Get-LocalGroup -SID 'S-1-5-32-545'
+            if (-not (Get-LocalGroupMember -Group $users | Where-Object { $_.SID -eq $account.SID })) {
+              Add-LocalGroupMember -Group $users -Member $account
+            }
+            $env:GEARWIN_ACL_FIXTURE_ACCOUNT = $name
+            $env:GEARWIN_ACL_FIXTURE_PASSWORD = $password
+            dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~NonAdminJournalAccessTests --logger 'console;verbosity=normal'
+            if ($LASTEXITCODE -ne 0) { throw 'Standard-user journal ACL fixture failed' }
+          } finally {
+            Remove-Item Env:GEARWIN_ACL_FIXTURE_PASSWORD,Env:GEARWIN_ACL_FIXTURE_ACCOUNT -ErrorAction SilentlyContinue
+            if ($created) { Remove-LocalUser -Name $name -ErrorAction Stop }
+          }
+
       - name: Known-vulnerable NuGet packages
         shell: pwsh
         run: |
