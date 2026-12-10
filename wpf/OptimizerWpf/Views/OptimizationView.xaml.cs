@@ -125,7 +125,9 @@ namespace OptimizerWpf.Views
             }
             RebuildUnified();
             ListDriverUpdates.ItemsSource = _driverUpdates;
-            BtnInstallSdi.Visibility = SdioService.FindSdio() == null ? Visibility.Visible : Visibility.Collapsed;
+            // Keep filesystem/PATH discovery out of every composite constructor.
+            BtnInstallSdi.Visibility = Visibility.Collapsed;
+            Loaded += (_, _) => { if (ComboVendor.IsVisible) _ = DiscoverSdioAsync(); };
             ListDriverStore.ItemsSource = _driverStoreEntries;
 
             BorderDriverResults.Visibility = Visibility.Collapsed;   // 6.9.1: οι οδηγοί εμφανίζονται στην ενιαία λίστα ενημερώσεων
@@ -1422,6 +1424,17 @@ namespace OptimizerWpf.Views
         }
 
         // 6.9.3: κουμπί «Εγκατάσταση SDI core» δίπλα στον κατασκευαστή (εμφανίζεται μόνο όταν λείπει το SDIO)
+        private async Task DiscoverSdioAsync()
+        {
+            try
+            {
+                var path = await SdioService.FindSdioAsync();
+                if (IsLoaded && ComboVendor.IsVisible)
+                    BtnInstallSdi.Visibility = path == null ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("SDIO discovery: " + ex.GetType().Name); }
+        }
+
         private async void BtnInstallSdi_Click(object sender, RoutedEventArgs e)
         {
             var btn = (Button)sender;

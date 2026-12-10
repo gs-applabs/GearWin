@@ -68,13 +68,7 @@ namespace OptimizerWpf.Services
 
         public static void CollectGarbage() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
-        // Dispose the local process handle, not the launched application.
-        private static void LaunchSystemTool(string path)
-        {
-            using var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-
-        public static void OpenDeviceManager() => LaunchSystemTool(SystemExecutables.System32("devmgmt.msc"));
+        public static void OpenDeviceManager() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true }); }
         public static void OpenWindowsUpdateTroubleshooter() => ShellLauncher.Open("ms-settings:troubleshoot");
 
         // One systeminfo capture for the report button and the diagnostics bundle.
@@ -161,11 +155,11 @@ namespace OptimizerWpf.Services
         // ===== Εργαλειοθήκη (launchers) =====
 
         public static void OpenSnippingTool() => ShellLauncher.Open("ms-screenclip:");
-        public static void OpenNotepad() => LaunchSystemTool(SystemExecutables.System32("notepad.exe"));
-        public static void OpenCalculator() => LaunchSystemTool(SystemExecutables.System32("calc.exe"));
-        public static void OpenControlPanel() => LaunchSystemTool(SystemExecutables.System32("control.exe"));
-        public static void OpenTaskManager() => LaunchSystemTool(SystemExecutables.System32("taskmgr.exe"));
-        public static void OpenRegistryEditor() => LaunchSystemTool(SystemExecutables.Windows("regedit.exe"));
+        public static void OpenNotepad() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true }); }
+        public static void OpenCalculator() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true }); }
+        public static void OpenControlPanel() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true }); }
+        public static void OpenTaskManager() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("taskmgr.exe")) { UseShellExecute = true }); }
+        public static void OpenRegistryEditor() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.Windows("regedit.exe")) { UseShellExecute = true }); }
 
         [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);
         private const int VK_LWIN = 0x5B, VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_B = 0x42, KEYEVENTF_KEYUP = 0x2;

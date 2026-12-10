@@ -70,7 +70,11 @@ public class NavigationPerformanceTests
                 }
             }
             catch (Exception ex) { error = ex; }
-            finally { window?.Close(); }
+            finally
+            {
+                try { window?.Close(); }
+                catch (Exception ex) { error ??= ex; }
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -87,6 +91,21 @@ public class NavigationPerformanceTests
             runId = Environment.GetEnvironmentVariable("GITHUB_RUN_ID"),
             measuredVisits = measured.Length, warmupVisits = visits.Count(v => v.Round == 0),
             medianMs = Percentile(0.5), p95Ms = Percentile(0.95), maxMs = measured[^1],
+            processorCount = Environment.ProcessorCount,
+            routes = visits.Where(v => v.Round > 0).GroupBy(v => v.Route).Select(g =>
+            {
+                var samples = g.Select(v => v.Milliseconds).OrderBy(v => v).ToArray();
+                return new { route = g.Key, samples = samples.Length, medianMs = samples[samples.Length / 2], maxMs = samples[^1] };
+            }).OrderByDescending(g => g.medianMs).ToArray(),
+            resourceDeltaAfterWarmup = new
+            {
+                privateBytes = resources[^1].PrivateBytes - resources[0].PrivateBytes,
+                handles = resources[^1].Handles - resources[0].Handles,
+                threads = resources[^1].Threads - resources[0].Threads,
+                managedBytes = resources[^1].ManagedBytes - resources[0].ManagedBytes,
+                cpuMachinePercent = 100 * (resources[^1].CpuMilliseconds - resources[0].CpuMilliseconds) /
+                    Math.Max(1, resources[^1].ElapsedMilliseconds - resources[0].ElapsedMilliseconds) / Environment.ProcessorCount
+            },
             resources, visits,
             note = "WPF test host, including test harness and active background reads; no forced GC; not installed-app idle or physical GPU measurement."
         };

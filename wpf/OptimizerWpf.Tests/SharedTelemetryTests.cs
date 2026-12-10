@@ -215,4 +215,26 @@ public class SharedTelemetryTests
     public void FailedGpuCounterReconstructionHasBoundedBackoff(long now, long failure, bool expected)
         => Assert.Equal(expected, SharedTelemetryService.CounterRetryDue(now, failure));
 
+
+    [Fact]
+    public void GameAndDriverDiscoveryDoNotStartInDetachedCompositeConstructors()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = System.IO.Path.Combine(dir!.FullName, "OptimizerWpf");
+        string Read(string path) => System.IO.File.ReadAllText(System.IO.Path.Combine(root, path));
+        var games = Read("Views/GamesMediaView.xaml.cs");
+        Assert.Contains("TweakRowVm.CreateDeferred(GamingTweaksService.GlobalTweaks(),", games);
+        Assert.Contains("if (ListGameTweaks.IsVisible || BtnSaveGameProfile.IsVisible)", games);
+        Assert.Contains("await TweakRowVm.DetectAllAsync(_gameTweakRows, token)", games);
+        Assert.Contains("GameLibraryService.ScanAllAsync().WaitAsync(token)", games);
+        Assert.Contains("if (_gameDetectionPending) return;", games);
+        Assert.Contains("if (_activeScan is { IsCompleted: false }) return _activeScan;", Read("Services/GameLibraryService.cs"));
+        var optimization = Read("Views/OptimizationView.xaml.cs");
+        Assert.DoesNotContain("SdioService.FindSdio()", optimization);
+        Assert.Contains("if (ComboVendor.IsVisible) _ = DiscoverSdioAsync();", optimization);
+        Assert.Contains("if (IsLoaded && ComboVendor.IsVisible)", optimization);
+        Assert.Contains("if (_discovery is { IsCompleted: false }) return _discovery;", Read("Services/SdioService.cs"));
+    }
+
 }

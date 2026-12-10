@@ -304,15 +304,27 @@ namespace OptimizerWpf.Services
 
         // ── Σύνολο ──────────────────────────────────────────────────────────────────────────
 
-        public static Task<IReadOnlyList<GameEntry>> ScanAllAsync() => Task.Run(() =>
+        private static readonly object ScanGate = new();
+        private static Task<IReadOnlyList<GameEntry>>? _activeScan;
+
+        public static Task<IReadOnlyList<GameEntry>> ScanAllAsync()
+        {
+            lock (ScanGate)
+            {
+                if (_activeScan is { IsCompleted: false }) return _activeScan;
+                return _activeScan = Task.Run(ScanAllCore);
+            }
+        }
+
+        private static IReadOnlyList<GameEntry> ScanAllCore()
         {
             var all = new List<GameEntry>();
             foreach (var scan in new Func<IEnumerable<GameEntry>>[] { ScanSteam, ScanEpic, ScanGog, ScanUbisoft, ScanXbox })
             {
                 try { all.AddRange(scan()); } catch { /* ένας launcher που αποτυγχάνει δεν πρέπει να κρύψει τους άλλους */ }
             }
-            return (IReadOnlyList<GameEntry>)all.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        });
+            return all.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
 
         // Μέγεθος φακέλου για launchers που δεν το δίνουν στο manifest (GOG/Ubisoft/Xbox) - υπολογίζεται ΜΟΝΟ όταν
         // το ζητήσει ο χρήστης (μπορεί να είναι αργό σε μεγάλα παιχνίδια).

@@ -17,6 +17,20 @@ namespace OptimizerWpf.Services
     // ΜΗ ΕΠΑΛΗΘΕΥΜΕΝΟ σε πραγματικό υπολογιστή: το σύνολο εντολών προέρχεται από την τεκμηρίωση, δεν εκτελέστηκε εδώ.
     public static class SdioService
     {
+        private static readonly object DiscoveryGate = new();
+        private static Task<string?>? _discovery;
+
+        // PATH can contain slow removable or remote directories. Share only
+        // in-flight discovery; an explicit subsequent request observes changes.
+        internal static Task<string?> FindSdioAsync()
+        {
+            lock (DiscoveryGate)
+            {
+                if (_discovery is { IsCompleted: false }) return _discovery;
+                return _discovery = Task.Run(FindSdio);
+            }
+        }
+
         public static string? FindSdio()
         {
             var links = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links", "sdio.exe");

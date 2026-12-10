@@ -145,7 +145,7 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - name: Measure exact responsiveness candidate navigation and process resources
-        if: github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness'
+        if: ${{ !cancelled() && github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' }}
         shell: pwsh
         run: |
           $env:GEARWIN_NAV_PERF = Join-Path $env:RUNNER_TEMP 'gearwin-focused/navigation-performance.json'

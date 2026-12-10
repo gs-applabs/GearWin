@@ -85,6 +85,8 @@ namespace OptimizerWpf.Views
         private List<TweakRowVm> _gameTweakRows = new();
 
         private readonly ViewLifetime _lifetime;
+        private bool _gameDetectionPending;
+        private bool _gameScanInFlight;
 
         public GamesMediaView()
         {
@@ -98,7 +100,7 @@ namespace OptimizerWpf.Views
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
             CmbGpuPref.SelectedIndex = 0;
-            _gameTweakRows = GamingTweaksService.GlobalTweaks().Select(t => new TweakRowVm(t, "Gaming")).ToList();
+            _gameTweakRows = TweakRowVm.CreateDeferred(GamingTweaksService.GlobalTweaks(), "Gaming", startDetection: false);
             ListGameTweaks.ItemsSource = _gameTweakRows;
             _gamesLoading = false;
             ShowDriverFreshnessHint();
@@ -106,6 +108,29 @@ namespace OptimizerWpf.Views
             if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); }
             else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
+            Loaded += async (_, _) =>
+            {
+                // Composite navigation removes other sections before Loaded.
+                if (ListGameTweaks.IsVisible || BtnSaveGameProfile.IsVisible)
+                {
+                    var token = _lifetime.Token;
+                    _gameDetectionPending = true;
+                    ListGameTweaks.IsEnabled = false;
+                    BtnSaveGameProfile.IsEnabled = false;
+                    BtnChooseExe.IsEnabled = false;
+                    try { await TweakRowVm.DetectAllAsync(_gameTweakRows, token); }
+                    finally
+                    {
+                        if (!token.IsCancellationRequested)
+                        {
+                            _gameDetectionPending = false;
+                            ListGameTweaks.IsEnabled = true;
+                            BtnChooseExe.IsEnabled = true;
+                            BtnSaveGameProfile.IsEnabled = !string.IsNullOrEmpty(TxtGameExe.Text);
+                        }
+                    }
+                }
+            };
             Loaded += async (_, _) =>
             {
                 if (ListDisplays.IsVisible || ListCodecs.IsVisible)
@@ -131,13 +156,27 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task ScanGamesAsync()
         {
+            if (_gameScanInFlight) return;
+            _gameScanInFlight = true;
+            var token = _lifetime.Token;
             BtnScanGames.IsEnabled = false;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
             using var busy = StatusService.BeginKeyScope("Games_Scanning");
-            try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
-            catch (Exception ex) { TxtGamesSummary.Text = UserError.Text(ex); }
-            finally { busy.EndKey("Ready"); BtnScanGames.IsEnabled = true; }
-            ApplyFilter();
+            try
+            {
+                var games = await GameLibraryService.ScanAllAsync().WaitAsync(token);
+                if (token.IsCancellationRequested) return;
+                _allGames = s_gamesCache = games;
+                ApplyFilter();
+                busy.EndKey("Adv_Completed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex);
+            }
+            finally { _gameScanInFlight = false; BtnScanGames.IsEnabled = true; }
         }
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
@@ -204,7 +243,7 @@ namespace OptimizerWpf.Views
             CmbGpuPref.SelectedIndex = (int)pref;
             ChkDisableFso.IsChecked = GamingTweaksService.GetFullscreenOptimizationsDisabled(dlg.FileName);
             BtnApplyGameSettings.IsEnabled = true;
-            BtnSaveGameProfile.IsEnabled = true;
+            BtnSaveGameProfile.IsEnabled = !_gameDetectionPending;
             BtnLoadGameProfile.IsEnabled = GameProfileService.HasProfile(dlg.FileName);
             TxtGameSettingsStatus.Text = !BtnLoadGameProfile.IsEnabled && GameProfileService.HasLegacyProfile(dlg.FileName)
                 ? LanguageService.T("Game_LegacyProfile") : "";
@@ -216,6 +255,7 @@ namespace OptimizerWpf.Views
 
         private void BtnSaveGameProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_gameDetectionPending) return;
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
             var data = new GameProfileData
@@ -235,6 +275,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnLoadGameProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_gameDetectionPending) return;
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
             var data = GameProfileService.Load(exe);
