@@ -43,8 +43,15 @@ namespace OptimizerWpf.Views
 
         private void ReportFailure(System.Exception ex)
         {
+            if (_closed) return;
+            InvalidateAllRows();
+            if (ex is System.OperationCanceledException)
+            {
+                TxtStatus.Text = LanguageService.T("Err_Cancelled");
+                return;
+            }
             System.Diagnostics.Trace.TraceWarning("ViVeTool operation failed: " + ex.GetType().Name);
-            if (!_closed) TxtStatus.Text = LanguageService.T("Vive_ExecFailedShortMsg");
+            TxtStatus.Text = LanguageService.T("Vive_ExecFailedShortMsg");
         }
 
         public ViveToolWindow()
@@ -104,8 +111,12 @@ namespace OptimizerWpf.Views
                 row.StateText = LanguageService.T("Vive_Checking");
                 row.ObservationText = "";
             }
+            // Bound admission of new CLI reads; an already-started command retains
+            // its existing process timeout. Never abort a feature mutation.
+            using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+            refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
             var observations = await ViveToolService.ObserveConfigurationsAsync(
-                _rows.SelectMany(r => r.Feature.Ids), _windowLifetime.Token);
+                _rows.SelectMany(r => r.Feature.Ids), refresh.Token);
             if (_closed) return;
             var runtime = observations.ToDictionary(x => x.Key, x => x.Value.Runtime);
             foreach (var row in _rows)
@@ -179,7 +190,6 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
-                if (!_closed) InvalidateAllRows();
                 ReportFailure(ex);
             }
             finally { EndOperation(); }
@@ -219,7 +229,7 @@ namespace OptimizerWpf.Views
                 activity.End(LanguageService.T("Ready"));
                 await OfferRestartAsync($"Feature ID {id}");
             }
-            catch (System.Exception ex) { if (!_closed) InvalidateAllRows(); ReportFailure(ex); }
+            catch (System.Exception ex) { ReportFailure(ex); }
             finally { EndOperation(); }
         }
 
