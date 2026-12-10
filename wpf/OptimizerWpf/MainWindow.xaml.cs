@@ -218,7 +218,7 @@ public partial class MainWindow : Window
             // 6.9.4: οι περιγραφές των καρτελών φαίνονται ΠΑΝΤΑ και οι καρτέλες μένουν σε ΜΙΑ γραμμή: αν δεν χωράνε, μικραίνει σταδιακά το
             // padding/γράμμα (18/13 -> 4/10)· μόνο αν ούτε έτσι χωράνε μένει η οριζόντια κύλιση (με όλα τα κείμενα ορατά).
             foreach (var (tab, label) in tabs) { label.Visibility = Visibility.Visible; tab.ToolTip = null; }
-            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
+            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 11.0, 1.0) })
             {
                 foreach (var (tab, label) in tabs) { tab.Padding = new Thickness(pad, 9, pad, 9); tab.Margin = new Thickness(0, 0, gap, 0); label.FontSize = size; }
                 TabStripScroll.UpdateLayout();
@@ -232,6 +232,18 @@ public partial class MainWindow : Window
     // GEARWIN.MD: όταν η λωρίδα καρτελών δεν χωράει, η ρόδα του ποντικιού με hover να την κυλάει -
     // το ScrollViewer δέχεται wheel μόνο κατακόρυφα από προεπιλογή, εδώ είναι καθαρά οριζόντια λωρίδα
     // (VerticalScrollBarVisibility="Disabled"), οπότε προωθείται απευθείας σε οριζόντια κύλιση.
+    private void RevealSelectedTab()
+    {
+        if (TabStripScroll.Visibility != Visibility.Visible) return;
+        var tag = _currentTabTag;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_currentTabTag != tag || TabStripScroll.Visibility != Visibility.Visible) return;
+            var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(tab => (string?)tab.Tag == tag);
+            selected?.BringIntoView();
+        }), DispatcherPriority.Loaded);
+    }
+
     private void TabStripScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (TabStripScroll.ScrollableWidth <= 0) return;
@@ -902,6 +914,7 @@ public partial class MainWindow : Window
             current.SelectPage(subPage);
             RecordNavigation();
             SyncRailSelection();
+            RevealSelectedTab();
             return;
         }
         // Only the Home/Optimization tabs are fully ported so far - every other tab shows a labeled
@@ -929,6 +942,7 @@ public partial class MainWindow : Window
         } else ContentHost.Opacity = 1;
         SyncRailSelection();
         AdaptTabStripToWidth();
+        RevealSelectedTab();
         Dispatcher.BeginInvoke(new Action(() => App.NameUnlabelledToggles(ContentHost)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
