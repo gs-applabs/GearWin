@@ -13,6 +13,7 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<ViveFeatureRow> _rows = new();
         private bool _busy;
         private bool _closed;
+        private readonly System.Threading.CancellationTokenSource _windowLifetime = new();
 
         private bool TryBegin()
         {
@@ -26,7 +27,7 @@ namespace OptimizerWpf.Views
         private void EndOperation()
         {
             _busy = false;
-            if (_closed) return;
+            if (_closed) { _windowLifetime.Dispose(); return; }
             ListFeatures.IsEnabled = true;
             BtnRefreshAll.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = true;
         }
@@ -34,6 +35,9 @@ namespace OptimizerWpf.Views
         protected override void OnClosed(System.EventArgs e)
         {
             _closed = true;
+            _windowLifetime.Cancel();
+            // A read already inside the CLI is bounded; do not terminate a mutation.
+            if (!_busy) _windowLifetime.Dispose();
             base.OnClosed(e);
         }
 
@@ -83,24 +87,35 @@ namespace OptimizerWpf.Views
             finally { EndOperation(); }
         }
 
+        private static string StateLabel(ViveFeatureState state) => state switch
+        {
+            ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
+            ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
+            ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
+            _ => LanguageService.T("Health_WinREStatusUnknown"),
+        };
+
         private async System.Threading.Tasks.Task RefreshRowsAsync()
         {
             foreach (var row in _rows)
             {
                 row.StateText = LanguageService.T("Vive_Checking");
-                var state = await ViveToolService.QueryGroupAsync(row.Feature.Ids);
-                if (_closed) return;
+                row.ObservationText = "";
+            }
+            var observations = await ViveToolService.ObserveIdsAsync(
+                _rows.SelectMany(r => r.Feature.Ids), ViveToolService.QueryStateAsync, _windowLifetime.Token);
+            if (_closed) return;
+            foreach (var row in _rows)
+            {
+                var state = ViveToolService.GroupObservation(row.Feature.Ids, observations);
                 row.State = state;
                 row.IsOn = state == ViveFeatureState.Enabled;
-                row.StateText = state switch
-                {
-                    ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
-                    ViveFeatureState.Disabled => LanguageService.T("Health_WinREStatusDisabled"),
-                    ViveFeatureState.NotFound => LanguageService.T("Vive_StateNotFoundInBuild"),
-                    ViveFeatureState.Mixed => LanguageService.T("Health_WinREStatusUnknown") + " (Mixed)",
-                    ViveFeatureState.Default => LanguageService.T("Health_WinREStatusUnknown") + " (Default)",
-                    _ => LanguageService.T("Health_WinREStatusUnknown"),
-                };
+                row.StateText = StateLabel(state);
+                // Numeric ID plus the observed configuration label; never infer that
+                // an enabled configuration proves the corresponding UI is active.
+                row.ObservationText = string.Join(System.Environment.NewLine,
+                    row.Feature.Ids.Distinct().Select(id => id + " · " +
+                        StateLabel(observations.TryGetValue(id, out var value) ? value : ViveFeatureState.Unknown)));
             }
         }
 
@@ -113,6 +128,7 @@ namespace OptimizerWpf.Views
                 row.State = ViveFeatureState.Unknown;
                 row.IsOn = false;
                 row.StateText = LanguageService.T("Vive_StateUnknownPress");
+                row.ObservationText = "";
             }
         }
 
@@ -221,6 +237,13 @@ namespace OptimizerWpf.Views
         {
             get => _stateText;
             set { _stateText = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StateText))); }
+        }
+
+        private string _observationText = "";
+        public string ObservationText
+        {
+            get => _observationText;
+            set { _observationText = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ObservationText))); }
         }
 
         private bool _isOn;
