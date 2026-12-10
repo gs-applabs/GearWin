@@ -422,6 +422,17 @@ namespace OptimizerWpf.Services
             return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
         }
 
+        // An external CLI may survive the parent application crash. Do not
+        // race it during recovery, or claim that an unknown process is safe.
+        private static bool NoRunningViveTool()
+        {
+            Process[] processes;
+            try { processes = Process.GetProcessesByName("vivetool"); }
+            catch { return false; }
+            try { return processes.Length == 0; }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
+
         internal static Task<ViveMutationOutcome> RecoverPendingAsync(ViveMutationJournal reviewed) =>
             GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
             {
@@ -430,7 +441,7 @@ namespace OptimizerWpf.Services
                     // Re-read under the same cross-process mutation lease. Never
                     // execute an outdated preview or recover a different build.
                     var pending = ReadPendingRecovery();
-                    if (pending == null || pending != reviewed) return ViveMutationOutcome.RecoveryRequired;
+                    if (pending == null || pending != reviewed || !NoRunningViveTool()) return ViveMutationOutcome.RecoveryRequired;
                     return await ViveMutationTransaction.RecoverAsync(pending, Environment.OSVersion.Version.Build,
                         ReadUserStoreAsync, WriteUserOverrideAsync, () => File.Delete(JournalPath)).ConfigureAwait(false);
                 }
@@ -454,6 +465,7 @@ namespace OptimizerWpf.Services
                 {
                     if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
                         return ViveMutationOutcome.RecoveryRequired;
+                    if (!NoRunningViveTool()) return ViveMutationOutcome.Refused;
                     foreach (var id in values)
                         if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
                             return ViveMutationOutcome.Refused;
