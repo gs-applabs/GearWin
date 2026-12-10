@@ -323,12 +323,32 @@ namespace OptimizerWpf.Services
             return ParseQueryState(await RunCommandAsync($"/query /store:runtime /id:{id}"), id);
         }
 
+        // One observation per distinct ID per refresh. Never persist these
+        // results or reuse them as authorization for a mutation.
+        internal static async Task<IReadOnlyDictionary<string, ViveFeatureState>> ObserveIdsAsync(
+            IEnumerable<string> ids, Func<string, Task<ViveFeatureState>> query,
+            CancellationToken cancellationToken = default)
+        {
+            var results = new Dictionary<string, ViveFeatureState>(StringComparer.Ordinal);
+            foreach (var id in ids.Distinct(StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                results[id] = ValidId(id) ? await query(id).ConfigureAwait(false) : ViveFeatureState.Unknown;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return results;
+        }
+
+        internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
+            IReadOnlyDictionary<string, ViveFeatureState> observations) =>
+            CombineStates(ids.Distinct(StringComparer.Ordinal).Select(id =>
+                observations.TryGetValue(id, out var state) ? state : ViveFeatureState.Unknown));
+
         internal static async Task<ViveFeatureState> QueryGroupAsync(IEnumerable<string> ids)
         {
-            var results = new List<ViveFeatureState>();
-            foreach (var id in ids.Distinct(StringComparer.Ordinal))
-                results.Add(await QueryStateAsync(id).ConfigureAwait(false));
-            return CombineStates(results);
+            var values = ids.ToArray();
+            var observations = await ObserveIdsAsync(values, QueryStateAsync).ConfigureAwait(false);
+            return GroupObservation(values, observations);
         }
 
         public static Task<string?> EnableAsync(IEnumerable<string> ids) => ChangeAsync(ids, true);
