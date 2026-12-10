@@ -6,6 +6,12 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased — 7.3.0-dev.1
+- Development candidate, not a published release. Inherits the latest 7.1.0.2 maintenance fixes.
+- Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
+- Optional schematic hardware visualization with existing telemetry and accessible text fallback.
+- Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.
+
 ## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
 - Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).

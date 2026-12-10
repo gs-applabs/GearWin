@@ -106,6 +106,29 @@ namespace OptimizerWpf.Tests
             Assert.Equal(expected, SelfUpdateService.IsPublishedUpdateNewer(tag, ReleaseVersion.ParseOrNull(current)!));
 
         [Fact]
+        public void FourPartFallbackAndDevelopmentVersionPreserveUpdateOrdering()
+        {
+            var maintenance = ReleaseVersion.FromVersion(new Version(7, 1, 0, 2));
+            Assert.Equal("7.1.0.2", maintenance.ToString());
+            Assert.True(maintenance > ReleaseVersion.ParseOrNull("7.1.0")!);
+            var candidate = ReleaseVersion.ParseOrNull("7.3.0-dev.1")!;
+            Assert.True(candidate > maintenance);
+            Assert.True(SelfUpdateService.IsPublishedUpdateNewer("v7.3.0", candidate));
+        }
+
+        [Fact]
+        public void DevelopmentInstallerFileVersionMatchesAssemblyAndVisibleVersion()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = Assert.Single(project.Descendants("FileVersion")).Value;
+            var assemblyVersion = Assert.Single(project.Descendants("AssemblyVersion")).Value;
+            Assert.Equal(fileVersion, assemblyVersion);
+            var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
+            Assert.Contains("VersionInfoVersion=" + fileVersion, installer);
+            Assert.Equal("v" + ProjectVersion(), OptimizerWpf.App.DisplayVersion);
+        }
+
+        [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()
         {
             var ver = ProjectVersion();
