@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "date": "2026-12-10",
-  "sourceCandidate": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
-  "lastTestedBaseline": "c485c3e9ab1c57b0b3ac989831aec33c4c8a4c86",
-  "method": "56 equal checklist units; done/verified only for bounded supported criteria; partial or open earns zero. PASS 18 focused, installer and security passed; native focus failed at inspection. PASS 19 changes await exact CI.",
+  "sourceCandidate": "c3799ccded421c94c40b7d771517d9ae730dc7d5",
+  "lastTestedBaseline": "aa89cdb21ba64799fc0bed8a4d8866299cbdb7fd",
+  "method": "56 equal checklist units; partial earns zero. PASS 20 4/4 CI success, PASS 21 focused/security passed, PASS 22 security passed and other CI active. QA history repair awaiting exact native evidence.",
   "totals": {
     "implemented": 39,
     "verified": 39,
@@ -108,7 +108,7 @@
       "task": "Per-layout persistence and focus restoration",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 native Windows 2025 48501140017 FAILED: hidden sidebar stranded navigation focus. PASS 19 transfers focus before collapse and rechecks after layout; retains original assertion with diagnostics. Horizontal and sidebar close paths share focus helper. Exact new native CI pending."
+      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners, prior sidebar-left focus failure fixed. PASS 21 extends to sidebar-right, actual horizontal strip opening and collapse, editor focus retention and real isolated settings-file roundtrips for four layouts; exact new test pending."
     },
     {
       "id": "GW73-01-07",
@@ -116,7 +116,7 @@
       "task": "Complete native screenshot, contrast and compact matrix",
       "implementation": "partial",
       "evidence": "partial",
-      "proof": "PASS 17 exact native 48499863802 succeeded on both runners with 364 page visits, 221 screenshots, 800 status layouts, zero binding errors, functional failures and Greek spill each. PASS 19 adds actual status brush contrast 4.5:1 across all 800 combinations, 50 compact theme screenshots and correct horizontal-enabled state. Complete broader UI contrast/compact acceptance pending."
+      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners: each 364 pages, 221 page screenshots, 800 status layout and contrast cases, 50 compact theme screenshots, zero binding/functional/Greek spill errors. Broader all-control contrast and compact coverage remain open."
     },
     {
       "id": "GW73-01-08",
@@ -180,7 +180,7 @@
       "task": "All user-facing operation results audited for language/ownership",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open."
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending. PASS 21 health servicing operations now retain translated action and result keys, including cancellation, with literal DISM label preserved, and regression. Full audit and exact new tests pending. PASS 22 represents update-run summaries as immutable catalog/literal fragments in the same bounded result store, preserving literal names and re-rendering keys on language change; startup toggle result uses same mechanism. Added regression. Remaining audit open. PASS 24 WPF native 48506369322 found stale Greek activity history in en/Home#0; QA candidate patch stores immutable active catalog keys and localized template arguments, omits idle/completion from action history, re-renders on language switch. Unstructured literal history and full audit remain open."
     },
     {
       "id": "GW73-02-08",
@@ -252,7 +252,7 @@
       "task": "Measure hidden/idle CPU GPU memory budgets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance."
+      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open."
     },
     {
       "id": "GW73-04-01",
@@ -420,7 +420,7 @@
       "task": "Verify upstream WPF contract/version compatibility",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Public Opsis.UI 0.7.0 2126ca84 CI 48502087703 success; public WPF frozen candidate 020d781f CI 47690135934 failure; independent WPF bd916ce1 also failed. No certified binary substitution."
+      "proof": "48504618862 frozen artifact passed; Chronikologio, PGK, Kombos, HELLENIKA passed. GearWin failed MSB4100 malformed regex condition before compilation. QA commit edbd5df3 replaces malformed condition with exact frozen hash and includes PASS 20 source status fixes; upstream b8ed5d10 triggers 48506369322. Production remains unchanged. PASS 22 48506369322 artifact and four consumers passed; GearWin build and existing application tests passed (native sweep in progress at inspection). No adoption before native and private/full acceptance gates. PASS 24 48506369322 failed native only: 364 pages, 800 status contrast cases, zero binding/functional errors, 2 Greek history rows. Other four consumers passed. Existing QA branch reconciled to PASS22 and repaired history localization, no production adoption."
     },
     {
       "id": "GW73-06-06",
@@ -428,7 +428,7 @@
       "task": "Integrate certified shared binary",
       "implementation": "open",
       "evidence": "open",
-      "proof": "Upstream gate outstanding"
+      "proof": "Exact candidate tested separately on existing fix/r3-wpf061-exact-candidate branch; production development branch retains existing shared token dictionary until native/cross-consumer acceptance."
     },
     {
       "id": "GW73-06-07",
@@ -444,7 +444,7 @@
       "task": "Full native integration and version pin acceptance",
       "implementation": "open",
       "evidence": "open",
-      "proof": "No accepted shared binary"
+      "proof": "48504618862 failed before GearWin native; retriggered 48506369322 on corrected exact QA source. No accepted production binary."
     },
     {
       "id": "GW73-07-01",
@@ -500,7 +500,7 @@
       "task": "Full native release and VM gates",
       "implementation": "partial",
       "evidence": "partial",
-      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open."
+      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open."
     },
     {
       "id": "GW73-07-08",

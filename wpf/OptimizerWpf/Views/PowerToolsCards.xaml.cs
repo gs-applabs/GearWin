@@ -99,7 +99,8 @@ namespace OptimizerWpf.Views
             // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
             if (ok)
             {
-                StatusService.Report(row.IsEnabled ? $"{row.Item.Name}{LanguageService.T("Sys_StartupEnabledSuffix")}" : $"{row.Item.Name}{LanguageService.T("Sys_StartupDisabledSuffix")}");
+                StatusService.ReportParts(StatusService.Part.Literal(row.Item.Name),
+                    StatusService.Part.Key(row.IsEnabled ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix"));
             }
             else
             {

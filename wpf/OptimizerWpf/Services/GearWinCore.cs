@@ -268,28 +268,28 @@ internal static class GearWinCore
         return null;
     }
 
-    private static string WorkLabel(CoreWork kind) => kind switch
+    private static string WorkLabelKey(CoreWork kind) => kind switch
     {
-        CoreWork.CleanupScan => LanguageService.T("Core_CleanupScan"),
-        CoreWork.Cleanup => LanguageService.T("Core_Cleanup"),
-        CoreWork.Memory => LanguageService.T("Core_Memory"),
-        CoreWork.Repair => LanguageService.T("Core_Repair"),
-        CoreWork.UpdateScan => LanguageService.T("Core_UpdateScan"),
-        CoreWork.Backup => LanguageService.T("Core_Backup"),
-        CoreWork.Registry => LanguageService.T("Core_Registry"),
-        CoreWork.HealthScan => LanguageService.T("Core_HealthScan"),
-        CoreWork.SoftwareChange => LanguageService.T("Core_SoftwareChange"),
-        CoreWork.ProfileChange => LanguageService.T("Core_ProfileChange"),
-        CoreWork.NetworkChange => LanguageService.T("Core_NetworkChange"),
-        CoreWork.StartupChange => LanguageService.T("Core_StartupChange"),
-        CoreWork.Diagnostics => LanguageService.T("Core_Diagnostics"),
-        CoreWork.SystemSnapshot => LanguageService.T("Core_SystemSnapshot"),
-        CoreWork.ProcessSnapshot => LanguageService.T("Core_ProcessSnapshot"),
-        CoreWork.Benchmark => LanguageService.T("Core_Benchmark"),
-        CoreWork.FileProtection => LanguageService.T("Core_FileProtection"),
-        CoreWork.TransferScan => LanguageService.T("Core_TransferScan"),
-        CoreWork.TweakChange => LanguageService.T("Core_TweakChange"),
-        _ => LanguageService.T("Core_HardwareCheck")
+        CoreWork.CleanupScan => "Core_CleanupScan",
+        CoreWork.Cleanup => "Core_Cleanup",
+        CoreWork.Memory => "Core_Memory",
+        CoreWork.Repair => "Core_Repair",
+        CoreWork.UpdateScan => "Core_UpdateScan",
+        CoreWork.Backup => "Core_Backup",
+        CoreWork.Registry => "Core_Registry",
+        CoreWork.HealthScan => "Core_HealthScan",
+        CoreWork.SoftwareChange => "Core_SoftwareChange",
+        CoreWork.ProfileChange => "Core_ProfileChange",
+        CoreWork.NetworkChange => "Core_NetworkChange",
+        CoreWork.StartupChange => "Core_StartupChange",
+        CoreWork.Diagnostics => "Core_Diagnostics",
+        CoreWork.SystemSnapshot => "Core_SystemSnapshot",
+        CoreWork.ProcessSnapshot => "Core_ProcessSnapshot",
+        CoreWork.Benchmark => "Core_Benchmark",
+        CoreWork.FileProtection => "Core_FileProtection",
+        CoreWork.TransferScan => "Core_TransferScan",
+        CoreWork.TweakChange => "Core_TweakChange",
+        _ => "Core_HardwareCheck"
     };
 
     // Nested read leases can be started by view reconstruction; user actions
@@ -301,7 +301,7 @@ internal static class GearWinCore
     internal static async Task<IDisposable> EnterAsync(CoreWork kind, CorePriority priority = CorePriority.User, CancellationToken ct = default,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "")
     {
-        var status = StatusService.BeginLocalizedScope(() => string.Format(LanguageService.T("Core_WaitingStatus"), WorkLabel(kind)), background: IsBackgroundStatus(kind, priority));
+        var status = StatusService.BeginCatalogScope("Core_WaitingStatus", WorkLabelKey(kind), background: IsBackgroundStatus(kind, priority));
         IDisposable? local = null, process = null;
         try
         {
@@ -311,7 +311,7 @@ internal static class GearWinCore
                 process = await CoreProcessLease.AcquireAsync(CoreProcessLease.Name, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
             }
             ct.ThrowIfCancellationRequested();
-            status.UpdateLocalized(() => string.Format(LanguageService.T("Core_RunningStatus"), WorkLabel(kind)));
+            status.UpdateCatalog("Core_RunningStatus", WorkLabelKey(kind));
             var work = process == null ? local : new CombinedLease(local, process);
             return new CombinedLease(status, work);
         }

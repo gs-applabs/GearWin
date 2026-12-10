@@ -14,6 +14,8 @@ namespace OptimizerWpf.Services
         {
             public string Message = "";
             internal Func<string>? Render;
+            internal string? HistoryKey;
+            internal string? HistoryArgumentKey;
             internal string Display
             {
                 get
@@ -43,15 +45,26 @@ namespace OptimizerWpf.Services
 
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
-        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null)
+        // Catalog and literal fragments stay immutable in the existing result store.
+        internal readonly record struct Part(string Value, bool IsKey = false)
         {
-            internal bool HasValue => !string.IsNullOrWhiteSpace(Value);
+            internal static Part Key(string key) => new(key, true);
+            internal static Part Literal(string value) => new(value);
+            internal string Display => IsKey ? LanguageService.T(Value) : Value;
+        }
+        internal static string RenderParts(IEnumerable<Part> parts) => string.Concat(parts.Select(p => p.Display));
+
+        private readonly record struct ResultText(string? Value, bool IsKey = false, string[]? Arguments = null, string? Suffix = null, string? Label = null, bool LabelIsKey = false, string? Separator = null, Part[]? Parts = null)
+        {
+            internal bool HasValue => Parts is { Length: > 0 } || !string.IsNullOrWhiteSpace(Value);
             internal string Display
             {
                 get
                 {
                     if (!HasValue) return "";
+                    if (Parts != null) return Bound(RenderParts(Parts));
                     var text = IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!);
+                    if (Label != null) text = (LabelIsKey ? LanguageService.T(Label) : Label) + Separator + text;
                     if (Arguments == null) return Bound(text + Suffix);
                     try { return Bound(string.Format(text, Arguments.Cast<object>().ToArray())); }
                     catch (FormatException) { return Bound(text + " " + string.Join(" ", Arguments)); }
@@ -60,7 +73,29 @@ namespace OptimizerWpf.Services
             internal static ResultText Literal(string value) => new(Bound(value));
             internal static ResultText Key(string key) => new(key, true);
             internal static ResultText KeySuffix(string key, string suffix) => new(key, true, Suffix: Bound(suffix));
+            internal static ResultText LabeledKey(string label, bool labelIsKey, string separator, string key) =>
+                new(key, true, Label: Bound(label), LabelIsKey: labelIsKey, Separator: Bound(separator));
+            internal static ResultText Composite(IEnumerable<Part> parts) =>
+                new(null, Parts: parts.Take(128).Select(p => new Part(Bound(p.Value), p.IsKey)).ToArray());
             internal static ResultText Format(string key, string[] arguments) => new(key, true, arguments.Select(Bound).ToArray());
+        }
+
+        // Historical activity is a snapshot of active scopes, not a copy of the
+        // rendered aggregate (which includes idle Ready, notices and old results).
+        // Keep only immutable keys or bounded literal observations, never delegates.
+        internal readonly record struct ActivityLabel(string Value, bool IsKey = false, string? ArgumentKey = null)
+        {
+            internal string Display
+            {
+                get
+                {
+                    if (!IsKey) return Value;
+                    var text = LanguageService.T(Value);
+                    if (ArgumentKey == null) return text;
+                    try { return string.Format(text, LanguageService.T(ArgumentKey)); }
+                    catch (FormatException) { return text + " " + LanguageService.T(ArgumentKey); }
+                }
+            }
         }
 
         internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent, int ForegroundCount, string Completion);
@@ -75,16 +110,21 @@ namespace OptimizerWpf.Services
         public static (string Message, bool Busy) Snapshot() => Shared.Snapshot();
         internal static (int Count, string[] Active, string Notice, string[] Recent) Details() => Shared.Details();
         internal static StatusFrame Capture() => Shared.Capture();
+        internal static ActivityLabel[] CaptureActivityHistory() => Shared.CaptureActivityHistory();
         public static void SetBusy(string message) => Shared.SetBusy(message);
         public static void SetIdle(string message) => Shared.SetIdle(message);
         public static void Report(string message) => Shared.Report(message);
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         internal static void ReportFormat(string key, params string[] arguments) => Shared.ReportFormat(key, arguments);
+        internal static void ReportParts(params Part[] parts) => Shared.ReportParts(parts);
         public static int ActiveCount => Shared.ActiveCount;
         internal static int ForegroundCount => Shared.ForegroundCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
         internal static Scope BeginLocalizedScope(Func<string> render, bool background = false) => Shared.BeginScope("", render, background);
-        internal static Scope BeginKeyScope(string key, bool background = false) => BeginLocalizedScope(() => LanguageService.T(key), background);
+        internal static Scope BeginKeyScope(string key, bool background = false) =>
+            Shared.BeginScope("", () => LanguageService.T(key), background, key);
+        internal static Scope BeginCatalogScope(string templateKey, string argumentKey, bool background = false) =>
+            Shared.BeginScope("", () => string.Format(LanguageService.T(templateKey), LanguageService.T(argumentKey)), background, templateKey, argumentKey);
 
         public sealed class Scope : IDisposable
         {
@@ -94,11 +134,16 @@ namespace OptimizerWpf.Services
             internal Scope(State owner, Entry item) { _owner = owner; Item = item; }
             public void Update(string message) => _owner.Update(this, message);
             internal void UpdateLocalized(Func<string> render) => _owner.Update(this, "", render);
-            internal void UpdateKey(string key) => UpdateLocalized(() => LanguageService.T(key));
+            internal void UpdateKey(string key) => _owner.Update(this, "", () => LanguageService.T(key), key);
+            internal void UpdateCatalog(string templateKey, string argumentKey) =>
+                _owner.Update(this, "", () => string.Format(LanguageService.T(templateKey), LanguageService.T(argumentKey)), templateKey, argumentKey);
             public void End(string finalMessage) => _owner.End(this, finalMessage);
             internal void EndKey(string key) => _owner.EndKey(this, key);
             internal void EndFormat(string key, params string[] arguments) => _owner.EndFormat(this, key, arguments);
             internal void EndKeySuffix(string key, string suffix) => _owner.EndKeySuffix(this, key, suffix);
+            internal void EndLabeledKey(string label, bool labelIsKey, string separator, string key) =>
+                _owner.EndLabeledKey(this, label, labelIsKey, separator, key);
+            internal void EndParts(IEnumerable<Part> parts) => _owner.EndParts(this, parts);
             public void Dispose() => End("");
         }
 
@@ -171,6 +216,22 @@ namespace OptimizerWpf.Services
                 }
             }
 
+            internal ActivityLabel[] CaptureActivityHistory()
+            {
+                lock (_lock)
+                {
+                    Prune();
+                    // Only live work belongs in the activity log. Preserve the
+                    // same foreground preference as the primary status surface.
+                    var foreground = _active.Any(e => !e.Background);
+                    return _active.Where(e => !foreground || !e.Background)
+                        .Select(e => e.HistoryKey != null
+                            ? new ActivityLabel(e.HistoryKey, true, e.HistoryArgumentKey)
+                            : new ActivityLabel(Bound(e.Display)))
+                        .Where(e => !string.IsNullOrWhiteSpace(e.Value)).Distinct().Take(32).ToArray();
+                }
+            }
+
             internal (string Message, bool Busy) Snapshot()
             {
                 var frame = Capture();
@@ -223,6 +284,7 @@ namespace OptimizerWpf.Services
             internal void ReportKey(string key) => ReportResult(ResultText.Key(key));
             internal void ReportFormat(string key, params string[] arguments) => ReportResult(ResultText.Format(key, arguments));
 
+            internal void ReportParts(IEnumerable<Part> parts) => ReportResult(ResultText.Composite(parts));
             private void ReportResult(ResultText result)
             {
                 lock (_lock)
@@ -237,9 +299,9 @@ namespace OptimizerWpf.Services
             internal int ActiveCount { get { lock (_lock) { Prune(); return _active.Count; } } }
             internal int ForegroundCount { get { lock (_lock) { Prune(); return _active.Count(e => !e.Background); } } }
 
-            internal Scope BeginScope(string message, Func<string>? render = null, bool background = false)
+            internal Scope BeginScope(string message, Func<string>? render = null, bool background = false, string? historyKey = null, string? historyArgumentKey = null)
             {
-                var entry = new Entry { Message = Bound(message), Render = render, Background = background };
+                var entry = new Entry { Message = Bound(message), Render = render, Background = background, HistoryKey = historyKey, HistoryArgumentKey = historyArgumentKey };
                 lock (_lock)
                 {
                     Prune();
@@ -254,13 +316,15 @@ namespace OptimizerWpf.Services
                 return new Scope(this, entry);
             }
 
-            internal void Update(Scope scope, string message, Func<string>? render = null)
+            internal void Update(Scope scope, string message, Func<string>? render = null, string? historyKey = null, string? historyArgumentKey = null)
             {
                 lock (_lock)
                 {
                     if (scope.Ended || (scope.Item.Message == message && scope.Item.Render == render && !_notice.HasValue)) return;
                     scope.Item.Message = Bound(message);
                     scope.Item.Render = render;
+                    scope.Item.HistoryKey = historyKey;
+                    scope.Item.HistoryArgumentKey = historyArgumentKey;
                     if (!scope.Item.Background) _notice = default;
                 }
                 Publish();
@@ -270,7 +334,10 @@ namespace OptimizerWpf.Services
             internal void EndKey(Scope scope, string key) => EndResult(scope, ResultText.Key(key));
             internal void EndFormat(Scope scope, string key, string[] arguments) => EndResult(scope, ResultText.Format(key, arguments));
             internal void EndKeySuffix(Scope scope, string key, string suffix) => EndResult(scope, ResultText.KeySuffix(key, suffix));
+            internal void EndLabeledKey(Scope scope, string label, bool labelIsKey, string separator, string key) =>
+                EndResult(scope, ResultText.LabeledKey(label, labelIsKey, separator, key));
 
+            internal void EndParts(Scope scope, IEnumerable<Part> parts) => EndResult(scope, ResultText.Composite(parts));
             private void EndResult(Scope scope, ResultText finalMessage)
             {
                 lock (_lock)

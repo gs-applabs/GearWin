@@ -170,9 +170,60 @@ public class StatusLifecycleTests
             using (var scope = state.BeginScope("work")) scope.EndKeySuffix("Opt_FilterDrivers", ": 3 / 5");
             LanguageService.SetLanguage("fr");
             Assert.Equal(LanguageService.T("Opt_FilterDrivers") + ": 3 / 5", state.Capture().Completion);
+            using (var scope = state.BeginScope("health tool")) scope.EndLabeledKey("Health_SfcBtn", true, ": ", "Health_ToolCancelled");
+            LanguageService.SetLanguage("de");
+            Assert.Equal(LanguageService.T("Health_SfcBtn") + ": " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
+            using (var scope = state.BeginScope("health tool")) scope.EndLabeledKey("DISM CheckHealth", false, ": ", "Health_ToolCancelled");
+            LanguageService.SetLanguage("fr");
+            Assert.Equal("DISM CheckHealth: " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
             state.ReportFormat("Opt_SelectionSaved", "42");
             LanguageService.SetLanguage("ar");
             Assert.Equal(string.Format(LanguageService.T("Opt_SelectionSaved"), "42"), state.Capture().Message);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
+    public void ActivityHistoryUsesImmutableCatalogLabelsAndExcludesIdleCompletion()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("el");
+            state.ReportKey("Ready");
+            using var work = state.BeginScope("", () => string.Format(LanguageService.T("Core_WaitingStatus"), LanguageService.T("Core_HardwareCheck")), true,
+                "Core_WaitingStatus", "Core_HardwareCheck");
+            var snapshot = state.CaptureActivityHistory();
+            Assert.Single(snapshot);
+            work.UpdateCatalog("Core_RunningStatus", "Core_HardwareCheck");
+            var running = state.CaptureActivityHistory();
+            work.Dispose();
+            Assert.Empty(state.CaptureActivityHistory());
+            LanguageService.SetLanguage("en");
+            Assert.Equal(string.Format(LanguageService.T("Core_WaitingStatus"), LanguageService.T("Core_HardwareCheck")), ActionLogService.RenderLabels(snapshot));
+            Assert.Equal(string.Format(LanguageService.T("Core_RunningStatus"), LanguageService.T("Core_HardwareCheck")), ActionLogService.RenderLabels(running));
+            Assert.DoesNotContain(LanguageService.T("Ready"), ActionLogService.RenderLabels(running));
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
+    public void CompositeResultsRetainLiteralDataAndTranslateAllKeys()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("en");
+            var parts = new[] { StatusService.Part.Key("Opt_FilterDrivers"), StatusService.Part.Literal(": driver-fixture | "), StatusService.Part.Key("Health_ToolCancelled") };
+            using (var scope = state.BeginScope("work")) scope.EndParts(parts);
+            parts[1] = StatusService.Part.Literal("changed");
+            LanguageService.SetLanguage("ar");
+            Assert.Equal(LanguageService.T("Opt_FilterDrivers") + ": driver-fixture | " + LanguageService.T("Health_ToolCancelled"), state.Capture().Completion);
+            Assert.DoesNotContain("changed", state.Capture().Recent[0]);
+            state.ReportParts(new[] { StatusService.Part.Literal(new string('x', 10000)) });
+            Assert.Equal(4097, state.Capture().Message.Length);
         }
         finally { LanguageService.SetLanguage(original); }
     }
