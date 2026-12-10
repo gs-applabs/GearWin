@@ -177,6 +177,21 @@ namespace OptimizerWpf.Tests
                         window.ApplyMenuModeVisibility();
                     }
 
+                    where = "status completion language switch";
+                    LanguageService.SetLanguage("en");
+                    using (var scope = StatusService.BeginScope("fixture"))
+                        scope.EndKey("Err_Cancelled");
+                    LanguageService.SetLanguage("de");
+                    Pump(50);
+                    var status = (TextBlock)window.FindName("TxtStatus");
+                    if (!status.Text.Contains(LanguageService.T("Err_Cancelled"), StringComparison.Ordinal))
+                        failures.Add($"{where}: catalog completion replaced or stale");
+                    using (var scope = StatusService.BeginScope("fixture"))
+                        scope.End("gearwin-literal-result");
+                    LanguageService.SetLanguage("ar");
+                    Pump(50);
+                    if (!status.Text.Contains("gearwin-literal-result", StringComparison.Ordinal))
+                        failures.Add($"{where}: literal completion replaced");
                     LanguageService.SetLanguage("el");
                     dialogs.Stop();
                     window.Close();

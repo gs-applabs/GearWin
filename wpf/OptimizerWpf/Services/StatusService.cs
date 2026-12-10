@@ -18,11 +18,11 @@ namespace OptimizerWpf.Services
             {
                 get
                 {
-                    try { return Render?.Invoke() ?? RenderLegacyText(Message); }
+                    try { return Bound(Render?.Invoke() ?? RenderLegacyText(Message)); }
                     catch (Exception ex)
                     {
                         System.Diagnostics.Trace.TraceWarning("Status renderer failed: " + ex.GetType().Name);
-                        return RenderLegacyText(Message);
+                        return Bound(RenderLegacyText(Message));
                     }
                 }
             }
@@ -40,6 +40,16 @@ namespace OptimizerWpf.Services
         internal static string RenderLegacyText(string message) =>
             message.Length != 0 && ReadyAliases.Value.Contains(message) ? LanguageService.T("Ready") : message;
 
+        // Store only catalog keys or bounded literal results, never UI closures.
+        private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
+        private readonly record struct ResultText(string? Value, bool IsKey = false)
+        {
+            internal bool HasValue => !string.IsNullOrWhiteSpace(Value);
+            internal string Display => !HasValue ? "" : Bound(IsKey ? LanguageService.T(Value!) : RenderLegacyText(Value!));
+            internal static ResultText Literal(string value) => new(Bound(value));
+            internal static ResultText Key(string key) => new(key, true);
+        }
+
         internal sealed record StatusFrame(string Message, bool Busy, int Count, string[] Active, string Notice, string[] Recent);
 
         public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(3);
@@ -55,6 +65,7 @@ namespace OptimizerWpf.Services
         public static void SetBusy(string message) => Shared.SetBusy(message);
         public static void SetIdle(string message) => Shared.SetIdle(message);
         public static void Report(string message) => Shared.Report(message);
+        internal static void ReportKey(string key) => Shared.ReportKey(key);
         public static int ActiveCount => Shared.ActiveCount;
         public static Scope BeginScope(string message) => Shared.BeginScope(message);
         internal static Scope BeginLocalizedScope(Func<string> render) => Shared.BeginScope("", render);
@@ -68,6 +79,7 @@ namespace OptimizerWpf.Services
             public void Update(string message) => _owner.Update(this, message);
             internal void UpdateLocalized(Func<string> render) => _owner.Update(this, "", render);
             public void End(string finalMessage) => _owner.End(this, finalMessage);
+            internal void EndKey(string key) => _owner.EndKey(this, key);
             public void Dispose() => End("");
         }
 
@@ -80,15 +92,15 @@ namespace OptimizerWpf.Services
             private readonly object _lock = new();
             private sealed record LegacyNode(Entry Entry, LegacyNode? Parent);
             private readonly AsyncLocal<LegacyNode?> Legacy = new();
-            private string _idleMessage = "";
-            private string _notice = "";
+            private ResultText _idleMessage;
+            private ResultText _notice;
             // Session-only, bounded explicit results; never persist arbitrary status text.
-            private readonly Queue<string> _recent = new();
+            private readonly Queue<ResultText> _recent = new();
 
-            private void RememberResult(string message)
+            private void RememberResult(ResultText result)
             {
-                if (string.IsNullOrWhiteSpace(message)) return;
-                _recent.Enqueue(message.Length > 4096 ? message[..4096] + "…" : message);
+                if (!result.HasValue) return;
+                _recent.Enqueue(result);
                 while (_recent.Count > 20) _recent.Dequeue();
             }
 
@@ -108,13 +120,13 @@ namespace OptimizerWpf.Services
                     Prune();
                     var active = _active.Select(e => e.Display).ToArray();
                     var busy = active.Length != 0;
-                    var notice = RenderLegacyText(_notice);
+                    var notice = _notice.Display;
                     var message = busy
                         ? string.Join("  •  ", active.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
-                        : RenderLegacyText(_idleMessage);
+                        : _idleMessage.Display;
                     if (busy && !string.IsNullOrWhiteSpace(notice)) message += "  •  " + notice;
                     return new StatusFrame(message, busy, active.Length, active, notice,
-                        _recent.Reverse().Select(RenderLegacyText).ToArray());
+                        _recent.Reverse().Select(result => result.Display).ToArray());
                 }
             }
 
@@ -139,8 +151,8 @@ namespace OptimizerWpf.Services
 
             internal void SetBusy(string message)
             {
-                var entry = new Entry { Message = message, Legacy = true };
-                lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = ""; _active.Add(entry); _notice = ""; }
+                var entry = new Entry { Message = Bound(message), Legacy = true };
+                lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = default; _active.Add(entry); _notice = default; }
                 Legacy.Value = new LegacyNode(entry, Legacy.Value);
                 Publish();
             }
@@ -156,23 +168,26 @@ namespace OptimizerWpf.Services
                     if (node != null) { owned = _active.Remove(node.Entry); Legacy.Value = node.Parent; }
                     if (owned)
                     {
-                        RememberResult(message);
-                        if (!string.IsNullOrWhiteSpace(message)) _idleMessage = message;
-                        _notice = "";
+                        RememberResult(ResultText.Literal(message));
+                        if (!string.IsNullOrWhiteSpace(message)) _idleMessage = ResultText.Literal(message);
+                        _notice = default;
                     }
-                    else if (_active.Count == 0) _idleMessage = message;
-                    else _notice = message;
+                    else if (_active.Count == 0) _idleMessage = ResultText.Literal(message);
+                    else _notice = ResultText.Literal(message);
                 }
                 Publish();
             }
 
-            internal void Report(string message)
+            internal void Report(string message) => ReportResult(ResultText.Literal(message));
+            internal void ReportKey(string key) => ReportResult(ResultText.Key(key));
+
+            private void ReportResult(ResultText result)
             {
                 lock (_lock)
                 {
                     Prune();
-                    if (_active.Count == 0) _idleMessage = message;
-                    else _notice = message;
+                    if (_active.Count == 0) _idleMessage = result;
+                    else _notice = result;
                 }
                 Publish();
             }
@@ -181,8 +196,8 @@ namespace OptimizerWpf.Services
 
             internal Scope BeginScope(string message, Func<string>? render = null)
             {
-                var entry = new Entry { Message = message, Render = render };
-                lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = ""; _active.Add(entry); _notice = ""; }
+                var entry = new Entry { Message = Bound(message), Render = render };
+                lock (_lock) { Prune(); if (_active.Count == 0) _idleMessage = default; _active.Add(entry); _notice = default; }
                 Publish();
                 return new Scope(this, entry);
             }
@@ -191,15 +206,18 @@ namespace OptimizerWpf.Services
             {
                 lock (_lock)
                 {
-                    if (scope.Ended || (scope.Item.Message == message && scope.Item.Render == render && _notice.Length == 0)) return;
-                    scope.Item.Message = message;
+                    if (scope.Ended || (scope.Item.Message == message && scope.Item.Render == render && !_notice.HasValue)) return;
+                    scope.Item.Message = Bound(message);
                     scope.Item.Render = render;
-                    _notice = "";
+                    _notice = default;
                 }
                 Publish();
             }
 
-            internal void End(Scope scope, string finalMessage)
+            internal void End(Scope scope, string finalMessage) => EndResult(scope, ResultText.Literal(finalMessage));
+            internal void EndKey(Scope scope, string key) => EndResult(scope, ResultText.Key(key));
+
+            private void EndResult(Scope scope, ResultText finalMessage)
             {
                 lock (_lock)
                 {
@@ -208,8 +226,8 @@ namespace OptimizerWpf.Services
                     _active.Remove(scope.Item);
                     Prune();
                     RememberResult(finalMessage);
-                    if (!string.IsNullOrWhiteSpace(finalMessage)) _idleMessage = finalMessage;
-                    _notice = "";
+                    if (finalMessage.HasValue) _idleMessage = finalMessage;
+                    _notice = default;
                 }
                 Publish();
             }

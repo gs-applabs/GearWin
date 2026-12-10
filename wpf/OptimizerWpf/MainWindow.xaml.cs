@@ -104,7 +104,7 @@ public partial class MainWindow : Window
 
         StatusService.Changed += OnStatusChanged;
         Closed += (_, _) => StatusService.Changed -= OnStatusChanged;
-        StatusService.Report(LanguageService.T("Ready"));
+        StatusService.ReportKey("Ready");
 
         ThemeManager.AttachBackground(AppBackground);
         ThemeManager.Changed += ApplyPcManagerSkinLayout;
@@ -412,7 +412,7 @@ public partial class MainWindow : Window
         // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
         // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
         // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
-        if (_statusIsIdle) StatusService.Report(LanguageService.T("Ready"));
+        // Preserve the actual completion; Capture renders catalog keys in the current language.
         RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();

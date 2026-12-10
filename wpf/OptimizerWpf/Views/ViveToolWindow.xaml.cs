@@ -110,12 +110,17 @@ namespace OptimizerWpf.Views
                 }
                 catch (System.OperationCanceledException)
                 {
-                    activity.End(LanguageService.T("Err_Cancelled"));
+                    activity.EndKey("Err_Cancelled");
+                    throw;
+                }
+                catch (System.Exception)
+                {
+                    activity.EndKey("Vive_ExecFailedShortMsg");
                     throw;
                 }
                 finally { _manualRefresh = null; BtnCancelRefresh.IsEnabled = false; }
                 if (_closed) return;
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
             }
             catch (System.Exception ex) { ReportFailure(ex); }
@@ -238,7 +243,7 @@ namespace OptimizerWpf.Views
                         LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 // Overlapping feature groups may have changed; require a fresh read before claiming state.
                 row.StateText += LanguageService.T("Vive_RestartNeededSuffix");
                 await OfferRestartAsync(row.Feature.Title);
@@ -282,7 +287,7 @@ namespace OptimizerWpf.Views
                     ThemedMessageBox.Show(LanguageService.T("Vive_ExecFailedShortMsg"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
-                activity.End(LanguageService.T("Ready"));
+                activity.EndKey("Ready");
                 await OfferRestartAsync($"Feature ID {id}");
             }
             catch (System.Exception ex) { ReportFailure(ex); }

@@ -42,6 +42,53 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void CatalogCompletionAndLiteralDiagnosticsSurviveLanguageSwitch()
+    {
+        var state = new StatusService.State();
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("en");
+            using (var a = state.BeginScope("operation")) a.EndKey("Err_Cancelled");
+            Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+            LanguageService.SetLanguage("de");
+            Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Message);
+            Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Recent[0]);
+            using var b = state.BeginScope("operation");
+            state.ReportKey("Vive_Checking");
+            LanguageService.SetLanguage("ar");
+            Assert.Equal(LanguageService.T("Vive_Checking"), state.Capture().Notice);
+            b.End("literal file/path");
+            LanguageService.SetLanguage("el");
+            Assert.Equal("literal file/path", state.Capture().Message);
+            Assert.Equal(LanguageService.T("Err_Cancelled"), state.Capture().Recent[1]);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
+    public void AllStatusSurfacesBoundIndividualMessagesAndRecentResults()
+    {
+        var state = new StatusService.State();
+        string longText = new string('x', 10000);
+        using (var a = state.BeginScope(longText))
+        {
+            Assert.Equal(4097, state.Capture().Active[0].Length);
+            state.Report(longText);
+            Assert.Equal(4097, state.Capture().Notice.Length);
+            a.UpdateLocalized(() => longText);
+            Assert.Equal(4097, state.Capture().Active[0].Length);
+            a.End(longText);
+        }
+        Assert.Equal(4097, state.Capture().Message.Length);
+        Assert.Equal(4097, state.Capture().Recent[0].Length);
+        for (int i = 0; i < 30; i++)
+            using (var scope = state.BeginScope("work")) scope.End(i.ToString());
+        Assert.Equal(20, state.Capture().Recent.Length);
+        Assert.Equal("29", state.Capture().Recent[0]);
+    }
+
+    [Fact]
     public void DelayedReadyCompletionUsesCurrentCatalogLanguage()
     {
         var state = new StatusService.State();
