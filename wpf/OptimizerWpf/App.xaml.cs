@@ -98,12 +98,15 @@ public partial class App : Application
         {
             try
             {
-                ShutdownMode = ShutdownMode.OnMainWindowClose;
-                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName); // held until this process ends
-                MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
-                MainWindow.Show();
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName, out bool firstIntro);
+                if (!firstIntro) { Shutdown(IntroWindow.Incomplete); return; }
+                var introWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
+                MainWindow = introWindow;
+                introWindow.Closed += (_, _) => Shutdown(introWindow.Outcome);
+                introWindow.Show();
             }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(IntroWindow.Rejected); }
             return;
         }
         Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
@@ -187,7 +190,21 @@ public partial class App : Application
         // Single-instance: η αυτόματη εκκίνηση με τα Windows (--tray) + μια χειροκίνητη εκκίνηση έδιναν ΔΥΟ
         // διεργασίες — διπλά tray icons, διπλά timers/ειδοποιήσεις, και σύγκρουση στο ETW "NT Kernel Logger".
         // Τα headless modes παραπάνω (--reset-tweaks/--auto-maintenance) δεν επηρεάζονται — έχουν ήδη επιστρέψει.
-        IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30));
+        try
+        {
+            if (!IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30)))
+            {
+                System.Diagnostics.Trace.TraceWarning("Installer intro still active; application start deferred.");
+                Shutdown(IntroWindow.Incomplete);
+                return;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Installer intro gate unavailable.");
+            Shutdown(IntroWindow.Rejected);
+            return;
+        }
         _singleInstanceMutex = new System.Threading.Mutex(true, @"Local\GearWin.SingleInstance", out bool isFirstInstance);
         if (!isFirstInstance)
         {
