@@ -37,18 +37,30 @@
             <!-- ΝΕΟ - ρητό αίτημα χρήστη: "στο σύστημα βάλε επικεφαλίδα Πληροφορίες Συστήματος" - έλειπε
                  εντελώς μια επικεφαλίδα πάνω από την ενότητα "Η Συσκευή Μου" (μητρική/δίσκοι/CPU/κ.λπ.),
                  ίδιο μοτίβο με τα υπόλοιπα section headers της καρτέλας (Εκκίνηση/Διεργασίες/κ.λπ.). -->
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
-                <TextBlock Grid.Column="1" Text="{tr:Tr Sys_InfoHeader}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
-                <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα οι πληροφοριες
-                     συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
-                     σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
-                     μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
-                <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
-                <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
-                <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
-            </Grid>
+            <!-- Keep this header and optional preview in the existing Info section slot. -->
+            <StackPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Column="1" Text="{tr:Tr Sys_InfoHeader}" Style="{StaticResource CardTitleStyle}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα οι πληροφοριες
+                         συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
+                         σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
+                         μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
+                    <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
+                    <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
+                    <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
+                </Grid>
+                <Expander x:Name="HardwareSceneExpander" Margin="0,0,0,12"
+                          Expanded="HardwareScene_Expanded" Collapsed="HardwareScene_Collapsed">
+                    <Expander.Header>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                            <Run Text="{tr:Tr Core_SystemSnapshot}"/><Run Text=" · 3D"/>
+                        </TextBlock>
+                    </Expander.Header>
+                    <ContentControl x:Name="HardwareSceneHost" Margin="0,8,0,0"/>
+                </Expander>
+            </StackPanel>
 
             <UniformGrid Columns="2" Margin="0,0,0,16">
                 <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
