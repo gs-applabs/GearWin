@@ -43,9 +43,9 @@
                 </Grid>
                 <TextBox x:Name="TxtCustomId" Height="32" Padding="8,4" VerticalContentAlignment="Center"
                          Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,0,0,8"/>
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="BtnCustomEnable" Content="{tr:Tr Vive_EnableId}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Height="40" Margin="0,0,10,0" Click="BtnCustomEnable_Click"/>
-                    <Button x:Name="BtnCustomDisable" Content="{tr:Tr Vive_DisableId}" MinWidth="180" Height="40" Click="BtnCustomDisable_Click">
+                <WrapPanel>
+                    <Button x:Name="BtnCustomEnable" Content="{tr:Tr Vive_EnableId}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Height="40" Margin="0,0,10,6" Click="BtnCustomEnable_Click"/>
+                    <Button x:Name="BtnCustomDisable" Content="{tr:Tr Vive_DisableId}" MinWidth="180" Height="40" Margin="0,0,0,6" Click="BtnCustomDisable_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
                                 <Setter Property="Background" Value="#FFD32F2F"/>
@@ -53,7 +53,7 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                </StackPanel>
+                </WrapPanel>
             </StackPanel>
         </Border>
 
