@@ -156,7 +156,7 @@
                                         <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding App.Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
-                                    <Button Grid.Column="2" Content="{Binding ButtonLabel}" Style="{StaticResource FlatButtonStyle}" Width="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
+                                    <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Column="2" Content="{Binding ButtonLabel}" Style="{StaticResource FlatButtonStyle}" Width="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
