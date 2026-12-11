@@ -12,6 +12,21 @@ namespace OptimizerWpf.Tests
     public class UpdateFlowTests
     {
         [Fact]
+        public void SevenHealthProbesKeepUnknownSeparateFromConfirmedFailure()
+        {
+            var results = new (int Delta, HealthIssue? Issue)[] {
+                (0, null), (0, null), (0, null), (0, null), (0, null),
+                HealthScoreService.EvaluateSecurityUpdates(null), HealthScoreService.EvaluateSmart(false)
+            };
+            var components = HealthScoreService.BuildComponents(results);
+            Assert.Equal(100, components.Sum(c => c.Maximum));
+            Assert.Null(components[5].Points);
+            Assert.Equal(0, components[6].Points);
+            Assert.True(WindowsUpdateService.IsSecurityCategory("0FA1201D-4330-4FA8-8AE9-B877473B6441"));
+            Assert.False(WindowsUpdateService.IsSecurityCategory("not a guid"));
+        }
+
+        [Fact]
         public void WuaCombinedCriteriaDoesNotIncludeHiddenOrInstalledUpdates()
         {
             Assert.Equal("IsInstalled=0 and IsHidden=0", WindowsUpdateService.SearchCriteria(true));

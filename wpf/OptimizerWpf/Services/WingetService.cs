@@ -13,7 +13,10 @@ using System.Threading.Tasks;
 namespace OptimizerWpf.Services
 {
     public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
-    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed);
+    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
+    {
+        internal WingetComComparison? ComComparison { get; init; }
+    }
 
     // Πλήρης C# port του Optimizer.ps1's Complete-WingetListLoad/Get-UpgradeCommandForSource
     // (~11112-11760): πέρα από το βασικό "winget upgrade", σαρώνει ΚΑΙ το επίσημο Microsoft Store CLI
@@ -66,6 +69,20 @@ namespace OptimizerWpf.Services
             }
             else appConfirmed = false;
 
+            // The official optional COM-backed module is read-only here. CLI remains
+            // authoritative for actionable targets and pins; disagreement is evidence,
+            // not permission to install an unverified version.
+            WingetComComparison? comparison = null;
+            if (includeWindows || !appConfirmed)
+            {
+                var com = await WingetComInventory.ReadAsync(ct);
+                if (com != null)
+                {
+                    comparison = WingetComInventory.Compare(results, com);
+                    Trace.TraceInformation($"WinGet COM comparison: matched={comparison.Matched}, cliOnly={comparison.CliOnly}, comOnly={comparison.ComOnly}, conflicts={comparison.Conflicts}");
+                }
+            }
+
             // Microsoft Store CLI ("store updates") - αντικατέστησε το παλιό "winget upgrade --source
             // msstore" στο ps1 (v1.9.6): τεκμηριωμένα πιο αξιόπιστο, το ΙΔΙΟ εργαλείο που χρησιμοποιεί
             // το Store εσωτερικά.
@@ -114,7 +131,7 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { appConfirmed = false; System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
             ct.ThrowIfCancellationRequested();
-            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed);
+            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed) { ComComparison = comparison };
         }
 
         private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool> report)

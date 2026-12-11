@@ -1290,6 +1290,7 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
+            if (!result.IsComplete && result.Components.Count > 0) TxtHealthBreakdown.Text += Environment.NewLine + result.EvidenceRange;
             var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? GoodScoreBrush
                 : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;

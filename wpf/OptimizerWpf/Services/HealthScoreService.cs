@@ -49,6 +49,7 @@ namespace OptimizerWpf.Services
         internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
+        public string EvidenceRange => Components.Count == 0 ? "—" : $"{Components.Sum(c => c.Points ?? 0)}–{Components.Sum(c => c.Points ?? c.Maximum)}/100";
         // Missing checks cannot justify a numeric score. Keep the last complete result separate.
     }
 
@@ -142,6 +143,8 @@ namespace OptimizerWpf.Services
                 CheckDefender,
                 CheckStartupCount,
                 CheckRestorePoints,
+                CheckSecurityUpdates,
+                CheckSmart,
             };
 
             // ΝΕΟ - βελτίωση απόδοσης: οι 5 έλεγχοι είναι πλήρως ανεξάρτητοι μεταξύ τους - κανένας δεν
@@ -164,9 +167,11 @@ namespace OptimizerWpf.Services
         // never contributes points and still suppresses the aggregate display.
         internal static IReadOnlyList<HealthComponent> BuildComponents(IReadOnlyList<(int Delta, HealthIssue? Issue)> results)
         {
-            string[] keys = { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints" };
-            int[] weights = { 25, 20, 30, 10, 15 };
-            int[] previousMax = { 25, 10, 20, 10, 10 };
+            string[] keys = results.Count == 5
+                ? new[] { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints" }
+                : new[] { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints", "WU_Security", "SMART" };
+            int[] weights = results.Count == 5 ? new[] { 25, 20, 30, 10, 15 } : new[] { 20, 10, 25, 5, 10, 15, 15 };
+            int[] previousMax = results.Count == 5 ? new[] { 25, 10, 20, 10, 10 } : new[] { 25, 10, 20, 10, 10, 15, 15 };
             if (results.Count != keys.Length) throw new ArgumentException("Unexpected health probe count.");
             return results.Select((r, i) => new HealthComponent(keys[i], weights[i],
                 r.Issue?.FixType == "Unknown" ? null : (int?)Math.Clamp(weights[i] +
@@ -175,6 +180,27 @@ namespace OptimizerWpf.Services
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
             => (0, HealthIssue.Localized("Unknown", "HealthData_Insufficient", subjectKey: subjectKey));
+
+        private static (int Delta, HealthIssue? Issue) CheckSecurityUpdates() =>
+            EvaluateSecurityUpdates(WindowsUpdateService.ReadSecurityUpdateEvidence());
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateSecurityUpdates(int? count) =>
+            count == null || count < 0 ? Unknown("WU_Security") :
+            count == 0 ? (0, null) : (-15, HealthIssue.Localized("Review", "Home_UpdatesWindows"));
+
+        private static (int Delta, HealthIssue? Issue) CheckSmart()
+        {
+            try
+            {
+                var drive = Path.GetPathRoot(Environment.SystemDirectory);
+                return EvaluateSmart(drive == null ? null : HomeDiskMetadataService.ReadSystemSmartAsync(drive).GetAwaiter().GetResult());
+            }
+            catch { return Unknown("SMART"); }
+        }
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateSmart(bool? healthy) =>
+            healthy == null ? Unknown("SMART") :
+            healthy == true ? (0, null) : (-15, HealthIssue.Localized("Review", "Home_DiskSmartWarning"));
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {

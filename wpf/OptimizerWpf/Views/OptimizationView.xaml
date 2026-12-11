@@ -45,11 +45,11 @@
                         <RadioButton x:Name="ChipWindows" GroupName="UpdFilter" Style="{StaticResource SubPageChipStyle}" Tag="windows" Checked="UpdateFilter_Checked"/>
                         <RadioButton x:Name="ChipDrivers" GroupName="UpdFilter" Style="{StaticResource SubPageChipStyle}" Tag="drivers" Checked="UpdateFilter_Checked"/>
                     </WrapPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel Grid.Column="1" VerticalAlignment="Center" MaxWidth="440">
                             <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnUpgradeSelected" Content="{tr:Tr Opt_UpgradeSelected}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Margin="8,0,8,0" Click="BtnUpgradeSelected_Click"/>
                             <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnCheckMsStore" Content="{tr:Tr Opt_CheckMsStore}"
-                                Style="{StaticResource AccentButtonStyle}" Height="40" Padding="24,10" MinWidth="300" Click="BtnCheckMsStore_Click"/>
-                        </StackPanel>
+                                Style="{StaticResource AccentButtonStyle}" Height="40" Padding="24,10" MinWidth="200" Click="BtnCheckMsStore_Click"/>
+                        </WrapPanel>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkShowPreview" Content="{tr:Tr Opt_ShowPreviewDrivers}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,16,6" Checked="DriverFilter_Changed" Unchecked="DriverFilter_Changed"/>

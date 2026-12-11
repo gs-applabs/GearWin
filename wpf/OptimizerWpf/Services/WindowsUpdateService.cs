@@ -15,6 +15,7 @@ namespace OptimizerWpf.Services
     {
         // Ίδιο αναγνωριστικό γραμμής με το WMT 6.7 ("UpdateID|Revision").
         public string RowId => $"{UpdateId}|{Revision}";
+        public bool? IsSecurityUpdate { get; init; }
     }
 
     public record WindowsUpdateScanResult(bool Success, IReadOnlyList<WindowsUpdateItem> Updates, int PendingRebootCount, string? Error);
@@ -29,6 +30,27 @@ namespace OptimizerWpf.Services
     // Η σάρωση ΔΕΝ κατεβάζει/εγκαθιστά τίποτα· το InstallAsync το κάνει μόνο όταν ο χρήστης το ζητήσει ρητά.
     public static class WindowsUpdateService
     {
+        private static readonly object SecurityEvidenceGate = new();
+        private static int? _securityUpdates;
+        private static long _securityEvidenceAt;
+        internal static int? ReadSecurityUpdateEvidence()
+        {
+            lock (SecurityEvidenceGate)
+                return _securityEvidenceAt != 0 && SharedTelemetryService.IsFresh(Environment.TickCount64, _securityEvidenceAt, 21600000)
+                    ? _securityUpdates : null;
+        }
+        private static void PublishSecurityEvidence(int? count)
+        {
+            bool changed;
+            lock (SecurityEvidenceGate)
+            {
+                changed = _securityUpdates != count || _securityEvidenceAt == 0;
+                _securityUpdates = count;
+                _securityEvidenceAt = Environment.TickCount64;
+            }
+            if (changed) HealthScoreService.Invalidate();
+        }
+
         public static Task<(bool Success, IReadOnlyList<WindowsUpdateItem> Updates, string? Error)> ScanAsync() =>
             ScanDetailedAsync().ContinueWith(t => (t.Result.Success, t.Result.Updates, t.Result.Error));
 
@@ -104,8 +126,10 @@ namespace OptimizerWpf.Services
                     var downloaded = false;
                     try { downloaded = (bool)update.IsDownloaded; } catch { }
 
-                    list.Add(new WindowsUpdateItem(title, kb, downloaded, updateId, revision, optional, category, severity));
+                    list.Add(new WindowsUpdateItem(title, kb, downloaded, updateId, revision, optional, category, severity)
+                    { IsSecurityUpdate = ReadSecurityClassification(update) });
                 }
+                PublishSecurityEvidence(list.Any(u => !u.IsSecurityUpdate.HasValue) ? null : list.Count(u => u.IsSecurityUpdate == true));
                 return new WindowsUpdateScanResult(true, list, pendingReboot, null);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -116,8 +140,11 @@ namespace OptimizerWpf.Services
                 return Fail(ex.Message);
             }
 
-            static WindowsUpdateScanResult Fail(string error) =>
-                new(false, Array.Empty<WindowsUpdateItem>(), 0, error);
+            static WindowsUpdateScanResult Fail(string error)
+            {
+                PublishSecurityEvidence(null);
+                return new(false, Array.Empty<WindowsUpdateItem>(), 0, error);
+            }
         });
 
         internal static string SearchCriteria(bool includeDrivers) => includeDrivers
@@ -173,6 +200,26 @@ namespace OptimizerWpf.Services
                 }
                 GC.KeepAlive(callback);
             }
+        }
+
+        internal static bool IsSecurityCategory(string? id) =>
+            Guid.TryParse(id, out var value) && value == new Guid("0fa1201d-4330-4fa8-8ae9-b877473b6441");
+
+        private static bool? ReadSecurityClassification(dynamic update)
+        {
+            try
+            {
+                int count = (int)update.Categories.Count;
+                if (count < 1 || count > 256) return null;
+                for (int i = 0; i < count; i++)
+                {
+                    string id = (string)update.Categories.Item(i).CategoryID;
+                    if (!Guid.TryParse(id, out _)) return null;
+                    if (IsSecurityCategory(id)) return true;
+                }
+                return false;
+            }
+            catch { return null; }
         }
 
         private static string CategoryText(dynamic update)

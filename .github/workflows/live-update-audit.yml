@@ -1,0 +1,28 @@
+name: Real read-only WUA acceptance
+on:
+  push:
+    branches: [fix/gearwin-7.3-responsiveness]
+    paths:
+      - '.github/workflows/live-update-audit.yml'
+      - 'wpf/OptimizerWpf/Services/WindowsUpdateService.cs'
+      - 'wpf/OptimizerWpf.Tests/LiveUpdateAuditTests.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Real COM search, no installation
+        env:
+          GEARWIN_LIVE_UPDATE_AUDIT: '1'
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~LiveUpdateAuditTests --logger "console;verbosity=detailed" --blame-hang-timeout 8m --blame-hang-dump-type none
