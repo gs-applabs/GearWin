@@ -31,12 +31,12 @@
                         <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnLaunchGame_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnLaunchGame_Click"
                                 Visibility="{Binding CanLaunch, Converter={StaticResource BoolToVis}}"/>
-                        <Button Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnGameFolder_Click"/>
-                        <Button Content="{tr:Tr Games_Verify}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnVerifyGame_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnGameFolder_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Check" Content="{tr:Tr Games_Verify}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnVerifyGame_Click"
                                 Visibility="{Binding CanVerify, Converter={StaticResource BoolToVis}}"/>
-                        <Button Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Tag="{Binding}" Click="BtnUninstallGame_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
                     </StackPanel>
                 </Grid>
@@ -70,7 +70,7 @@
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button x:Name="BtnScanGames" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanGames" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
                         <ComboBox x:Name="CmbLauncher" Grid.Column="1" Width="140" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
                         <TextBox x:Name="TxtGameSearch" Grid.Column="2" Height="32" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
                                  ToolTip="{tr:Tr Games_SearchHint}"/>
@@ -105,17 +105,17 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtGameExe" Grid.Column="0" IsReadOnly="True" Height="32" VerticalContentAlignment="Center" Padding="8,0" Margin="0,0,10,0"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Games_ChooseExe}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,14,0" Click="BtnChooseExe_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="1" Content="{tr:Tr Games_ChooseExe}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,14,0" Click="BtnChooseExe_Click"/>
                         <ComboBox x:Name="CmbGpuPref" Grid.Column="2" Width="190" Margin="0,0,14,0"/>
                         <CheckBox x:Name="ChkDisableFso" Grid.Column="3" Content="{tr:Tr Games_DisableFso}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                     </Grid>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnApplyGameSettings" Content="{tr:Tr Games_Apply}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,8,0" HorizontalAlignment="Left" IsEnabled="False" Click="BtnApplyGameSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Check" x:Name="BtnApplyGameSettings" Content="{tr:Tr Games_Apply}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,8,0" HorizontalAlignment="Left" IsEnabled="False" Click="BtnApplyGameSettings_Click"/>
                         <!-- REQ-590-06 (ήδη στο backlog) - "προφίλ tweaks ανά παιχνίδι": αποθηκεύει/
                              εφαρμόζει ΕΠΙΠΛΕΟΝ και τα 4 καθολικά gaming tweaks παρακάτω (GPU pref/FSO
                              είναι ήδη ανά-exe μέσω registry, βλ. GameProfileService.cs). -->
-                        <Button x:Name="BtnSaveGameProfile" Content="{tr:Tr Games_ProfileSave}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinWidth="170" Margin="0,0,8,0" IsEnabled="False" Click="BtnSaveGameProfile_Click"/>
-                        <Button x:Name="BtnLoadGameProfile" Content="{tr:Tr Games_ProfileLoad}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinWidth="170" IsEnabled="False" Click="BtnLoadGameProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Save" x:Name="BtnSaveGameProfile" Content="{tr:Tr Games_ProfileSave}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinWidth="170" Margin="0,0,8,0" IsEnabled="False" Click="BtnSaveGameProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnLoadGameProfile" Content="{tr:Tr Games_ProfileLoad}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinWidth="170" IsEnabled="False" Click="BtnLoadGameProfile_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtGameSettingsStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
@@ -130,7 +130,7 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Games_TweaksTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <ItemsControl x:Name="ListGameTweaks" ItemTemplate="{StaticResource GameTweakRowTemplate}"/>
-                    <Button Content="{tr:Tr Games_QuickModeLink}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnOpenOptimizationTab_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Bolt" Content="{tr:Tr Games_QuickModeLink}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnOpenOptimizationTab_Click"/>
                 </StackPanel>
             </Border>
 
@@ -144,10 +144,10 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_ShaderDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnCleanShader" Content="{tr:Tr Games_ShaderClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Margin="0,0,8,0" Click="BtnCleanShader_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanShader" Content="{tr:Tr Games_ShaderClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Margin="0,0,8,0" Click="BtnCleanShader_Click"/>
                         <!-- Πρόταση χρήστη: "καθαρισμός cache launcher" - sibling του Shader Cache, ίδιο
                              "ασφαλές να διαγραφεί/ξαναφτιάχνεται μόνο του" θέμα. -->
-                        <Button x:Name="BtnCleanLauncherCache" Content="{tr:Tr Games_LauncherCacheClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Click="BtnCleanLauncherCache_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" x:Name="BtnCleanLauncherCache" Content="{tr:Tr Games_LauncherCacheClean}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Click="BtnCleanLauncherCache_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtShaderStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
@@ -167,7 +167,7 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Games_SaveBackupTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_SaveBackupDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button x:Name="BtnBackupSaves" Content="{tr:Tr Games_SaveBackupButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnBackupSaves_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnBackupSaves" Content="{tr:Tr Games_SaveBackupButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnBackupSaves_Click"/>
                     <Button x:Name="BtnRecoverSaves" Style="{StaticResource FlatButtonStyle}" Padding="16,7" Margin="0,8,0,0" HorizontalAlignment="Left" Click="BtnRecoverSaves_Click"/>
                     <TextBlock x:Name="TxtSaveBackupStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 </StackPanel>
@@ -185,7 +185,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Media_DisplaysTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Media_OpenDisplaySettings}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="180" Click="BtnOpenDisplay_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Grid.Column="2" Content="{tr:Tr Media_OpenDisplaySettings}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="180" Click="BtnOpenDisplay_Click"/>
                     </Grid>
                     <ItemsControl x:Name="ListDisplays">
                         <ItemsControl.ItemTemplate>
@@ -219,8 +219,8 @@
                         <TextBlock Text="{Binding}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,2"/>
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="{tr:Tr Media_OpenSound}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenSound_Click"/>
-                        <Button Content="{tr:Tr Media_OpenMixer}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMixer_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenSound}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenSound_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_OpenMixer}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMixer_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -232,7 +232,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Lock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Media_PrivacyTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Media_RefreshAccess}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="120" Click="BtnRefreshAccess_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Media_RefreshAccess}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="120" Click="BtnRefreshAccess_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_Camera}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
                     <ItemsControl x:Name="ListCameraAccess"><ItemsControl.ItemTemplate><DataTemplate>
@@ -243,16 +243,16 @@
                         <TextBlock Text="{Binding}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,2"/>
                     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="{tr:Tr Media_OpenCameraPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenCameraPrivacy_Click"/>
-                        <Button Content="{tr:Tr Media_OpenMicPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMicPrivacy_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenCameraPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnOpenCameraPrivacy_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Media_OpenMicPrivacy}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnOpenMicPrivacy_Click"/>
                     </StackPanel>
                     <!-- Πρόταση χρήστη: "ζωντανή δοκιμή μικροφώνου/κάμερας" - αντί να χτίσουμε δική μας
                          λήψη ήχου/εικόνας (ρίσκο, μη επαληθεύσιμο εδώ), ανοίγει τα ΗΔΗ υπάρχοντα, πραγματικά
                          εργαλεία δοκιμής των Windows (εφαρμογή Κάμερα + το VU-meter δοκιμής μικροφώνου
                          στο Πίνακας Ελέγχου > Ήχος). -->
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="{tr:Tr Media_TestCamera}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,0" Click="BtnTestCamera_Click"/>
-                        <Button Content="{tr:Tr Media_TestMic}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Click="BtnTestMic_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestCamera}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,0" Click="BtnTestCamera_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Media_TestMic}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Click="BtnTestMic_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -276,7 +276,7 @@
                     <!-- Πρόταση χρήστη: "one-click codec pack install" - ανοίγει την ΕΠΙΣΗΜΗ σελίδα
                          λήψης (όχι winget - δεν υπάρχει επιβεβαιωμένο, σταθερό package id να μαντέψουμε
                          με σιγουριά), ίδιο μοτίβο με τα ήδη υπάρχοντα OpenUri κουμπιά πιο πάνω. -->
-                    <Button Content="{tr:Tr Media_GetCodecPack}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,0,10" Click="BtnGetCodecPack_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Media_GetCodecPack}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,0,10" Click="BtnGetCodecPack_Click"/>
                     <ItemsControl x:Name="ListCodecs">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
@@ -289,7 +289,7 @@
                                         <Grid Margin="0,4,0,0">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" FontSize="11"/>
-                                            <Button Grid.Column="1" Content="{tr:Tr Media_CodecGet}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" Tag="{Binding}" Click="BtnGetCodec_Click"
+                                            <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Media_CodecGet}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" Tag="{Binding}" Click="BtnGetCodec_Click"
                                                     Visibility="{Binding Missing, Converter={StaticResource BoolToVis}}"/>
                                         </Grid>
                                     </StackPanel>
@@ -310,7 +310,7 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Media_MovedTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_MovedDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button Content="{tr:Tr Media_MovedOpen}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnOpenFamily_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_MovedOpen}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnOpenFamily_Click"/>
                 </StackPanel>
             </Border>
         </StackPanel>
