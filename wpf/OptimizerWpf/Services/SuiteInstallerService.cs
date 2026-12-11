@@ -35,7 +35,7 @@ namespace OptimizerWpf.Services
                         continue;
                     // Ambiguous or malformed matching installers must never select
                     // a different executable just because it occurs first.
-                    if (candidate != null || !ValidInstallerSize(a.Size) ||
+                    if (candidate != null || !ValidInstallerSize(a.Size) || !MatchesVersionedName(app, release, a.Name) ||
                         !GitHubReleaseClient.IsExactAssetUrl(a.Url, SuiteCatalogService.Owner, app.Repo, release.Tag, a.Name))
                         return null;
                     candidate = a;
@@ -43,6 +43,25 @@ namespace OptimizerWpf.Services
                 catch (RegexMatchTimeoutException) { return null; }
             }
             return candidate;
+        }
+
+        // These three existing catalogue contracts carry the version in the
+        // filename; the other official apps deliberately use fixed filenames.
+        private static bool MatchesVersionedName(SuiteApp app, ReleaseData release, string name)
+        {
+            string? prefix = app.Repo.ToLowerInvariant() switch
+            {
+                "gearwin" => "GearWin-Setup-",
+                "kombos" => "KombosSetup-",
+                "opsismediasuite" => "OpsisMediaSuite-Setup-",
+                _ => null
+            };
+            if (prefix == null) return true;
+            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Length <= prefix.Length + 4)
+                return false;
+            return Version.TryParse(name[prefix.Length..^4], out var assetVersion) &&
+                Version.TryParse(release.Tag.TrimStart('v', 'V'), out var releaseVersion) &&
+                assetVersion == releaseVersion;
         }
 
         public static bool IsPlainFileName(string name) =>
