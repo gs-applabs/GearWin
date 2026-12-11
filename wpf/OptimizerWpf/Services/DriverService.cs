@@ -527,6 +527,31 @@ namespace OptimizerWpf.Services
             return query.Success && IsTrustedMicrosoftSignature(query.Output);
         }
 
+        // Same policy locations as the existing standalone driver scanner.
+        // Unknown access or malformed policy is not permission to include drivers.
+        internal static bool? ReadWindowsDriverPolicy()
+        {
+            try
+            {
+                using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+                    Microsoft.Win32.RegistryView.Registry64);
+                foreach (var path in new[] {
+                    @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate",
+                    @"SOFTWARE\Microsoft\PolicyManager\current\device\Update",
+                    @"SOFTWARE\Microsoft\PolicyManager\default\Update",
+                    @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings" })
+                {
+                    using var key = hive.OpenSubKey(path);
+                    var value = key?.GetValue("ExcludeWUDriversInQualityUpdate");
+                    if (value == null) continue;
+                    if (value is not int flag || flag is not (0 or 1)) return null;
+                    if (flag == 1) return true;
+                }
+                return false;
+            }
+            catch { return null; }
+        }
+
         public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct), priority, ct);
@@ -566,7 +591,7 @@ if (-not $policyBlocked) {
                 Date         = if ($u.DriverVerDate) { $u.DriverVerDate.ToString('yyyy-MM-dd') } else { $null }
             }
         }
-        $scanSucceeded = ($result.ResultCode -eq 2)
+        $scanSucceeded = ($result.ResultCode -eq 2 -and $result.Warnings.Count -eq 0)
     } catch {}
 }
 

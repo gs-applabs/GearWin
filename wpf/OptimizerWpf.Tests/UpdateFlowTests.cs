@@ -12,6 +12,13 @@ namespace OptimizerWpf.Tests
     public class UpdateFlowTests
     {
         [Fact]
+        public void WuaCombinedCriteriaDoesNotIncludeHiddenOrInstalledUpdates()
+        {
+            Assert.Equal("IsInstalled=0 and IsHidden=0", WindowsUpdateService.SearchCriteria(true));
+            Assert.Equal("IsInstalled=0 and IsHidden=0 and Type='Software'", WindowsUpdateService.SearchCriteria(false));
+        }
+
+        [Fact]
         public void WeightedHealthComponentsPreserveUnknownEvidence()
         {
             var results = new (int Delta, HealthIssue? Issue)[] {

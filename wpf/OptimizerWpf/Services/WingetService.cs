@@ -122,7 +122,7 @@ namespace OptimizerWpf.Services
             var list = new List<WingetUpdate>();
             try
             {
-                var scan = await WindowsUpdateService.ScanWithinLeaseAsync();
+                var scan = await WindowsUpdateService.ScanWithinLeaseAsync(ActiveScanToken.Value);
                 report(scan.Success);
                 if (!scan.Success) return list;
                 foreach (var u in scan.Updates)
