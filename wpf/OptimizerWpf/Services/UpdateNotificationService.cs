@@ -27,6 +27,7 @@ namespace OptimizerWpf.Services
         private static bool _retryIncomplete;
         private static bool _appsRetry, _driversRetry, _windowsRetry;
         private static bool _driverPolicyBlocked;
+        private static bool _activeAutomaticRetryOnly;
         private static int _generation;
         private static System.Threading.CancellationTokenSource? _startupWait;
         private static bool _stopped;
@@ -151,7 +152,16 @@ namespace OptimizerWpf.Services
             _checkInFlight = true;
             Log("RunCheckIfDueAsync: interval elapsed, running periodic check");
             using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking", background: true);
-            try { await RunCheckAsync(background: true); }
+            try
+            {
+                if (!await Task.Run(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable))
+                {
+                    _retryIncomplete = true;
+                    _lastAttempt = Environment.TickCount64;
+                    return;
+                }
+                await RunCheckAsync(background: true);
+            }
             finally { _checkInFlight = false; }
         }
 
@@ -175,17 +185,17 @@ namespace OptimizerWpf.Services
             {
                 if (_activeScan is { IsCompleted: false } active)
                     return !background && _automaticScanCancellation != null
-                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce) : active;
+                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce, _activeAutomaticRetryOnly) : active;
                 return _activeScan = RunCoordinatedAsync(announce, background);
             }
         }
 
-        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce)
+        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce, bool retryOnly)
         {
             await active;
             // Do not complete an explicit user request with an invalidated
             // automatic scan. Admission still goes through the shared gate.
-            if (generation != _generation || token.IsCancellationRequested)
+            if (retryOnly || generation != _generation || token.IsCancellationRequested)
                 await RunCheckAsync(announce, background: false);
         }
 
@@ -194,6 +204,7 @@ namespace OptimizerWpf.Services
             if (background && (_stopped || !AppSettingsService.Current.UpdateNotificationsEnabled)) return;
             using var cancellation = background ? new System.Threading.CancellationTokenSource() : null;
             if (background) _automaticScanCancellation = cancellation;
+            _activeAutomaticRetryOnly = background && _retryIncomplete && !announce;
             try
             {
                 await RunCheckCoreAsync(announce, background ? CorePriority.Background : CorePriority.User, _generation,
@@ -202,7 +213,7 @@ namespace OptimizerWpf.Services
             finally
             {
                 lock (ScanGate)
-                    if (ReferenceEquals(_automaticScanCancellation, cancellation)) _automaticScanCancellation = null;
+                    if (ReferenceEquals(_automaticScanCancellation, cancellation)) { _automaticScanCancellation = null; _activeAutomaticRetryOnly = false; }
             }
         }
 

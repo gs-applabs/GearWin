@@ -25,12 +25,20 @@ public class LiveUpdateAuditTests
     public async Task ActualWingetComInventoryIsAvailable()
     {
         if (Environment.GetEnvironmentVariable("GEARWIN_LIVE_WINGET_AUDIT") != "1") return;
-        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var rows = await WingetComInventory.ReadAsync(cts.Token);
         Assert.NotNull(rows);
         Assert.NotEmpty(rows!);
         Assert.All(rows!, row => Assert.Equal("winget", row.Source));
         Console.WriteLine($"Real WinGet COM installed={rows!.Count}, updates={rows.Count(x => x.UpdateAvailable)}; no application mutation");
+        var cli = await WingetService.ReadWingetCliEvidenceAsync(cts.Token);
+        Assert.NotNull(cli);
+        Assert.NotEmpty(cli!);
+        var comparison = WingetComInventory.Compare(cli!, rows!);
+        var reconciled = WingetComInventory.Reconcile(cli!, rows!);
+        Assert.True(comparison.Matched > 0, "No actual shared update identity/version");
+        Assert.Equal(comparison.ComOnly + comparison.Conflicts, reconciled.Count(r => r.ReviewOnly));
+        Console.WriteLine($"Real hybrid CLI={cli!.Count}, matched={comparison.Matched}, CLI-only={comparison.CliOnly}, COM-only={comparison.ComOnly}, conflicts={comparison.Conflicts}; no application mutation");
     }
 
     [Fact]

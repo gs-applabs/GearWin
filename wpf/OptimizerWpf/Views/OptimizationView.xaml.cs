@@ -1434,8 +1434,8 @@ namespace OptimizerWpf.Views
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
         {
-            var list = DriverHistoryService.Load();
-            var text = list.Count == 0 ? "—"
+            var available = DriverHistoryService.TryLoad(out var list);
+            var text = !available ? LanguageService.T("Mig_ResultUnconfirmed") : list.Count == 0 ? "—"
                 : string.Join("\n", list.AsEnumerable().Reverse().Take(25).Select(h => $"{h.Time:yyyy-MM-dd HH:mm}  {h.Title} - {h.Source} - {h.Result}"));
             ThemedMessageBox.Show(text, LanguageService.T("Opt_SectionUpdates") + " · " + LanguageService.T("Home_RecentActivitySeeAll"), MessageBoxButton.OK, MessageBoxImage.Information);
         }

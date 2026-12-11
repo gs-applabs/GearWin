@@ -131,10 +131,12 @@ namespace OptimizerWpf.Tests
                 System.IO.File.WriteAllText(path, "{broken");
                 DriverHistoryService.Record("app", "winget", "verified", path);
                 Assert.Equal("{broken", System.IO.File.ReadAllText(path));
+                Assert.False(DriverHistoryService.TryLoad(out var unavailable, path));
+                Assert.Empty(unavailable);
                 System.IO.File.Delete(path);
                 DriverHistoryService.Record("app", "winget", "verified", path);
                 DriverHistoryService.Record("driver", "Windows Update", "unconfirmed", path);
-                var rows = DriverHistoryService.Load(path);
+                Assert.True(DriverHistoryService.TryLoad(out var rows, path));
                 Assert.Equal(2, rows.Count);
                 Assert.Equal("winget", rows[0].Source);
                 Assert.Equal("unconfirmed", rows[1].Result);

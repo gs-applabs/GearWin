@@ -16,14 +16,17 @@ namespace OptimizerWpf.Services
 
         private static string DefaultPath() => Path.Combine(OncePerVersionStore.AppDataDir(), "driver-history.json");
 
-        public static List<DriverHistoryEntry> Load(string? path = null)
+        public static List<DriverHistoryEntry> Load(string? path = null) =>
+            TryLoad(out var rows, path) ? rows : new();
+
+        internal static bool TryLoad(out List<DriverHistoryEntry> rows, string? path = null)
         {
             try
             {
-                path ??= DefaultPath();
-                return ReadValidated(path);
+                rows = ReadValidated(path ?? DefaultPath());
+                return true;
             }
-            catch { return new(); }
+            catch { rows = new(); return false; }
         }
 
         public static void Record(string title, string source, string result, string? path = null, DateTime? now = null)

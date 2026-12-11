@@ -46,6 +46,25 @@ namespace OptimizerWpf.Services
         internal static Task<UpdateScanEvidence> ScanWithEvidenceAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct, includeWindows), priority, ct);
 
+        // A bounded, read-only audit of the actual CLI, not an alternate installer.
+        internal static Task<IReadOnlyList<WingetUpdate>?> ReadWingetCliEvidenceAsync(CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, async () =>
+            {
+                var prior = ActiveScanToken.Value;
+                try
+                {
+                    ActiveScanToken.Value = ct;
+                    var result = await RunToolAsync("winget.exe",
+                        "upgrade --source winget --accept-source-agreements --disable-interactivity",
+                        TimeSpan.FromSeconds(90), closeInput: true);
+                    if (!result.Started || result.ExitCode != 0) return (IReadOnlyList<WingetUpdate>?)null;
+                    var rows = ParseWingetTable(result.Output, requireExplicitSource: true, scopedSource: "winget");
+                    if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source))) return null;
+                    return rows;
+                }
+                finally { ActiveScanToken.Value = prior; }
+            }, CorePriority.User, ct);
+
         private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
             ActiveScanToken.Value = ct;
