@@ -44,7 +44,8 @@ namespace OptimizerWpf.Services
             bool changed;
             lock (SecurityEvidenceGate)
             {
-                changed = _securityUpdates != count || _securityEvidenceAt == 0;
+                changed = _securityUpdates != count || _securityEvidenceAt == 0 ||
+                    !SharedTelemetryService.IsFresh(Environment.TickCount64, _securityEvidenceAt, 21600000);
                 _securityUpdates = count;
                 _securityEvidenceAt = Environment.TickCount64;
             }

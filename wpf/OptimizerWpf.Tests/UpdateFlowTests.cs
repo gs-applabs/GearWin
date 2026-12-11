@@ -71,6 +71,16 @@ namespace OptimizerWpf.Tests
             Assert.Equal(expected, HealthScoreService.IsConfirmedHealthyAntivirus(hr, health));
 
         [Fact]
+        public void RetryDoesNotReuseExpiredOrFutureProviderEvidence()
+        {
+            var now = new DateTime(2026, 12, 11, 12, 0, 0);
+            Assert.True(UpdateNotificationService.CanReuseProvider(0, now.AddMinutes(-20), now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(null, now, now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(1, now.AddHours(-6), now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(1, now.AddMinutes(1), now, 6));
+        }
+
+        [Fact]
         public void FailedAutomaticUpdateCycleRetriesAfterFifteenMinutes()
         {
             var now = new DateTime(2026, 12, 11, 12, 0, 0);

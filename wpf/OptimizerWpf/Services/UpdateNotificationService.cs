@@ -26,6 +26,8 @@ namespace OptimizerWpf.Services
         private static long _lastAttempt;
         private static bool _retryIncomplete;
         private static bool _appsRetry, _driversRetry, _windowsRetry;
+        private static bool _driverPolicyBlocked;
+        private static bool _activeAutomaticRetryOnly;
         private static int _generation;
         private static System.Threading.CancellationTokenSource? _startupWait;
         private static bool _stopped;
@@ -102,6 +104,12 @@ namespace OptimizerWpf.Services
                 var networkAvailable = await Task.Run(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable, wait.Token);
                 if (_stopped || generation != _generation || wait.IsCancellationRequested || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
                 Log($"StartupCheckAsync: network available={networkAvailable} after {waited * 10}s wait - running check");
+                if (!networkAvailable)
+                {
+                    _appsRetry = _driversRetry = _windowsRetry = _retryIncomplete = true;
+                    _lastAttempt = Environment.TickCount64;
+                    return;
+                }
                 await RunCheckAsync(announce: true, background: true);
             }
             catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
@@ -144,9 +152,22 @@ namespace OptimizerWpf.Services
             _checkInFlight = true;
             Log("RunCheckIfDueAsync: interval elapsed, running periodic check");
             using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking", background: true);
-            try { await RunCheckAsync(background: true); }
+            try
+            {
+                if (!await Task.Run(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable))
+                {
+                    _retryIncomplete = true;
+                    _lastAttempt = Environment.TickCount64;
+                    return;
+                }
+                await RunCheckAsync(background: true);
+            }
             finally { _checkInFlight = false; }
         }
+
+        internal static bool CanReuseProvider(int? count, DateTime? lastSuccess, DateTime now, int intervalHours) =>
+            count is >= 0 && lastSuccess.HasValue && lastSuccess.Value <= now &&
+            now - lastSuccess.Value < TimeSpan.FromHours(Math.Max(1, intervalHours));
 
         internal static bool IsCheckDue(DateTime now, DateTime? lastSuccess, int intervalHours, bool incomplete, long ticks, long lastAttempt)
         {
@@ -164,17 +185,17 @@ namespace OptimizerWpf.Services
             {
                 if (_activeScan is { IsCompleted: false } active)
                     return !background && _automaticScanCancellation != null
-                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce) : active;
+                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce, _activeAutomaticRetryOnly) : active;
                 return _activeScan = RunCoordinatedAsync(announce, background);
             }
         }
 
-        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce)
+        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce, bool retryOnly)
         {
             await active;
             // Do not complete an explicit user request with an invalidated
             // automatic scan. Admission still goes through the shared gate.
-            if (generation != _generation || token.IsCancellationRequested)
+            if (retryOnly || generation != _generation || token.IsCancellationRequested)
                 await RunCheckAsync(announce, background: false);
         }
 
@@ -183,6 +204,7 @@ namespace OptimizerWpf.Services
             if (background && (_stopped || !AppSettingsService.Current.UpdateNotificationsEnabled)) return;
             using var cancellation = background ? new System.Threading.CancellationTokenSource() : null;
             if (background) _automaticScanCancellation = cancellation;
+            _activeAutomaticRetryOnly = background && _retryIncomplete && !announce;
             try
             {
                 await RunCheckCoreAsync(announce, background ? CorePriority.Background : CorePriority.User, _generation,
@@ -191,7 +213,7 @@ namespace OptimizerWpf.Services
             finally
             {
                 lock (ScanGate)
-                    if (ReferenceEquals(_automaticScanCancellation, cancellation)) _automaticScanCancellation = null;
+                    if (ReferenceEquals(_automaticScanCancellation, cancellation)) { _automaticScanCancellation = null; _activeAutomaticRetryOnly = false; }
             }
         }
 
@@ -202,9 +224,13 @@ namespace OptimizerWpf.Services
             Log($"RunCheckAsync: starting (announce={announce})");
             _lastAttempt = Environment.TickCount64;
             bool retryOnly = priority == CorePriority.Background && _retryIncomplete && !announce;
-            bool appsOk = retryOnly && !_appsRetry && UpdatesHubService.AppUpdatesAvailable.HasValue;
-            bool driversOk = retryOnly && !_driversRetry && UpdatesHubService.DriverUpdatesAvailable.HasValue;
-            bool windowsOk = retryOnly && !_windowsRetry && UpdatesHubService.WindowsUpdatesAvailable.HasValue;
+            var now = DateTime.Now;
+            int interval = Math.Max(1, AppSettingsService.Current.UpdateCheckIntervalHours);
+            bool appsOk = retryOnly && !_appsRetry && CanReuseProvider(UpdatesHubService.AppUpdatesAvailable, UpdatesHubService.AppLastSuccess, now, interval);
+            bool driversOk = retryOnly && !_driversRetry && CanReuseProvider(UpdatesHubService.DriverUpdatesAvailable, UpdatesHubService.DriverLastSuccess, now, interval);
+            bool windowsOk = retryOnly && !_windowsRetry && CanReuseProvider(UpdatesHubService.WindowsUpdatesAvailable, UpdatesHubService.WindowsLastSuccess, now, interval);
+            // A policy-blocked provider is not a failed query. Recheck policy on the next normal cycle, not every 15 minutes.
+            if (retryOnly && _driverPolicyBlocked && DriverService.ReadWindowsDriverPolicy() == true) driversOk = true;
             DriverScanResult? combinedDrivers = null;
 
             // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
@@ -269,7 +295,13 @@ namespace OptimizerWpf.Services
                 var driverResult = combinedDrivers ?? await DriverService.ScanCoordinatedAsync(priority, ct);
                 if (Stale()) return;
                 Log($"RunCheckAsync: driver scan found {driverResult.Updates.Count} update(s) (PolicyBlocked={driverResult.PolicyBlocked})");
-                if (!driverResult.PolicyBlocked && driverResult.ScanSucceeded)
+                _driverPolicyBlocked = driverResult.PolicyBlocked;
+                if (driverResult.PolicyBlocked)
+                {
+                    driversOk = true;
+                    UpdatesHubService.ReportDriverScan(null, policyBlocked: true);
+                }
+                else if (driverResult.ScanSucceeded)
                 {
                     driversOk = true;
                     UpdatesHubService.ReportDriverScan(driverResult.Updates.Count);

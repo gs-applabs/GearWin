@@ -303,7 +303,16 @@ namespace OptimizerWpf.Views
             TxtUpdatesAppsTime.Text = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
             TxtUpdatesDriversTime.Text = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
             TxtUpdatesWindowsTime.Text = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
+            TxtUpdatesAppsState.Text = ProviderState(UpdatesHubService.AppUpdatesAvailable);
+            TxtUpdatesDriversState.Text = UpdatesHubService.DriverPolicyBlocked ? LanguageService.T("Opt_WuPolicyBlocked") : ProviderState(UpdatesHubService.DriverUpdatesAvailable);
+            TxtUpdatesWindowsState.Text = ProviderState(UpdatesHubService.WindowsUpdatesAvailable);
+            TxtUpdatesAppsCount.Opacity = UpdatesHubService.AppUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesDriversCount.Opacity = UpdatesHubService.DriverUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesWindowsCount.Opacity = UpdatesHubService.WindowsUpdatesAvailable.HasValue ? 1 : 0.65;
         }
+
+        private static string ProviderState(int? count) => count == null ? LanguageService.T("Mig_ResultUnconfirmed") :
+            count == 0 ? LanguageService.T("Opt_NoUpdatesFound") : "";
 
         private static string UpdateTimestamp(DateTime? value) => value.HasValue
             ? string.Format(LanguageService.T("Home_UpdatedAt"), value.Value.ToString("g")) : "—";
@@ -1273,6 +1282,8 @@ namespace OptimizerWpf.Views
                 _lastScoreColor = Brushes.Gray;
                 TxtHealthScore.Text = "—";
                 TxtHealthBreakdown.Text = "";
+                TxtHealthCoverage.Text = "";
+                HealthCoverageBar.Visibility = Visibility.Collapsed;
                 TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
                 RenderHealthIssues();
                 return;
@@ -1290,7 +1301,11 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
-            if (!result.IsComplete && result.Components.Count > 0) TxtHealthBreakdown.Text += Environment.NewLine + result.EvidenceRange;
+            var coverage = result.Components.Count(c => c.Points.HasValue);
+            TxtHealthCoverage.Text = result.Components.Count == 0 ? "" : $"{coverage}/{result.Components.Count}" + (result.IsComplete ? "" : " · " + result.EvidenceRange);
+            HealthCoverageBar.Value = result.Components.Count == 0 ? 0 : 100.0 * coverage / result.Components.Count;
+            HealthCoverageBar.Visibility = result.Components.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            HealthCoverageBar.ToolTip = TxtHealthCoverage.Text;
             var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? GoodScoreBrush
                 : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;

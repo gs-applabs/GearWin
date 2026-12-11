@@ -1,7 +1,7 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, feature/gearwin-7.3-recovery-safety]
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, feature/gearwin-7.3-roadmap-closure, feature/gearwin-7.3-recovery-safety]
     # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
     paths:
       - '**'
@@ -34,7 +34,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
-          GEARWIN_NATIVE_GROUP_RECOVERY: ${{ (github.ref_name == 'feature/gearwin-7.3-recovery-safety' || github.ref_name == 'integration/gearwin-7.3-functional-smartupdate') && '1' || '0' }}
+          GEARWIN_NATIVE_GROUP_RECOVERY: ${{ (github.ref_name == 'feature/gearwin-7.3-recovery-safety' || github.ref_name == 'integration/gearwin-7.3-functional-smartupdate' || github.ref_name == 'feature/gearwin-7.3-roadmap-closure') && '1' || '0' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'

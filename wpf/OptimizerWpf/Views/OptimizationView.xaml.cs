@@ -536,6 +536,9 @@ namespace OptimizerWpf.Views
             ApplyGearUi();
             BtnUpgradeSelected.IsEnabled = !busy;
             if (AppScan.Status != null) TxtWingetStatus.Text = AppScan.Status;
+            var review = _updates.Count(r => r.Update.ReviewOnly);
+            TxtUpdateReviewSummary.Text = review > 0 ? $"{review} · " + LanguageService.T("Mig_ResultUnconfirmed") : "";
+            TxtUpdateReviewSummary.Visibility = review > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (busy && AppScan.Installing && s_installCts != null) BtnCancelAppScan.Visibility = Visibility.Visible;
         }
 
@@ -627,6 +630,8 @@ namespace OptimizerWpf.Views
                 result.Add(StatusService.Part.Format("Opt_LastScanned", DateTime.Now.ToString("HH:mm:ss")));
                 if (evidence.ComComparison is { } com)
                     result.Add(StatusService.Part.Literal($" · COM ∩ CLI: {com.Matched} · CLI − COM: {com.CliOnly} · COM − CLI: {com.ComOnly} · ≠: {com.Conflicts}"));
+                else
+                    result.Add(StatusService.Part.Literal(" · COM ∩ CLI: —"));
                 AppScan.SetStatusParts(result.ToArray());
                 _updateActivity?.EndParts(result);
                 UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
@@ -684,13 +689,13 @@ namespace OptimizerWpf.Views
 
         private void BtnIgnoreUpdate_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row }) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } || row.Update.ReviewOnly) return;
             var key = IgnoreKey(row.Update);
             if (!AppSettingsService.Current.IgnoredUpdates.Contains(key, StringComparer.OrdinalIgnoreCase)) AppSettingsService.Current.IgnoredUpdates.Add(key);
             AppSettingsService.Save();
             _updates.Remove(row);
             _ignoredRows.Add(row);
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -703,7 +708,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             foreach (var r in _ignoredRows) _updates.Add(r);
             _ignoredRows.Clear();
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -723,8 +728,8 @@ namespace OptimizerWpf.Views
         {
             if (!_updates.Remove(row)) _windowsUpdates.Remove(row);
             // 6.9.8: τα πεδία ενημερώσεων της Αρχικής ενημερώνονται και μετά από εγκατάσταση, όχι μόνο μετά από σάρωση
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
-            UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportWindowsCountChanged(_windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
         }
 
         /// <summary>Αντικαθιστά τη λίστα ενημερώσεων με τα νέα αποτελέσματα, χωρίς διπλότυπα (κλειδί: πηγή + id, χωρίς διάκριση πεζών-κεφαλαίων).</summary>
@@ -1057,7 +1062,7 @@ namespace OptimizerWpf.Views
         // 6.8.0: απεγκατάσταση εφαρμογής/εργαλείου (και AI agents που μπήκαν με npm/pip/κ.λπ.) από τη λίστα, με ρητή επιβεβαίωση.
         private async void BtnUninstallApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row } btn) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } btn || row.Update.ReviewOnly) return;
             if (WingetService.GetUninstallCommandForSource(row.Update.Source, row.Update.Id) == null) return;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_UninstallConfirm"), row.Update.Name), LanguageService.T("Opt_UninstallButton"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -1068,6 +1073,7 @@ namespace OptimizerWpf.Views
                 if (ok)
                 {
                     _updates.Remove(row);
+                    UpdatesHubService.ReportAppCountChanged(null);
                     StatusService.ReportFormat("Opt_UninstallDone", row.Update.Name);
                 }
                 else
@@ -1082,7 +1088,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnPinWingetApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row }) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } || row.Update.ReviewOnly) return;
             var ok = await WingetService.PinAsync(row.Update.Id);
             if (ok) row.IsPinned = true;
         }
@@ -1274,11 +1280,11 @@ namespace OptimizerWpf.Views
             {
                 // Trust/stability scoring (port του Test-DriverSourceOverlap) - όταν η AMD/NVIDIA
                 // ΕΠΙΒΕΒΑΙΩΣΕ ανεξάρτητα ότι το ΙΔΙΟ φυσικό GPU έχει νεότερο οδηγό, η ετικέτα αναβαθμίζεται.
-                var confirmed = DriverService.HasSourceOverlap(u.Model, confirmedGpuNames);
+                // Display-name similarity is not exact device identity. WUA is the actual source.
                 _driverUpdates.Add(new UnifiedDriverRow
                 {
                     Title = u.Title,
-                    SourceBadge = confirmed ? LanguageService.T("Opt_ConfirmedBadge") : "Windows Update",
+                    SourceBadge = "Windows Update",
                     SubText = $"{u.Manufacturer} · {u.DriverClass} · {u.Date}",
                     WuUpdate = u,
                     Vendor = u.Manufacturer,
@@ -1434,8 +1440,8 @@ namespace OptimizerWpf.Views
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
         {
-            var list = DriverHistoryService.Load();
-            var text = list.Count == 0 ? "—"
+            var available = DriverHistoryService.TryLoad(out var list);
+            var text = !available ? LanguageService.T("Mig_ResultUnconfirmed") : list.Count == 0 ? "—"
                 : string.Join("\n", list.AsEnumerable().Reverse().Take(25).Select(h => $"{h.Time:yyyy-MM-dd HH:mm}  {h.Title} - {h.Source} - {h.Result}"));
             ThemedMessageBox.Show(text, LanguageService.T("Opt_SectionUpdates") + " · " + LanguageService.T("Home_RecentActivitySeeAll"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -1765,10 +1771,10 @@ namespace OptimizerWpf.Views
         // 6.9.1: Windows Update γραμμές δεν έχουν Απεγκατάσταση/Παράβλεψη
         // 6.9.3: κατασκευαστής για το φίλτρο: πρόθεμα του winget id ("Mozilla.Firefox" -> "Mozilla")
         public string? Vendor => string.Equals(Update.Source, "winget", StringComparison.OrdinalIgnoreCase) && Update.Id.IndexOf('.') is var i and > 0 && i < 30 ? Update.Id[..i] : null;
-        public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
-        public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
+        public bool ShowAppActions => !Update.ReviewOnly && !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
+        public bool CanSelect => !Update.ReviewOnly && Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
             (Update.Source != "psmodule" || WingetService.TryModuleTarget(Update.AvailableVersion, out _));
-        public string ManualUpdateNote => CanSelect ? "" : LanguageService.T("Opt_ManualUpdateRequired");
+        public string ManualUpdateNote => Update.ReviewOnly ? LanguageService.T("Mig_ResultUnconfirmed") : CanSelect ? "" : LanguageService.T("Opt_ManualUpdateRequired");
 
         private bool _isSelected;
         public bool IsSelected

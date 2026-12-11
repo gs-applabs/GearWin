@@ -12,7 +12,11 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
+    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source)
+    {
+        public bool ReviewOnly { get; init; }
+        public bool IsOptionalWindowsUpdate { get; init; }
+    }
     internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
     {
         internal WingetComComparison? ComComparison { get; init; }
@@ -41,6 +45,65 @@ namespace OptimizerWpf.Services
 
         internal static Task<UpdateScanEvidence> ScanWithEvidenceAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct, includeWindows), priority, ct);
+
+        // A bounded, read-only audit of the actual CLI, not an alternate installer.
+        internal static Task<IReadOnlyList<WingetUpdate>?> ReadWingetCliEvidenceAsync(CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, async () =>
+            {
+                var prior = ActiveScanToken.Value;
+                try
+                {
+                    ActiveScanToken.Value = ct;
+                    return await ReadScopedWingetOffersWithinLeaseAsync(ct);
+                }
+                finally { ActiveScanToken.Value = prior; }
+            }, CorePriority.User, ct);
+
+        // A successful process is not sufficient evidence of a complete table.
+        // Never reinterpret a missing/blank source cell as an explicit identity.
+        internal static IReadOnlyList<WingetUpdate>? InterpretScopedWingetOffers(string output, int exitCode, bool started)
+        {
+            if (!started || exitCode != 0) return null;
+            var clean = Regex.Replace(output, @"\x1B\[[0-9;?]*[a-zA-Z]", "").Replace('\r', '\n');
+            var rows = ParseWingetTable(clean, requireExplicitSource: true, scopedSource: "winget");
+            // A permissive parse exposes rows discarded because their source is absent or foreign.
+            // Do not certify a partial table even when the CLI omits a total line.
+            if (ParseWingetTable(clean).Count != rows.Count) return null;
+            var explicitEmpty = Regex.IsMatch(clean, @"(?im)^\s*(No applicable upgrade found\.?|No available upgrade found\.?|0 upgrades? available\.?)\s*$");
+            if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source) ||
+                string.IsNullOrWhiteSpace(row.CurrentVersion) || !IsExactWingetVersion(row.AvailableVersion) ||
+                row.Id.Contains('…') || row.CurrentVersion.Contains('…') || row.AvailableVersion.Contains('…'))) return null;
+            if (rows.Select(row => row.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count) return null;
+            var totals = Regex.Matches(clean, @"(?im)^\s*(\d+) upgrades? available\.?\s*$");
+            if (totals.Count > 1 || (totals.Count == 1 &&
+                (!int.TryParse(totals[0].Groups[1].Value, out int count) || count != rows.Count))) return null;
+            if (rows.Count > 0) return explicitEmpty ? null : rows;
+            // An empty marker must not mask a malformed table.
+            if (Regex.IsMatch(clean, @"(?im)^\s*Name\s+Id\s+Version")) return null;
+            return explicitEmpty ? Array.Empty<WingetUpdate>() : null;
+        }
+
+        private static async Task<IReadOnlyList<WingetUpdate>?> ReadScopedWingetOffersWithinLeaseAsync(CancellationToken ct)
+        {
+            IReadOnlyList<WingetUpdate>? confirmedEmpty = null;
+            foreach (var verb in new[] { "list --upgrade-available", "upgrade" })
+            {
+                ct.ThrowIfCancellationRequested();
+                var result = await RunToolAsync("winget.exe",
+                    verb + " --source winget --accept-source-agreements --disable-interactivity",
+                    TimeSpan.FromSeconds(90), closeInput: true);
+                var rows = InterpretScopedWingetOffers(result.Output, result.ExitCode, result.Started);
+                if (Environment.GetEnvironmentVariable("GEARWIN_LIVE_WINGET_AUDIT") == "1")
+                {
+                    var diagnostic = new string(result.Output.Take(5000).Select(c =>
+                        char.IsControl(c) && c is not ('\r' or '\n' or '\t') ? ' ' : c).ToArray());
+                    Console.WriteLine($"WinGet CLI audit {verb}: started={result.Started}, code={result.ExitCode}, chars={result.Output.Length}, parsed={rows?.Count.ToString() ?? "unknown"}\n{diagnostic}");
+                }
+                if (rows is { Count: > 0 }) return rows;
+                if (rows != null) confirmedEmpty = rows;
+            }
+            return confirmedEmpty;
+        }
 
         private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
@@ -71,16 +134,29 @@ namespace OptimizerWpf.Services
             }
             else appConfirmed = false;
 
+            // Recover a missing winget-source table through a source-scoped read-only query.
+            // Do not turn a failed aggregate scan into a complete result.
+            if (!results.Any(row => row.Source == "winget"))
+            {
+                var scoped = await ReadScopedWingetOffersWithinLeaseAsync(ct);
+                if (scoped == null) appConfirmed = false;
+                else foreach (var row in scoped)
+                    if (seenIds.Add($"{row.Source}:{row.Id}")) results.Add(row);
+            }
+
             // The official optional COM-backed module is read-only here. CLI remains
             // authoritative for actionable targets and pins; disagreement is evidence,
             // not permission to install an unverified version.
             WingetComComparison? comparison = null;
-            if (includeWindows || !appConfirmed)
+            // App-only retries must retain the same hybrid reconciliation semantics as full scans.
             {
                 var com = await WingetComInventory.ReadAsync(ct);
                 if (com != null)
                 {
                     comparison = WingetComInventory.Compare(results, com);
+                    results = WingetComInventory.Reconcile(results, com).ToList();
+                    foreach (var row in results) seenIds.Add($"{row.Source}:{row.Id}");
+                    if (comparison.Conflicts > 0 || comparison.ComOnly > 0) appConfirmed = false;
                     Trace.TraceInformation($"WinGet COM comparison: matched={comparison.Matched}, cliOnly={comparison.CliOnly}, comOnly={comparison.ComOnly}, conflicts={comparison.Conflicts}");
                 }
             }
@@ -151,7 +227,7 @@ namespace OptimizerWpf.Services
                     var kind = u.IsOptional ? LanguageService.T("WU_Optional")
                         : u.Severity != null ? $"{LanguageService.T("WU_Security")}: {u.Severity}"
                         : LanguageService.T("WU_Important");
-                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate"));
+                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate") { IsOptionalWindowsUpdate = u.IsOptional });
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -219,7 +295,8 @@ namespace OptimizerWpf.Services
             UpgradeDetailedCoreAsync(id, source, null, CancellationToken.None);
 
         internal static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(WingetUpdate update, CancellationToken ct) =>
-            UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
+            update.ReviewOnly ? Task.FromResult<(bool Ok, string? Reason)>((false, LanguageService.T("Mig_ResultUnconfirmed"))) :
+                UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
 
         private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
@@ -605,7 +682,7 @@ namespace OptimizerWpf.Services
         internal static async Task<StoreUpdateOutcome> UpgradeStoreAsync(WingetUpdate update, CancellationToken ct,
             bool allowUiFallback = true, Action<string>? log = null)
         {
-            if (!IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
+            if (update.ReviewOnly || !IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
             var prior = ActiveScanToken.Value;
             ActiveScanToken.Value = ct;
@@ -622,6 +699,7 @@ namespace OptimizerWpf.Services
                     var storeCli = StoreCliAlias();
                     var before = await ReadStoreVersionAsync(update.Id, storeCli);
                     if (StoreVersionAtLeast(before, update.AvailableVersion)) return StoreUpdateOutcome.AlreadyCurrent;
+                    if (!Version.TryParse(before, out _)) return StoreUpdateOutcome.Unconfirmed; // no verified installed baseline
                     ct.ThrowIfCancellationRequested();
 
                     // The dedicated end-user Store CLI is the primary route on

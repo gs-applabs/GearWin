@@ -338,14 +338,19 @@ namespace OptimizerWpf.Services
             foreach (var c in candidates)
             {
                 if (!KnownDriverVersion(device.CurrentVersion) || !ValidCatalogRow(c) ||
-                    !string.Equals(c.HardwareId, device.HardwareId, StringComparison.OrdinalIgnoreCase) || c.Version <= device.CurrentVersion) continue;
+                    !string.Equals(c.HardwareId, device.HardwareId, StringComparison.OrdinalIgnoreCase) ||
+                    !ValidDeviceIdentity(device.DeviceInstanceId) || !string.Equals(c.DeviceInstanceId, device.DeviceInstanceId, StringComparison.OrdinalIgnoreCase) ||
+                    c.Version <= device.CurrentVersion) continue;
                 if (!string.IsNullOrEmpty(device.PnpClass) && !string.IsNullOrEmpty(c.ResultClass) &&
                     !c.ResultClass.Contains(device.PnpClass, StringComparison.OrdinalIgnoreCase) &&
                     !device.PnpClass.Contains(c.ResultClass, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var score = (c.IsWhql ? 40 : 0) + 30 + (c.ReleaseDate > device.CurrentDate ? 20 : 0);
-                if (score > bestScore || (score == bestScore && best != null && c.Version > best.Version)) { bestScore = score; best = c; }
+                if (score > bestScore || (score == bestScore && best != null &&
+                    (c.Version > best.Version || (c.Version == best.Version &&
+                     (c.ReleaseDate > best.ReleaseDate || (c.ReleaseDate == best.ReleaseDate &&
+                      StringComparer.OrdinalIgnoreCase.Compare(c.UpdateId, best.UpdateId) < 0)))))) { bestScore = score; best = c; }
             }
             return best;
         }
