@@ -97,6 +97,8 @@ namespace OptimizerWpf.Tests
                 ["MainWindow.xaml.cs"] = 6, ["Services/StoreGuiUpdateService.cs"] = 5, ["ThemeCatalog.cs"] = 3,
                 ["Services/DriverService.cs"] = 2, ["Services/NetworkService.cs"] = 2, ["ClassicMenuModel.cs"] = 1,
                 ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
+                // Reviewed 14-language catalog shard, registered in LanguageService once.
+                ["Services/UwpReviewCatalog.cs"] = 14,
             };
             var root = ViewsDir();
             var problems = new List<string>();

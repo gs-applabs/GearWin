@@ -16,6 +16,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Integrate focused-tested shared frozen semantic glyph geometry, opt-in button icons and board region loader; preserve skin-specific theme tokens and responsive layouts.
 - Stage approved embedded motherboard photo, native board audit, wrapped action glyph templates and secondary-window improvements; fix glyph foreground precedence and weakly reuse frozen board decode.
 - Retain localized Boost completion in both Home layouts, reuse frozen health colors and skip unchanged health rows; explicitly require zero surviving retired HomeView samples in focused performance acceptance.
+- Redesign UWP management as a compact sortable app review list with local Windows titles/icons, exact identity protection, explicit selection and preview, and verified current-user removal.
 - Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
 - Optional schematic hardware visualization with existing telemetry and accessible text fallback.
 - Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.

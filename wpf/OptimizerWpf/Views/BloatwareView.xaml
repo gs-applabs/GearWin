@@ -170,7 +170,8 @@
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Tools" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_UwpManager}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
-                    <Button local:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Bloatware_OpenUwpManager}" Style="{StaticResource AccentButtonStyle}" Width="280" HorizontalAlignment="Left" Click="BtnOpenUwpManager_Click"/>
+                    <TextBlock Text="{tr:Tr Uwp_CenterIntro}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Button local:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Bloatware_OpenUwpManager}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" MaxWidth="420" HorizontalAlignment="Left" Click="BtnOpenUwpManager_Click"/>
                 </StackPanel>
             </Border>
 

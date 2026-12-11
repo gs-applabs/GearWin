@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace OptimizerWpf.Services;
+
+// Conservative UI policy, not a claim that any installed app is useless.
+// Exact package family (including publisher ID), never name substring.
+internal static class UwpRemovalReview
+{
+    internal const int BatchLimit = 30;
+    internal enum Kind { Suggested, Review, Protected }
+    private const string MicrosoftPublisher = "_8wekyb3d8bbwe";
+    private static readonly HashSet<string> Suggested = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.BingNews" + MicrosoftPublisher, "Microsoft.BingWeather" + MicrosoftPublisher,
+        "Microsoft.MicrosoftSolitaireCollection" + MicrosoftPublisher,
+        "Microsoft.GetHelp" + MicrosoftPublisher, "Microsoft.Getstarted" + MicrosoftPublisher,
+        "Microsoft.WindowsFeedbackHub" + MicrosoftPublisher,
+        "Microsoft.YourPhone" + MicrosoftPublisher, "Microsoft.MicrosoftOfficeHub" + MicrosoftPublisher,
+        "Microsoft.XboxGamingOverlay" + MicrosoftPublisher, "Microsoft.XboxApp" + MicrosoftPublisher,
+        "Microsoft.GamingApp" + MicrosoftPublisher, "Microsoft.BingSearch" + MicrosoftPublisher,
+        "Microsoft.ZuneMusic" + MicrosoftPublisher, "Microsoft.ZuneVideo" + MicrosoftPublisher,
+        "Microsoft.Clipchamp_8wekyb3d8bbwe", "Clipchamp.Clipchamp_yxz26nhyzhsrt"
+    };
+    private static readonly HashSet<string> ProtectedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.WindowsStore", "Microsoft.StorePurchaseApp", "Microsoft.DesktopAppInstaller",
+        "Microsoft.SecHealthUI", "Microsoft.Windows.SecHealthUI", "Microsoft.WindowsCalculator",
+        "Microsoft.Windows.Photos", "Microsoft.WindowsNotepad", "Microsoft.Paint",
+        "Microsoft.WindowsTerminal", "Microsoft.WindowsCamera", "Microsoft.ScreenSketch",
+        "Microsoft.AAD.BrokerPlugin", "Microsoft.AccountsControl", "Microsoft.Windows.CloudExperienceHost",
+        "Microsoft.Windows.StartMenuExperienceHost", "Microsoft.Windows.ShellExperienceHost",
+        "Microsoft.Windows.Search", "Microsoft.Windows.Cortana", "Microsoft.Windows.OOBENetworkConnectionFlow",
+        "Microsoft.Windows.OOBENetworkCaptivePortal", "Microsoft.WindowsAppRuntime.Singleton",
+        "Microsoft.WindowsAppRuntime.Main", "Microsoft.GamingServices", "Microsoft.XboxIdentityProvider"
+    };
+    internal static string? Family(string? identity)
+    {
+        if (!BloatwareService.IsValidUwpPackageIdentity(identity)) return null;
+        var parts = identity!.Split('_');
+        return parts[0] + "_" + parts[4];
+    }
+    internal static bool IsProtectedIdentity(string identity)
+    {
+        if (Family(identity) == null) return true;
+        var name = identity.Split('_')[0];
+        return ProtectedNames.Contains(name) ||
+            name.StartsWith("Microsoft.VCLibs.", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Microsoft.NET.Native.", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Microsoft.UI.Xaml.", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Microsoft.WindowsAppRuntime.", StringComparison.OrdinalIgnoreCase);
+    }
+    internal static Kind Classify(string identity) => IsProtectedIdentity(identity) ? Kind.Protected :
+        Suggested.Contains(Family(identity)!) ? Kind.Suggested : Kind.Review;
+    internal static bool IsValidAppUserModelId(string value) =>
+        value.Length <= 200 && Regex.IsMatch(value,
+            @"\A[A-Za-z0-9][A-Za-z0-9.-]{0,49}_[A-Za-z0-9]{13}![A-Za-z0-9][A-Za-z0-9.-]{0,99}\z",
+            RegexOptions.CultureInvariant);
+    internal static string? AppFamily(string? appId) =>
+        appId != null && IsValidAppUserModelId(appId) ? appId.Split('!')[0] : null;
+    internal static string[] Plan(IEnumerable<string> selected, IEnumerable<string> current)
+    {
+        var allowed = current.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var result = selected.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (result.Length == 0 || result.Length > BatchLimit ||
+            result.Any(id => !allowed.Contains(id) || IsProtectedIdentity(id))) return Array.Empty<string>();
+        return result;
+    }
+}

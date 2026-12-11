@@ -262,6 +262,7 @@ try {{
         public static async Task<IReadOnlyList<UwpAppInfo>> ScanUwpAppsAsync()
         {
             var scan = await ScanPackagedAppsAsync(removableStoreOnly: true);
+            if (scan.Incomplete) throw new InvalidDataException("Incomplete Store package inventory.");
             return scan.Apps.Where(a => a.IsStore).Select(a => new UwpAppInfo(a.Name, a.PackageFullName)).ToList();
         }
 
@@ -290,7 +291,7 @@ try {{
 
         public static Task<bool> RemoveUwpAppAsync(string packageFullName)
         {
-            if (!IsValidUwpPackageIdentity(packageFullName)) return Task.FromResult(false);
+            if (!IsValidUwpPackageIdentity(packageFullName) || UwpRemovalReview.IsProtectedIdentity(packageFullName)) return Task.FromResult(false);
             // Revalidate exact current-user package and eligibility inside the mutation.
             var script = $"$ErrorActionPreference = 'Stop'; $id = '{packageFullName}'; " +
                 "$p = @(Get-AppxPackage | Where-Object { $_.PackageFullName -eq $id -and $_.SignatureKind -eq 'Store' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and -not $_.NonRemovable }); " +

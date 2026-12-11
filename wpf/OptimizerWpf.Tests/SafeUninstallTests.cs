@@ -1,3 +1,4 @@
+using System.Linq;
 using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Tests;
@@ -52,4 +53,38 @@ public class SafeUninstallTests
     [InlineData("Example_1.2.3.4_x64__abcdefghijklm\n", false)]
     public void StorePackageRemovalRequiresAnExactIdentity(string package, bool expected)
         => Assert.Equal(expected, BloatwareService.IsValidUwpPackageIdentity(package));
+
+    [Theory]
+    [InlineData("Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe", 0)]
+    [InlineData("Microsoft.BingNews_1.2.3.4_x64__abcdefghijklm", 1)]
+    [InlineData("Microsoft.WindowsStore_1.2.3.4_x64__8wekyb3d8bbwe", 2)]
+    [InlineData("Microsoft.VCLibs.140.00_1.2.3.4_x64__8wekyb3d8bbwe", 2)]
+    public void UwpReviewRequiresExactPublisherAndProtectsCore(string identity, int expected)
+        => Assert.Equal(expected, (int)UwpRemovalReview.Classify(identity));
+
+    [Fact]
+    public void UwpPlanRejectsProtectedUnknownAndInvalidIdentities()
+    {
+        const string app = "Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe";
+        const string core = "Microsoft.WindowsStore_1.2.3.4_x64__8wekyb3d8bbwe";
+        Assert.Equal(new[] { app }, UwpRemovalReview.Plan(new[] { app, app }, new[] { app, core }));
+        Assert.Empty(UwpRemovalReview.Plan(new[] { app, core }, new[] { app, core }));
+        Assert.Empty(UwpRemovalReview.Plan(new[] { app }, new[] { core }));
+        Assert.Empty(UwpRemovalReview.Plan(new[] { "Microsoft.*" }, new[] { "Microsoft.*" }));
+        var tooMany = System.Linq.Enumerable.Range(1, 31).Select(i => $"Example.App{i}_1.2.3.4_x64__abcdefghijklm").ToArray();
+        Assert.Empty(UwpRemovalReview.Plan(tooMany, tooMany));
+    }
+
+    [Fact]
+    public void UwpShellMetadataRequiresUniqueExactFamily()
+    {
+        const string identity = "Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe";
+        var exact = new UwpDisplayMetadata.Entry("Microsoft.BingNews_8wekyb3d8bbwe!App", "Microsoft News");
+        var wrongPublisher = new UwpDisplayMetadata.Entry("Microsoft.BingNews_abcdefghijklm!App", "Wrong");
+        var unrelated = new UwpDisplayMetadata.Entry("Microsoft.BingWeather_8wekyb3d8bbwe!App", "Weather");
+        Assert.Equal(exact, UwpDisplayMetadata.Match(identity, new[] { wrongPublisher, unrelated, exact }));
+        Assert.Null(UwpDisplayMetadata.Match(identity, new[] { wrongPublisher, unrelated }));
+        Assert.Null(UwpDisplayMetadata.Match(identity, new[] { exact, new UwpDisplayMetadata.Entry("Microsoft.BingNews_8wekyb3d8bbwe!Other", "Other") }));
+        Assert.False(UwpRemovalReview.IsValidAppUserModelId("shell:AppsFolder\\Other"));
+    }
 }
