@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure. HOME health/update first implementation: stale health retry and visible refresh, Windows-first scan, partial cycle retry and per-provider success timestamps; exact CI pending.",
+  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure. HOME health/update first implementation: stale health retry and visible refresh, Windows-first scan, partial cycle retry and per-provider success timestamps; exact CI pending. FUNCTIONAL PASS02: preserve latest inspected Performance base, integrate updater source and release candidate gate; no new verified criterion.",
   "totals": {
     "implemented": 43,
     "verified": 43,
@@ -434,9 +434,9 @@
       "id": "GW73-06-07",
       "package": "GW73-06",
       "task": "Shared updater contract regression across applications",
-      "implementation": "open",
+      "implementation": "partial",
       "evidence": "open",
-      "proof": "Cross-app verification outstanding PASS32 cross-app exact readback: OPSIS 3750 4e05ac01 core/plugin/installer 48527526116/141/389 pass; Kombos 7135b378 build/installer 48502609561/298 pass; Crawler main f405e945 build/installer 48515779295/603 pass; Chronikologio 2.0 b34296bb candidate 48502458184 pass; ENFIA 5c3310ae regular/WPF 48501584891/830 pass; Media A3 fe9a6d36 CI 48498929825 pass; HELLENIKA updater 4a2c3556 fixture installer 48465024122 pass; PGK updater e3afd6ae no push runs. These are scoped app evidence, not proof of every updater gate under APP-UPDATE-STANDARD.md; offline/private channels and full visual, tamper, upgrade/rollback matrix not fully established. No closure."
+      "proof": "Cross-app verification outstanding PASS32 cross-app exact readback: OPSIS 3750 4e05ac01 core/plugin/installer 48527526116/141/389 pass; Kombos 7135b378 build/installer 48502609561/298 pass; Crawler main f405e945 build/installer 48515779295/603 pass; Chronikologio 2.0 b34296bb candidate 48502458184 pass; ENFIA 5c3310ae regular/WPF 48501584891/830 pass; Media A3 fe9a6d36 CI 48498929825 pass; HELLENIKA updater 4a2c3556 fixture installer 48465024122 pass; PGK updater e3afd6ae no push runs. These are scoped app evidence, not proof of every updater gate under APP-UPDATE-STANDARD.md; offline/private channels and full visual, tamper, upgrade/rollback matrix not fully established. No closure. Cross-app verification outstanding PASS32 cross-app exact readback: OPSIS 3750 4e05ac01 core/plugin/installer 48527526116/141/389 pass; Kombos 7135b378 build/installer 48502609561/298 pass; Crawler main f405e945 build/installer 48515779295/603 pass; Chronikologio 2.0 b34296bb candidate 48502458184 pass; ENFIA 5c3310ae regular/WPF 48501584891/830 pass; Media A3 fe9a6d36 CI 48498929825 pass; HELLENIKA updater 4a2c3556 fixture installer 48465024122 pass; PGK updater e3afd6ae no push runs. These are scoped app evidence, not proof of every updater gate under APP-UPDATE-STANDARD.md; offline/private channels and full visual, tamper, upgrade/rollback matrix not fully established. No closure. FUNCTIONAL PASS01: exact repository/tag/filename binding, ambiguity rejection, sidecar filename binding, positive bounded published length and exact streamed length before SHA256/atomic move, early cancellation and offline regression fixtures staged on independent branch. Seven public stable release metadata contracts observed (GearWin, Opsis, Crawler, Calendar, Media Suite, Kombos, ENFIA), all have installer digest and sidecar. HELLENIKA and PGK-App no accessible latest stable release. Actual per-app native upgrade/rollback/data retention and exact focused CI remain open. Follow-through: exact versioned filename/tag parity for GearWin, Kombos and Media Suite; six frozen published catalogue/metadata fixtures and true nonseekable stream length regression added. Source tests pending; no full cross-app acceptance. PASS01 initial exact CI 48736766540 SUCCESS; follow-through 48737064588 active at observation."
     },
     {
       "id": "GW73-06-08",
@@ -492,7 +492,7 @@
       "task": "Release manifests, final version and final distribution assets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "Development candidate only PASS34 full certification setup artifact retains existing provenance JSON and SHA256 sidecar; checks checkout commit, CI run, declared version, bytes and SHA256 before all downstream scenarios. Dev.1 retained, not final release version or assets."
+      "proof": "Development candidate only PASS34 full certification setup artifact retains existing provenance JSON and SHA256 sidecar; checks checkout commit, CI run, declared version, bytes and SHA256 before all downstream scenarios. Dev.1 retained, not final release version or assets. PASS02: shared candidate distribution manifest, exact versioned installer SHA256 and size, explicit no-publication flag, local exact-output selection, offline tamper fixtures and native E2E settings/user-file retention assertions. Existing alias/provenance checks retained; exact candidate build and final stable release not yet certified."
     },
     {
       "id": "GW73-07-07",
