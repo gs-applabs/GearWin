@@ -37,6 +37,22 @@ public class WingetServiceTests
     }
 
     [Fact]
+    public void ScopedOfferEvidenceDistinguishesEmptyMalformedAndComplete()
+    {
+        Assert.Null(WingetService.InterpretScopedWingetOffers("", 0, true));
+        Assert.Null(WingetService.InterpretScopedWingetOffers("No applicable upgrade found.", 1, true));
+        Assert.Empty(WingetService.InterpretScopedWingetOffers("No applicable upgrade found.", 0, true)!);
+        var header = Row("Name", "Id", "Version", "Available", "Source");
+        var data = Row("Example", "Vendor.App", "1.0", "2.0", "winget");
+        var table = header + "\n" + new string('-', header.Length) + "\n" + data;
+        Assert.Single(WingetService.InterpretScopedWingetOffers(table + "\n1 upgrade available.", 0, true)!);
+        Assert.Null(WingetService.InterpretScopedWingetOffers(table + "\n2 upgrades available.", 0, true));
+        Assert.Null(WingetService.InterpretScopedWingetOffers(table + "\n" + data, 0, true));
+        Assert.Null(WingetService.InterpretScopedWingetOffers(header + "\n" + new string('-', header.Length) + "\n" +
+            Row("Example", "Vendor.App", "1.0", "2.0", ""), 0, true));
+    }
+
+    [Fact]
     public void ParseWingetTable_PreservesRealSourceColumn()
     {
         var header = Row("Name", "Id", "Version", "Available", "Source");

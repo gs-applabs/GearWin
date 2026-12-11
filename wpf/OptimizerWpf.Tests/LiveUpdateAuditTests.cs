@@ -33,7 +33,7 @@ public class LiveUpdateAuditTests
         Console.WriteLine($"Real WinGet COM installed={rows!.Count}, updates={rows.Count(x => x.UpdateAvailable)}; no application mutation");
         var cli = await WingetService.ReadWingetCliEvidenceAsync(cts.Token);
         Assert.NotNull(cli);
-        Assert.NotEmpty(cli!);
+        Assert.NotEmpty(cli!); // a zero-row comparison cannot certify shared identities
         var comparison = WingetComInventory.Compare(cli!, rows!);
         var reconciled = WingetComInventory.Reconcile(cli!, rows!);
         Assert.True(comparison.Matched > 0, "No actual shared update identity/version");

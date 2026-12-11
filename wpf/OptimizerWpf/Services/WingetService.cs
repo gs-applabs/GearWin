@@ -54,16 +54,51 @@ namespace OptimizerWpf.Services
                 try
                 {
                     ActiveScanToken.Value = ct;
-                    var result = await RunToolAsync("winget.exe",
-                        "upgrade --source winget --accept-source-agreements --disable-interactivity",
-                        TimeSpan.FromSeconds(90), closeInput: true);
-                    if (!result.Started || result.ExitCode != 0) return (IReadOnlyList<WingetUpdate>?)null;
-                    var rows = ParseWingetTable(result.Output, requireExplicitSource: true, scopedSource: "winget");
-                    if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source))) return null;
-                    return rows;
+                    return await ReadScopedWingetOffersWithinLeaseAsync(ct);
                 }
                 finally { ActiveScanToken.Value = prior; }
             }, CorePriority.User, ct);
+
+        // A successful process is not sufficient evidence of a complete table.
+        // Never reinterpret a missing/blank source cell as an explicit identity.
+        internal static IReadOnlyList<WingetUpdate>? InterpretScopedWingetOffers(string output, int exitCode, bool started)
+        {
+            if (!started || exitCode != 0) return null;
+            var clean = Regex.Replace(output, @"\x1B\[[0-9;?]*[a-zA-Z]", "").Replace('\r', '\n');
+            var rows = ParseWingetTable(clean, requireExplicitSource: true, scopedSource: "winget");
+            if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source) ||
+                string.IsNullOrWhiteSpace(row.CurrentVersion) || !IsExactWingetVersion(row.AvailableVersion) ||
+                row.Id.Contains('…') || row.CurrentVersion.Contains('…') || row.AvailableVersion.Contains('…'))) return null;
+            if (rows.Select(row => row.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count) return null;
+            var totals = Regex.Matches(clean, @"(?im)^\s*(\d+) upgrades? available\.?\s*$");
+            if (totals.Count > 1 || (totals.Count == 1 &&
+                (!int.TryParse(totals[0].Groups[1].Value, out int count) || count != rows.Count))) return null;
+            if (rows.Count > 0) return rows;
+            return Regex.IsMatch(clean, @"(?im)^\s*(No applicable upgrade found\.?|No available upgrade found\.?|0 upgrades? available\.?)\s*$")
+                ? Array.Empty<WingetUpdate>() : null;
+        }
+
+        private static async Task<IReadOnlyList<WingetUpdate>?> ReadScopedWingetOffersWithinLeaseAsync(CancellationToken ct)
+        {
+            IReadOnlyList<WingetUpdate>? confirmedEmpty = null;
+            foreach (var verb in new[] { "list --upgrade-available", "upgrade" })
+            {
+                ct.ThrowIfCancellationRequested();
+                var result = await RunToolAsync("winget.exe",
+                    verb + " --source winget --accept-source-agreements --disable-interactivity",
+                    TimeSpan.FromSeconds(90), closeInput: true);
+                var rows = InterpretScopedWingetOffers(result.Output, result.ExitCode, result.Started);
+                if (Environment.GetEnvironmentVariable("GEARWIN_LIVE_WINGET_AUDIT") == "1")
+                {
+                    var diagnostic = new string(result.Output.Take(5000).Select(c =>
+                        char.IsControl(c) && c is not ('\r' or '\n' or '\t') ? ' ' : c).ToArray());
+                    Console.WriteLine($"WinGet CLI audit {verb}: started={result.Started}, code={result.ExitCode}, chars={result.Output.Length}, parsed={rows?.Count.ToString() ?? "unknown"}\n{diagnostic}");
+                }
+                if (rows is { Count: > 0 }) return rows;
+                if (rows != null) confirmedEmpty = rows;
+            }
+            return confirmedEmpty;
+        }
 
         private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
@@ -93,6 +128,16 @@ namespace OptimizerWpf.Services
                 }
             }
             else appConfirmed = false;
+
+            // Recover a missing winget-source table through a source-scoped read-only query.
+            // Do not turn a failed aggregate scan into a complete result.
+            if (!results.Any(row => row.Source == "winget"))
+            {
+                var scoped = await ReadScopedWingetOffersWithinLeaseAsync(ct);
+                if (scoped == null) appConfirmed = false;
+                else foreach (var row in scoped)
+                    if (seenIds.Add($"{row.Source}:{row.Id}")) results.Add(row);
+            }
 
             // The official optional COM-backed module is read-only here. CLI remains
             // authoritative for actionable targets and pins; disagreement is evidence,
