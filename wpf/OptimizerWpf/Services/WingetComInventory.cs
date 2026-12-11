@@ -69,7 +69,7 @@ ConvertTo-Json -InputObject $rows -Depth 4 -Compress
     // Publish discrepancies as review-only rows, never invent a target.
     internal static IReadOnlyList<WingetUpdate> Reconcile(IEnumerable<WingetUpdate> cli, IReadOnlyList<WingetComRow> com)
     {
-        var native = com.Where(x => x.UpdateAvailable).ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var native = com.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rows = new List<WingetUpdate>();
         foreach (var row in cli)
@@ -77,7 +77,7 @@ ConvertTo-Json -InputObject $rows -Depth 4 -Compress
             if (row.Source != "winget") { rows.Add(row); continue; }
             seen.Add(row.Id);
             bool conflict = native.TryGetValue(row.Id, out var item) &&
-                (!string.Equals(item.Installed, row.CurrentVersion, StringComparison.OrdinalIgnoreCase) ||
+                (!item.UpdateAvailable || !string.Equals(item.Installed, row.CurrentVersion, StringComparison.OrdinalIgnoreCase) ||
                  !item.Versions.Contains(row.AvailableVersion, StringComparer.OrdinalIgnoreCase));
             rows.Add(conflict ? row with { ReviewOnly = true } : row);
         }
@@ -96,10 +96,10 @@ ConvertTo-Json -InputObject $rows -Depth 4 -Compress
         {
             if (!seen.Add(row.Id)) continue;
             if (!native.TryGetValue(row.Id, out var item)) { cliOnly++; continue; }
-            if (string.Equals(item.Installed, row.CurrentVersion, StringComparison.OrdinalIgnoreCase) &&
+            if (item.UpdateAvailable && string.Equals(item.Installed, row.CurrentVersion, StringComparison.OrdinalIgnoreCase) &&
                 item.Versions.Contains(row.AvailableVersion, StringComparer.OrdinalIgnoreCase)) matched++;
             else conflicts++;
         }
-        return new(matched, cliOnly, native.Keys.Count(k => !seen.Contains(k)), conflicts);
+        return new(matched, cliOnly, native.Values.Count(x => x.UpdateAvailable && !seen.Contains(x.Id)), conflicts);
     }
 }

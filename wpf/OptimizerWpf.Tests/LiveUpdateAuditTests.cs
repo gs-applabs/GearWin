@@ -39,6 +39,9 @@ public class LiveUpdateAuditTests
         var rows = new[] { new WingetComRow("A.Test", "winget", "1.0", new[] { "1.0" }) { UpdateAvailable = false } };
         Assert.Empty(WingetComInventory.Reconcile(Array.Empty<WingetUpdate>(), rows));
         Assert.Equal(0, WingetComInventory.Compare(Array.Empty<WingetUpdate>(), rows).ComOnly);
+        var cli = new[] { new WingetUpdate("A", "A.Test", "1.0", "2.0", "winget") };
+        Assert.True(WingetComInventory.Reconcile(cli, rows)[0].ReviewOnly);
+        Assert.Equal(1, WingetComInventory.Compare(cli, rows).Conflicts);
     }
 
     [Fact]
