@@ -40,7 +40,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="SignalBars" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Network_TrafficPerApp}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" x:Name="BtnToggleTraffic" Content="{tr:Tr Network_TrafficStart}" Style="{StaticResource AccentButtonStyle}" Width="140" Height="36" Click="BtnToggleTraffic_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="SignalBars" Grid.Column="2" x:Name="BtnToggleTraffic" Content="{tr:Tr Network_TrafficStart}" Style="{StaticResource AccentButtonStyle}" Width="140" Height="36" Click="BtnToggleTraffic_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Network_TrafficDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtTrafficStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
@@ -75,11 +75,11 @@
             <!-- Ρητό αίτημα χρήστη ("πολύ μικρά κουμπιά") - ρητό Height, χωρίς αυτό τα κουμπιά
                  συρρικνώνονταν γύρω από το κείμενό τους (ίδιο bug-class με το Advanced Tools). -->
             <WrapPanel Margin="0,0,0,16">
-                <Button Content="{tr:Tr Network_FullReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="44" Margin="0,0,10,10" Click="BtnFullReset_Click"/>
-                <Button Content="{tr:Tr Network_IpInfo}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnIpConfig_Click"/>
-                <Button Content="{tr:Tr Network_RestartWifi}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnRestartWifi_Click"/>
-                <Button Content="{tr:Tr Network_ManageFirewall}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnOpenFirewall_Click"/>
-                <Button Content="{tr:Tr Network_RoutingTable}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="44" Margin="0,0,10,10" Click="BtnRoutingTable_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Network_FullReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="44" Margin="0,0,10,10" Click="BtnFullReset_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="SignalBars" Content="{tr:Tr Network_IpInfo}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnIpConfig_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Network_RestartWifi}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnRestartWifi_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Network_ManageFirewall}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnOpenFirewall_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="SignalBars" Content="{tr:Tr Network_RoutingTable}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="44" Margin="0,0,10,10" Click="BtnRoutingTable_Click"/>
             </WrapPanel>
             <TextBlock x:Name="TxtNetworkOutput" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontFamily="Consolas" Margin="0,0,0,16" MaxHeight="200"/>
 
@@ -102,7 +102,7 @@
                         <Ellipse  Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Message}"/>
                     </StackPanel>
 <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <Button Content="{tr:Tr Network_QuickScanBtn}" Style="{StaticResource AccentButtonStyle}" Width="220" HorizontalAlignment="Left" Click="BtnQuickScan_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="{tr:Tr Network_QuickScanBtn}" Style="{StaticResource AccentButtonStyle}" Width="220" HorizontalAlignment="Left" Click="BtnQuickScan_Click"/>
                     <TextBlock Text="{tr:Tr Network_DefenderDesc}" Style="{StaticResource SubTextStyle}" Margin="0,8,0,0"/>
 
                     <Separator Margin="0,16,0,14"/>
@@ -128,7 +128,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <PasswordBox x:Name="PwdHibpCheck" Grid.Column="0" Height="34" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,10,0"
                                      Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button x:Name="BtnHibpCheck" Grid.Column="1" Content="{tr:Tr Hibp_CheckButton}" Style="{StaticResource AccentButtonStyle}" Width="140" Height="34" Click="BtnHibpCheck_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnHibpCheck" Grid.Column="1" Content="{tr:Tr Hibp_CheckButton}" Style="{StaticResource AccentButtonStyle}" Width="140" Height="34" Click="BtnHibpCheck_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtHibpResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
 
@@ -140,7 +140,7 @@
                          Windows χρήστης - καμία δικτυακή μετάδοση πουθενά. -->
                     <TextBlock Text="{tr:Tr Network_PasswordManagerTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                     <TextBlock Text="{tr:Tr Network_PasswordManagerDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button Content="{tr:Tr Network_PasswordManagerBtn}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnOpenPasswordManager_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Key" Content="{tr:Tr Network_PasswordManagerBtn}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnOpenPasswordManager_Click"/>
 
                     <Separator Margin="0,16,0,14"/>
 
@@ -150,7 +150,7 @@
                          τοπικά αποθηκευμένα δίκτυα ΑΥΤΟΥ του υπολογιστή. -->
                     <TextBlock Text="{tr:Tr Network_WifiPasswordsTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                     <TextBlock Text="{tr:Tr Network_WifiPasswordsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button Content="{tr:Tr Network_WifiPasswordsBtn}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnOpenWifiPasswords_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Key" Content="{tr:Tr Network_WifiPasswordsBtn}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnOpenWifiPasswords_Click"/>
                 </StackPanel>
             </Border>
 
@@ -166,7 +166,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtFirewallSearch" Grid.Column="0" Margin="0,0,10,0" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" TextChanged="TxtFirewallSearch_TextChanged"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" Click="BtnLoadFirewallRules_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" Click="BtnLoadFirewallRules_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtFirewallStatus" Text="{tr:Tr Network_SearchHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <!-- ΝΕΟ - roadmap "Virtualization σε μεγάλες λίστες" - βλ. VirtualizedListStyle.
@@ -204,7 +204,7 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Network_OpenPorts}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Network_OpenPortsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button x:Name="BtnLoadOpenPorts" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" HorizontalAlignment="Left" Margin="0,0,0,8" Click="BtnLoadOpenPorts_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnLoadOpenPorts" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" HorizontalAlignment="Left" Margin="0,0,0,8" Click="BtnLoadOpenPorts_Click"/>
                     <TextBlock x:Name="TxtOpenPortsStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="240" Padding="4">
                         <ListBox x:Name="ListOpenPorts" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
@@ -231,11 +231,11 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Network_FirewallPolicy}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button Content="{tr:Tr Network_ExportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnExportFirewallPolicy_Click"/>
-                        <Button Content="{tr:Tr Network_ImportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnImportFirewallPolicy_Click"/>
-                        <Button Content="{tr:Tr Network_ResetDefaults}" Background="#FFD12424" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnResetFirewall_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Network_ExportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnExportFirewallPolicy_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" Content="{tr:Tr Network_ImportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnImportFirewallPolicy_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Network_ResetDefaults}" Background="#FFD12424" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnResetFirewall_Click"/>
                     </StackPanel>
-                    <Button x:Name="BtnFirewallRestore" Content="{tr:Tr Net_FwRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnFirewallRestore_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnFirewallRestore" Content="{tr:Tr Net_FwRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnFirewallRestore_Click"/>
                     <TextBlock x:Name="TxtFirewallToolsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
             </Border>
@@ -253,9 +253,9 @@
                         <Button Content="Cloudflare (1.1.1.1)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsCloudflare_Click"/>
                         <Button Content="Google (8.8.8.8)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsGoogle_Click"/>
                         <Button Content="Quad9 (9.9.9.9)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsQuad9_Click"/>
-                        <Button Content="{tr:Tr Network_DnsReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnDnsReset_Click"/>
-                        <Button x:Name="BtnDnsRestore" Content="{tr:Tr Net_DnsRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnDnsRestore_Click"/>
-                        <Button x:Name="BtnIpRestore" Content="{tr:Tr Net_IpRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnIpRestore_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Network_DnsReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnDnsReset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnDnsRestore" Content="{tr:Tr Net_DnsRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnDnsRestore_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnIpRestore" Content="{tr:Tr Net_IpRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnIpRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDnsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
@@ -272,10 +272,10 @@
                     <TextBox x:Name="TxtHostsContent" Height="180" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Network_Load}" Style="{StaticResource FlatButtonStyle}" Width="130" Height="40" Margin="0,0,10,0" Click="BtnHostsLoad_Click"/>
-                        <Button Content="{tr:Tr Save}" Style="{StaticResource AccentButtonStyle}" Width="130" Height="40" Margin="0,0,10,0" Click="BtnHostsSave_Click"/>
-                        <Button Content="{tr:Tr Network_ResetDefaults}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,0" Click="BtnHostsReset_Click"/>
-                        <Button Content="{tr:Tr Network_OpenNotepad}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnHostsNotepad_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Network_Load}" Style="{StaticResource FlatButtonStyle}" Width="130" Height="40" Margin="0,0,10,0" Click="BtnHostsLoad_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr Save}" Style="{StaticResource AccentButtonStyle}" Width="130" Height="40" Margin="0,0,10,0" Click="BtnHostsSave_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Network_ResetDefaults}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,0" Click="BtnHostsReset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Network_OpenNotepad}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnHostsNotepad_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

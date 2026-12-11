@@ -218,16 +218,16 @@
                     </Border>
 
                     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource AccentButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnFixAllHealth_Click"/>
-                        <Button Content="{tr:Tr Refresh}" ToolTip="{tr:Tr Home_RefreshTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnRefreshHealth_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource AccentButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnFixAllHealth_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" ToolTip="{tr:Tr Home_RefreshTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnRefreshHealth_Click"/>
                         <!-- ΔΙΟΡΘΩΣΗ (GEARWIN.MD: "δίπλα από τον πλήρη έλεγχο υγείας, όπως στο pcmanager
                              να υπάρχει ένα κουμπί boost") - το PcManagerHomeView (skin "PC Manager") είχε
                              ήδη αυτό το κουμπί δίπλα στο δικό του Health Check· η προεπιλεγμένη Αρχική
                              (αυτή η προβολή) δεν το είχε καθόλου - ίδια ακριβώς λειτουργία (BtnBoost_Click),
                              για ανεξαρτήτως skin. Η πιο ενδελεχής εκδοχή παραμένει ο Πλήρης Έλεγχος Υγείας. -->
-                        <Button x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" ToolTip="{tr:Tr Home_BoostTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnBoost_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Bolt" x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" ToolTip="{tr:Tr Home_BoostTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnBoost_Click"/>
                         <!-- ΝΕΟ - ρητό αίτημα χρήστη: "αντίστοιχο γραφικό με το Health Check του PC Manager". -->
-                        <Button x:Name="BtnFullCheckRow" Content="{tr:Tr HealthCheck_RunButton}" ToolTip="{tr:Tr Home_FullCheckTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Click="BtnRunHealthCheck_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnFullCheckRow" Content="{tr:Tr HealthCheck_RunButton}" ToolTip="{tr:Tr Home_FullCheckTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Click="BtnRunHealthCheck_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -261,7 +261,7 @@
                             <Polyline x:Name="NetworkGraphLine" Stroke="#FF4CAF50" StrokeThickness="1.5" IsHitTestVisible="False"/>
                         </Canvas>
                     </Border>
-                    <Button Grid.Column="2" Content="{tr:Tr Home_NetworkOpenTab}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="32" Click="BtnOpenNetworkTab_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="SignalBars" Grid.Column="2" Content="{tr:Tr Home_NetworkOpenTab}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="32" Click="BtnOpenNetworkTab_Click"/>
                 </Grid>
             </Border>
 
@@ -302,7 +302,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Home_UpdatesTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Home_UpdatesOpenBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="110" Click="BtnOpenUpdatesTab_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Home_UpdatesOpenBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="110" Click="BtnOpenUpdatesTab_Click"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -330,7 +330,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Home_SecurityTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Click="BtnOpenSecurityCenter_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Click="BtnOpenSecurityCenter_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtSecuritySummary" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Text="—"/>
                     <ItemsControl x:Name="ListSecurity">
@@ -373,7 +373,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <ComboBox x:Name="CmbAnalysisDrive" Width="96" Margin="0,0,10,0" VerticalAlignment="Center"
                                       ToolTip="{tr:Tr Home_AnalysisDriveTip}" SelectionChanged="CmbAnalysisDrive_SelectionChanged"/>
-                            <Button x:Name="BtnAnalyzeDisk" Content="{tr:Tr Home_Analyze}" Style="{StaticResource AccentButtonStyle}" Width="130" VerticalAlignment="Center" Click="BtnAnalyzeDisk_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnAnalyzeDisk" Content="{tr:Tr Home_Analyze}" Style="{StaticResource AccentButtonStyle}" Width="130" VerticalAlignment="Center" Click="BtnAnalyzeDisk_Click"/>
                         </StackPanel>
                     </Grid>
 
@@ -416,7 +416,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Document" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Home_RecentActivity}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="170" Click="BtnOpenActionLog_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Grid.Column="2" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="170" Click="BtnOpenActionLog_Click"/>
                     </Grid>
                     <ItemsControl x:Name="ListRecentActivity">
                         <ItemsControl.ItemTemplate>

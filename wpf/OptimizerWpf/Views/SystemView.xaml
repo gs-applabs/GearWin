@@ -47,9 +47,9 @@
                          συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
                          σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
                          μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
-                    <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
                     <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
-                    <Button Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
                 </Grid>
                 <Expander x:Name="HardwareSceneExpander" Margin="0,0,0,12"
                           Header="{tr:Tr Core_SystemSnapshot}" AutomationProperties.Name="{tr:Tr Core_SystemSnapshot}"
@@ -147,7 +147,7 @@
                              δημόσιο API για πραγματικά ανά-εφαρμογή νούμερα ενέργειας, οπότε αντί να
                              κατασκευαστούν αναξιόπιστα ψευδο-νούμερα, η κάρτα παραπέμπει στην ΙΔΙΑ
                              την επίσημη οθόνη ανάλυσης μπαταρίας ανά εφαρμογή των Windows. -->
-                        <Button Content="{tr:Tr Sys_OpenBatteryUsageButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,10,0,0" HorizontalAlignment="Left" Click="BtnOpenBatteryUsage_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Info" Content="{tr:Tr Sys_OpenBatteryUsageButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,10,0,0" HorizontalAlignment="Left" Click="BtnOpenBatteryUsage_Click"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource CardStyle}" Margin="8,0,8,0">
@@ -196,8 +196,8 @@
                              ελευθέρωση RAM, στυλ AVG TuneUp") - βλ. SystemService.
                              FreeBackgroundMemoryAsync για το πλήρες σκεπτικό (EmptyWorkingSet, ΟΧΙ
                              πραγματική αναστολή διεργασιών - ασφαλέστερο). -->
-                        <Button Grid.Column="2" Content="{tr:Tr System_FreeMemoryBtn}" Style="{StaticResource AccentButtonStyle}" Width="200" Margin="0,0,10,0" Click="BtnFreeMemory_Click"/>
-                        <Button Grid.Column="3" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshProcesses_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="2" Content="{tr:Tr System_FreeMemoryBtn}" Style="{StaticResource AccentButtonStyle}" Width="200" Margin="0,0,10,0" Click="BtnFreeMemory_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="3" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshProcesses_Click"/>
                     </Grid>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListProcesses" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
@@ -243,21 +243,21 @@
                     </Grid>
 <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,10">
-                        <Button x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
-                        <Button x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>
                         <!-- ΝΕΑ v3.2.0 (χρήστης ζήτησε: "cloud cleanup για Google Drive/Dropbox") - το
                              OneDrive έχει το ΔΙΚΟ ΤΟΥ, ειδικό μηχανισμό (attrib +U placeholder) - αυτά
                              τα δύο επαναχρησιμοποιούν τα ήδη υπάρχοντα εργαλεία εύρεσης μεγάλων αρχείων,
                              με πεδίο σάρωσης τον τοπικό φάκελο συγχρονισμού (βλ. SystemService.
                              Find*Folder). Κρυμμένα από προεπιλογή - εμφανίζονται μόνο αν εντοπιστεί
                              πραγματικά εγκατεστημένος ο αντίστοιχος client (βλ. code-behind constructor). -->
-                        <Button x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
-                        <Button x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
                     </WrapPanel>
                     <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
-                        <Button x:Name="BtnCancelDuplicates" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelDuplicates" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
                         <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -285,14 +285,14 @@
                               DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtReviewDuplicate}" Margin="0,0,0,6"/>
                     <Button x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
-                    <Button x:Name="BtnRecycleReviewed" Content="{tr:Tr Sys_DupRecycle}" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                    <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRecycleReviewed" Content="{tr:Tr Sys_DupRecycle}" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="False" Click="BtnRecycleReviewed_Click"/>
                     <TextBlock x:Name="TxtReviewHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                     <TextBlock x:Name="TxtDiagnosticTitle" Text="{tr:Tr Sys_DiagnosticCleanupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,10,0,4"/>
                     <TextBlock x:Name="TxtDiagnosticHelp" Text="{tr:Tr Sys_DiagnosticCleanupHelp}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,6">
-                        <Button x:Name="BtnScanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticPreviewAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
-                        <Button x:Name="BtnCleanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticDeleteAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnScanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticPreviewAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnCleanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticDeleteAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="{tr:Tr Sys_DiagnosticPreviewList}"
@@ -307,8 +307,8 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <WrapPanel Margin="0,10,0,6">
-                        <Button x:Name="BtnRuleFile" Content="{tr:Tr Sys_RuleFile}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnRuleFile_Click"/>
-                        <Button x:Name="BtnCompactDatabases" Content="{tr:Tr Sys_DbCompact}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnCompactDatabases_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnRuleFile" Content="{tr:Tr Sys_RuleFile}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnRuleFile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" x:Name="BtnCompactDatabases" Content="{tr:Tr Sys_DbCompact}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnCompactDatabases_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
@@ -329,8 +329,8 @@
                                             <TextBlock Grid.Column="0" Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Grid.Column="1" Text="{Binding SizeMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="10" VerticalAlignment="Center" ToolTip="{tr:Tr Sys_SafetyTooltip}"/>
-                                            <Button Grid.Column="3" Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="150" Margin="0,0,4,0" Click="BtnRecycleFile_Click" Tag="{Binding}"/>
-                                            <Button Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Foreground="#FFE53935" Click="BtnShredFile_Click" Tag="{Binding}"/>
+                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="150" Margin="0,0,4,0" Click="BtnRecycleFile_Click" Tag="{Binding}"/>
+                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Foreground="#FFE53935" Click="BtnShredFile_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -351,7 +351,7 @@
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Timeline_Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6"/>
                     <TextBlock Text="{tr:Tr Timeline_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button Content="{tr:Tr Timeline_Title}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnHealthTimeline_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Timeline_Title}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnHealthTimeline_Click"/>
                 </StackPanel>
             </Border>
 
@@ -401,7 +401,7 @@
                                                 <Run Text="{Binding Category, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding License, Mode=OneWay}"/>
                                             </TextBlock>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="{tr:Tr Appr_FontsPreviewDownloadBtn}" Style="{StaticResource AccentButtonStyle}"
+                                        <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Appr_FontsPreviewDownloadBtn}" Style="{StaticResource AccentButtonStyle}"
                                                 MinWidth="170" Padding="16,6" Click="BtnPreviewDownloadFont_Click" Tag="{Binding}"/>
                                     </Grid>
                                 </Border>
