@@ -209,8 +209,8 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor}" Margin="0,4,8,0" VerticalAlignment="Top"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource SubTextStyle}" Foreground="{DynamicResource TextBrush}"/>
+                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor, Mode=OneTime}" Margin="0,4,8,0" VerticalAlignment="Top"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Title, Mode=OneTime}" Style="{StaticResource SubTextStyle}" Foreground="{DynamicResource TextBrush}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -339,9 +339,9 @@
                             <DataTemplate>
                                 <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot, Mode=OneTime}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Label, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Detail, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

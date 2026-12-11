@@ -555,6 +555,45 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void HomeImmutableHealthAndSecurityRowsUseOneTimeBindingsAndFrozenBrushes()
+        {
+            RunSta(() =>
+            {
+                var source = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Green);
+                var health = new HealthIssueRow("fixture", source);
+                Assert.True(health.DotColor.IsFrozen);
+                Assert.False(source.IsFrozen);
+                Assert.NotSame(source, health.DotColor);
+                Assert.Equal(source.Color, Assert.IsType<System.Windows.Media.SolidColorBrush>(health.DotColor).Color);
+                source.Color = System.Windows.Media.Colors.Red;
+                Assert.Equal(System.Windows.Media.Colors.Green, Assert.IsType<System.Windows.Media.SolidColorBrush>(health.DotColor).Color);
+                var security = new SecurityRowVm(new OptimizerWpf.Services.SecurityItem("fixture", "label",
+                    OptimizerWpf.Services.SecurityLevel.Good, "detail"));
+                Assert.True(security.Dot.IsFrozen);
+
+                var home = new HomeView();
+                foreach (var (name, keys) in new[]
+                {
+                    ("ListHealthIssues", new[] { "DotColor", "Title" }),
+                    ("ListSecurity", new[] { "Dot", "Label", "Detail" })
+                })
+                {
+                    var items = Assert.IsType<ItemsControl>(home.FindName(name));
+                    var grid = Assert.IsType<Grid>(items.ItemTemplate.LoadContent());
+                    var bindings = grid.Children.Cast<UIElement>().Select(child => child switch
+                    {
+                        System.Windows.Shapes.Ellipse ellipse => System.Windows.Data.BindingOperations.GetBinding(ellipse, System.Windows.Shapes.Shape.FillProperty),
+                        TextBlock text => System.Windows.Data.BindingOperations.GetBinding(text, TextBlock.TextProperty),
+                        _ => null
+                    }).Where(binding => binding != null).ToArray();
+                    Assert.Equal(keys.Length, bindings.Length);
+                    Assert.Equal(keys.OrderBy(x => x), bindings.Select(b => b!.Path.Path).OrderBy(x => x));
+                    Assert.All(bindings, b => Assert.Equal(System.Windows.Data.BindingMode.OneTime, b!.Mode));
+                }
+            });
+        }
+
+        [Fact]
         public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
         {
             RunSta(() =>

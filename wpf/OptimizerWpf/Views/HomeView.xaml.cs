@@ -199,6 +199,10 @@ namespace OptimizerWpf.Views
                 ReleaseBarAnimations();
                 DisposeCounters();
                 SetLiveSubscriptions(false);
+                // SOS PASS14: retire the exact two immutable row presentations
+                // whose brush/render callbacks retained displaced Home views.
+                ListHealthIssues.ItemsSource = null;
+                ListSecurity.ItemsSource = null;
             };
         }
 
@@ -335,6 +339,7 @@ namespace OptimizerWpf.Views
 
         private void RenderHealthIssues()
         {
+            if (_unloaded) return;
             var baseRows = _lastHealthIssues.Count == 0
                 ? new[] { new HealthIssueRow(LanguageService.T(_healthKnown ? "Home_NoIssuesFound" : "Home_HealthIncomplete"), _lastScoreColor) }
                 : _lastHealthIssues.Select(i => new HealthIssueRow(i.Title, _lastScoreColor));
@@ -1247,7 +1252,19 @@ namespace OptimizerWpf.Views
 
     // Bindable row for the ItemsControl in HomeView.xaml (Title + the dot color, matching the
     // score-colored dot per issue that Optimizer.ps1 draws next to each issue label).
-    public record HealthIssueRow(string Title, Brush DotColor);
+    public record HealthIssueRow(string Title, Brush DotColor)
+    {
+        // Snapshot, never a mutable Freezable shared with a realized visual.
+        public Brush DotColor { get; init; } = FrozenBrushSnapshot(DotColor);
+
+        internal static Brush FrozenBrushSnapshot(Brush brush)
+        {
+            if (brush.IsFrozen) return brush;
+            var snapshot = brush.CloneCurrentValue();
+            snapshot.Freeze();
+            return snapshot;
+        }
+    }
 
     // Bindable row for the Disk Analysis legend (WrapPanel below the single segmented bar).
     public record DiskLegendRow(string CategoryLabel, string LegendText, Brush BarColor, IReadOnlyList<string> Roots)
@@ -1289,12 +1306,14 @@ namespace OptimizerWpf.Views
         {
             Label = item.Label;
             Detail = item.Detail;
-            Dot = new System.Windows.Media.SolidColorBrush(item.Level switch
+            var dot = new System.Windows.Media.SolidColorBrush(item.Level switch
             {
                 SecurityLevel.Good => System.Windows.Media.Color.FromRgb(0x4C, 0xAF, 0x50),
                 SecurityLevel.Warning => System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B),
                 _ => System.Windows.Media.Color.FromRgb(0x9E, 0x9E, 0x9E),
             });
+            dot.Freeze();
+            Dot = dot;
         }
         public string Label { get; }
         public string Detail { get; }
