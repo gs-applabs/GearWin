@@ -47,6 +47,7 @@ namespace OptimizerWpf.Services
         internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
+        // Missing checks cannot justify a numeric score. Keep the last complete result separate.
     }
 
     // Direct C# port of Get-SystemHealthScore from Optimizer.ps1 (line ~17852) - same checks, same

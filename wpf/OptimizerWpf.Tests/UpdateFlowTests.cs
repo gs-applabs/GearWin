@@ -11,6 +11,16 @@ namespace OptimizerWpf.Tests
     // 6.9.8: ροή ενημέρωσης (επανασάρωση, ενιαίο τελικό μήνυμα), εικονίδια Edge/Teams, ελαφρύτερες σαρώσεις αρχείων.
     public class UpdateFlowTests
     {
+        [Fact]
+        public void FailedAutomaticUpdateCycleRetriesAfterFifteenMinutes()
+        {
+            var now = new DateTime(2026, 12, 11, 12, 0, 0);
+            Assert.False(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, true, 899999, 1));
+            Assert.True(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, true, 900001, 1));
+            Assert.False(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, false, 900001, 1));
+            Assert.True(UpdateNotificationService.IsCheckDue(now, now.AddHours(1), 6, false, 900001, 1));
+        }
+
         [Theory]
         [InlineData(5, false, false, false, true)]   // αποτελέσματα, χωρίς rescan: μόνο Ενημέρωση
         [InlineData(5, false, false, true, false)]   // μετά την ενημέρωση (rescan): μόνο το γρανάζι, ενεργό

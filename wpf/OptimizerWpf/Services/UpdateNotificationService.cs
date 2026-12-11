@@ -23,6 +23,8 @@ namespace OptimizerWpf.Services
         private static DispatcherTimer? _timer;
         internal static bool IsRunning => _timer != null;
         private static bool _checkInFlight;
+        private static long _lastAttempt;
+        private static bool _retryIncomplete;
         private static int _generation;
         private static System.Threading.CancellationTokenSource? _startupWait;
         private static bool _stopped;
@@ -136,13 +138,20 @@ namespace OptimizerWpf.Services
             if (_checkInFlight || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
             var last = AppSettingsService.Current.LastUpdateCheckAt;
             var intervalHours = Math.Max(1, AppSettingsService.Current.UpdateCheckIntervalHours);
-            if (last.HasValue && DateTime.Now - last.Value < TimeSpan.FromHours(intervalHours)) return;
+            if (!IsCheckDue(DateTime.Now, last, intervalHours, _retryIncomplete, Environment.TickCount64, _lastAttempt)) return;
 
             _checkInFlight = true;
             Log("RunCheckIfDueAsync: interval elapsed, running periodic check");
             using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking", background: true);
             try { await RunCheckAsync(background: true); }
             finally { _checkInFlight = false; }
+        }
+
+        internal static bool IsCheckDue(DateTime now, DateTime? lastSuccess, int intervalHours, bool incomplete, long ticks, long lastAttempt)
+        {
+            if (incomplete) return lastAttempt == 0 || ticks < lastAttempt || ticks - lastAttempt >= 900000;
+            return !lastSuccess.HasValue || lastSuccess.Value > now ||
+                now - lastSuccess.Value >= TimeSpan.FromHours(Math.Max(1, intervalHours));
         }
 
         // Δημόσιο - χρησιμοποιείται ΚΑΙ από το κουμπί "Έλεγχος Τώρα" (Ρυθμίσεις Εμφάνισης), ώστε ο
@@ -190,6 +199,38 @@ namespace OptimizerWpf.Services
             bool Stale() => ct.IsCancellationRequested || (priority == CorePriority.Background && (_stopped || generation != _generation || !AppSettingsService.Current.UpdateNotificationsEnabled));
             if (Stale()) return;
             Log($"RunCheckAsync: starting (announce={announce})");
+            _lastAttempt = Environment.TickCount64;
+            bool appsOk = false, driversOk = false, windowsOk = false;
+
+            // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
+            // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
+            try
+            {
+                if (Stale()) return;
+                var scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
+                if (Stale()) return;
+                var (success, allWinUpdates, winError) = (scan.Success, scan.Updates, scan.Error);
+                // Οι προαιρετικές ενημερώσεις (π.χ. προεπισκοπήσεις) δεν ενοχλούν με ειδοποίηση - εμφανίζονται στη λίστα της καρτέλας.
+                var winUpdates = allWinUpdates.Where(u => !u.IsOptional).ToList();
+                Log($"RunCheckAsync: Windows Update scan success={success}, found {winUpdates.Count} update(s) (+{allWinUpdates.Count - winUpdates.Count} optional){(success ? "" : ", error: " + winError)}");
+                if (success)
+                {
+                    windowsOk = true;
+                    UpdatesHubService.ReportWindowsUpdateScan(winUpdates.Count);
+                    MaybeNotify(winUpdates.Count,
+                        () => AppSettingsService.Current.LastNotifiedWindowsUpdateCount,
+                        v => AppSettingsService.Current.LastNotifiedWindowsUpdateCount = v,
+                        LanguageService.T("UpdateNotify_WindowsTitle"),
+                        string.Format(LanguageService.T("UpdateNotify_WindowsBody"), winUpdates.Count),
+                        // Οι OS ενημερώσεις δεν έχουν δική τους διαχείριση μέσα στην εφαρμογή (σε
+                        // αντίθεση με τις εφαρμογές/οδηγούς - καρτέλα Βελτιστοποίηση) - το κλικ πάει
+                        // κατευθείαν στις πραγματικές Ρυθμίσεις Windows Update.
+                        () => OptimizerWpf.Services.ShellLauncher.Open("ms-settings:windowsupdate"),
+                        announce);
+                }
+                else UpdatesHubService.ReportWindowsUpdateScan(null);
+            }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
 
             try
             {
@@ -197,7 +238,8 @@ namespace OptimizerWpf.Services
                 var appUpdates = evidence.Rows;
                 if (Stale()) return;
                 Log($"RunCheckAsync: winget scan found {appUpdates.Count} app update(s)");
-                UpdatesHubService.ReportAppScan(evidence.AppSourcesConfirmed ? appUpdates.Count : null);
+                appsOk = evidence.AppSourcesConfirmed;
+                UpdatesHubService.ReportAppScan(appsOk ? appUpdates.Count : null);
                 if (evidence.AppSourcesConfirmed) MaybeNotify(appUpdates.Count,
                     () => AppSettingsService.Current.LastNotifiedAppUpdateCount,
                     v => AppSettingsService.Current.LastNotifiedAppUpdateCount = v,
@@ -217,6 +259,7 @@ namespace OptimizerWpf.Services
                 Log($"RunCheckAsync: driver scan found {driverResult.Updates.Count} update(s) (PolicyBlocked={driverResult.PolicyBlocked})");
                 if (!driverResult.PolicyBlocked && driverResult.ScanSucceeded)
                 {
+                    driversOk = true;
                     UpdatesHubService.ReportDriverScan(driverResult.Updates.Count);
                     MaybeNotify(driverResult.Updates.Count,
                         () => AppSettingsService.Current.LastNotifiedDriverUpdateCount,
@@ -228,40 +271,13 @@ namespace OptimizerWpf.Services
             }
             catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportDriverScan(null); Log($"RunCheckAsync: driver scan threw - {ex}"); }
 
-            // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
-            // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
-            try
-            {
-                if (Stale()) return;
-                var scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
-                if (Stale()) return;
-                var (success, allWinUpdates, winError) = (scan.Success, scan.Updates, scan.Error);
-                // Οι προαιρετικές ενημερώσεις (π.χ. προεπισκοπήσεις) δεν ενοχλούν με ειδοποίηση - εμφανίζονται στη λίστα της καρτέλας.
-                var winUpdates = allWinUpdates.Where(u => !u.IsOptional).ToList();
-                Log($"RunCheckAsync: Windows Update scan success={success}, found {winUpdates.Count} update(s) (+{allWinUpdates.Count - winUpdates.Count} optional){(success ? "" : ", error: " + winError)}");
-                if (success)
-                {
-                    UpdatesHubService.ReportWindowsUpdateScan(winUpdates.Count);
-                    MaybeNotify(winUpdates.Count,
-                        () => AppSettingsService.Current.LastNotifiedWindowsUpdateCount,
-                        v => AppSettingsService.Current.LastNotifiedWindowsUpdateCount = v,
-                        LanguageService.T("UpdateNotify_WindowsTitle"),
-                        string.Format(LanguageService.T("UpdateNotify_WindowsBody"), winUpdates.Count),
-                        // Οι OS ενημερώσεις δεν έχουν δική τους διαχείριση μέσα στην εφαρμογή (σε
-                        // αντίθεση με τις εφαρμογές/οδηγούς - καρτέλα Βελτιστοποίηση) - το κλικ πάει
-                        // κατευθείαν στις πραγματικές Ρυθμίσεις Windows Update.
-                        () => OptimizerWpf.Services.ShellLauncher.Open("ms-settings:windowsupdate"),
-                        announce);
-                }
-                else UpdatesHubService.ReportWindowsUpdateScan(null);
-            }
-            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
-
             // 6.6.0: η ειδοποίηση νέας έκδοσης του GearWin μεταφέρθηκε στο ReleaseCheckService (δικό του timer 30 s/24 ώρες, ETag,
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.
 
             if (Stale()) return;
-            AppSettingsService.Current.LastUpdateCheckAt = DateTime.Now;
+            _retryIncomplete = !(appsOk && driversOk && windowsOk);
+            _lastAttempt = Environment.TickCount64;
+            if (!_retryIncomplete) AppSettingsService.Current.LastUpdateCheckAt = DateTime.Now;
             AppSettingsService.Save();
 
             // ΝΕΟ - roadmap ιδέα #4 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - "Ειδοποίηση χαμηλού χώρου

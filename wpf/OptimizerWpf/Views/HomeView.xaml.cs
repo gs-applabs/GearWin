@@ -227,6 +227,8 @@ namespace OptimizerWpf.Views
             _ = RefreshTemperaturesAsync();
             _ = RefreshSmartBadgeAsync();
             if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
+            if (!_healthBusy && (System.Threading.Volatile.Read(ref _healthRefreshPending) != 0 ||
+                Environment.TickCount64 - _lastHealthAttempt >= 300000)) _ = RefreshHealthScoreAsync(background: true);
         }
 
         // FillBehavior.Stop is not clock removal. Release clocks at the existing
@@ -250,6 +252,9 @@ namespace OptimizerWpf.Views
         }
 
         private bool _liveSubscribed;
+        private HealthResult? _displayedHealth;
+        private long _lastHealthAttempt;
+        private int _healthRefreshPending;
         private void SetLiveSubscriptions(bool enabled)
         {
             if (_liveSubscribed == enabled) return;
@@ -258,6 +263,8 @@ namespace OptimizerWpf.Views
             {
                 ActionLogService.Changed += RefreshRecentActivity;
                 UpdatesHubService.Changed += RefreshUpdatesSummary;
+                HealthScoreService.Invalidated += OnHealthInvalidated;
+                if (_displayedHealth != null && !HealthScoreService.IsCurrent(_displayedHealth)) OnHealthInvalidated();
                 ImpactTrackingService.Changed += RenderHealthIssues;
                 RefreshRecentActivity();
                 RefreshUpdatesSummary();
@@ -268,17 +275,35 @@ namespace OptimizerWpf.Views
             {
                 ActionLogService.Changed -= RefreshRecentActivity;
                 UpdatesHubService.Changed -= RefreshUpdatesSummary;
+                HealthScoreService.Invalidated -= OnHealthInvalidated;
                 ImpactTrackingService.Changed -= RenderHealthIssues;
                 _bootTrendPercent = null;
             }
         }
 
+        private void OnHealthInvalidated()
+        {
+            System.Threading.Interlocked.Exchange(ref _healthRefreshPending, 1);
+        }
+
         private void RefreshUpdatesSummary()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(new Action(RefreshUpdatesSummary));
+                return;
+            }
+            if (_unloaded || !_liveSubscribed) return;
             TxtUpdatesAppsCount.Text = UpdatesHubService.AppUpdatesAvailable?.ToString() ?? "—";
             TxtUpdatesDriversCount.Text = UpdatesHubService.DriverUpdatesAvailable?.ToString() ?? "—";
             TxtUpdatesWindowsCount.Text = UpdatesHubService.WindowsUpdatesAvailable?.ToString() ?? "—";
+            TxtUpdatesAppsCount.ToolTip = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
+            TxtUpdatesDriversCount.ToolTip = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
+            TxtUpdatesWindowsCount.ToolTip = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
         }
+
+        private static string UpdateTimestamp(DateTime? value) => value.HasValue
+            ? string.Format(LanguageService.T("Home_UpdatedAt"), value.Value.ToString("g")) : "—";
 
         private void BtnOpenUpdatesTab_Click(object sender, RoutedEventArgs e) =>
             (Window.GetWindow(this) as MainWindow)?.SelectTab("Bloatware#0");
@@ -1209,6 +1234,8 @@ namespace OptimizerWpf.Views
         {
             if (_healthBusy) return;
             _healthBusy = true;
+            _lastHealthAttempt = Environment.TickCount64;
+            System.Threading.Interlocked.Exchange(ref _healthRefreshPending, 0);
             var token = ViewToken;
             try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -1227,6 +1254,7 @@ namespace OptimizerWpf.Views
             if (token.IsCancellationRequested || _unloaded) return;
             if (!HealthScoreService.IsCurrent(result))
             {
+                OnHealthInvalidated();
                 _healthKnown = false;
                 _lastHealthIssues = Array.Empty<HealthIssue>();
                 _lastScoreColor = Brushes.Gray;
@@ -1235,6 +1263,7 @@ namespace OptimizerWpf.Views
                 RenderHealthIssues();
                 return;
             }
+            _displayedHealth = result;
             _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();

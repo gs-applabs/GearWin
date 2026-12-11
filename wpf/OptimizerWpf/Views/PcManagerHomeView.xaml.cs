@@ -35,6 +35,8 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             Loaded += async (_, _) =>
             {
+                HealthScoreService.SnapshotAvailable -= OnSnapshot;
+                HealthScoreService.SnapshotAvailable += OnSnapshot;
                 _scoreLifetime?.Cancel();
                 _scoreLifetime?.Dispose();
                 _scoreLifetime = new System.Threading.CancellationTokenSource();
@@ -43,6 +45,7 @@ namespace OptimizerWpf.Views
             };
             Unloaded += (_, _) =>
             {
+                HealthScoreService.SnapshotAvailable -= OnSnapshot;
                 ++_scoreGeneration;
                 _scoreLifetime?.Cancel();
                 _scoreLifetime?.Dispose();
@@ -70,6 +73,15 @@ namespace OptimizerWpf.Views
                 TxtHeadline.Text = LanguageService.T("PcmHome_Unknown");
                 TxtDetail.Text = "";
             }
+        }
+
+        private void OnSnapshot(HealthResult result)
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsLoaded && _scoreLifetime is { IsCancellationRequested: false } && HealthScoreService.IsCurrent(result)) ShowScore(result);
+            }));
         }
 
         private void ShowScore(HealthResult result)

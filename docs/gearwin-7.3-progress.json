@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure.",
+  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure. HOME health/update first implementation: stale health retry and visible refresh, Windows-first scan, partial cycle retry and per-provider success timestamps; exact CI pending.",
   "totals": {
     "implemented": 43,
     "verified": 43,
