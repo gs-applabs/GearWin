@@ -383,6 +383,8 @@ namespace OptimizerWpf.Tests
 
                     where = "MOBO artwork and semantic action native matrix";
                     BoardVisualNativeAudit.Run(window, output, failures, Pump);
+                    where = "UWP read-only inventory and selection";
+                    UwpNativeAudit.Run(window, failures, Pump);
 
                     where = "status completion language switch";
                     LanguageService.SetLanguage("en");

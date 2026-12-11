@@ -1,0 +1,56 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests;
+
+// Real current-user inventory, no uninstall, no restore-point creation.
+internal static class UwpNativeAudit
+{
+    internal static void Run(Window owner, List<string> failures, Action<int> pump)
+    {
+        var host = new UwpAppManagerWindow { Owner = owner, ShowInTaskbar = false };
+        try
+        {
+            host.Show();
+            var scan = (Button)host.FindName("BtnScan");
+            var list = (ListBox)host.FindName("ListApps");
+            var review = (Button)host.FindName("BtnReview");
+            var stop = (Button)host.FindName("BtnStop");
+            var elapsed = Stopwatch.StartNew();
+            while (!scan.IsEnabled && elapsed.Elapsed < TimeSpan.FromSeconds(90)) pump(100);
+            if (!scan.IsEnabled) { failures.Add("UWP inventory timed out"); return; }
+            var rows = list.Items.Cast<UwpAppManagerWindow.AppRow>().ToArray();
+            if (rows.Length == 0) { failures.Add("UWP inventory yielded no rows; real inventory not certified"); return; }
+            if (review.IsEnabled || stop.IsEnabled || rows.Any(r => r.Selected))
+                failures.Add("UWP unsafe initial selection or stop state");
+            if (rows.Select(r => r.Identity).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length)
+                failures.Add("UWP duplicate package identity");
+            foreach (var row in rows.Where(r => !r.CanSelect))
+            {
+                row.Selected = true;
+                if (row.Selected) failures.Add("UWP protected row accepted selection");
+            }
+            var selectable = rows.FirstOrDefault(r => r.CanSelect);
+            if (selectable != null)
+            {
+                selectable.Selected = true;
+                if (!review.IsEnabled) failures.Add("UWP selected row did not enable review");
+                var search = (TextBox)host.FindName("TxtSearch");
+                search.Text = "__gearwin_no_match_8b3f4__";
+                pump(20);
+                if (list.Items.Count != 0 || !selectable.Selected || !review.IsEnabled)
+                    failures.Add("UWP hidden selection not retained");
+                ((Button)host.FindName("BtnClear")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (selectable.Selected || review.IsEnabled) failures.Add("UWP clear selection failed");
+                search.Text = "";
+            }
+            Console.WriteLine($"UWP real inventory rows={rows.Length}, localIcons={rows.Count(r => r.Icon != null)}, selectable={rows.Count(r => r.CanSelect)}; no mutation");
+        }
+        finally { host.Close(); owner.Activate(); }
+    }
+}

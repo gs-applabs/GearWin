@@ -141,7 +141,7 @@ internal static class BoardVisualNativeAudit
             if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
                 failures.Add("MOBO hidden policy refresh retained work");
             process.Refresh();
-            Console.WriteLine($"MOBO process diagnostic (not isolated CPU/GPU/memory budget): cycles=12 elapsedMs={stopwatch.ElapsedMilliseconds}, cpuMs={(process.TotalProcessorTime - beforeCpu).TotalMilliseconds:F0}, privateBytesDelta={process.PrivateMemorySize64 - beforeBytes}, handlesDelta={process.HandleCount - beforeHandles}, successfulDecodes={BoardScanVisual.DecodeCount - beforeDecodes}");
+            Console.WriteLine($"MOBO process diagnostic (not isolated CPU/GPU/memory budget): cycles=12 elapsedMs={stopwatch.ElapsedMilliseconds}, cpuMs={(process.TotalProcessorTime - beforeCpu).TotalMilliseconds:F0}, privateBytesDelta={process.PrivateMemorySize64 - beforeBytes}, handlesDelta={process.HandleCount - beforeHandles}, newDecodesDuringCycles={BoardScanVisual.DecodeCount - beforeDecodes}, totalProcessDecodes={BoardScanVisual.DecodeCount}");
             panel.Children.Remove(board);
             pump(50);
             if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)

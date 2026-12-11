@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS22: PASS21 focused regression and root diagnostics succeeded; navigation acceptance script failed on reserved HOME variable. Native click-through failed on disabled UWP controls while auto scan ran. Correct harness and retain real default scan and strict retention gate. Exact PASS22 CI pending; no new closure.",
+  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS23 adds read-only native UWP inventory/selection audit and clarifies MOBO decode delta. PASS22 CI active at inspection; exact new evidence pending. No new closure.",
   "totals": {
     "implemented": 43,
     "verified": 43,
