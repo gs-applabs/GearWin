@@ -1,0 +1,51 @@
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable CI test host only' }
+$out = Join-Path $env:RUNNER_TEMP 'gearwin-root-evidence'
+$work = Join-Path $env:RUNNER_TEMP 'gearwin-root-private'
+New-Item -ItemType Directory -Force $out,$work | Out-Null
+$env:GEARWIN_NAV_PERF = Join-Path $out 'navigation-root-probe.json'
+$env:GEARWIN_GC_ROOT_PROBE = $work
+$toolPath = Join-Path $work 'tools'
+$dump = Join-Path $work 'heap.dmp'
+$proc = $null
+try {
+    dotnet tool install dotnet-dump --tool-path $toolPath
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet-dump installation failed' }
+    $tool = Join-Path $toolPath 'dotnet-dump.exe'
+    & $tool --version | Set-Content (Join-Path $out 'tool-version.txt')
+    $proc = Start-Process dotnet -ArgumentList @('test','wpf/OptimizerWpf.Tests','-c','Release','--filter','FullyQualifiedName~NavigationPerformanceTests.MeasureNavigationAndResources','--logger','console;verbosity=normal') -PassThru -RedirectStandardOutput (Join-Path $work 'test-out.txt') -RedirectStandardError (Join-Path $work 'test-err.txt')
+    $ready = Join-Path $work 'ready.txt'
+    $deadline = (Get-Date).AddMinutes(8)
+    while (!(Test-Path $ready) -and !$proc.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+    if (!(Test-Path $ready)) { throw 'No exact diagnostic host handshake' }
+    $targetId = [int](Get-Content $ready -Raw)
+    $target = Get-Process -Id $targetId
+    if ($target.ProcessName -notmatch 'testhost|dotnet') { throw 'Unexpected diagnostic host' }
+    & $tool collect --process-id $targetId --type Heap --output $dump
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path $dump)) { throw 'Heap collection failed' }
+    New-Item -ItemType File -Force (Join-Path $work 'release.txt') | Out-Null
+    $stat = & $tool analyze $dump -c 'dumpheap -type OptimizerWpf.Views.HomeView -stat' -c exit
+    if ($LASTEXITCODE -ne 0) { throw 'Heap statistics failed' }
+    $stat | Set-Content (Join-Path $out 'home-heap-stat.txt')
+    $match = [regex]::Match(($stat -join [Environment]::NewLine), '(?m)^\s*([0-9a-fA-F]+)\s+[\d,]+\s+[\d,]+\s+OptimizerWpf\.Views\.HomeView\s*$')
+    if ($match.Success) {
+        $mt = $match.Groups[1].Value
+        $objects = & $tool analyze $dump -c "dumpheap -mt $mt -short" -c exit
+        if ($LASTEXITCODE -ne 0) { throw 'Object enumeration failed' }
+        $addresses = @($objects | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-fA-F]{8,16}$' })
+        if ($addresses.Count -eq 0) { throw 'No addresses for reported HomeView type' }
+        foreach ($address in $addresses | Select-Object -First 16) {
+            & $tool analyze $dump -c "gcroot -all $address" -c exit | Set-Content (Join-Path $out "gcroot-$address.txt")
+            if ($LASTEXITCODE -ne 0) { throw "gcroot failed: $address" }
+        }
+        "HomeView objects: $($addresses.Count); roots sampled: $([Math]::Min(16,$addresses.Count))" | Set-Content (Join-Path $out 'summary.txt')
+    } elseif (($stat -join ' ') -match 'Total\s+0\s+objects') {
+        'No HomeView objects reported' | Set-Content (Join-Path $out 'summary.txt')
+    } else { throw 'Unrecognized SOS heap statistics format; inspect report' }
+    if (!$proc.WaitForExit(60000) -or $proc.ExitCode -ne 0) { throw 'Diagnostic navigation test did not complete successfully' }
+} finally {
+    New-Item -ItemType File -Force (Join-Path $work 'release.txt') | Out-Null
+    if ($proc -and !$proc.HasExited) { [void]$proc.WaitForExit(15000); if (!$proc.HasExited) { $proc.Kill($true) } }
+    # Never upload memory contents, raw dumps or private test-host output.
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+}

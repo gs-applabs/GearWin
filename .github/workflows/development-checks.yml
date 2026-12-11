@@ -169,6 +169,32 @@ jobs:
           path: ${{ runner.temp }}/gearwin-focused
           retention-days: 30
           if-no-files-found: error
+  performance-root-diagnostics:
+    if: github.ref_name == 'fix/gearwin-7.3-responsiveness'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Trace managed roots in isolated navigation host
+        shell: pwsh
+        run: ./tools/ci/measure-home-gc-roots.ps1
+      - name: Measure input priority delay, scroll, resize and idle CPU
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GEARWIN_UI_STALL: ${{ runner.temp }}/gearwin-root-evidence/stall
+        run: |
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiStallProbeTests.MeasureInputDelayOnEveryPage --blame-hang-timeout 15m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Input-delay diagnostic failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-root-and-stall-evidence
+          path: ${{ runner.temp }}/gearwin-root-evidence
+          if-no-files-found: warn
   recovery-fixtures:
     needs: focused
     if: needs.focused.outputs.recovery_required == 'true'

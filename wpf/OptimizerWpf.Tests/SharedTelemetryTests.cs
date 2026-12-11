@@ -99,6 +99,21 @@ public class SharedTelemetryTests
 
 
     [Fact]
+    public void HomeUnloadDetachesTimerHandlersAndAnimationClocks()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "HomeView.xaml.cs"));
+        Assert.Contains("_refreshTimer.Tick += RefreshTick;", source);
+        Assert.Contains("_refreshTimer.Tick -= RefreshTick;", source);
+        Assert.Contains("_diskRefreshTimer.Tick += DiskRefreshTick;", source);
+        Assert.Contains("_diskRefreshTimer.Tick -= DiskRefreshTick;", source);
+        Assert.Contains("bar.BeginAnimation(RangeBase.ValueProperty, null);", source);
+        Assert.Contains("PerformanceProfileService.Changed -= perfChanged;", source);
+        Assert.Contains("_diskMessageSource?.RemoveHook(DiskDeviceHook);", source);
+    }
+
+    [Fact]
     public void HomeNativeReadsStayOffDispatcherAndKeepSingleFlight()
     {
         var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);

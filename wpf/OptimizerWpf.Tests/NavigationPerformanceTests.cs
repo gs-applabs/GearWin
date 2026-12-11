@@ -106,6 +106,18 @@ public class NavigationPerformanceTests
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
                 retention = new { immediate, settled = SnapshotRetention(), settleMilliseconds = 2000 };
+                // Opt-in dump handshake, outside timed rounds. Do not retain retired views.
+                var rootProbe = Environment.GetEnvironmentVariable("GEARWIN_GC_ROOT_PROBE");
+                if (!string.IsNullOrEmpty(rootProbe))
+                {
+                    Directory.CreateDirectory(rootProbe);
+                    File.WriteAllText(Path.Combine(rootProbe, "ready.txt"), Environment.ProcessId.ToString());
+                    var deadline = Stopwatch.StartNew();
+                    while (!File.Exists(Path.Combine(rootProbe, "release.txt")) && deadline.Elapsed < TimeSpan.FromMinutes(3))
+                        Thread.Sleep(100);
+                    if (!File.Exists(Path.Combine(rootProbe, "release.txt")))
+                        throw new TimeoutException("GC root collection did not release the diagnostic host.");
+                }
 
                 object SnapshotRetention()
                 {
