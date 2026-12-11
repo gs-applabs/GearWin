@@ -57,34 +57,30 @@
 
             <ProgressBar x:Name="BarScanProgress" Grid.Row="1" Height="4" Minimum="0" Maximum="5" Margin="0,0,0,10"/>
 
-            <!-- Κεντρικό εικονίδιο + 5 pills γύρω του, συνδεδεμένα με λεπτές γραμμές. -->
-            <Canvas Grid.Row="2" x:Name="NodeCanvas">
-                <Line X1="330" Y1="140" X2="150" Y2="40" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-                <Line X1="330" Y1="140" X2="510" Y2="40" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-                <Line X1="330" Y1="140" X2="70" Y2="180" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-                <Line X1="330" Y1="140" X2="590" Y2="180" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-                <Line X1="330" Y1="140" X2="330" Y2="260" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-
-                <Border Canvas.Left="290" Canvas.Top="100" Width="80" Height="80" CornerRadius="40" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2">
-                    <views:HeaderGlyphIcon Kind="Monitor" Width="36" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <!-- Schematic only, driven by existing scan stages. -->
+            <Grid Grid.Row="2" x:Name="NodeCanvas">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                <views:BoardScanVisual x:Name="BoardScan" Margin="0,0,12,0" IsHitTestVisible="False" Focusable="False"/>
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <Border x:Name="PillNetwork" Margin="0,0,0,5" Style="{StaticResource HealthCheckPillStyle}">
+                    <TextBlock Text="{tr:Tr HealthCheck_StageNetwork}" TextWrapping="Wrap" Style="{StaticResource HealthCheckPillTextStyle}"/>
                 </Border>
-
-                <Border x:Name="PillNetwork" Canvas.Left="80" Canvas.Top="16" Style="{StaticResource HealthCheckPillStyle}">
-                    <TextBlock Text="{tr:Tr HealthCheck_StageNetwork}" Style="{StaticResource HealthCheckPillTextStyle}"/>
+                        <Border x:Name="PillRestore" Margin="0,0,0,5" Style="{StaticResource HealthCheckPillStyle}">
+                    <TextBlock Text="{tr:Tr HealthCheck_StageRestore}" TextWrapping="Wrap" Style="{StaticResource HealthCheckPillTextStyle}"/>
                 </Border>
-                <Border x:Name="PillRestore" Canvas.Left="430" Canvas.Top="16" Style="{StaticResource HealthCheckPillStyle}">
-                    <TextBlock Text="{tr:Tr HealthCheck_StageRestore}" Style="{StaticResource HealthCheckPillTextStyle}"/>
+                        <Border x:Name="PillTraces" Margin="0,0,0,5" Style="{StaticResource HealthCheckPillStyle}">
+                    <TextBlock Text="{tr:Tr HealthCheck_StageTraces}" TextWrapping="Wrap" Style="{StaticResource HealthCheckPillTextStyle}"/>
                 </Border>
-                <Border x:Name="PillTraces" Canvas.Left="0" Canvas.Top="160" Style="{StaticResource HealthCheckPillStyle}">
-                    <TextBlock Text="{tr:Tr HealthCheck_StageTraces}" Style="{StaticResource HealthCheckPillTextStyle}"/>
+                        <Border x:Name="PillApps" Margin="0,0,0,5" Style="{StaticResource HealthCheckPillStyle}">
+                    <TextBlock Text="{tr:Tr HealthCheck_StageApps}" TextWrapping="Wrap" Style="{StaticResource HealthCheckPillTextStyle}"/>
                 </Border>
-                <Border x:Name="PillApps" Canvas.Left="510" Canvas.Top="160" Style="{StaticResource HealthCheckPillStyle}">
-                    <TextBlock Text="{tr:Tr HealthCheck_StageApps}" Style="{StaticResource HealthCheckPillTextStyle}"/>
+                        <Border x:Name="PillSpace" Margin="0,0,0,5" Style="{StaticResource HealthCheckPillStyle}">
+                    <TextBlock Text="{tr:Tr HealthCheck_StageSpace}" TextWrapping="Wrap" Style="{StaticResource HealthCheckPillTextStyle}"/>
                 </Border>
-                <Border x:Name="PillSpace" Canvas.Left="250" Canvas.Top="256" Style="{StaticResource HealthCheckPillStyle}">
-                    <TextBlock Text="{tr:Tr HealthCheck_StageSpace}" Style="{StaticResource HealthCheckPillTextStyle}"/>
-                </Border>
-            </Canvas>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
 
             <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "το γραφικό του πλήρους ελέγχου υγείας κόβεται στο
                  παράθυρο") - το προηγούμενο σταθερό Height="620" ήταν ΜΙΚΡΟΤΕΡΟ από το πραγματικό

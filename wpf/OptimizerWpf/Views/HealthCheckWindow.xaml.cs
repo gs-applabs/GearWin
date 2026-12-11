@@ -61,7 +61,7 @@ namespace OptimizerWpf.Views
                 await RunScanAsync();
             };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
-            Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
+            Closed += (_, _) => { _cancelled = true; BoardScan.SetActive(BoardScanRegion.None); _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
         }
 
@@ -103,6 +103,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                BoardScan.SetActive(BoardScanRegion.None);
                 _scanCancellation = null;
                 _scanning = false;
                 if (!_cancelled) BtnOptimizeNow.IsEnabled = CanOptimize;
@@ -136,6 +137,7 @@ namespace OptimizerWpf.Views
                 var stage = stages[i];
                 TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_Scanning")}{LanguageService.T(stage.TitleKey)}...";
                 SetPillState(stage.Pill, true);
+                BoardScan.SetActive(BoardScanVisual.RegionForStage(stage.TitleKey));
 
 
                 // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": πριν, μια εξαίρεση
@@ -149,6 +151,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex)
                 {
+                    BoardScan.SetActive(BoardScanRegion.None);
                     if (_cancelled) return;
                     SetPillState(stage.Pill, false);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{UserError.Text(ex)}";
@@ -156,6 +159,7 @@ namespace OptimizerWpf.Views
                     return;
                 }
 
+                BoardScan.SetActive(BoardScanRegion.None);
                 if (_cancelled) return;
                 SetPillState(stage.Pill, false);
                 _checklist[i].MarkDone();
@@ -163,6 +167,7 @@ namespace OptimizerWpf.Views
             }
 
             if (_cancelled) return;
+            TxtCurrentStage.Text = LanguageService.T("Home_HealthScore");
             try { _scoreResult = await HealthScoreService.ComputeAsync(fresh: true); }
             catch { _scoreResult = null; }
             if (_cancelled) return;
@@ -171,7 +176,10 @@ namespace OptimizerWpf.Views
             // HealthScoreHistoryService που τροφοδοτεί το sparkline της Αρχικής), ίδιο μοτίβο με το
             // Disk Trend (Health tab).
             if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
+            TxtCurrentStage.Text = LanguageService.T("Sys_RamTitle");
+            BoardScan.SetActive(BoardScanRegion.Memory);
+            try { _memory = await Task.Run(MemoryCleanerService.Snapshot); }
+            finally { BoardScan.SetActive(BoardScanRegion.None); }
             if (_cancelled) return;
             _results.Clear();
             BuildResults();
