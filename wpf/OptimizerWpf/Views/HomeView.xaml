@@ -190,6 +190,7 @@
                              (DriveTypeService.GetSmartHealthy) υπήρχε ήδη αλλά μόνο βαθιά στην καρτέλα
                              Σύστημα· εδώ μια συνοπτική ένδειξη για τον δίσκο συστήματος, ορατή με μια ματιά
                              μαζί με το Health Score. -->
+                        <TextBlock x:Name="TxtHealthBreakdown" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <TextBlock x:Name="TxtHealthUpdated" FontSize="10" Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         <TextBlock x:Name="TxtDiskSmart" Text="" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"/>
                     </StackPanel>

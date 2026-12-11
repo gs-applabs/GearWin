@@ -1269,11 +1269,14 @@ namespace OptimizerWpf.Views
                 _lastHealthIssues = Array.Empty<HealthIssue>();
                 _lastScoreColor = Brushes.Gray;
                 TxtHealthScore.Text = "—";
+                TxtHealthBreakdown.Text = "";
                 TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
                 RenderHealthIssues();
                 return;
             }
             _displayedHealth = result;
+            TxtHealthBreakdown.Text = string.Join(Environment.NewLine, result.Components.Select(c =>
+                LanguageService.T(c.SubjectKey) + ": " + (c.Points?.ToString() ?? "—") + "/" + c.Maximum));
             _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();

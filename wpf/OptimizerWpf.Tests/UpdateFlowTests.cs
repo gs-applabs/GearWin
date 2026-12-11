@@ -11,6 +11,20 @@ namespace OptimizerWpf.Tests
     // 6.9.8: ροή ενημέρωσης (επανασάρωση, ενιαίο τελικό μήνυμα), εικονίδια Edge/Teams, ελαφρύτερες σαρώσεις αρχείων.
     public class UpdateFlowTests
     {
+        [Fact]
+        public void WeightedHealthComponentsPreserveUnknownEvidence()
+        {
+            var results = new (int Delta, HealthIssue? Issue)[] {
+                (0, null), (-10, new HealthIssue("reboot", "Restart")),
+                (0, new HealthIssue("unknown", "Unknown")), (0, null), (-5, new HealthIssue("old", "RestorePoint"))
+            };
+            var components = HealthScoreService.BuildComponents(results);
+            Assert.Equal(100, components.Sum(c => c.Maximum));
+            Assert.Null(components[2].Points);
+            Assert.Equal(0, components[1].Points);
+            Assert.Equal(7, components[4].Points);
+        }
+
         [Theory]
         [InlineData(2, 0, true)]
         [InlineData(2, 1, false)]

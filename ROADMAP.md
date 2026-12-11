@@ -712,3 +712,6 @@ Existing 7.1.0.2 release status unchanged. These 12 additive work packages are t
 | SU12 | Performance and security certification | planned; not certified |
 
 Acceptance: exact provider identity, no partial WUA success, independent bounded retries, no silent policy bypass, client Windows WSC and COM/CLI parity evidence, driver ranking and signatures, no blind installation, native theme/layout and resource gates. Sources: https://learn.microsoft.com/en-us/windows/win32/api/wscapi/nf-wscapi-wscgetsecurityproviderhealth ; https://learn.microsoft.com/en-us/windows/win32/wua_sdk/guidelines-for-asynchronous-wua-operations ; https://github.com/Devolutions/UniGetUI .
+
+### SU PASS02 — weighted health evidence and WUA validation
+Five existing probes weighted 25/20/30/10/15 (disk/reboot/AV/startup/recovery); unknown remains unknown, no new probe claims. Home displays per-probe points. WUA synchronous COM search still in worker; cancellation before/after search and per row, invalid identity fails closed. True BeginSearch/EndSearch, Hybrid WinGet COM, unified driver snapshot and full UI remain open. Prior Windows 2025 real UWP inventory passed (2 rows, 2 icons, 1 selectable); Server 2022 zero rows remains strict failure. No new certification credit.

@@ -33,10 +33,10 @@ namespace OptimizerWpf.Services
 
         public static Task<WindowsUpdateScanResult> ScanDetailedAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<WindowsUpdateScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
-            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanWithinLeaseAsync, priority, ct);
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanWithinLeaseAsync(ct), priority, ct);
 
         // Only called by a caller that owns the UpdateScan lease or by the public wrapper.
-        internal static Task<WindowsUpdateScanResult> ScanWithinLeaseAsync() => Task.Run(() =>
+        internal static Task<WindowsUpdateScanResult> ScanWithinLeaseAsync(CancellationToken ct = default) => Task.Run(() =>
         {
             try
             {
@@ -46,7 +46,9 @@ namespace OptimizerWpf.Services
                 dynamic session = Activator.CreateInstance(sessionType)!;
                 dynamic searcher = session.CreateUpdateSearcher();
                 try { searcher.Online = true; } catch { }
+                ct.ThrowIfCancellationRequested();
                 dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
+                ct.ThrowIfCancellationRequested();
                 int code = (int)result.ResultCode;
                 int warnings = (int)result.Warnings.Count;
                 if (!IsCompleteSearch(code, warnings)) return Fail($"Incomplete WUA search (result={code}, warnings={warnings})");
@@ -56,12 +58,13 @@ namespace OptimizerWpf.Services
                 var pendingReboot = 0;
                 foreach (dynamic update in result.Updates)
                 {
+                    ct.ThrowIfCancellationRequested();
                     string title = ((string)update.Title ?? "").Trim();
                     if (title.Length == 0) title = "Windows Update";
                     string updateId = "";
                     int revision = 0;
                     try { updateId = ((string)update.Identity.UpdateID).Trim(); revision = (int)update.Identity.RevisionNumber; } catch { }
-                    if (!TryParseRowId($"{updateId}|{revision}", out _, out _)) continue;
+                    if (!TryParseRowId($"{updateId}|{revision}", out _, out _)) return Fail("WUA returned an invalid update identity");
 
                     // UpdateType is language-neutral: utSoftware=1, utDriver=2.
                     if ((int)update.Type != 1) continue;
@@ -81,6 +84,7 @@ namespace OptimizerWpf.Services
                 }
                 return new WindowsUpdateScanResult(true, list, pendingReboot, null);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ: μπορεί να αποτύχει όταν η υπηρεσία wuauserv είναι απενεργοποιημένη ή διαχειρίζεται από

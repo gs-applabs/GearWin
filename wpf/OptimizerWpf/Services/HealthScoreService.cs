@@ -41,8 +41,10 @@ namespace OptimizerWpf.Services
             return title;
         }
     }
+    public record HealthComponent(string SubjectKey, int Maximum, int? Points);
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
+        public IReadOnlyList<HealthComponent> Components { get; init; } = Array.Empty<HealthComponent>();
         internal int SnapshotGeneration { get; init; } = -1;
         internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
@@ -150,11 +152,25 @@ namespace OptimizerWpf.Services
             // εμφάνιση, χωρίς επιπλέον κόστος αφού είναι ήδη μόνο 5 στοιχεία.
             var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select(check => check()).ToList();
 
-            var score = 100 + results.Sum(r => r.Delta);
+            var components = BuildComponents(results);
+            var score = components.Sum(c => c.Points ?? 0);
             var issues = results.Where(r => r.Issue != null).Select(r => r.Issue!).ToList();
 
             score = Math.Max(0, Math.Min(100, score));
-            return new HealthResult(score, issues);
+            return new HealthResult(score, issues) { Components = components };
+        }
+
+        // Explicit weights for the five existing verified probes. Missing evidence
+        // never contributes points and still suppresses the aggregate display.
+        internal static IReadOnlyList<HealthComponent> BuildComponents(IReadOnlyList<(int Delta, HealthIssue? Issue)> results)
+        {
+            string[] keys = { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints" };
+            int[] weights = { 25, 20, 30, 10, 15 };
+            int[] previousMax = { 25, 10, 20, 10, 10 };
+            if (results.Count != keys.Length) throw new ArgumentException("Unexpected health probe count.");
+            return results.Select((r, i) => new HealthComponent(keys[i], weights[i],
+                r.Issue?.FixType == "Unknown" ? null : (int?)Math.Clamp(weights[i] +
+                    (int)Math.Round((double)r.Delta * weights[i] / previousMax[i]), 0, weights[i]))).ToArray();
         }
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
