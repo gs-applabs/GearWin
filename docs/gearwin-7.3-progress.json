@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "date": "2026-12-10",
+  "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "lastTestedBaseline": "653d5091863888d7b09265580c6474a6f251e976",
-  "method": "56 equal bounded criteria; 42 previously verified, 14 open. PASS35 public WPF exact QA matrix passed 6/6; recovery VM 3/4 jobs passed. Current frozen security gate failed before scanning and is being retried alone; current candidate is not fully certified. No speculative credit.",
+  "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
+  "method": "56 equal bounded criteria; 43 implemented and verified (76.79%), 13 open. Exact frozen automated native/release/VM gate GW73-07-07 closed after full acceptance 9/9 and recovery VM 4/4; exact security retry success. Separate responsiveness branch unmerged and unverified at PASS08. No final release/publication, physical hardware or shared production WPF credit.",
   "totals": {
-    "implemented": 42,
-    "verified": 42,
+    "implemented": 43,
+    "verified": 43,
     "total": 56,
     "fullyAcceptedPackages": 0
   },
@@ -56,8 +56,8 @@
     {
       "id": "GW73-07",
       "title": "Packaging/release",
-      "implemented": 5,
-      "verified": 5,
+      "implemented": 6,
+      "verified": 6,
       "total": 8
     }
   ],
@@ -252,7 +252,7 @@
       "task": "Measure hidden/idle CPU GPU memory budgets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open."
+      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open. PASS08 follow-through: exact frozen installed normal/tray five-hour endurance passed. Normal CPU 2.757%, private median 115.06 to 115.78 MiB, handles 943 to 923. Tray CPU 0.007%, private median 53.30 to 58.95 MiB, handles 696 to 798. Existing endurance budgets passed; GPU idle/hidden physical measurement absent, keep criterion open."
     },
     {
       "id": "GW73-04-01",
@@ -372,7 +372,7 @@
       "task": "Current exact development security audit and non-admin tests",
       "implementation": "done",
       "evidence": "native",
-      "proof": "Exact PASS 16 7152b619 security CI 48494778546 SUCCESS: two Defender scans clean, checksum, trace, gitleaks and NuGet checks passed. Actual standard-user fixture read allowed; overwrite/rename/delete/plant denied; journal intact. PASS35 exact frozen security 48533471548 first attempt failed before Defender scan because signature update completed with errors; checksum passed. Prior criterion evidence remains historical; current candidate security gate NOT VERIFIED. Retry failed job only, no scan bypass."
+      "proof": "Exact PASS 16 7152b619 security CI 48494778546 SUCCESS: two Defender scans clean, checksum, trace, gitleaks and NuGet checks passed. Actual standard-user fixture read allowed; overwrite/rename/delete/plant denied; journal intact. PASS35 exact frozen security 48533471548 first attempt failed before Defender scan because signature update completed with errors; checksum passed. Prior criterion evidence remains historical; current candidate security gate NOT VERIFIED. Retry failed job only, no scan bypass. PASS08 follow-through: exact security 48533471548 attempt 2 job 149109815967 SUCCESS, fresh Defender signatures and actual scan, candidate hash, portable trace, gitleaks, protected journal ACL as standard user and vulnerable NuGet checks all successful. First attempt infrastructure failure resolved, not waived."
     },
     {
       "id": "GW73-05-08",
@@ -498,9 +498,9 @@
       "id": "GW73-07-07",
       "package": "GW73-07",
       "task": "Full native release and VM gates",
-      "implementation": "partial",
-      "evidence": "partial",
-      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open. PASS22 installer 48507808935 all six E2E and offline clone passed; release-only native gates skipped. PASS25 all four dev workflows succeeded, installer six E2E, native both runners 364 pages / 800 contrast cases each and zero functional/binding/language errors. Release-only gates still skipped. PASS27 development 2133 desktop /117 migration /1 icon, security and installer E2E succeeded; native Windows2025 success, Windows2022 still active at staging. PASS30 exact PASS29 4/4 dev workflows passed; full release-only startup, boot-clone, reinstall and endurance remained skipped. PASS32 exact PASS30 4/4 success, PASS31 focused/security/installer success, native active. Release-only jobs remain unexecuted. PASS33 exact PASS32 focused/security success; installer E2E and native active, PASS31 native active. No full release-only gates claimed. PASS34 opens explicit isolated acceptance/gearwin-7.3.0 ref at exact corrected source, reuses existing full certification and recovery-vm workflows. Includes boot clone, reinstall, startup, five-hour normal/tray endurance, native UI and VM. No publication or changes to prior certification refs. New exact gates pending. PASS35 verified both development and isolated acceptance refs remain exactly 7751deb0. Full 48533491744 setup/boot-clone running, native UI queued, dependent reinstall/startup/endurance not yet admitted. Recovery VM first Linux job succeeded; remaining jobs pending. Development installer offline clone passed; remaining active. No rerun or ref movement. PASS35 follow-through: recovery-vm 3/4 jobs successful (windows (windows-2022) success; linux (ubuntu-22.04) success; linux (ubuntu-24.04) success; windows (windows-2025) in_progress); exact security 48533471548 failed first attempt during Update-MpSignature before scan, checksum passed and service running. Failed job only retry accepted on identical 7751deb0, current queued, attempt 2. No actual detection result, no waiver."
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open. PASS22 installer 48507808935 all six E2E and offline clone passed; release-only native gates skipped. PASS25 all four dev workflows succeeded, installer six E2E, native both runners 364 pages / 800 contrast cases each and zero functional/binding/language errors. Release-only gates still skipped. PASS27 development 2133 desktop /117 migration /1 icon, security and installer E2E succeeded; native Windows2025 success, Windows2022 still active at staging. PASS30 exact PASS29 4/4 dev workflows passed; full release-only startup, boot-clone, reinstall and endurance remained skipped. PASS32 exact PASS30 4/4 success, PASS31 focused/security/installer success, native active. Release-only jobs remain unexecuted. PASS33 exact PASS32 focused/security success; installer E2E and native active, PASS31 native active. No full release-only gates claimed. PASS34 opens explicit isolated acceptance/gearwin-7.3.0 ref at exact corrected source, reuses existing full certification and recovery-vm workflows. Includes boot clone, reinstall, startup, five-hour normal/tray endurance, native UI and VM. No publication or changes to prior certification refs. New exact gates pending. PASS35 verified both development and isolated acceptance refs remain exactly 7751deb0. Full 48533491744 setup/boot-clone running, native UI queued, dependent reinstall/startup/endurance not yet admitted. Recovery VM first Linux job succeeded; remaining jobs pending. Development installer offline clone passed; remaining active. No rerun or ref movement. PASS35 follow-through: recovery-vm 3/4 jobs successful (windows (windows-2022) success; linux (ubuntu-22.04) success; linux (ubuntu-24.04) success; windows (windows-2025) in_progress); exact security 48533471548 failed first attempt during Update-MpSignature before scan, checksum passed and service running. Failed job only retry accepted on identical 7751deb0, current queued, attempt 2. No actual detection result, no waiver. PASS08 follow-through (2026-12-11): exact frozen 7751deb08bc5a55a8a99f415ea9203d5fddccd82 full acceptance 48533491744 9/9 SUCCESS, including verified installer provenance, both Windows native UI and reinstall, BIOS/UEFI boot clone, startup and normal/tray five-hour endurance (1201 samples each). Recovery VM 48533491564 4/4 SUCCESS (Windows 2022/2025, Ubuntu 22.04/24.04). Exact focused 48533471626, native 48533471615, installer 48533471690, security 48533471548 attempt 2 all SUCCESS. Bounded automated native/VM gates closed for this frozen development candidate only; final release asset, interactive/physical and shared WPF production gates remain open. No publication."
     },
     {
       "id": "GW73-07-08",
