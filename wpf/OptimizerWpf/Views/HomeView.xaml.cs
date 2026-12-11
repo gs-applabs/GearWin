@@ -1273,6 +1273,8 @@ namespace OptimizerWpf.Views
                 _lastScoreColor = Brushes.Gray;
                 TxtHealthScore.Text = "—";
                 TxtHealthBreakdown.Text = "";
+                TxtHealthCoverage.Text = "";
+                HealthCoverageBar.Visibility = Visibility.Collapsed;
                 TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
                 RenderHealthIssues();
                 return;
@@ -1290,7 +1292,11 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
-            if (!result.IsComplete && result.Components.Count > 0) TxtHealthBreakdown.Text += Environment.NewLine + result.EvidenceRange;
+            var coverage = result.Components.Count(c => c.Points.HasValue);
+            TxtHealthCoverage.Text = result.Components.Count == 0 ? "" : $"{coverage}/{result.Components.Count}" + (result.IsComplete ? "" : " · " + result.EvidenceRange);
+            HealthCoverageBar.Value = result.Components.Count == 0 ? 0 : 100.0 * coverage / result.Components.Count;
+            HealthCoverageBar.Visibility = result.Components.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            HealthCoverageBar.ToolTip = TxtHealthCoverage.Text;
             var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? GoodScoreBrush
                 : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;

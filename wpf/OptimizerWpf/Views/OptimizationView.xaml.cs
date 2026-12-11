@@ -684,7 +684,7 @@ namespace OptimizerWpf.Views
 
         private void BtnIgnoreUpdate_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row }) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } || row.Update.ReviewOnly) return;
             var key = IgnoreKey(row.Update);
             if (!AppSettingsService.Current.IgnoredUpdates.Contains(key, StringComparer.OrdinalIgnoreCase)) AppSettingsService.Current.IgnoredUpdates.Add(key);
             AppSettingsService.Save();
@@ -724,7 +724,7 @@ namespace OptimizerWpf.Views
             if (!_updates.Remove(row)) _windowsUpdates.Remove(row);
             // 6.9.8: τα πεδία ενημερώσεων της Αρχικής ενημερώνονται και μετά από εγκατάσταση, όχι μόνο μετά από σάρωση
             UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
-            UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
+            UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
         }
 
         /// <summary>Αντικαθιστά τη λίστα ενημερώσεων με τα νέα αποτελέσματα, χωρίς διπλότυπα (κλειδί: πηγή + id, χωρίς διάκριση πεζών-κεφαλαίων).</summary>
@@ -1057,7 +1057,7 @@ namespace OptimizerWpf.Views
         // 6.8.0: απεγκατάσταση εφαρμογής/εργαλείου (και AI agents που μπήκαν με npm/pip/κ.λπ.) από τη λίστα, με ρητή επιβεβαίωση.
         private async void BtnUninstallApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row } btn) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } btn || row.Update.ReviewOnly) return;
             if (WingetService.GetUninstallCommandForSource(row.Update.Source, row.Update.Id) == null) return;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_UninstallConfirm"), row.Update.Name), LanguageService.T("Opt_UninstallButton"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
@@ -1082,7 +1082,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnPinWingetApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row }) return;
+            if (sender is not Button { Tag: WingetUpdateRow row } || row.Update.ReviewOnly) return;
             var ok = await WingetService.PinAsync(row.Update.Id);
             if (ok) row.IsPinned = true;
         }

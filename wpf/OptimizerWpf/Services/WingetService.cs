@@ -15,6 +15,7 @@ namespace OptimizerWpf.Services
     public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source)
     {
         public bool ReviewOnly { get; init; }
+        public bool IsOptionalWindowsUpdate { get; init; }
     }
     internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
     {
@@ -157,7 +158,7 @@ namespace OptimizerWpf.Services
                     var kind = u.IsOptional ? LanguageService.T("WU_Optional")
                         : u.Severity != null ? $"{LanguageService.T("WU_Security")}: {u.Severity}"
                         : LanguageService.T("WU_Important");
-                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate"));
+                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate") { IsOptionalWindowsUpdate = u.IsOptional });
                 }
             }
             catch (OperationCanceledException) { throw; }

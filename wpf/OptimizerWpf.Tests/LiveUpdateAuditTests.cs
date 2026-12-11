@@ -22,6 +22,13 @@ public class LiveUpdateAuditTests
     }
 
     [Fact]
+    public void OptionalWindowsMetadataSurvivesRowPublication()
+    {
+        var row = new OptimizerWpf.Views.WingetUpdateRow(new WingetUpdate("Preview", "id", "", "", "windowsupdate") { IsOptionalWindowsUpdate = true });
+        Assert.True(row.Update.IsOptionalWindowsUpdate);
+    }
+
+    [Fact]
     public void ComFallbackIsVisibleButCannotMutate()
     {
         var com = new[] {
