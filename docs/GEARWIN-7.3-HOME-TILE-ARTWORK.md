@@ -14,3 +14,6 @@ Base: 9c133909fdd8d55f72a99c81bdf1b96454ea25b8
 | nvme-icon.png | 12764 | 8c127b36322a33aa32d06bc0a4e20f5621615574 |
 
 Previous total: 401706 bytes. New total: 87615 bytes. Disk footprint only; no runtime RAM or GPU reduction inferred.
+
+## HOME artwork acceptance follow-up
+PASS25 f14077a992fd9ff83886e64d0a31d1e8d9a38c1e already incorporates the six exact verified Git blobs from 137d73bf; no second product integration needed. Combined PASS25 CI 48733915847/893 active. Prior PASS19 48712185146 passed both Windows native jobs with old artwork; PASS24 focused/root/recovery passed, native failed real UWP inventory (not a HOME asset regression). Additional isolated test workflow validates actual embedded resources, unique SHA256, alpha corners, visible and transparent area, 100000-byte aggregate budget and WPF off-screen rendering on all palette card colors at 96 DPI, with 144/192 sample sheets. Existing icon contract retained. This is supplementary asset raster evidence, not live layout, physical monitor/GPU certification or manual visual review. 43/56 historical criteria unchanged. No existing CI restarted; product refs untouched.

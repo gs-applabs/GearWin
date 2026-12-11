@@ -23,7 +23,7 @@ namespace OptimizerWpf.Views
         private static string? s_regCleanStatusCache;
         // Instance (ΟΧΙ static) - φορτώνεται αυτόματα ξανά κάθε φορά (RefreshRegBackupsAsync
         // παρακάτω), ο χρήστης θέλει το φρέσκο ιστορικό αντιγράφων ασφαλείας, όχι παλιό στιγμιότυπο.
-        private readonly ObservableCollection<RegistryBackupRow> _regBackups = new();
+        private ObservableCollection<RegistryBackupRow> _regBackups = new();
 
         private readonly ViewLifetime _lifetime;
 
@@ -316,18 +316,20 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task RefreshRegBackupsAsync()
         {
             int version = ++_registryBackupRefreshVersion;
+            var token = _lifetime.Token;
             _regBackups.Clear(); // stale rows must not authorize restore during refresh
             TxtRegBackupStatus.Text = LanguageService.T("Health_ScanInProgress");
             IReadOnlyList<RegistryBackupEntry> backups;
             try { backups = await HealthCleanupService.ListRegistryBackupsAsync(); }
             catch
             {
-                if (version == _registryBackupRefreshVersion)
+                if (!token.IsCancellationRequested && version == _registryBackupRefreshVersion)
                     TxtRegBackupStatus.Text = LanguageService.T("Health_RegVerifyFailed");
                 return;
             }
-            if (version != _registryBackupRefreshVersion) return;
-            foreach (var b in backups) _regBackups.Add(new RegistryBackupRow(b));
+            if (token.IsCancellationRequested || version != _registryBackupRefreshVersion) return;
+            _regBackups = new ObservableCollection<RegistryBackupRow>(backups.Select(b => new RegistryBackupRow(b)));
+            ListRegBackups.ItemsSource = _regBackups;
             TxtRegBackupStatus.Text = backups.Count == 0
                 ? LanguageService.T("Health_RegBackupEmpty")
                 : $"{backups.Count} {LanguageService.T("Health_RegBackupCountSuffix")} · " +

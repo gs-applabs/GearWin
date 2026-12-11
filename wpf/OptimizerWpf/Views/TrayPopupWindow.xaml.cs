@@ -40,10 +40,14 @@ namespace OptimizerWpf.Views
             // Reuse the governor/Home/widget sample instead of creating a
             // PDH handle and doing a synchronous counter read for each popup.
             var cpu = PerformanceProfileService.SampleCpu();
-            TxtCpu.Text = cpu >= 0 ? $"{cpu:0}%" : "--";
+            var cpuText = cpu >= 0 ? $"{cpu:0}%" : "--";
+            if (TxtCpu.Text != cpuText) TxtCpu.Text = cpuText;
 
             if (NativeMethods.GlobalMemoryStatusEx(out var mem) && mem.ullTotalPhys > 0)
-                TxtRam.Text = $"{mem.dwMemoryLoad}%";
+            {
+                var ramText = $"{mem.dwMemoryLoad}%";
+                if (TxtRam.Text != ramText) TxtRam.Text = ramText;
+            }
 
             // Το ping τρέχει το πολύ ανά 10s και ΠΟΤΕ επικαλυπτόμενο — πριν γινόταν σε κάθε tick (1.5s) χωρίς φρένο, και
             // με αργό δίκτυο συσσωρεύονταν ταυτόχρονα pings που έγραφαν αποτελέσματα εκτός σειράς.

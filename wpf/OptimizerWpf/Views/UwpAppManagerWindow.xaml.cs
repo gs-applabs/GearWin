@@ -13,7 +13,7 @@ namespace OptimizerWpf.Views
 {
     public partial class UwpAppManagerWindow : Window
     {
-        private readonly ObservableCollection<AppRow> _apps = new();
+        private ObservableCollection<AppRow> _apps = new();
         private ICollectionView? _view;
         private readonly CancellationTokenSource _lifetime = new();
         private bool _busy, _removing, _stop, _closed, _batchSelection;
@@ -57,6 +57,22 @@ namespace OptimizerWpf.Views
         {
             foreach (var row in _apps) row.PropertyChanged -= RowChanged;
             _apps.Clear();
+        }
+        // Build an unbound snapshot before attaching the new CollectionView.
+        // Never mutate a bound collection inside DeferRefresh.
+        internal void PublishRows(System.Collections.Generic.IEnumerable<AppRow> rows)
+        {
+            var next = new ObservableCollection<AppRow>(rows);
+            var view = CollectionViewSource.GetDefaultView(next);
+            var sorts = _view?.SortDescriptions.ToArray() ?? Array.Empty<SortDescription>();
+            view.Filter = Filter;
+            foreach (var sort in sorts) view.SortDescriptions.Add(sort);
+            foreach (var row in _apps) row.PropertyChanged -= RowChanged;
+            foreach (var row in next) row.PropertyChanged += RowChanged;
+            _apps = next;
+            _view = view;
+            ListApps.ItemsSource = view;
+            UpdateControls();
         }
         private void SetSelection(System.Collections.Generic.IEnumerable<AppRow> rows, bool selected)
         {
@@ -116,13 +132,7 @@ namespace OptimizerWpf.Views
                 if (_closed) return;
                 var metadata = await UwpDisplayMetadata.ReadAsync(apps, token);
                 if (_closed) return;
-                using (_view!.DeferRefresh())
-                foreach (var row in apps.Select(app => new AppRow(app, metadata.GetValueOrDefault(app.PackageFullName)))
-                    .OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase))
-                {
-                    row.PropertyChanged += RowChanged;
-                    _apps.Add(row);
-                }
+                PublishRows(apps.Select(app => new AppRow(app, metadata.GetValueOrDefault(app.PackageFullName))));
                 var parts = new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(_apps.Count.ToString()),
                     StatusService.Part.Key("Uwp_FoundSuffix") };
                 busy.EndParts(parts); TxtStatus.Text = StatusService.RenderParts(parts);

@@ -13,6 +13,26 @@ internal static class UwpNativeAudit
 {
     internal static void Run(Window owner, List<string> failures, Action<int> pump)
     {
+        // Deterministic populated native regression runs even on Store-less Server images.
+        var fixture = new UwpAppManagerWindow(autoScan: false) { Owner = owner, ShowInTaskbar = false };
+        try
+        {
+            fixture.Show();
+            fixture.PublishRows(new[] {
+                new UwpAppManagerWindow.AppRow(new OptimizerWpf.Services.UwpAppInfo("Microsoft.BingNews", "Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe"), null),
+                new UwpAppManagerWindow.AppRow(new OptimizerWpf.Services.UwpAppInfo("Microsoft.WindowsStore", "Microsoft.WindowsStore_1.2.3.4_x64__8wekyb3d8bbwe"), null)
+            });
+            pump(30);
+            var fixtureList = (ListBox)fixture.FindName("ListApps");
+            var fixtureRows = fixtureList.Items.Cast<UwpAppManagerWindow.AppRow>().ToArray();
+            if (fixtureRows.Length != 2 || fixtureRows.Any(r => r.Selected))
+                failures.Add("UWP populated fixture publication failed");
+            var core = fixtureRows.FirstOrDefault(r => !r.CanSelect);
+            if (core == null) failures.Add("UWP fixture protected row missing");
+            else { core.Selected = true; if (core.Selected) failures.Add("UWP fixture protected row selected"); }
+            Console.WriteLine("UWP populated synthetic publication fixture; not real inventory evidence");
+        }
+        finally { fixture.Close(); owner.Activate(); }
         var host = new UwpAppManagerWindow { Owner = owner, ShowInTaskbar = false };
         try
         {

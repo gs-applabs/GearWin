@@ -61,6 +61,7 @@ namespace OptimizerWpf.Views
                 var lifetime = _viewLifetime;
                 _viewLifetime = null;
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
+                _processes.Clear();
                 _hardwareSceneSnapshot = null;
                 _hardwareSceneGpu = null;
                 HardwareSceneHost.Content = null;
