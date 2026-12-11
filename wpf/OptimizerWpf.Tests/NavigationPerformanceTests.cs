@@ -111,7 +111,9 @@ public class NavigationPerformanceTests
                 if (!string.IsNullOrEmpty(rootProbe))
                 {
                     Directory.CreateDirectory(rootProbe);
-                    File.WriteAllText(Path.Combine(rootProbe, "ready.txt"), Environment.ProcessId.ToString());
+                    var temporaryReady = Path.Combine(rootProbe, "ready.tmp");
+                    File.WriteAllText(temporaryReady, Environment.ProcessId.ToString());
+                    File.Move(temporaryReady, Path.Combine(rootProbe, "ready.txt"));
                     var deadline = Stopwatch.StartNew();
                     while (!File.Exists(Path.Combine(rootProbe, "release.txt")) && deadline.Elapsed < TimeSpan.FromMinutes(3))
                         Thread.Sleep(100);

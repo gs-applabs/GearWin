@@ -17,7 +17,14 @@ try {
     $ready = Join-Path $work 'ready.txt'
     $deadline = (Get-Date).AddMinutes(8)
     while (!(Test-Path $ready) -and !$proc.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-    if (!(Test-Path $ready)) { throw 'No exact diagnostic host handshake' }
+    if (!(Test-Path $ready)) {
+        # Publish only bounded compiler-error codes, not the private host output.
+        $codes = @(Get-Content (Join-Path $work 'test-out.txt'),(Join-Path $work 'test-err.txt') -ErrorAction SilentlyContinue |
+            Select-String -Pattern '\berror\s+(?:CS|MC|MSB|NU)\d+\b' -AllMatches |
+            ForEach-Object { $_.Matches.Value } | Sort-Object -Unique | Select-Object -First 20)
+        "No exact diagnostic host handshake; compiler codes: $($codes -join ', ')" | Set-Content (Join-Path $out 'handshake-failure.txt')
+        throw 'No exact diagnostic host handshake'
+    }
     $targetId = [int](Get-Content $ready -Raw)
     $target = Get-Process -Id $targetId
     if ($target.ProcessName -notmatch 'testhost|dotnet') { throw 'Unexpected diagnostic host' }

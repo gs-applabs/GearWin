@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 implemented and verified on historical/frozen evidence (76.79%), 13 open. PASS18 reconciles focused-tested 55f34bef glyph/board delta with PASS17 corrected skin build and PASS16 root fix; exact combined native/root and full acceptance pending. No new closure or release.",
+  "method": "56 equal bounded criteria; 43 implemented and verified on historical/frozen evidence (76.79%), 13 open. PASS19 reconciles efee075 photo/native audit as corrected unaccepted candidate with glyph precedence fix and weak-only decode reuse. Exact combined native/root and full acceptance pending. No new closure or release.",
   "totals": {
     "implemented": 43,
     "verified": 43,
@@ -244,7 +244,7 @@
       "task": "Physical GPU sensor mapping and multi-adapter validation",
       "implementation": "open",
       "evidence": "open",
-      "proof": "No physical evidence PASS16: e00a4e71 grouped thermal board aura prototype focused 2156 desktop tests passed; staged combined candidate, no physical GPU mapping evidence. PASS18: 55f34bef focused 2162 desktop,117 migration and recovery success; board masks and optional image loader staged, actual photo/native audit on newer efee075 not yet merged."
+      "proof": "No physical evidence PASS16: e00a4e71 grouped thermal board aura prototype focused 2156 desktop tests passed; staged combined candidate, no physical GPU mapping evidence. PASS18: 55f34bef focused 2162 desktop,117 migration and recovery success; board masks and optional image loader staged, actual photo/native audit on newer efee075 not yet merged. PASS19: approved 894756-byte motherboard PNG blob verified in combined candidate tree, 50 palette visits and 15 raster captures on feature runner; native glyph audit failed, physical mapping absent."
     },
     {
       "id": "GW73-03-08",
@@ -252,7 +252,7 @@
       "task": "Measure hidden/idle CPU GPU memory budgets",
       "implementation": "partial",
       "evidence": "open",
-      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open. PASS08 follow-through: exact frozen installed normal/tray five-hour endurance passed. Normal CPU 2.757%, private median 115.06 to 115.78 MiB, handles 943 to 923. Tray CPU 0.007%, private median 53.30 to 58.95 MiB, handles 696 to 798. Existing endurance budgets passed; GPU idle/hidden physical measurement absent, keep criterion open. PASS13: PASS09 15-minute installed normal/tray diagnostics both pass; tray CPU 0.039%, private median +3.09 MiB and handles +21 (GDI unchanged, USER +3), normal CPU 3.017%, private median -0.13 MiB and handles -13. PASS12 SOS/stall diagnostics still active, no actual GC-root chain or physical GPU budget evidence. Keep open. PASS16 follow-through: SOS artifact 16483473948 proves HealthIssueRow/SecurityRowVm mutable brush/descriptor retention paths. Targeted immutable snapshot/OneTime/unload fix staged; exact release and physical budget evidence pending. PASS18: PASS11 installed normal/tray 61 samples each success; normal handles flat 966, tray +21; PASS16 root-fix CI and physical budget remain pending."
+      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open. PASS08 follow-through: exact frozen installed normal/tray five-hour endurance passed. Normal CPU 2.757%, private median 115.06 to 115.78 MiB, handles 943 to 923. Tray CPU 0.007%, private median 53.30 to 58.95 MiB, handles 696 to 798. Existing endurance budgets passed; GPU idle/hidden physical measurement absent, keep criterion open. PASS13: PASS09 15-minute installed normal/tray diagnostics both pass; tray CPU 0.039%, private median +3.09 MiB and handles +21 (GDI unchanged, USER +3), normal CPU 3.017%, private median -0.13 MiB and handles -13. PASS12 SOS/stall diagnostics still active, no actual GC-root chain or physical GPU budget evidence. Keep open. PASS16 follow-through: SOS artifact 16483473948 proves HealthIssueRow/SecurityRowVm mutable brush/descriptor retention paths. Targeted immutable snapshot/OneTime/unload fix staged; exact release and physical budget evidence pending. PASS18: PASS11 installed normal/tray 61 samples each success; normal handles flat 966, tray +21; PASS16 root-fix CI and physical budget remain pending. PASS19: feature 12 cycles 889ms elapsed,312ms process CPU,+53673984 private bytes,0 handles. Weak-only frozen decode reuse and decode-count diagnostic added; exact resource/physical budget pending."
     },
     {
       "id": "GW73-04-01",

@@ -26,11 +26,11 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <TextBlock x:Name="TxtStatus" Text="{tr:Tr Drilldown_InProgress}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
             <TextBlock x:Name="TxtScope" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,6"/>
-            <Button x:Name="BackButton" HorizontalAlignment="Left" IsEnabled="False" Style="{StaticResource FlatButtonStyle}" Margin="0,0,0,6" Click="Back_Click"/>
+            <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BackButton" HorizontalAlignment="Left" IsEnabled="False" Style="{StaticResource FlatButtonStyle}" Margin="0,0,0,6" Click="Back_Click"/>
             <WrapPanel x:Name="FilterPanel" IsEnabled="False">
                 <ComboBox x:Name="Mode" Width="150" Margin="0,0,8,6" SelectionChanged="FiltersChanged"/>
                 <TextBox x:Name="FilterText" Width="220" Margin="0,0,8,6" TextChanged="FiltersChanged"/>
-                <Button x:Name="ExportButton" Style="{StaticResource FlatButtonStyle}" Padding="12,4" Margin="0,0,0,6" Click="Export_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="ExportButton" Style="{StaticResource FlatButtonStyle}" Padding="12,4" Margin="0,0,0,6" Click="Export_Click"/>
             </WrapPanel>
             <Canvas x:Name="MapCanvas" Height="64" ClipToBounds="True" SizeChanged="Map_SizeChanged"/>
         </StackPanel>

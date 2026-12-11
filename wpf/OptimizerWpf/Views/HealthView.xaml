@@ -37,42 +37,42 @@
                          Column 0 επίσης 260->280 για λίγο παραπάνω άνεση. -->
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_SfcBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnSfc_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="0" Content="{tr:Tr Health_SfcBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnSfc_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_SfcDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="DISM CheckHealth" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismCheckHealth_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="0" Content="DISM CheckHealth" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismCheckHealth_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DismCheckDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_DismRestoreBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismRestoreHealth_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="0" Content="{tr:Tr Health_DismRestoreBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismRestoreHealth_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DismRestoreDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_ChkdskBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnChkdsk_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Grid.Column="0" Content="{tr:Tr Health_ChkdskBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnChkdsk_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_ChkdskDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_RetrimBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnRetrim_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Grid.Column="0" Content="{tr:Tr Health_RetrimBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnRetrim_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_RetrimDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_ScanningShortcuts}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnFixShortcuts_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="0" Content="{tr:Tr Health_ScanningShortcuts}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnFixShortcuts_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_FindingBrokenShortcuts}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_WinSxsBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnWinSxsCleanup_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Grid.Column="0" Content="{tr:Tr Health_WinSxsBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnWinSxsCleanup_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_WinSxsDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_DotNetBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDotNetVersion_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Info" Grid.Column="0" Content="{tr:Tr Health_DotNetBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDotNetVersion_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DotNetDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
 

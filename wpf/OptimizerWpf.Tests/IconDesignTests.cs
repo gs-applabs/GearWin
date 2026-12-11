@@ -26,7 +26,9 @@ namespace OptimizerWpf.Tests
             var path = Assert.Single(doc.Descendants(p + "Path"));
             Assert.Equal("{Binding Foreground, ElementName=Root}", (string?)path.Attribute("Fill"));
             Assert.Null(path.Attribute("Stroke"));
-            Assert.Equal("{DynamicResource GearWinHeaderGlyphBrush}", (string?)doc.Root!.Attribute("Foreground"));
+            Assert.Null(doc.Root!.Attribute("Foreground"));
+            var fallback = Assert.Single(doc.Descendants(p + "Setter").Where(e => (string?)e.Attribute("Property") == "Foreground"));
+            Assert.Equal("{DynamicResource GearWinHeaderGlyphBrush}", (string?)fallback.Attribute("Value"));
             foreach (var kind in Enum.GetValues<GlyphKind>().Where(k => k != GlyphKind.None))
             {
                 var geometry = HeaderGlyphIcon.GeometryFor(kind);

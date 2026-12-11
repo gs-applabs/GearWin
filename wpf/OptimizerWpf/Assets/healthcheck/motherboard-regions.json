@@ -249,5 +249,7 @@
     ]
   },
   "sha256": "e69cd6d54efd04a96d096564469a2931e8a8dc8a7afd55209dc1d17857004421",
-  "notes": "Conceptual regions, not detected physical slots. Binary artwork delivered separately; source has vector fallback."
+  "notes": "Conceptual regions, not detected physical slots. Embedded approved RGBA image with vector fallback for Low profile.",
+  "gitBlobSha": "e946e12fab1ecc57d1aa576e67ea9b103856d947",
+  "byteLength": 894756
 }
