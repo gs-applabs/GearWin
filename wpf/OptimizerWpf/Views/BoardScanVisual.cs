@@ -154,24 +154,24 @@ public sealed class BoardScanVisual : FrameworkElement
             try
             {
                 using var stream = typeof(BoardScanVisual).Assembly.GetManifestResourceStream("GearWin.HealthCheck.Motherboard");
-            if (stream == null) return null;
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 960;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-            if (bitmap.PixelWidth != 960 || bitmap.PixelHeight != 640) return null;
-            bitmap.Freeze();
-            _recentPhoto = new WeakReference<BitmapSource>(bitmap);
-            System.Threading.Interlocked.Increment(ref _decodeCount);
-            return _photo = bitmap;
-        }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or
-            InvalidOperationException or FormatException or System.Runtime.InteropServices.COMException)
-        {
-            System.Diagnostics.Trace.TraceWarning("Board artwork fallback: " + ex.GetType().Name);
-            return null;
+                if (stream == null) return null;
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 960;
+                bitmap.StreamSource = stream;
+                bitmap.EndInit();
+                if (bitmap.PixelWidth != 960 || bitmap.PixelHeight != 640) return null;
+                bitmap.Freeze();
+                _recentPhoto = new WeakReference<BitmapSource>(bitmap);
+                System.Threading.Interlocked.Increment(ref _decodeCount);
+                return _photo = bitmap;
+            }
+            catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or
+                InvalidOperationException or FormatException or System.Runtime.InteropServices.COMException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Board artwork fallback: " + ex.GetType().Name);
+                return null;
             }
         }
     }

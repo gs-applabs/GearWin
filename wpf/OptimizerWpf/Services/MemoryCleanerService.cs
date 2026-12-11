@@ -65,15 +65,22 @@ namespace OptimizerWpf.Services
             stats.TotalBytes > 0 && stats.AvailableBytes >= 0 &&
             stats.AvailableBytes < Math.Max(512L * 1024 * 1024, stats.TotalBytes / 10);
 
-        public static string Describe(MemoryCleanResult r)
+        public static string Describe(MemoryCleanResult r) => StatusService.RenderParts(DescribeParts(r));
+
+        // One result contract for both Home skins and the owned status completion.
+        // Keep only catalog keys and measured values, never a view or renderer.
+        internal static StatusService.Part[] DescribeParts(MemoryCleanResult r)
         {
-            var prefix = LanguageService.T("Mem_AvailableRam");
             if (r.Before.TotalBytes <= 0 || r.After.TotalBytes <= 0)
-                return LanguageService.T("Mem_MeasureUnavailable");
-            var message = $"{prefix}: {r.Before.AvailableGb:0.0} → {r.After.AvailableGb:0.0} GB";
-            if (!NeedsMaintenance(r.Before))
-                return message + LanguageService.T("Mem_NoActionSuffix");
-            return message + string.Format(LanguageService.T("Mem_ProcessesSuffix"), r.TrimmedProcesses);
+                return new[] { StatusService.Part.Key("Mem_MeasureUnavailable") };
+            return new[]
+            {
+                StatusService.Part.Key("Mem_AvailableRam"),
+                StatusService.Part.Literal($": {r.Before.AvailableGb:0.0} → {r.After.AvailableGb:0.0} GB"),
+                NeedsMaintenance(r.Before)
+                    ? StatusService.Part.Format("Mem_ProcessesSuffix", r.TrimmedProcesses.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    : StatusService.Part.Key("Mem_NoActionSuffix")
+            };
         }
 
         public static async Task<MemoryCleanResult> CleanAsync()

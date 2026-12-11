@@ -113,15 +113,20 @@ namespace OptimizerWpf.Views
             using var activity = StatusService.BeginKeyScope("PcmHome_Boosting");
             try
             {
-                TxtBoostResult.Text = MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync());
-                (Window.GetWindow(this) as MainWindow)?.ShowToast(TxtBoostResult.Text);
+                var parts = MemoryCleanerService.DescribeParts(await MemoryCleanerService.CleanAsync());
+                activity.EndParts(parts);
+                if (IsLoaded)
+                {
+                    TxtBoostResult.Text = StatusService.RenderParts(parts);
+                    (Window.GetWindow(this) as MainWindow)?.ShowToast(TxtBoostResult.Text);
+                }
             }
-            catch (Exception ex) { TxtBoostResult.Text = UserError.Text(ex); }
-            finally
+            catch (Exception ex)
             {
-                activity.EndKey("Ready");
-                BtnBoost.IsEnabled = true;
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtBoostResult.Text = UserError.Text(ex);
             }
+            finally { BtnBoost.IsEnabled = true; }
         }
 
         private async void BtnFixAllHealth_Click(object sender, RoutedEventArgs e)

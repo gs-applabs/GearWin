@@ -145,13 +145,22 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - name: Measure exact responsiveness candidate navigation and process resources
-        if: ${{ !cancelled() && github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' }}
+        if: ${{ success() && github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' }}
         shell: pwsh
         run: |
           $env:GEARWIN_NAV_PERF = Join-Path $env:RUNNER_TEMP 'gearwin-focused/navigation-performance.json'
           dotnet test wpf/OptimizerWpf.Tests -c Release --filter 'FullyQualifiedName~NavigationPerformanceTests.MeasureNavigationAndResources' --logger 'console;verbosity=normal' --blame-hang-timeout 4m --blame-hang-dump-type none
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $env:GEARWIN_NAV_PERF)) { throw 'Navigation measurement incomplete' }
           Get-Content $env:GEARWIN_NAV_PERF
+          # A diagnostic run alone is not a retention acceptance gate.
+          # Fail closed when there is no retired HomeView sample or any survives.
+          $report = Get-Content $env:GEARWIN_NAV_PERF -Raw | ConvertFrom-Json
+          $home = @($report.retention.settled.byRoute | Where-Object { $_.viewType -eq 'HomeView' })
+          $observed = ($home | Measure-Object displaced -Sum).Sum
+          $retained = ($home | Measure-Object stillAlive -Sum).Sum
+          if ($observed -lt 4 -or $retained -ne 0) {
+            throw "HomeView retention acceptance failed: observed=$observed retained=$retained"
+          }
       - uses: actions/upload-artifact@v4
         if: success() && github.ref == 'refs/heads/dev/gearwin-7.3.0'
         with:

@@ -324,6 +324,31 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void BoostCompletionRetainsMeasuredOutcomeAcrossLanguageSwitch()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        var result = new MemoryCleanerService.MemoryCleanResult(
+            new(8589934592, 268435456, 0, 0, 0), new(8589934592, 1073741824, 0, 0, 0), 3, false);
+        try
+        {
+            LanguageService.SetLanguage("el");
+            using (var scope = state.BeginScope("boost")) scope.EndParts(MemoryCleanerService.DescribeParts(result));
+            foreach (var language in new[] { "el", "en", "fr" })
+            {
+                LanguageService.SetLanguage(language);
+                var frame = state.Capture();
+                Assert.False(frame.Busy);
+                Assert.Equal(0, frame.Count);
+                Assert.Equal(MemoryCleanerService.Describe(result), frame.Completion);
+                Assert.Contains(LanguageService.T("Mem_AvailableRam"), frame.Completion);
+                Assert.NotEqual(LanguageService.T("Ready"), frame.Completion);
+            }
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void RetainedStructuredHistoryIsBoundedAndEquivalentAcrossCopies()
     {
         var parts = Enumerable.Range(0, 128).Select(i => StatusService.Part.Literal(i + new string('x', 5000))).ToArray();

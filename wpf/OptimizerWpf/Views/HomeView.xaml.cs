@@ -334,6 +334,9 @@ namespace OptimizerWpf.Views
         // μπορεί να ξαναζωγραφίσει τη λίστα (π.χ. όταν αλλάζει το ImpactTrackingService) ΧΩΡΙΣ να
         // ξανατρέξει ολόκληρο το (ακριβό, πολλαπλά WMI queries) RefreshHealthScoreAsync.
         private IReadOnlyList<HealthIssue> _lastHealthIssues = Array.Empty<HealthIssue>();
+        private static readonly Brush GoodScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(90, 200, 120)));
+        private static readonly Brush FairScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(230, 170, 60)));
+        private static readonly Brush LowScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(220, 80, 80)));
         private Brush _lastScoreColor = Brushes.Gray;
         private bool _healthKnown;
 
@@ -342,12 +345,14 @@ namespace OptimizerWpf.Views
             if (_unloaded) return;
             var baseRows = _lastHealthIssues.Count == 0
                 ? new[] { new HealthIssueRow(LanguageService.T(_healthKnown ? "Home_NoIssuesFound" : "Home_HealthIncomplete"), _lastScoreColor) }
-                : _lastHealthIssues.Select(i => new HealthIssueRow(i.Title, _lastScoreColor));
+                : _lastHealthIssues.Select(i => new HealthIssueRow(i.TitleFor(LanguageService.Current), _lastScoreColor));
             var rows = baseRows
                 .Concat(GetImpactSummaryLines().Select(line => new HealthIssueRow(line, _lastScoreColor)))
                 .ToList();
             if (_healthCheckReminderText != null)
-                rows.Add(new HealthIssueRow(_healthCheckReminderText, new SolidColorBrush(Color.FromRgb(230, 170, 60))));
+                rows.Add(new HealthIssueRow(_healthCheckReminderText, FairScoreBrush));
+            // Identical immutable rows need not rebuild the ItemsControl visual tree.
+            if (ListHealthIssues.ItemsSource is IEnumerable<HealthIssueRow> existing && existing.SequenceEqual(rows)) return;
             ListHealthIssues.ItemsSource = rows;
         }
 
@@ -441,14 +446,16 @@ namespace OptimizerWpf.Views
             try
             {
                 var result = await MemoryCleanerService.CleanAsync();
-                (Window.GetWindow(this) as MainWindow)?.ShowToast(MemoryCleanerService.Describe(result));
+                var parts = MemoryCleanerService.DescribeParts(result);
+                activity.EndParts(parts);
+                if (!_unloaded) (Window.GetWindow(this) as MainWindow)?.ShowToast(StatusService.RenderParts(parts));
             }
-            catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex)); }
-            finally
+            catch (Exception ex)
             {
-                activity.EndKey("Ready");
-                BtnBoost.IsEnabled = true;
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!_unloaded) (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex));
             }
+            finally { BtnBoost.IsEnabled = true; }
         }
 
         private void RefreshRecentActivity()
@@ -1234,10 +1241,8 @@ namespace OptimizerWpf.Views
 
             TxtHealthScore.Text = result.DisplayScore;
             var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
-                ? new SolidColorBrush(Color.FromRgb(90, 200, 120))
-                : result.Score >= 50
-                    ? new SolidColorBrush(Color.FromRgb(230, 170, 60))
-                    : new SolidColorBrush(Color.FromRgb(220, 80, 80));
+                ? GoodScoreBrush
+                : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;
 
             TxtHealthScore.Foreground = scoreColor;
             TxtHealthLabel.Foreground = scoreColor;
