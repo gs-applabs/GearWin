@@ -4,7 +4,7 @@ name: certification
 on:
   workflow_dispatch:
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0, fix/gearwin-7.3-responsiveness]
 permissions:
   contents: read
 concurrency:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   boot-clone:
-    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name != 'fix/gearwin-7.3-responsiveness' && (github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -85,7 +85,7 @@ jobs:
           if-no-files-found: error
 
   reinstall:
-    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name != 'fix/gearwin-7.3-responsiveness' && (github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch')
     needs: setup
     strategy:
       fail-fast: false
@@ -111,7 +111,7 @@ jobs:
           path: ${{ runner.temp }}/reinstall
 
   startup:
-    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name != 'fix/gearwin-7.3-responsiveness' && (github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch')
     needs: setup
     runs-on: windows-2022
     timeout-minutes: 30
@@ -149,7 +149,7 @@ jobs:
           path: ${{ runner.temp }}/startup
 
   endurance:
-    if: github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name != 'fix/gearwin-7.3-responsiveness' && (github.ref_name != 'dev/gearwin-7.3.0' || github.event_name == 'workflow_dispatch')
     needs: setup
     strategy:
       fail-fast: false
@@ -177,3 +177,38 @@ jobs:
         with:
           name: endurance-${{ matrix.mode }}
           path: ${{ runner.temp }}/endurance
+
+
+  # Short installed-process diagnostics are not a five-hour acceptance certificate.
+  resource-diagnostics:
+    if: github.ref_name == 'fix/gearwin-7.3-responsiveness'
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, tray]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-setup
+          path: setup
+      - name: Verify the exact diagnostic candidate
+        shell: pwsh
+        run: ./tools/ci/verify-candidate-setup.ps1 -Directory setup
+      - name: Installed resource diagnostics (15 minutes, not release acceptance)
+        shell: pwsh
+        run: |
+          $p = Start-Process (Resolve-Path setup/GearWin-Setup.exe).Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          try {
+            if (-not $p.WaitForExit(240000) -or $p.ExitCode -ne 0) { throw 'install failed' }
+          } finally { $p.Dispose() }
+          ./tools/ci/measure-endurance.ps1 -Mode '${{ matrix.mode }}' -Minutes 15 -Out "$env:RUNNER_TEMP/resource-diagnostics"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resource-diagnostics-${{ matrix.mode }}
+          path: ${{ runner.temp }}/resource-diagnostics
+          if-no-files-found: warn

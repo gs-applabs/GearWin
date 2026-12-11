@@ -623,5 +623,47 @@ namespace OptimizerWpf.Tests
             });
         }
 
+
+        [Fact]
+        public void TrayShellDefersHomeAndAllowsExplicitRouteBeforeShowing()
+        {
+            RunSta(() =>
+            {
+                var window = new MainWindow(deferInitialPage: true);
+                // The normal close handler hides to tray. This test owns the
+                // otherwise unshown window and must release its subscriptions.
+                window.Closing += (_, e) => e.Cancel = false;
+                try
+                {
+                    var host = Assert.IsType<ContentControl>(window.FindName("ContentHost"));
+                    Assert.Null(host.Content);
+                    window.SelectTab("System#1");
+                    var page = Assert.IsType<CompositeTabView>(host.Content);
+                    Assert.Equal("System", page.TabTag);
+                    Assert.Equal(1, page.CurrentPage);
+                }
+                finally { window.Close(); }
+            });
+        }
+
+        [Fact]
+        public void LargeBoundedListsReuseVirtualizedContainers()
+        {
+            RunSta(() =>
+            {
+                var apps = new BloatwareView();
+                var system = new SystemView();
+                foreach (var list in new[] {
+                    Assert.IsType<ListBox>(apps.FindName("ListAllFeatures")),
+                    Assert.IsType<ListBox>(apps.FindName("ListInstalledApps")),
+                    Assert.IsType<ListBox>(system.FindName("ListStorageResults")) })
+                {
+                    Assert.True(VirtualizingPanel.GetIsVirtualizing(list));
+                    Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(list));
+                    Assert.True(ScrollViewer.GetCanContentScroll(list));
+                }
+            });
+        }
+
     }
 }

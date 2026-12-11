@@ -18,6 +18,10 @@ public class NavigationPerformanceTests
     private sealed record Resources(int Round, long PrivateBytes, long WorkingSetBytes,
         int Handles, int Threads, double CpuMilliseconds, double ElapsedMilliseconds, long ManagedBytes);
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference? ObserveCurrentView(MainWindow window)
+        => (window.FindName("ContentHost") as ContentControl)?.Content is UserControl view ? new WeakReference(view) : null;
+
     [Fact]
     public void MeasureNavigationAndResources()
     {
@@ -26,6 +30,8 @@ public class NavigationPerformanceTests
         Assert.Equal("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
         var visits = new List<Visit>();
         var resources = new List<Resources>();
+        var retired = new List<(string Route, WeakReference View)>();
+        object? retention = null;
         Exception? error = null;
         var thread = new Thread(() =>
         {
@@ -37,6 +43,7 @@ public class NavigationPerformanceTests
                 ThemeManager.LoadPersisted();
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
                 window = new MainWindow { Width = 1200, Height = 800 };
+                window.Closing += (_, e) => e.Cancel = false;
                 window.Show();
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 var routes = NavItems.All.SelectMany(n => Enumerable.Range(0,
@@ -47,10 +54,16 @@ public class NavigationPerformanceTests
                 var clock = Stopwatch.StartNew();
                 // Round 0 warms the actual views. Subsequent rounds measure
                 // route selection, layout and queued idle callbacks (not scan completion).
+                string previousRoute = "Home#0";
                 for (int round = 0; round < 4; round++)
                 {
                     foreach (var route in routes)
                     {
+                        // Observe displaced whole views without keeping them alive.
+                        // Same-root composite page changes reuse their owner.
+                        if (previousRoute.Split('#')[0] != route.Split('#')[0] &&
+                            ObserveCurrentView(window) is { } weak)
+                            retired.Add((previousRoute, weak));
                         var elapsed = Stopwatch.StartNew();
                         window.SelectTab(route);
                         double selected = elapsed.Elapsed.TotalMilliseconds;
@@ -63,6 +76,7 @@ public class NavigationPerformanceTests
                         if (host.Content is CompositeTabView page &&
                             page.TabTag + "#" + page.CurrentPage != route)
                             throw new InvalidOperationException("Wrong route " + route);
+                        previousRoute = route;
                         visits.Add(new Visit(round, route, elapsed.Elapsed.TotalMilliseconds, selected,
                             laidOut - selected, elapsed.Elapsed.TotalMilliseconds - laidOut));
                     }
@@ -71,6 +85,23 @@ public class NavigationPerformanceTests
                         process.HandleCount, process.Threads.Count, process.TotalProcessorTime.TotalMilliseconds,
                         clock.Elapsed.TotalMilliseconds, GC.GetTotalMemory(false)));
                 }
+                // Outside the timed rounds: diagnostic only. Outstanding native reads,
+                // WPF infrastructure and caches may legitimately delay collection.
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                process.Refresh();
+                retention = new
+                {
+                    displacedViews = retired.Count,
+                    stillAlive = retired.Count(x => x.View.IsAlive),
+                    byRoute = retired.GroupBy(x => x.Route).Select(g => new
+                        { route = g.Key, displaced = g.Count(), stillAlive = g.Count(x => x.View.IsAlive) }).ToArray(),
+                    managedBytesAfterGc = GC.GetTotalMemory(false),
+                    privateBytesAfterGc = process.PrivateMemorySize64,
+                    handlesAfterGc = process.HandleCount
+                };
             }
             catch (Exception ex) { error = ex; }
             finally
@@ -117,8 +148,8 @@ public class NavigationPerformanceTests
                 cpuMachinePercent = 100 * (resources[^1].CpuMilliseconds - resources[0].CpuMilliseconds) /
                     Math.Max(1, resources[^1].ElapsedMilliseconds - resources[0].ElapsedMilliseconds) / Environment.ProcessorCount
             },
-            resources, visits,
-            note = "WPF test host, including test harness and active background reads; no forced GC; not installed-app idle or physical GPU measurement."
+            resources, visits, retention,
+            note = "WPF test host; no forced GC during measured rounds. Separate post-round retention probe forces GC, not production behavior. Not installed-app idle or physical GPU measurement."
         };
         File.WriteAllText(output, System.Text.Json.JsonSerializer.Serialize(report,
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));

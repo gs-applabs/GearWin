@@ -285,7 +285,7 @@ public partial class App : Application
         // εκκίνησης (θα ήταν παράλογο ένα εφέ "προσγείωσης" προς ένα παράθυρο που δεν φαίνεται ποτέ) -
         // Hide() σε ένα ποτέ-μη-Show()-αρισμένο Window είναι ασφαλές στο WPF, ίδιο μοτίβο με κάθε
         // "ξεκίνα ελαχιστοποιημένο στο tray" εφαρμογή.
-        var main = new MainWindow();
+        var main = new MainWindow(deferInitialPage: startToTray);
         MainWindow = main;
         if (startToTray)
         {

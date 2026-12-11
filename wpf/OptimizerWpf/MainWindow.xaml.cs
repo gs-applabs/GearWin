@@ -70,7 +70,9 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    internal MainWindow(bool deferInitialPage)
     {
         InitializeComponent();
         HealthScoreService.SnapshotAvailable += OnHealthSnapshot;
@@ -90,7 +92,14 @@ public partial class MainWindow : Window
         // named elements (ContentHost, declared later in the document) are still being wired up by
         // the generated InitializeComponent, causing a NullReferenceException on ContentHost. Doing
         // it here guarantees the full object graph already exists when the event fires.
-        TabHome.IsChecked = true;
+        if (!deferInitialPage) TabHome.IsChecked = true;
+        else
+        {
+            // --tray starts the existing shell and background services, not the
+            // Home page's full visual tree. A tray shortcut can select a route
+            // first; the first visible activation otherwise selects Home.
+            IsVisibleChanged += EnsureInitialPageOnShow;
+        }
         // ΔΙΟΡΘΩΣΗ - ρητό αίτημα χρήστη: ο υπότιτλος "Complete PC Care" να εμφανίζεται στα απαραίτητα
         // πεδία - εδώ, δίπλα στην έκδοση, κάτω από το όνομα "GearWin".
         TxtAppVersion.Text = $"Complete PC Care  ·  {App.DisplayVersion}";
@@ -158,6 +167,13 @@ public partial class MainWindow : Window
         Loaded += (_, _) => RequestHealthAttention();
         IsVisibleChanged += (_, _) => RequestHealthAttention();
         StateChanged += (_, _) => RequestHealthAttention();
+    }
+
+    private void EnsureInitialPageOnShow(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible) return;
+        IsVisibleChanged -= EnsureInitialPageOnShow;
+        if (ContentHost.Content == null) SelectTab("Home");
     }
 
     private static readonly (string Key, Func<MainWindow, TextBlock> Label)[] TabLabels =
@@ -461,7 +477,7 @@ public partial class MainWindow : Window
         }
 
         // Αν είμαστε στην Αρχική και το skin άλλαξε από/προς hero Αρχική, ξαναφτιάχνεται το περιεχόμενο.
-        if (_currentTabTag == "Home" && (ContentHost.Content is PcManagerHomeView) != (skin?.HeroHome == true))
+        if (ContentHost.Content != null && _currentTabTag == "Home" && (ContentHost.Content is PcManagerHomeView) != (skin?.HeroHome == true))
             ShowTabContent("Home", LanguageService.T("TabHome"));
         SyncRailSelection();
     }
