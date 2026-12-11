@@ -59,10 +59,38 @@ internal static class GroupedRegistryTweaks
         if (restore && owned.Count == 0)
             throw new InvalidOperationException("No verified original group values; nothing changed.");
         if (restore)
-            foreach (var tweak in owned) TweakRegistryJournal.Restore(tweak);
+            RestoreAll(owned, TweakRegistryJournal.Restore);
         else
             ApplyAll(group, owned.Contains, TweakRegistryJournal.Apply,
                 t => TweakRegistryJournal.Preflight(t, true), TweakRegistryJournal.Restore);
+    }
+
+    // Complete preflight before any write. Individual restore operations still
+    // verify their own journal under their existing lease. A failed member
+    // must not prevent recovery of independent, already-admitted members.
+    internal static void RestoreAll<T>(IReadOnlyList<T> owned, Action<T> restore)
+    {
+        var failures = new List<Exception>();
+        for (int i = owned.Count - 1; i >= 0; i--)
+        {
+            try { restore(owned[i]); }
+            catch (Exception ex) { failures.Add(ex); }
+        }
+        if (failures.Count != 0)
+            throw new AggregateException("Group recovery incomplete; failed member journals retained.", failures);
+    }
+
+    // Parent plan stays durable until every member is restored and no owned
+    // journal remains. Empty ownership is valid after a crash between the
+    // last member restore and parent-plan deletion.
+    internal static void RestorePlan<T>(IReadOnlyList<T> group, Func<T, bool> preflight,
+        Action<T> restore, Action complete)
+    {
+        var owned = group.Where(preflight).ToArray();
+        RestoreAll(owned, restore);
+        if (group.Where(preflight).ToArray().Length != 0)
+            throw new IOException("Recovery still has owned member journals; plan retained.");
+        complete();
     }
 
     // The registry offers no transaction across these values. When one member fails, the members

@@ -67,5 +67,8 @@ try {
     if ($env:GITHUB_SHA -and $env:GITHUB_SHA -ne $commit) { throw 'Installer source does not match workflow commit' }
     [ordered]@{ version = $version; commit = $commit; file = 'GearWin-Setup.exe'; sha256 = $hash; bytes = $setup.Length; runId = $env:GITHUB_RUN_ID } |
         ConvertTo-Json | Set-Content installer/Output/GearWin-Setup.provenance.json
+    . "$PSScriptRoot/installer-release-manifest.ps1"
+    $manifest = New-GearWinReleaseManifest (Split-Path -Parent $setup.FullName) $version $commit ([string]$env:GITHUB_RUN_ID)
+    if ($manifest.installer.sha256 -cne $hash -or $manifest.installer.bytes -ne $setup.Length) { throw 'Distribution manifest does not match CI installer alias' }
     "Built $($setup.Name)"
 } finally { Pop-Location }

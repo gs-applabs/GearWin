@@ -19,17 +19,49 @@ namespace OptimizerWpf.Services
     // η λήψη αποτυγχάνει. Το αρχείο πάει στον φάκελο Λήψεις του χρήστη και ΠΟΤΕ δεν εκτελείται από την εφαρμογή.
     public static class SuiteInstallerService
     {
+        internal const long MaxInstallerBytes = 600L * 1024 * 1024;
+        internal static bool ValidInstallerSize(long size) => size > 0 && size <= MaxInstallerBytes;
         public static ReleaseAsset? PickInstaller(SuiteApp app, ReleaseData release)
         {
             Regex rx;
             try { rx = new Regex(app.InstallerAssetPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)); }
             catch (ArgumentException) { return null; }
+            ReleaseAsset? candidate = null;
             foreach (var a in release.Assets)
             {
-                try { if (rx.IsMatch(a.Name) && a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && IsPlainFileName(a.Name)) return a; }
+                try
+                {
+                    if (!rx.IsMatch(a.Name) || !a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    // Ambiguous or malformed matching installers must never select
+                    // a different executable just because it occurs first.
+                    if (candidate != null || !ValidInstallerSize(a.Size) || !MatchesVersionedName(app, release, a.Name) ||
+                        !GitHubReleaseClient.IsExactAssetUrl(a.Url, SuiteCatalogService.Owner, app.Repo, release.Tag, a.Name))
+                        return null;
+                    candidate = a;
+                }
                 catch (RegexMatchTimeoutException) { return null; }
             }
-            return null;
+            return candidate;
+        }
+
+        // These three existing catalogue contracts carry the version in the
+        // filename; the other official apps deliberately use fixed filenames.
+        private static bool MatchesVersionedName(SuiteApp app, ReleaseData release, string name)
+        {
+            string? prefix = app.Repo.ToLowerInvariant() switch
+            {
+                "gearwin" => "GearWin-Setup-",
+                "kombos" => "KombosSetup-",
+                "opsismediasuite" => "OpsisMediaSuite-Setup-",
+                _ => null
+            };
+            if (prefix == null) return true;
+            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Length <= prefix.Length + 4)
+                return false;
+            return Version.TryParse(name[prefix.Length..^4], out var assetVersion) &&
+                Version.TryParse(release.Tag.TrimStart('v', 'V'), out var releaseVersion) &&
+                assetVersion == releaseVersion;
         }
 
         public static bool IsPlainFileName(string name) =>
@@ -43,17 +75,42 @@ namespace OptimizerWpf.Services
             return matches.Count == 1 ? matches[0].Value.ToLowerInvariant() : null;
         }
 
+        // Only a single bare digest or a checksum explicitly naming this
+        // installer is accepted. A different file's digest is not a fallback.
+        internal static string? ParseInstallerChecksum(string? text, string expectedName)
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 4096 || !IsPlainFileName(expectedName))
+                return null;
+            var value = text.Trim().TrimStart('\uFEFF').Trim();
+            var hex = ParseChecksumFile(value);
+            if (hex == null) return null;
+            if (string.Equals(value, hex, StringComparison.OrdinalIgnoreCase)) return hex;
+            var sum = Regex.Match(value, @"\A([0-9A-Fa-f]{64})[ \t]+\*?([^\r\n]+)\z");
+            if (sum.Success && string.Equals(sum.Groups[2].Value, expectedName, StringComparison.Ordinal))
+                return hex;
+            var bsd = Regex.Match(value, @"\ASHA256 \(([^\r\n]+)\) = ([0-9A-Fa-f]{64})\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return bsd.Success && string.Equals(bsd.Groups[1].Value, expectedName, StringComparison.Ordinal)
+                ? hex : null;
+        }
+
         // Επιλέγει installer + αναμενόμενο hash. null αν δεν υπάρχει τρόπος επαλήθευσης (τότε η UI ανοίγει μόνο τη σελίδα του release).
         public static async Task<VerifiedInstaller?> ResolveAsync(SuiteApp app, ReleaseData release, HttpMessageHandler? handler = null, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             var asset = PickInstaller(app, release);
-            if (asset == null || !GitHubReleaseClient.IsRepoDownloadUrl(asset.Url, SuiteCatalogService.Owner, app.Repo)) return null;
+            if (asset == null) return null;
             if (asset.Sha256 != null) return IsSha256(asset.Sha256) ? new VerifiedInstaller(asset, asset.Sha256) : null;
             var sumName = app.ChecksumAsset ?? asset.Name + ".sha256";
-            var sum = release.Assets.FirstOrDefault(a => string.Equals(a.Name, sumName, StringComparison.OrdinalIgnoreCase) && a.Size <= 4096);
-            if (sum == null || !GitHubReleaseClient.IsRepoDownloadUrl(sum.Url, SuiteCatalogService.Owner, app.Repo)) return null;
+            var sums = release.Assets.Where(a => string.Equals(a.Name, sumName, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (sums.Length != 1) return null;
+            var sum = sums[0];
+            if (sum.Size <= 0 || sum.Size > 4096 ||
+                !GitHubReleaseClient.IsExactAssetUrl(sum.Url, SuiteCatalogService.Owner, app.Repo, release.Tag, sum.Name))
+                return null;
             var text = await SuiteCatalogService.FetchSmallTextAsync(sum.Url, handler, ct);
-            var hash = ParseChecksumFile(text);
+            ct.ThrowIfCancellationRequested();
+            var hash = ParseInstallerChecksum(text, asset.Name);
             return hash == null ? null : new VerifiedInstaller(asset, hash);
         }
 
@@ -85,12 +142,22 @@ namespace OptimizerWpf.Services
         public static async Task<string> DownloadAsync(VerifiedInstaller item, string destinationDir, HttpMessageHandler? handler = null,
             IProgress<double>? progress = null, CancellationToken ct = default)
         {
-            if (!SuiteCatalogService.IsAllowedUrl(item.Asset.Url) || !item.Asset.Url.StartsWith("https://github.com/", StringComparison.Ordinal))
+            ct.ThrowIfCancellationRequested();
+            if (!IsPlainFileName(item.Asset.Name) || !item.Asset.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("bad-name");
+            if (!Uri.TryCreate(item.Asset.Url, UriKind.Absolute, out var uri))
                 throw new InvalidOperationException("untrusted-url");
-            if (!IsPlainFileName(item.Asset.Name)) throw new InvalidOperationException("bad-name");
+            var segments = uri.AbsolutePath.Split('/');
+            if (segments.Length != 7 || !SuiteCatalogService.IsKnownOwner(segments[1]) ||
+                !GitHubReleaseClient.IsExactAssetUrl(item.Asset.Url, SuiteCatalogService.Owner,
+                    segments[2], Uri.UnescapeDataString(segments[5]), item.Asset.Name))
+                throw new InvalidOperationException("untrusted-url");
+            if (!ValidInstallerSize(item.Asset.Size)) throw new InvalidOperationException("invalid-size");
+            if (!IsSha256(item.ExpectedSha256) || (item.Asset.Sha256 != null &&
+                !string.Equals(item.Asset.Sha256, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("invalid-checksum");
             Directory.CreateDirectory(destinationDir);
             var finalPath = UniquePath(destinationDir, item.Asset.Name);
-            if (!IsSha256(item.ExpectedSha256)) throw new InvalidOperationException("invalid-checksum");
             var part = Path.Combine(destinationDir, ".gearwin-" + Guid.NewGuid().ToString("N") + ".part");
             bool ownsPart = false;
             try
@@ -104,8 +171,9 @@ namespace OptimizerWpf.Services
                 // μετά από ανακατεύθυνση το τελικό URI πρέπει να είναι πάλι επιτρεπόμενο host
                 var finalUri = resp.RequestMessage?.RequestUri?.ToString();
                 if (finalUri != null && !SuiteCatalogService.IsAllowedUrl(finalUri, allowRedirectHosts: true)) throw new InvalidOperationException("untrusted-redirect");
-                var total = resp.Content.Headers.ContentLength ?? item.Asset.Size;
-                if (total > 600L * 1024 * 1024) throw new InvalidOperationException("too-large");
+                var total = item.Asset.Size;
+                if (resp.Content.Headers.ContentLength is long declared && declared != total)
+                    throw new InvalidDataException("size-mismatch");
                 using var sha = SHA256.Create();
                 await using (var src = await resp.Content.ReadAsStreamAsync(token))
                 await using (var dst = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -116,12 +184,13 @@ namespace OptimizerWpf.Services
                     int n;
                     while ((n = await src.ReadAsync(buffer, token)) > 0)
                     {
-                        if (n > 600L * 1024 * 1024 - read) throw new InvalidOperationException("too-large");
+                        if (n > total - read) throw new InvalidDataException("size-mismatch");
                         await dst.WriteAsync(buffer.AsMemory(0, n), token);
                         sha.TransformBlock(buffer, 0, n, null, 0);
                         read += n;
-                        if (total > 0) progress?.Report(Math.Min(1.0, read / (double)total));
+                        progress?.Report(Math.Min(0.99, read / (double)total));
                     }
+                    if (read != total) throw new InvalidDataException("size-mismatch");
                     sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
                 }
                 var actual = Convert.ToHexString(sha.Hash!);
@@ -130,6 +199,9 @@ namespace OptimizerWpf.Services
                 token.ThrowIfCancellationRequested();
                 File.Move(part, finalPath);
                 ownsPart = false;
+                // The verified final file already exists; an observer must not
+                // turn a completed transfer into a reported failure.
+                try { progress?.Report(1.0); } catch { }
                 return finalPath;
             }
             catch
