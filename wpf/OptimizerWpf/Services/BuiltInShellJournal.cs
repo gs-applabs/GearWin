@@ -103,7 +103,7 @@ internal static class BuiltInShellJournal
 
     internal static bool CanRestore(string kind)
     {
-        try { var plan = Read(kind); return plan != null && GroupedRegistryTweaks.CanRestore(Values(plan)); }
+        try { var plan = Read(kind); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan)); }
         catch { return false; }
     }
 
@@ -116,11 +116,15 @@ internal static class BuiltInShellJournal
         {
             if (plan == null) throw new InvalidOperationException("Legacy or unowned shell action; manual review required.");
             var values = Values(plan);
-            var owned = GroupedRegistryTweaks.SelectOwned(values, t => TweakRegistryJournal.Preflight(t, true));
-            foreach (var t in owned) TweakRegistryJournal.Restore(t);
-            if (values.Any(TweakRegistryJournal.IsApplied))
-                throw new IOException("Shell value remains outside GearWin ownership; manual review required.");
-            File.Delete(JournalPath(kind));
+            GroupedRegistryTweaks.RestorePlan(values, t => TweakRegistryJournal.Preflight(t, true),
+                TweakRegistryJournal.Restore, () =>
+                {
+                    // Retain the existing unowned-value guard as well as the
+                    // shared check for remaining owned journals.
+                    if (values.Any(TweakRegistryJournal.IsApplied))
+                        throw new IOException("Shell value remains outside GearWin ownership; manual review required.");
+                    File.Delete(JournalPath(kind));
+                });
             return;
         }
 

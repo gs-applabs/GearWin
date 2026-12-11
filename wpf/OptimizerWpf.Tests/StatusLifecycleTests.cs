@@ -7,6 +7,26 @@ namespace OptimizerWpf.Tests;
 public class StatusLifecycleTests
 {
     [Fact]
+    public void NetworkInventoryCountAndFailureRemainLocalizedAfterNavigation()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        try
+        {
+            LanguageService.SetLanguage("en");
+            var result = OptimizerWpf.Views.NetworkView.InventoryResult(7, "Net_RulesLoadedSuffix");
+            using (var scope = state.BeginScope("inventory")) scope.EndParts(result);
+            LanguageService.SetLanguage("de");
+            Assert.Equal(LanguageService.T("Net_RulesLoadedPrefix") + "7" + LanguageService.T("Net_RulesLoadedSuffix"), state.Capture().Completion);
+            Assert.Equal(state.Capture().Completion, StatusService.RenderParts(result));
+            using (var scope = state.BeginScope("inventory")) scope.EndParts(OptimizerWpf.Views.NetworkView.InventoryResult(null, "Net_RulesLoadedSuffix"));
+            LanguageService.SetLanguage("ar");
+            Assert.Equal(LanguageService.T("Net_InventoryFailed"), state.Capture().Completion);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void CapturedFrameHasConsistentCountMessageAndDetails()
     {
         var state = new StatusService.State();

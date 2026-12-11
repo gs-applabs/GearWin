@@ -22,9 +22,9 @@ namespace OptimizerWpf.Views
         // κανόνες τείχους προστασίας/ανοιχτές θύρες ΔΕΝ φορτώνονται αυτόματα στον constructor.
         private static List<FirewallRule> _allRules = new();
         private static readonly ObservableCollection<FirewallRuleRow> _displayedRules = new();
-        private static string? s_firewallStatusCache;
+        private static StatusService.Part[]? s_firewallStatusCache;
         private static IReadOnlyList<ListeningPort>? s_openPortsCache;
-        private static string? s_openPortsStatusCache;
+        private static StatusService.Part[]? s_openPortsStatusCache;
 
         // ΝΕΟ - roadmap "Κίνηση δικτύου ανά εφαρμογή" (v4.3.5).
         private readonly ObservableCollection<NetworkTrafficRowVm> _trafficRows = new();
@@ -38,12 +38,13 @@ namespace OptimizerWpf.Views
             _lifetime = new ViewLifetime(this);
             ListFirewallRules.ItemsSource = _displayedRules;
             ListNetworkTraffic.ItemsSource = _trafficRows;
-            if (s_firewallStatusCache != null) TxtFirewallStatus.Text = s_firewallStatusCache;
+            if (s_firewallStatusCache != null) TxtFirewallStatus.Text = StatusService.RenderParts(s_firewallStatusCache);
             if (s_openPortsCache != null)
             {
                 ListOpenPorts.ItemsSource = s_openPortsCache;
-                TxtOpenPortsStatus.Text = s_openPortsStatusCache;
             }
+            if (s_openPortsStatusCache != null)
+                TxtOpenPortsStatus.Text = StatusService.RenderParts(s_openPortsStatusCache);
             Loaded += async (_, _) =>
             {
                 try
@@ -182,14 +183,20 @@ namespace OptimizerWpf.Views
         }
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
-        private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply)
+        private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply, bool labelIsKey = false)
         {
-            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Network_DnsApplying"), StatusService.Part.Literal(" "), StatusService.Part.Literal(label), StatusService.Part.Literal("..."));
-            var ok = await apply();
-            var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
-            TxtDnsStatus.Text = msg;
-            activity.EndKey("Ready");
-            RefreshRestoreButtons();
+            var name = labelIsKey ? StatusService.Part.Key(label) : StatusService.Part.Literal(label);
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Network_DnsApplying"), StatusService.Part.Literal(" "), name, StatusService.Part.Literal("..."));
+            StatusService.Part[] result;
+            try
+            {
+                result = await apply()
+                    ? new[] { StatusService.Part.Key("Network_DnsAppliedPrefix"), name }
+                    : new[] { StatusService.Part.Key("Network_DnsFailed") };
+            }
+            catch (Exception ex) { result = UserError.StatusParts(ex).ToArray(); }
+            activity.EndParts(result);
+            if (IsLoaded) { TxtDnsStatus.Text = StatusService.RenderParts(result); RefreshRestoreButtons(); }
         }
 
         private Task BtnDnsCloudflare_ClickAsync() => ApplyDnsAsync("Cloudflare", () => NetworkService.SetDnsAsync("1.1.1.1", "1.0.0.1"));
@@ -198,7 +205,7 @@ namespace OptimizerWpf.Views
         private void BtnDnsGoogle_Click(object sender, RoutedEventArgs e) => _ = BtnDnsGoogle_ClickAsync();
         private Task BtnDnsQuad9_ClickAsync() => ApplyDnsAsync("Quad9", () => NetworkService.SetDnsAsync("9.9.9.9", "149.112.112.112"));
         private void BtnDnsQuad9_Click(object sender, RoutedEventArgs e) => _ = BtnDnsQuad9_ClickAsync();
-        private Task BtnDnsReset_ClickAsync() => ApplyDnsAsync(LanguageService.T("Network_DnsReset"), NetworkService.ResetDnsAsync);
+        private Task BtnDnsReset_ClickAsync() => ApplyDnsAsync("Network_DnsReset", NetworkService.ResetDnsAsync, labelIsKey: true);
         private void BtnDnsReset_Click(object sender, RoutedEventArgs e) => _ = BtnDnsReset_ClickAsync();
 
         private void BtnOpenFirewall_Click(object sender, RoutedEventArgs e) => NetworkService.OpenFirewallManager();
@@ -207,27 +214,49 @@ namespace OptimizerWpf.Views
         {
             TxtFirewallStatus.Text = LanguageService.T("Net_LoadingRules");
             using var activity = StatusService.BeginKeyScope("Net_LoadingFirewallRules");
-            var rules = await NetworkService.LoadFirewallRulesAsync();
-            activity.EndKey("Ready");
-            _allRules = rules?.ToList() ?? new();
-            TxtFirewallStatus.Text = rules == null ? LanguageService.T("Net_InventoryFailed")
-                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
-            s_firewallStatusCache = TxtFirewallStatus.Text;
-            UpdateFirewallDisplay();
+            try
+            {
+                var rules = await NetworkService.LoadFirewallRulesAsync();
+                _allRules = rules?.ToList() ?? new();
+                s_firewallStatusCache = InventoryResult(rules == null ? null : _allRules.Count, "Net_RulesLoadedSuffix");
+                activity.EndParts(s_firewallStatusCache);
+                if (IsLoaded) { TxtFirewallStatus.Text = StatusService.RenderParts(s_firewallStatusCache); UpdateFirewallDisplay(); }
+            }
+            catch (Exception ex)
+            {
+                s_firewallStatusCache = UserError.StatusParts(ex).ToArray();
+                _allRules.Clear();
+                activity.EndParts(s_firewallStatusCache);
+                if (IsLoaded) { TxtFirewallStatus.Text = StatusService.RenderParts(s_firewallStatusCache); UpdateFirewallDisplay(); }
+            }
         }
 
         private async void BtnLoadOpenPorts_Click(object sender, RoutedEventArgs e)
         {
             TxtOpenPortsStatus.Text = LanguageService.T("Net_LoadingRules");
             using var activity = StatusService.BeginKeyScope("Network_OpenPorts");
-            var ports = await NetworkService.LoadListeningPortsAsync();
-            activity.EndKey("Ready");
-            ListOpenPorts.ItemsSource = ports;
-            TxtOpenPortsStatus.Text = ports == null ? LanguageService.T("Net_InventoryFailed")
-                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
-            s_openPortsCache = ports;
-            s_openPortsStatusCache = TxtOpenPortsStatus.Text;
+            try
+            {
+                s_openPortsCache = await NetworkService.LoadListeningPortsAsync();
+                s_openPortsStatusCache = InventoryResult(s_openPortsCache?.Count, "Network_OpenPortsSuffix");
+            }
+            catch (Exception ex)
+            {
+                s_openPortsCache = null;
+                s_openPortsStatusCache = UserError.StatusParts(ex).ToArray();
+            }
+            activity.EndParts(s_openPortsStatusCache);
+            if (IsLoaded)
+            {
+                ListOpenPorts.ItemsSource = s_openPortsCache;
+                TxtOpenPortsStatus.Text = StatusService.RenderParts(s_openPortsStatusCache);
+            }
         }
+
+        internal static StatusService.Part[] InventoryResult(int? count, string suffix) =>
+            count.HasValue
+                ? new[] { StatusService.Part.Key("Net_RulesLoadedPrefix"), StatusService.Part.Literal(count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), StatusService.Part.Key(suffix) }
+                : new[] { StatusService.Part.Key("Net_InventoryFailed") };
 
         private void TxtFirewallSearch_TextChanged(object sender, TextChangedEventArgs e) => UpdateFirewallDisplay();
 
@@ -313,21 +342,37 @@ namespace OptimizerWpf.Views
         private async void BtnDnsRestore_Click(object sender, RoutedEventArgs e)
         {
             using var activity = StatusService.BeginKeyScope("Net_DnsRestore");
-            var result = await NetworkService.RestorePreviousDnsAsync();
-            activity.EndKey("Ready");
-            TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
-                : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
-            RefreshRestoreButtons();
+            try
+            {
+                var result = await NetworkService.RestorePreviousDnsAsync();
+                if (result == null) activity.EndKey("Network_DnsFailed");
+                else activity.EndFormat("Net_DnsRestored", result.Restored.ToString(), result.Changed.ToString(), result.Failed.ToString());
+                if (IsLoaded)
+                {
+                    TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
+                        : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
+                    RefreshRestoreButtons();
+                }
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtDnsStatus.Text = UserError.Text(ex); }
         }
 
         private async void BtnIpRestore_Click(object sender, RoutedEventArgs e)
         {
             using var activity = StatusService.BeginKeyScope("Net_IpRestore");
-            var result = await NetworkService.RestorePreviousStaticAddressAsync();
-            activity.EndKey("Ready");
-            TxtDnsStatus.Text = result == null ? LanguageService.T("Net_Failed")
-                : string.Format(LanguageService.T("Net_IpRestored"), result.Restored, result.Changed, result.Failed);
-            RefreshRestoreButtons();
+            try
+            {
+                var result = await NetworkService.RestorePreviousStaticAddressAsync();
+                if (result == null) activity.EndKey("Net_Failed");
+                else activity.EndFormat("Net_IpRestored", result.Restored.ToString(), result.Changed.ToString(), result.Failed.ToString());
+                if (IsLoaded)
+                {
+                    TxtDnsStatus.Text = result == null ? LanguageService.T("Net_Failed")
+                        : string.Format(LanguageService.T("Net_IpRestored"), result.Restored, result.Changed, result.Failed);
+                    RefreshRestoreButtons();
+                }
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtDnsStatus.Text = UserError.Text(ex); }
         }
 
         private void BtnHostsLoad_Click(object sender, RoutedEventArgs e) => TxtHostsContent.Text = NetworkService.ReadHostsFile();
@@ -364,9 +409,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnQuickScan_Click(object sender, RoutedEventArgs e)
         {
-            var scan = NetworkService.RunQuickScanAsync();
-            StatusService.ReportKey("Net_DefenderScanStarted");
-            StatusService.ReportKey(await scan ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed");
+            using var activity = StatusService.BeginKeyScope("Net_DefenderScanStarted");
+            try { activity.EndKey(await NetworkService.RunQuickScanAsync() ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed"); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
         }
 
         // ===== Κίνηση δικτύου ανά εφαρμογή (v4.3.5) - βλ. NetworkTrafficService =====

@@ -129,6 +129,19 @@ public class PageFileAndGroupRollbackTests
     }
 
     [Fact]
+    public void ParentCleanupRefusesUnownedAppliedValueEvenAfterAllJournalsAreGone()
+    {
+        bool parentExists = true;
+        Assert.Throws<System.IO.IOException>(() => GroupedRegistryTweaks.RestorePlan(new[] { 1, 2 }, _ => false,
+            _ => throw new InvalidOperationException("unexpected restore"),
+            () => throw new System.IO.IOException("unowned applied shell value")));
+        Assert.True(parentExists);
+        GroupedRegistryTweaks.RestorePlan(new[] { 1, 2 }, _ => false,
+            _ => throw new InvalidOperationException("unexpected restore"), () => parentExists = false);
+        Assert.False(parentExists);
+    }
+
+    [Fact]
     public void ASwitchWithAnUnreadableSettingSaysSo()
     {
         SimpleTweak Tweak(bool? state) => new("l", "d", () => { }, () => { }, () => state);
