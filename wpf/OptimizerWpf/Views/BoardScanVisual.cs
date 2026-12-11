@@ -1,0 +1,147 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+
+namespace OptimizerWpf.Views;
+
+// Conceptual regions, not detected physical slots. Internet connectivity is
+// not a physical NIC diagnostic. No timers, polling, effects or render loop.
+[Flags]
+internal enum BoardScanRegion { None = 0, Network = 1, Storage = 2, Memory = 4, Cpu = 8, Gpu = 16 }
+
+public sealed class BoardScanVisual : FrameworkElement
+{
+    private BoardScanRegion _active;
+    internal static BoardScanRegion RegionForStage(string key) => key switch
+    {
+        "HealthCheck_StageNetwork" => BoardScanRegion.Network,
+        "HealthCheck_StageSpace" => BoardScanRegion.Storage,
+        _ => BoardScanRegion.None
+    };
+    // The existing shared snapshot reads all three groups; never pretend
+    // that its internal individual native reads expose separate progress.
+    internal const BoardScanRegion ThermalSnapshotRegions =
+        BoardScanRegion.Cpu | BoardScanRegion.Gpu | BoardScanRegion.Memory;
+
+    internal void SetActive(BoardScanRegion region)
+    {
+        if (_active == region) return;
+        _active = region;
+        InvalidateVisual();
+    }
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (!IsVisible || ActualWidth <= 0 || ActualHeight <= 0 || SystemParameters.HighContrast) return;
+        var scale = Math.Min(ActualWidth / 520, ActualHeight / 310);
+        if (!double.IsFinite(scale) || scale <= 0) return;
+        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale,
+            (ActualWidth - 520 * scale) / 2, (ActualHeight - 310 * scale) / 2));
+        dc.DrawDrawing(Art.Board);
+        if ((_active & BoardScanRegion.Network) != 0) dc.DrawDrawing(Art.NetworkAura);
+        if ((_active & BoardScanRegion.Storage) != 0) dc.DrawDrawing(Art.StorageAura);
+        if ((_active & BoardScanRegion.Memory) != 0) dc.DrawDrawing(Art.MemoryAura);
+        if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(Art.CpuAura);
+        if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(Art.GpuAura);
+        dc.Pop();
+    }
+
+    private static class Art
+    {
+        private static SolidColorBrush B(string value)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
+            b.Freeze(); return b;
+        }
+        private static Pen P(string value, double width)
+        {
+            var p = new Pen(B(value), width) { LineJoin = PenLineJoin.Round };
+            p.Freeze(); return p;
+        }
+        private static Geometry G(string data)
+        {
+            var g = Geometry.Parse(data); g.Freeze(); return g;
+        }
+        private static readonly Geometry Network = G("M 71,58 L 130,47 130,139 71,151 Z");
+        private static readonly Geometry Storage = G("M 309,170 L 432,147 432,174 309,197 Z");
+        private static readonly Geometry Memory = G("M 336,47 L 392,37 392,136 336,146 Z");
+        private static readonly Geometry Cpu = G("M 192,88 L 301,68 316,80 316,147 207,168 192,156 Z");
+        private static readonly Geometry Gpu = G("M 96,190 L 295,154 310,169 310,228 111,263 96,249 Z");
+        private static readonly Brush Metal = MakeMetal();
+        private static readonly Brush Dark = B("#263440"), Edge = B("#111B23");
+        private static readonly Pen Trim = P("#788D99",1.2), Trace = P("#85734B",0.8), Fine = P("#4C626F",1);
+        internal static readonly DrawingGroup Board = MakeBoard();
+        internal static readonly DrawingGroup NetworkAura = Aura(Network), StorageAura = Aura(Storage), MemoryAura = Aura(Memory),
+            CpuAura = Aura(Cpu), GpuAura = Aura(Gpu);
+        private static Brush MakeMetal()
+        {
+            var b = new LinearGradientBrush(Color.FromRgb(188,202,210), Color.FromRgb(49,65,77),65);
+            b.Freeze(); return b;
+        }
+        private static void Draw(DrawingContext dc,string data,Brush? b,Pen? p=null)
+            => dc.DrawGeometry(b,p,G(data));
+        private static DrawingGroup MakeBoard()
+        {
+            var r = new DrawingGroup();
+            using (var dc = r.Open())
+            {
+                Draw(dc,"M 43,80 L 441,9 487,37 487,244 88,300 43,272 Z",Edge,Trim);
+                Draw(dc,"M 43,80 L 441,9 487,37 487,233 88,289 43,261 Z",B("#162C32"),Fine);
+                for (int i=0;i<9;i++)
+                {
+                    var y=95+i*15;
+                    dc.DrawLine(Trace,new Point(95,y+9),new Point(162,y-3));
+                    dc.DrawLine(Trace,new Point(162,y-3),new Point(205,y-3));
+                    dc.DrawLine(Trace,new Point(403,y-40),new Point(465,y-51));
+                }
+                dc.DrawGeometry(Metal,Trim,Network);
+                for(int i=0;i<4;i++) dc.DrawRoundedRectangle(Edge,Fine,new Rect(78,62+i*20,33,13),2,2);
+                Draw(dc,"M 148,65 L 300,38 313,54 160,82 Z",Metal,Trim);
+                Draw(dc,"M 150,88 L 181,82 181,161 150,169 Z",Metal,Trim);
+                Draw(dc,"M 192,88 L 301,68 316,80 316,147 207,168 192,156 Z",Edge,Trim);
+                Draw(dc,"M 204,94 L 291,78 302,88 302,139 216,155 204,145 Z",Metal,Trim);
+                for(int i=0;i<5;i++) dc.DrawEllipse(Metal,Fine,new Point(168+i*25,82-i*4),4,4);
+                dc.DrawGeometry(Edge,Trim,Memory);
+                for(int i=0;i<2;i++)
+                {
+                    var x=342+i*24;
+                    Draw(dc,$"M {x},53 L {x+16},50 {x+16},132 {x},135 Z",Metal,Fine);
+                    for(int j=0;j<4;j++) dc.DrawRectangle(Dark,null,new Rect(x+3,60+j*15,10,9));
+                }
+                Draw(dc,"M 96,190 L 295,154 310,169 310,228 111,263 96,249 Z",Edge,Trim);
+                Draw(dc,"M 103,193 L 289,160 302,171 302,220 116,253 103,242 Z",Metal,Fine);
+                foreach(var c in new[]{new Point(158,218),new Point(251,201)})
+                {
+                    dc.DrawEllipse(Edge,Trim,c,32,25);
+                    for(int i=0;i<8;i++)
+                    {
+                        var angle=i*Math.PI/4;
+                        dc.DrawLine(Fine,c,new Point(c.X+26*Math.Cos(angle),c.Y+20*Math.Sin(angle)));
+                    }
+                    dc.DrawEllipse(Metal,Fine,c,9,8);
+                }
+                dc.DrawGeometry(Metal,Trim,Storage);
+                Draw(dc,"M 316,173 L 422,154 422,168 316,187 Z",Dark,Fine);
+                Draw(dc,"M 335,208 L 434,190 455,205 455,229 355,248 335,234 Z",Metal,Trim);
+                for(int i=0;i<6;i++) dc.DrawLine(Fine,new Point(344+i*16,209-i*3),new Point(357+i*16,234-i*3));
+                Draw(dc,"M 449,55 L 468,52 468,123 449,127 Z",Edge,Trim);
+                for(int i=0;i<6;i++) dc.DrawRectangle(Dark,Fine,new Rect(453,59+i*10,10,6));
+                foreach(var p in new[]{new Point(56,88),new Point(450,27),new Point(475,225),new Point(96,275)})
+                    dc.DrawEllipse(Edge,Trim,p,5,4);
+            }
+            r.Freeze(); return r;
+        }
+        private static DrawingGroup Aura(Geometry g)
+        {
+            var r=new DrawingGroup();
+            using(var dc=r.Open())
+            {
+                dc.DrawGeometry(null,P("#1F008CFF",20),g);
+                dc.DrawGeometry(null,P("#38009CFF",12),g);
+                dc.DrawGeometry(B("#2000AFFF"),P("#8500AFFF",6),g);
+                dc.DrawGeometry(null,P("#FF62D8FF",2),g);
+            }
+            r.Freeze(); return r;
+        }
+    }
+}

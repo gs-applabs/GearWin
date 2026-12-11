@@ -172,8 +172,12 @@ namespace OptimizerWpf.Tests
                                             var actions = homePage.FindName("SkinActions") as SkinQuickActions;
                                             var expected = SkinCatalog.QuickActions(SkinCatalog.For(pair.DisplayName)?.ThemeName).Count;
                                             if (actions == null || actions.ActionCount != expected ||
-                                                (expected > 0 && (!actions.IsVisible || actions.Columns != SkinQuickActions.ColumnsFor(actions.ActualWidth))))
+                                                (expected > 0 && (!actions.IsVisible || actions.Columns != SkinQuickActions.ColumnsFor(actions.ActualWidth, SkinCatalog.For(pair.DisplayName)?.ThemeName))))
                                                 failures.Add($"{where}: skin-specific quick action layout mismatch");
+                                            if (homePage is PcManagerHomeView hero &&
+                                                hero.FindName("HeroLayout") is Grid heroLayout &&
+                                                hero.IsCompactHero != PcManagerHomeView.UseCompactHero(heroLayout.ActualWidth))
+                                                failures.Add($"{where}: PC Manager hero responsive layout mismatch");
                                         }
                                         CollectGreek(window, where, greek);
                                         Save(window, Path.Combine(output, $"compact-page-{compactPageCaptures:D4}.png"));

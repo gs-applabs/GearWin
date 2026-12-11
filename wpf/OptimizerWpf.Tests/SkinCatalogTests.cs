@@ -47,6 +47,22 @@ public class SkinCatalogTests
         => Assert.Equal(expected, OptimizerWpf.Views.SkinQuickActions.ColumnsFor(width));
 
     [Theory]
+    [InlineData(320, "Office Ribbon", 1)]
+    [InlineData(800, "Windows Classic", 2)]
+    [InlineData(800, "Windows 11 Settings", 2)]
+    [InlineData(800, "Gaming Hub", 3)]
+    [InlineData(1200, "Office Ribbon", 6)]
+    public void SkinSpecificQuickActionColumns(double width, string theme, int expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.SkinQuickActions.ColumnsFor(width, theme));
+
+    [Theory]
+    [InlineData(599, true)]
+    [InlineData(600, false)]
+    [InlineData(900, false)]
+    public void HeroLayoutAdaptsToNarrowContent(double width, bool expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.PcManagerHomeView.UseCompactHero(width));
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void LocalSkinTokensAreDistinctReadableAndResetForPlainThemes(bool dark)

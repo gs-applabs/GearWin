@@ -1,7 +1,7 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness]
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura]
     # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
     paths:
       - '**'

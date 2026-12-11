@@ -33,6 +33,7 @@ namespace OptimizerWpf.Views
             memory.TotalBytes > 0 && memory.AvailableBytes >= 0 && memory.AvailableBytes <= memory.TotalBytes;
         private int _eligibleTraceCount;
         private MemoryCleanerService.MemoryStats _memory;
+        private (int? Cpu, int? Gpu, int? Ram) _thermalSnapshot;
 
         // Ευρήματα από τη σάρωση - διατηρούνται για να τα εφαρμόσει το BtnOptimizeNow_Click.
         private IReadOnlyList<QuickCleanItem> _spaceItems = Array.Empty<QuickCleanItem>();
@@ -61,7 +62,7 @@ namespace OptimizerWpf.Views
                 await RunScanAsync();
             };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
-            Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
+            Closed += (_, _) => { _cancelled = true; BoardScan.SetActive(BoardScanRegion.None); _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
         }
 
@@ -84,6 +85,7 @@ namespace OptimizerWpf.Views
             ScanPanel.Visibility = Visibility.Visible;
             ResultPanel.Visibility = Visibility.Collapsed;
             _scoreResult = null;
+            _thermalSnapshot = default;
             _spaceItems = Array.Empty<QuickCleanItem>();
             _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
@@ -103,6 +105,7 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                BoardScan.SetActive(BoardScanRegion.None);
                 _scanCancellation = null;
                 _scanning = false;
                 if (!_cancelled) BtnOptimizeNow.IsEnabled = CanOptimize;
@@ -128,7 +131,7 @@ namespace OptimizerWpf.Views
             foreach (var stage in stages)
                 _checklist.Add(new ScanChecklistRow(LanguageService.T(stage.TitleKey), LanguageService.T(stage.DescKey)));
 
-            BarScanProgress.Maximum = stages.Length;
+            BarScanProgress.Maximum = stages.Length + 3;
             BarScanProgress.Value = 0;
             for (var i = 0; i < stages.Length; i++)
             {
@@ -136,6 +139,7 @@ namespace OptimizerWpf.Views
                 var stage = stages[i];
                 TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_Scanning")}{LanguageService.T(stage.TitleKey)}...";
                 SetPillState(stage.Pill, true);
+                BoardScan.SetActive(BoardScanVisual.RegionForStage(stage.TitleKey));
 
 
                 // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": πριν, μια εξαίρεση
@@ -149,6 +153,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex)
                 {
+                    BoardScan.SetActive(BoardScanRegion.None);
                     if (_cancelled) return;
                     SetPillState(stage.Pill, false);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{UserError.Text(ex)}";
@@ -156,6 +161,7 @@ namespace OptimizerWpf.Views
                     return;
                 }
 
+                BoardScan.SetActive(BoardScanRegion.None);
                 if (_cancelled) return;
                 SetPillState(stage.Pill, false);
                 _checklist[i].MarkDone();
@@ -163,16 +169,25 @@ namespace OptimizerWpf.Views
             }
 
             if (_cancelled) return;
+            TxtCurrentStage.Text = LanguageService.T("Home_HealthScore");
             try { _scoreResult = await HealthScoreService.ComputeAsync(fresh: true); }
             catch { _scoreResult = null; }
             if (_cancelled) return;
+            BarScanProgress.Value = stages.Length + 1;
             // ΝΕΟ - roadmap ιδέα #7 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - βλ.
             // Services/HealthScoreDailyHistoryService.cs (ΞΕΧΩΡΙΣΤΟ από το ήδη υπάρχον, in-memory
             // HealthScoreHistoryService που τροφοδοτεί το sparkline της Αρχικής), ίδιο μοτίβο με το
             // Disk Trend (Health tab).
             if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
+            TxtCurrentStage.Text = LanguageService.T("Sys_RamTitle");
+            BoardScan.SetActive(BoardScanRegion.Memory);
+            try { _memory = await Task.Run(MemoryCleanerService.Snapshot); }
+            finally { BoardScan.SetActive(BoardScanRegion.None); }
             if (_cancelled) return;
+            BarScanProgress.Value = stages.Length + 2;
+            await ReadThermalSnapshotAsync();
+            if (_cancelled) return;
+            BarScanProgress.Value = stages.Length + 3;
             _results.Clear();
             BuildResults();
             ScanPanel.Visibility = Visibility.Collapsed;
@@ -186,6 +201,34 @@ namespace OptimizerWpf.Views
                 AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
                 AppSettingsService.Save();
             }
+        }
+
+        // The Home temperature provider already coalesces overlapping reads,
+        // owns the demand lease and handles unavailable sensors. Cancellation
+        // stops this window's wait, not the shared native operation.
+        private async Task ReadThermalSnapshotAsync()
+        {
+            TxtCurrentStage.Text = string.Join(" / ", LanguageService.T("Sys_CpuTitle"),
+                LanguageService.T("Sys_GpuTitle"), LanguageService.T("Sys_RamTitle"));
+            BoardScan.SetActive(BoardScanVisual.ThermalSnapshotRegions);
+            try
+            {
+                var reading = await SensorService.ReadHomeTemperaturesAsync().WaitAsync(ScanToken);
+                _thermalSnapshot = (reading.Cpu, reading.Gpu, reading.Ram);
+            }
+            catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { }
+            catch (Exception ex) { Trace.TraceWarning("Health check thermal snapshot: " + ex.GetType().Name); }
+            finally { BoardScan.SetActive(BoardScanRegion.None); }
+        }
+
+        private string ThermalSummary()
+        {
+            string Format(int? value) => value.HasValue && SensorService.IsValidTemperature(value.Value)
+                ? $"{value.Value} °C" : LanguageService.T("Sys_NotAvailable");
+            return string.Join("  ·  ",
+                LanguageService.T("Sys_CpuTitle") + ": " + Format(_thermalSnapshot.Cpu),
+                LanguageService.T("Sys_GpuTitle") + ": " + Format(_thermalSnapshot.Gpu),
+                LanguageService.T("Sys_RamTitle") + ": " + Format(_thermalSnapshot.Ram));
         }
 
         private async void BtnRetryScan_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
@@ -224,6 +267,7 @@ namespace OptimizerWpf.Views
 
         private void BuildResults()
         {
+            TxtThermalSnapshot.Text = ThermalSummary();
             bool memoryKnown = IsMemoryInventoryComplete(_memory);
             bool memoryPressure = memoryKnown && MemoryCleanerService.NeedsMaintenance(_memory);
             var anyIssue = _spaceFreeableBytes > 1024 * 1024 || _tracesCount > 0 || memoryPressure || (_scoreResult?.Issues.Count ?? 0) > 0;
@@ -293,6 +337,8 @@ namespace OptimizerWpf.Views
             {
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine($"{LanguageService.T("HealthCheck_ScorePrefix")}{(_scoreResult?.IsComplete != true ? "—" : _scoreResult.Score + "/100")}");
+                sb.AppendLine();
+                sb.AppendLine(ThermalSummary());
                 sb.AppendLine();
                 foreach (var card in _results)
                 {

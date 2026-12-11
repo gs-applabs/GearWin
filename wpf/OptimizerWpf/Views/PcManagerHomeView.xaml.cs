@@ -13,6 +13,22 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _scoreLifetime;
         private int _scoreGeneration;
+        internal bool IsCompactHero { get; private set; }
+
+        internal static bool UseCompactHero(double width) => width < 600;
+
+        private void HeroLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged || HeroScoreColumn == null || HeroDetailsPanel == null) return;
+            bool compact = UseCompactHero(e.NewSize.Width);
+            if (IsCompactHero == compact) return;
+            IsCompactHero = compact;
+            HeroScoreColumn.Width = compact ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            HeroDetailColumn.Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetRow(HeroDetailsPanel, compact ? 1 : 0);
+            Grid.SetColumn(HeroDetailsPanel, compact ? 0 : 1);
+            HeroScorePanel.Margin = compact ? new Thickness(0, 0, 0, 16) : new Thickness(0, 0, 32, 0);
+        }
 
         public PcManagerHomeView()
         {
@@ -60,12 +76,14 @@ namespace OptimizerWpf.Views
         {
             TxtScore.Text = result.DisplayScore;
             ScoreArc.Data = BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 100, 93);
-            ScoreArc.Stroke = result.Score >= 80 ? (Brush)FindResource("AccentBrush")
-                : new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
+            if (result.Score >= 80)
+                ScoreArc.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+            else
+                ScoreArc.Stroke = new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtHeadline.Text = LanguageService.T(!result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
             TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
-                : string.Join("  •  ", result.Issues.Select(i => i.Title));
+                : string.Join("  •  ", result.Issues.Select(i => i.TitleFor(LanguageService.Current)));
         }
 
         // Τόξο που ξεκινά από την κορυφή και προχωρά δεξιόστροφα· fraction 1.0 = σχεδόν πλήρης κύκλος.
