@@ -13,7 +13,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: gearwin-dev-focused-${{ github.ref }}
+  group: gearwin-dev-focused-${{ github.ref }}${{ github.ref_name == 'fix/gearwin-7.3-responsiveness' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: false
 jobs:
   focused:

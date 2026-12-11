@@ -40,6 +40,7 @@ namespace OptimizerWpf.Tests
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
             Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.2"));
+            Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.3"));
             Assert.Contains("## v7.1.0.2 ", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
             if (parsed.IsPrerelease)
             {
@@ -70,6 +71,7 @@ namespace OptimizerWpf.Tests
             {
                 var notes = VersionHistory7102.ForLanguage(language);
                 Assert.Contains("7.1.0.2", notes);
+                Assert.Contains("7.1.0.3", notes.Split('\n')[0]);
                 Assert.Contains("ViVeTool", notes);
                 Assert.Contains("SHA256", notes);
                 Assert.Equal(5, notes.Count(c => c == '•'));

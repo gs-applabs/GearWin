@@ -7,7 +7,9 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.3.0-dev.1
-- Development candidate, not a published release. Inherits the latest 7.1.0.2 maintenance fixes.
+- Development candidate, not a published release. Inherits reviewed 7.1.0.2 and 7.1.0.3 maintenance fixes.
+- Password manager: responsive rejected-password delay without accepting input or closing the dialog to bypass the pause; preserves existing verification and retry policy.
+- Retire Home timer handlers and explicit value-animation clocks when leaving the view.
 - Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
 - Optional schematic hardware visualization with existing telemetry and accessible text fallback.
 - Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.
@@ -22,6 +24,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Distinguish new zero-attempt journals from legacy records; retain consent checks for all mutation paths. Coalesce hardware scene refresh, release hidden visuals, add native lifecycle/accessible inventory sweep and restore navigation focus when a menu closes.
 - Preserve the last meaningful status completion across transient scope admission, Ready callbacks and language rebuilds; only foreground work defers non-Home page translation.
 - Strict candidate security workflow adds a disposable standard-user test of actual protected operation journal access and integrity.
+
+## v7.1.0.3 — 2026-12-11 (maintenance branch changes)
+- Reviewed source 33acdc4d: responsive password rejection wait and corrected maintenance history label; UI stall probe added. No claim of release certification from this development backport.
 
 ## v7.1.0.2 — 2026-12-10 (7.1.0 maintenance release)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.

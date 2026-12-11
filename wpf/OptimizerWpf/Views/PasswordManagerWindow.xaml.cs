@@ -48,9 +48,9 @@ namespace OptimizerWpf.Views
             var dlg = new PasswordPromptDialog(LanguageService.T("PwdMgr_LockBtn"), LanguageService.T("PwdMgr_EnterPassword"), pw =>
             {
                 if (PasswordVaultLock.Verify(pw)) return null;
-                System.Threading.Thread.Sleep(Math.Min(++_attempts, 6) * 400);
+                _attempts = Math.Min(_attempts + 1, 6);
                 return LanguageService.T("PwdMgr_WrongPassword");
-            }) { Owner = this };
+            }) { Owner = this, RejectionDelay = () => TimeSpan.FromMilliseconds(Math.Min(_attempts, 6) * 400) };
             return dlg.ShowDialog() == true;
         }
 

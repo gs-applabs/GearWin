@@ -27,7 +27,12 @@ namespace OptimizerWpf.Views
         {
             var property = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
             var target = (double)bar.GetAnimationBaseValue(property);
-            if (Math.Abs(target - newValue) < 0.01) return;
+            if (Math.Abs(target - newValue) < 0.01)
+            {
+                if (!bar.IsVisible || !PerformanceProfileService.Current.AnimationsEnabled)
+                    bar.BeginAnimation(property, null);
+                return;
+            }
             var previous = bar.Value;
             bar.BeginAnimation(property, null);
             bar.Value = newValue;
@@ -92,9 +97,7 @@ namespace OptimizerWpf.Views
 
 
             _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(PerformanceProfileService.Current.HomeRefreshSeconds) };
-            _refreshTimer.Tick += (_, _) => { RefreshCpuRamGpu(); _ = RefreshNetworkGraphAsync(); };
             _diskRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            _diskRefreshTimer.Tick += (_, _) => { _ = RefreshDiskTopologyIfNeededAsync(); _ = RefreshDiskAsync(); _ = RefreshNetworkStatusAsync(); _ = RefreshTemperaturesAsync(); _ = RefreshSmartBadgeAsync(); if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync(); };
 
             // Constructor-time Window.GetWindow is frequently null. Attach after Loaded.
             Window? parentWindow = null;
@@ -106,6 +109,7 @@ namespace OptimizerWpf.Views
                     _refreshTimer.Stop();
                     _diskRefreshTimer.Stop();
                     ResetNetworkGraph();
+                    ReleaseBarAnimations();
                     DisposeCounters();
                     SetLiveSubscriptions(false);
                     return;
@@ -147,6 +151,8 @@ namespace OptimizerWpf.Views
                 if (_viewLifetime != null) return;
                 _viewLifetime = new System.Threading.CancellationTokenSource();
                 _unloaded = false;
+                _refreshTimer.Tick += RefreshTick;
+                _diskRefreshTimer.Tick += DiskRefreshTick;
                 parentWindow = Window.GetWindow(this);
                 if (parentWindow != null)
                 {
@@ -187,10 +193,39 @@ namespace OptimizerWpf.Views
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
                 _refreshTimer.Stop();
                 _diskRefreshTimer.Stop();
+                _refreshTimer.Tick -= RefreshTick;
+                _diskRefreshTimer.Tick -= DiskRefreshTick;
                 ResetNetworkGraph();
+                ReleaseBarAnimations();
                 DisposeCounters();
                 SetLiveSubscriptions(false);
             };
+        }
+
+        private void RefreshTick(object? sender, EventArgs e)
+        {
+            if (_unloaded || !IsVisible || !_refreshTimer.IsEnabled) return;
+            RefreshCpuRamGpu();
+            _ = RefreshNetworkGraphAsync();
+        }
+
+        private void DiskRefreshTick(object? sender, EventArgs e)
+        {
+            if (_unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
+            _ = RefreshDiskTopologyIfNeededAsync();
+            _ = RefreshDiskAsync();
+            _ = RefreshNetworkStatusAsync();
+            _ = RefreshTemperaturesAsync();
+            _ = RefreshSmartBadgeAsync();
+            if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
+        }
+
+        // FillBehavior.Stop is not clock removal. Release clocks at the existing
+        // lifecycle boundary, preserving the base values.
+        private void ReleaseBarAnimations()
+        {
+            foreach (var bar in new[] { BarCpu, BarRam, BarGpu, BarDisk })
+                bar.BeginAnimation(RangeBase.ValueProperty, null);
         }
 
         private void InitializeVisibleView()
