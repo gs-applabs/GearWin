@@ -495,6 +495,18 @@ namespace OptimizerWpf.Views
     public class ResultCardVm : INotifyPropertyChanged
     {
         public string Key { get; }
+        public GlyphKind IconKind => Key switch
+        {
+            "Space" => GlyphKind.Disk,
+            "Browser" => GlyphKind.Globe,
+            "Memory" => GlyphKind.Memory,
+            "Traces" => GlyphKind.Broom,
+            "Restore" => GlyphKind.Restore,
+            "Apps" => GlyphKind.Package,
+            "Network" => GlyphKind.Wifi,
+            "Score" => GlyphKind.Heart,
+            _ => GlyphKind.Info
+        };
         public string Headline { get; }
         public Brush HeadlineColor { get; }
         public string Description { get; }
