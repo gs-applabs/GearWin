@@ -109,7 +109,7 @@
 
                     <TextBlock Text="{tr:Tr Network_TelemetryTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
                     <TextBlock Text="{tr:Tr Network_TelemetryDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Button x:Name="BtnToggleTelemetry" Style="{StaticResource AccentButtonStyle}" Width="260" Height="40" HorizontalAlignment="Left" Click="BtnToggleTelemetry_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="SignalBars" x:Name="BtnToggleTelemetry" Style="{StaticResource AccentButtonStyle}" Width="260" Height="40" HorizontalAlignment="Left" Click="BtnToggleTelemetry_Click"/>
                     <TextBlock x:Name="TxtTelemetryStatus" Style="{StaticResource SubTextStyle}" Margin="0,8,0,0"/>
                     <!-- ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" - βλ. NetworkService.IsDohEnabledAsync.
                          Ορατό ΜΟΝΟ όταν πραγματικά εντοπιστεί ενεργό DoH (Visibility.Collapsed
@@ -250,9 +250,9 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Network_QuickDns}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <WrapPanel>
-                        <Button Content="Cloudflare (1.1.1.1)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsCloudflare_Click"/>
-                        <Button Content="Google (8.8.8.8)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsGoogle_Click"/>
-                        <Button Content="Quad9 (9.9.9.9)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsQuad9_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" Content="Cloudflare (1.1.1.1)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsCloudflare_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" Content="Google (8.8.8.8)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsGoogle_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" Content="Quad9 (9.9.9.9)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsQuad9_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Network_DnsReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnDnsReset_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnDnsRestore" Content="{tr:Tr Net_DnsRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnDnsRestore_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnIpRestore" Content="{tr:Tr Net_IpRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnIpRestore_Click"/>

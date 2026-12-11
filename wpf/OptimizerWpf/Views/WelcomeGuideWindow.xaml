@@ -41,9 +41,9 @@
                     <TextBlock x:Name="TxtDesc" FontSize="14" Foreground="{DynamicResource SubTextBrush}" LineHeight="21" TextWrapping="Wrap"
                                TextAlignment="Center" HorizontalAlignment="Center"/>
                     <WrapPanel x:Name="PanelSetup" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed">
-                        <Button x:Name="BtnLanguage" Content="{tr:Tr Appr_AppLanguage}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnLanguage_Click"/>
-                        <Button x:Name="BtnTheme" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnTheme_Click"/>
-                        <Button x:Name="BtnFamily" Content="{tr:Tr Guide_MeetFamily}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,0,6" Click="BtnFamily_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnLanguage" Content="{tr:Tr Appr_AppLanguage}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnLanguage_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Palette" x:Name="BtnTheme" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,8,6" Click="BtnTheme_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Package" x:Name="BtnFamily" Content="{tr:Tr Guide_MeetFamily}" Style="{StaticResource FlatButtonStyle}" Padding="14,7" Margin="0,0,0,6" Click="BtnFamily_Click"/>
                     </WrapPanel>
                 </StackPanel>
 
@@ -58,13 +58,13 @@
                         <CheckBox x:Name="ChkDontShow" IsChecked="True" Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center">
                             <TextBlock Text="{tr:Tr Guide_DontShow}" TextWrapping="Wrap"/>
                         </CheckBox>
-                        <Button x:Name="BtnSkip" Content="{tr:Tr Guide_Skip}" Style="{StaticResource FlatButtonStyle}" Padding="12,4"
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnSkip" Content="{tr:Tr Guide_Skip}" Style="{StaticResource FlatButtonStyle}" Padding="12,4"
                                 HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnSkip_Click"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnBack" Content="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,8,0" Click="BtnBack_Click"/>
-                        <Button x:Name="BtnNext" Content="{tr:Tr Guide_Next}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Click="BtnNext_Click"/>
-                        <Button x:Name="BtnFinish" Content="{tr:Tr Guide_Finish}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Click="BtnFinish_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnBack" Content="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,8,0" Click="BtnBack_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnNext" Content="{tr:Tr Guide_Next}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Click="BtnNext_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Check" x:Name="BtnFinish" Content="{tr:Tr Guide_Finish}" Style="{StaticResource AccentButtonStyle}" Padding="20,8" Click="BtnFinish_Click" Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
             </Grid>

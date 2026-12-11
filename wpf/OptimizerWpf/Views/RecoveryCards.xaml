@@ -67,9 +67,9 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnRefreshBackupTargets_Click"/>
-                        <Button Content="Windows RE" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="Windows RE" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnWindowsRecoveryGuide_Click"/>
-                        <Button Content="Clonezilla Live" Style="{StaticResource FlatButtonStyle}"
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Content="Clonezilla Live" Style="{StaticResource FlatButtonStyle}"
                                 Click="BtnDiskCloneGuide_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Shield" x:Name="BtnOfflineRecoveryKit" Content="Offline clone / restore kit (expert)" ToolTip="Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk."
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnExportOfflineClone_Click"/>

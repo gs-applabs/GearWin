@@ -258,7 +258,7 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelDuplicates" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
-                        <Button x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ListBox x:Name="ListDuplicateGroups" MaxHeight="270" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Sys_DuplicateGroupList}"
@@ -283,7 +283,7 @@
                     <TextBlock x:Name="TxtReviewDuplicate" Style="{StaticResource SubTextStyle}" Margin="0,4,0,2"/>
                     <ComboBox x:Name="CmbReviewDuplicate" ItemsSource="{Binding SelectedItem.Files, ElementName=ListDuplicateGroups}"
                               DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtReviewDuplicate}" Margin="0,0,0,6"/>
-                    <Button x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                    <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRecycleReviewed" Content="{tr:Tr Sys_DupRecycle}" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                             HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="False" Click="BtnRecycleReviewed_Click"/>
