@@ -433,7 +433,7 @@
     </DataTemplate>
     <Style x:Key="FlatButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource BtnDefaultBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ButtonSurfaceTextBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="14,8"/>
         <Setter Property="Cursor" Value="Hand"/>

@@ -369,6 +369,9 @@ namespace OptimizerWpf.Tests
                     }
                     finally { sceneHost.Close(); window.Activate(); }
 
+                    where = "MOBO artwork and semantic action native matrix";
+                    BoardVisualNativeAudit.Run(window, output, failures, Pump);
+
                     where = "status completion language switch";
                     LanguageService.SetLanguage("en");
                     using (var scope = StatusService.BeginScope("fixture"))

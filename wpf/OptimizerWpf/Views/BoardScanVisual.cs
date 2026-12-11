@@ -39,6 +39,10 @@ public sealed class BoardScanVisual : FrameworkElement
 
     internal bool HasDecodedPhoto => _photo != null;
     internal bool HasActiveSubscriptions => _subscribed;
+    internal bool HasPendingRefresh
+    {
+        get { lock (_refreshGate) return _pendingRefresh?.Status == DispatcherOperationStatus.Pending; }
+    }
     internal bool HasDrawing => _drawing.Drawing is { Children.Count: > 0 };
 
     private bool CanDraw => IsLoaded && IsVisible && !Dispatcher.HasShutdownStarted;
