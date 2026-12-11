@@ -19,8 +19,8 @@ public class NavigationPerformanceTests
         int Handles, int Threads, double CpuMilliseconds, double ElapsedMilliseconds, long ManagedBytes);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static WeakReference? ObserveCurrentView(MainWindow window)
-        => (window.FindName("ContentHost") as ContentControl)?.Content is UserControl view ? new WeakReference(view) : null;
+    private static (string Type, WeakReference View)? ObserveCurrentView(MainWindow window)
+        => (window.FindName("ContentHost") as ContentControl)?.Content is UserControl view ? (view.GetType().Name, new WeakReference(view)) : null;
 
     [Fact]
     public void MeasureNavigationAndResources()
@@ -30,7 +30,7 @@ public class NavigationPerformanceTests
         Assert.Equal("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
         var visits = new List<Visit>();
         var resources = new List<Resources>();
-        var retired = new List<(string Route, WeakReference View)>();
+        var retired = new List<(string Route, string Type, WeakReference View)>();
         object? retention = null;
         Exception? error = null;
         var thread = new Thread(() =>
@@ -63,7 +63,7 @@ public class NavigationPerformanceTests
                         // Same-root composite page changes reuse their owner.
                         if (previousRoute.Split('#')[0] != route.Split('#')[0] &&
                             ObserveCurrentView(window) is { } weak)
-                            retired.Add((previousRoute, weak));
+                            retired.Add((previousRoute, weak.Type, weak.View));
                         var elapsed = Stopwatch.StartNew();
                         window.SelectTab(route);
                         double selected = elapsed.Elapsed.TotalMilliseconds;
@@ -92,16 +92,35 @@ public class NavigationPerformanceTests
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
                 process.Refresh();
-                retention = new
+                var immediate = SnapshotRetention();
+                // Give cancellation continuations, layout and outstanding short reads a
+                // bounded chance to settle, outside all timed navigation measurements.
+                var frame = new DispatcherFrame();
+                var settle = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+                settle.Tick += (_, _) => { settle.Stop(); frame.Continue = false; };
+                settle.Start();
+                try { Dispatcher.PushFrame(frame); }
+                finally { settle.Stop(); }
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                retention = new { immediate, settled = SnapshotRetention(), settleMilliseconds = 2000 };
+
+                object SnapshotRetention()
                 {
-                    displacedViews = retired.Count,
-                    stillAlive = retired.Count(x => x.View.IsAlive),
-                    byRoute = retired.GroupBy(x => x.Route).Select(g => new
-                        { route = g.Key, displaced = g.Count(), stillAlive = g.Count(x => x.View.IsAlive) }).ToArray(),
-                    managedBytesAfterGc = GC.GetTotalMemory(false),
-                    privateBytesAfterGc = process.PrivateMemorySize64,
-                    handlesAfterGc = process.HandleCount
-                };
+                    process.Refresh();
+                    return new
+                    {
+                        displacedViews = retired.Count,
+                        stillAlive = retired.Count(x => x.View.IsAlive),
+                        byRoute = retired.GroupBy(x => new { x.Route, x.Type }).Select(g => new
+                            { route = g.Key.Route, viewType = g.Key.Type, displaced = g.Count(), stillAlive = g.Count(x => x.View.IsAlive) }).ToArray(),
+                        managedBytesAfterGc = GC.GetTotalMemory(false),
+                        privateBytesAfterGc = process.PrivateMemorySize64,
+                        handlesAfterGc = process.HandleCount
+                    };
+                }
             }
             catch (Exception ex) { error = ex; }
             finally

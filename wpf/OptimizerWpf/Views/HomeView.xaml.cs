@@ -68,6 +68,13 @@ namespace OptimizerWpf.Views
         private long _networkGeneration;
         private bool _networkSampleReading;
 
+        // Native workers outlive their callers, but must never own a retired view.
+        private static readonly HomeNativeReadSlot<int, (long Bytes, long At)> NetworkSamples = new(static _ =>
+            (NetworkService.GetTotalNetworkBytes(), Environment.TickCount64));
+        private static readonly HomeNativeReadSlot<long, List<string>> DiskTopology = new(static _ => ReadAvailableDrives());
+        private static readonly HomeNativeReadSlot<(long Topology, string Drive), (long Total, long Free)?> DiskCapacity =
+            new(static key => ReadDiskCapacity(key.Drive));
+
         public HomeView()
         {
             InitializeComponent();
@@ -176,6 +183,7 @@ namespace OptimizerWpf.Views
                 _initializedVisible = false;
                 var lifetime = _viewLifetime;
                 _viewLifetime = null;
+                _analysisCts?.Cancel(); // read-only user scan must not retain an abandoned page
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
                 _refreshTimer.Stop();
                 _diskRefreshTimer.Stop();
@@ -192,11 +200,9 @@ namespace OptimizerWpf.Views
             _ = RefreshHealthScoreAsync(background: true);
             CheckHealthCheckReminder();
             _ = LoadGpuNameAsync();
-            RefreshRecentActivity();
             LoadPinnedTweaks();
-            RefreshUpdatesSummary();
             _ = LoadSecuritySummaryAsync();
-            RenderHealthIssues();
+            // SetLiveSubscriptions(true) owns the initial activity, updates and issue refresh.
         }
 
         private bool _liveSubscribed;
@@ -263,7 +269,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var trend = await GearWinCore.RunAsync(CoreWork.Diagnostics,
-                    () => Task.Run(() => AdvancedToolsService.ReadBootTrend(token), token), ct: token);
+                    () => Task.Run(() => AdvancedToolsService.ReadBootTrend(token), token), ct: token).WaitAsync(token);
                 if (token.IsCancellationRequested || !_liveSubscribed || _unloaded ||
                     !ReferenceEquals(lifetime, _viewLifetime)) return;
                 _bootTrendPercent = trend;
@@ -311,6 +317,12 @@ namespace OptimizerWpf.Views
         private void LoadPinnedTweaks()
         {
             var pins = AppSettingsService.Current.PinnedTweakKeys;
+            if (!pins.Any())
+            {
+                ListPinnedTweaks.ItemsSource = Array.Empty<TweakRowVm>();
+                TxtNoPinned.Visibility = Visibility.Visible;
+                return;
+            }
             // ΒΕΛΤΙΩΣΗ ΑΠΟΔΟΣΗΣ: τα rows χτίζονται χωρίς ανίχνευση (φθηνό - μόνο κλειδιά), φιλτράρονται στα καρφιτσωμένα,
             // και ΜΟΝΟ γι' αυτά διαβάζεται η πραγματική κατάσταση, στο παρασκήνιο (πριν: ανίχνευση ΟΛΩΝ των tweaks
             // σύγχρονα στο UI νήμα κάθε φορά που άνοιγε η Αρχική, συμπεριλαμβανομένων powercfg processes).
@@ -465,7 +477,7 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try
             {
-            var (connected, latencyMs) = await NetworkService.CheckInternetAsync();
+            var (connected, latencyMs) = await NetworkService.CheckInternetAsync().WaitAsync(token);
             if (!CanPublishSmartSample(generation, _networkGeneration,
                 !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
             DotNetworkStatus.Fill = new SolidColorBrush(connected ? Color.FromRgb(76, 175, 80) : Color.FromRgb(220, 53, 69));
@@ -514,17 +526,13 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try
             {
-                // Enumeration can stall in a network driver. Keep admission until
-                // the actual worker completes; cancellation of a view is not cancellation of native I/O.
-                var sample = await Task.Run(() =>
-                {
-                    var bytes = NetworkService.GetTotalNetworkBytes();
-                    return (Bytes: bytes, At: Environment.TickCount64);
-                });
+                // The shared slot owns actual worker admission; unloading cancels only this wait.
+                var sample = await NetworkSamples.ReadAsync(0, token);
                 if (!CanPublishSmartSample(generation, _networkGeneration,
                     !_unloaded && _refreshTimer.IsEnabled && IsVisible, false, token.IsCancellationRequested)) return;
                 PublishNetworkSample(sample.Bytes, sample.At);
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 if (CanPublishSmartSample(generation, _networkGeneration,
@@ -689,7 +697,9 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try
             {
-                var available = await Task.Run(ReadAvailableDrives);
+                var topology = HomeDiskMetadataService.TopologyGeneration;
+                var available = await DiskTopology.ReadAsync(topology, token);
+                if (topology != HomeDiskMetadataService.TopologyGeneration) return;
                 if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
                     !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
                 ApplyDriveList(available);
@@ -702,6 +712,7 @@ namespace OptimizerWpf.Views
                 _ = RefreshSmartBadgeAsync();
                 if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 _diskTopologyDirty = true;
@@ -911,7 +922,9 @@ namespace OptimizerWpf.Views
             var token = ViewToken;
             try
             {
-                var capacity = await Task.Run(() => ReadDiskCapacity(driveName));
+                var topology = HomeDiskMetadataService.TopologyGeneration;
+                var capacity = await DiskCapacity.ReadAsync((topology, driveName), token);
+                if (topology != HomeDiskMetadataService.TopologyGeneration) return;
                 if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
                     !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, _diskTopologyDirty, token.IsCancellationRequested)) return;
                 if (capacity is { } sample && DiskUsedPercent(sample.Total, sample.Free) is int usedPct)
@@ -927,6 +940,7 @@ namespace OptimizerWpf.Views
                 ResetDiskPresentation();
                 _diskIconNeedsRetry = true;
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceWarning("Home disk capacity failed: " + ex.GetType().Name);

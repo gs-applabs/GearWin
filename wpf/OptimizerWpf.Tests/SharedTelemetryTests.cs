@@ -106,9 +106,9 @@ public class SharedTelemetryTests
         var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "HomeView.xaml.cs"));
         foreach (var (method, busy, worker) in new[]
         {
-            ("RefreshNetworkGraphAsync", "_networkSampleReading", "NetworkService.GetTotalNetworkBytes()"),
-            ("RefreshDiskTopologyIfNeededAsync", "_diskTopologyReading", "Task.Run(ReadAvailableDrives)"),
-            ("RefreshDiskAsync", "_diskCapacityReading", "Task.Run(() => ReadDiskCapacity(driveName))")
+            ("RefreshNetworkGraphAsync", "_networkSampleReading", "NetworkSamples.ReadAsync(0, token)"),
+            ("RefreshDiskTopologyIfNeededAsync", "_diskTopologyReading", "DiskTopology.ReadAsync(topology, token)"),
+            ("RefreshDiskAsync", "_diskCapacityReading", "DiskCapacity.ReadAsync((topology, driveName), token)")
         })
         {
             var start = source.IndexOf("private async Task " + method + "(", StringComparison.Ordinal);
@@ -118,16 +118,80 @@ public class SharedTelemetryTests
             var body = source[start..end];
             Assert.Contains("if (" + busy, body.Replace("if (!_diskTopologyDirty || ", "if ("));
             Assert.Contains(busy + " = true;", body);
-            Assert.Contains("await Task.Run(", body);
             Assert.Contains(worker, body);
             Assert.Contains("CanPublishSmartSample", body);
             Assert.Contains("finally", body);
             Assert.Contains(busy + " = false;", body);
-            Assert.DoesNotContain(".WaitAsync(", body); // do not free admission while native work survives cancellation
         }
-        Assert.DoesNotContain("PopulateDriveList()", source);
-        Assert.DoesNotContain("private void RefreshDisk()", source);
-        Assert.DoesNotContain("private void RefreshNetworkGraph()", source);
+        Assert.Contains("private static readonly HomeNativeReadSlot", source);
+        Assert.Contains("NetworkService.CheckInternetAsync().WaitAsync(token)", source);
+        Assert.Contains("ct: token).WaitAsync(token)", source);
+        var owner = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "HomeNativeReadSlot.cs"));
+        Assert.Contains("Task.Run(() => _read(key))", owner);
+        Assert.Contains("_active is { IsCompleted: false }", owner);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task RetiredHomeWaiterDoesNotReleaseNativeAdmission()
+    {
+        using var release = new System.Threading.ManualResetEventSlim();
+        using var canceled = new System.Threading.CancellationTokenSource();
+        var entered = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        var slot = new HomeNativeReadSlot<int, int>(key =>
+        {
+            System.Threading.Interlocked.Increment(ref calls);
+            entered.TrySetResult(true);
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return key;
+        });
+        try
+        {
+            var old = slot.ReadAsync(1, canceled.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var same = slot.ReadAsync(1, default);
+            var different = slot.ReadAsync(2, default);
+            canceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => old);
+            Assert.False(same.IsCompleted);
+            Assert.False(different.IsCompleted);
+            Assert.Equal(1, calls);
+            release.Set();
+            Assert.Equal(1, await same.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(2, await different.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(2, calls);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CanceledDifferentTopologyDoesNotQueueNativeWork()
+    {
+        using var release = new System.Threading.ManualResetEventSlim();
+        using var canceled = new System.Threading.CancellationTokenSource();
+        var entered = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        var slot = new HomeNativeReadSlot<int, int>(key =>
+        {
+            System.Threading.Interlocked.Increment(ref calls);
+            entered.TrySetResult(true);
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return key;
+        });
+        try
+        {
+            var active = slot.ReadAsync(1, default);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var obsolete = slot.ReadAsync(2, canceled.Token);
+            canceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => obsolete);
+            release.Set();
+            Assert.Equal(1, await active.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(1, calls);
+            Assert.Equal(3, await slot.ReadAsync(3, default).WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(2, calls);
+        }
+        finally { release.Set(); }
     }
 
 
