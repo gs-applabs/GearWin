@@ -364,6 +364,8 @@ namespace OptimizerWpf.Services
                 installer.Updates = coll;
                 try { installer.AllowSourcePrompts = false; } catch { }
                 try { installer.ForceQuiet = true; } catch { }
+                // Servicing may partially change state even when the outcome is not successful.
+                if (updateType == 1) PublishSecurityEvidence(null);
                 dynamic ires = installer.Install();
                 int code = (int)ires.ResultCode;
                 var reboot = false;

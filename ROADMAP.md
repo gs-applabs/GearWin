@@ -721,3 +721,5 @@ Five existing probes weighted 25/20/30/10/15 (disk/reboot/AV/startup/recovery); 
 
 ### SU PASS04 — structured WinGet comparison and seven-probe health
 - Prior 48748160590 focused/root success; 48748160554 setup, 2025, normal/tray success; 2022 UWP zero rows only. New optional machine-installed Microsoft.WinGet.Client read-only COM comparison with exact identity/version; CLI retains actionable targets and pin semantics. No module auto-install. Security update evidence by WUA classification GUID, six-hour maximum age, unknown on incomplete classification; shared system disk SMART/health summary, unknown on unavailable identity. Seven weights 20/10/25/5/10/15/15, unknown score range explicitly displayed, new daily history file preserves old series. Dedicated live WUA scan gate, no mutations. Native evidence pending; no full Hybrid fallback installation or complete redesign claimed.
+
+- PASS04 follow-through: use the same nonoptional Windows count for manual and automatic Home updates; show COM/CLI overlap and discrepancies in existing scan status; invalidate security evidence before servicing changes. No new release or criterion credit.

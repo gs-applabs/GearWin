@@ -625,10 +625,12 @@ namespace OptimizerWpf.Views
                 }
                 result.Add(StatusService.Part.Literal(" · "));
                 result.Add(StatusService.Part.Format("Opt_LastScanned", DateTime.Now.ToString("HH:mm:ss")));
+                if (evidence.ComComparison is { } com)
+                    result.Add(StatusService.Part.Literal($" · COM ∩ CLI: {com.Matched} · CLI − COM: {com.CliOnly} · COM − CLI: {com.ComOnly} · ≠: {com.Conflicts}"));
                 AppScan.SetStatusParts(result.ToArray());
                 _updateActivity?.EndParts(result);
                 UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
-                UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count : null);
+                UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? evidence.WindowsRequiredCount : null);
                 RefreshIgnoredButton();
             }
             catch (OperationCanceledException)

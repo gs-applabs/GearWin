@@ -16,6 +16,7 @@ namespace OptimizerWpf.Services
     internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
     {
         internal WingetComComparison? ComComparison { get; init; }
+        internal int? WindowsRequiredCount { get; init; }
     }
 
     // Πλήρης C# port του Optimizer.ps1's Complete-WingetListLoad/Get-UpgradeCommandForSource
@@ -48,10 +49,11 @@ namespace OptimizerWpf.Services
             var results = new List<WingetUpdate>();
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool appConfirmed = true, windowsConfirmed = !includeWindows;
+            int? windowsRequiredCount = null;
 
             // Windows Update (μηχανισμός WMT 6.7, βλ. WindowsUpdateService): ανεξάρτητο από το winget - πριν, οι ενημερώσεις
             // Windows δεν εμφανίζονταν ΠΟΥΘΕΝΑ στη λίστα (μόνο ένας αριθμός στην Αρχική από το background check).
-            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync(ok => windowsConfirmed = ok))
+            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync((ok, count) => { windowsConfirmed = ok; windowsRequiredCount = count; }))
                 if (seenIds.Add($"windowsupdate:{wu.Id}")) results.Add(wu);
 
             var (wingetOutput, wingetExitCode, wingetStarted) = await RunToolAsync("winget.exe",
@@ -131,16 +133,16 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { appConfirmed = false; System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
             ct.ThrowIfCancellationRequested();
-            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed) { ComComparison = comparison };
+            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed) { ComComparison = comparison, WindowsRequiredCount = windowsRequiredCount };
         }
 
-        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool> report)
+        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool, int?> report)
         {
             var list = new List<WingetUpdate>();
             try
             {
                 var scan = await WindowsUpdateService.ScanWithinLeaseAsync(ActiveScanToken.Value);
-                report(scan.Success);
+                report(scan.Success, scan.Success ? scan.Updates.Count(u => !u.IsOptional) : null);
                 if (!scan.Success) return list;
                 foreach (var u in scan.Updates)
                 {
@@ -153,7 +155,7 @@ namespace OptimizerWpf.Services
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { report(false); }
+            catch { report(false, null); }
             return list;
         }
 
