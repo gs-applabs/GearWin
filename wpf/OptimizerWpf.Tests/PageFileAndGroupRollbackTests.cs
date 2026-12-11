@@ -119,6 +119,16 @@ public class PageFileAndGroupRollbackTests
     }
 
     [Fact]
+    public void ParentCleanupRemainsAvailableButConflictedOrUnownedStandaloneGroupIsNot()
+    {
+        var group = new[] { 1, 2 };
+        Assert.False(GroupedRegistryTweaks.CanRestoreGroup(group, _ => false, false));
+        Assert.True(GroupedRegistryTweaks.CanRestoreGroup(group, _ => false, true));
+        Assert.False(GroupedRegistryTweaks.CanRestoreGroup(group,
+            member => member == 2 ? throw new InvalidOperationException("external") : true, true));
+    }
+
+    [Fact]
     public void ASwitchWithAnUnreadableSettingSaysSo()
     {
         SimpleTweak Tweak(bool? state) => new("l", "d", () => { }, () => { }, () => state);

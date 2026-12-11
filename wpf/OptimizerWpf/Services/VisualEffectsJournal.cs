@@ -82,7 +82,7 @@ internal static class VisualEffectsJournal
 
     internal static bool CanRestore()
     {
-        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestore(Values(plan)); }
+        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan)); }
         catch { return false; }
     }
 

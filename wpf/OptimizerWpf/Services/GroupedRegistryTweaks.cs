@@ -45,9 +45,21 @@ internal static class GroupedRegistryTweaks
         return group.Where(preflight).ToArray();
     }
 
-    internal static bool CanRestore(IReadOnlyList<RegTweak> group)
+    internal static bool CanRestore(IReadOnlyList<RegTweak> group) =>
+        CanRestoreGroup(group, t => TweakRegistryJournal.Preflight(t, true), false);
+
+    // The caller must have read a valid protected parent plan before enabling
+    // empty ownership. No parent means no recovery authorization.
+    internal static bool CanRestorePlan(IReadOnlyList<RegTweak> group) =>
+        CanRestoreGroup(group, t => TweakRegistryJournal.Preflight(t, true), true);
+
+    internal static bool CanRestoreGroup<T>(IReadOnlyList<T> group, Func<T, bool> preflight, bool hasParentPlan)
     {
-        try { return SelectOwned(group, t => TweakRegistryJournal.Preflight(t, true)).Count != 0; }
+        try
+        {
+            var owned = group.Where(preflight).ToArray();
+            return owned.Length != 0 || hasParentPlan;
+        }
         catch { return false; }
     }
 
