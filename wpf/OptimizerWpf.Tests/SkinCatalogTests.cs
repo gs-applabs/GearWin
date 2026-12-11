@@ -15,6 +15,38 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void EverySkinHasDistinctCanonicalQuickActionsWithLocalizedLabels()
+    {
+        var signatures = new System.Collections.Generic.HashSet<string>();
+        foreach (var skin in SkinCatalog.All)
+        {
+            var actions = SkinCatalog.QuickActions(skin.ThemeName);
+            Assert.Equal(6, actions.Count);
+            Assert.Equal(actions.Count, actions.Select(a => a.Route).Distinct().Count());
+            Assert.True(signatures.Add(string.Join("|", actions.Select(a => a.Route))));
+            foreach (var action in actions)
+            {
+                Assert.True(TabLayout.TryResolveNavigation(action.Route, out var tag, out var page));
+                Assert.Equal(action.Route, tag + "#" + page);
+                foreach (var language in OptimizerWpf.Services.LanguageService.AllTranslations.Values)
+                {
+                    Assert.True(language.ContainsKey(action.TitleKey), action.TitleKey);
+                    if (action.DetailKey != null) Assert.True(language.ContainsKey(action.DetailKey), action.DetailKey);
+                }
+            }
+        }
+        Assert.Empty(SkinCatalog.QuickActions(null));
+        Assert.Empty(SkinCatalog.QuickActions("Matrix"));
+    }
+
+    [Theory]
+    [InlineData(320, 1)]
+    [InlineData(500, 2)]
+    [InlineData(800, 3)]
+    public void QuickActionGridAdaptsToAvailableWidth(double width, int expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.SkinQuickActions.ColumnsFor(width));
+
+    [Fact]
     public void SkinsAreNotListedAsPlainThemes()
     {
         foreach (var skin in SkinCatalog.All)

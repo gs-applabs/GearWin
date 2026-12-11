@@ -34,11 +34,24 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Object enumeration failed' }
         $addresses = @($objects | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-fA-F]{8,16}$' })
         if ($addresses.Count -eq 0) { throw 'No addresses for reported HomeView type' }
+        $failures = @()
+        & $tool analyze $dump -c 'help gcroot' -c exit | Set-Content (Join-Path $out 'gcroot-help.txt')
         foreach ($address in $addresses | Select-Object -First 16) {
-            & $tool analyze $dump -c "gcroot -all $address" -c exit | Set-Content (Join-Path $out "gcroot-$address.txt")
-            if ($LASTEXITCODE -ne 0) { throw "gcroot failed: $address" }
+            # The managed gcroot command in 10.0.750501 rejected the legacy -all
+            # form. Try the documented plain address first, then explicit SOS.
+            $lines = @(& $tool analyze $dump -c "gcroot $address" -c exit 2>&1)
+            $code = $LASTEXITCODE
+            $lines | Set-Content (Join-Path $out "gcroot-$address.txt")
+            if ($code -ne 0 -or ($lines -join ' ') -match 'Unrecognized command|Unrecognized argument|Invalid argument') {
+                $lines = @(& $tool analyze $dump -c "sos gcroot $address" -c exit 2>&1)
+                $code = $LASTEXITCODE
+                $lines | Set-Content (Join-Path $out "gcroot-$address-fallback.txt")
+            }
+            if ($code -ne 0 -or ($lines -join ' ') -match 'Unrecognized command|Unrecognized argument|Invalid argument' -or
+                ($lines -join ' ') -notmatch 'root|Root') { $failures += $address }
         }
-        "HomeView objects: $($addresses.Count); roots sampled: $([Math]::Min(16,$addresses.Count))" | Set-Content (Join-Path $out 'summary.txt')
+        "HomeView objects: $($addresses.Count); roots sampled: $([Math]::Min(16,$addresses.Count)); failures: $($failures.Count)" | Set-Content (Join-Path $out 'summary.txt')
+        if ($failures.Count -gt 0) { throw "gcroot failed for: $($failures -join ', ')" }
     } elseif (($stat -join ' ') -match 'Total\s+0\s+objects') {
         'No HomeView objects reported' | Set-Content (Join-Path $out 'summary.txt')
     } else { throw 'Unrecognized SOS heap statistics format; inspect report' }

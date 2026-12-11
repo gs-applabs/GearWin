@@ -167,6 +167,14 @@ namespace OptimizerWpf.Tests
                                         if (window.FindName("ContentHost") is not ContentControl { Content: not null and not PlaceholderView } host ||
                                             !host.IsVisible || host.ActualWidth <= 0 || host.ActualHeight <= 0)
                                             failures.Add($"{where}: compact content unavailable");
+                                        if (tag == "Home" && window.FindName("ContentHost") is ContentControl { Content: UserControl homePage })
+                                        {
+                                            var actions = homePage.FindName("SkinActions") as SkinQuickActions;
+                                            var expected = SkinCatalog.QuickActions(SkinCatalog.For(pair.DisplayName)?.ThemeName).Count;
+                                            if (actions == null || actions.ActionCount != expected ||
+                                                (expected > 0 && (!actions.IsVisible || actions.Columns != SkinQuickActions.ColumnsFor(actions.ActualWidth))))
+                                                failures.Add($"{where}: skin-specific quick action layout mismatch");
+                                        }
                                         CollectGreek(window, where, greek);
                                         Save(window, Path.Combine(output, $"compact-page-{compactPageCaptures:D4}.png"));
                                         compactPageCaptures++;

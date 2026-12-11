@@ -10,6 +10,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Development candidate, not a published release. Inherits reviewed 7.1.0.2 and 7.1.0.3 maintenance fixes.
 - Password manager: responsive rejected-password delay without accepting input or closing the dialog to bypass the pause; preserves existing verification and retry policy.
 - Retire Home timer handlers and explicit value-animation clocks when leaving the view.
+- Distinct responsive Home quick-action panels for all five existing skins, using shared canonical navigation and current palette; PC Manager gains Security and Repair.
 - Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
 - Optional schematic hardware visualization with existing telemetry and accessible text fallback.
 - Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.

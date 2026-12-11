@@ -480,6 +480,10 @@ public partial class MainWindow : Window
         // Αν είμαστε στην Αρχική και το skin άλλαξε από/προς hero Αρχική, ξαναφτιάχνεται το περιεχόμενο.
         if (ContentHost.Content != null && _currentTabTag == "Home" && (ContentHost.Content is PcManagerHomeView) != (skin?.HeroHome == true))
             ShowTabContent("Home", LanguageService.T("TabHome"));
+        // Refresh the existing Home presentation when switching between
+        // non-hero skins, without rebuilding telemetry or starting another scan.
+        if (ContentHost.Content is UserControl home)
+            (home.FindName("SkinActions") as SkinQuickActions)?.Refresh();
         SyncRailSelection();
     }
 
