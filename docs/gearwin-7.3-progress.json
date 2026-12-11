@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 implemented and verified on historical/frozen evidence (76.79%), 13 open. PASS16 stages Hardware 3D and adaptive skin changes on responsiveness candidate; exact combined native/root and full acceptance pending. No new closure or release.",
+  "method": "56 equal bounded criteria; 43 implemented and verified on historical/frozen evidence (76.79%), 13 open. PASS17 fixes actual PASS15 skin build blocker, retains PASS16 targeted SOS fix and staged Hardware 3D; exact combined native/root and full acceptance pending. No new closure or release.",
   "totals": {
     "implemented": 43,
     "verified": 43,

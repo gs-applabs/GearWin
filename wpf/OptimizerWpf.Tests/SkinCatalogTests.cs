@@ -78,6 +78,8 @@ public class SkinCatalogTests
             ThemeManager.ApplySkinPresentationResources(resources, palette, skin);
             Assert.Equal(new System.Windows.Thickness(profile.CardPadding), resources["GearWinCardPadding"]);
             Assert.Equal(profile.GlyphSize, resources["GearWinQuickGlyphSize"]);
+            Assert.Equal(new System.Windows.Thickness(4, profile.MenuY, 4, profile.MenuY), resources["GearWinMenuItemMargin"]);
+            Assert.Equal(new System.Windows.Thickness(profile.MenuX, profile.MenuY, profile.MenuX, profile.MenuY), resources["GearWinMenuPadding"]);
             var brush = Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["GearWinHeaderGlyphBrush"]);
             Assert.True(brush.IsFrozen);
             Assert.True(OpsisThemeBridge.ContrastRatio(brush.Color, palette.CardBg) >= 4.5);
@@ -88,6 +90,7 @@ public class SkinCatalogTests
         ThemeManager.ApplySkinPresentationResources(resources, normal, null);
         Assert.Equal(new System.Windows.Thickness(16), resources["GearWinCardPadding"]);
         Assert.Equal(new System.Windows.Thickness(14,8,14,8), resources["GearWinButtonPadding"]);
+        Assert.Equal(new System.Windows.Thickness(4,6,4,6), resources["GearWinMenuItemMargin"]);
         Assert.Equal(normal.Accent, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["GearWinHeaderGlyphBrush"]).Color);
     }
 

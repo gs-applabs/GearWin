@@ -32,7 +32,7 @@ namespace OptimizerWpf.Tests
                 Assert.NotEmpty(part.Elements(p + "Path"));
                 foreach (var path in part.Elements(p + "Path"))
                 {
-                    Assert.Equal("{DynamicResource AccentBrush}", (string?)path.Attribute("Fill"));
+                    Assert.Equal("{DynamicResource GearWinHeaderGlyphBrush}", (string?)path.Attribute("Fill"));
                     Assert.Null(path.Attribute("Stroke"));
                     Assert.NotEmpty((string?)path.Attribute("Data") ?? "");
                 }
