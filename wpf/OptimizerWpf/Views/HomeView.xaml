@@ -310,24 +310,30 @@
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                        <Border Grid.Column="0" Background="{DynamicResource MainBgBrush}" CornerRadius="8" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesAppsCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesApps}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesApps}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtUpdatesAppsState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
                             <TextBlock x:Name="TxtUpdatesAppsTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        </Border>
+                        <Border Grid.Column="1" Background="{DynamicResource MainBgBrush}" CornerRadius="8" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesDriversCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesDrivers}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesDrivers}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtUpdatesDriversState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
                             <TextBlock x:Name="TxtUpdatesDriversTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                        </Border>
+                        <Border Grid.Column="2" Background="{DynamicResource MainBgBrush}" CornerRadius="8" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesWindowsCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesWindows}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesWindows}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
                             <TextBlock x:Name="TxtUpdatesWindowsState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
                             <TextBlock x:Name="TxtUpdatesWindowsTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
+                        </Border>
                     </Grid>
                     <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr UpdateNotify_AutoChecking}" Style="{StaticResource FlatButtonStyle}" Margin="0,10,0,0" HorizontalAlignment="Stretch" Click="BtnScanUpdatesNow_Click"/>
                 </StackPanel>

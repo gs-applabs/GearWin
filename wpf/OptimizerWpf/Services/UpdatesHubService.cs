@@ -38,6 +38,19 @@ namespace OptimizerWpf.Services
             Changed?.Invoke();
         }
 
+        // A local list edit is not a new successful provider scan. Preserve evidence age.
+        internal static void ReportAppCountChanged(int? count)
+        {
+            AppUpdatesAvailable = count;
+            Changed?.Invoke();
+        }
+
+        internal static void ReportWindowsCountChanged(int? count)
+        {
+            WindowsUpdatesAvailable = count;
+            Changed?.Invoke();
+        }
+
         public static void ReportWindowsUpdateScan(int? count)
         {
             WindowsUpdatesAvailable = count;

@@ -693,7 +693,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             _updates.Remove(row);
             _ignoredRows.Add(row);
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -706,7 +706,7 @@ namespace OptimizerWpf.Views
             AppSettingsService.Save();
             foreach (var r in _ignoredRows) _updates.Add(r);
             _ignoredRows.Clear();
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
             RefreshIgnoredButton();
         }
 
@@ -726,8 +726,8 @@ namespace OptimizerWpf.Views
         {
             if (!_updates.Remove(row)) _windowsUpdates.Remove(row);
             // 6.9.8: τα πεδία ενημερώσεων της Αρχικής ενημερώνονται και μετά από εγκατάσταση, όχι μόνο μετά από σάρωση
-            UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
-            UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
+            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportWindowsCountChanged(_windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
         }
 
         /// <summary>Αντικαθιστά τη λίστα ενημερώσεων με τα νέα αποτελέσματα, χωρίς διπλότυπα (κλειδί: πηγή + id, χωρίς διάκριση πεζών-κεφαλαίων).</summary>
@@ -1071,6 +1071,7 @@ namespace OptimizerWpf.Views
                 if (ok)
                 {
                     _updates.Remove(row);
+                    UpdatesHubService.ReportAppCountChanged(null);
                     StatusService.ReportFormat("Opt_UninstallDone", row.Update.Name);
                 }
                 else

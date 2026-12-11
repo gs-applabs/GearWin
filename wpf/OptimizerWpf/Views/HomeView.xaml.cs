@@ -306,6 +306,9 @@ namespace OptimizerWpf.Views
             TxtUpdatesAppsState.Text = ProviderState(UpdatesHubService.AppUpdatesAvailable);
             TxtUpdatesDriversState.Text = UpdatesHubService.DriverPolicyBlocked ? LanguageService.T("Opt_WuPolicyBlocked") : ProviderState(UpdatesHubService.DriverUpdatesAvailable);
             TxtUpdatesWindowsState.Text = ProviderState(UpdatesHubService.WindowsUpdatesAvailable);
+            TxtUpdatesAppsCount.Opacity = UpdatesHubService.AppUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesDriversCount.Opacity = UpdatesHubService.DriverUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesWindowsCount.Opacity = UpdatesHubService.WindowsUpdatesAvailable.HasValue ? 1 : 0.65;
         }
 
         private static string ProviderState(int? count) => count == null ? LanguageService.T("Mig_ResultUnconfirmed") :

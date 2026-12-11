@@ -746,3 +746,5 @@ PASS07 real COM 48763357876 and 48763529206 each 50 installed / 27 update offers
 
 ### SU PASS09 — live hybrid failure diagnosis and scoped CLI recovery
 PASS08 real COM installed=50, updates=21; live hybrid 48766106723 failed because CLI returned no parsed rows. Actual raw CLI output was not logged, so root cause is not yet established. Add read-only documented `list --upgrade-available --source winget` followed by `upgrade --source winget` as recovery, strict empty/unknown distinction, duplicate/summary checks, bounded CI-only CLI diagnostics, and use same scoped recovery in production when aggregate winget rows are absent. Keep nonempty live overlap assertion; no false certification. Reference https://learn.microsoft.com/windows/package-manager/winget/list .
+
+- PASS09 UI follow-through: actual theme-aware three-tile Home update layout, wrapping labels, visual separation of unavailable counts. List edits no longer advance successful provider scan timestamps, so Smart Retry cannot treat a local row edit as fresh evidence. Uninstall invalidates app count pending rescan. Exact native visual gate pending. No new historical or SU closure credit.
