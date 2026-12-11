@@ -19,7 +19,7 @@
 #if Ver < EncodeVer(7,0,0)
   #error GearWin needs Inno Setup 7 or newer (an older compiler writes an older uninstaller that an upgrade keeps; see CHANGELOG 6.9.5)
 #endif
-#define MyAppVersion "7.1.0.2"
+#define MyAppVersion "7.1.0.3"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/GearWin"
 ; ΝΕΟ - ρητό αίτημα χρήστη: "το όνομα του exe να προσαρμοστεί στο όνομα της εφαρμογής" - πρέπει να
@@ -40,9 +40,9 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
-VersionInfoVersion=7.1.0.2
+VersionInfoVersion=7.1.0.3
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion=7.1.0.2
+VersionInfoProductVersion=7.1.0.3
 VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoCopyright=Copyright (c) 2026 gs-applabs
 DefaultDirName={autopf}\{#MyAppName}

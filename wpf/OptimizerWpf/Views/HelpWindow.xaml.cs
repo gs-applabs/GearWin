@@ -40,7 +40,7 @@ namespace OptimizerWpf.Views
         }
 
         internal static string? CandidateHistoryLabel(string? version) =>
-            ReleaseVersion.TryParse(version, out var parsed) && (parsed.IsPrerelease || parsed.ToString() == "7.1.0.2") ? parsed.ToString() : null;
+            ReleaseVersion.TryParse(version, out var parsed) && parsed.IsPrerelease ? parsed.ToString() : null;
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
 

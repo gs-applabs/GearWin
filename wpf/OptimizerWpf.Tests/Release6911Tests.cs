@@ -39,7 +39,7 @@ namespace OptimizerWpf.Tests
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
-            if (parsed.IsPrerelease || current == "7.1.0.2")
+            if (parsed.IsPrerelease)
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
                 Assert.Contains("x:Name=\"CurrentCandidateVersion\"", tab);
@@ -51,16 +51,19 @@ namespace OptimizerWpf.Tests
                     @"^## v(\d+\.\d+\.\d+)\s", RegexOptions.Multiline)
                     .Select(m => Version.Parse(m.Groups[1].Value)).Max();
                 Assert.NotNull(stable);
-                if (current == "7.1.0.2") Assert.Equal(new Version(7, 1, 0), versions[0]);
-                else Assert.Equal(stable, versions[0]);
+                Assert.Equal(stable, versions[0]);
                 Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
-                if (current == "7.1.0.2")
-                {
-                    Assert.Contains("## Unreleased — 7.1.0.2", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
-                    Assert.Equal("710", keys[0]);
-                }
             }
-            else Assert.Equal(current.Replace(".", ""), keys[0]);
+            else
+            {
+                // A published build is never presented as a candidate. A fourth number is a
+                // maintenance build, recorded under its three-number history entry.
+                Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
+                Assert.Equal(string.Concat(current.Split('.').Take(3)), keys[0]);
+                var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
+                Assert.Contains("## " + current + " ", changelog);
+                Assert.DoesNotContain("## Unreleased — " + current, changelog);
+            }
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }
@@ -73,6 +76,7 @@ namespace OptimizerWpf.Tests
             {
                 var notes = VersionHistory7102.ForLanguage(language);
                 Assert.Contains("7.1.0.2", notes);
+                Assert.Contains(ProjectVersion(), notes.Split('\n')[0]);
                 Assert.Contains("ViVeTool", notes);
                 Assert.Contains("SHA256", notes);
                 Assert.Equal(5, notes.Count(c => c == '•'));

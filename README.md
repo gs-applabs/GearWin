@@ -65,7 +65,7 @@ See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v
 
 **[Latest published release / Τελευταία δημοσιευμένη έκδοση](https://github.com/gs-applabs/GearWin/releases/latest)** · [Visual showcase / Οπτική παρουσίαση](docs/SHOWCASE.md) · [FAQ / Συχνές ερωτήσεις](docs/GS-APP-LABS-FAQ.md) · [Report an issue](https://github.com/gs-applabs/GearWin/issues/new/choose)
 
-Development branch 7.1.0: .NET 11 and recovery validation are in progress. Published release and development snapshots are distinct. / Η υπό ανάπτυξη έκδοση 7.1.0 δεν αποτελεί ακόμη τελική έκδοση.
+Releases are built on .NET 11; what was and was not verified is listed in each release's notes. / Οι εκδόσεις βασίζονται στο .NET 11· τι ελέγχθηκε και τι όχι αναφέρεται στις σημειώσεις κάθε έκδοσης.
 
 ## Περιεχόμενα / Contents
 

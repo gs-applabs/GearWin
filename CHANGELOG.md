@@ -6,7 +6,10 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased — 7.1.0.2 (7.1.0 maintenance history)
+## 7.1.0.3 — 2026-12-11
+- Help > Version History: this release is no longer described as a development candidate under certification (14 languages).
+
+## 7.1.0.2 — 2026-12-10 (7.1.0 maintenance history)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
 - Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).
 - Setup: starting GearWin from the last page no longer fails with "requires elevation" (error 740).
