@@ -62,6 +62,28 @@ ConvertTo-Json -InputObject $rows -Depth 4 -Compress
     }
     private static bool Safe(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl);
 
+    // COM lists versions, not necessarily the applicable/pin-eligible target.
+    // Publish discrepancies as review-only rows, never invent a target.
+    internal static IReadOnlyList<WingetUpdate> Reconcile(IEnumerable<WingetUpdate> cli, IReadOnlyList<WingetComRow> com)
+    {
+        var native = com.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rows = new List<WingetUpdate>();
+        foreach (var row in cli)
+        {
+            if (row.Source != "winget") { rows.Add(row); continue; }
+            seen.Add(row.Id);
+            bool conflict = native.TryGetValue(row.Id, out var item) &&
+                (!string.Equals(item.Installed, row.CurrentVersion, StringComparison.OrdinalIgnoreCase) ||
+                 !item.Versions.Contains(row.AvailableVersion, StringComparer.OrdinalIgnoreCase));
+            rows.Add(conflict ? row with { ReviewOnly = true } : row);
+        }
+        foreach (var row in com)
+            if (!seen.Contains(row.Id) && WingetService.IsSafePackageId(row.Id, "winget"))
+                rows.Add(new WingetUpdate(row.Id, row.Id, row.Installed, "—", "winget") { ReviewOnly = true });
+        return rows;
+    }
+
     internal static WingetComComparison Compare(IEnumerable<WingetUpdate> cli, IReadOnlyList<WingetComRow> com)
     {
         var native = com.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase);

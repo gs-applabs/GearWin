@@ -12,7 +12,10 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
+    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source)
+    {
+        public bool ReviewOnly { get; init; }
+    }
     internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
     {
         internal WingetComComparison? ComComparison { get; init; }
@@ -81,6 +84,9 @@ namespace OptimizerWpf.Services
                 if (com != null)
                 {
                     comparison = WingetComInventory.Compare(results, com);
+                    results = WingetComInventory.Reconcile(results, com).ToList();
+                    foreach (var row in results) seenIds.Add($"{row.Source}:{row.Id}");
+                    if (comparison.Conflicts > 0 || comparison.ComOnly > 0) appConfirmed = false;
                     Trace.TraceInformation($"WinGet COM comparison: matched={comparison.Matched}, cliOnly={comparison.CliOnly}, comOnly={comparison.ComOnly}, conflicts={comparison.Conflicts}");
                 }
             }
@@ -219,7 +225,8 @@ namespace OptimizerWpf.Services
             UpgradeDetailedCoreAsync(id, source, null, CancellationToken.None);
 
         internal static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(WingetUpdate update, CancellationToken ct) =>
-            UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
+            update.ReviewOnly ? Task.FromResult<(bool Ok, string? Reason)>((false, LanguageService.T("Mig_ResultUnconfirmed"))) :
+                UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
 
         private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
@@ -605,7 +612,7 @@ namespace OptimizerWpf.Services
         internal static async Task<StoreUpdateOutcome> UpgradeStoreAsync(WingetUpdate update, CancellationToken ct,
             bool allowUiFallback = true, Action<string>? log = null)
         {
-            if (!IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
+            if (update.ReviewOnly || !IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
             var prior = ActiveScanToken.Value;
             ActiveScanToken.Value = ct;
@@ -622,6 +629,7 @@ namespace OptimizerWpf.Services
                     var storeCli = StoreCliAlias();
                     var before = await ReadStoreVersionAsync(update.Id, storeCli);
                     if (StoreVersionAtLeast(before, update.AvailableVersion)) return StoreUpdateOutcome.AlreadyCurrent;
+                    if (!Version.TryParse(before, out _)) return StoreUpdateOutcome.Unconfirmed; // no verified installed baseline
                     ct.ThrowIfCancellationRequested();
 
                     // The dedicated end-user Store CLI is the primary route on

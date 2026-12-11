@@ -1274,11 +1274,11 @@ namespace OptimizerWpf.Views
             {
                 // Trust/stability scoring (port του Test-DriverSourceOverlap) - όταν η AMD/NVIDIA
                 // ΕΠΙΒΕΒΑΙΩΣΕ ανεξάρτητα ότι το ΙΔΙΟ φυσικό GPU έχει νεότερο οδηγό, η ετικέτα αναβαθμίζεται.
-                var confirmed = DriverService.HasSourceOverlap(u.Model, confirmedGpuNames);
+                // Display-name similarity is not exact device identity. WUA is the actual source.
                 _driverUpdates.Add(new UnifiedDriverRow
                 {
                     Title = u.Title,
-                    SourceBadge = confirmed ? LanguageService.T("Opt_ConfirmedBadge") : "Windows Update",
+                    SourceBadge = "Windows Update",
                     SubText = $"{u.Manufacturer} · {u.DriverClass} · {u.Date}",
                     WuUpdate = u,
                     Vendor = u.Manufacturer,
@@ -1765,10 +1765,10 @@ namespace OptimizerWpf.Views
         // 6.9.1: Windows Update γραμμές δεν έχουν Απεγκατάσταση/Παράβλεψη
         // 6.9.3: κατασκευαστής για το φίλτρο: πρόθεμα του winget id ("Mozilla.Firefox" -> "Mozilla")
         public string? Vendor => string.Equals(Update.Source, "winget", StringComparison.OrdinalIgnoreCase) && Update.Id.IndexOf('.') is var i and > 0 && i < 30 ? Update.Id[..i] : null;
-        public bool ShowAppActions => !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
-        public bool CanSelect => Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
+        public bool ShowAppActions => !Update.ReviewOnly && !string.Equals(Update.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
+        public bool CanSelect => !Update.ReviewOnly && Update.Source is not ("npm" or "pnpm" or "cargo" or "dotnet") &&
             (Update.Source != "psmodule" || WingetService.TryModuleTarget(Update.AvailableVersion, out _));
-        public string ManualUpdateNote => CanSelect ? "" : LanguageService.T("Opt_ManualUpdateRequired");
+        public string ManualUpdateNote => Update.ReviewOnly ? LanguageService.T("Mig_ResultUnconfirmed") : CanSelect ? "" : LanguageService.T("Opt_ManualUpdateRequired");
 
         private bool _isSelected;
         public bool IsSelected

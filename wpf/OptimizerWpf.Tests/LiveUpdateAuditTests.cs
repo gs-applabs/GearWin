@@ -22,6 +22,26 @@ public class LiveUpdateAuditTests
     }
 
     [Fact]
+    public void ComFallbackIsVisibleButCannotMutate()
+    {
+        var com = new[] {
+            new WingetComRow("A.Test", "winget", "1.0", new[] { "2.0" }),
+            new WingetComRow("B.Test", "winget", "1.0", new[] { "2.0" })
+        };
+        var rows = WingetComInventory.Reconcile(new[] { new WingetUpdate("A", "A.Test", "1.0", "3.0", "winget") }, com);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, x => {
+            var row = new OptimizerWpf.Views.WingetUpdateRow(x);
+            row.IsSelected = true;
+            Assert.False(row.CanSelect);
+            Assert.False(row.IsSelected);
+            Assert.False(row.ShowAppActions);
+        });
+        Assert.Equal("—", rows[1].AvailableVersion);
+        Assert.False(WingetComInventory.Reconcile(new[] { new WingetUpdate("A", "A.Test", "1.0", "2.0", "winget") }, com)[0].ReviewOnly);
+    }
+
+    [Fact]
     public void ComEvidenceDoesNotInventTargetVersions()
     {
         var rows = WingetComInventory.Parse("[{\"Id\":\"Microsoft.Test\",\"Source\":\"winget\",\"Installed\":\"1.0\",\"Versions\":[\"2.0\"]}]");
