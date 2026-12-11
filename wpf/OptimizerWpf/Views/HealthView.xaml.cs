@@ -55,6 +55,7 @@ namespace OptimizerWpf.Views
                     if (token.IsCancellationRequested || !IsLoaded) return;
                     if (ListRegBackups.IsVisible) await RefreshRegBackupsAsync();
                 }
+                catch (OperationCanceledException) { /* navigation cancelled the read */ }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health view inventory: " + ex.GetType().Name); }
             };
         }

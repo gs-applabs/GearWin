@@ -18,7 +18,7 @@ namespace OptimizerWpf.Views
         // Αυτές οι τέσσερις φορτώνονται αυτόματα ΞΑΝΑ σε κάθε constructor παρακάτω (LoadStartupAsync
         // κλπ.) - παραμένουν instance (ΟΧΙ static): ο χρήστης θέλει τη ΦΡΕΣΚΙΑ λίστα διεργασιών/
         // υπηρεσιών κάθε φορά που ανοίγει ξανά την καρτέλα Σύστημα, όχι μια παλιά στιγμιότυπη εικόνα.
-        private readonly ObservableCollection<ProcessRowVm> _processes = new();
+        private ObservableCollection<ProcessRowVm> _processes = new();
 
         // ΔΙΟΡΘΩΣΗ (bug εντοπίστηκε - χρήστης ανέφερε: "τα αποτελέσματα των σαρώσεων χάνονται όταν
         // αλλάζω καρτέλα") - σε αντίθεση με τις παραπάνω 4 λίστες, η εύρεση μεγάλων/διπλότυπων αρχείων
@@ -419,12 +419,14 @@ namespace OptimizerWpf.Views
             {
                 var snapshot = await SystemService.LoadProcessesAsync().WaitAsync(token);
                 if (token.IsCancellationRequested) return;
-                _processes.Clear();
+                var rows = new List<ProcessRowVm>(snapshot.Count);
                 foreach (var p in snapshot)
                 {
                     ProcessHistoryService.RecordSample(p.Name, p.WorkingSetMb);
-                    _processes.Add(new ProcessRowVm(p));
+                    rows.Add(new ProcessRowVm(p));
                 }
+                _processes = new ObservableCollection<ProcessRowVm>(rows);
+                ListProcesses.ItemsSource = _processes;
             }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }

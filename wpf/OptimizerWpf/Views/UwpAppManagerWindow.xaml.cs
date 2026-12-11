@@ -112,7 +112,7 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
-                var apps = await BloatwareService.ScanUwpAppsAsync();
+                var apps = await BloatwareService.ScanUwpAppsAsync(token);
                 if (_closed) return;
                 var metadata = await UwpDisplayMetadata.ReadAsync(apps, token);
                 if (_closed) return;

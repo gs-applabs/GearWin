@@ -23,6 +23,11 @@ namespace OptimizerWpf.Views
 
         // ΝΕΟ - roadmap "Ομαλή μετάβαση τιμής στις ProgressBar" - οι μπάρες CPU/RAM/GPU/Δίσκου άλλαζαν
         // τιμή ακαριαία κάθε 1s ("τίναγμα") - σύντομο DoubleAnimation αντί για απευθείας SetValue.
+        private static void SetMetricText(TextBlock block, string value)
+        {
+            if (!string.Equals(block.Text, value, StringComparison.Ordinal)) block.Text = value;
+        }
+
         private static void AnimateBar(System.Windows.Controls.ProgressBar bar, double newValue)
         {
             var property = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
@@ -505,7 +510,7 @@ namespace OptimizerWpf.Views
             {
                 var value = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ViewToken);
                 if (_unloaded || !IsVisible || !ReferenceEquals(subscription, _gpuSubscription)) return;
-                TxtGpuPercent.Text = value.HasValue ? $"{value}%" : "—";
+                SetMetricText(TxtGpuPercent, value.HasValue ? $"{value}%" : "—");
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
             }
             catch { }
@@ -930,7 +935,7 @@ namespace OptimizerWpf.Views
             if (cpu >= 0)
             {
                 var value = (int)Math.Round(cpu);
-                TxtCpuPercent.Text = $"{value}%";
+                SetMetricText(TxtCpuPercent, $"{value}%");
                 AnimateBar(BarCpu, value);
             }
 
@@ -939,9 +944,9 @@ namespace OptimizerWpf.Views
                 var totalGb = memStatus.ullTotalPhys / 1024.0 / 1024.0 / 1024.0;
                 var usedGb = totalGb - (memStatus.ullAvailPhys / 1024.0 / 1024.0 / 1024.0);
                 var pct = (int)memStatus.dwMemoryLoad; // already an integer 0-100 percentage
-                TxtRamPercent.Text = $"{pct}%";
+                SetMetricText(TxtRamPercent, $"{pct}%");
                 AnimateBar(BarRam, pct);
-                TxtRamDetail.Text = $"{usedGb:0.0} / {totalGb:0.0} GB";
+                SetMetricText(TxtRamDetail, $"{usedGb:0.0} / {totalGb:0.0} GB");
             }
 
             _ = RefreshSharedGpuAsync();

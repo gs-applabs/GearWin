@@ -259,9 +259,9 @@ try {{
 
         // ===== Διαχείριση UWP (Store apps only) =====
 
-        public static async Task<IReadOnlyList<UwpAppInfo>> ScanUwpAppsAsync()
+        public static async Task<IReadOnlyList<UwpAppInfo>> ScanUwpAppsAsync(System.Threading.CancellationToken ct = default)
         {
-            var scan = await ScanPackagedAppsAsync(removableStoreOnly: true);
+            var scan = await ScanPackagedAppsAsync(removableStoreOnly: true, ct: ct);
             if (scan.Incomplete) throw new InvalidDataException("Incomplete Store package inventory.");
             return scan.Apps.Where(a => a.IsStore).Select(a => new UwpAppInfo(a.Name, a.PackageFullName)).ToList();
         }
@@ -271,10 +271,10 @@ try {{
         internal static Task<PackagedInventoryScan> ScanPackagedAppsForInventoryAsync() =>
             ScanPackagedAppsAsync(removableStoreOnly: false);
 
-        private static async Task<PackagedInventoryScan> ScanPackagedAppsAsync(bool removableStoreOnly)
+        private static async Task<PackagedInventoryScan> ScanPackagedAppsAsync(bool removableStoreOnly, System.Threading.CancellationToken ct = default)
         {
-            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan);
-            return AdaptPackagedScan(await GearWin.Migration.WindowsPackagedInventory.ScanAsync(removableStoreOnly));
+            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan, ct: ct).ConfigureAwait(false);
+            return AdaptPackagedScan(await GearWin.Migration.WindowsPackagedInventory.ScanAsync(removableStoreOnly, ct).ConfigureAwait(false));
         }
 
         internal static string PackagedInventoryScript(bool removableStoreOnly) =>

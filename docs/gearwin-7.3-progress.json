@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS24 optimizes UWP row/filter/bulk selection and Shell family index; prior runs active, exact new runtime evidence pending. No new closure.",
+  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS25 reconciles Home artwork, reduces live metric and process-list UI churn, propagates UWP cancellation, records exact PASS22–24 evidence. Native empty UWP inventory remains open, combined CI pending. No new closure.",
   "totals": {
     "implemented": 43,
     "verified": 43,

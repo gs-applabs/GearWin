@@ -25,7 +25,14 @@ internal static class UwpNativeAudit
             while (!scan.IsEnabled && elapsed.Elapsed < TimeSpan.FromSeconds(90)) pump(100);
             if (!scan.IsEnabled) { failures.Add("UWP inventory timed out"); return; }
             var rows = list.Items.Cast<UwpAppManagerWindow.AppRow>().ToArray();
-            if (rows.Length == 0) { failures.Add("UWP inventory yielded no rows; real inventory not certified"); return; }
+            if (rows.Length == 0)
+            {
+                // A Server image can legitimately have no eligible Store packages.
+                // Keep the gate failed; record the actual status for diagnosis.
+                var status = (TextBlock)host.FindName("TxtStatus");
+                failures.Add("UWP inventory yielded no rows; real inventory not certified; status=" + status.Text);
+                return;
+            }
             if (review.IsEnabled || stop.IsEnabled || rows.Any(r => r.Selected))
                 failures.Add("UWP unsafe initial selection or stop state");
             if (rows.Select(r => r.Identity).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length)
