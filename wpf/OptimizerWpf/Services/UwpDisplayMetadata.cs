@@ -23,6 +23,26 @@ internal static class UwpDisplayMetadata
             .GroupBy(e => e.AppId, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).Take(2).ToArray();
         return matches.Length == 1 && !string.IsNullOrWhiteSpace(matches[0].Title) ? matches[0] : null;
     }
+    // Build the family index once per Shell snapshot, not once per package.
+    internal static IReadOnlyDictionary<string, Entry> IndexUnique(IEnumerable<Entry> entries)
+    {
+        var result = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            var family = UwpRemovalReview.AppFamily(entry.AppId);
+            if (family == null || ambiguous.Contains(family)) continue;
+            if (!result.TryGetValue(family, out var previous)) result.Add(family, entry);
+            else if (!string.Equals(previous.AppId, entry.AppId, StringComparison.OrdinalIgnoreCase))
+            {
+                result.Remove(family);
+                ambiguous.Add(family);
+            }
+        }
+        foreach (var family in result.Where(p => string.IsNullOrWhiteSpace(p.Value.Title)).Select(p => p.Key).ToArray())
+            result.Remove(family);
+        return result;
+    }
     private static readonly SemaphoreSlim ShellGate = new(1, 1);
     internal static async Task<IReadOnlyDictionary<string, Display>> ReadAsync(IReadOnlyList<UwpAppInfo> apps, CancellationToken token)
     {
@@ -76,11 +96,12 @@ internal static class UwpDisplayMetadata
                 catch (COMException) { }
                 finally { Release(item); }
             }
+            var index = IndexUnique(entries);
             foreach (var app in apps.Take(512))
             {
                 token.ThrowIfCancellationRequested();
-                var entry = Match(app.PackageFullName, entries);
-                if (entry == null) continue;
+                var family = UwpRemovalReview.Family(app.PackageFullName);
+                if (family == null || !index.TryGetValue(family, out var entry)) continue;
                 result[app.PackageFullName] = new(entry.Title, AppIconService.GetPackagedAppIcon(entry.AppId));
             }
         }

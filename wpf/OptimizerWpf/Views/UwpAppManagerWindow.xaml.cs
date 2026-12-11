@@ -16,7 +16,9 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<AppRow> _apps = new();
         private ICollectionView? _view;
         private readonly CancellationTokenSource _lifetime = new();
-        private bool _busy, _removing, _stop, _closed;
+        private bool _busy, _removing, _stop, _closed, _batchSelection;
+        private string _searchText = "";
+        private bool _suggestedOnly;
         public UwpAppManagerWindow() : this(autoScan: true) { }
 
         internal UwpAppManagerWindow(bool autoScan)
@@ -29,18 +31,39 @@ namespace OptimizerWpf.Views
             ListApps.ItemsSource = _view;
             if (autoScan) Loaded += (_, _) => BtnScan_Click(this, new RoutedEventArgs());
             Closing += (_, e) => { if (_removing) { e.Cancel = true; _stop = true; UpdateControls(); } };
-            Closed += (_, _) => { _closed = true; _lifetime.Cancel(); _lifetime.Dispose(); };
+            Closed += (_, _) => { _closed = true; _lifetime.Cancel(); _lifetime.Dispose(); ClearRows(); };
             UpdateControls();
         }
         private bool Filter(object value)
         {
             if (value is not AppRow row) return false;
-            if (OnlySuggested.IsChecked == true && row.Kind != UwpRemovalReview.Kind.Suggested) return false;
-            var text = TxtSearch.Text.Trim();
+            if (_suggestedOnly && row.Kind != UwpRemovalReview.Kind.Suggested) return false;
+            var text = _searchText;
             return text.Length == 0 || row.Title.Contains(text, StringComparison.OrdinalIgnoreCase) ||
                 row.Identity.Contains(text, StringComparison.OrdinalIgnoreCase);
         }
-        private void FilterChanged(object sender, RoutedEventArgs e) => _view?.Refresh();
+        private void FilterChanged(object sender, RoutedEventArgs e)
+        {
+            if (_view == null) return;
+            _searchText = TxtSearch.Text.Trim();
+            _suggestedOnly = OnlySuggested.IsChecked == true;
+            _view.Refresh();
+        }
+        private void RowChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!_batchSelection && e.PropertyName == nameof(AppRow.Selected)) UpdateControls();
+        }
+        private void ClearRows()
+        {
+            foreach (var row in _apps) row.PropertyChanged -= RowChanged;
+            _apps.Clear();
+        }
+        private void SetSelection(System.Collections.Generic.IEnumerable<AppRow> rows, bool selected)
+        {
+            _batchSelection = true;
+            try { foreach (var row in rows) row.Selected = selected; }
+            finally { _batchSelection = false; UpdateControls(); }
+        }
         private void Sort_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _view == null || sender is not Button { Tag: string key } ||
@@ -69,21 +92,19 @@ namespace OptimizerWpf.Views
         private void SelectSuggested_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _view == null) return;
-            foreach (var row in _view.Cast<AppRow>().Where(a => a.Kind == UwpRemovalReview.Kind.Suggested)) row.Selected = true;
-            UpdateControls();
+            SetSelection(_view.Cast<AppRow>().Where(a => a.Kind == UwpRemovalReview.Kind.Suggested), true);
         }
         private void ClearSelection_Click(object sender, RoutedEventArgs e)
         {
             if (_busy) return;
-            foreach (var row in _apps) row.Selected = false;
-            UpdateControls();
+            SetSelection(_apps, false);
         }
         private async void BtnScan_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _closed) return;
             _busy = true;
             var token = _lifetime.Token;
-            _apps.Clear();
+            ClearRows();
             UpdateControls();
             TxtStatus.Text = LanguageService.T("Adv_Scanning");
             Progress.IsIndeterminate = true;
@@ -99,7 +120,7 @@ namespace OptimizerWpf.Views
                 foreach (var row in apps.Select(app => new AppRow(app, metadata.GetValueOrDefault(app.PackageFullName)))
                     .OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase))
                 {
-                    row.PropertyChanged += (_, _) => UpdateControls();
+                    row.PropertyChanged += RowChanged;
                     _apps.Add(row);
                 }
                 var parts = new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(_apps.Count.ToString()),
@@ -161,7 +182,7 @@ namespace OptimizerWpf.Views
                     bool ok;
                     try { ok = await BloatwareService.RemoveUwpAppAsync(row.Identity); }
                     catch (Exception) { ok = false; }
-                    if (ok) { _apps.Remove(row); removed++; RecommendedInventoryService.Invalidate(); }
+                    if (ok) { row.PropertyChanged -= RowChanged; _apps.Remove(row); removed++; RecommendedInventoryService.Invalidate(); UpdateControls(); }
                     else failed++;
                     Progress.Value = ++processed;
                 }
@@ -178,15 +199,21 @@ namespace OptimizerWpf.Views
         {
             private bool _selected;
             private readonly UwpAppInfo _app;
-            internal AppRow(UwpAppInfo app, UwpDisplayMetadata.Display? metadata) { _app = app; Title = metadata?.Title ?? app.Name; Icon = metadata?.Icon; }
+            internal AppRow(UwpAppInfo app, UwpDisplayMetadata.Display? metadata)
+            {
+                _app = app; Title = metadata?.Title ?? app.Name; Icon = metadata?.Icon;
+                Kind = UwpRemovalReview.Classify(app.PackageFullName);
+                VersionSort = Version.TryParse(app.Version, out var version) ? version : new Version(0, 0);
+                Details = app.Details;
+            }
             public string Title { get; }
             public ImageSource? Icon { get; }
             public Visibility FallbackVisibility => Icon == null ? Visibility.Visible : Visibility.Collapsed;
             public string Identity => _app.PackageFullName;
             public string PackageName => _app.Name;
-            public string Details => _app.Details;
-            public Version VersionSort => Version.TryParse(_app.Version, out var version) ? version : new Version(0, 0);
-            internal UwpRemovalReview.Kind Kind => UwpRemovalReview.Classify(Identity);
+            public string Details { get; }
+            public Version VersionSort { get; }
+            internal UwpRemovalReview.Kind Kind { get; }
             public bool CanSelect => Kind != UwpRemovalReview.Kind.Protected;
             public string ReviewLabel => LanguageService.T(Kind switch { UwpRemovalReview.Kind.Suggested => "Uwp_Suggested", UwpRemovalReview.Kind.Protected => "Uwp_Protected", _ => "Uwp_Review" });
             public bool Selected { get => _selected; set { bool next = value && CanSelect; if (_selected == next) return; _selected = next; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected))); } }

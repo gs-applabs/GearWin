@@ -76,6 +76,29 @@ public class SafeUninstallTests
     }
 
     [Fact]
+    public void UwpIndexedMetadataMatchesExactLookupIncludingAmbiguity()
+    {
+        var entries = new[] {
+            new UwpDisplayMetadata.Entry("Microsoft.BingNews_8wekyb3d8bbwe!App", "News"),
+            new UwpDisplayMetadata.Entry("Microsoft.BingNews_8wekyb3d8bbwe!Other", "Other"),
+            new UwpDisplayMetadata.Entry("Microsoft.BingNews_abcdefghijklm!App", "Different publisher"),
+            new UwpDisplayMetadata.Entry("Microsoft.BingWeather_8wekyb3d8bbwe!App", "Weather"),
+            new UwpDisplayMetadata.Entry("Microsoft.BingWeather_8wekyb3d8bbwe!App", "Weather duplicate")
+        };
+        var index = UwpDisplayMetadata.IndexUnique(entries);
+        foreach (var identity in new[] {
+            "Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe",
+            "Microsoft.BingNews_1.2.3.4_x64__abcdefghijklm",
+            "Microsoft.BingWeather_1.2.3.4_x64__8wekyb3d8bbwe",
+            "Microsoft.BingMaps_1.2.3.4_x64__8wekyb3d8bbwe"
+        })
+        {
+            index.TryGetValue(UwpRemovalReview.Family(identity)!, out var indexed);
+            Assert.Equal(UwpDisplayMetadata.Match(identity, entries), indexed);
+        }
+    }
+
+    [Fact]
     public void UwpShellMetadataRequiresUniqueExactFamily()
     {
         const string identity = "Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe";

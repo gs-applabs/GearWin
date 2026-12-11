@@ -183,3 +183,8 @@ Source audit extended to MainWindow navigation/status, CompositeTabView, ThemeMa
 ### PASS 23 — native read-only UWP acceptance (2026-12-11)
 - PASS22 CI still active at inspection; no reruns/cancellation. Six relevant refs unchanged. Add real current-user UWP inventory and selection audit to existing native sweep; fail closed on empty inventory or timeout, verify initial state, distinct identity, protected selection, hidden selection and clear. No uninstall or restore-point action. Local icon count diagnostic only.
 - PASS21 MOBO logs show 50 palettes, 15 raster captures, highContrast=False, zero failures; zero decodes was a delta during hide/show, not initial decode. Clarify diagnostic labels. Physical GPU and integrated acceptance remain open. No new criterion credit.
+
+### PASS 24 — UWP functional efficiency (2026-12-11)
+- PASS22 installer succeeded; four PASS22/23 runs still active, no new failure observed. New independent Home tile artwork ref 137d73bf touches six PNGs and its documentation; no overlap with UWP work, no premature merge.
+- Cache immutable row classification/version/details, cache trimmed search and suggestion flag once per filter change, coalesce bulk selection UI updates to one final refresh, detach row handlers on removal/rescan/close and release inventory on close. Index Shell metadata once per snapshot with exact family/publisher and ambiguous-entry rejection, retain 512 icon bound; parity regression added. No change to removal consent or exact identity checks. Source-level complexity improvement, runtime measurements pending.
+- 43/56 historical criteria, no new closure; physical GPU and integrated native acceptance outstanding.
