@@ -35,8 +35,8 @@
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="{tr:Tr Install}" Style="{StaticResource AccentButtonStyle}" Width="120" Margin="0,0,8,0" Click="BtnBuiltinInstall_Click" Tag="{Binding}"/>
-                                    <Button Grid.Column="2" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnBuiltinRemove_Click" Tag="{Binding}"/>
+                                    <Button local:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Install}" Style="{StaticResource AccentButtonStyle}" Width="120" Margin="0,0,8,0" Click="BtnBuiltinInstall_Click" Tag="{Binding}"/>
+                                    <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="2" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnBuiltinRemove_Click" Tag="{Binding}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -62,7 +62,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="TxtAllFeaturesSearch" Height="32" Padding="8,4" Margin="0,0,10,0" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" TextChanged="TxtAllFeaturesSearch_TextChanged" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Advanced_RefreshListBtn}" Style="{StaticResource AccentButtonStyle}" Width="160" Height="32" Click="BtnRefreshAllFeatures_Click"/>
+                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Advanced_RefreshListBtn}" Style="{StaticResource AccentButtonStyle}" Width="160" Height="32" Click="BtnRefreshAllFeatures_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_OptionalFeaturesDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <!-- ΝΕΟ - ρητό αίτημα χρήστη: "όταν επιλέγω κάτι για προσθήκη δεν εμφανίζεται μπάρα
@@ -99,7 +99,7 @@
                              (βλ. σχόλιο στο BloatwareView.xaml.cs), οπότε αυτό το κουμπί είναι η ρητή
                              διέξοδος για πραγματικά φρέσκιο έλεγχο (π.χ. αν κάτι εγκαταστάθηκε/
                              αφαιρέθηκε εκτός εφαρμογής μέσα στο ίδιο session). -->
-                        <Button Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" MinWidth="170" Click="BtnRefreshRecommended_Click"/>
+                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" MinWidth="170" Click="BtnRefreshRecommended_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtRecommendedStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <!-- Πρόταση βελτίωσης που εγκρίθηκε ("κάνε τα όλα") - πεδίο αναζήτησης, η λίστα θα
@@ -130,7 +130,7 @@
                                         <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
                                             <TextBlock Text="{Binding Name, Converter={StaticResource GroupHeaderText}}" FontWeight="Bold"
                                                        Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                                            <Button Content="{tr:Tr Bloatware_InstallAllInGroup}" Style="{StaticResource FlatButtonStyle}"
+                                            <Button local:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Bloatware_InstallAllInGroup}" Style="{StaticResource FlatButtonStyle}"
                                                     FontSize="10.5" Padding="16,3" Margin="10,0,0,0" Click="BtnInstallGroup_Click" Tag="{Binding Name}"/>
                                         </StackPanel>
                                     </DataTemplate>
@@ -170,7 +170,7 @@
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Tools" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_UwpManager}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
-                    <Button Content="{tr:Tr Bloatware_OpenUwpManager}" Style="{StaticResource AccentButtonStyle}" Width="280" HorizontalAlignment="Left" Click="BtnOpenUwpManager_Click"/>
+                    <Button local:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Bloatware_OpenUwpManager}" Style="{StaticResource AccentButtonStyle}" Width="280" HorizontalAlignment="Left" Click="BtnOpenUwpManager_Click"/>
                 </StackPanel>
             </Border>
 
@@ -181,9 +181,9 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Phone" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_DeepUninstall}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="36" Click="BtnRefreshInstalledApps_Click"/>
+                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="36" Click="BtnRefreshInstalledApps_Click"/>
                     </Grid>
-                    <Button x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
+                    <Button local:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
@@ -208,7 +208,7 @@
                                             <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "τα κουμπιά... μόλις χωράει την
                                                  απεγκατάσταση") - Width 190 ήταν ακόμα στενό για το μακρύ
                                                  κείμενο "Απεγκατάσταση & Καθαρισμός" - μεγάλωσε σε 230. -->
-                                            <Button Grid.Column="1" Content="{tr:Tr Bloatware_DeepUninstallBtn}" Style="{StaticResource FlatButtonStyle}"
+                                            <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Bloatware_DeepUninstallBtn}" Style="{StaticResource FlatButtonStyle}"
                                                     Width="230" Height="36" VerticalAlignment="Center" Click="BtnDeepUninstall_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </DataTemplate>

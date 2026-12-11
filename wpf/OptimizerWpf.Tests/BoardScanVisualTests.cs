@@ -22,4 +22,17 @@ public class BoardScanVisualTests
         Assert.Equal(BoardScanRegion.None, BoardScanVisual.ThermalSnapshotRegions &
             (BoardScanRegion.Network | BoardScanRegion.Storage));
     }
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void PhotorealAuraMaskFitsOriginalArtwork(int region)
+    {
+        var bounds = BoardScanVisual.PhotoRegionBounds((BoardScanRegion)region);
+        Assert.False(bounds.IsEmpty);
+        Assert.True(bounds.Left >= 0 && bounds.Top >= 0);
+        Assert.True(bounds.Right <= 1536 && bounds.Bottom <= 1024);
+    }
 }

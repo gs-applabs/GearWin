@@ -46,25 +46,25 @@
                             <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <ComboBox x:Name="ListNamedProfiles" Grid.Column="0" Margin="0,0,8,0"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Tweaks_NamedProfileSaveAs}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Margin="0,0,8,0" Click="BtnSaveNamedProfile_Click"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Tweaks_NamedProfileLoad}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="120" Margin="0,0,8,0" Click="BtnLoadNamedProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Save" Grid.Column="1" Content="{tr:Tr Tweaks_NamedProfileSaveAs}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Margin="0,0,8,0" Click="BtnSaveNamedProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="2" Content="{tr:Tr Tweaks_NamedProfileLoad}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="120" Margin="0,0,8,0" Click="BtnLoadNamedProfile_Click"/>
                         <Button Grid.Column="3" Content="🗑" Style="{StaticResource FlatButtonStyle}" Width="36" Padding="0" Click="BtnDeleteNamedProfile_Click" AutomationProperties.Name="{tr:Tr Tweaks_NamedProfileDelete}"/>
                     </Grid>
                     <Separator Margin="0,0,0,10"/>
                     <TextBlock Text="{tr:Tr Preset_Title}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel x:Name="PanelTweakPresets" Margin="0,0,0,4">
-                        <Button Content="{tr:Tr Preset_Privacy}" Tag="Preset_Privacy" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
-                        <Button Content="{tr:Tr Preset_Ai}" Tag="Preset_Ai" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
-                        <Button Content="{tr:Tr Preset_Explorer}" Tag="Preset_Explorer" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
-                        <Button Content="{tr:Tr Preset_Gaming}" Tag="Preset_Gaming" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Preset_Privacy}" Tag="Preset_Privacy" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Brain" Content="{tr:Tr Preset_Ai}" Tag="Preset_Ai" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Preset_Explorer}" Tag="Preset_Explorer" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{tr:Tr Preset_Gaming}" Tag="Preset_Gaming" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnTweakPreset_Click"/>
                     </WrapPanel>
                     <Separator Margin="0,0,0,10"/>
                     <TextBlock Text="{tr:Tr Tweaks_ProfilePortableCaption}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" x:Name="TxtTweakProfileStatus" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Tweaks_ExportProfile}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,0" Click="BtnExportTweakProfile_Click"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Tweaks_ImportProfile}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Click="BtnImportTweakProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Tweaks_ExportProfile}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,8,0" Click="BtnExportTweakProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" Grid.Column="2" Content="{tr:Tr Tweaks_ImportProfile}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Click="BtnImportTweakProfile_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>
@@ -129,8 +129,8 @@
                          Width θα το έκοβε σε αυτές τις γλώσσες - το auto-size μέσω Padding προσαρμόζεται
                          σωστά σε ΚΑΘΕ γλώσσα. -->
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Tweaks_OpenIndexing}" Style="{StaticResource FlatButtonStyle}" Height="40" Padding="18,8" Margin="0,0,10,0" Click="BtnOpenIndexing_Click"/>
-                        <Button Content="{tr:Tr Tweaks_LowResourceProfile}" Style="{StaticResource AccentButtonStyle}" Height="40" Padding="18,8" Click="BtnLowResourceProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" Content="{tr:Tr Tweaks_OpenIndexing}" Style="{StaticResource FlatButtonStyle}" Height="40" Padding="18,8" Margin="0,0,10,0" Click="BtnOpenIndexing_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Dial" Content="{tr:Tr Tweaks_LowResourceProfile}" Style="{StaticResource AccentButtonStyle}" Height="40" Padding="18,8" Click="BtnLowResourceProfile_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -144,10 +144,10 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Tweaks_EncryptionDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Tweaks_OpenEncryptionSettings}" Style="{StaticResource FlatButtonStyle}" Width="260" Margin="0,0,10,0" Click="BtnDeviceEncryption_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Tweaks_OpenEncryptionSettings}" Style="{StaticResource FlatButtonStyle}" Width="260" Margin="0,0,10,0" Click="BtnDeviceEncryption_Click"/>
                         <!-- ΝΕΟ - roadmap "διαχείριση κλειδιών ανάκτησης BitLocker" - βλ. BitLockerKeyService,
                              καθαρά ενημερωτικό. -->
-                        <Button x:Name="BtnBitLockerKeys" Content="{tr:Tr BitLocker_ShowKeysButton}" Style="{StaticResource FlatButtonStyle}" Width="260" Click="BtnBitLockerKeys_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Key" x:Name="BtnBitLockerKeys" Content="{tr:Tr BitLocker_ShowKeysButton}" Style="{StaticResource FlatButtonStyle}" Width="260" Click="BtnBitLockerKeys_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtBitLockerStatus" Style="{StaticResource SubTextStyle}" Margin="0,8,0,0" Visibility="Collapsed"/>
                     <ItemsControl x:Name="ListBitLockerDrives" Margin="0,4,0,0">
@@ -181,9 +181,9 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_VisualEffects}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Tweaks_VisualAppearance}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,0" Click="BtnVisualAppearance_Click"/>
-                        <Button Content="{tr:Tr Tweaks_VisualPerformance}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,0" Click="BtnVisualPerformance_Click"/>
-                        <Button Content="{tr:Tr Tweaks_VisualBalanced}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Click="BtnVisualBalanced_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Tweaks_VisualAppearance}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,0" Click="BtnVisualAppearance_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Bolt" Content="{tr:Tr Tweaks_VisualPerformance}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,0" Click="BtnVisualPerformance_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Dial" Content="{tr:Tr Tweaks_VisualBalanced}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Click="BtnVisualBalanced_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -219,12 +219,12 @@
                                         <TextBlock Text="{Binding MenuText}" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock Text="{Binding Command}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Click="BtnRemoveCustomMenuItem_Click" Tag="{Binding}"/>
+                                    <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Click="BtnRemoveCustomMenuItem_Click" Tag="{Binding}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Content="{tr:Tr Tweaks_AddNewOption}" Style="{StaticResource AccentButtonStyle}" Width="220" HorizontalAlignment="Left" Click="BtnAddCustomMenuItem_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Plus" Content="{tr:Tr Tweaks_AddNewOption}" Style="{StaticResource AccentButtonStyle}" Width="220" HorizontalAlignment="Left" Click="BtnAddCustomMenuItem_Click"/>
                 </StackPanel>
             </Border>
 

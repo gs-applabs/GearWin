@@ -26,7 +26,7 @@
             <TextBox x:Name="TxtSearch" Height="34" Padding="10,4" VerticalContentAlignment="Center" Margin="0,0,10,0" TextChanged="TxtSearch_TextChanged"
                      Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                      ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
-            <Button Grid.Column="1" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" MinWidth="150" Height="34" Click="BtnScan_Click"/>
+            <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="1" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" MinWidth="150" Height="34" Click="BtnScan_Click"/>
         </Grid>
         <TextBlock Grid.Row="1" x:Name="TxtStatus" Text="{tr:Tr Uwp_ScanPrompt}" Style="{StaticResource SubTextStyle}" Margin="0,10,0,10"/>
         <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="6">
@@ -44,7 +44,7 @@
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PackageFullName}"/>
                                         <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <Button Grid.Column="2" Content="{tr:Tr Uwp_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" VerticalAlignment="Center" Click="BtnUninstall_Click" Tag="{Binding}"/>
+                                    <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="2" Content="{tr:Tr Uwp_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" VerticalAlignment="Center" Click="BtnUninstall_Click" Tag="{Binding}"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>
@@ -52,7 +52,7 @@
                 </ItemsControl>
             </ScrollViewer>
         </Border>
-        <Button Grid.Row="3" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Row="3" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
     </Grid>
     </Grid>
 </Window>

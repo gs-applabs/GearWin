@@ -25,9 +25,9 @@
                     </Grid>
 <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,10">
-                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
-                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
-                        <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Plus" Content="{tr:Tr System_CreatePoint}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtRestorePointsStatus" Text="" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListRestorePoints">
@@ -39,7 +39,7 @@
                                         <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
                                         <TextBlock Text="{Binding CreationTime}" Style="{StaticResource SubTextStyle}"/>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="{tr:Tr System_RestoreAction}" Style="{StaticResource FlatButtonStyle}" Click="BtnRestoreToPoint_Click" Tag="{Binding}"/>
+                                    <Button views:HeaderGlyphIcon.ActionKind="Restore" Grid.Column="1" Content="{tr:Tr System_RestoreAction}" Style="{StaticResource FlatButtonStyle}" Click="BtnRestoreToPoint_Click" Tag="{Binding}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -60,20 +60,20 @@
                     <StackPanel x:Name="BackupControls" Margin="0,0,0,10">
                         <ComboBox x:Name="ListBackupTargetDrives" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
                         <WrapPanel>
-                            <Button Content="{tr:Tr Backup_StartButton}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
-                            <Button Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,0,8" Click="BtnViewBackupVersions_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr Backup_StartButton}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,0,8" Click="BtnViewBackupVersions_Click"/>
                         </WrapPanel>
                     </StackPanel>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnRefreshBackupTargets_Click"/>
                         <Button Content="Windows RE" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnWindowsRecoveryGuide_Click"/>
                         <Button Content="Clonezilla Live" Style="{StaticResource FlatButtonStyle}"
                                 Click="BtnDiskCloneGuide_Click"/>
-                        <Button x:Name="BtnOfflineRecoveryKit" Content="Offline clone / restore kit (expert)" ToolTip="Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk."
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" x:Name="BtnOfflineRecoveryKit" Content="Offline clone / restore kit (expert)" ToolTip="Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk."
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnExportOfflineClone_Click"/>
-                        <Button Content="{tr:Tr Recovery_WinReStatus}" ToolTip="{tr:Tr Recovery_WinReStatusTip}"
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Recovery_WinReStatus}" ToolTip="{tr:Tr Recovery_WinReStatusTip}"
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnCheckWindowsRe_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtBackupStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -96,26 +96,26 @@
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtTransferFrom" AutomationProperties.Name="{tr:Tr Transfer_SourceFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
-                        <Button x:Name="BtnChooseFrom" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferFrom_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnChooseFrom" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferFrom_Click"/>
                     </Grid>
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtTransferTo" AutomationProperties.Name="{tr:Tr Transfer_DestinationFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
-                        <Button x:Name="BtnChooseTo" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferTo_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnChooseTo" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferTo_Click"/>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CheckTransfer_Click"/>
-                        <Button x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CopyTransfer_Click"/>
-                        <Button x:Name="BtnProfileBundle" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="CopyProfileBundle_Click"/>
-                        <Button x:Name="BtnVerifyProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="VerifyProfile_Click"/>
-                        <Button x:Name="BtnStageProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="StageProfile_Click"/>
-                        <Button x:Name="BtnAppsExport" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Package" x:Name="BtnProfileBundle" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="CopyProfileBundle_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Check" x:Name="BtnVerifyProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="VerifyProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Save" x:Name="BtnStageProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="StageProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnAppsExport" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="ExportApps_Click"/>
-                        <Button x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,8,8" Click="ExportAppsPortable_Click"/>
-                        <Button x:Name="BtnAppsExportFolder" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnAppsExportFolder" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 Margin="0,0,0,8" Click="ExportAppsFolder_Click"/>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
@@ -125,15 +125,15 @@
                             <ComboBoxItem Content="VS Code Insiders" Tag="vscode-insiders"/>
                             <ComboBoxItem Content="Cursor" Tag="cursor"/>
                         </ComboBox>
-                        <Button x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
-                        <Button x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtTransferStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtAppsExportStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock x:Name="TxtMigrationPlanHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,8"/>
                     <WrapPanel>
-                        <Button x:Name="BtnExportTargetProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="ExportTargetProfile_Click"/>
-                        <Button x:Name="BtnCreateMigrationPlan" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,0,8" Click="CreateMigrationPlan_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnExportTargetProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="ExportTargetProfile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnCreateMigrationPlan" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,0,8" Click="CreateMigrationPlan_Click"/>
                     </WrapPanel>
                     <CheckBox x:Name="ChkCompareDestination" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
@@ -150,9 +150,9 @@
                              SelectionMode="Multiple" DisplayMemberPath="Label" AutomationProperties.Name="{tr:Tr Recovery_MigrationPackages}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"/>
                     <WrapPanel Margin="0,8,0,0">
-                        <Button x:Name="BtnInstallMigrationSelected" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnInstallMigrationSelected" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8"
                                 IsEnabled="False" Click="InstallMigrationSelected_Click"/>
-                        <Button x:Name="BtnStopMigrationInstall" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnStopMigrationInstall" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
                                 IsEnabled="False" Click="StopMigrationInstall_Click"/>
                     </WrapPanel>
                     <ListBox x:Name="ListMigrationInstallResults" MaxHeight="220" Visibility="Collapsed"

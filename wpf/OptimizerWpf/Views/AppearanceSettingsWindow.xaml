@@ -59,7 +59,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{tr:Tr Appr_UpdateCheckInterval}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <ComboBox Grid.Column="1" x:Name="ComboUpdateInterval" Width="140" HorizontalAlignment="Left" SelectionChanged="ComboUpdateInterval_SelectionChanged"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Appr_UpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="140" Margin="10,0,0,0" Click="BtnUpdateCheckNow_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Appr_UpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="140" Margin="10,0,0,0" Click="BtnUpdateCheckNow_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtUpdateCheckStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
 
@@ -76,11 +76,11 @@
                     <CheckBox x:Name="ChkSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckBox}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
                               Click="ChkSelfUpdateCheck_Click" Margin="0,0,0,8"/>
                     <WrapPanel Margin="0,0,0,6">
-                        <Button x:Name="BtnSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Click="BtnSelfUpdateCheck_Click"/>
-                        <Button x:Name="BtnSelfUpdateInstall" Content="{tr:Tr Appr_SelfUpdateInstall}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="200" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateInstall_Click"/>
-                        <Button x:Name="BtnSelfUpdateNotes" Content="{tr:Tr Appr_SelfUpdateNotes}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateNotes_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Click="BtnSelfUpdateCheck_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnSelfUpdateInstall" Content="{tr:Tr Appr_SelfUpdateInstall}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="200" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateInstall_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSelfUpdateNotes" Content="{tr:Tr Appr_SelfUpdateNotes}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateNotes_Click"/>
                     </WrapPanel>
-                    <Button x:Name="BtnSelfUpdateCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateCancel_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnSelfUpdateCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateCancel_Click"/>
                     <ProgressBar x:Name="BarSelfUpdate" Height="6" Minimum="0" Maximum="1" Margin="0,0,0,6" Visibility="Collapsed"/>
                     <TextBlock x:Name="TxtSelfUpdateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
 
@@ -111,8 +111,8 @@
                     <TextBlock Text="{tr:Tr Appr_BackupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
                     <TextBlock Text="{tr:Tr Appr_BackupDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Appr_BackupExportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Margin="0,0,10,0" Click="BtnExportSettings_Click"/>
-                        <Button Content="{tr:Tr Appr_BackupImportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Click="BtnImportSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Appr_BackupExportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Margin="0,0,10,0" Click="BtnExportSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" Content="{tr:Tr Appr_BackupImportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Click="BtnImportSettings_Click"/>
                     </StackPanel>
                 </StackPanel>
                 </ScrollViewer>
@@ -196,7 +196,7 @@
                          (LanguageService), αλλά το ΣΤΑΘΕΡΟ Width="140" θα έκοβε το κείμενο σε
                          μεγαλύτερες μεταφράσεις (π.χ. Γαλλικά "Enregistrer"). MinWidth αντί για Width -
                          το κουμπί μεγαλώνει ώστε να χωράει οποιαδήποτε γλώσσα, ποτέ clip. -->
-                    <Button x:Name="BtnSaveThemeText" Content="{tr:Tr Save}" Style="{StaticResource AccentButtonStyle}" MinWidth="140" Padding="18,8" HorizontalAlignment="Right" Margin="0,14,0,0" Click="BtnSaveTheme_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Save" x:Name="BtnSaveThemeText" Content="{tr:Tr Save}" Style="{StaticResource AccentButtonStyle}" MinWidth="140" Padding="18,8" HorizontalAlignment="Right" Margin="0,14,0,0" Click="BtnSaveTheme_Click"/>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -485,7 +485,7 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
-        <Button x:Name="BtnCloseText" Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" Padding="18,8" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCloseText" Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" Padding="18,8" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
     </Grid>
     </Grid>
 </Window>

@@ -1,6 +1,9 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.IO;
+using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views;
 
@@ -12,6 +15,52 @@ internal enum BoardScanRegion { None = 0, Network = 1, Storage = 2, Memory = 4, 
 public sealed class BoardScanVisual : FrameworkElement
 {
     private BoardScanRegion _active;
+    private BitmapSource? _photo;
+    private bool _photoAttempted;
+    public BoardScanVisual()
+    {
+        IsVisibleChanged += (_, _) => { if (!IsVisible) ReleasePhoto(); };
+        Unloaded += (_, _) => ReleasePhoto();
+    }
+    private void ReleasePhoto()
+    {
+        _photo = null;
+        _photoAttempted = false;
+    }
+    // Only the trusted, optional assembly resource is decoded. Nothing is
+    // fetched from disk paths supplied by the user or from the network.
+    private BitmapSource? GetPhoto()
+    {
+        if (PerformanceProfileService.Current.Tier == PerformanceTier.Low)
+        {
+            ReleasePhoto();
+            return null;
+        }
+        if (_photoAttempted) return _photo;
+        _photoAttempted = true;
+        try
+        {
+            using var stream = typeof(BoardScanVisual).Assembly.GetManifestResourceStream("GearWin.HealthCheck.Motherboard");
+            if (stream == null) return null;
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.DecodePixelWidth = 960;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            if (bitmap.PixelWidth != 960 || bitmap.PixelHeight != 640) return null;
+            bitmap.Freeze();
+            return _photo = bitmap;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or
+            InvalidOperationException or FormatException or System.Runtime.InteropServices.COMException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Board artwork fallback: " + ex.GetType().Name);
+            return null;
+        }
+    }
+    internal static Rect PhotoRegionBounds(BoardScanRegion region) =>
+        PhotoArt.GeometryFor(region).Bounds;
     internal static BoardScanRegion RegionForStage(string key) => key switch
     {
         "HealthCheck_StageNetwork" => BoardScanRegion.Network,
@@ -33,6 +82,23 @@ public sealed class BoardScanVisual : FrameworkElement
     {
         base.OnRender(dc);
         if (!IsVisible || ActualWidth <= 0 || ActualHeight <= 0 || SystemParameters.HighContrast) return;
+        var photo = GetPhoto();
+        if (photo != null)
+        {
+            const double width = 1536, height = 1024;
+            var photoScale = Math.Min(ActualWidth / width, ActualHeight / height);
+            if (!double.IsFinite(photoScale) || photoScale <= 0) return;
+            dc.PushTransform(new MatrixTransform(photoScale, 0, 0, photoScale,
+                (ActualWidth - width * photoScale) / 2, (ActualHeight - height * photoScale) / 2));
+            dc.DrawImage(photo, new Rect(0, 0, width, height));
+            if ((_active & BoardScanRegion.Network) != 0) dc.DrawDrawing(PhotoArt.NetworkAura);
+            if ((_active & BoardScanRegion.Storage) != 0) dc.DrawDrawing(PhotoArt.StorageAura);
+            if ((_active & BoardScanRegion.Memory) != 0) dc.DrawDrawing(PhotoArt.MemoryAura);
+            if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(PhotoArt.CpuAura);
+            if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(PhotoArt.GpuAura);
+            dc.Pop();
+            return;
+        }
         var scale = Math.Min(ActualWidth / 520, ActualHeight / 310);
         if (!double.IsFinite(scale) || scale <= 0) return;
         dc.PushTransform(new MatrixTransform(scale, 0, 0, scale,
@@ -44,6 +110,35 @@ public sealed class BoardScanVisual : FrameworkElement
         if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(Art.CpuAura);
         if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(Art.GpuAura);
         dc.Pop();
+    }
+
+    // Coordinates are measured against the approved 1536x1024 source artwork;
+    // all masks use its exact aspect ratio and independent semantic regions.
+    private static class PhotoArt
+    {
+        private static Geometry Make(string data)
+        {
+            var g = Geometry.Parse(data); g.Freeze(); return g;
+        }
+        private static readonly Geometry Network = Make("M 100,375 L 133,291 207,277 195,432 176,522 100,521 Z");
+        private static readonly Geometry Cpu = Make("M 638,407 L 711,212 918,213 1006,238 978,323 947,451 899,480 730,462 639,449 Z");
+        private static readonly Geometry Memory = Make("M 1086,445 L 1104,373 1141,247 1203,125 1236,123 1241,174 1185,308 1157,432 1144,507 1091,499 Z M 1166,445 L 1188,372 1220,266 1289,128 1310,129 1315,169 1261,307 1232,431 1217,509 1170,499 Z");
+        private static readonly Geometry Gpu = Make("M 87,560 L 157,562 189,574 252,561 733,600 822,645 823,753 766,820 629,849 191,808 176,860 120,864 104,800 Z");
+        private static readonly Geometry Storage = Make("M 817,537 L 1186,568 1174,645 1117,664 807,631 792,600 Z");
+        internal static Geometry GeometryFor(BoardScanRegion region) => region switch
+        {
+            BoardScanRegion.Network => Network,
+            BoardScanRegion.Cpu => Cpu,
+            BoardScanRegion.Memory => Memory,
+            BoardScanRegion.Gpu => Gpu,
+            BoardScanRegion.Storage => Storage,
+            _ => Geometry.Empty
+        };
+        internal static readonly DrawingGroup NetworkAura = Art.Aura(Network, 2.7);
+        internal static readonly DrawingGroup CpuAura = Art.Aura(Cpu, 2.7);
+        internal static readonly DrawingGroup MemoryAura = Art.Aura(Memory, 2.7);
+        internal static readonly DrawingGroup GpuAura = Art.Aura(Gpu, 2.7);
+        internal static readonly DrawingGroup StorageAura = Art.Aura(Storage, 2.7);
     }
 
     private static class Art
@@ -131,15 +226,15 @@ public sealed class BoardScanVisual : FrameworkElement
             }
             r.Freeze(); return r;
         }
-        private static DrawingGroup Aura(Geometry g)
+        internal static DrawingGroup Aura(Geometry g, double scale = 1)
         {
             var r=new DrawingGroup();
             using(var dc=r.Open())
             {
-                dc.DrawGeometry(null,P("#1F008CFF",20),g);
-                dc.DrawGeometry(null,P("#38009CFF",12),g);
-                dc.DrawGeometry(B("#2000AFFF"),P("#8500AFFF",6),g);
-                dc.DrawGeometry(null,P("#FF62D8FF",2),g);
+                dc.DrawGeometry(null,P("#1F008CFF",20 * scale),g);
+                dc.DrawGeometry(null,P("#38009CFF",12 * scale),g);
+                dc.DrawGeometry(B("#2000AFFF"),P("#8500AFFF",6 * scale),g);
+                dc.DrawGeometry(null,P("#FF62D8FF",2 * scale),g);
             }
             r.Freeze(); return r;
         }
