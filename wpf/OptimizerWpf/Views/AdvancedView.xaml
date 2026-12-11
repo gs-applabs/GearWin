@@ -31,16 +31,16 @@
                          ToolTip σε ΚΑΘΕ κουμπί αυτής της κάρτας, κείμενο βασισμένο στις πραγματικές
                          περιγραφές του Show-HelpWindow (Optimizer.ps1 ~9132-9138). -->
                     <WrapPanel>
-                        <Button Content="{tr:Tr Advanced_FullMaintenance}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnFullMaintenance_Click" ToolTip="{tr:Tr Advanced_FullMaintenanceTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_EnablePrivileges}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnEnablePrivileges_Click" ToolTip="{tr:Tr Advanced_EnablePrivilegesTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_NetworkReset}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnNetworkReset_Click" ToolTip="{tr:Tr Advanced_NetworkResetTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_ClearEventLogs}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnClearEventLogs_Click" ToolTip="{tr:Tr Advanced_ClearEventLogsTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_GcOptimize}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnGc_Click" ToolTip="{tr:Tr Advanced_GcOptimizeTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_DeviceManager}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnDeviceManager_Click" ToolTip="{tr:Tr Advanced_DeviceManagerTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_WuTroubleshoot}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnWuTroubleshoot_Click" ToolTip="{tr:Tr Advanced_WuTroubleshootTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_ResetWuServices}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnResetWuServices_Click" ToolTip="{tr:Tr Advanced_ResetWuServicesTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_CleanXbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnCleanXbox_Click" ToolTip="{tr:Tr Advanced_CleanXboxTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
-                        <Button Content="{tr:Tr Advanced_InstallGpedit}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnInstallGpedit_Click" ToolTip="{tr:Tr Advanced_InstallGpeditTip}"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_FullMaintenance}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnFullMaintenance_Click" ToolTip="{tr:Tr Advanced_FullMaintenanceTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Advanced_EnablePrivileges}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnEnablePrivileges_Click" ToolTip="{tr:Tr Advanced_EnablePrivilegesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_NetworkReset}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnNetworkReset_Click" ToolTip="{tr:Tr Advanced_NetworkResetTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Advanced_ClearEventLogs}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnClearEventLogs_Click" ToolTip="{tr:Tr Advanced_ClearEventLogsTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Memory" Content="{tr:Tr Advanced_GcOptimize}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnGc_Click" ToolTip="{tr:Tr Advanced_GcOptimizeTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Advanced_DeviceManager}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnDeviceManager_Click" ToolTip="{tr:Tr Advanced_DeviceManagerTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_WuTroubleshoot}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnWuTroubleshoot_Click" ToolTip="{tr:Tr Advanced_WuTroubleshootTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_ResetWuServices}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnResetWuServices_Click" ToolTip="{tr:Tr Advanced_ResetWuServicesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{tr:Tr Advanced_CleanXbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnCleanXbox_Click" ToolTip="{tr:Tr Advanced_CleanXboxTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Advanced_InstallGpedit}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnInstallGpedit_Click" ToolTip="{tr:Tr Advanced_InstallGpeditTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtMaintenanceStatus" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
                 </StackPanel>
@@ -54,13 +54,13 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_Toolbox}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <WrapPanel>
-                        <Button Content="Snipping Tool" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnSnip_Click" ToolTip="{tr:Tr Advanced_SnippingTip}"/>
-                        <Button Content="{tr:Tr Advanced_Notepad}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnNotepad_Click" ToolTip="{tr:Tr Advanced_NotepadTip}"/>
-                        <Button Content="{tr:Tr Advanced_Calculator}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnCalc_Click" ToolTip="{tr:Tr Advanced_CalculatorTip}"/>
-                        <Button Content="{tr:Tr Advanced_ControlPanel}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnControlPanel_Click" ToolTip="{tr:Tr Advanced_ControlPanelTip}"/>
-                        <Button Content="{tr:Tr Advanced_TaskManager}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnTaskMgr_Click" ToolTip="{tr:Tr Advanced_TaskManagerTip}"/>
-                        <Button Content="{tr:Tr Advanced_RegistryEditor}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnRegedit_Click" ToolTip="{tr:Tr Advanced_RegistryEditorTip}"/>
-                        <Button Content="{tr:Tr Advanced_GpuReset}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnGpuReset_Click" ToolTip="{tr:Tr Advanced_GpuResetTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="Snipping Tool" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnSnip_Click" ToolTip="{tr:Tr Advanced_SnippingTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Advanced_Notepad}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnNotepad_Click" ToolTip="{tr:Tr Advanced_NotepadTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_Calculator}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnCalc_Click" ToolTip="{tr:Tr Advanced_CalculatorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_ControlPanel}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnControlPanel_Click" ToolTip="{tr:Tr Advanced_ControlPanelTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_TaskManager}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnTaskMgr_Click" ToolTip="{tr:Tr Advanced_TaskManagerTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_RegistryEditor}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnRegedit_Click" ToolTip="{tr:Tr Advanced_RegistryEditorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Advanced_GpuReset}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnGpuReset_Click" ToolTip="{tr:Tr Advanced_GpuResetTip}"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -71,7 +71,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Wrench" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_GhostDevices}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanGhostDevices_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanGhostDevices_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtGhostStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListGhostDevices">
@@ -83,7 +83,7 @@
                                         <TextBlock Text="{Binding FriendlyName}" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock Text="{Binding Class}" Style="{StaticResource SubTextStyle}"/>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Click="BtnRemoveGhostDevice_Click" Tag="{Binding}"/>
+                                    <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Click="BtnRemoveGhostDevice_Click" Tag="{Binding}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -99,7 +99,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr UsbHistory_Title}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshUsbHistory" Click="BtnRefreshUsbHistory_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshUsbHistory" Click="BtnRefreshUsbHistory_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr UsbHistory_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtUsbHistoryStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Visibility="Collapsed"/>
@@ -130,7 +130,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Wsl_Title}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshWsl_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshWsl_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Wsl_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="260" Padding="4" Margin="0,0,0,10">
@@ -154,9 +154,9 @@
                                                     </TextBlock>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                    <Button Content="{tr:Tr Wsl_OpenShellButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslOpenShell_Click" Tag="{Binding}"/>
-                                                    <Button Content="{tr:Tr Wsl_SetDefaultButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslSetDefault_Click" Tag="{Binding}"/>
-                                                    <Button Content="{tr:Tr Wsl_TerminateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslTerminate_Click" Tag="{Binding}"/>
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Terminal" Content="{tr:Tr Wsl_OpenShellButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslOpenShell_Click" Tag="{Binding}"/>
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr Wsl_SetDefaultButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslSetDefault_Click" Tag="{Binding}"/>
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Wsl_TerminateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslTerminate_Click" Tag="{Binding}"/>
                                                     <Button Content="🗑" Style="{StaticResource FlatButtonStyle}" Width="36" Padding="0" Click="BtnWslUnregister_Click" Tag="{Binding}" AutomationProperties.Name="{tr:Tr Wsl_UnregisterButton}"/>
                                                 </StackPanel>
                                             </Grid>
@@ -167,8 +167,8 @@
                         </ScrollViewer>
                     </Border>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnWslShutdownAll" Content="{tr:Tr Wsl_ShutdownAllButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,10,0" Click="BtnWslShutdownAll_Click"/>
-                        <Button x:Name="BtnWslUpdate" Content="{tr:Tr Wsl_UpdateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnWslUpdate_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnWslShutdownAll" Content="{tr:Tr Wsl_ShutdownAllButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,10,0" Click="BtnWslShutdownAll_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnWslUpdate" Content="{tr:Tr Wsl_UpdateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnWslUpdate_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtWslStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
@@ -183,7 +183,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Rgb_Title}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Rgb_CheckButton}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnCheckRgbConflicts_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Rgb_CheckButton}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnCheckRgbConflicts_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Rgb_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtRgbResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
@@ -199,7 +199,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_ScheduledTasks}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanScheduledTasks_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanScheduledTasks_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_ScheduledTasksDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtScheduledTasksStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
@@ -234,7 +234,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_BootTimeline}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshBootTimeline" Click="BtnRefreshBootTimeline_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshBootTimeline" Click="BtnRefreshBootTimeline_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_BootTimelineDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <ItemsControl x:Name="ListBootTimeline">
@@ -266,8 +266,8 @@
                     <TextBlock Text="{tr:Tr Advanced_AutologonWarning}" Style="{StaticResource SubTextStyle}" Foreground="#FFE53935" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtAutologonStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
-                        <Button Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" Width="200" Click="BtnDisableAutologon_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Key" Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" Width="200" Click="BtnDisableAutologon_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

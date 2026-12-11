@@ -37,47 +37,47 @@
                          Column 0 επίσης 260->280 για λίγο παραπάνω άνεση. -->
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_SfcBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnSfc_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="0" Content="{tr:Tr Health_SfcBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnSfc_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_SfcDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="DISM CheckHealth" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismCheckHealth_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="0" Content="DISM CheckHealth" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismCheckHealth_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DismCheckDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_DismRestoreBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismRestoreHealth_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="0" Content="{tr:Tr Health_DismRestoreBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDismRestoreHealth_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DismRestoreDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_ChkdskBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnChkdsk_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Grid.Column="0" Content="{tr:Tr Health_ChkdskBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnChkdsk_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_ChkdskDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_RetrimBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnRetrim_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Grid.Column="0" Content="{tr:Tr Health_RetrimBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnRetrim_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_RetrimDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_ScanningShortcuts}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnFixShortcuts_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="0" Content="{tr:Tr Health_ScanningShortcuts}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnFixShortcuts_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_FindingBrokenShortcuts}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_WinSxsBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnWinSxsCleanup_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Grid.Column="0" Content="{tr:Tr Health_WinSxsBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnWinSxsCleanup_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_WinSxsDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{tr:Tr Health_DotNetBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDotNetVersion_Click"><Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" Margin="4"/></DataTemplate></Button.ContentTemplate></Button>
+                        <Button views:HeaderGlyphIcon.ActionKind="Info" Grid.Column="0" Content="{tr:Tr Health_DotNetBtn}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" Click="BtnDotNetVersion_Click" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DotNetDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
 
                     <TextBlock x:Name="TxtHealthToolsStatus" Style="{StaticResource SubTextStyle}" Margin="0,10,0,0"/>
-                    <Button x:Name="BtnCancelHealthTool" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" Click="BtnCancelHealthTool_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelHealthTool" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" Click="BtnCancelHealthTool_Click"/>
                 </StackPanel>
             </Border>
 
@@ -97,8 +97,8 @@
                     <TextBlock Text="{tr:Tr Health_RegCleanerDesc}"
                                Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="BtnRegCleanScan" Content="{tr:Tr Health_ScanRegistry}" Style="{StaticResource AccentButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnRegCleanScan_Click"/>
-                        <Button x:Name="BtnRegCleanDelete" Content="{tr:Tr Health_DeleteSelected}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnRegCleanDelete_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnRegCleanScan" Content="{tr:Tr Health_ScanRegistry}" Style="{StaticResource AccentButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnRegCleanScan_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRegCleanDelete" Content="{tr:Tr Health_DeleteSelected}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnRegCleanDelete_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtRegCleanStatus" Text="{tr:Tr Health_RegCleanPrompt}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="60" MaxHeight="240" Padding="4">
@@ -139,8 +139,8 @@
                     <TextBlock Text="{tr:Tr Health_RegBackupHistoryDesc}"
                                Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="BtnRefreshRegBackups" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="40" Margin="0,0,10,0" Click="BtnRefreshRegBackups_Click"/>
-                        <Button x:Name="BtnOpenRegBackupFolder" Content="{tr:Tr Health_OpenBackupFolder}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnOpenRegBackupFolder_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshRegBackups" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="40" Margin="0,0,10,0" Click="BtnRefreshRegBackups_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnOpenRegBackupFolder" Content="{tr:Tr Health_OpenBackupFolder}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnOpenRegBackupFolder_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtRegBackupStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="60" MaxHeight="240" Padding="4">
@@ -154,7 +154,7 @@
                                                 <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
                                                 <TextBlock Text="{Binding SubText}" Style="{StaticResource SubTextStyle}" FontSize="10"/>
                                             </StackPanel>
-                                            <Button Grid.Column="1" Content="{tr:Tr Health_RestoreBackup}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" FontSize="11"
+                                            <Button views:HeaderGlyphIcon.ActionKind="Restore" Grid.Column="1" Content="{tr:Tr Health_RestoreBackup}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" FontSize="11"
                                                     IsEnabled="{Binding CanRestore}" Click="BtnRestoreRegBackup_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </DataTemplate>
@@ -208,8 +208,8 @@
                     <TextBlock Text="{tr:Tr Health_WinREDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtWinREStatus" Text="{tr:Tr Health_WinREStatusUnknown}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Health_RefreshStatus}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,0" Click="BtnWinRERefresh_Click"/>
-                        <Button Content="{tr:Tr Health_EnableWinRE}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Click="BtnWinREEnable_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Health_RefreshStatus}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,0" Click="BtnWinRERefresh_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Health_EnableWinRE}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Click="BtnWinREEnable_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

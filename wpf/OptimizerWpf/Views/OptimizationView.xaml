@@ -46,16 +46,16 @@
                         <RadioButton x:Name="ChipDrivers" GroupName="UpdFilter" Style="{StaticResource SubPageChipStyle}" Tag="drivers" Checked="UpdateFilter_Checked"/>
                     </WrapPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="BtnUpgradeSelected" Content="{tr:Tr Opt_UpgradeSelected}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Margin="8,0,8,0" Click="BtnUpgradeSelected_Click"/>
-                            <Button x:Name="BtnCheckMsStore" Content="{tr:Tr Opt_CheckMsStore}"
+                            <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnUpgradeSelected" Content="{tr:Tr Opt_UpgradeSelected}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Margin="8,0,8,0" Click="BtnUpgradeSelected_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnCheckMsStore" Content="{tr:Tr Opt_CheckMsStore}"
                                 Style="{StaticResource AccentButtonStyle}" Height="40" Padding="24,10" MinWidth="300" Click="BtnCheckMsStore_Click"/>
                         </StackPanel>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkShowPreview" Content="{tr:Tr Opt_ShowPreviewDrivers}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,16,6" Checked="DriverFilter_Changed" Unchecked="DriverFilter_Changed"/>
                         <ComboBox x:Name="ComboVendor" MinWidth="220" Margin="0,0,8,6" SelectionChanged="DriverFilter_Changed" AutomationProperties.Name="{tr:Tr Opt_AllVendors}"/>
-                        <Button x:Name="BtnDriverHistory" Content="{tr:Tr Opt_DriverHistoryBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnDriverHistory_Click"/>
-                        <Button x:Name="BtnInstallSdi" Content="{tr:Tr Opt_SdioInstallBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnInstallSdi_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDriverHistory" Content="{tr:Tr Opt_DriverHistoryBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnDriverHistory_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnInstallSdi" Content="{tr:Tr Opt_SdioInstallBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnInstallSdi_Click" Visibility="Collapsed"/>
                         <StackPanel x:Name="PanelVendorExtraButtons" Orientation="Horizontal" Margin="0,0,0,6"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtVendorExtra" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
@@ -94,10 +94,10 @@
                                                 </StackPanel>
                                                 <!-- ΝΕΟ - roadmap "winget pin" - μόνο για πακέτα με πηγή winget (το "winget pin"
                                                      δεν έχει νόημα/δεν λειτουργεί για msstore/pip/npm/κ.λπ. πηγές). -->
-                                                <Button Grid.Column="4" Click="BtnIgnoreUpdate_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Lock" Grid.Column="4" Click="BtnIgnoreUpdate_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
                                                         Padding="16,4" Content="{tr:Tr Opt_IgnoreButton}" Style="{StaticResource FlatButtonStyle}"
                                                         AutomationProperties.Name="{tr:Tr Opt_IgnoreButton}" Visibility="{Binding ShowAppActions, Converter={StaticResource BoolToVisUpd}}"/>
-                                                <Button Grid.Column="3" Click="BtnUninstallApp_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Click="BtnUninstallApp_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
                                                         Padding="16,4" Content="{tr:Tr Opt_UninstallButton}" Style="{StaticResource FlatButtonStyle}"
                                                         AutomationProperties.Name="{tr:Tr Opt_UninstallButton}" Visibility="{Binding ShowAppActions, Converter={StaticResource BoolToVisUpd}}"/>
                                                 <Button Grid.Column="2" Click="BtnPinWingetApp_Click" Tag="{Binding}" VerticalAlignment="Center"
@@ -142,7 +142,7 @@
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding SubText}" Style="{StaticResource SubTextStyle}"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="2" Content="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
                                                         Click="BtnInstallDriver_Click" Tag="{Binding}" Margin="10,0,0,0"/>
                                             </Grid>
                                         </Border>
@@ -158,19 +158,19 @@
                         <views:DriverScanButton x:Name="BtnScanDrivers" HorizontalAlignment="Center" Margin="0,0,16,0" Click="BtnScanAll_Click"/>
                         <views:AppUpdateScanButton x:Name="BtnScanWinget" IdleInstallMode="True" Visibility="Collapsed" HorizontalAlignment="Center" Click="BtnUpgradeSelected_Click"/>
                     </StackPanel>
-                    <Button x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
                     <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,6">
-                        <Button x:Name="BtnRetryUnfinished" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnRetryUnfinished_Click"/>
-                        <Button x:Name="BtnSaveSelection" Content="{tr:Tr Opt_SaveSelection}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnSaveSelection_Click"/>
-                        <Button x:Name="BtnSelectSaved" Content="{tr:Tr Opt_SelectSaved}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnSelectSaved_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRetryUnfinished" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnRetryUnfinished_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Save" x:Name="BtnSaveSelection" Content="{tr:Tr Opt_SaveSelection}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnSaveSelection_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnSelectSaved" Content="{tr:Tr Opt_SelectSaved}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnSelectSaved_Click"/>
                     </WrapPanel>
-                    <Button x:Name="BtnIgnored" Content="{tr:Tr Opt_IgnoredButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnIgnored_Click"/>
-                    <Button Content="{tr:Tr Opt_GitFolderBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnAddGitFolder_Click"/>
-                    <Button Content="{tr:Tr Prov_ProjectBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnProjectReview_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Lock" x:Name="BtnIgnored" Content="{tr:Tr Opt_IgnoredButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnIgnored_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Opt_GitFolderBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnAddGitFolder_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Info" Content="{tr:Tr Prov_ProjectBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnProjectReview_Click"/>
                     <TextBlock Text="{tr:Tr Opt_ScanAllHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <Button x:Name="BtnExportWingetList" Content="{tr:Tr Opt_ExportAppsListButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,0" Click="BtnExportWingetList_Click"/>
-                        <Button x:Name="BtnImportWingetList" Content="{tr:Tr Opt_ImportAppsListButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Click="BtnImportWingetList_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnExportWingetList" Content="{tr:Tr Opt_ExportAppsListButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,0" Click="BtnExportWingetList_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" x:Name="BtnImportWingetList" Content="{tr:Tr Opt_ImportAppsListButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Click="BtnImportWingetList_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtWingetPortableStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                 </StackPanel>
@@ -229,8 +229,8 @@
                     <TextBlock x:Name="TxtDriverStatus" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
 
                     <!-- 6.9.3: το κουμπί σάρωσης οδηγών μεταφέρθηκε στον Διαχειριστή ενημερώσεων -->
-                    <Button x:Name="BtnCancelDriverScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,10" Visibility="Collapsed" Click="BtnCancelDriverScan_Click"/>
-                    <Button Content="{tr:Tr Opt_DriverHistoryBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnDriverHistory_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelDriverScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,10" Visibility="Collapsed" Click="BtnCancelDriverScan_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Opt_DriverHistoryBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnDriverHistory_Click"/>
                     <TextBlock Text="{tr:Tr Opt_DriversScanHint}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,4"/>
 
                     <Border x:Name="BorderDriverResults" Visibility="Collapsed" Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="80" MaxHeight="280" Padding="4" Margin="0,10,0,0">
@@ -253,7 +253,7 @@
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding SubText}" Style="{StaticResource SubTextStyle}"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Content="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
                                                         Click="BtnInstallDriver_Click" Tag="{Binding}" Margin="10,0,0,0"/>
                                             </Grid>
                                         </Border>
@@ -279,8 +279,8 @@
                     <TextBlock Text="{tr:Tr Optimization_DriverBackup}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                     <TextBlock Text="{tr:Tr Opt_DriverBackupDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnDriverBackup" Content="{tr:Tr Opt_DriverBackupBtn}" Style="{StaticResource AccentButtonStyle}" Width="280" Height="40" Margin="0,0,10,0" Click="BtnDriverBackup_Click"/>
-                        <Button x:Name="BtnDriverRestore" Content="{tr:Tr Opt_DriverRestoreBtn}" Style="{StaticResource FlatButtonStyle}" Width="280" Height="40" Click="BtnDriverRestore_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" x:Name="BtnDriverBackup" Content="{tr:Tr Opt_DriverBackupBtn}" Style="{StaticResource AccentButtonStyle}" Width="280" Height="40" Margin="0,0,10,0" Click="BtnDriverBackup_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnDriverRestore" Content="{tr:Tr Opt_DriverRestoreBtn}" Style="{StaticResource FlatButtonStyle}" Width="280" Height="40" Click="BtnDriverRestore_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtDriverBackupStatus" Text="{tr:Tr Opt_ChooseAction}" Style="{StaticResource SubTextStyle}" Margin="0,10,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -315,7 +315,7 @@
                                                     </TextBlock>
                                                     <TextBlock Style="{StaticResource SubTextStyle}" Text="{Binding KeptInfo, Mode=OneWay, StringFormat={}{0}}" TextWrapping="Wrap"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Content="{tr:Tr Opt_Delete}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Opt_Delete}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
                                                         Click="BtnDeleteStoreDriver_Click" Tag="{Binding}" Margin="10,0,0,0"/>
                                             </Grid>
                                         </Border>
@@ -324,7 +324,7 @@
                             </ItemsControl>
                         </ScrollViewer>
                     </Border>
-                    <Button x:Name="BtnScanDriverStore" Content="{tr:Tr Opt_ScanDriverStore}" Style="{StaticResource AccentButtonStyle}" Width="240"
+                    <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanDriverStore" Content="{tr:Tr Opt_ScanDriverStore}" Style="{StaticResource AccentButtonStyle}" Width="240"
                             HorizontalAlignment="Left" Margin="0,12,0,0" Click="BtnScanDriverStore_Click"/>
                 </StackPanel>
             </Border>
@@ -361,7 +361,7 @@
                             <CheckBox x:Name="ChkGamingFreeRam" Content="{tr:Tr Opt_GamingFreeRam}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0" Click="ChkGamingFreeRam_Click"/>
                             <TextBlock Text="{tr:Tr Opt_GamingFreeRamHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="22,2,0,0"/>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button x:Name="BtnFreeRamNow" Content="{tr:Tr Opt_FreeRamNow}" Style="{StaticResource FlatButtonStyle}" Click="BtnFreeRamNow_Click"/>
+                                <Button views:HeaderGlyphIcon.ActionKind="Wrench" x:Name="BtnFreeRamNow" Content="{tr:Tr Opt_FreeRamNow}" Style="{StaticResource FlatButtonStyle}" Click="BtnFreeRamNow_Click"/>
                             </StackPanel>
                             <TextBlock x:Name="TxtFreeRamResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
@@ -381,7 +381,7 @@
                     </Grid>
                     <StackPanel x:Name="PanelPowerRestore" Visibility="Collapsed" Margin="0,10,0,0">
                         <TextBlock x:Name="TxtPowerState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                        <Button x:Name="BtnPowerRestore" Content="{tr:Tr Pwr_Restore}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnPowerRestore_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnPowerRestore" Content="{tr:Tr Pwr_Restore}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnPowerRestore_Click"/>
                     </StackPanel>
                     <Border Height="1" Background="{DynamicResource CardBorderBrush}" Opacity="0.6" Margin="0,12,0,12"/>
                     <Grid Margin="0,0,0,0">
@@ -408,7 +408,7 @@
                         </StackPanel>
                         <ToggleButton x:Name="ToggleScheduledMaintenance" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleScheduledMaintenance_Click"/>
                     </Grid>
-                    <Button Content="{tr:Tr Opt_GamingDetailsLink}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,14,0,0" Click="BtnOpenGamesTab_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Info" Content="{tr:Tr Opt_GamingDetailsLink}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,14,0,0" Click="BtnOpenGamesTab_Click"/>
                 </StackPanel>
             </Border>
 
