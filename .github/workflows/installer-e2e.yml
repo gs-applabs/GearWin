@@ -14,7 +14,7 @@ on:
   # Run development installer acceptance on the real dev SHA as well;
   # this does not promote or publish a candidate.
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, feature/gearwin-7.3-release-engineering]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
@@ -44,12 +44,19 @@ jobs:
           path: ${{ runner.temp }}/gearwin-test-results
           retention-days: 30
           if-no-files-found: warn
+      - name: Offline release manifest tamper fixtures
+        shell: powershell
+        run: ./tools/test-installer-release-manifest.ps1
       - name: Inno Setup (free)
         shell: pwsh
         run: ./tools/ci-install-inno.ps1
       - name: Build the setup
+        id: candidate
         shell: pwsh
-        run: ./tools/build-setup-ci.ps1
+        run: |
+          ./tools/build-setup-ci.ps1
+          $m = Get-Content -LiteralPath 'installer/Output/GearWin-release-manifest.json' -Raw | ConvertFrom-Json
+          "name=$($m.installer.name)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
       - name: Package complete source and all Markdown for code audit
         shell: pwsh
         run: |
@@ -90,11 +97,22 @@ jobs:
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
+          name: candidate-distribution-${{ github.sha }}
+          path: |
+            installer/Output/${{ steps.candidate.outputs.name }}
+            installer/Output/${{ steps.candidate.outputs.name }}.sha256
+            installer/Output/GearWin-release-manifest.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
           name: setup
           path: |
             installer/Output/GearWin-Setup.exe
             installer/Output/GearWin-Setup.exe.sha256
             installer/Output/GearWin-Setup.provenance.json
+            installer/Output/GearWin-release-manifest.json
+            installer/Output/${{ steps.candidate.outputs.name }}.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -146,6 +164,14 @@ jobs:
               [string]$provenance.runId -ne $env:GITHUB_RUN_ID) {
             throw 'Installer provenance does not match the tested version, commit, run or file.'
           }
+          . ./tools/installer-release-manifest.ps1
+          $name = Get-GearWinCandidateName $versions[0].InnerText
+          # Reuse the already downloaded CI alias; verify the distribution identity
+          # without fetching a second copy of the large installer on every runner.
+          Copy-Item -LiteralPath $installer -Destination (Join-Path 'setup' $name)
+          $candidate = Assert-GearWinReleaseManifest 'setup' $versions[0].InnerText $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($candidate.installer.sha256 -ne $actual) { throw 'Distribution differs from tested installer' }
+          Remove-Item -LiteralPath (Join-Path 'setup' $name)
           $windows = Get-CimInstance Win32_OperatingSystem
           @(
             "Installer SHA-256: $actual"

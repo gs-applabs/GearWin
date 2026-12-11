@@ -54,6 +54,81 @@ public class PageFileAndGroupRollbackTests
     }
 
     [Fact]
+    public void PartialRestoreContinuesAndRetryCompletesOnlyRemainingJournals()
+    {
+        var journals = new HashSet<int> { 1, 2, 3 };
+        var calls = new List<int>();
+        var completed = 0;
+        var error = Assert.Throws<AggregateException>(() => GroupedRegistryTweaks.RestorePlan(
+            new[] { 1, 2, 3 }, journals.Contains,
+            member => { calls.Add(member); if (member == 2) throw new InvalidOperationException("fixture"); journals.Remove(member); },
+            () => completed++));
+        Assert.Single(error.InnerExceptions);
+        Assert.Equal(new[] { 3, 2, 1 }, calls);
+        Assert.Equal(new[] { 2 }, journals.ToArray());
+        Assert.Equal(0, completed);
+        calls.Clear();
+        GroupedRegistryTweaks.RestorePlan(new[] { 1, 2, 3 }, journals.Contains,
+            member => { calls.Add(member); journals.Remove(member); }, () => completed++);
+        Assert.Equal(new[] { 2 }, calls);
+        Assert.Empty(journals);
+        Assert.Equal(1, completed);
+    }
+
+    [Fact]
+    public void ConflictDuringPreflightPreventsEveryRestoreAndPlanDeletion()
+    {
+        int writes = 0, completed = 0;
+        Assert.Throws<InvalidOperationException>(() => GroupedRegistryTweaks.RestorePlan(
+            new[] { 1, 2, 3 }, member => member == 3 ? throw new InvalidOperationException("external change") : true,
+            _ => writes++, () => completed++));
+        Assert.Equal(0, writes);
+        Assert.Equal(0, completed);
+    }
+
+    [Fact]
+    public void CrashAfterLastMemberCanCompleteParentWithoutAnotherMutation()
+    {
+        int writes = 0, completed = 0;
+        GroupedRegistryTweaks.RestorePlan(new[] { 1, 2 }, _ => false, _ => writes++, () => completed++);
+        Assert.Equal(0, writes);
+        Assert.Equal(1, completed);
+    }
+
+    [Fact]
+    public void UncertainReadbackCannotDeleteParentPlan()
+    {
+        int completed = 0;
+        Assert.Throws<System.IO.IOException>(() => GroupedRegistryTweaks.RestorePlan(
+            new[] { 1 }, _ => true, _ => { }, () => completed++));
+        Assert.Equal(0, completed);
+    }
+
+    [Fact]
+    public void FailedParentCleanupCanBeRetriedWithoutRestoringAgain()
+    {
+        var journals = new HashSet<int> { 1 };
+        int writes = 0, completed = 0;
+        Assert.Throws<System.IO.IOException>(() => GroupedRegistryTweaks.RestorePlan(
+            new[] { 1 }, journals.Contains, member => { writes++; journals.Remove(member); },
+            () => throw new System.IO.IOException("cleanup failed")));
+        GroupedRegistryTweaks.RestorePlan(new[] { 1 }, journals.Contains,
+            _ => writes++, () => completed++);
+        Assert.Equal(1, writes);
+        Assert.Equal(1, completed);
+    }
+
+    [Fact]
+    public void ParentCleanupRemainsAvailableButConflictedOrUnownedStandaloneGroupIsNot()
+    {
+        var group = new[] { 1, 2 };
+        Assert.False(GroupedRegistryTweaks.CanRestoreGroup(group, _ => false, false));
+        Assert.True(GroupedRegistryTweaks.CanRestoreGroup(group, _ => false, true));
+        Assert.False(GroupedRegistryTweaks.CanRestoreGroup(group,
+            member => member == 2 ? throw new InvalidOperationException("external") : true, true));
+    }
+
+    [Fact]
     public void ASwitchWithAnUnreadableSettingSaysSo()
     {
         SimpleTweak Tweak(bool? state) => new("l", "d", () => { }, () => { }, () => state);

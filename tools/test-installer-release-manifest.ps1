@@ -1,0 +1,42 @@
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/installer-release-manifest.ps1"
+$dir = Join-Path ([IO.Path]::GetTempPath()) ('gw-manifest-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $dir | Out-Null
+try {
+    $version = '7.3.0-dev.1'; $commit = '0123456789abcdef0123456789abcdef01234567'; $run = '123'
+    $name = Get-GearWinCandidateName $version
+    $file = Join-Path $dir $name
+    [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,4))
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $null = Assert-GearWinReleaseManifest $dir $version $commit $run
+    function Reject([scriptblock]$Action, [string]$Label) {
+        $rejected = $false
+        try { & $Action | Out-Null } catch { $rejected = $true }
+        if (!$rejected) { throw "Expected rejection: $Label" }
+        Write-Host "PASS reject $Label"
+    }
+    Reject { Assert-GearWinReleaseManifest $dir '7.3.1' $commit $run } 'wrong version'
+    Reject { Assert-GearWinReleaseManifest $dir ('7.3.0-dev.1') ('f' * 40) $run } 'wrong commit'
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit '999' } 'wrong run'
+    [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,5))
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'same-length tampering'
+    [IO.File]::WriteAllBytes($file, [byte[]](1,2,3))
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'truncation'
+    [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,4))
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $sumPath = Join-Path $dir "$name.sha256"
+    (Get-Content -LiteralPath $sumPath -Raw).Replace($name,'other.exe') | Set-Content -LiteralPath $sumPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'wrong sidecar filename'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $manifestPath = Join-Path $dir 'GearWin-release-manifest.json'
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $m.publishAuthorized = $true
+    $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'publication flag'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $m.installer.name = '..\other.exe'
+    $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'path substitution'
+    Write-Host 'PASS candidate manifest fixture'
+} finally { Remove-Item -LiteralPath $dir -Recurse -Force }

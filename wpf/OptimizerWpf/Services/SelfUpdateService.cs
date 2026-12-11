@@ -69,10 +69,7 @@ namespace OptimizerWpf.Services
             var assetVersion = name["GearWin-Setup-".Length..^4];
             if (!Version.TryParse(assetVersion, out var parsed) ||
                 parsed != version) return false;
-            var uri = new Uri(url);
-            string suffix = "/releases/download/" + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name);
-            return uri.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) &&
-                string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
+            return GitHubReleaseClient.IsExactAssetUrl(url, Owner, Repo, tag, name);
         }
 
         public static string? ParseDigest(string? digest)
@@ -88,9 +85,8 @@ namespace OptimizerWpf.Services
             var release = GitHubReleaseClient.Parse(json, Owner, Repo);
             if (release == null || !TryParseTag(release.Tag, out var version)) return null;
             var candidates = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(release.Assets,
-                asset => MatchesAsset(release.Tag, asset.Name, asset.Url) && asset.Size >= 0 &&
-                    asset.Size <= 600L * 1024 * 1024));
-            if (candidates.Length != 1) return null;
+                asset => MatchesAsset(release.Tag, asset.Name, asset.Url)));
+            if (candidates.Length != 1 || !SuiteInstallerService.ValidInstallerSize(candidates[0].Size)) return null;
             var a = candidates[0];
             return new SelfUpdateInfo(version, release.Tag, release.Notes, release.PageUrl,
                 a.Name, a.Url, a.Size, a.Sha256);
@@ -128,7 +124,7 @@ namespace OptimizerWpf.Services
             MatchesAsset(info.Tag, info.AssetName, info.AssetUrl) &&
             TryParseTag(info.Tag, out var version) && version == info.Version &&
             IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) &&
-            info.Size >= 0 && info.Size <= 600L * 1024 * 1024;
+            SuiteInstallerService.ValidInstallerSize(info.Size);
 
         // 6.9.7: ο installer ξεκινά ΑΠΕΥΘΕΙΑΣ (όχι κρυφό PowerShell με -ExecutionPolicy Bypass). Ο installer κλείνει μόνος του την εφαρμογή που τρέχει
         // (σιωπηλή εγκατάσταση: InitializeSetup + /CLOSEAPPLICATIONS) και, με /RELAUNCH=1, την ξανανοίγει όταν τελειώσει. Μετά το κάλεσμα η εφαρμογή πρέπει να τερματίσει.

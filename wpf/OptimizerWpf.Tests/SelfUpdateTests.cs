@@ -91,6 +91,8 @@ namespace OptimizerWpf.Tests
             Assert.False(SelfUpdateService.CanDownload(valid with { Sha256 = new string('z', 64) }));
             Assert.False(SelfUpdateService.CanDownload(valid with { AssetName = "../other.exe" }));
             Assert.False(SelfUpdateService.CanDownload(valid with { Size = long.MaxValue }));
+            Assert.False(SelfUpdateService.CanDownload(valid with { Size = 0 }));
+            Assert.False(SelfUpdateService.CanDownload(valid with { Size = -1 }));
             Assert.False(SelfUpdateService.CanDownload(SelfUpdateService.ParseRelease(Release())!));
         }
     }
