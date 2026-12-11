@@ -46,6 +46,35 @@ public class SkinCatalogTests
     public void QuickActionGridAdaptsToAvailableWidth(double width, int expected)
         => Assert.Equal(expected, OptimizerWpf.Views.SkinQuickActions.ColumnsFor(width));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LocalSkinTokensAreDistinctReadableAndResetForPlainThemes(bool dark)
+    {
+        var resources = new System.Windows.ResourceDictionary();
+        var signatures = new System.Collections.Generic.HashSet<SkinPresentation>();
+        foreach (var skin in SkinCatalog.All)
+        {
+            var pair = ThemeCatalog.AllIncludingSkins.Single(p => p.DisplayName == skin.ThemeName);
+            var palette = pair.Get(dark);
+            var profile = SkinCatalog.Presentation(skin.ThemeName);
+            Assert.True(signatures.Add(profile));
+            ThemeManager.ApplySkinPresentationResources(resources, palette, skin);
+            Assert.Equal(new System.Windows.Thickness(profile.CardPadding), resources["GearWinCardPadding"]);
+            Assert.Equal(profile.GlyphSize, resources["GearWinQuickGlyphSize"]);
+            var brush = Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["GearWinHeaderGlyphBrush"]);
+            Assert.True(brush.IsFrozen);
+            Assert.True(OpsisThemeBridge.ContrastRatio(brush.Color, palette.CardBg) >= 4.5);
+            Assert.All(SkinCatalog.QuickActions(skin.ThemeName), action =>
+                Assert.True(System.Enum.IsDefined(SkinCatalog.ActionGlyph(action.Route, action.TitleKey))));
+        }
+        var normal = ThemeCatalog.Windows11Fluent.Get(dark);
+        ThemeManager.ApplySkinPresentationResources(resources, normal, null);
+        Assert.Equal(new System.Windows.Thickness(16), resources["GearWinCardPadding"]);
+        Assert.Equal(new System.Windows.Thickness(14,8,14,8), resources["GearWinButtonPadding"]);
+        Assert.Equal(normal.Accent, Assert.IsType<System.Windows.Media.SolidColorBrush>(resources["GearWinHeaderGlyphBrush"]).Color);
+    }
+
     [Fact]
     public void SkinsAreNotListedAsPlainThemes()
     {

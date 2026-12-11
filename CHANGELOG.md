@@ -11,6 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Password manager: responsive rejected-password delay without accepting input or closing the dialog to bypass the pause; preserves existing verification and retry policy.
 - Retire Home timer handlers and explicit value-animation clocks when leaving the view.
 - Distinct responsive Home quick-action panels for all five existing skins, using shared canonical navigation and current palette; PC Manager gains Security and Repair.
+- Local skin presentation tokens vary card, button, tab and menu spacing and semantic vector glyphs across primary and secondary windows; existing shared Opsis resources remain pinned.
 - Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
 - Optional schematic hardware visualization with existing telemetry and accessible text fallback.
 - Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.

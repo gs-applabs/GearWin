@@ -143,7 +143,12 @@ namespace OptimizerWpf.Views
             var result = new List<UserControl>();
             foreach (var group in page.Parts.GroupBy(p => p.View))
             {
+                // Opt-in diagnostic only, never on a production navigation path.
+                var trace = System.Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                    !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("GEARWIN_NAV_PERF"));
+                var watch = trace ? System.Diagnostics.Stopwatch.StartNew() : null;
                 var view = TabLayout.CreateView(group.Key, deferNestedCards: true);
+                var constructMs = watch?.Elapsed.TotalMilliseconds ?? 0;
                 var keep = new HashSet<string>(group.SelectMany(p => p.Sections));
                 if (!TabLayout.ApplySections(view, group.Key, keep))
                     throw new InvalidOperationException("Section layout mismatch: " + group.Key + " / " + page.TitleKey);
@@ -153,6 +158,8 @@ namespace OptimizerWpf.Views
                     sv.AddHandler(PreviewMouseWheelEvent, new MouseWheelEventHandler(NestedScrollHelper.Forward));
                 }
                 result.Add(view);
+                if (watch != null)
+                    System.Console.WriteLine(FormattableString.Invariant($"GEARWIN_PAGE_PART {page.TitleKey}/{group.Key}: construct={constructMs:F2}ms total={watch.Elapsed.TotalMilliseconds:F2}ms"));
             }
             return result;
         }

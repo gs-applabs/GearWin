@@ -269,6 +269,25 @@ namespace OptimizerWpf
             Set("AccentSurfaceTextBrush", Colors.White, theme.Accent);
         }
 
+        internal static void ApplySkinPresentationResources(ResourceDictionary res, ThemeColors theme, SkinInfo? skin)
+        {
+            var profile = SkinCatalog.Presentation(skin?.ThemeName);
+            res["GearWinCardPadding"] = new Thickness(profile.CardPadding);
+            res["GearWinButtonPadding"] = new Thickness(profile.ButtonX, profile.ButtonY, profile.ButtonX, profile.ButtonY);
+            res["GearWinTabPadding"] = new Thickness(profile.TabX, profile.TabY, profile.TabX, profile.TabY);
+            res["GearWinChipPadding"] = new Thickness(profile.ChipX, profile.ChipY, profile.ChipX, profile.ChipY);
+            res["GearWinMenuPadding"] = new Thickness(profile.MenuX, profile.MenuY, profile.MenuX, profile.MenuY);
+            res["GearWinMenuItemMargin"] = new Thickness(4, profile.MenuY);
+            res["GearWinQuickGlyphSize"] = profile.GlyphSize;
+            // Keep the existing accent for plain themes. For skins, use the
+            // existing readable surface text algorithm on card backgrounds.
+            var color = skin == null ? theme.Accent : OpsisThemeBridge.ReadableText(
+                profile.NeutralGlyphs ? theme.Text : theme.Accent, theme.CardBg);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            res["GearWinHeaderGlyphBrush"] = brush;
+        }
+
         private static void Apply()
         {
             var theme = CurrentTheme;
@@ -289,6 +308,7 @@ namespace OptimizerWpf
             res["AppCornerRadius"] = new CornerRadius(skin?.CornerRadius ?? 8);
             res["AppButtonBorderThickness"] = new Thickness(skin?.ButtonBorder ?? 0);
             OpsisThemeBridge.Apply(res, theme, skin);
+            ApplySkinPresentationResources(res, theme, skin);
             res["AppButtonBorderBrush"] = res["OpsisBorderBrush"];
         }
     }

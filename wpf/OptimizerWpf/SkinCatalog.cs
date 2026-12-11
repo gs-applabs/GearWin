@@ -16,8 +16,44 @@ namespace OptimizerWpf
 
     public sealed record SkinQuickAction(string Route, string TitleKey, string? DetailKey = null);
 
+    // Local presentation tokens only: the upstream Opsis dictionary remains pinned.
+    internal sealed record SkinPresentation(double CardPadding, double ButtonX, double ButtonY,
+        double TabX, double TabY, double ChipX, double ChipY, double MenuX, double MenuY,
+        double GlyphSize, bool NeutralGlyphs);
+
     public static class SkinCatalog
     {
+        internal static SkinPresentation Presentation(string? themeName) => themeName switch
+        {
+            "Microsoft PC Manager" => new(16, 14, 9, 16, 9, 14, 8, 10, 7, 22, false),
+            "Windows Classic" => new(12, 12, 6, 12, 7, 10, 6, 8, 5, 16, true),
+            "Windows 11 Settings" => new(16, 14, 8, 16, 8, 12, 8, 10, 6, 20, true),
+            "Gaming Hub" => new(16, 14, 9, 16, 9, 14, 8, 10, 7, 24, false),
+            "Office Ribbon" => new(12, 12, 6, 14, 6, 12, 6, 10, 5, 18, true),
+            _ => new(16, 14, 8, 18, 9, 16, 7, 10, 6, 20, false)
+        };
+
+        internal static Views.GlyphKind ActionGlyph(string route, string titleKey) => titleKey switch
+        {
+            "Sub_Devices" => Views.GlyphKind.Phone,
+            "Sub_Reports" => Views.GlyphKind.Document,
+            _ => route switch
+            {
+                "Health#2" => Views.GlyphKind.Broom,
+                "Health#1" => Views.GlyphKind.Dial,
+                "Health#3" => Views.GlyphKind.Bolt,
+                "Health#0" => Views.GlyphKind.Heart,
+                "Network#0" => Views.GlyphKind.Shield,
+                "Network#1" => Views.GlyphKind.Globe,
+                "Bloatware#0" => Views.GlyphKind.Package,
+                "Bloatware#1" => Views.GlyphKind.Puzzle,
+                "System#0" => Views.GlyphKind.Monitor,
+                "System#1" => Views.GlyphKind.Tools,
+                "GamesMedia#0" => Views.GlyphKind.Gamepad,
+                _ => Views.GlyphKind.Gear
+            }
+        };
+
         // Presentation only. All destinations pass through the existing canonical
         // navigation resolver; no alternate scanning or mutation implementation.
         internal static IReadOnlyList<SkinQuickAction> QuickActions(string? themeName) => themeName switch

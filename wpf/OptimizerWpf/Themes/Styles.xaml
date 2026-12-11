@@ -28,7 +28,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="MenuItem">
                             <Grid>
-                                <Border x:Name="Bg" Background="Transparent" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,6">
+                                <Border x:Name="Bg" Background="Transparent" CornerRadius="{DynamicResource AppCornerRadius}" Padding="{DynamicResource GearWinMenuPadding}">
                                     <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                                 </Border>
                                 <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsSubmenuOpen}"
@@ -59,7 +59,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" Margin="4,6"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" Margin="{DynamicResource GearWinMenuItemMargin}"/>
                                     <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource SubTextBrush}"
                                                Margin="16,6,10,6" VerticalAlignment="Center" FontSize="11"/>
                                 </Grid>
@@ -134,6 +134,7 @@
         <!-- Preserve the established regular-card radius (8, or the skin's
              own radius). Surface, border, thickness and padding are inherited. -->
         <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadius}"/>
+        <Setter Property="Padding" Value="{DynamicResource GearWinCardPadding}"/>
         <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
         <Setter Property="RenderTransform">
             <Setter.Value><TranslateTransform X="0" Y="0"/></Setter.Value>
@@ -273,7 +274,7 @@
              δεξιά και αριστερά... και σε όλη την εφαρμογή") - 11px ήταν λιγότερο από το οριζόντιο
              padding των κοινών κουμπιών (FlatButtonStyle/AccentButtonStyle, 14px) - ασυνήθιστο για το
              πιο ορατό pill της εφαρμογής (κύρια λωρίδα καρτελών). -->
-        <Setter Property="Padding" Value="18,9"/>
+        <Setter Property="Padding" Value="{DynamicResource GearWinTabPadding}"/>
         <Setter Property="Margin" Value="0,0,3,0"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -307,7 +308,7 @@
         <Setter Property="Foreground" Value="{DynamicResource ButtonSurfaceTextBrush}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Padding" Value="16,7"/>
+        <Setter Property="Padding" Value="{DynamicResource GearWinChipPadding}"/>
         <Setter Property="Margin" Value="0,0,8,0"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -386,7 +387,7 @@
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <!-- ΔΙΟΡΘΩΣΗ (GEARWIN.MD: περιθώριο κειμένου στα pills, σε όλη την εφαρμογή) - ευθυγράμμιση με TabPillStyle/RailPillStyle. -->
-        <Setter Property="Padding" Value="18,9"/>
+        <Setter Property="Padding" Value="{DynamicResource GearWinTabPadding}"/>
         <Setter Property="Margin" Value="0,0,6,6"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -415,7 +416,7 @@
         <Setter Property="Background" Value="{DynamicResource BtnDefaultBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Padding" Value="{DynamicResource GearWinButtonPadding}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <!-- Universal διόρθωση (δες ButtonAutoFit.cs): μετρά αυτόματα το πραγματικό πλάτος που
              χρειάζεται το κείμενο+Padding κάθε κουμπιού και του βάζει MinWidth - ώστε το Grid να μην

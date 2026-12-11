@@ -62,13 +62,18 @@ public sealed class SkinQuickActions : Border
             };
             button.SetResourceReference(StyleProperty, "FlatButtonStyle");
             var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
-            text.SetResourceReference(TextBlock.ForegroundProperty, "ButtonSurfaceTextBrush");
+            // Inherit the button foreground, including hover/focus contrast.
             var stack = new StackPanel();
+            var icon = new HeaderGlyphIcon { Kind = SkinCatalog.ActionGlyph(action.Route, action.TitleKey),
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5), IsHitTestVisible = false };
+            icon.SetResourceReference(WidthProperty, "GearWinQuickGlyphSize");
+            icon.SetResourceReference(HeightProperty, "GearWinQuickGlyphSize");
+            stack.Children.Add(icon);
             stack.Children.Add(text);
             if (action.DetailKey != null)
             {
                 var detail = new TextBlock { Text = LanguageService.T(action.DetailKey), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-                detail.SetResourceReference(TextBlock.ForegroundProperty, "ButtonSurfaceTextBrush");
+                // Inherit the active button surface foreground.
                 stack.Children.Add(detail);
                 button.ToolTip = detail.Text;
             }
