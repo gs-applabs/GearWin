@@ -611,6 +611,7 @@ namespace OptimizerWpf.Tests
             var app = new SuiteApp("kombos", "Kombos", "Kombos", @"^KombosSetup-.*\.exe$", null, "Kombos", Array.Empty<string>(),
                 new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>());
             var json = ReleaseJson("v1.0.0", sha ?? real, assetUrl: $"https://github.com/{Owner}/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe", assetName: "KombosSetup-1.0.0.exe");
+            json = json.Replace("\"size\":5", "\"size\":" + bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return (app, GitHubReleaseClient.Parse(json, Owner, "Kombos")!, bytes);
         }
 
@@ -693,6 +694,86 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("existing", File.ReadAllText(old));
             }
             finally { Directory.Delete(dir, true); }
+        }
+
+        [Theory]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v2.0.0/KombosSetup-1.0.0.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/Other.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe?download=1")]
+        public void ReleaseAssetMustMatchExactTagAndName(string url)
+        {
+            var json = ReleaseJson("v1.0.0", new string('a',64), assetUrl: url, assetName: "KombosSetup-1.0.0.exe");
+            Assert.Empty(GitHubReleaseClient.Parse(json, Owner, "Kombos")!.Assets);
+        }
+
+        [Fact]
+        public void MultipleMatchingInstallersFailClosed()
+        {
+            var (app, release, _) = Fixture();
+            var first = release.Assets.Single();
+            var second = first with { Name = "KombosSetup-2.0.0.exe",
+                Url = first.Url.Replace("KombosSetup-1.0.0.exe", "KombosSetup-2.0.0.exe") };
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, second } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, first } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first with { Size = 0 } } }));
+        }
+
+        [Theory]
+        [InlineData("  Setup.exe", true)]
+        [InlineData(" *Setup.exe", true)]
+        [InlineData("", true)]
+        [InlineData("  Other.exe", false)]
+        [InlineData("  Setup.exe\ncomment", false)]
+        public void SidecarDigestMustNameTheInstaller(string suffix, bool accepted)
+        {
+            var hash = new string('a', 64);
+            Assert.Equal(accepted ? hash : null, SuiteInstallerService.ParseInstallerChecksum(hash + suffix, "Setup.exe"));
+            Assert.Equal(hash, SuiteInstallerService.ParseInstallerChecksum("SHA256 (Setup.exe) = " + hash, "Setup.exe"));
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(1)]
+        public async Task EvenMatchingHashCannotPublishWrongLength(int delta)
+        {
+            var (app, release, bytes) = Fixture();
+            var asset = release.Assets.Single() with { Size = bytes.Length + delta };
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-size-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // Both known Content-Length and streamed bodies are rejected.
+                foreach (bool streaming in new[] { false, true })
+                {
+                    var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = streaming ? new StreamContent(new MemoryStream(bytes)) : new ByteArrayContent(bytes)
+                    });
+                    await Assert.ThrowsAsync<InvalidDataException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                    Assert.Empty(Directory.GetFiles(dir));
+                }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task CancelledAndOfflineTransferDoNotPublishExecutable()
+        {
+            var (_, release, _) = Fixture();
+            var asset = release.Assets.Single();
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-offline-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var cts = new CancellationTokenSource();
+                cts.Cancel();
+                var handler = new FakeHandler(_ => throw new HttpRequestException("offline"));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler, ct: cts.Token));
+                Assert.Empty(handler.Requests);
+                await Assert.ThrowsAsync<HttpRequestException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                Assert.Empty(Directory.GetFiles(dir));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
     }
 }
