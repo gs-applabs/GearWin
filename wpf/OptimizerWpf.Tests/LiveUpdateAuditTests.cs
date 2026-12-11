@@ -22,6 +22,26 @@ public class LiveUpdateAuditTests
     }
 
     [Fact]
+    public async Task ActualWingetComInventoryIsAvailable()
+    {
+        if (Environment.GetEnvironmentVariable("GEARWIN_LIVE_WINGET_AUDIT") != "1") return;
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var rows = await WingetComInventory.ReadAsync(cts.Token);
+        Assert.NotNull(rows);
+        Assert.NotEmpty(rows!);
+        Assert.All(rows!, row => Assert.Equal("winget", row.Source));
+        Console.WriteLine($"Real WinGet COM installed={rows!.Count}, updates={rows.Count(x => x.UpdateAvailable)}; no application mutation");
+    }
+
+    [Fact]
+    public void CurrentComInventoryDoesNotInventUpdates()
+    {
+        var rows = new[] { new WingetComRow("A.Test", "winget", "1.0", new[] { "1.0" }) { UpdateAvailable = false } };
+        Assert.Empty(WingetComInventory.Reconcile(Array.Empty<WingetUpdate>(), rows));
+        Assert.Equal(0, WingetComInventory.Compare(Array.Empty<WingetUpdate>(), rows).ComOnly);
+    }
+
+    [Fact]
     public void OptionalWindowsMetadataSurvivesRowPublication()
     {
         var row = new OptimizerWpf.Views.WingetUpdateRow(new WingetUpdate("Preview", "id", "", "", "windowsupdate") { IsOptionalWindowsUpdate = true });

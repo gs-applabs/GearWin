@@ -47,7 +47,7 @@ namespace OptimizerWpf.Services
         public IReadOnlyList<HealthComponent> Components { get; init; } = Array.Empty<HealthComponent>();
         internal int SnapshotGeneration { get; init; } = -1;
         internal string? SnapshotLanguage { get; init; }
-        public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
+        public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown") && Components.All(c => c.Points.HasValue);
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
         public string EvidenceRange => Components.Count == 0 ? "—" : $"{Components.Sum(c => c.Points ?? 0)}–{Components.Sum(c => c.Points ?? c.Maximum)}/100";
         // Missing checks cannot justify a numeric score. Keep the last complete result separate.
@@ -210,7 +210,7 @@ namespace OptimizerWpf.Services
                 var drive = new DriveInfo(sysRoot);
                 if (!drive.IsReady || drive.TotalSize <= 0) return Unknown("HealthData_DiskSpace");
 
-                var freePct = Math.Round(100.0 * drive.TotalFreeSpace / drive.TotalSize);
+                var freePct = 100.0 * drive.TotalFreeSpace / drive.TotalSize;
                 if (freePct < 10)
                     return (-25, HealthIssue.Localized("Storage", "HealthScore_DiskAlmostFull"));
                 if (freePct < 20)

@@ -1,0 +1,29 @@
+name: Real read-only WinGet COM acceptance
+on:
+  push:
+    branches: [fix/gearwin-7.3-responsiveness]
+    paths:
+      - '.github/workflows/live-winget-com-audit.yml'
+      - 'wpf/OptimizerWpf/Services/WingetComInventory.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Provision pinned official module on disposable runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module Microsoft.WinGet.Client -Repository PSGallery -RequiredVersion 1.12.440 -Scope AllUsers -Force -Confirm:$false
+          Get-Module -ListAvailable Microsoft.WinGet.Client | Select-Object Name,Version,Path
+      - name: Real COM inventory, no application updates
+        env:
+          GEARWIN_LIVE_WINGET_AUDIT: '1'
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~ActualWingetComInventoryIsAvailable --logger "console;verbosity=detailed" --blame-hang-timeout 5m --blame-hang-dump-type none
