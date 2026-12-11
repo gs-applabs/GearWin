@@ -18,25 +18,23 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void EverySharedGlyphHasFilledThemeAwareGeometryAndNoDecorativeStroke()
+        public void EverySharedGlyphUsesOneThemeAwarePathAndFrozenSharedGeometry()
         {
-            var root = Root();
-            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             XNamespace p = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-            var doc = XDocument.Load(Path.Combine(root, "wpf", "OptimizerWpf", "Views", "HeaderGlyphIcon.xaml"));
-            var parts = doc.Descendants(p + "Canvas").ToArray();
-            Assert.Equal(Enum.GetValues<GlyphKind>().Length, parts.Length);
-            foreach (var kind in Enum.GetValues<GlyphKind>())
+            var doc = XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HeaderGlyphIcon.xaml"));
+            Assert.Equal("{DynamicResource GearWinHeaderGlyphBrush}", (string?)doc.Root!.Attribute("Foreground"));
+            Assert.Empty(doc.Descendants(p + "Canvas"));
+            var path = Assert.Single(doc.Descendants(p + "Path"));
+            Assert.Equal("{Binding Foreground, ElementName=Root}", (string?)path.Attribute("Fill"));
+            Assert.Null(path.Attribute("Stroke"));
+            foreach (var kind in Enum.GetValues<GlyphKind>().Where(k => k != GlyphKind.None))
             {
-                var part = Assert.Single(parts.Where(e => (string?)e.Attribute(x + "Name") == "Part" + kind));
-                Assert.NotEmpty(part.Elements(p + "Path"));
-                foreach (var path in part.Elements(p + "Path"))
-                {
-                    Assert.Equal("{DynamicResource GearWinHeaderGlyphBrush}", (string?)path.Attribute("Fill"));
-                    Assert.Null(path.Attribute("Stroke"));
-                    Assert.NotEmpty((string?)path.Attribute("Data") ?? "");
-                }
+                var geometry = HeaderGlyphIcon.GeometryFor(kind);
+                Assert.True(geometry.IsFrozen);
+                Assert.Same(geometry, HeaderGlyphIcon.GeometryFor(kind));
+                Assert.False(geometry.Bounds.IsEmpty);
             }
+            Assert.True(HeaderGlyphIcon.GeometryFor(GlyphKind.None).IsEmpty());
         }
 
         [Fact]

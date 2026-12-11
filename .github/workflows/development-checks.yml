@@ -1,7 +1,7 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura]
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, integration/gearwin-7.3-visual-performance]
     # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
     paths:
       - '**'
@@ -145,7 +145,7 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - name: Measure exact responsiveness candidate navigation and process resources
-        if: ${{ !cancelled() && github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' }}
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' || github.ref == 'refs/heads/integration/gearwin-7.3-visual-performance') }}
         shell: pwsh
         run: |
           $env:GEARWIN_NAV_PERF = Join-Path $env:RUNNER_TEMP 'gearwin-focused/navigation-performance.json'
@@ -170,7 +170,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
   performance-root-diagnostics:
-    if: github.ref_name == 'fix/gearwin-7.3-responsiveness'
+    if: github.ref_name == 'fix/gearwin-7.3-responsiveness' || github.ref_name == 'integration/gearwin-7.3-visual-performance'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:

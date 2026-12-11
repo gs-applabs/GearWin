@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using OptimizerWpf.Services;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests;
+
+// Reuse the existing native sweep's STA, application, window owner and dispatcher.
+// This fixture performs no real maintenance, hardware mutation or extra polling.
+internal static class BoardVisualNativeAudit
+{
+    internal static void Run(Window owner, string output, List<string> failures, Action<int> pump)
+    {
+        var oldPair = ThemeManager.CurrentPair;
+        var oldDark = ThemeManager.IsDarkMode;
+        var oldForced = Environment.GetEnvironmentVariable("GEARWIN_FORCE_TIER");
+        var oldDowngrade = (int)PerformanceProfileService.ConfiguredTier - (int)PerformanceProfileService.EffectiveTier;
+        var board = new BoardScanVisual { Height = 300, FlowDirection = FlowDirection.LeftToRight };
+        var plain = new Button { Content = "Refresh", Margin = new Thickness(4) };
+        plain.SetResourceReference(FrameworkElement.StyleProperty, "FlatButtonStyle");
+        HeaderGlyphIcon.SetActionKind(plain, GlyphKind.Refresh);
+        var accent = new Button { Content = "Scan", Margin = new Thickness(4) };
+        accent.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
+        HeaderGlyphIcon.SetActionKind(accent, GlyphKind.Scan);
+        var panel = new StackPanel();
+        panel.Children.Add(board);
+        panel.Children.Add(plain);
+        panel.Children.Add(accent);
+        var host = new Window
+        {
+            Owner = owner, Width = 620, Height = 480, Content = panel,
+            ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        host.SetResourceReference(Control.BackgroundProperty, "MainBgBrush");
+        int palettes = 0, rasterCaptures = 0;
+        try
+        {
+            Environment.SetEnvironmentVariable("GEARWIN_FORCE_TIER", "high");
+            PerformanceProfileService.Reevaluate();
+            PerformanceProfileService.SetDowngrade(0);
+            host.Show();
+            pump(100);
+            if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
+                failures.Add("MOBO: mandatory photo did not render in High profile");
+            board.SetActive(BoardScanRegion.Gpu);
+            foreach (var pair in ThemeCatalog.AllIncludingSkins)
+            {
+                ThemeManager.PreviewTheme(pair);
+                for (int palette = 0; palette < 2; palette++)
+                {
+                    if (palette == 1) ThemeManager.ToggleLightDark();
+                    host.FlowDirection = palette == 0 ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+                    host.Width = palette == 0 ? 620 : 430;
+                    pump(35);
+                    host.UpdateLayout();
+                    palettes++;
+                    foreach (var button in new[] { plain, accent })
+                    {
+                        var glyph = Descendants(button).OfType<HeaderGlyphIcon>().SingleOrDefault();
+                        var label = button.Content as string;
+                        if (glyph == null || glyph.ActualWidth <= 0 ||
+                            glyph.Kind != HeaderGlyphIcon.GetActionKind(button) ||
+                            !Equals(glyph.Foreground, button.Foreground))
+                            failures.Add($"MOBO/action glyph {pair.DisplayName}/{ThemeManager.IsDarkMode}: absent or wrong glyph/foreground");
+                        if (new ButtonAutomationPeer(button).GetName() != label || !button.Focusable)
+                            failures.Add($"MOBO/action glyph {pair.DisplayName}: accessible label/focus lost");
+                        if (button.ActualWidth + 0.1 < button.MinWidth)
+                            failures.Add($"MOBO/action glyph {pair.DisplayName}: compact label width");
+                    }
+                    if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
+                        failures.Add($"MOBO photo {pair.DisplayName}/{ThemeManager.IsDarkMode}: no photo");
+                }
+            }
+
+            // Existing OS DPI is measured; off-screen 144/192 DPI outputs are
+            // raster checks, not a claim of per-monitor DPI-change certification.
+            var dpi = VisualTreeHelper.GetDpi(host);
+            Console.WriteLine($"MOBO native monitor DPI={dpi.PixelsPerInchX:F0}x{dpi.PixelsPerInchY:F0}");
+            foreach (var region in new[] { BoardScanRegion.Network, BoardScanRegion.Storage, BoardScanRegion.Memory, BoardScanRegion.Cpu, BoardScanRegion.Gpu })
+            {
+                board.SetActive(region);
+                pump(20);
+                foreach (var targetDpi in new[] { 96.0, 144.0, 192.0 })
+                {
+                    SaveScaled(board, Path.Combine(output, $"mobo-{region}-{targetDpi:F0}.png"), targetDpi);
+                    rasterCaptures++;
+                }
+            }
+            board.SetActive(BoardScanRegion.None);
+            Environment.SetEnvironmentVariable("GEARWIN_FORCE_TIER", "low");
+            PerformanceProfileService.Reevaluate();
+            pump(100);
+            if (board.HasDecodedPhoto || (!SystemParameters.HighContrast && !board.HasDrawing))
+                failures.Add("MOBO Low profile: decoded image retained or vector fallback missing");
+            Environment.SetEnvironmentVariable("GEARWIN_FORCE_TIER", "high");
+            PerformanceProfileService.Reevaluate();
+            PerformanceProfileService.SetDowngrade(0);
+            pump(100);
+            if (!SystemParameters.HighContrast && !board.HasDecodedPhoto)
+                failures.Add("MOBO High profile: photo did not return");
+
+            host.WindowState = WindowState.Minimized;
+            pump(80);
+            if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
+                failures.Add("MOBO minimized window retained resources");
+            host.WindowState = WindowState.Normal;
+            pump(80);
+            if (!board.HasActiveSubscriptions || (!SystemParameters.HighContrast && !board.HasDecodedPhoto))
+                failures.Add("MOBO restored window did not redraw");
+
+            using var process = Process.GetCurrentProcess();
+            process.Refresh();
+            var beforeCpu = process.TotalProcessorTime;
+            var beforeBytes = process.PrivateMemorySize64;
+            var beforeHandles = process.HandleCount;
+            var stopwatch = Stopwatch.StartNew();
+            for (int cycle = 0; cycle < 12; cycle++)
+            {
+                board.Visibility = Visibility.Collapsed;
+                pump(20);
+                if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
+                    failures.Add($"MOBO hidden lifecycle: retained resources at cycle {cycle}");
+                board.Visibility = Visibility.Visible;
+                pump(20);
+                if (!board.HasActiveSubscriptions || (!SystemParameters.HighContrast && !board.HasDecodedPhoto))
+                    failures.Add($"MOBO visible lifecycle: missing artwork at cycle {cycle}");
+            }
+            board.Visibility = Visibility.Collapsed;
+            PerformanceProfileService.Reevaluate();
+            pump(100);
+            if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
+                failures.Add("MOBO hidden policy refresh retained work");
+            process.Refresh();
+            Console.WriteLine($"MOBO process diagnostic (not isolated CPU/GPU/memory budget): cycles=12 elapsedMs={stopwatch.ElapsedMilliseconds}, cpuMs={(process.TotalProcessorTime - beforeCpu).TotalMilliseconds:F0}, privateBytesDelta={process.PrivateMemorySize64 - beforeBytes}, handlesDelta={process.HandleCount - beforeHandles}");
+            panel.Children.Remove(board);
+            pump(50);
+            if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
+                failures.Add("MOBO unloaded lifecycle retained resources");
+            if (palettes != ThemeCatalog.AllIncludingSkins.Count * 2 || rasterCaptures != 15)
+                failures.Add($"MOBO native matrix incomplete: palettes={palettes}, captures={rasterCaptures}");
+            Console.WriteLine($"MOBO native palettes={palettes}, scaled raster captures={rasterCaptures}, highContrast={SystemParameters.HighContrast}");
+        }
+        finally
+        {
+            host.Close();
+            Environment.SetEnvironmentVariable("GEARWIN_FORCE_TIER", oldForced);
+            PerformanceProfileService.Reevaluate();
+            PerformanceProfileService.SetDowngrade(oldDowngrade);
+            ThemeManager.PreviewTheme(oldPair);
+            if (ThemeManager.IsDarkMode != oldDark) ThemeManager.ToggleLightDark();
+            owner.Activate();
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var sub in Descendants(child)) yield return sub;
+        }
+    }
+
+    private static void SaveScaled(FrameworkElement visual, string path, double dpi)
+    {
+        var bitmap = new RenderTargetBitmap(
+            Math.Max(1, (int)Math.Ceiling(visual.ActualWidth * dpi / 96)),
+            Math.Max(1, (int)Math.Ceiling(visual.ActualHeight * dpi / 96)),
+            dpi, dpi, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+}

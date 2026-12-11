@@ -94,6 +94,7 @@ namespace OptimizerWpf.Services
             double needed = formatted.Width
                 + button.Padding.Left + button.Padding.Right
                 + button.BorderThickness.Left + button.BorderThickness.Right
+                + (OptimizerWpf.Views.HeaderGlyphIcon.GetHasActionGlyph(button) ? 20 : 0)
                 + 2; // μικρό περιθώριο μέτρησης (FormattedText έναντι πραγματικού glyph rendering)
 
             // Ποτέ δεν μικραίνει ένα ήδη μεγαλύτερο MinWidth (π.χ. από παλαιότερη χειροκίνητη διόρθωση) -

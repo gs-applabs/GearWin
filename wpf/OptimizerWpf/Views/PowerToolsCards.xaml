@@ -27,8 +27,8 @@
                         </Grid>
                         <!-- 6.5.5: η καθυστέρηση εκκίνησης ζούσε μόνο στο Κέντρο Συντήρησης (Ctrl+J) - εδώ, δίπλα στη λίστα εκκίνησης, ανοίγει κατευθείαν σε εκείνη την καρτέλα. -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{tr:Tr Center_TabStartup}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnStartupDelay_Click"/>
-                            <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshStartup_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr Center_TabStartup}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnStartupDelay_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshStartup_Click"/>
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -67,7 +67,7 @@
                             <views:HeaderGlyphIcon Grid.Column="0" Kind="Gear" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Text="{tr:Tr System_Services}" Style="{StaticResource CardTitleStyle}"/>
                         </Grid>
-                        <Button Grid.Column="1" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshServices_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshServices_Click"/>
                     </Grid>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListServices" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
@@ -105,7 +105,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtLockFolderPath" IsReadOnly="True" Height="32" Padding="8,4" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Advanced_ChooseFolder}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseLockFolder_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="1" Content="{tr:Tr Advanced_ChooseFolder}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseLockFolder_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr FolderLock_PasswordHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
                     <PasswordBox x:Name="PwdLock" Height="32" Padding="8,4" Margin="0,0,0,6"
@@ -113,7 +113,7 @@
                     <TextBlock Text="{tr:Tr FolderLock_ConfirmPasswordHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
                     <PasswordBox x:Name="PwdLockConfirm" Height="32" Padding="8,4" Margin="0,0,0,10"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                    <Button x:Name="BtnLockFolder" Content="{tr:Tr FolderLock_LockButton}" Style="{StaticResource AccentButtonStyle}"
+                    <Button views:HeaderGlyphIcon.ActionKind="Lock" x:Name="BtnLockFolder" Content="{tr:Tr FolderLock_LockButton}" Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Left" Padding="20,8" Click="BtnLockFolder_Click"/>
 
                     <Border Height="1" Background="{DynamicResource CardBorderBrush}" Margin="0,18,0,18"/>
@@ -123,12 +123,12 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtUnlockVaultPath" IsReadOnly="True" Height="32" Padding="8,4" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button Grid.Column="1" Content="{tr:Tr FolderLock_ChooseVault}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseVault_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="1" Content="{tr:Tr FolderLock_ChooseVault}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseVault_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr FolderLock_PasswordHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
                     <PasswordBox x:Name="PwdUnlock" Height="32" Padding="8,4" Margin="0,0,0,10"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                    <Button x:Name="BtnUnlockFolder" Content="{tr:Tr FolderLock_UnlockButton}" Style="{StaticResource AccentButtonStyle}"
+                    <Button views:HeaderGlyphIcon.ActionKind="Key" x:Name="BtnUnlockFolder" Content="{tr:Tr FolderLock_UnlockButton}" Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Left" Padding="20,8" Click="BtnUnlockFolder_Click"/>
 
                     <TextBlock x:Name="TxtFolderLockStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
@@ -145,8 +145,8 @@
                     <TextBlock Text="{tr:Tr Page_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtPageFileStatus" Text="{tr:Tr Opt_Unknown}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="{tr:Tr Page_Open}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnPageFileSettings_Click"/>
-                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshPageFile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Page_Open}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnPageFileSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshPageFile_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -162,7 +162,7 @@
                     <TextBlock Text="{tr:Tr System_BenchmarkDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <ComboBox x:Name="CmbBenchmarkDrive" Width="120" Margin="0,0,10,0"/>
-                        <Button x:Name="BtnStartBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" Width="180" Height="40" Click="BtnStartBenchmark_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnStartBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" Width="180" Height="40" Click="BtnStartBenchmark_Click"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <StackPanel Margin="0,0,40,0">
