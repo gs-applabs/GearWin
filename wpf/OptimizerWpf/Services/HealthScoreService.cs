@@ -215,10 +215,22 @@ if (-not $defender[0].RealTimeProtectionEnabled) {
 ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $defender[0].RealTimeProtectionEnabled; Products = $other }) -Depth 4 -Compress
 ";
 
+        [System.Runtime.InteropServices.DllImport("wscapi.dll", ExactSpelling = true)]
+        private static extern int WscGetSecurityProviderHealth(uint providers, out int health);
+
+        // S_FALSE means the WSC service is unavailable, not proof of poor protection.
+        internal static bool IsConfirmedHealthyAntivirus(int hr, int health) => hr == 0 && health == 0;
+
         private static (int Delta, HealthIssue? Issue) CheckDefender()
         {
             try
             {
+                try
+                {
+                    if (IsConfirmedHealthyAntivirus(WscGetSecurityProviderHealth(4, out var health), health)) return (0, null);
+                }
+                catch (DllNotFoundException) { }
+                catch (EntryPointNotFoundException) { }
                 var query = RecoveryMetadataProbe.ReadPowerShellQueryAsync(AntivirusQuery,
                     TimeSpan.FromSeconds(25), 32768).GetAwaiter().GetResult();
                 return query.Success ? EvaluateAntivirusInventory(query.Output) :

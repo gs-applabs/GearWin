@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure. HOME health/update first implementation: stale health retry and visible refresh, Windows-first scan, partial cycle retry and per-provider success timestamps; exact CI pending.",
+  "method": "56 equal bounded criteria; 43 historically verified (76.79%), 13 open. PASS26 repairs actual UWP CollectionView publication failure, preserves strict real inventory gate, optimizes Health/System/tray lifecycle, reconciles certified Home artwork evidence. New combined CI pending; no new closure. HOME health/update first implementation: stale health retry and visible refresh, Windows-first scan, partial cycle retry and per-provider success timestamps; exact CI pending. SU01–SU12 registered separately; WUA complete result validation, WSC confirmed healthy fast path, targeted retry and Home scan action implemented pending certification.",
   "totals": {
     "implemented": 43,
     "verified": 43,
@@ -510,5 +510,82 @@
       "evidence": "open",
       "proof": "Not verified; no publication authorization"
     }
-  ]
+  ],
+  "smartUpdateExpansion": {
+    "scope": "7.3.0 additive work packages; separate from historical 56 criteria, no duplicate credit",
+    "packages": [
+      {
+        "id": "SU01",
+        "title": "Hybrid WinGet COM/CLI",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU02",
+        "title": "Microsoft Store verification",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU03",
+        "title": "Unified Windows/Driver Update Engine; WUA result validation, async lifecycle",
+        "implementation": "partial",
+        "verified": false
+      },
+      {
+        "id": "SU04",
+        "title": "Hardware compatibility and driver ranking",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU05",
+        "title": "Automatic smart retry by provider",
+        "implementation": "partial",
+        "verified": false
+      },
+      {
+        "id": "SU06",
+        "title": "Windows Security Center integration",
+        "implementation": "partial",
+        "verified": false
+      },
+      {
+        "id": "SU07",
+        "title": "Health Score 2.0 weighted evidence",
+        "implementation": "partial",
+        "verified": false
+      },
+      {
+        "id": "SU08",
+        "title": "Unified graphical Update Center and Home",
+        "implementation": "partial",
+        "verified": false
+      },
+      {
+        "id": "SU09",
+        "title": "Update history and verification",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU10",
+        "title": "Selective batch installation",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU11",
+        "title": "Optional OEM sources",
+        "implementation": "planned",
+        "verified": false
+      },
+      {
+        "id": "SU12",
+        "title": "Performance and security certification",
+        "implementation": "planned",
+        "verified": false
+      }
+    ]
+  }
 }

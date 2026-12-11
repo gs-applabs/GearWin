@@ -692,3 +692,23 @@ At every completed batch report in Greek: branch + commit + full source ZIP, act
 - 2026-12-08 — GearWin icon refresh: all 26 GlyphKind variants now use filled AccentBrush vector silhouettes (same Part names/enum); removed fixed outline from temperature glyph and language flags; hardware chip control and six Home hardware PNGs (CPU, RAM, GPU, HDD, SSD, NVMe) now use transparent artwork. Extended existing asset generator; added contract tests. Preserved native title gear animation, OS and third-party trademarks, semantic focus/selection borders and accessibility. No release/score promotion. Runtime visual/contrast and all remaining app-owned icon surfaces require T05 review.
 
 - 2026-12-08 — CI 48028702637 failed with WPF WIC FileFormatException 0x88982F60 decoding indexed PNG frames inside AppIcon.ico. Corrected the ICO container to native 32-bit BGRA DIB frames with bottom-up XOR pixels and DWORD-aligned AND transparency masks at 16/24/32/48/64/128/256; same icon geometry and colours, deterministic generator updated. Added native WPF IconBitmapDecoder regression. Actual new CI required; no release or score change.
+
+## GearWin 7.3.0 — Smart Update Center & Health Score 2.0 (development extension, 2026-12-11)
+Existing 7.1.0.2 release status unchanged. These 12 additive work packages are tracked in `docs/gearwin-7.3-progress.json` without duplicate credit against the historical 56 criteria. No release promotion.
+
+| ID | Scope | State |
+|---|---|---|
+| SU01 | Hybrid WinGet COM/CLI | planned; not certified |
+| SU02 | Microsoft Store verification | planned; not certified |
+| SU03 | Unified Windows/Driver Update Engine; WUA result validation, async lifecycle | partial; not certified |
+| SU04 | Hardware compatibility and driver ranking | planned; not certified |
+| SU05 | Automatic smart retry by provider | partial; not certified |
+| SU06 | Windows Security Center integration | partial; not certified |
+| SU07 | Health Score 2.0 weighted evidence | partial; not certified |
+| SU08 | Unified graphical Update Center and Home | partial; not certified |
+| SU09 | Update history and verification | planned; not certified |
+| SU10 | Selective batch installation | planned; not certified |
+| SU11 | Optional OEM sources | planned; not certified |
+| SU12 | Performance and security certification | planned; not certified |
+
+Acceptance: exact provider identity, no partial WUA success, independent bounded retries, no silent policy bypass, client Windows WSC and COM/CLI parity evidence, driver ranking and signatures, no blind installation, native theme/layout and resource gates. Sources: https://learn.microsoft.com/en-us/windows/win32/api/wscapi/nf-wscapi-wscgetsecurityproviderhealth ; https://learn.microsoft.com/en-us/windows/win32/wua_sdk/guidelines-for-asynchronous-wua-operations ; https://github.com/Devolutions/UniGetUI .

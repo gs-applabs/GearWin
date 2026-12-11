@@ -11,6 +11,21 @@ namespace OptimizerWpf.Tests
     // 6.9.8: ροή ενημέρωσης (επανασάρωση, ενιαίο τελικό μήνυμα), εικονίδια Edge/Teams, ελαφρύτερες σαρώσεις αρχείων.
     public class UpdateFlowTests
     {
+        [Theory]
+        [InlineData(2, 0, true)]
+        [InlineData(2, 1, false)]
+        [InlineData(3, 0, false)]
+        [InlineData(4, 0, false)]
+        public void WuaRequiresCompleteSearch(int code, int warnings, bool expected) =>
+            Assert.Equal(expected, WindowsUpdateService.IsCompleteSearch(code, warnings));
+
+        [Theory]
+        [InlineData(0, 0, true)]
+        [InlineData(1, 0, false)]
+        [InlineData(0, 2, false)]
+        public void SecurityCenterRequiresConfirmedHealthyState(int hr, int health, bool expected) =>
+            Assert.Equal(expected, HealthScoreService.IsConfirmedHealthyAntivirus(hr, health));
+
         [Fact]
         public void FailedAutomaticUpdateCycleRetriesAfterFifteenMinutes()
         {

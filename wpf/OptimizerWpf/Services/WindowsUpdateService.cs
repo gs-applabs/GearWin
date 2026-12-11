@@ -46,7 +46,10 @@ namespace OptimizerWpf.Services
                 dynamic session = Activator.CreateInstance(sessionType)!;
                 dynamic searcher = session.CreateUpdateSearcher();
                 try { searcher.Online = true; } catch { }
-                dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0");
+                dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
+                int code = (int)result.ResultCode;
+                int warnings = (int)result.Warnings.Count;
+                if (!IsCompleteSearch(code, warnings)) return Fail($"Incomplete WUA search (result={code}, warnings={warnings})");
 
                 var completed = SuccessfulInstallIdsSinceBoot(searcher);
                 var list = new List<WindowsUpdateItem>();
@@ -168,6 +171,8 @@ namespace OptimizerWpf.Services
                 updateId != Guid.Empty && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out revision) && revision > 0;
         }
 
+        internal static bool IsCompleteSearch(int code, int warnings) => code == 2 && warnings == 0;
+
         internal static bool ExactOperationSuccess(int aggregate, int item, int hresult) =>
             aggregate == 2 && item == 2 && hresult == 0;
 
@@ -188,6 +193,8 @@ namespace OptimizerWpf.Services
                 try { searcher.Online = true; } catch { }
                 string criteria = $"IsInstalled=0 and IsHidden=0 and UpdateID='{updateId:D}' and Type='{(updateType == 1 ? "Software" : "Driver")}'";
                 dynamic result = searcher.Search(criteria);
+                if (!IsCompleteSearch((int)result.ResultCode, (int)result.Warnings.Count))
+                    return (false, false, "Incomplete WUA installation search");
 
                 dynamic? target = null;
                 foreach (dynamic u in result.Updates)

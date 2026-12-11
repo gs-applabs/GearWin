@@ -303,7 +303,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Home_UpdatesTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Home_UpdatesOpenBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="110" Click="BtnOpenUpdatesTab_Click"/>
+                        <Button Grid.Column="2" Content="{tr:Tr Home_UpdatesOpenBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="110" Click="BtnOpenUpdatesTab_Click"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -320,6 +320,7 @@
                             <TextBlock Text="{tr:Tr Home_UpdatesWindows}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Grid>
+                    <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr UpdateNotify_AutoChecking}" Style="{StaticResource FlatButtonStyle}" Margin="0,10,0,0" HorizontalAlignment="Stretch" Click="BtnScanUpdatesNow_Click"/>
                 </StackPanel>
             </Border>
 

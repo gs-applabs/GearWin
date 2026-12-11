@@ -25,6 +25,7 @@ namespace OptimizerWpf.Services
         private static bool _checkInFlight;
         private static long _lastAttempt;
         private static bool _retryIncomplete;
+        private static bool _appsRetry, _driversRetry, _windowsRetry;
         private static int _generation;
         private static System.Threading.CancellationTokenSource? _startupWait;
         private static bool _stopped;
@@ -200,11 +201,14 @@ namespace OptimizerWpf.Services
             if (Stale()) return;
             Log($"RunCheckAsync: starting (announce={announce})");
             _lastAttempt = Environment.TickCount64;
-            bool appsOk = false, driversOk = false, windowsOk = false;
+            bool retryOnly = priority == CorePriority.Background && _retryIncomplete && !announce;
+            bool appsOk = retryOnly && !_appsRetry && UpdatesHubService.AppUpdatesAvailable.HasValue;
+            bool driversOk = retryOnly && !_driversRetry && UpdatesHubService.DriverUpdatesAvailable.HasValue;
+            bool windowsOk = retryOnly && !_windowsRetry && UpdatesHubService.WindowsUpdatesAvailable.HasValue;
 
             // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
             // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
-            try
+            if (!windowsOk) try
             {
                 if (Stale()) return;
                 var scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
@@ -232,7 +236,7 @@ namespace OptimizerWpf.Services
             }
             catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
 
-            try
+            if (!appsOk) try
             {
                 var evidence = await WingetService.ScanWithEvidenceAsync(ct, includeWindows: false, priority: priority);
                 var appUpdates = evidence.Rows;
@@ -251,7 +255,7 @@ namespace OptimizerWpf.Services
             // ήταν ΑΔΥΝΑΤΟ να εντοπιστεί χωρίς αυτό το log.
             catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportAppScan(null); Log($"RunCheckAsync: winget scan threw - {ex}"); }
 
-            try
+            if (!driversOk) try
             {
                 if (Stale()) return;
                 var driverResult = await DriverService.ScanCoordinatedAsync(priority, ct);
@@ -275,7 +279,8 @@ namespace OptimizerWpf.Services
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.
 
             if (Stale()) return;
-            _retryIncomplete = !(appsOk && driversOk && windowsOk);
+            _appsRetry = !appsOk; _driversRetry = !driversOk; _windowsRetry = !windowsOk;
+            _retryIncomplete = _appsRetry || _driversRetry || _windowsRetry;
             _lastAttempt = Environment.TickCount64;
             if (!_retryIncomplete) AppSettingsService.Current.LastUpdateCheckAt = DateTime.Now;
             AppSettingsService.Save();

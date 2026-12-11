@@ -305,6 +305,16 @@ namespace OptimizerWpf.Views
         private static string UpdateTimestamp(DateTime? value) => value.HasValue
             ? string.Format(LanguageService.T("Home_UpdatedAt"), value.Value.ToString("g")) : "—";
 
+        private async void BtnScanUpdatesNow_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
+            using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking");
+            try { await UpdateNotificationService.RunCheckAsync(); }
+            catch (Exception ex) { if (!_unloaded) StatusService.ReportParts(UserError.StatusParts(ex)); }
+            finally { if (!_unloaded) button.IsEnabled = true; }
+        }
+
         private void BtnOpenUpdatesTab_Click(object sender, RoutedEventArgs e) =>
             (Window.GetWindow(this) as MainWindow)?.SelectTab("Bloatware#0");
 
