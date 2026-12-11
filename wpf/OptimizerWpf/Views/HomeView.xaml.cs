@@ -303,7 +303,13 @@ namespace OptimizerWpf.Views
             TxtUpdatesAppsTime.Text = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
             TxtUpdatesDriversTime.Text = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
             TxtUpdatesWindowsTime.Text = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
+            TxtUpdatesAppsState.Text = ProviderState(UpdatesHubService.AppUpdatesAvailable);
+            TxtUpdatesDriversState.Text = UpdatesHubService.DriverPolicyBlocked ? LanguageService.T("Opt_WuPolicyBlocked") : ProviderState(UpdatesHubService.DriverUpdatesAvailable);
+            TxtUpdatesWindowsState.Text = ProviderState(UpdatesHubService.WindowsUpdatesAvailable);
         }
+
+        private static string ProviderState(int? count) => count == null ? LanguageService.T("Mig_ResultUnconfirmed") :
+            count == 0 ? LanguageService.T("Opt_NoUpdatesFound") : "";
 
         private static string UpdateTimestamp(DateTime? value) => value.HasValue
             ? string.Format(LanguageService.T("Home_UpdatedAt"), value.Value.ToString("g")) : "—";

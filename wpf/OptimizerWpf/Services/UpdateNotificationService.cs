@@ -299,7 +299,7 @@ namespace OptimizerWpf.Services
                 if (driverResult.PolicyBlocked)
                 {
                     driversOk = true;
-                    UpdatesHubService.ReportDriverScan(null);
+                    UpdatesHubService.ReportDriverScan(null, policyBlocked: true);
                 }
                 else if (driverResult.ScanSucceeded)
                 {

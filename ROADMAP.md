@@ -741,3 +741,5 @@ PASS06 exact 78fd02bb focused 48760373049: 2263 desktop,117 migration; corrupt-h
 
 ### SU PASS08 — actual COM evidence and hybrid end-to-end gate
 PASS07 real COM 48763357876 and 48763529206 each 50 installed / 27 update offers, no mutation. First comparison fixture failed by counting current packages; fixed in c6f26951, focused 48763529478 644 desktop targeted tests passed; live WUA 48763529207 3/4 Windows offers, no driver offers. New read-only live COM/CLI overlap gate runs against both real inventories, not synthetic rows. Manual requests joining a retry-only scan perform a full scan afterward; offline periodic requests defer. Corrupt history now visibly unavailable instead of empty. New exact CI pending; no installation parity or full package closure claimed.
+
+- PASS08 UI follow-through: Home distinguishes unconfirmed, verified-empty and driver policy-excluded evidence without treating any unknown as zero. Update Center surfaces review-only count separately. Live hybrid workflow triggers on the shared service and audit test changes. Full native visual acceptance still pending.

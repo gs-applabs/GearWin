@@ -536,6 +536,9 @@ namespace OptimizerWpf.Views
             ApplyGearUi();
             BtnUpgradeSelected.IsEnabled = !busy;
             if (AppScan.Status != null) TxtWingetStatus.Text = AppScan.Status;
+            var review = _updates.Count(r => r.Update.ReviewOnly);
+            TxtUpdateReviewSummary.Text = review > 0 ? $"{review} · " + LanguageService.T("Mig_ResultUnconfirmed") : "";
+            TxtUpdateReviewSummary.Visibility = review > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (busy && AppScan.Installing && s_installCts != null) BtnCancelAppScan.Visibility = Visibility.Visible;
         }
 

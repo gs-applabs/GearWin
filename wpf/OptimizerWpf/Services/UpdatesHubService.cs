@@ -18,14 +18,16 @@ namespace OptimizerWpf.Services
         public static int? WindowsUpdatesAvailable { get; private set; }
 
         public static event Action? Changed;
+        public static bool DriverPolicyBlocked { get; private set; }
         public static DateTime? DriverLastSuccess { get; private set; }
         public static DateTime? AppLastSuccess { get; private set; }
         public static DateTime? WindowsLastSuccess { get; private set; }
 
-        public static void ReportDriverScan(int? count)
+        public static void ReportDriverScan(int? count, bool policyBlocked = false)
         {
-            DriverUpdatesAvailable = count;
-            if (count.HasValue) DriverLastSuccess = DateTime.Now;
+            DriverPolicyBlocked = policyBlocked;
+            DriverUpdatesAvailable = policyBlocked ? null : count;
+            if (DriverUpdatesAvailable.HasValue) DriverLastSuccess = DateTime.Now;
             Changed?.Invoke();
         }
 
