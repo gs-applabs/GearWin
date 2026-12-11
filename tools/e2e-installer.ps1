@@ -26,6 +26,34 @@ $DataDir = Join-Path $env:LOCALAPPDATA 'OptimizerWpf'
 $Menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\GearWin - Complete PC Care'
 $report = New-Object System.Collections.Generic.List[string]
 $failures = 0
+# Disposable-runner retention fixtures. No production settings migration changes.
+$settingsPath = Join-Path $DataDir 'AppSettings.json'
+$userDataFixture = Join-Path $DataDir 'ci-upgrade-user-data.json'
+$fixtureHashExpected = $null
+function Set-UpgradeDataFixture {
+    New-Item -ItemType Directory -Force $DataDir | Out-Null
+    $settings = if (Test-Path -LiteralPath $settingsPath) {
+        Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    } else { [pscustomobject]@{} }
+    foreach ($entry in @(
+        @{ Name = 'Language'; Value = 'de' },
+        @{ Name = 'IsDarkMode'; Value = $false },
+        @{ Name = 'HasSeenOnboarding'; Value = $true }
+    )) {
+        $settings | Add-Member -NotePropertyName $entry.Name -NotePropertyValue $entry.Value -Force
+    }
+    [IO.File]::WriteAllText($settingsPath, ($settings | ConvertTo-Json -Depth 30), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($userDataFixture, ('{"fixture":"' + [Guid]::NewGuid().ToString('N') + '"}'), [Text.UTF8Encoding]::new($false))
+    $script:fixtureHashExpected = (Get-FileHash -LiteralPath $userDataFixture -Algorithm SHA256).Hash
+}
+function Check-UpgradeDataFixture([string]$Stage) {
+    $settings = $null
+    try { $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json } catch { }
+    Check ($null -ne $settings -and $settings.Language -ceq 'de' -and
+        $settings.IsDarkMode -is [bool] -and !$settings.IsDarkMode -and $settings.HasSeenOnboarding -eq $true) "$Stage retained application language, light palette and onboarding preference"
+    Check ((Test-Path -LiteralPath $userDataFixture) -and
+        ((Get-FileHash -LiteralPath $userDataFixture -Algorithm SHA256).Hash -ceq $script:fixtureHashExpected)) "$Stage retained user-data fixture byte-for-byte"
+}
 
 function Check([bool]$ok, [string]$what) {
     $mark = if ($ok) { 'PASS' } else { 'FAIL' }
@@ -89,17 +117,25 @@ if ($Scenario -eq 'from-latest') {
     $assets = @($release.assets | Where-Object { $_.name -match '^GearWin-Setup-[0-9][0-9A-Za-z.-]*\.exe$' })
     if ($assets.Count -ne 1 -or $assets[0].digest -notmatch '^sha256:[0-9a-fA-F]{64}$') { throw 'Missing or ambiguous verified upgrade baseline' }
     $asset = $assets[0]
+    if ($release.draft -ne $false -or $release.prerelease -ne $false -or
+        $release.tag_name -cne $tag -or $tag -cnotmatch '^v?[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$' -or
+        $asset.name -cne "GearWin-Setup-$($tag.TrimStart('v')).exe" -or
+        $asset.size -le 0 -or $asset.size -gt 600MB) { throw 'Invalid stable upgrade baseline identity' }
     & gh release download $tag --repo $Repository --pattern $asset.name --dir $oldDir --clobber 2>&1 | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Published upgrade baseline download failed' }
     $oldSetup = Get-Item -LiteralPath (Join-Path $oldDir $asset.name)
+    if ($oldSetup.Length -ne $asset.size) { throw 'Published upgrade baseline size mismatch' }
     if ((Get-FileHash -LiteralPath $oldSetup.FullName -Algorithm SHA256).Hash -ne $asset.digest.Substring(7)) { throw 'Published upgrade baseline hash mismatch' }
     $report.Add("- Upgrade baseline: $tag / $($asset.name) / $($asset.digest)")
     $code = Run-Setup $oldSetup.FullName @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') 'old-setup.log'
     Check ($code -eq 0) "the old setup ($tag) installed (exit code $code)"
     Check ((Exe-Copies).Count -ge 1) 'the old version is installed'
+    Stop-GearWin
+    Set-UpgradeDataFixture
     $old = Start-Process -FilePath (Join-Path $MachineDir 'GearWin.exe') -ArgumentList '--tray' -PassThru
     Start-Sleep -Seconds 10
     Check (-not $old.HasExited) 'the old program is running before the upgrade'
+    Check-UpgradeDataFixture 'old version before upgrade'
 }
 
 # ---- 2. the new setup -----------------------------------------------------------------------------------------------------------------
@@ -130,6 +166,7 @@ Check-IntroPayload
 if ($Scenario -eq 'from-latest') {
     $stray = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$MachineDir*" -and $_.StartTime -lt (Get-Date).AddSeconds(-2) })
     Write-Host "still running after the upgrade: $($stray.Count)"
+    Check-UpgradeDataFixture 'installer upgrade'
 }
 
 if (-not $InAppOnly) {
@@ -217,6 +254,7 @@ if ($Scenario -eq 'in-app') {
     Get-Acl -LiteralPath $staged | Select-Object Owner,Sddl | Format-List | Out-File (Join-Path $Out 'fixture-acl.txt')
     $upLog = Join-Path $updateDir 'last-update.log'
     Remove-Item $upLog -ErrorAction SilentlyContinue
+    Set-UpgradeDataFixture
     $env:GEARWIN_FORCE_TIER = ''
     $fixtureHash = (Get-FileHash -LiteralPath $NewSetup -Algorithm SHA256).Hash
     if ((Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash -ne $fixtureHash) { throw 'Fixture copy hash mismatch' }
@@ -249,6 +287,9 @@ if ($Scenario -eq 'in-app') {
     }
     Stop-GearWin
 }
+
+if ($Scenario -eq 'in-app') { Check-UpgradeDataFixture 'in-app reinstall and relaunch' }
+if ($Scenario -eq 'from-latest') { Check-UpgradeDataFixture 'upgrade and application restart' }
 
 # ---- 4. uninstall ---------------------------------------------------------------------------------------------------------------------
 $uninstaller = Join-Path $MachineDir 'unins000.exe'
