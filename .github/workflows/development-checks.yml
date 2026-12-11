@@ -34,6 +34,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+          GEARWIN_NATIVE_GROUP_RECOVERY: ${{ github.ref_name == 'feature/gearwin-7.3-recovery-safety' && '1' || '0' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'
