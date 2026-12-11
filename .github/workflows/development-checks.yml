@@ -155,9 +155,9 @@ jobs:
           # A diagnostic run alone is not a retention acceptance gate.
           # Fail closed when there is no retired HomeView sample or any survives.
           $report = Get-Content $env:GEARWIN_NAV_PERF -Raw | ConvertFrom-Json
-          $home = @($report.retention.settled.byRoute | Where-Object { $_.viewType -eq 'HomeView' })
-          $observed = ($home | Measure-Object displaced -Sum).Sum
-          $retained = ($home | Measure-Object stillAlive -Sum).Sum
+          $homeRows = @($report.retention.settled.byRoute | Where-Object { $_.viewType -eq 'HomeView' })
+          $observed = ($homeRows | Measure-Object displaced -Sum).Sum
+          $retained = ($homeRows | Measure-Object stillAlive -Sum).Sum
           if ($observed -lt 4 -or $retained -ne 0) {
             throw "HomeView retention acceptance failed: observed=$observed retained=$retained"
           }

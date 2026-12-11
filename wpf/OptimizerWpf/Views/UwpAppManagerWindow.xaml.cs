@@ -17,7 +17,9 @@ namespace OptimizerWpf.Views
         private ICollectionView? _view;
         private readonly CancellationTokenSource _lifetime = new();
         private bool _busy, _removing, _stop, _closed;
-        public UwpAppManagerWindow()
+        public UwpAppManagerWindow() : this(autoScan: true) { }
+
+        internal UwpAppManagerWindow(bool autoScan)
         {
             InitializeComponent();
             ThemeManager.AttachWindow(this);
@@ -25,7 +27,7 @@ namespace OptimizerWpf.Views
             _view.Filter = Filter;
             _view.SortDescriptions.Add(new SortDescription(nameof(AppRow.Title), ListSortDirection.Ascending));
             ListApps.ItemsSource = _view;
-            Loaded += (_, _) => BtnScan_Click(this, new RoutedEventArgs());
+            if (autoScan) Loaded += (_, _) => BtnScan_Click(this, new RoutedEventArgs());
             Closing += (_, e) => { if (_removing) { e.Cancel = true; _stop = true; UpdateControls(); } };
             Closed += (_, _) => { _closed = true; _lifetime.Cancel(); _lifetime.Dispose(); };
             UpdateControls();
