@@ -393,6 +393,7 @@ public partial class MainWindow : Window
     {
         // Στατικοί συνδρομητές: μπορεί να κληθεί από άλλο thread (π.χ. υπηρεσία παρασκηνίου/δοκιμή) - εκτελείται στο thread του παραθύρου.
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ApplyLanguage); return; }
+        HealthAttentionState.Instance.Relocalize(LanguageService.Current);
         LblTabHome.Text = LanguageService.T("TabHome");
         LblTabHealth.Text = LanguageService.T("TabHealth");
         LblTabNetwork.Text = LanguageService.T("TabNetwork");

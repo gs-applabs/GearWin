@@ -59,6 +59,51 @@ public sealed class HealthAttentionTests
         Assert.Equal(System.Windows.Visibility.Collapsed, state["Startup"].Visibility);
     }
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("de")]
+    [InlineData("fr")]
+    [InlineData("es")]
+    [InlineData("it")]
+    [InlineData("ru")]
+    [InlineData("ja")]
+    [InlineData("ko")]
+    [InlineData("zh")]
+    [InlineData("pt")]
+    [InlineData("tr")]
+    [InlineData("ar")]
+    [InlineData("hi")]
+    public void RetainedHealthHintsRelocalizeWithoutNewNativeScan(string language)
+    {
+        var issues = new[]
+        {
+            HealthIssue.Localized("Storage", "HealthScore_DiskLowSpace"),
+            HealthIssue.Localized("Defender", "HealthScore_DefenderOff"),
+            HealthIssue.Localized("Unknown", "HealthData_Insufficient", subjectKey: "HealthData_RestorePoints"),
+            HealthIssue.Localized("Startup", "HealthScore_TooManyStartupPrefix", "21", "HealthScore_TooManyStartupSuffix"),
+            HealthIssue.Localized("DefenderOtherAV", "HealthScore_DefenderOtherAvPrefix", "Fixture AV", "HealthScore_DefenderOtherAvSuffix")
+        };
+        var state = new HealthAttentionState();
+        state.Apply(new HealthResult(60, issues));
+        state.Relocalize("el");
+        string old = state["Health#2"].Message;
+        int notifications = 0;
+        state.PropertyChanged += (_, e) => { if (e.PropertyName == "Item[]") notifications++; };
+        state.Relocalize(language);
+        Assert.NotEqual(old, state["Health#2"].Message);
+        var catalog = LanguageService.AllTranslations[language];
+        Assert.Equal(catalog["HealthScore_DiskLowSpace"], state["Health#2"].Message);
+        Assert.Contains(catalog["HealthScore_DefenderOff"], state["Network#0"].Message);
+        Assert.Equal(string.Format(catalog["HealthData_Insufficient"],
+            catalog["HealthData_RestorePoints"]), state["System#1"].Message);
+        Assert.Contains("21", state["Health#3"].Message);
+        Assert.Contains("Fixture AV", state["Network#0"].Message);
+        Assert.Equal(System.Windows.Visibility.Visible, state["System#1"].Visibility);
+        Assert.Equal(1, notifications);
+        state.Relocalize(language);
+        Assert.Equal(1, notifications);
+    }
+
     [Fact]
     public void UnknownUnmappedIssueDoesNotInventASetting()
     {

@@ -10,6 +10,36 @@ namespace OptimizerWpf.Services
     public record HealthIssue(string Title, string FixType)
     {
         public string? SubjectKey { get; init; }
+        internal string? TitleKey { get; init; }
+        internal string? TitleArgument { get; init; }
+        internal string? TitleSuffixKey { get; init; }
+
+        internal static HealthIssue Localized(string fixType, string titleKey, string? argument = null,
+            string? suffixKey = null, string? subjectKey = null)
+        {
+            var issue = new HealthIssue("", fixType)
+            {
+                TitleKey = titleKey, TitleArgument = argument, TitleSuffixKey = suffixKey, SubjectKey = subjectKey
+            };
+            return issue with { Title = issue.TitleFor(LanguageService.Current) };
+        }
+
+        internal string TitleFor(string language)
+        {
+            if (TitleKey == null) return Title;
+            string Translate(string key)
+            {
+                var catalog = LanguageService.AllTranslations;
+                return catalog.TryGetValue(language, out var dict) && dict.TryGetValue(key, out var value) ? value
+                    : catalog["el"].TryGetValue(key, out var fallback) ? fallback : key;
+            }
+            var title = Translate(TitleKey);
+            if (FixType == "Unknown" && SubjectKey != null)
+                return string.Format(title, Translate(SubjectKey));
+            if (TitleSuffixKey != null)
+                return title + TitleArgument + Translate(TitleSuffixKey);
+            return title;
+        }
     }
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
@@ -85,7 +115,12 @@ namespace OptimizerWpf.Services
                     Publish(_cached);
                     return _cached;
                 }
-                var result = ComputeCore() with { SnapshotGeneration = generation, SnapshotLanguage = language };
+                var raw = ComputeCore();
+                var result = raw with
+                {
+                    Issues = raw.Issues.Select(issue => issue with { Title = issue.TitleFor(language) }).ToArray(),
+                    SnapshotGeneration = generation, SnapshotLanguage = language
+                };
                 _cached = result;
                 _cachedAt = Environment.TickCount64;
                 _cachedLanguage = language;
@@ -122,7 +157,7 @@ namespace OptimizerWpf.Services
         }
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
-            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown") { SubjectKey = subjectKey });
+            => (0, HealthIssue.Localized("Unknown", "HealthData_Insufficient", subjectKey: subjectKey));
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {
@@ -134,9 +169,9 @@ namespace OptimizerWpf.Services
 
                 var freePct = Math.Round(100.0 * drive.TotalFreeSpace / drive.TotalSize);
                 if (freePct < 10)
-                    return (-25, new HealthIssue(LanguageService.T("HealthScore_DiskAlmostFull"), "Storage"));
+                    return (-25, HealthIssue.Localized("Storage", "HealthScore_DiskAlmostFull"));
                 if (freePct < 20)
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_DiskLowSpace"), "Storage"));
+                    return (-10, HealthIssue.Localized("Storage", "HealthScore_DiskLowSpace"));
             }
             catch { return Unknown("HealthData_DiskSpace"); }
             return (0, null);
@@ -157,7 +192,7 @@ namespace OptimizerWpf.Services
                     @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
 
                 if (cbsPending != null || wuPending != null)
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_RebootPending"), "Restart"));
+                    return (-10, HealthIssue.Localized("Restart", "HealthScore_RebootPending"));
             }
             catch { return Unknown("HealthData_PendingReboot"); }
             return (0, null);
@@ -224,10 +259,9 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 }
 
                 if (active != null)
-                    return (-5, new HealthIssue(
-                        LanguageService.T("HealthScore_DefenderOtherAvPrefix") + active +
-                        LanguageService.T("HealthScore_DefenderOtherAvSuffix"), "DefenderOtherAV"));
-                return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
+                    return (-5, HealthIssue.Localized("DefenderOtherAV", "HealthScore_DefenderOtherAvPrefix",
+                        active, "HealthScore_DefenderOtherAvSuffix"));
+                return (-20, HealthIssue.Localized("Defender", "HealthScore_DefenderOff"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
             { return Unknown("HealthData_Antivirus"); }
@@ -250,7 +284,8 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
 
                 if (startupCount > 15)
                 {
-                    return (-10, new HealthIssue($"{LanguageService.T("HealthScore_TooManyStartupPrefix")}{startupCount}{LanguageService.T("HealthScore_TooManyStartupSuffix")}", "Startup"));
+                    return (-10, HealthIssue.Localized("Startup", "HealthScore_TooManyStartupPrefix",
+                        startupCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "HealthScore_TooManyStartupSuffix"));
                 }
             }
             catch { return Unknown("HealthData_StartupEntries"); }
@@ -275,9 +310,9 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
             if (points.Any(p => p.CreationTime == default || p.CreationTime > now))
                 return Unknown("HealthData_RestorePoints");
             if (points.Count == 0)
-                return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
+                return (-10, HealthIssue.Localized("RestorePoint", "HealthScore_NoRestorePointFound"));
             if ((now - points.Max(p => p.CreationTime)).TotalDays > 30)
-                return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
+                return (-5, HealthIssue.Localized("RestorePoint", "HealthScore_NoRecentRestorePoint"));
             return (0, null);
         }
     }
