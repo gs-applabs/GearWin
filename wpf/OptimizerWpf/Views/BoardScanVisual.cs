@@ -23,12 +23,23 @@ public sealed class BoardScanVisual : FrameworkElement
     private bool _subscribed;
     private readonly object _refreshGate = new();
     private DispatcherOperation? _pendingRefresh;
+    private Window? _host;
 
     public BoardScanVisual()
     {
         AddVisualChild(_drawing);
-        Loaded += (_, _) => SynchronizeLifetime();
-        Unloaded += (_, _) => StopDrawing();
+        Loaded += (_, _) =>
+        {
+            DetachHost();
+            _host = Window.GetWindow(this);
+            if (_host != null) _host.StateChanged += OnHostStateChanged;
+            SynchronizeLifetime();
+        };
+        Unloaded += (_, _) =>
+        {
+            StopDrawing();
+            DetachHost();
+        };
         IsVisibleChanged += (_, _) => SynchronizeLifetime();
         SizeChanged += (_, _) => RefreshDrawing();
     }
@@ -45,7 +56,16 @@ public sealed class BoardScanVisual : FrameworkElement
     }
     internal bool HasDrawing => _drawing.Drawing is { Children.Count: > 0 };
 
-    private bool CanDraw => IsLoaded && IsVisible && !Dispatcher.HasShutdownStarted;
+    private bool CanDraw => IsLoaded && IsVisible &&
+        _host?.WindowState != WindowState.Minimized && !Dispatcher.HasShutdownStarted;
+
+    private void OnHostStateChanged(object? sender, EventArgs e) => SynchronizeLifetime();
+
+    private void DetachHost()
+    {
+        if (_host != null) _host.StateChanged -= OnHostStateChanged;
+        _host = null;
+    }
 
     private void SynchronizeLifetime()
     {
@@ -110,7 +130,7 @@ public sealed class BoardScanVisual : FrameworkElement
         _photo = null;
         _photoAttempted = false;
     }
-    // Only the trusted, optional assembly resource is decoded. Nothing is
+    // Only the trusted embedded assembly resource is decoded. Nothing is
     // fetched from disk paths supplied by the user or from the network.
     private BitmapSource? GetPhoto()
     {

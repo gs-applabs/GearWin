@@ -107,6 +107,15 @@ internal static class BoardVisualNativeAudit
             if (!SystemParameters.HighContrast && !board.HasDecodedPhoto)
                 failures.Add("MOBO High profile: photo did not return");
 
+            host.WindowState = WindowState.Minimized;
+            pump(80);
+            if (board.HasDrawing || board.HasDecodedPhoto || board.HasActiveSubscriptions || board.HasPendingRefresh)
+                failures.Add("MOBO minimized window retained resources");
+            host.WindowState = WindowState.Normal;
+            pump(80);
+            if (!board.HasActiveSubscriptions || (!SystemParameters.HighContrast && !board.HasDecodedPhoto))
+                failures.Add("MOBO restored window did not redraw");
+
             using var process = Process.GetCurrentProcess();
             process.Refresh();
             var beforeCpu = process.TotalProcessorTime;
