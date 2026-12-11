@@ -246,10 +246,47 @@ namespace OptimizerWpf.Services
             ct.ThrowIfCancellationRequested();
             if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id, ct);
+            if (source == "winget" && selectedVersion != null)
+                return await UpgradeExactWingetWithinLeaseAsync(id, selectedVersion, ct);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5), userAction: true);
             if (!started) return (false, null);
             return exitCode == 0 ? (true, null) : (false, DescribeRunFailure(exitCode));
+        }
+
+        internal static bool IsExactWingetVersion(string? version) =>
+            version != null && version.Length <= 128 &&
+            Regex.IsMatch(version, @"\A[A-Za-z0-9][A-Za-z0-9._+~:-]*\z") &&
+            !string.Equals(version, "Unknown", StringComparison.OrdinalIgnoreCase);
+
+        internal static bool VerifyWingetVersion(string id, string version, string output, int exitCode, bool started)
+        {
+            if (!started || exitCode != 0 || !IsExactWingetVersion(version)) return false;
+            var rows = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "winget");
+            return rows.Count == 1 && string.Equals(rows[0].Id, id, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(rows[0].CurrentVersion, version, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<(bool Ok, string? Reason)> UpgradeExactWingetWithinLeaseAsync(string id, string version, CancellationToken ct)
+        {
+            if (!IsExactWingetVersion(version)) return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            string list = $"list --id \"{id}\" --exact --source winget --accept-source-agreements --disable-interactivity";
+            ct.ThrowIfCancellationRequested();
+            var before = await RunToolAsync("winget.exe", list, TimeSpan.FromSeconds(60), closeInput: true);
+            if (VerifyWingetVersion(id, version, before.Output, before.ExitCode, before.Started)) return (true, null);
+            if (InterpretMigrationPresence(id, before.Output, before.ExitCode, before.Started) != MigrationPresence.Present)
+                return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            // Confirm the same target is still advertised; never downgrade a newer install.
+            var rows = ParseWingetTable(before.Output, requireExplicitSource: true, scopedSource: "winget");
+            if (rows.Count != 1 || !string.Equals(rows[0].AvailableVersion, version, StringComparison.OrdinalIgnoreCase))
+                return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            ct.ThrowIfCancellationRequested();
+            var (fileName, arguments) = GetUpgradeCommandForSource("winget", id);
+            var result = await RunToolAsync(fileName, arguments + $" --version \"{version}\"", TimeSpan.FromMinutes(5), userAction: true);
+            if (!result.Started || result.ExitCode != 0) return (false, DescribeRunFailure(result.ExitCode));
+            var after = await RunToolAsync("winget.exe", list, TimeSpan.FromSeconds(60), closeInput: true);
+            return VerifyWingetVersion(id, version, after.Output, after.ExitCode, after.Started)
+                ? (true, null) : (false, LanguageService.T("Mig_ResultUnconfirmed"));
         }
 
         // ΑΣΦΑΛΕΙΑ: τα ids των npm/pnpm/scoop/gem/composer/pip/cargo/dotnet/choco προέρχονται από την ΕΞΟΔΟ εξωτερικών

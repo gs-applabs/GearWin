@@ -11,6 +11,14 @@ namespace OptimizerWpf.Tests
     // 6.9.8: ροή ενημέρωσης (επανασάρωση, ενιαίο τελικό μήνυμα), εικονίδια Edge/Teams, ελαφρύτερες σαρώσεις αρχείων.
     public class UpdateFlowTests
     {
+        [Theory]
+        [InlineData("1.2.3", true)]
+        [InlineData("Unknown", false)]
+        [InlineData("1.0\\", false)]
+        [InlineData("1.0 --force", false)]
+        public void ExactWingetVersionRejectsAmbiguousArguments(string value, bool expected) =>
+            Assert.Equal(expected, WingetService.IsExactWingetVersion(value));
+
         [Fact]
         public void SevenHealthProbesKeepUnknownSeparateFromConfirmedFailure()
         {
