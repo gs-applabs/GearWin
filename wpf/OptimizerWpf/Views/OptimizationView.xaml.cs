@@ -905,11 +905,13 @@ namespace OptimizerWpf.Views
                     {
                         case StoreUpdateOutcome.Updated:
                         case StoreUpdateOutcome.AlreadyCurrent:
+                            DriverHistoryService.Record(row.Update.Name, row.Update.Source, outcome.ToString());
                             Ok(row, row.Update.Name); RemoveUpdateRow(row); break;
                         default:
                             // Preserve the row and distinguish a failed or unconfirmed update.
                             var storeReason = LanguageService.T(outcome == StoreUpdateOutcome.Failed
                                 ? "Store_UpdateFailed" : "Store_UpdateUnconfirmed");
+                            DriverHistoryService.Record(row.Update.Name, row.Update.Source, outcome.ToString());
                             Fail(row, row.Update.Name + " [" + storeReason + "]"); break;
                     }
                     continue;
@@ -919,6 +921,8 @@ namespace OptimizerWpf.Views
                 try { (ok, reason) = await WingetService.UpgradeDetailedAsync(row.Update, installCts.Token); }
                 catch (OperationCanceledException) when (installCts.IsCancellationRequested) { interrupted = row.Update.Name; break; }
                 catch (Exception ex) { ok = false; reason = UserError.Text(ex); }
+                DriverHistoryService.Record(row.Update.Name, row.Update.Source,
+                    ok ? (row.Update.Source == "winget" ? "target version verified: " + row.Update.AvailableVersion : IsWindowsSource(row.Update) ? "WUA reported success; activation not verified" : "provider reported success") : "failed or unconfirmed");
                 if (ok) { Ok(row, row.Update.Name); RemoveUpdateRow(row); }
                 else { Fail(row, reason == null ? row.Update.Name : $"{row.Update.Name} [{reason}]"); }
             }
@@ -1030,7 +1034,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex) { done = false; problem = UserError.Text(ex); }
                 DriverHistoryService.Record(row.Title, row.WuUpdate != null ? "Windows Update" : "Microsoft Update Catalog",
-                    !done ? "failed" : row.WuUpdate != null ? "installed" : "accepted; active version not necessarily verified");
+                    !done ? "failed" : row.WuUpdate != null ? "WUA reported success; activation not verified" : "accepted; active version not necessarily verified");
                 if (done) { okNames.Add(row.Title); _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); } else failNames.Add(problem == null ? row.Title : row.Title + " · " + problem);
             }
             scope.EndKeySuffix("Opt_FilterDrivers", $": {okNames.Count} / {rows.Count}" + (failNames.Count > 0 ? $" ({failNames.Count})" : ""));
@@ -1431,9 +1435,9 @@ namespace OptimizerWpf.Views
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
         {
             var list = DriverHistoryService.Load();
-            var text = list.Count == 0 ? LanguageService.T("Opt_DriverHistoryEmpty")
+            var text = list.Count == 0 ? "—"
                 : string.Join("\n", list.AsEnumerable().Reverse().Take(25).Select(h => $"{h.Time:yyyy-MM-dd HH:mm}  {h.Title} - {h.Source} - {h.Result}"));
-            ThemedMessageBox.Show(text, LanguageService.T("Opt_DriverHistoryBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
+            ThemedMessageBox.Show(text, LanguageService.T("Opt_SectionUpdates") + " · " + LanguageService.T("Home_RecentActivitySeeAll"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         // 6.9.3: κουμπί «Εγκατάσταση SDI core» δίπλα στον κατασκευαστή (εμφανίζεται μόνο όταν λείπει το SDIO)

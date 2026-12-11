@@ -726,3 +726,5 @@ Five existing probes weighted 25/20/30/10/15 (disk/reboot/AV/startup/recovery); 
 
 ### SU PASS05 — verified live WUA and exact WinGet transaction evidence
 PASS04 live 48753428877 and 48753653420 passed both Windows runners, real Windows rows 2/4 and 3/4 respectively; no drivers offered, no mutation. Focused 48753428652 and 48753653414 each 2255 passed, 1 layout failure, 117 migration passed. Restore one-row toolbar contract. Selected WinGet updates bind exact version and verify installed inventory before/after; ambiguous, stale or unconfirmed remains visible. Native and focus tests of new commit pending. No new historical criterion credit or complete SU package claim.
+
+- PASS05 follow-through: extend existing driver history rather than a second storage mechanism, record selected app/Store/WUA outcomes and exact verified WinGet target where available. Retain original filename/schema, use shared bounded atomic history writer and interprocess lease. UI uses existing localized full-history label. Existing installer result vs actual activation distinguished. No full package closure.

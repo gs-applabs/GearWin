@@ -54,7 +54,7 @@
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkShowPreview" Content="{tr:Tr Opt_ShowPreviewDrivers}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,16,6" Checked="DriverFilter_Changed" Unchecked="DriverFilter_Changed"/>
                         <ComboBox x:Name="ComboVendor" MinWidth="220" Margin="0,0,8,6" SelectionChanged="DriverFilter_Changed" AutomationProperties.Name="{tr:Tr Opt_AllVendors}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDriverHistory" Content="{tr:Tr Opt_DriverHistoryBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnDriverHistory_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDriverHistory" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnDriverHistory_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnInstallSdi" Content="{tr:Tr Opt_SdioInstallBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnInstallSdi_Click" Visibility="Collapsed"/>
                         <StackPanel x:Name="PanelVendorExtraButtons" Orientation="Horizontal" Margin="0,0,0,6"/>
                     </WrapPanel>
