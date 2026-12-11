@@ -66,6 +66,10 @@ namespace OptimizerWpf.Services
             if (!started || exitCode != 0) return null;
             var clean = Regex.Replace(output, @"\x1B\[[0-9;?]*[a-zA-Z]", "").Replace('\r', '\n');
             var rows = ParseWingetTable(clean, requireExplicitSource: true, scopedSource: "winget");
+            // A permissive parse exposes rows discarded because their source is absent or foreign.
+            // Do not certify a partial table even when the CLI omits a total line.
+            if (ParseWingetTable(clean).Count != rows.Count) return null;
+            var explicitEmpty = Regex.IsMatch(clean, @"(?im)^\s*(No applicable upgrade found\.?|No available upgrade found\.?|0 upgrades? available\.?)\s*$");
             if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source) ||
                 string.IsNullOrWhiteSpace(row.CurrentVersion) || !IsExactWingetVersion(row.AvailableVersion) ||
                 row.Id.Contains('…') || row.CurrentVersion.Contains('…') || row.AvailableVersion.Contains('…'))) return null;
@@ -73,9 +77,10 @@ namespace OptimizerWpf.Services
             var totals = Regex.Matches(clean, @"(?im)^\s*(\d+) upgrades? available\.?\s*$");
             if (totals.Count > 1 || (totals.Count == 1 &&
                 (!int.TryParse(totals[0].Groups[1].Value, out int count) || count != rows.Count))) return null;
-            if (rows.Count > 0) return rows;
-            return Regex.IsMatch(clean, @"(?im)^\s*(No applicable upgrade found\.?|No available upgrade found\.?|0 upgrades? available\.?)\s*$")
-                ? Array.Empty<WingetUpdate>() : null;
+            if (rows.Count > 0) return explicitEmpty ? null : rows;
+            // An empty marker must not mask a malformed table.
+            if (Regex.IsMatch(clean, @"(?im)^\s*Name\s+Id\s+Version")) return null;
+            return explicitEmpty ? Array.Empty<WingetUpdate>() : null;
         }
 
         private static async Task<IReadOnlyList<WingetUpdate>?> ReadScopedWingetOffersWithinLeaseAsync(CancellationToken ct)
@@ -143,7 +148,7 @@ namespace OptimizerWpf.Services
             // authoritative for actionable targets and pins; disagreement is evidence,
             // not permission to install an unverified version.
             WingetComComparison? comparison = null;
-            if (includeWindows || !appConfirmed)
+            // App-only retries must retain the same hybrid reconciliation semantics as full scans.
             {
                 var com = await WingetComInventory.ReadAsync(ct);
                 if (com != null)

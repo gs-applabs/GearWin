@@ -28,7 +28,9 @@
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Optimization_SoftwareUpdate}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
-                    <TextBlock x:Name="TxtUpdateReviewSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="Collapsed"/>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="8,6" Margin="0,0,0,6" Visibility="{Binding Visibility, ElementName=TxtUpdateReviewSummary}">
+                        <TextBlock x:Name="TxtUpdateReviewSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    </Border>
                     <TextBlock x:Name="TxtWingetStatus" Text="{tr:Tr Opt_WingetPrompt}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
                     <!-- ΝΕΟ (χρήστης ανέφερε: "δεν βλέπω progress bar"): ορατή μόνο όσο τρέχει σάρωση/
                          αναβάθμιση (IsIndeterminate - το winget CLI δεν εκθέτει πραγματικό ποσοστό
@@ -76,13 +78,13 @@
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                                 <StackPanel Grid.Column="1">
-                                                    <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold">
+                                                    <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding Update.Id}">
                                                         <Run Text="{Binding Update.Name, Mode=OneWay}"/>
                                                         <Run Text=" [ "/>
                                                         <Run Text="{Binding Update.Id, Mode=OneWay}"/>
                                                         <Run Text=" ]"/>
                                                     </TextBlock>
-                                                    <TextBlock Style="{StaticResource SubTextStyle}">
+                                                    <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap">
                                                         <Run Text="{tr:Tr Opt_CurrentVersion}"/>
                                                         <Run Text="{Binding Update.CurrentVersion, Mode=OneWay}"/>
                                                         <Run Text=" &#x2192; "/>
