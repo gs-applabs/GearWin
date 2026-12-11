@@ -110,10 +110,10 @@
          γενικό disk-icon.png). -->
     <Resource Include="Assets\nvme-icon.png" />
     <Resource Include="Assets\ssd-icon.png" />
-    <!-- Optional approved artwork; the vector board remains available without it. -->
+    <!-- The approved photo is a required build input. Low/high-contrast rendering
+         still uses the existing runtime fallback. -->
     <EmbeddedResource Include="Assets\healthcheck\motherboard.png"
-                      LogicalName="GearWin.HealthCheck.Motherboard"
-                      Condition="Exists('Assets\healthcheck\motherboard.png')" />
+                      LogicalName="GearWin.HealthCheck.Motherboard" />
     <PackageReference Include="System.Management" Version="11.0.0" />
     <!-- Approved per-app intro: H.264/AAC copy of the approved master (plays without codec add-ons), no new browser dependency. -->
     <None Update="Assets\intro\intro.mp4;Assets\intro\poster-clean.png;Assets\intro\README.txt"

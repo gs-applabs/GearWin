@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
+using System.ComponentModel;
+using System.Windows.Threading;
 using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views;
@@ -15,13 +17,90 @@ internal enum BoardScanRegion { None = 0, Network = 1, Storage = 2, Memory = 4, 
 public sealed class BoardScanVisual : FrameworkElement
 {
     private BoardScanRegion _active;
+    private readonly DrawingVisual _drawing = new();
     private BitmapSource? _photo;
     private bool _photoAttempted;
+    private bool _subscribed;
+    private readonly object _refreshGate = new();
+    private DispatcherOperation? _pendingRefresh;
+
     public BoardScanVisual()
     {
-        IsVisibleChanged += (_, _) => { if (!IsVisible) ReleasePhoto(); };
-        Unloaded += (_, _) => ReleasePhoto();
+        AddVisualChild(_drawing);
+        Loaded += (_, _) => SynchronizeLifetime();
+        Unloaded += (_, _) => StopDrawing();
+        IsVisibleChanged += (_, _) => SynchronizeLifetime();
+        SizeChanged += (_, _) => RefreshDrawing();
     }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _drawing :
+        throw new ArgumentOutOfRangeException(nameof(index));
+
+    internal bool HasDecodedPhoto => _photo != null;
+    internal bool HasActiveSubscriptions => _subscribed;
+    internal bool HasDrawing => _drawing.Drawing is { Children.Count: > 0 };
+
+    private bool CanDraw => IsLoaded && IsVisible && !Dispatcher.HasShutdownStarted;
+
+    private void SynchronizeLifetime()
+    {
+        if (!CanDraw)
+        {
+            StopDrawing();
+            return;
+        }
+        if (!_subscribed)
+        {
+            lock (_refreshGate) _subscribed = true;
+            PerformanceProfileService.Changed += OnPolicyChanged;
+            SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
+        }
+        RefreshDrawing();
+    }
+
+    private void OnPolicyChanged() => QueueRefresh();
+
+    private void OnSystemParameterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.HighContrast))
+            QueueRefresh();
+    }
+
+    private void QueueRefresh()
+    {
+        lock (_refreshGate)
+        {
+            if (!_subscribed || Dispatcher.HasShutdownStarted ||
+                _pendingRefresh?.Status == DispatcherOperationStatus.Pending) return;
+            _pendingRefresh = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                lock (_refreshGate) _pendingRefresh = null;
+                if (CanDraw) RefreshDrawing();
+            }));
+        }
+    }
+
+    private void StopDrawing()
+    {
+        lock (_refreshGate)
+        {
+            if (_subscribed)
+            {
+                _subscribed = false;
+                PerformanceProfileService.Changed -= OnPolicyChanged;
+                SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+            }
+            _pendingRefresh?.Abort();
+            _pendingRefresh = null;
+        }
+        // RenderOpen replaces the retained WPF drawing as well as clearing our
+        // own BitmapSource reference. A collapsed window must not keep the image
+        // alive via its old render data.
+        using (var context = _drawing.RenderOpen()) { }
+        ReleasePhoto();
+    }
+
     private void ReleasePhoto()
     {
         _photo = null;
@@ -76,12 +155,19 @@ public sealed class BoardScanVisual : FrameworkElement
     {
         if (_active == region) return;
         _active = region;
-        InvalidateVisual();
+        RefreshDrawing();
     }
-    protected override void OnRender(DrawingContext dc)
+
+    private void RefreshDrawing()
     {
-        base.OnRender(dc);
-        if (!IsVisible || ActualWidth <= 0 || ActualHeight <= 0 || SystemParameters.HighContrast) return;
+        if (!CanDraw) return;
+        using var dc = _drawing.RenderOpen();
+        if (SystemParameters.HighContrast)
+        {
+            ReleasePhoto();
+            return;
+        }
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
         var photo = GetPhoto();
         if (photo != null)
         {
