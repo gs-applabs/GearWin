@@ -214,7 +214,7 @@
                 </StackPanel>
             </Border>
 
-            <views:ReportsCard Margin="0,16,0,0"/>
+            <views:DeferredSectionCard CardKey="Reports" Margin="0,16,0,0"/>
 
             <!-- ΝΕΟ - roadmap "Τάση υγείας δίσκου (S.M.A.R.T.)" - στιγμιότυπα στον χρόνο (βλ.
                  DiskHealthHistoryService, καταγράφονται όταν φορτώνει η καρτέλα Σύστημα) ώστε να
@@ -242,7 +242,7 @@
                 </StackPanel>
             </Border>
 
-            <views:RecoveryCards Margin="0,16,0,0"/>
+            <views:DeferredSectionCard CardKey="@Recovery" Margin="0,16,0,0"/>
 
         </StackPanel>
     </ScrollViewer>

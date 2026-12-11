@@ -569,5 +569,59 @@ namespace OptimizerWpf.Tests
                 Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = "Home_HealthScore" }, true));
             });
         }
+
+        [Fact]
+        public void CompositeConstructionInstantiatesOnlyRequestedNestedCards()
+        {
+            RunSta(() =>
+            {
+                var repair = TabLayout.CreateView("Health", deferNestedCards: true);
+                var root = TabLayout.RootPanel(repair)!;
+                Assert.Equal(2, root.Children.OfType<DeferredSectionCard>().Count());
+                Assert.Empty(root.Children.OfType<RecoveryCards>());
+                Assert.Empty(root.Children.OfType<ReportsCard>());
+                Assert.True(TabLayout.ApplySections(repair, "Health", new HashSet<string> { "Repair" }));
+                Assert.Empty(root.Children.OfType<DeferredSectionCard>());
+                Assert.Empty(root.Children.OfType<RecoveryCards>());
+                Assert.Empty(root.Children.OfType<ReportsCard>());
+
+                var tools = TabLayout.CreateView("Health", deferNestedCards: true);
+                Assert.True(TabLayout.ApplySections(tools, "Health", new HashSet<string> { "Reports", "Backups" }));
+                var toolRoot = TabLayout.RootPanel(tools)!;
+                Assert.Single(toolRoot.Children.OfType<ReportsCard>());
+                var recovery = Assert.Single(toolRoot.Children.OfType<RecoveryCards>());
+                Assert.Equal(3, TabLayout.RootPanel(recovery)!.Children.Count);
+
+                var advanced = TabLayout.CreateView("Advanced", deferNestedCards: true);
+                Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
+                Assert.True(TabLayout.ApplySections(advanced, "Advanced", new HashSet<string> { "Benchmark" }));
+                var power = Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
+                Assert.Equal(2, TabLayout.RootPanel(power)!.Children.Count);
+                Assert.Empty(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
+            });
+        }
+
+        [Fact]
+        public void FullViewConstructionKeepsOriginalNestedControlsAndMalformedMarkerFailsClosed()
+        {
+            RunSta(() =>
+            {
+                var health = new HealthView();
+                var root = TabLayout.RootPanel(health)!;
+                Assert.Single(root.Children.OfType<RecoveryCards>());
+                Assert.Single(root.Children.OfType<ReportsCard>());
+                Assert.Empty(root.Children.OfType<DeferredSectionCard>());
+                var advanced = new AdvancedView();
+                Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
+
+                var bad = TabLayout.CreateView("Health", deferNestedCards: true);
+                var panel = TabLayout.RootPanel(bad)!;
+                panel.Children.OfType<DeferredSectionCard>().First().CardKey = "unexpected";
+                var original = panel.Children.Cast<UIElement>().ToArray();
+                Assert.False(TabLayout.ApplySections(bad, "Health", new HashSet<string> { "Repair" }));
+                Assert.Equal(original, panel.Children.Cast<UIElement>().ToArray());
+            });
+        }
+
     }
 }

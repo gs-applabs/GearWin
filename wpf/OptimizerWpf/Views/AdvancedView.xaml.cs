@@ -34,9 +34,12 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _inventoryLifetime;
         private bool _bootReading, _usbReading;
 
-        public AdvancedView()
+        public AdvancedView() : this(false) { }
+
+        internal AdvancedView(bool deferNestedCards)
         {
             InitializeComponent();
+            if (!deferNestedCards) TabLayout.MaterializeAllDeferredCards(this);
             ListGhostDevices.ItemsSource = _ghostDevices;
             ListScheduledTasks.ItemsSource = _scheduledTasks;
             ListWslDistros.ItemsSource = _wslDistros;

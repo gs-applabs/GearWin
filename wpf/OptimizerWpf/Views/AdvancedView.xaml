@@ -272,7 +272,7 @@
                 </StackPanel>
             </Border>
 
-            <views:PowerToolsCards Margin="0,16,0,0"/>
+            <views:DeferredSectionCard CardKey="@PowerTools" Margin="0,16,0,0"/>
 
         </StackPanel>
     </ScrollViewer>

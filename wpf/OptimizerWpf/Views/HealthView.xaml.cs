@@ -27,9 +27,12 @@ namespace OptimizerWpf.Views
 
         private readonly ViewLifetime _lifetime;
 
-        public HealthView()
+        public HealthView() : this(false) { }
+
+        internal HealthView(bool deferNestedCards)
         {
             InitializeComponent();
+            if (!deferNestedCards) TabLayout.MaterializeAllDeferredCards(this);
             _lifetime = new ViewLifetime(this);
             ListRegFindings.ItemsSource = _findings;
             ListRegBackups.ItemsSource = _regBackups;

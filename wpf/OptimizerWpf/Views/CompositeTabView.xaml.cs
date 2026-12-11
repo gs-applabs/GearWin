@@ -143,7 +143,7 @@ namespace OptimizerWpf.Views
             var result = new List<UserControl>();
             foreach (var group in page.Parts.GroupBy(p => p.View))
             {
-                var view = TabLayout.CreateView(group.Key);
+                var view = TabLayout.CreateView(group.Key, deferNestedCards: true);
                 var keep = new HashSet<string>(group.SelectMany(p => p.Sections));
                 if (!TabLayout.ApplySections(view, group.Key, keep))
                     throw new InvalidOperationException("Section layout mismatch: " + group.Key + " / " + page.TitleKey);

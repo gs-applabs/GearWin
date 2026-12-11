@@ -160,18 +160,33 @@ namespace OptimizerWpf
 
         public static IReadOnlyCollection<string> CompositeTags => Pages.Keys.ToList();
 
-        public static UserControl CreateView(string view) => view switch
+        public static UserControl CreateView(string view) => CreateView(view, false);
+
+        internal static UserControl CreateView(string view, bool deferNestedCards) => view switch
         {
             "Optimization" => new OptimizationView(),
-            "Health" => new HealthView(),
+            "Health" => new HealthView(deferNestedCards),
             "Network" => new NetworkView(),
-            "Advanced" => new AdvancedView(),
+            "Advanced" => new AdvancedView(deferNestedCards),
             "System" => new SystemView(),
             "Bloatware" => new BloatwareView(),
             "Tweaks" => new TweaksView(),
             "GamesMedia" => new GamesMediaView(),
             _ => throw new ArgumentException("Unknown view " + view),
         };
+
+        // Standalone callers and full-view XAML tests retain the complete original tree.
+        internal static void MaterializeAllDeferredCards(UserControl view)
+        {
+            var panel = RootPanel(view) ?? throw new InvalidOperationException("Missing section root.");
+            for (int i = 0; i < panel.Children.Count; i++)
+                if (panel.Children[i] is DeferredSectionCard deferred)
+                {
+                    var card = deferred.CreateCard();
+                    panel.Children.RemoveAt(i);
+                    panel.Children.Insert(i, card);
+                }
+        }
 
         public static IReadOnlyCollection<string> ViewsWithSections => RootSections.Keys.ToList();
 
@@ -199,14 +214,27 @@ namespace OptimizerWpf
             var panel = RootPanel(view);
             if (panel == null || panel.Children.Count != map.Length) return false;
 
-            // Validate every nested mapping before removing any card. A stale XAML map
-            // must leave the entire view intact, not silently produce a partial page.
+            // Validate the selected deferred cards off-tree before changing the root.
+            // Unselected cards have no instantiated XAML or native inventory handlers.
+            var materialized = new Dictionary<int, UserControl>();
             for (var i = 0; i < map.Length; i++)
             {
                 var section = map[i];
+                var child = panel.Children[i];
+                if (child is DeferredSectionCard deferred)
+                {
+                    if (section == null || deferred.CardKey != section ||
+                        !DeferredSectionCard.IsKnown(viewKey, section)) return false;
+                    bool requested = section.StartsWith('@')
+                        ? NestedSections.TryGetValue(section, out var parts) && parts.Any(p => p != null && keep.Contains(p))
+                        : keep.Contains(section);
+                    if (!requested) continue;
+                    child = deferred.CreateCard();
+                    materialized.Add(i, (UserControl)child);
+                }
                 if (section == null || !section.StartsWith('@')) continue;
                 if (!NestedSections.TryGetValue(section, out var nested) ||
-                    panel.Children[i] is not UserControl uc ||
+                    child is not UserControl uc ||
                     RootPanel(uc) is not StackPanel inner || inner.Children.Count != nested.Length)
                     return false;
             }
@@ -215,6 +243,17 @@ namespace OptimizerWpf
             {
                 var section = map[i];
                 var child = panel.Children[i];
+                if (child is DeferredSectionCard)
+                {
+                    if (!materialized.TryGetValue(i, out var selected))
+                    {
+                        panel.Children.RemoveAt(i);
+                        continue;
+                    }
+                    panel.Children.RemoveAt(i);
+                    panel.Children.Insert(i, selected);
+                    child = selected;
+                }
                 if (section != null && section.StartsWith('@'))
                 {
                     var nested = NestedSections[section];
