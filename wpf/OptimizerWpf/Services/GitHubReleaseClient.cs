@@ -30,6 +30,17 @@ namespace OptimizerWpf.Services
             Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host == "github.com"
             && string.IsNullOrEmpty(u.UserInfo) && u.IsDefaultPort && OwnerAliases(owner).Any(o => url!.StartsWith(DownloadPrefix(o, repo), StringComparison.Ordinal));
 
+        // Bind the official repository, exact tag and filename, not just a URL prefix.
+        internal static bool IsExactAssetUrl(string? url, string owner, string repo, string tag, string name)
+        {
+            if (!IsRepoDownloadUrl(url, owner, repo) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) ||
+                !SuiteInstallerService.IsPlainFileName(name)) return false;
+            return OwnerAliases(owner).Any(o => string.Equals(uri.AbsolutePath,
+                $"/{o}/{repo}/releases/download/{Uri.EscapeDataString(tag)}/{Uri.EscapeDataString(name)}",
+                StringComparison.Ordinal));
+        }
+
         // Μετονομασία λογαριασμού: ο γνωστός owner ισχύει και με το παλιό και με το νέο όνομα.
         private static string[] OwnerAliases(string owner) => SuiteCatalogService.IsKnownOwner(owner) ? new[] { SuiteCatalogService.Owner, SuiteCatalogService.LegacyOwner } : new[] { owner };
 
@@ -58,7 +69,7 @@ namespace OptimizerWpf.Services
                         if (a.ValueKind != JsonValueKind.Object) continue;
                         var name = a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
                         var url = a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
-                        if (name.Length == 0 || !IsRepoDownloadUrl(url, owner, repo)) continue;
+                        if (!IsExactAssetUrl(url, owner, repo, tag, name)) continue;
                         var size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number &&
                             s.TryGetInt64(out var sz) && sz >= 0 ? sz : 0;
                         var digest = SelfUpdateService.ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);

@@ -611,6 +611,7 @@ namespace OptimizerWpf.Tests
             var app = new SuiteApp("kombos", "Kombos", "Kombos", @"^KombosSetup-.*\.exe$", null, "Kombos", Array.Empty<string>(),
                 new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>());
             var json = ReleaseJson("v1.0.0", sha ?? real, assetUrl: $"https://github.com/{Owner}/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe", assetName: "KombosSetup-1.0.0.exe");
+            json = json.Replace("\"size\":5", "\"size\":" + bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return (app, GitHubReleaseClient.Parse(json, Owner, "Kombos")!, bytes);
         }
 
@@ -693,6 +694,118 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("existing", File.ReadAllText(old));
             }
             finally { Directory.Delete(dir, true); }
+        }
+
+        [Theory]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v2.0.0/KombosSetup-1.0.0.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/Other.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe?download=1")]
+        public void ReleaseAssetMustMatchExactTagAndName(string url)
+        {
+            var json = ReleaseJson("v1.0.0", new string('a',64), assetUrl: url, assetName: "KombosSetup-1.0.0.exe");
+            Assert.Empty(GitHubReleaseClient.Parse(json, Owner, "Kombos")!.Assets);
+        }
+
+        [Fact]
+        public void MultipleMatchingInstallersFailClosed()
+        {
+            var (app, release, _) = Fixture();
+            var first = release.Assets.Single();
+            var second = first with { Name = "KombosSetup-2.0.0.exe",
+                Url = first.Url.Replace("KombosSetup-1.0.0.exe", "KombosSetup-2.0.0.exe") };
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, second } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { second } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, first } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first with { Size = 0 } } }));
+        }
+
+        [Theory]
+        [InlineData("  Setup.exe", true)]
+        [InlineData(" *Setup.exe", true)]
+        [InlineData("", true)]
+        [InlineData("  Other.exe", false)]
+        [InlineData("  Setup.exe\ncomment", false)]
+        public void SidecarDigestMustNameTheInstaller(string suffix, bool accepted)
+        {
+            var hash = new string('a', 64);
+            Assert.Equal(accepted ? hash : null, SuiteInstallerService.ParseInstallerChecksum(hash + suffix, "Setup.exe"));
+            Assert.Equal(hash, SuiteInstallerService.ParseInstallerChecksum("SHA256 (Setup.exe) = " + hash, "Setup.exe"));
+        }
+
+        private sealed class UnknownLengthStream : MemoryStream
+        {
+            public UnknownLengthStream(byte[] bytes) : base(bytes) { }
+            public override bool CanSeek => false;
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(1)]
+        public async Task EvenMatchingHashCannotPublishWrongLength(int delta)
+        {
+            var (app, release, bytes) = Fixture();
+            var asset = release.Assets.Single() with { Size = bytes.Length + delta };
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-size-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // Both known Content-Length and streamed bodies are rejected.
+                foreach (bool streaming in new[] { false, true })
+                {
+                    var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = streaming ? new StreamContent(new UnknownLengthStream(bytes)) : new ByteArrayContent(bytes)
+                    });
+                    await Assert.ThrowsAsync<InvalidDataException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                    Assert.Empty(Directory.GetFiles(dir));
+                }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task CancelledAndOfflineTransferDoNotPublishExecutable()
+        {
+            var (_, release, _) = Fixture();
+            var asset = release.Assets.Single();
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-offline-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var cts = new CancellationTokenSource();
+                cts.Cancel();
+                var handler = new FakeHandler(_ => throw new HttpRequestException("offline"));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler, ct: cts.Token));
+                Assert.Empty(handler.Requests);
+                await Assert.ThrowsAsync<HttpRequestException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                Assert.Empty(Directory.GetFiles(dir));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        // Frozen public metadata only, not a network or install acceptance test.
+        [Theory]
+        [InlineData("opsis", "v3.0.1.3645", "OpsisSetup.exe", 133054326L, "4058f3b1c2b7b051f465ee964a90a3c8012bcbb906b03b14b8538cf12080375b")]
+        [InlineData("newscrawler", "v0.31.0", "OpsisNewsCrawler-Setup.exe", 13527888L, "4718cb73af484d9728e9dfe63a2d240fa1745858cad998c85fdcf660d3cf71e3")]
+        [InlineData("chronikologio", "v1.2.1", "ChronikologioSetup.exe", 416112442L, "5eb58e0e668388b20cf31b7776dd55410583c207df3126b86c0001ebdc52f178")]
+        [InlineData("gearwin", "v7.1.0.2", "GearWin-Setup-7.1.0.2.exe", 101403953L, "56119d1091e9d5fc43cf5615dda2c717fc23ed7ce16972e8ac0988b9e4cb007a")]
+        [InlineData("kombos", "v4.9.9", "KombosSetup-4.9.9.exe", 3304703L, "2fac2d8132c5115a6475d5ce2fde598142a57cf6f2380113505ec75b1009f39c")]
+        [InlineData("mediasuite", "v2.4.2", "OpsisMediaSuite-Setup-2.4.2.exe", 83905997L, "2e82a1b3bcf5bdc2e80c88bff29b691fda03a6d2f288ba1cde3bc419cbe5ad6c")]
+        public async Task PublishedSuiteAssetContractsResolveThroughExistingCatalogue(
+            string id, string tag, string name, long size, string digest)
+        {
+            var app = SuiteCatalogService.LoadEmbedded().Apps.Single(a => a.Id == id);
+            var assetUrl = $"https://github.com/{Owner}/{app.Repo}/releases/download/{tag}/{name}";
+            var json = ReleaseJson(tag, digest, assetUrl: assetUrl, assetName: name)
+                .Replace("\"size\":5", "\"size\":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var release = GitHubReleaseClient.Parse(json, Owner, app.Repo)!;
+            var noNetwork = new FakeHandler(_ => throw new InvalidOperationException("Digest requires no sidecar request"));
+            var item = await SuiteInstallerService.ResolveAsync(app, release, noNetwork);
+            Assert.NotNull(item);
+            Assert.Equal(name, item!.Asset.Name);
+            Assert.Equal(size, item.Asset.Size);
+            Assert.Equal(digest, item.ExpectedSha256);
+            Assert.Empty(noNetwork.Requests);
         }
     }
 }
