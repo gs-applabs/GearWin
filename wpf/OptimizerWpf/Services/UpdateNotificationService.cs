@@ -205,13 +205,21 @@ namespace OptimizerWpf.Services
             bool appsOk = retryOnly && !_appsRetry && UpdatesHubService.AppUpdatesAvailable.HasValue;
             bool driversOk = retryOnly && !_driversRetry && UpdatesHubService.DriverUpdatesAvailable.HasValue;
             bool windowsOk = retryOnly && !_windowsRetry && UpdatesHubService.WindowsUpdatesAvailable.HasValue;
+            DriverScanResult? combinedDrivers = null;
 
             // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
             // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
             if (!windowsOk) try
             {
                 if (Stale()) return;
-                var scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
+                WindowsUpdateScanResult scan;
+                if (!driversOk)
+                {
+                    var combined = await WindowsUpdateService.ScanCombinedAsync(priority, ct);
+                    scan = combined.Windows;
+                    combinedDrivers = combined.Drivers;
+                }
+                else scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
                 if (Stale()) return;
                 var (success, allWinUpdates, winError) = (scan.Success, scan.Updates, scan.Error);
                 // Οι προαιρετικές ενημερώσεις (π.χ. προεπισκοπήσεις) δεν ενοχλούν με ειδοποίηση - εμφανίζονται στη λίστα της καρτέλας.
@@ -258,7 +266,7 @@ namespace OptimizerWpf.Services
             if (!driversOk) try
             {
                 if (Stale()) return;
-                var driverResult = await DriverService.ScanCoordinatedAsync(priority, ct);
+                var driverResult = combinedDrivers ?? await DriverService.ScanCoordinatedAsync(priority, ct);
                 if (Stale()) return;
                 Log($"RunCheckAsync: driver scan found {driverResult.Updates.Count} update(s) (PolicyBlocked={driverResult.PolicyBlocked})");
                 if (!driverResult.PolicyBlocked && driverResult.ScanSucceeded)

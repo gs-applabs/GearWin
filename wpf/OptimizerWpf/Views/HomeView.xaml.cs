@@ -300,6 +300,9 @@ namespace OptimizerWpf.Views
             TxtUpdatesAppsCount.ToolTip = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
             TxtUpdatesDriversCount.ToolTip = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
             TxtUpdatesWindowsCount.ToolTip = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
+            TxtUpdatesAppsTime.Text = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
+            TxtUpdatesDriversTime.Text = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
+            TxtUpdatesWindowsTime.Text = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
         }
 
         private static string UpdateTimestamp(DateTime? value) => value.HasValue
