@@ -1,15 +1,23 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
-**Μοναδική ενεργή πηγή κατάστασης για το build 7.1.0.2:** αυτό το ROADMAP.md στο master (βλ. §0· το 7.1.0.2 κυκλοφόρησε 2026-12-10). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
+**Μοναδική ενεργή πηγή κατάστασης για το build 7.1.0.3:** αυτό το ROADMAP.md στο master (βλ. §0· το 7.1.0.3 κυκλοφόρησε 2026-12-11). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
 
-## 0. Released 7.1.0.2 — 2026-12-10 (supersedes the candidate notes in §0a)
+## 0. Released 7.1.0.3 — 2026-12-11
+- Release [v7.1.0.3](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.0.3) = master/tag 33acdc4, published on the owner's instruction (automatic release once all checks passed). Asset is the certification-built installer, SHA256 `f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b`, unsigned; download re-verified.
+- Changes over 7.1.0.2: wrong password no longer freezes the password-manager dialog; Version History no longer calls the published build a candidate (closes the 7.1.0.2 known issue below).
+- PASS on 33acdc4: certification [48704383681](https://github.com/gs-applabs/GearWin/actions/runs/48704383681) (UI sweep 364 pages x2 servers 0 failures, reinstall 13/13 x2, boot-clone, startup, 300-min endurance normal+tray), installer-e2e 48704388892, recovery-vm 48704393794, development checks 48704399568, linux-distros 48704404546, product snapshots 48704409495, UMP01 48704413763, endurance 48704417828, security-scan 48704421845. Local desktop tests 2053/2053.
+- Input-delay probe (opt-in GEARWIN_UI_STALL, non-elevated, owner PC): worst 783 ms at startup, pages up to 265 ms, no scroll/resize delay >=100 ms. Elevated run and system-changing buttons NOT RUN.
+- Observation: window-mode private memory sits at either ~115 or ~175 MiB on hosted runners, in both 7.1.0.2 and 7.1.0.3 (startup and endurance jobs), flat within each run. Cause not investigated.
+- NOT VERIFIED: intro playback on a normal PC; client Windows acceptance of the released file; physical hardware; ARM; 8/24-hour endurance.
+
+## 0-prev. Released 7.1.0.2 — 2026-12-10 (supersedes the candidate notes in §0a)
 - Release [v7.1.0.2](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.0.2) = master/tag b4a709d (PR #17 merged by fast-forward), published on the owner's instruction. Asset is the certification-built installer, SHA256 `56119d1091e9d5fc43cf5615dda2c717fc23ed7ce16972e8ac0988b9e4cb007a`, unsigned; download re-verified.
 - PASS on b4a709d: certification [48468199137](https://github.com/gs-applabs/GearWin/actions/runs/48468199137) (UI sweep 364 pages x2 servers 0 failures, reinstall 13/13 x2, boot-clone, startup, 300-min endurance normal+tray), installer-e2e 48468202864, recovery-vm 48468206175, development checks 48468209222, linux-distros 48468213171, product snapshots 48468217126, UMP01 48468221072, endurance 48468224603, security-scan 48468227907. Local desktop tests 2052/2052.
 - 4c9b3ad (previous 7.1.0 build 7.1.0.2): its endurance run, still running at that release, later succeeded.
 - Added over the PR #17 set: MP4 intro (owner's R6 package) with poster fallback and start blocking, Skip button styling, setup final launch keeps elevation (error 740), uninstall removes the nightly task, licence wrapping, status-bar language fix.
 - Owner confirmed on own PC, on an earlier branch build with the previous video: intro played; error 740 gone.
 - NOT VERIFIED: R6 video playback on a normal PC; client Windows acceptance of the released file; physical hardware; ARM; 8/24-hour endurance.
-- KNOWN ISSUE in the released build: Help > Version History still presents 7.1.0.2 as a "development candidate ... not a final release" (VerHist_CandidateDesc, CandidateHistoryLabel, Release6911Tests and the CHANGELOG 'Unreleased' heading encode this). Fix all four together in the next build.
+- KNOWN ISSUE in the released build: Help > Version History still presents 7.1.0.2 as a "development candidate ... not a final release" (VerHist_CandidateDesc, CandidateHistoryLabel, Release6911Tests and the CHANGELOG 'Unreleased' heading encode this). FIXED in 7.1.0.3.
 - Open follow-up: the other apps still lack the owner's splash and welcome-guide behaviour (spec kept outside this repo).
 
 ## 0a. History: 7.1.0.2 candidate — 2026-12-09
