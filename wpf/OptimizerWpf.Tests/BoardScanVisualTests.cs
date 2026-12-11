@@ -13,4 +13,13 @@ public class BoardScanVisualTests
     [InlineData("Unknown", 0)]
     public void OnlyRelatedRealStagesHaveARegion(string key, int expected)
         => Assert.Equal((BoardScanRegion)expected, BoardScanVisual.RegionForStage(key));
+
+    [Fact]
+    public void SharedThermalReadLightsOnlyItsThreeRelatedRegions()
+    {
+        Assert.Equal(BoardScanRegion.Cpu | BoardScanRegion.Gpu | BoardScanRegion.Memory,
+            BoardScanVisual.ThermalSnapshotRegions);
+        Assert.Equal(BoardScanRegion.None, BoardScanVisual.ThermalSnapshotRegions &
+            (BoardScanRegion.Network | BoardScanRegion.Storage));
+    }
 }

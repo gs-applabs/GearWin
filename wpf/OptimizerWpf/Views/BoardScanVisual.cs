@@ -6,7 +6,8 @@ namespace OptimizerWpf.Views;
 
 // Conceptual regions, not detected physical slots. Internet connectivity is
 // not a physical NIC diagnostic. No timers, polling, effects or render loop.
-internal enum BoardScanRegion { None, Network, Storage, Memory }
+[Flags]
+internal enum BoardScanRegion { None = 0, Network = 1, Storage = 2, Memory = 4, Cpu = 8, Gpu = 16 }
 
 public sealed class BoardScanVisual : FrameworkElement
 {
@@ -17,6 +18,11 @@ public sealed class BoardScanVisual : FrameworkElement
         "HealthCheck_StageSpace" => BoardScanRegion.Storage,
         _ => BoardScanRegion.None
     };
+    // The existing shared snapshot reads all three groups; never pretend
+    // that its internal individual native reads expose separate progress.
+    internal const BoardScanRegion ThermalSnapshotRegions =
+        BoardScanRegion.Cpu | BoardScanRegion.Gpu | BoardScanRegion.Memory;
+
     internal void SetActive(BoardScanRegion region)
     {
         if (_active == region) return;
@@ -32,14 +38,11 @@ public sealed class BoardScanVisual : FrameworkElement
         dc.PushTransform(new MatrixTransform(scale, 0, 0, scale,
             (ActualWidth - 520 * scale) / 2, (ActualHeight - 310 * scale) / 2));
         dc.DrawDrawing(Art.Board);
-        var aura = _active switch
-        {
-            BoardScanRegion.Network => Art.NetworkAura,
-            BoardScanRegion.Storage => Art.StorageAura,
-            BoardScanRegion.Memory => Art.MemoryAura,
-            _ => null
-        };
-        if (aura != null) dc.DrawDrawing(aura);
+        if ((_active & BoardScanRegion.Network) != 0) dc.DrawDrawing(Art.NetworkAura);
+        if ((_active & BoardScanRegion.Storage) != 0) dc.DrawDrawing(Art.StorageAura);
+        if ((_active & BoardScanRegion.Memory) != 0) dc.DrawDrawing(Art.MemoryAura);
+        if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(Art.CpuAura);
+        if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(Art.GpuAura);
         dc.Pop();
     }
 
@@ -62,11 +65,14 @@ public sealed class BoardScanVisual : FrameworkElement
         private static readonly Geometry Network = G("M 71,58 L 130,47 130,139 71,151 Z");
         private static readonly Geometry Storage = G("M 309,170 L 432,147 432,174 309,197 Z");
         private static readonly Geometry Memory = G("M 336,47 L 392,37 392,136 336,146 Z");
+        private static readonly Geometry Cpu = G("M 192,88 L 301,68 316,80 316,147 207,168 192,156 Z");
+        private static readonly Geometry Gpu = G("M 96,190 L 295,154 310,169 310,228 111,263 96,249 Z");
         private static readonly Brush Metal = MakeMetal();
         private static readonly Brush Dark = B("#263440"), Edge = B("#111B23");
         private static readonly Pen Trim = P("#788D99",1.2), Trace = P("#85734B",0.8), Fine = P("#4C626F",1);
         internal static readonly DrawingGroup Board = MakeBoard();
-        internal static readonly DrawingGroup NetworkAura = Aura(Network), StorageAura = Aura(Storage), MemoryAura = Aura(Memory);
+        internal static readonly DrawingGroup NetworkAura = Aura(Network), StorageAura = Aura(Storage), MemoryAura = Aura(Memory),
+            CpuAura = Aura(Cpu), GpuAura = Aura(Gpu);
         private static Brush MakeMetal()
         {
             var b = new LinearGradientBrush(Color.FromRgb(188,202,210), Color.FromRgb(49,65,77),65);
