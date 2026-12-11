@@ -1,5 +1,7 @@
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable CI test host only' }
+. (Join-Path $PSScriptRoot 'home-heap-stat-parser.ps1')
+Test-HomeHeapStatisticsParser
 $out = Join-Path $env:RUNNER_TEMP 'gearwin-root-evidence'
 $work = Join-Path $env:RUNNER_TEMP 'gearwin-root-private'
 New-Item -ItemType Directory -Force $out,$work | Out-Null
@@ -34,13 +36,15 @@ try {
     $stat = & $tool analyze $dump -c 'dumpheap -type OptimizerWpf.Views.HomeView -stat' -c exit
     if ($LASTEXITCODE -ne 0) { throw 'Heap statistics failed' }
     $stat | Set-Content (Join-Path $out 'home-heap-stat.txt')
-    $match = [regex]::Match(($stat -join [Environment]::NewLine), '(?m)^\s*([0-9a-fA-F]+)\s+[\d,]+\s+[\d,]+\s+OptimizerWpf\.Views\.HomeView\s*$')
-    if ($match.Success) {
-        $mt = $match.Groups[1].Value
-        $objects = & $tool analyze $dump -c "dumpheap -mt $mt -short" -c exit
-        if ($LASTEXITCODE -ne 0) { throw 'Object enumeration failed' }
-        $addresses = @($objects | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-fA-F]{8,16}$' })
-        if ($addresses.Count -eq 0) { throw 'No addresses for reported HomeView type' }
+    $parsed = Read-HomeHeapStatistics $stat
+    if ($parsed.ExactCount -gt 0) {
+        $addresses = @(foreach ($row in $parsed.Exact) {
+            $objects = & $tool analyze $dump -c "dumpheap -mt $($row.MT) -short" -c exit
+            if ($LASTEXITCODE -ne 0) { throw 'Object enumeration failed' }
+            $objects | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-fA-F]{8,16}$' }
+        })
+        $addresses = @($addresses | Sort-Object -Unique)
+        if ($addresses.Count -ne $parsed.ExactCount) { throw 'Exact HomeView address count mismatch' }
         $failures = @()
         & $tool analyze $dump -c 'help gcroot' -c exit | Set-Content (Join-Path $out 'gcroot-help.txt')
         foreach ($address in $addresses | Select-Object -First 16) {
@@ -59,9 +63,9 @@ try {
         }
         "HomeView objects: $($addresses.Count); roots sampled: $([Math]::Min(16,$addresses.Count)); failures: $($failures.Count)" | Set-Content (Join-Path $out 'summary.txt')
         if ($failures.Count -gt 0) { throw "gcroot failed for: $($failures -join ', ')" }
-    } elseif (($stat -join ' ') -match 'Total\s+0\s+objects') {
-        'No HomeView objects reported' | Set-Content (Join-Path $out 'summary.txt')
-    } else { throw 'Unrecognized SOS heap statistics format; inspect report' }
+    } else {
+        "Exact HomeView objects: 0; filtered helper/other objects: $($parsed.FilteredCount)" | Set-Content (Join-Path $out 'summary.txt')
+    }
     if (!$proc.WaitForExit(60000) -or $proc.ExitCode -ne 0) { throw 'Diagnostic navigation test did not complete successfully' }
 } finally {
     New-Item -ItemType File -Force (Join-Path $work 'release.txt') | Out-Null
