@@ -39,10 +39,20 @@ $candidates = @(
 $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'ISCC.exe (Inno Setup 7 or 6) not found.' }
 
+[xml]$project = Get-Content -LiteralPath $proj -Raw
+$versions = @($project.SelectNodes('/Project/PropertyGroup/Version'))
+if ($versions.Count -ne 1) { throw 'Expected exactly one application version' }
+$version = $versions[0].InnerText
+. "$root/tools/installer-release-manifest.ps1"
+$name = Get-GearWinCandidateName $version
+$expectedSetup = Join-Path $root "installer/Output/$name"
+if (Test-Path -LiteralPath $expectedSetup) { Remove-Item -LiteralPath $expectedSetup -Force }
 Write-Host '== Inno Setup ==' -ForegroundColor Cyan
 & $iscc $iss
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed.' }
 
-Get-ChildItem (Join-Path $root 'installer\Output') -Filter 'GearWin-Setup-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object {
-    Write-Host ("OK: " + $_.FullName) -ForegroundColor Green
-}
+$setup = Get-Item -LiteralPath $expectedSetup
+$commit = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify installer source commit' }
+$null = New-GearWinReleaseManifest (Split-Path -Parent $setup.FullName) $version $commit ''
+Write-Host ("OK: " + $setup.FullName) -ForegroundColor Green
