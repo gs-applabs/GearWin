@@ -94,6 +94,7 @@ namespace OptimizerWpf.Services
         // ανεξάρτητη ταυτότητα υπάρχει ακόμα ανά tweak). Αποδεκτός συμβιβασμός για ένα "Μεσαίο" χαρακτηριστικό.
         public System.Collections.Generic.List<string> PinnedTweakKeys { get; set; } = new();
         public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> SkinQuickActionOrder { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> SkinQuickActionHidden { get; set; } = new();
         // Game identities are provider-scoped, not localized tweak labels.
         public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
         public bool GameLibraryGrid { get; set; }

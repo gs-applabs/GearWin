@@ -201,6 +201,13 @@ namespace OptimizerWpf.Views
                 await NavigateAsync(item.DataContext as DiskSubfolderSize);
         }
 
+        private async void Results_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Enter || !CanNavigate(ListResults.SelectedItem as DiskSubfolderSize)) return;
+            e.Handled = true;
+            await NavigateAsync(ListResults.SelectedItem as DiskSubfolderSize);
+        }
+
         private void Results_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             if (e.OriginalSource is DependencyObject source &&

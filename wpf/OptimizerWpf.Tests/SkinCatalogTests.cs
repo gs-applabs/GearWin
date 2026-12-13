@@ -121,6 +121,29 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void HiddenShortcutsAreBoundedCanonicalPersistedAndRestorable()
+    {
+        foreach (var skin in SkinCatalog.All)
+        {
+            var routes = SkinCatalog.QuickActions(skin.ThemeName).Select(x => x.Route).ToArray();
+            var hidden = OptimizerWpf.Views.SkinQuickActions.NormalizeHidden(skin.ThemeName,
+                new[] { "Invalid#99", routes[0] }.Concat(routes));
+            Assert.Equal(routes.Length - 1, hidden.Count);
+            Assert.Equal(routes.Take(routes.Length - 1), hidden);
+            Assert.Empty(OptimizerWpf.Views.SkinQuickActions.NormalizeHidden(skin.ThemeName, null));
+            var settings = new OptimizerWpf.Services.AppSettings();
+            settings.SkinQuickActionHidden[skin.ThemeName] = hidden.ToList();
+            var restored = OptimizerWpf.Services.AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+            Assert.Equal(hidden, restored.SkinQuickActionHidden[skin.ThemeName]);
+        }
+        foreach (var language in OptimizerWpf.Services.LanguageService.AllTranslations.Values)
+        {
+            Assert.True(language.ContainsKey("Home_QuickHide"));
+            Assert.True(language.ContainsKey("Home_QuickRestore"));
+        }
+    }
+
+    [Fact]
     public void EverySkinHasUniqueNameAndAMatchingThemePair()
     {
         Assert.Equal(SkinCatalog.All.Count, SkinCatalog.All.Select(s => s.ThemeName).Distinct().Count());

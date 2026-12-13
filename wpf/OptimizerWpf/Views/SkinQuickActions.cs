@@ -63,6 +63,38 @@ public sealed class SkinQuickActions : Border
         return result;
     }
 
+    internal static IReadOnlyList<string> NormalizeHidden(string theme, IEnumerable<string>? routes)
+    {
+        var known = SkinCatalog.QuickActions(theme).Select(a => a.Route).ToArray();
+        return (routes ?? Array.Empty<string>()).Take(32).Where(r => known.Contains(r, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal).Take(Math.Max(0, known.Length - 1)).ToArray();
+    }
+
+    private void ChangeVisibility(string theme, string route, bool restore)
+    {
+        var settings = AppSettingsService.Current;
+        var previous = settings.SkinQuickActionHidden;
+        var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var skin in SkinCatalog.All)
+            if (previous != null && previous.TryGetValue(skin.ThemeName, out var saved))
+                next[skin.ThemeName] = NormalizeHidden(skin.ThemeName, saved).ToList();
+        if (restore) next.Remove(theme);
+        else
+        {
+            next.TryGetValue(theme, out var saved);
+            next[theme] = NormalizeHidden(theme, (saved ?? new List<string>()).Append(route)).ToList();
+        }
+        settings.SkinQuickActionHidden = next;
+        if (!AppSettingsService.TrySave())
+        {
+            settings.SkinQuickActionHidden = previous;
+            StatusService.ReportKey("Adv_Failed");
+            return;
+        }
+        Refresh();
+        _actions.Children.OfType<Button>().FirstOrDefault()?.Focus();
+    }
+
     private void ChangeOrder(string theme, string route, int direction, bool reset)
     {
         var settings = AppSettingsService.Current;
@@ -76,9 +108,14 @@ public sealed class SkinQuickActions : Border
         {
             next.TryGetValue(theme, out var saved);
             var order = OrderedActions(theme, saved).Select(a => a.Route).ToList();
-            var index = order.IndexOf(route);
-            if (index < 0 || index + direction < 0 || index + direction >= order.Count) return;
-            (order[index], order[index + direction]) = (order[index + direction], order[index]);
+            List<string>? hidden = null;
+            settings.SkinQuickActionHidden?.TryGetValue(theme, out hidden);
+            var visible = order.Where(r => !NormalizeHidden(theme, hidden).Contains(r)).ToList();
+            var index = visible.IndexOf(route);
+            if (index < 0 || index + direction < 0 || index + direction >= visible.Count) return;
+            var first = order.IndexOf(route);
+            var second = order.IndexOf(visible[index + direction]);
+            (order[first], order[second]) = (order[second], order[first]);
             next[theme] = order;
         }
         settings.SkinQuickActionOrder = next;
@@ -99,7 +136,10 @@ public sealed class SkinQuickActions : Border
         var language = LanguageService.Current;
         List<string>? saved = null;
         if (theme != null) AppSettingsService.Current.SkinQuickActionOrder?.TryGetValue(theme, out saved);
-        var actions = OrderedActions(theme, saved);
+        List<string>? hidden = null;
+        if (theme != null) AppSettingsService.Current.SkinQuickActionHidden?.TryGetValue(theme, out hidden);
+        var excluded = theme == null ? Array.Empty<string>() : NormalizeHidden(theme, hidden);
+        var actions = OrderedActions(theme, saved).Where(a => !excluded.Contains(a.Route)).ToList();
         var signature = string.Join("|", actions.Select(a => a.Route));
         if (_theme == theme && _language == language && _orderSignature == signature) return;
         _theme = theme;
@@ -162,6 +202,12 @@ public sealed class SkinQuickActions : Border
                 AddMenu("Home_QuickEarlier", -1, index > 0);
                 AddMenu("Home_QuickLater", 1, index + 1 < actions.Count);
                 AddMenu("Network_ResetDefaults", 0, true, true);
+                var hide = new MenuItem { Header = LanguageService.T("Home_QuickHide"), IsEnabled = actions.Count > 1 };
+                hide.Click += (_, _) => ChangeVisibility(theme, action.Route, false);
+                menu.Items.Add(hide);
+                var restore = new MenuItem { Header = LanguageService.T("Home_QuickRestore"), IsEnabled = excluded.Count > 0 };
+                restore.Click += (_, _) => ChangeVisibility(theme, action.Route, true);
+                menu.Items.Add(restore);
                 button.ContextMenu = menu;
             }
             _actions.Children.Add(button);
