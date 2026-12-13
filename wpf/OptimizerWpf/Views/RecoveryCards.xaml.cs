@@ -125,9 +125,11 @@ namespace OptimizerWpf.Views
             BackupControls.IsEnabled = false;
             TxtBackupStatus.Text = "";
             int generation = _viewGeneration;
+            using var activity = StatusService.BeginKeyScope("Backup_ViewVersionsButton");
             try
             {
                 var (success, output) = await BackupService.GetBackupVersionsAsync(targetDrive);
+                activity.EndKey(!success ? "Backup_Failed" : string.IsNullOrWhiteSpace(output) ? "Backup_NoVersionsFound" : "Recovery_BackupCatalogRead");
                 if (!IsLoaded || generation != _viewGeneration) return;
                 if (!success) TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
                 ListBackupVersions.ItemsSource = new[] { string.IsNullOrWhiteSpace(output)
@@ -135,6 +137,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded && generation == _viewGeneration)
                 {
                     TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
@@ -169,18 +172,19 @@ namespace OptimizerWpf.Views
                 DefaultExt = ".zip", AddExtension = true, OverwritePrompt = true
             };
             if (picker.ShowDialog() != true) return;
+            using var busy = StatusService.BeginKeyScope("Recovery_ExportingKit");
             try
             {
                 button.IsEnabled = false;
-                using var busy = StatusService.BeginKeyScope("Recovery_ExportingKit");
                 string destination = picker.FileName;
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     RecoveryKitExporter.Export(folder, destination)));
-                TxtBackupStatus.Text = "Offline recovery kit exported: " + picker.FileName +
-                    ". Boot Linux Live separately; read the included README for clone, partition image and experimental restore.";
+                busy.EndFormat("Recovery_KitExported", destination);
+                TxtBackupStatus.Text = string.Format(LanguageService.T("Recovery_KitExported"), destination);
             }
             catch (System.Exception ex)
             {
+                busy.EndParts(UserError.StatusParts(ex));
                 ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { button.IsEnabled = true; }
@@ -190,17 +194,20 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button button) return;
             button.IsEnabled = false;
-            TxtBackupStatus.Text = "Checking WinRE (read-only)...";
+            TxtBackupStatus.Text = LanguageService.T("Recovery_WinReStatusTip");
+            using var activity = StatusService.BeginKeyScope("Recovery_WinReStatus");
             try
             {
                 var result = await RecoveryMetadataProbe.WinReAsync();
-                string output = result.Success ? result.Output : "WinRE status unavailable: " + result.Output;
+                activity.EndKey(result.Success ? "Recovery_WinReRead" : "Health_WinREStatusUnknown");
+                string output = result.Success ? result.Output : LanguageService.T("Health_WinREStatusUnknown") + " " + result.Output;
                 TxtBackupStatus.Text = output;
             }
             catch (System.Exception ex) when (ex is IOException or UnauthorizedAccessException
                                                   or System.ComponentModel.Win32Exception)
             {
-                TxtBackupStatus.Text = "Unable to check WinRE: " + UserError.Text(ex);
+                activity.EndParts(UserError.StatusParts(ex));
+                TxtBackupStatus.Text = LanguageService.T("Health_WinREStatusUnknown") + " " + UserError.Text(ex);
             }
             finally { button.IsEnabled = true; }
         }
@@ -297,7 +304,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
-                busy.EndKey(ok ? "Ready" : "Sys_RestoreFailed");
+                busy.EndKey(ok ? "Recovery_RestoreRequested" : "Sys_RestoreFailed");
+                if (ok && IsLoaded) TxtRestorePointsStatus.Text = LanguageService.T("Recovery_RestoreRequested");
             }
             if (!ok)
             {

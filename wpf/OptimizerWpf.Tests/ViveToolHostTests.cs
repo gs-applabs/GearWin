@@ -31,6 +31,17 @@ public class ViveToolHostTests
     }
 
     [Fact]
+    public void CustomIdsCannotBypassCuratedGroupDependencies()
+    {
+        Assert.False(ViveToolService.HasCompleteCuratedGroups(new[] { "57048231" }, true));
+        Assert.False(ViveToolService.HasCompleteCuratedGroups(new[] { "57048231" }, false));
+        Assert.True(ViveToolService.HasCompleteCuratedGroups(new[] { "57048231", "47205210", "56328729", "48433719" }, true));
+        Assert.False(ViveToolService.HasCompleteCuratedGroups(new[] { "57048231", "47205210", "56328729", "48433719" }, false));
+        Assert.True(ViveToolService.HasCompleteCuratedGroups(new[] { "55994763", "59162732" }, false));
+        Assert.True(ViveToolService.HasCompleteCuratedGroups(new[] { "1234" }, true));
+    }
+
+    [Fact]
     public void UnknownOrMixedStoreNeverAuthorizesMutation()
     {
         Assert.False(ViveToolService.CanChangeObservedConfiguration(ViveConfigurationObservation.Unknown));

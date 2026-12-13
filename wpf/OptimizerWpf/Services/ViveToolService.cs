@@ -491,11 +491,26 @@ namespace OptimizerWpf.Services
                 }
             });
 
+        // Curated groups are documented units, not proof of OS compatibility.
+        internal static bool HasCompleteCuratedGroups(IReadOnlyCollection<string> ids, bool enable)
+        {
+            var requested = ids.ToHashSet(StringComparer.Ordinal);
+            var groups = CuratedFeatures.Select(f => f.Ids).ToArray();
+            foreach (var id in requested)
+            {
+                var containing = groups.Where(group => group.Contains(id, StringComparer.Ordinal)).ToArray();
+                if (containing.Length == 0) continue;
+                if (!enable && containing.Length > 1) return false;
+                if (!containing.Any(group => group.All(requested.Contains))) return false;
+            }
+            return true;
+        }
+
         internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
         {
             var values = ids.Distinct(StringComparer.Ordinal).ToArray();
             if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)) ||
-                (!enable && values.Any(id => CuratedFeatures.Count(f => f.Ids.Contains(id)) > 1)))
+                !HasCompleteCuratedGroups(values, enable))
                 return Task.FromResult(ViveMutationOutcome.Refused);
             return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
             {
