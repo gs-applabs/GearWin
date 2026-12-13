@@ -56,7 +56,7 @@ namespace OptimizerWpf.Services
                     store.SetRawBatch((KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0"));
                     break;
                 case ReleaseFetchStatus.NotModified:
-                    if (etag == null || cachedTag == null)
+                    if (etag == null || cachedTag == null || !CacheMatchesRequest(cached, store.Snapshot()))
                         return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
                     tag = cachedTag;
                     cached.TryGetValue(KeyPage, out var cachedPage);
@@ -72,6 +72,18 @@ namespace OptimizerWpf.Services
             notificationState.TryGetValue(KeyBalloon, out var notified);
             notificationState.TryGetValue(Views.UpdateAnnounceWindow.SkippedKey, out var skipped);
             return new ReleaseCheckOutcome(res.Status, tag, latest, page, can, ShouldNotify(current, latest, notified, skipped));
+        }
+
+        internal static bool CacheMatchesRequest(System.Collections.Generic.Dictionary<string, string> requested,
+            System.Collections.Generic.Dictionary<string, string> current)
+        {
+            foreach (var key in new[] { KeyEtag, KeyTag, KeyPage, KeyCan })
+            {
+                requested.TryGetValue(key, out var before);
+                current.TryGetValue(key, out var after);
+                if (!string.Equals(before, after, StringComparison.Ordinal)) return false;
+            }
+            return true;
         }
 
         public static void Start()

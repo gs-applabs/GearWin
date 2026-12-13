@@ -238,10 +238,16 @@ namespace OptimizerWpf.Views
                     ? LanguageService.T("BitLocker_NoneFound")
                     : "";
                 TxtBitLockerStatus.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                activity.EndKey(drives.Count == 0 ? "BitLocker_NoneFound" : drives.Any(d => d.ProtectionStatus == "Unknown") ? "Sys_DiagnosticIncomplete" : "Sys_Completed");
+            }
+            catch (Exception)
+            {
+                activity.EndKey("Opt_ScanFailed");
+                TxtBitLockerStatus.Text = LanguageService.T("Opt_ScanFailed");
+                TxtBitLockerStatus.Visibility = Visibility.Visible;
             }
             finally
             {
-                activity.EndKey("Ready");
                 BtnBitLockerKeys.IsEnabled = true;
             }
         }

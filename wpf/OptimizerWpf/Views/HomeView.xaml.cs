@@ -1175,24 +1175,37 @@ namespace OptimizerWpf.Views
             try { result = await DiskAnalysisService.AnalyzeAsync(driveName, _analysisCts.Token); }
             catch (OperationCanceledException)
             {
-                TxtDiskAnalysisStatus.Text = LanguageService.T("Home_DiskAnalysisPrompt");
+                activity.EndKey("Err_Cancelled");
+                if (!_unloaded) TxtDiskAnalysisStatus.Text = LanguageService.T("Home_DiskAnalysisPrompt");
                 return;
             }
             catch (Exception ex)
             {
-                TxtDiskAnalysisStatus.Text = UserError.Text(ex);
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!_unloaded) TxtDiskAnalysisStatus.Text = UserError.Text(ex);
                 return;
             }
             finally
             {
-                activity.EndKey("Ready");
                 _analysisCts.Dispose();
                 _analysisCts = null;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");
                 CmbAnalysisDrive.IsEnabled = true;
             }
 
-            if (_unloaded || topology != HomeDiskMetadataService.TopologyGeneration || AnalysisDrive != driveName) return;
+            if (topology != HomeDiskMetadataService.TopologyGeneration)
+            {
+                activity.EndKey("Sys_DiagnosticIncomplete");
+                return;
+            }
+            var diskOutcome = new List<StatusService.Part> { StatusService.Part.Key("Home_DiskAnalysisTotalPrefix"), StatusService.Part.Literal($"{result.TotalUsedGb:0.0} GB") };
+            if (result.SkippedFolders > 0)
+            {
+                diskOutcome.Add(StatusService.Part.Literal(" "));
+                diskOutcome.Add(StatusService.Part.Format("Disk_Skipped", result.SkippedFolders.ToString()));
+            }
+            activity.EndParts(diskOutcome);
+            if (_unloaded || AnalysisDrive != driveName) return;
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisTotalPrefix")}{result.TotalUsedGb:0.0} GB ({driveName})" +
                 "\n" + LanguageService.T("Disk_OnDisk") +
                 (result.SkippedFolders > 0 ? " " + string.Format(LanguageService.T("Disk_Skipped"), result.SkippedFolders) : "");

@@ -14,6 +14,14 @@ public class SharedTelemetryTests
         Assert.Equal(expected, SharedTelemetryService.ShouldDeferCounterRetry(now, generation, failedGeneration, failedAt));
 
     [Theory]
+    [InlineData(false, 5, 5, 6000L, 1000L, true)]
+    [InlineData(true, 5, 5, 6000L, 1000L, false)]
+    [InlineData(true, 5, 6, 6000L, 1000L, true)]
+    [InlineData(true, 5, 5, 31000L, 1000L, true)]
+    public void FailedCounterCreationCanRenewAfterBackoff(bool hasCounters, int previous, int current, long now, long created, bool expected) =>
+        Assert.Equal(expected, SharedTelemetryService.NeedsCounterRenewal(hasCounters, previous, current, now, created));
+
+    [Theory]
     [InlineData(1499L, 0L, 1500L, true)]
     [InlineData(1500L, 0L, 1500L, false)]
     [InlineData(10L, 20L, 1500L, false)]

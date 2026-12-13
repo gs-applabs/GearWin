@@ -588,6 +588,20 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void ConditionalReleaseResponseCannotReuseChangedCache()
+        {
+            var requested = new System.Collections.Generic.Dictionary<string, string> { ["gearwin.etag"] = "\"old\"", ["gearwin.latest"] = "v7.1.0", ["gearwin.cani"] = "1" };
+            var current = new System.Collections.Generic.Dictionary<string, string>(requested);
+            current["gearwin.balloon"] = "7.0.0";
+            Assert.True(ReleaseCheckService.CacheMatchesRequest(requested, current));
+            current["gearwin.cani"] = "0";
+            Assert.False(ReleaseCheckService.CacheMatchesRequest(requested, current));
+            current["gearwin.cani"] = "1";
+            current["gearwin.latest"] = "v7.2.0";
+            Assert.False(ReleaseCheckService.CacheMatchesRequest(requested, current));
+        }
+
+        [Fact]
         public async Task CheckAsyncRemembersEtagAndUsesStoredTagOn304()
         {
             var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));

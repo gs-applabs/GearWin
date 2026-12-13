@@ -87,9 +87,9 @@ namespace OptimizerWpf.Views
                 var text = PasswordVaultLock.FormatExport(_all.Select(r => new PasswordVaultService.SavedCredential(r.Browser, r.Origin, r.Username, r.Password)), DateTime.Now);
                 System.IO.File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(true));
                 TxtStatus.Text = string.Format(LanguageService.T("PwdMgr_ExportDone"), dlg.FileName);
-                StatusService.ReportKey("Ready");
+                StatusService.ReportParts(StatusService.Part.Key("PwdMgr_ExportBtn"), StatusService.Part.Literal(": "), StatusService.Part.Key("Sys_Completed"));
             }
-            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { StatusService.ReportKey("Err_Other"); ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async Task ScanAsync()
@@ -99,7 +99,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var (credentials, browsers, protectedCount) = await PasswordVaultService.ScanAllAsync();
-                if (_closed) return;
+                if (_closed) { busy.EndKey("Err_Cancelled"); return; }
                 _all.Clear();
                 foreach (var c in credentials.OrderBy(c => c.Origin, StringComparer.OrdinalIgnoreCase))
                     _all.Add(new PasswordRow(c.Browser, c.Origin, c.Username, c.Password));
@@ -108,7 +108,10 @@ namespace OptimizerWpf.Views
                     ? LanguageService.T("PwdMgr_NoneFound")
                     : string.Format(LanguageService.T("PwdMgr_FoundFormat"), _all.Count, string.Join(", ", browsers.Select(b => b.Split(' ')[0]).Distinct()));
                 if (protectedCount > 0) TxtStatus.Text += " " + string.Format(LanguageService.T("PwdMgr_ProtectedCount"), protectedCount);
-                busy.EndKey("Ready");
+                // Aggregate only: never retain credentials, origins or usernames in status history.
+                if (protectedCount > 0) busy.EndFormat("PwdMgr_ProtectedCount", protectedCount.ToString());
+                else if (credentials.Count == 0) busy.EndKey("PwdMgr_NoneFound");
+                else busy.EndKey("Sys_Completed");
             }
             catch (Exception)
             {

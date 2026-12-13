@@ -91,6 +91,9 @@ internal static class SharedTelemetryService
     internal static bool ShouldDeferCounterRetry(long now, int generation, int failedGeneration, long failedAt) =>
         generation == failedGeneration && !CounterRetryDue(now, failedAt);
 
+    internal static bool NeedsCounterRenewal(bool hasCounters, int counterGeneration, int generation, long now, long created) =>
+        !hasCounters || counterGeneration != generation || created == 0 || !IsFresh(now, created, 30000);
+
     private static void RecordCounterFailure(int generation, long at)
     {
         Interlocked.Exchange(ref _counterFailureAt, at);
@@ -120,7 +123,7 @@ internal static class SharedTelemetryService
                 return null;
             }
             // Engines are process-dependent; periodically renew only while demanded.
-            if (_counterGeneration != generation || _counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
+            if (NeedsCounterRenewal(_gpuCounters != null, _counterGeneration, generation, now, _counterCreated))
             {
                 DisposeCounters();
                 _gpuCounters = GpuInfoService.CreateUsageCounters();

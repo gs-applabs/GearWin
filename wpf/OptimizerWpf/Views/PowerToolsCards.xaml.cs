@@ -259,7 +259,7 @@ namespace OptimizerWpf.Views
                     : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
-            finally { busy.EndKey("Ready"); }
+            finally { busy.EndKey(ok ? "Sys_Completed" : "Sys_ServiceChangeFailed"); }
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -276,21 +276,24 @@ namespace OptimizerWpf.Views
             if (result.Error != null)
             {
                 TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+                busy.EndKey("Err_Disk");
                 ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             TxtBenchWrite.Text = $"{result.WriteMbps} MB/s";
             TxtBenchRead.Text = $"{result.ReadMbps} MB/s";
+            busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
             catch (Exception ex)
             {
+                busy.EndParts(UserError.StatusParts(ex));
                 TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
                 ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
                 BtnStartBenchmark.IsEnabled = true;
-                busy.EndKey("Ready");
+
             }
         }
 
