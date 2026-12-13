@@ -96,7 +96,16 @@ internal static class SharedTelemetryService
             // launch/exit. Bound costly PDH reconstruction; a new demand or
             // topology generation may retry immediately.
             if (_counterGeneration != generation) _counterFailureAt = 0;
-            if (!CounterRetryDue(now, _counterFailureAt)) return null;
+            if (!CounterRetryDue(now, _counterFailureAt))
+            {
+                lock (Gate)
+                    if (!_stopped && _consumers > 0 && generation == _generation)
+                    {
+                        _lastGpu = null;
+                        _lastSampleAt = now;
+                    }
+                return null;
+            }
             // Engines are process-dependent; periodically renew only while demanded.
             if (_counterGeneration != generation || _counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
             {
@@ -173,7 +182,7 @@ internal static class SharedTelemetryService
 
     internal static void Stop()
     {
-        lock (Gate) { _stopped = true; _generation++; }
+        lock (Gate) { _stopped = true; _generation++; _lastGpu = null; _lastSampleAt = 0; }
         // Never block exit on a potentially stalled vendor/PDH counter.
         ScheduleRelease();
     }

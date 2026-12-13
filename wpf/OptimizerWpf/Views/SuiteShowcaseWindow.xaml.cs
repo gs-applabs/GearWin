@@ -253,40 +253,67 @@ namespace OptimizerWpf.Views
 
         // Install/Update: ποτέ σιωπηλά. Επιβεβαίωση με όνομα/μέγεθος/πηγή → λήψη στις Λήψεις → έλεγχος SHA-256 (απόρριψη σε αναντιστοιχία).
         // Χωρίς δυνατότητα επαλήθευσης ανοίγει μόνο η σελίδα του release.
+        private bool _downloadActive;
+
         private async Task InstallAsync(SuiteApp app, Button button)
         {
+            if (_closing || _downloadActive) return;
+            _downloadActive = true;
             var original = button.Content;
             button.IsEnabled = false;
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Suite_Install"), StatusService.Part.Literal(": " + app.Name));
             try
             {
                 var fetch = await GitHubReleaseClient.GetLatestAsync(SuiteCatalogService.Owner, app.Repo);
+                if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (fetch.Release == null)
                 {
+                    activity.EndKey("Suite_NoRelease");
                     ThemedMessageBox.Show(LanguageService.T("Suite_NoRelease"), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                     ReleaseCheckService.OpenReleasePage(app.ReleasesUrl);
                     return;
                 }
                 var rel = fetch.Release;
+                var installed = await Task.Run(() => InstalledAppDetector.Detect(app, _probe));
+                if (_closing) { activity.EndKey("Err_Cancelled"); return; }
+                if (installed.Installed && installed.Version != null && !(rel.Version > installed.Version))
+                {
+                    activity.EndFormat("Suite_Installed", installed.Version.ToString());
+                    return;
+                }
                 var item = await SuiteInstallerService.ResolveAsync(app, rel);
+                if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (item == null)
                 {
+                    activity.EndKey("Suite_NoVerify");
                     ThemedMessageBox.Show(LanguageService.T("Suite_NoVerify"), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                     ReleaseCheckService.OpenReleasePage(rel.PageUrl);
                     return;
                 }
                 var size = item.Asset.Size > 0 ? $"{item.Asset.Size / 1048576.0:0.#} MB" : "?";
                 var ask = string.Format(LanguageService.T("Suite_ConfirmBody"), app.Name, rel.Tag, item.Asset.Name, size, $"github.com/{SuiteCatalogService.Owner}/{app.Repo}");
-                if (ThemedMessageBox.Show(ask, LanguageService.T("Suite_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                var progress = new Progress<double>(p => button.Content = $"{p:P0}");
+                if (ThemedMessageBox.Show(ask, LanguageService.T("Suite_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes || _closing)
+                { activity.EndKey("Err_Cancelled"); return; }
+                var progress = new Progress<double>(p => { if (!_closing && _downloadActive) button.Content = $"{p:P0}"; });
                 string path;
-                try { path = await SuiteInstallerService.DownloadAsync(item, SuiteInstallerService.DownloadsFolder(), progress: progress); }
-                catch (InvalidDataException) { ThemedMessageBox.Show(LanguageService.T("Suite_HashMismatch"), app.Name, MessageBoxButton.OK, MessageBoxImage.Error); return; }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TaskCanceledException or UnauthorizedAccessException)
-                { ThemedMessageBox.Show(LanguageService.T("Suite_DownloadFailed") + "\n" + UserError.Text(ex), app.Name, MessageBoxButton.OK, MessageBoxImage.Error); return; }
+                try
+                {
+                    using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+                    if (_closing) { activity.EndKey("Err_Cancelled"); return; }
+                    path = await SuiteInstallerService.DownloadAsync(item, SuiteInstallerService.DownloadsFolder(), progress: progress);
+                }
+                catch (InvalidDataException) { activity.EndKey("Suite_HashMismatch"); if (!_closing) ThemedMessageBox.Show(LanguageService.T("Suite_HashMismatch"), app.Name, MessageBoxButton.OK, MessageBoxImage.Error); return; }
+                activity.EndFormat("Suite_DownloadDone", path);
+                if (_closing) return;
                 ThemedMessageBox.Show(string.Format(LanguageService.T("Suite_DownloadDone"), path), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                 try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
             }
-            finally { button.Content = original; button.IsEnabled = true; }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Suite_DownloadFailed"));
+                if (!_closing) ThemedMessageBox.Show(LanguageService.T("Suite_DownloadFailed") + "\n" + UserError.Text(ex), app.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { _downloadActive = false; if (!_closing) { button.Content = original; button.IsEnabled = true; } }
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => CloseWithEffect();

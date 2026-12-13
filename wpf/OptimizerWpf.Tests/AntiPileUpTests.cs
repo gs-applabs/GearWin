@@ -31,6 +31,21 @@ public class AntiPileUpTests
     }
 
     [Fact]
+    public async Task RemovedJournalEntryCannotExecuteStaleUndo()
+    {
+        int calls = 0;
+        var entry = ChangeJournalService.Record("stale", (Action)(() => calls++));
+        for (int i = 0; i < 200; i++) ChangeJournalService.Record("fixture", (Action?)null);
+        Assert.Null(entry.UndoAction);
+        Assert.False(await ChangeJournalService.UndoAsync(entry));
+        var cleared = ChangeJournalService.Record("cleared", (Action)(() => calls++));
+        ChangeJournalService.Clear();
+        Assert.Null(cleared.UndoAction);
+        Assert.False(await ChangeJournalService.UndoAsync(cleared));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task UndoCannotAccumulateDuplicateWorkAndReleasesCompletedClosure()
     {
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

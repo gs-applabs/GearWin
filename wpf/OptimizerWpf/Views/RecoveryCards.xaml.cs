@@ -219,7 +219,7 @@ namespace OptimizerWpf.Views
                     MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
-        private async System.Threading.Tasks.Task LoadRestorePointsAsync()
+        private async System.Threading.Tasks.Task LoadRestorePointsAsync(bool userInitiated = false)
         {
             if (!IsLoaded || _viewLifetime == null) return;
             if (_restoreMutation) { _restoreReadPending = true; return; }
@@ -229,16 +229,20 @@ namespace OptimizerWpf.Views
             var ct = _viewLifetime.Token;
             TxtRestorePointsStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
             _restorePoints.Clear();
+            using var activity = userInitiated ? StatusService.BeginKeyScope("Sys_LoadingEllipsis") : null;
             try
             {
                 var points = await GearWinCore.RunAsync(CoreWork.Diagnostics, () => SystemService.ListRestorePointsAsync(ct), ct: ct);
-                if (ct.IsCancellationRequested || !IsLoaded || generation != _viewGeneration) return;
+                if (ct.IsCancellationRequested) { activity?.EndKey("Err_Cancelled"); return; }
+                activity?.EndParts(new[] { StatusService.Part.Literal(points.Count.ToString()), StatusService.Part.Key("Sys_RestorePointsSuffix") });
+                if (!IsLoaded || generation != _viewGeneration) return;
                 _restorePoints.Clear();
                 foreach (var point in points) _restorePoints.Add(point);
                 TxtRestorePointsStatus.Text = $"{_restorePoints.Count}{LanguageService.T("Sys_RestorePointsSuffix")}";
             }
             catch (System.Exception ex)
             {
+                activity?.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
                 if (IsLoaded && generation == _viewGeneration)
                     TxtRestorePointsStatus.Text = LanguageService.T("Opt_ScanFailed") + UserError.Text(ex);
             }
@@ -253,7 +257,7 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private async void BtnRefreshRestorePoints_Click(object sender, RoutedEventArgs e) => await LoadRestorePointsAsync();
+        private async void BtnRefreshRestorePoints_Click(object sender, RoutedEventArgs e) => await LoadRestorePointsAsync(userInitiated: true);
 
         private async void BtnCreateRestorePoint_Click(object sender, RoutedEventArgs e)
         {

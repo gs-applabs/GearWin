@@ -50,6 +50,7 @@ namespace OptimizerWpf.Services
                 return _temperatureTask = System.Threading.Tasks.Task.Run(() =>
                 {
                     using var demand = Subscribe();
+                    if (demand == null) return ((int?)null, (int?)null, (int?)null, (string?)null);
                     var sample = (GetCpuTemperatureCelsius(), GetGpuTemperatureCelsius(),
                         GetRamTemperatureCelsius(), GetPawnIoVersion());
                     return generation == HomeDiskMetadataService.TopologyGeneration ? sample : (null, null, null, null);
