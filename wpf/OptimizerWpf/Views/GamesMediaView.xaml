@@ -47,7 +47,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
                         <Button Content="{Binding CoverActionLabel}" Style="{StaticResource FlatButtonStyle}" Padding="8,5" Margin="4,0" Tag="{Binding}" Click="GameCover_Click" IsEnabled="{Binding CanFavorite}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Network_ResetDefaults}" Style="{StaticResource FlatButtonStyle}" Padding="8,5" Tag="{Binding}" Click="GameCoverReset_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Games_ResetCover}" Style="{StaticResource FlatButtonStyle}" Padding="8,5" Tag="{Binding}" Click="GameCoverReset_Click"
                                 Visibility="{Binding HasCustomCover, Converter={StaticResource BoolToVis}}"/>
                         </WrapPanel>
                     </StackPanel>
@@ -110,7 +110,7 @@
                     <TextBlock x:Name="TxtDriverHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="#F59E0B"/>
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,12,0"/>
-                        <CheckBox x:Name="ChkGameGrid" Click="GameGrid_Click"/>
+                        <CheckBox x:Name="ChkGameGrid" Content="{tr:Tr Games_GridView}" Click="GameGrid_Click"/>
                     </WrapPanel>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">

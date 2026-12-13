@@ -76,6 +76,7 @@ public class GameLibraryServiceTests
         Assert.True(GameLibraryService.IsCoverPath(@"C:\Art\cover.jpeg"));
         Assert.False(GameLibraryService.IsCoverPath("https://example.com/image.jpg"));
         Assert.False(GameLibraryService.IsCoverPath("relative.png"));
+        Assert.False(GameLibraryService.IsCoverPath(@"\\server\share\cover.jpg"));
         Assert.False(GameLibraryService.IsCoverPath(@"C:\Art\cover.exe"));
         Assert.False(GameLibraryService.IsCoverPath(null));
     }

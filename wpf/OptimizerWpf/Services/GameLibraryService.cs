@@ -51,7 +51,8 @@ namespace OptimizerWpf.Services
             if (string.IsNullOrWhiteSpace(path) || path.Length > 1024) return false;
             try
             {
-                if (!Path.IsPathFullyQualified(path)) return false;
+                if (!Path.IsPathFullyQualified(path) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(path, @"^[A-Za-z]:[\\/]")) return false;
                 var ext = Path.GetExtension(path).ToLowerInvariant();
                 return ext is ".jpg" or ".jpeg" or ".png";
             }

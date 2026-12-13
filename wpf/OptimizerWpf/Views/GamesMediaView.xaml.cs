@@ -29,7 +29,7 @@ namespace OptimizerWpf.Views
         public GameEntry Entry { get; }
         public string Details { get; }
         public bool IsFavorite { get; }
-        public string CoverActionLabel => GamesMediaView.CoverLabel(LanguageService.Current);
+        public string CoverActionLabel => LanguageService.T("Games_Cover");
         public bool HasCustomCover => GameLibraryService.FavoriteKey(Entry) is string key &&
             AppSettingsService.Current.GameCoverPaths?.ContainsKey(key) == true;
         public bool CanFavorite => GameLibraryService.FavoriteKey(Entry) != null;
@@ -119,7 +119,6 @@ namespace OptimizerWpf.Views
             foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
-            ChkGameGrid.Content = GridViewLabel(LanguageService.Current);
             ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
             ApplyLibraryLayout();
             CmbGpuPref.SelectedIndex = 0;
@@ -208,17 +207,6 @@ namespace OptimizerWpf.Views
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
-        internal static string GridViewLabel(string language) => language switch
-        {
-            "el" => "Προβολή πλέγματος", "de" => "Rasteransicht",
-            "fr" => "Vue en grille", "es" => "Vista de cuadrícula",
-            "it" => "Vista a griglia", "ru" => "Вид сеткой",
-            "pt" => "Vista em grelha", "tr" => "Izgara görünümü",
-            "zh" => "网格视图", "ja" => "グリッド表示",
-            "ko" => "그리드 보기", "ar" => "عرض شبكي",
-            "hi" => "ग्रिड दृश्य", _ => "Grid view"
-        };
-
         private void ApplyLibraryLayout()
         {
             bool grid = ChkGameGrid.IsChecked == true;
@@ -241,22 +229,13 @@ namespace OptimizerWpf.Views
             ApplyLibraryLayout();
         }
 
-        internal static string CoverLabel(string language) => language switch
-        {
-            "el" => "Εξώφυλλο", "de" => "Cover", "fr" => "Jaquette",
-            "es" => "Portada", "it" => "Copertina", "ru" => "Обложка",
-            "pt" => "Capa", "tr" => "Kapak", "zh" => "封面",
-            "ja" => "カバー", "ko" => "표지", "ar" => "الغلاف",
-            "hi" => "कवर", _ => "Cover"
-        };
-
         private async void GameCover_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: GameRowVm row } button ||
                 GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Title = CoverLabel(LanguageService.Current), Filter = "JPEG / PNG (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+                Title = LanguageService.T("Games_Cover"), Filter = "JPEG / PNG (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
                 CheckFileExists = true, Multiselect = false
             };
             if (dlg.ShowDialog() != true) return;

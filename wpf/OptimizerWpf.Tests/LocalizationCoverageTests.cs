@@ -37,6 +37,18 @@ namespace OptimizerWpf.Tests
 
 
         [Fact]
+        public void GameLibraryLabelsAreRegisteredForAllFourteenLanguages()
+        {
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var catalog in LanguageService.AllTranslations.Values)
+                foreach (var key in new[] { "Games_GridView", "Games_Cover", "Games_ResetCover" })
+                    Assert.True(catalog.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), key);
+            Assert.Equal("Grid view", LanguageService.AllTranslations["en"]["Games_GridView"]);
+            Assert.NotEqual(LanguageService.AllTranslations["el"]["Games_Cover"],
+                LanguageService.AllTranslations["en"]["Games_Cover"]);
+        }
+
+        [Fact]
         public void HelpInstructionsFollowTheLiveSevenTabLayout()
         {
             var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
@@ -99,6 +111,8 @@ namespace OptimizerWpf.Tests
                 ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
                 // Reviewed 14-language catalog shard, registered in LanguageService once.
                 ["Services/UwpReviewCatalog.cs"] = 14,
+                // Reviewed three Greek labels in the registered 14-language game-library shard.
+                ["Services/GameLibraryCatalog.cs"] = 3,
             };
             var root = ViewsDir();
             var problems = new List<string>();
