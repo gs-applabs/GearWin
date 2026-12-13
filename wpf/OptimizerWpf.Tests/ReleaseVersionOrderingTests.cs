@@ -8,6 +8,8 @@ public class ReleaseVersionOrderingTests
     [InlineData("7.3.0-dev.99999999999999999999", "7.3.0-dev.100000000000000000000")]
     [InlineData("7.3.0-dev.99999999999999999999", "7.3.0-dev.alpha")]
     [InlineData("7.3.0-dev.1", "7.3.0")]
+    [InlineData("7.3.0", "7.5.0-dev.1")]
+    [InlineData("7.5.0-dev.1", "7.5.0")]
     [InlineData("7.1.0", "7.1.0.2")]
     public void OrdersNumericalIdentifiersWithoutIntegerOverflow(string older, string newer) =>
         Assert.True(ReleaseVersion.IsNewer(newer, older));
