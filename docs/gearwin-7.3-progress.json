@@ -790,7 +790,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS05 adds explicit per-provider local JPG/PNG cover selection and reset with stable ID, existing atomic settings and bounded one-worker decode. Automatic Steam covers retained; automatic artwork of other providers and native UI/measurement pending. Epic official release notes list 0.134.0 2026-12-11, user reports no Preview label; format-based legacy+JSONL detection is independent of branding. Exact 0.134 local fixture not provided.",
+        "proof": "PASS05 adds explicit per-provider local JPG/PNG cover selection and reset with stable ID, existing atomic settings and bounded one-worker decode. Automatic Steam covers retained; automatic artwork of other providers and native UI/measurement pending. Epic official release notes list 0.134.0 2026-12-11, user reports no Preview label; format-based legacy+JSONL detection is independent of branding. Exact 0.134 local fixture not provided. PASS04 grid/list CI failed LocalizationCoverageTests.CodeHasNoNewGreekLiteralsOrTwoLanguageBranches. PASS05 final candidate relocates three labels to registered 14-language GameLibraryCatalog following existing shard pattern; explicit reviewed catalog-only Greek count and all-language test, no view exception. New CI pending.",
         "acceptance": "Existing launcher inventory, lawful local/authorized covers with fallback; no telemetry; searchable keyboard-accessible list/grid."
       },
       {
@@ -1021,7 +1021,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified.",
+        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified. PASS05 uses existing shared catalog registration for three gaming labels; full native theme audit pending.",
         "acceptance": "Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets."
       },
       {
@@ -1182,7 +1182,7 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
-      "candidate": "14c07c218ef80224f031f4f7a0e65544185ac608",
+      "candidate": "098f12d1f3e41fe0c69074ad0196bfa7e3c154f9",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "b068c1a6357a24596d0283dec9b734e8dd0fa86b",
       "sourceAudit": "docs/GEARWIN-7.3-UX-QUICK-WINS-PASS05.md",
@@ -1191,13 +1191,20 @@
           "id": 49113107582,
           "status": "completed",
           "conclusion": "cancelled",
-          "head": "3fab69bc9bfbc4cbc7371f0d7951015a86cad5e9"
+          "head": "3fab69bc9bfbc4cbc7371f0d7951015a86cad5e9",
+          "reason": "pending replacement under branch-wide concurrency; no jobs"
         },
         {
           "id": 49113274854,
-          "status": "pending",
+          "status": "in_progress",
           "conclusion": null,
           "head": "14c07c218ef80224f031f4f7a0e65544185ac608"
+        },
+        {
+          "id": 49113478950,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "098f12d1f3e41fe0c69074ad0196bfa7e3c154f9"
         }
       ],
       "credit": 0
@@ -1213,12 +1220,18 @@
           "id": 49112424883,
           "status": "completed",
           "conclusion": "success",
-          "head": "beb94648098356d1d7d52b6e68b82ebb800c9a2a"
+          "head": "beb94648098356d1d7d52b6e68b82ebb800c9a2a",
+          "tests": {
+            "desktop": 2304,
+            "migration": 117,
+            "icons": 1
+          },
+          "recoveryFixtures": "success"
         },
         {
           "id": 49112558784,
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "failure",
           "head": "b068c1a6357a24596d0283dec9b734e8dd0fa86b"
         }
       ],
