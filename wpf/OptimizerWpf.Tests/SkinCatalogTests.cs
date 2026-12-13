@@ -101,6 +101,26 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void DashboardOrderIsPerSkinCanonicalAndPreservesNewDefaultActions()
+    {
+        foreach (var skin in SkinCatalog.All)
+        {
+            var defaults = SkinCatalog.QuickActions(skin.ThemeName);
+            var saved = new[] { defaults[5].Route, defaults[5].Route, "Invalid#99", defaults[0].Route };
+            var ordered = OptimizerWpf.Views.SkinQuickActions.OrderedActions(skin.ThemeName, saved);
+            Assert.Equal(defaults[5], ordered[0]);
+            Assert.Equal(defaults[0], ordered[1]);
+            Assert.Equal(defaults.Count, ordered.Count);
+            Assert.Equal(defaults.Select(x => x.Route).OrderBy(x => x), ordered.Select(x => x.Route).OrderBy(x => x));
+            Assert.Equal(defaults, OptimizerWpf.Views.SkinQuickActions.OrderedActions(skin.ThemeName, null));
+            var settings = new OptimizerWpf.Services.AppSettings();
+            settings.SkinQuickActionOrder[skin.ThemeName] = saved.ToList();
+            var restored = OptimizerWpf.Services.AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+            Assert.Equal(saved, restored.SkinQuickActionOrder[skin.ThemeName]);
+        }
+    }
+
+    [Fact]
     public void EverySkinHasUniqueNameAndAMatchingThemePair()
     {
         Assert.Equal(SkinCatalog.All.Count, SkinCatalog.All.Select(s => s.ThemeName).Distinct().Count());

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -14,6 +16,7 @@ public sealed class SkinQuickActions : Border
     private readonly UniformGrid _actions = new() { Columns = 3 };
     private string? _theme;
     private string? _language;
+    private string _orderSignature = "";
 
     public SkinQuickActions()
     {
@@ -46,14 +49,62 @@ public sealed class SkinQuickActions : Border
         if (_actions.Columns != columns) _actions.Columns = columns;
     }
 
+    internal static IReadOnlyList<SkinQuickAction> OrderedActions(string? theme, IEnumerable<string>? saved)
+    {
+        var defaults = SkinCatalog.QuickActions(theme);
+        var known = defaults.ToDictionary(a => a.Route, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<SkinQuickAction>();
+        foreach (var route in saved?.Take(32) ?? Array.Empty<string>())
+            if (route != null && known.TryGetValue(route, out var item) && seen.Add(route))
+                result.Add(item);
+        foreach (var item in defaults)
+            if (seen.Add(item.Route)) result.Add(item);
+        return result;
+    }
+
+    private void ChangeOrder(string theme, string route, int direction, bool reset)
+    {
+        var settings = AppSettingsService.Current;
+        var previous = settings.SkinQuickActionOrder;
+        var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var skin in SkinCatalog.All)
+            if (previous != null && previous.TryGetValue(skin.ThemeName, out var existing))
+                next[skin.ThemeName] = OrderedActions(skin.ThemeName, existing).Select(a => a.Route).ToList();
+        if (reset) next.Remove(theme);
+        else
+        {
+            next.TryGetValue(theme, out var saved);
+            var order = OrderedActions(theme, saved).Select(a => a.Route).ToList();
+            var index = order.IndexOf(route);
+            if (index < 0 || index + direction < 0 || index + direction >= order.Count) return;
+            (order[index], order[index + direction]) = (order[index + direction], order[index]);
+            next[theme] = order;
+        }
+        settings.SkinQuickActionOrder = next;
+        if (!AppSettingsService.TrySave())
+        {
+            settings.SkinQuickActionOrder = previous;
+            StatusService.ReportKey("Adv_Failed");
+            return;
+        }
+        Refresh();
+        foreach (var button in _actions.Children.OfType<Button>())
+            if (Equals(button.Tag, route)) { button.Focus(); break; }
+    }
+
     internal void Refresh()
     {
         var theme = ThemeManager.CurrentSkin?.ThemeName;
         var language = LanguageService.Current;
-        if (_theme == theme && _language == language) return;
+        List<string>? saved = null;
+        if (theme != null) AppSettingsService.Current.SkinQuickActionOrder?.TryGetValue(theme, out saved);
+        var actions = OrderedActions(theme, saved);
+        var signature = string.Join("|", actions.Select(a => a.Route));
+        if (_theme == theme && _language == language && _orderSignature == signature) return;
         _theme = theme;
         _language = language;
-        var actions = SkinCatalog.QuickActions(theme);
+        _orderSignature = signature;
         _actions.Children.Clear();
         Visibility = actions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (actions.Count == 0) return;
@@ -98,6 +149,21 @@ public sealed class SkinQuickActions : Border
             else button.Content = stack;
             AutomationProperties.SetName(button, label);
             button.Click += (_, _) => (Window.GetWindow(button) as MainWindow)?.SelectTab(action.Route);
+            if (theme != null)
+            {
+                var menu = new ContextMenu();
+                var index = actions.ToList().IndexOf(action);
+                void AddMenu(string key, int delta, bool enabled, bool reset = false)
+                {
+                    var item = new MenuItem { Header = LanguageService.T(key), IsEnabled = enabled };
+                    item.Click += (_, _) => ChangeOrder(theme, action.Route, delta, reset);
+                    menu.Items.Add(item);
+                }
+                AddMenu("Home_QuickEarlier", -1, index > 0);
+                AddMenu("Home_QuickLater", 1, index + 1 < actions.Count);
+                AddMenu("Network_ResetDefaults", 0, true, true);
+                button.ContextMenu = menu;
+            }
             _actions.Children.Add(button);
         }
         UpdateColumns(ActualWidth);
