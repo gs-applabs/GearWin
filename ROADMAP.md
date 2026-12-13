@@ -1,5 +1,139 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## ACTIVE 7.3.0 MASTER ROADMAP — R2 UX & Functional Expansion (2026-12-13)
+
+Owner-approved expanded scope. This section and [machine-readable registry](docs/gearwin-7.3-progress.json) supersede earlier 7.3 status summaries for planning; historical 7.1.0.2 release records below remain intact. Evidence branch only; no release or candidate promotion.
+
+| Scope | Verified | Completion |
+|---|---:|---:|
+| Original 7.3 certification | 43/56 | 76.79% |
+| New incremental UX scope | 0/42 | 0.00% |
+| **Full expanded 7.3 roadmap** | **43/98** | **43.88%** |
+
+21 packages (7 original + 14 incremental), 55 open criteria (13 original + 42 incremental). Same equal criterion weighting; no partial or duplicate credit. Original schema-1 counters are intentionally retained for compatibility; expandedRoadmap.combinedTotals is the full-scope counter. The scope increase, not a regression, explains the lower percentage. Existing Bloatware, Smart Update (SU01–SU12), Performance, Hardware and release lanes retain their owners; only incremental UX behavior is scored here. Latest observed scoped candidate d294ed9a: [CI 48768992138](https://github.com/gs-applabs/GearWin/actions/runs/48768992138) successful focused regression/security and recovery fixtures, performance skipped. GW73-02-07 and GW73-05-06 remain open: no complete producer audit or full cross-feature native recovery proof. No integrated release acceptance claim.
+
+### Original packages (unchanged)
+
+| ID | Package | Verified | Completion |
+|---|---|---:|---:|
+| GW73-01 | UI/navigation | 7/8 | 87.50% |
+| GW73-02 | StatusService/UI | 7/8 | 87.50% |
+| GW73-03 | Hardware health | 6/8 | 75.00% |
+| GW73-04 | ViVeTool | 6/8 | 75.00% |
+| GW73-05 | Reliability/security | 6/8 | 75.00% |
+| GW73-06 | Common integrations | 5/8 | 62.50% |
+| GW73-07 | Packaging/release | 6/8 | 75.00% |
+
+### Execution order — quick completion first
+
+1. Review exact existing CI and close GW73-02-07 / GW73-05-06 only with complete evidence; legacy milestone 45/56 (80.36%), expanded 45/98 (45.92%). Do not repeat the four Functional Passes.
+2. Wave A, in priority order (run independent ready tasks while original CI is active): UX11-01, UX11-02, UX12-01, UX01-01, UX04-01, UX07-01, UX08-01, UX02-01, UX14-01, UX14-02, UX09-01, UX10-01, UX06-01, UX13-01, UX03-01, UX05-01, UX12-02. 17 bounded increments; if both original closures and all A pass, 62/98 (63.27%).
+3. Wave B: remaining guided workflows, charts, recovery and integrations after foundations. Wave C: physical/complex proof, multi-device and advanced integrations. See exact ordered IDs in JSON. Recheck parallel branch heads and exact test evidence before each batch; skip blocked items rather than restart tests. Original performance/ViVeTool/shared WPF/release work runs in its existing lane. Physical and publication gates stay open until actual evidence and authorization. No automatic release.
+
+### New packages and acceptance criteria (0/3 each)
+
+#### UX01 — Adaptive Dashboard (0/3, 0%)
+Owner/reuse: HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts.
+
+- **UX01-01 [A] — Personalized dashboard: favorites, reorder/hide/resize cards, compact/Basic layout, role-based defaults.** Acceptance: Round-trip persisted order/size/visibility per layout; reset restores defaults; keyboard reorder, both menus; no duplicate cards.
+- **UX01-02 [B] — Actionable health overview: categorized findings, priority, click-through and safe proposed actions.** Acceptance: Real source-backed findings route to exact controls; unknown/stale data labeled; consented preview; score uses existing HealthScoreService only.
+- **UX01-03 [B] — Responsive trends and dashboard metrics, with recent activity and update summary links.** Acceptance: Actual time-stamped bounded series, pause hidden sampling, distinguish missing data; link to existing Smart Update state and history; no duplicate provider queries.
+
+#### UX02 — Storage Analyzer 2.0 (0/3, 0%)
+Owner/reuse: SystemView, DiskDrilldownWindow, cleanup/duplicate finder.
+
+- **UX02-01 [A] — Storage summary and category bars, drive selection and safe cleanup preview.** Acceptance: Known-size fixtures agree with displayed totals; unknown/unclassified bytes separate; no deletion by preview; open exact existing cleanup route.
+- **UX02-02 [B] — Interactive treemap and folder drill-down, size/date filters, large files and duplicates.** Acceptance: Cancellable bounded scan; hardlinks/reparse/access-denied safe; keyboard/list equivalent; duplicates use existing engine and explicit selection.
+- **UX02-03 [B] — Storage growth history, downloads and uninstall remnants review.** Acceptance: Timestamped local bounded snapshots; no invented growth; explicit exclusion of system/user-sensitive paths; recycle where possible, deletion preview and result readback.
+
+#### UX03 — Hardware Explorer 3D (0/3, 0%)
+Owner/reuse: Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors.
+
+- **UX03-01 [A] — Component detail panels, source/availability labels, BIOS/RAM timings and Windows compatibility.** Acceptance: Known/unknown labels and model provenance; no fabricated slots or sensors; supported fields read-only; compatibility report gives reasons.
+- **UX03-02 [B] — Component selection and visual topology with real/generic distinction.** Acceptance: Clickable and keyboard-accessible CPU/RAM/GPU/drives/board; actual mapping when evidenced; generic fallback labeled; no duplicate rendering engine.
+- **UX03-03 [C] — SMART and temperature trends, battery health/cycles and usage, multi-device display.** Acceptance: Bounded histories, unit/timestamp and unsupported fields; laptop absence handled; verify real sensors where available and measure hidden resource budget; base physical gate remains separate.
+
+#### UX04 — Smart Diagnostics (0/3, 0%)
+Owner/reuse: HealthView, HealthCheckWindow, existing repair and network services.
+
+- **UX04-01 [A] — Symptom-based read-only diagnostic entry: slow PC/startup, network, update, space, crashes, heat, audio.** Acceptance: Each symptom maps to existing diagnostic commands or explicitly unsupported; user-readable result and exact route; no automatic mutations.
+- **UX04-02 [B] — Guided repair plan, findings and explicit consent.** Acceptance: Per-step risks, privilege, estimated effects and reversibility; existing repair APIs, cancellation/partial failure; no unsafe default actions.
+- **UX04-03 [B] — Post-repair verification and reusable diagnostic outcome.** Acceptance: Re-run relevant checks, preserve unknowns/failure, link history and undo where available; tests verify outcome is not inferred from exit code alone.
+
+#### UX05 — Gaming Center 2.0 (0/3, 0%)
+Owner/reuse: GamesMediaView, existing launchers, game profiles and overlay.
+
+- **UX05-01 [A] — Cover-based library, favorites and launcher filters.** Acceptance: Existing launcher inventory, lawful local/authorized covers with fallback; no telemetry; searchable keyboard-accessible list/grid.
+- **UX05-02 [B] — Game sessions, saves and profile lifecycle.** Acceptance: Existing backup and profile mechanisms; local bounded playtime, explicit profile opt-in, restoration on exit/crash/restart where supported; no silent cloud upload.
+- **UX05-03 [C] — FPS and performance history on supported hardware.** Acceptance: Existing overlay/ETW only; unavailable metrics clearly labeled, session-level comparisons and privacy retention; test resource overhead and real supported game.
+
+#### UX06 — Visual Tweaks & ViVeTool (0/3, 0%)
+Owner/reuse: TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix.
+
+- **UX06-01 [A] — Visual catalog, categories, current state, risk/restart labels and before/after previews.** Acceptance: Actual or illustrative previews labeled, searchable categories incl. Explorer/Start/Taskbar/Settings/AI/Gaming/Experimental; existing catalog IDs; no unsupported activation.
+- **UX06-02 [B] — Context Menu Manager and safe preview of supported shell changes.** Acceptance: Enumerate owner/scope and show exact reversible change; preserve system handlers; protected entries read-only; journal/readback and explicit consent.
+- **UX06-03 [C] — Build-aware ViVeTool feature details and dependency presentation.** Acceptance: Use existing verified build/dependency data, show unknown as unsupported; no invented feature IDs; preview rollback/restart and use existing transaction; base matrix credited only under GW73-04.
+
+#### UX07 — Security Center 2.0 (0/3, 0%)
+Owner/reuse: NetworkView, Defender/firewall/privacy and existing health attention.
+
+- **UX07-01 [A] — Unified protection status: Defender, firewall, TPM, Secure Boot, disk encryption, updates, ransomware.** Acceptance: Read-only evidence source, unavailable/managed/unknown distinct from disabled; direct safe routes; no weakening of security defaults.
+- **UX07-02 [B] — Startup and scheduled-task review, publisher/signature checks.** Acceptance: Distinguish unsigned/untrusted from malicious; bounded local scan, no secret collection, no default removal; explicit scope and safe review.
+- **UX07-03 [B] — Protection alerts and connections review with actionable guidance.** Acceptance: Link existing port/firewall/process inventory; actionable priority and consent, no automatic firewall changes; preserve policy and audit record.
+
+#### UX08 — Performance & Startup Analyzer (0/3, 0%)
+Owner/reuse: Existing startup manager, performance services, SystemView.
+
+- **UX08-01 [A] — Startup inventory with measured impact and sortable status.** Acceptance: Use available OS evidence; unavailable impact not guessed; app/publisher/path and existing enable/disable consent; read-only default.
+- **UX08-02 [B] — Before/after CPU, RAM, disk, process and boot comparison.** Acceptance: Comparable sampling windows and conditions, raw values with timestamps and exclusions; no unmeasured improvement claims; local report.
+- **UX08-03 [C] — Performance bottleneck recommendations and history.** Acceptance: Evidence-based CPU/RAM/disk/process guidance; no automatic process killing or RAM placebo; bounded background collection, measured overhead and undo when applicable.
+
+#### UX09 — Network Doctor (0/3, 0%)
+Owner/reuse: NetworkView, network diagnostics and reset services.
+
+- **UX09-01 [A] — Network overview and read-only DNS/IP/gateway/adapter/connectivity checks.** Acceptance: Separate local vs external failure, explicit probe endpoints, bounded timeout/cancellation; offline state meaningful; no external probes by default without notice.
+- **UX09-02 [B] — Latency/packet-loss history and per-app traffic/connection visualization.** Acceptance: Actual measured samples and missing data; reuse existing network telemetry; pause hidden collection; privacy-safe local storage.
+- **UX09-03 [B] — Guided network fixes and verified recovery.** Acceptance: Reuse existing backup-guarded reset, show change scope, require confirmation and rerun checks; failure stops unsafe follow-up; no silent DNS/firewall modifications.
+
+#### UX10 — Recovery & Undo Center (0/3, 0%)
+Owner/reuse: ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback.
+
+- **UX10-01 [A] — Central undo history and reversible-action inspector.** Acceptance: Show only actual journal entries, exact scope and status; unsupported actions labeled; route through existing verified undo, no second journal.
+- **UX10-02 [B] — Guided backup/restore and Windows Migration Assistant.** Acceptance: Existing recovery/migration workflows, source/destination summary, verification, capacity and encryption warnings; safe dry-run; destructive restore requires explicit consent.
+- **UX10-03 [C] — Driver Recovery export/restore and recovery readiness.** Acceptance: Existing signed-package validation, manifest and staging, version/compatibility checks; verify safe export/restore on disposable system; physical restore remains original gate.
+
+#### UX11 — Smart Search & Navigation (0/3, 0%)
+Owner/reuse: MainWindow, SidebarNav, existing navigation/search and pins.
+
+- **UX11-01 [A] — Ctrl+K global command palette and unified search.** Acceptance: Search bilingual/current catalogs, commands, pages and keywords; keyboard focus/Escape; navigation only by default; exact route, no automatic privileged action.
+- **UX11-02 [A] — Favorites, recent tools and Basic/Advanced discoverability.** Acceptance: Reuse existing pins and layout persistence; hide advanced presentation only, never remove capabilities; stable route IDs and both menu modes.
+- **UX11-03 [B] — Context help, empty states and keyboard/accessibility navigation.** Acceptance: Consistent back/deep links, explanations, focus restoration, UIA names and no dead ends; native keyboard checks across theme/menu/compact modes.
+
+#### UX12 — Unified Visual Design (0/3, 0%)
+Owner/reuse: OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic.
+
+- **UX12-01 [A] — Shared semantic icons, card templates, tooltips and visual hierarchy.** Acceptance: Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets.
+- **UX12-02 [A] — Adaptive secondary windows, compact/wide/4K, both menus and light/dark.** Acceptance: New UI changes respect all 25 theme pairs, both palettes, retained languages/RTL, text scaling and DPI; native matrix plus physical gate separate.
+- **UX12-03 [B] — Content-rich update/application rows and consistent motion.** Acceptance: Coordinate SU lane: icons, publisher/version/source, available changelog link and risk/priority, review-only state; no fabricated metadata or parallel updater. Reduced-motion, lazy creation and hidden pause; existing CI reused.
+
+#### UX13 — Smart Profiles & Automation (0/3, 0%)
+Owner/reuse: Existing named tweak/game profiles, maintenance scheduler and status infrastructure.
+
+- **UX13-01 [A] — Profile overview and difference preview (Gaming/Office/Privacy/Laptop/Custom).** Acceptance: Existing settings and profile engines; preview exact changes, import validation, no default security weakening; unsupported values excluded.
+- **UX13-02 [B] — Maintenance Scheduler with calendar/history and explicit task selection.** Acceptance: Reuse existing scheduler, show actual tasks/next run and result; privilege and overlap guard, cancel/delete, no silent destructive changes.
+- **UX13-03 [B] — Reversible profile automation and notification center.** Acceptance: Opt-in triggers, owned status and bounded local notifications, conflict detection/rollback, quiet settings; never override foreground work.
+
+#### UX14 — Reports & Reliability Center (0/3, 0%)
+Owner/reuse: ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory.
+
+- **UX14-01 [A] — Reliability timeline and crash/BSOD/application error summaries.** Acceptance: Read-only OS events, source/time/error grouping; distinguish correlation from cause, redact sensitive details; no fabricated causes.
+- **UX14-02 [A] — Software Inventory and USB Device Manager.** Acceptance: Publisher/version/signature where available, connected/historical USB distinction, search/filter/export; no default removal or secret/serial exposure in shared reports.
+- **UX14-03 [B] — Unified PC Health Report and interactive activity/history timeline.** Acceptance: Reuse reports/action log, filter and export with redaction, data timestamps/coverage, before/after references and real outcomes; local export, no telemetry.
+
+### Cross-cutting engineering rules
+
+Reuse existing services and OpsisUI, preserve current features, translations (all existing supported languages), themes, menus and safety. Prefer read-only diagnosis, explicit consent, verified rollback where possible, unknown/unavailable states, bounded storage/sampling and hidden-view lifecycle. No secret collection, destructive defaults, unverified performance promises or duplicate status/health/updater/recovery engines. Use native and focused tests on exact candidate, existing successful scoped evidence only where scope matches, and physical testing where required. Every pass reports source ref, actual changes, criterion IDs, old and expanded totals, exact test evidence and next ready work. New feature criteria start open even where an underlying engine already exists; implementation and verification tracked separately. No unrelated repository, production branch, release tag or installer modification in this roadmap-only update.
+
 **Μοναδική ενεργή πηγή κατάστασης για το build 7.1.0.2:** αυτό το ROADMAP.md στο master (βλ. §0· το 7.1.0.2 κυκλοφόρησε 2026-12-10). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
 
 ## 0. Released 7.1.0.2 — 2026-12-10 (supersedes the candidate notes in §0a)

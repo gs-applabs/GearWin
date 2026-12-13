@@ -3,7 +3,7 @@
   "date": "2026-12-11",
   "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
   "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
-  "method": "56 equal bounded criteria; 43 implemented and verified (76.79%), 13 open. Exact frozen automated native/release/VM gate GW73-07-07 closed after full acceptance 9/9 and recovery VM 4/4; exact security retry success. Separate responsiveness PASS12 1f556b97 unmerged; PASS13 checked active CI and evidence, no new criterion closed. No final release/publication, physical hardware or shared production WPF credit. FINAL VISUAL ACCEPTANCE (2026-12-11): PASS03 48708272731 success; PASS04 efee075 focused job 149731247706 success (2163 desktop,117 migration,1 icon), recovery queued. Exact PNG SHA256/alpha/dimensions and 5 mask bounds passed. Native 48709735409 Windows2025 job 149729720239 failed semantic action glyph audit in all 50 palette variants; secondary click-through success. 1100 contrast checks, 921 ordinary/compact screenshots plus 15 board raster captures, zero distinct binding errors; 12 board cycles 889ms/312ms process CPU/+53673984 private bytes/0 handles. No reported photo/fallback/lifecycle assertion failure; not isolated GPU/RAM budget or visual approval. Windows2022 job 149729720804 UI sweep step failed, remaining step active; exact logs not yet available. PASS05 4fa1673 CIs 48711701008/031 not complete. Latest parallel PASS19 bf388927 has style-level foreground fallback, explicit ContentPresenter forwarding and weak-only photo reuse, plus SOS diagnostic fixes; source reviewed, exact CIs 48712185192/146 pending. Tree comparison with PASS05 shows 13 differing files (workflow/docs/diagnostics and corrected visual files), all other blobs identical. Use existing PASS19 exact candidate as combined validation lane, avoid redundant CI/ref moves. No promotion or new criterion credit. Physical multi-monitor/GPU, isolated resource budgets and native glyph acceptance remain open. HOME hardware artwork acceptance 2026-12-11: exact test commit ad166fe4fa2cbe1814fbcbf50d19d8694b0f74f8, CI 48734199077 SUCCESS, Windows 2022 and 2025 each 4/4 tests, 6 embedded PNGs (87615 bytes), 50 palette backgrounds and 54 native raster sheets per runner. Reviewed all 50 96-DPI compositions in Windows 2025 artifact 16494924457; no obvious opaque rectangular background or clipping in these contact sheets. Assets identical to the already-integrated Performance PASS25 f14077a992fd9ff83886e64d0a31d1e8d9a38c1e. Combined focused/root/recovery 48733915893 SUCCESS; combined native/resource 48733915847 active at observation. Close artwork-specific source/resource/palette raster verification, not whole live HomeView, physical monitor/GPU, isolated RAM or final release gate. Historical 43/56 unchanged; no duplicate criterion credit. FUNCTIONAL PASS02: exact updater CI successful, new installer CI active; 43/56 unchanged, no duplicate criterion credit. FUNCTIONAL PASS03: installer scoped acceptance verified, group recovery source staged; 43/56 unchanged. FUNCTIONAL PASS04: PASS03 exact CI SUCCESS; two opt-in native registry cases staged and running 48753434553. Latest SU PASS04 a38be9ea inspected: 13 changed paths since bab81822, overlap only roadmap/docs with Functional candidate. Its active development changes remain independent until exact acceptance; do not restart either lane. 43/56 unchanged. FINAL FUNCTIONAL ACCEPTANCE: four planned functional passes scoped CI successful; integration source staged at cc33aaf9cb8eedd3410eafd2020ead44f18c2787 combining exact Functional PASS04 and Smart Update PASS05 ed492534. Compared complete Git trees, no unexplained blob differences, only roadmap/docs and fixture workflow reconciliation. Smart Update PASS04 actual layout test failure in 12 languages already addressed by parallel PASS05; 48755139642 in_progress/pending; 48755139663 in_progress/pending; 48753653403 in_progress/pending. Combined candidate untested; no production promotion or duplicated active CI. Historical 43/56 unchanged. ROADMAP CLOSURE PASS01: source patch 8f58613d, reconciled with Smart Update fb091dcf into d294ed9a, no overlapping product changes; exact CI 48768992138 queued. Historical 43/56 unchanged, target 45/56 not yet reached.",
+  "method": "56 equal bounded criteria; 43 implemented and verified (76.79%), 13 open. Exact frozen automated native/release/VM gate GW73-07-07 closed after full acceptance 9/9 and recovery VM 4/4; exact security retry success. Separate responsiveness PASS12 1f556b97 unmerged; PASS13 checked active CI and evidence, no new criterion closed. No final release/publication, physical hardware or shared production WPF credit. FINAL VISUAL ACCEPTANCE (2026-12-11): PASS03 48708272731 success; PASS04 efee075 focused job 149731247706 success (2163 desktop,117 migration,1 icon), recovery queued. Exact PNG SHA256/alpha/dimensions and 5 mask bounds passed. Native 48709735409 Windows2025 job 149729720239 failed semantic action glyph audit in all 50 palette variants; secondary click-through success. 1100 contrast checks, 921 ordinary/compact screenshots plus 15 board raster captures, zero distinct binding errors; 12 board cycles 889ms/312ms process CPU/+53673984 private bytes/0 handles. No reported photo/fallback/lifecycle assertion failure; not isolated GPU/RAM budget or visual approval. Windows2022 job 149729720804 UI sweep step failed, remaining step active; exact logs not yet available. PASS05 4fa1673 CIs 48711701008/031 not complete. Latest parallel PASS19 bf388927 has style-level foreground fallback, explicit ContentPresenter forwarding and weak-only photo reuse, plus SOS diagnostic fixes; source reviewed, exact CIs 48712185192/146 pending. Tree comparison with PASS05 shows 13 differing files (workflow/docs/diagnostics and corrected visual files), all other blobs identical. Use existing PASS19 exact candidate as combined validation lane, avoid redundant CI/ref moves. No promotion or new criterion credit. Physical multi-monitor/GPU, isolated resource budgets and native glyph acceptance remain open. HOME hardware artwork acceptance 2026-12-11: exact test commit ad166fe4fa2cbe1814fbcbf50d19d8694b0f74f8, CI 48734199077 SUCCESS, Windows 2022 and 2025 each 4/4 tests, 6 embedded PNGs (87615 bytes), 50 palette backgrounds and 54 native raster sheets per runner. Reviewed all 50 96-DPI compositions in Windows 2025 artifact 16494924457; no obvious opaque rectangular background or clipping in these contact sheets. Assets identical to the already-integrated Performance PASS25 f14077a992fd9ff83886e64d0a31d1e8d9a38c1e. Combined focused/root/recovery 48733915893 SUCCESS; combined native/resource 48733915847 active at observation. Close artwork-specific source/resource/palette raster verification, not whole live HomeView, physical monitor/GPU, isolated RAM or final release gate. Historical 43/56 unchanged; no duplicate criterion credit. FUNCTIONAL PASS02: exact updater CI successful, new installer CI active; 43/56 unchanged, no duplicate criterion credit. FUNCTIONAL PASS03: installer scoped acceptance verified, group recovery source staged; 43/56 unchanged. FUNCTIONAL PASS04: PASS03 exact CI SUCCESS; two opt-in native registry cases staged and running 48753434553. Latest SU PASS04 a38be9ea inspected: 13 changed paths since bab81822, overlap only roadmap/docs with Functional candidate. Its active development changes remain independent until exact acceptance; do not restart either lane. 43/56 unchanged. FINAL FUNCTIONAL ACCEPTANCE: four planned functional passes scoped CI successful; integration source staged at cc33aaf9cb8eedd3410eafd2020ead44f18c2787 combining exact Functional PASS04 and Smart Update PASS05 ed492534. Compared complete Git trees, no unexplained blob differences, only roadmap/docs and fixture workflow reconciliation. Smart Update PASS04 actual layout test failure in 12 languages already addressed by parallel PASS05; 48755139642 in_progress/pending; 48755139663 in_progress/pending; 48753653403 in_progress/pending. Combined candidate untested; no production promotion or duplicated active CI. Historical 43/56 unchanged. ROADMAP CLOSURE PASS01: source patch 8f58613d, reconciled with Smart Update fb091dcf into d294ed9a, no overlapping product changes; exact CI 48768992138 queued. Historical 43/56 unchanged, target 45/56 not yet reached. 2026-12-13 GW73-R2-UX: owner-approved scope expansion. Original 43/56 unchanged; latest closure focused CI 48768992138 success, not full audit/recovery. Expanded total 43/98 (43.88%), 42 new open criteria; see expandedRoadmap and ROADMAP.md.",
   "totals": {
     "implemented": 43,
     "verified": 43,
@@ -510,5 +510,676 @@
       "evidence": "open",
       "proof": "Not verified; no publication authorization"
     }
-  ]
+  ],
+  "expandedRoadmap": {
+    "date": "2026-12-13",
+    "revision": "GW73-R2-UX",
+    "status": "approved scope; implementation and acceptance pending",
+    "baselineRef": "b38e074590687cae561f4c210f8c0a9e007fa196",
+    "latestScopedCandidate": "d294ed9a760fae1afc9dd0e85b4deaae59b6962f",
+    "latestScopedCI": {
+      "run": 48768992138,
+      "conclusion": "success",
+      "scope": "focused regression/security and recovery fixtures; performance jobs skipped; does not close either original criterion"
+    },
+    "method": "Equal bounded criteria, no fractional credit. Original schema-1 totals/packages/items remain original 56 for legacy tooling. Expanded total is authoritative for the full enlarged scope; every criterion has one owner. New UX criteria measure incremental behavior only; existing Bloatware, Smart Update, Performance and base release gates keep their original owners and are not double-counted. Only exact evidence for the defined scope can move a criterion to verified. Preserve original 14-language support and existing layouts, themes, performance, safety, and no new competing engines. No release/promotion from this documentation change.",
+    "totals": {
+      "implemented": 0,
+      "verified": 0,
+      "total": 42,
+      "fullyAcceptedPackages": 0
+    },
+    "combinedTotals": {
+      "implemented": 43,
+      "verified": 43,
+      "total": 98,
+      "fullyAcceptedPackages": 0
+    },
+    "packages": [
+      {
+        "id": "UX01",
+        "title": "Adaptive Dashboard",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX02",
+        "title": "Storage Analyzer 2.0",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX03",
+        "title": "Hardware Explorer 3D",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX04",
+        "title": "Smart Diagnostics",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX05",
+        "title": "Gaming Center 2.0",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX06",
+        "title": "Visual Tweaks & ViVeTool",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX07",
+        "title": "Security Center 2.0",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX08",
+        "title": "Performance & Startup Analyzer",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX09",
+        "title": "Network Doctor",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX10",
+        "title": "Recovery & Undo Center",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX11",
+        "title": "Smart Search & Navigation",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX12",
+        "title": "Unified Visual Design",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX13",
+        "title": "Smart Profiles & Automation",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX14",
+        "title": "Reports & Reliability Center",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      }
+    ],
+    "items": [
+      {
+        "id": "UX01-01",
+        "package": "UX01",
+        "task": "Personalized dashboard: favorites, reorder/hide/resize cards, compact/Basic layout, role-based defaults",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Round-trip persisted order/size/visibility per layout; reset restores defaults; keyboard reorder, both menus; no duplicate cards."
+      },
+      {
+        "id": "UX01-02",
+        "package": "UX01",
+        "task": "Actionable health overview: categorized findings, priority, click-through and safe proposed actions",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Real source-backed findings route to exact controls; unknown/stale data labeled; consented preview; score uses existing HealthScoreService only."
+      },
+      {
+        "id": "UX01-03",
+        "package": "UX01",
+        "task": "Responsive trends and dashboard metrics, with recent activity and update summary links",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual time-stamped bounded series, pause hidden sampling, distinguish missing data; link to existing Smart Update state and history; no duplicate provider queries."
+      },
+      {
+        "id": "UX02-01",
+        "package": "UX02",
+        "task": "Storage summary and category bars, drive selection and safe cleanup preview",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Known-size fixtures agree with displayed totals; unknown/unclassified bytes separate; no deletion by preview; open exact existing cleanup route."
+      },
+      {
+        "id": "UX02-02",
+        "package": "UX02",
+        "task": "Interactive treemap and folder drill-down, size/date filters, large files and duplicates",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Cancellable bounded scan; hardlinks/reparse/access-denied safe; keyboard/list equivalent; duplicates use existing engine and explicit selection."
+      },
+      {
+        "id": "UX02-03",
+        "package": "UX02",
+        "task": "Storage growth history, downloads and uninstall remnants review",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Timestamped local bounded snapshots; no invented growth; explicit exclusion of system/user-sensitive paths; recycle where possible, deletion preview and result readback."
+      },
+      {
+        "id": "UX03-01",
+        "package": "UX03",
+        "task": "Component detail panels, source/availability labels, BIOS/RAM timings and Windows compatibility",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Known/unknown labels and model provenance; no fabricated slots or sensors; supported fields read-only; compatibility report gives reasons."
+      },
+      {
+        "id": "UX03-02",
+        "package": "UX03",
+        "task": "Component selection and visual topology with real/generic distinction",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Clickable and keyboard-accessible CPU/RAM/GPU/drives/board; actual mapping when evidenced; generic fallback labeled; no duplicate rendering engine."
+      },
+      {
+        "id": "UX03-03",
+        "package": "UX03",
+        "task": "SMART and temperature trends, battery health/cycles and usage, multi-device display",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Bounded histories, unit/timestamp and unsupported fields; laptop absence handled; verify real sensors where available and measure hidden resource budget; base physical gate remains separate."
+      },
+      {
+        "id": "UX04-01",
+        "package": "UX04",
+        "task": "Symptom-based read-only diagnostic entry: slow PC/startup, network, update, space, crashes, heat, audio",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Each symptom maps to existing diagnostic commands or explicitly unsupported; user-readable result and exact route; no automatic mutations."
+      },
+      {
+        "id": "UX04-02",
+        "package": "UX04",
+        "task": "Guided repair plan, findings and explicit consent",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Per-step risks, privilege, estimated effects and reversibility; existing repair APIs, cancellation/partial failure; no unsafe default actions."
+      },
+      {
+        "id": "UX04-03",
+        "package": "UX04",
+        "task": "Post-repair verification and reusable diagnostic outcome",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Re-run relevant checks, preserve unknowns/failure, link history and undo where available; tests verify outcome is not inferred from exit code alone."
+      },
+      {
+        "id": "UX05-01",
+        "package": "UX05",
+        "task": "Cover-based library, favorites and launcher filters",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing launcher inventory, lawful local/authorized covers with fallback; no telemetry; searchable keyboard-accessible list/grid."
+      },
+      {
+        "id": "UX05-02",
+        "package": "UX05",
+        "task": "Game sessions, saves and profile lifecycle",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing backup and profile mechanisms; local bounded playtime, explicit profile opt-in, restoration on exit/crash/restart where supported; no silent cloud upload."
+      },
+      {
+        "id": "UX05-03",
+        "package": "UX05",
+        "task": "FPS and performance history on supported hardware",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing overlay/ETW only; unavailable metrics clearly labeled, session-level comparisons and privacy retention; test resource overhead and real supported game."
+      },
+      {
+        "id": "UX06-01",
+        "package": "UX06",
+        "task": "Visual catalog, categories, current state, risk/restart labels and before/after previews",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual or illustrative previews labeled, searchable categories incl. Explorer/Start/Taskbar/Settings/AI/Gaming/Experimental; existing catalog IDs; no unsupported activation."
+      },
+      {
+        "id": "UX06-02",
+        "package": "UX06",
+        "task": "Context Menu Manager and safe preview of supported shell changes",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Enumerate owner/scope and show exact reversible change; preserve system handlers; protected entries read-only; journal/readback and explicit consent."
+      },
+      {
+        "id": "UX06-03",
+        "package": "UX06",
+        "task": "Build-aware ViVeTool feature details and dependency presentation",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Use existing verified build/dependency data, show unknown as unsupported; no invented feature IDs; preview rollback/restart and use existing transaction; base matrix credited only under GW73-04."
+      },
+      {
+        "id": "UX07-01",
+        "package": "UX07",
+        "task": "Unified protection status: Defender, firewall, TPM, Secure Boot, disk encryption, updates, ransomware",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Read-only evidence source, unavailable/managed/unknown distinct from disabled; direct safe routes; no weakening of security defaults."
+      },
+      {
+        "id": "UX07-02",
+        "package": "UX07",
+        "task": "Startup and scheduled-task review, publisher/signature checks",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Distinguish unsigned/untrusted from malicious; bounded local scan, no secret collection, no default removal; explicit scope and safe review."
+      },
+      {
+        "id": "UX07-03",
+        "package": "UX07",
+        "task": "Protection alerts and connections review with actionable guidance",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Link existing port/firewall/process inventory; actionable priority and consent, no automatic firewall changes; preserve policy and audit record."
+      },
+      {
+        "id": "UX08-01",
+        "package": "UX08",
+        "task": "Startup inventory with measured impact and sortable status",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Use available OS evidence; unavailable impact not guessed; app/publisher/path and existing enable/disable consent; read-only default."
+      },
+      {
+        "id": "UX08-02",
+        "package": "UX08",
+        "task": "Before/after CPU, RAM, disk, process and boot comparison",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Comparable sampling windows and conditions, raw values with timestamps and exclusions; no unmeasured improvement claims; local report."
+      },
+      {
+        "id": "UX08-03",
+        "package": "UX08",
+        "task": "Performance bottleneck recommendations and history",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Evidence-based CPU/RAM/disk/process guidance; no automatic process killing or RAM placebo; bounded background collection, measured overhead and undo when applicable."
+      },
+      {
+        "id": "UX09-01",
+        "package": "UX09",
+        "task": "Network overview and read-only DNS/IP/gateway/adapter/connectivity checks",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Separate local vs external failure, explicit probe endpoints, bounded timeout/cancellation; offline state meaningful; no external probes by default without notice."
+      },
+      {
+        "id": "UX09-02",
+        "package": "UX09",
+        "task": "Latency/packet-loss history and per-app traffic/connection visualization",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual measured samples and missing data; reuse existing network telemetry; pause hidden collection; privacy-safe local storage."
+      },
+      {
+        "id": "UX09-03",
+        "package": "UX09",
+        "task": "Guided network fixes and verified recovery",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing backup-guarded reset, show change scope, require confirmation and rerun checks; failure stops unsafe follow-up; no silent DNS/firewall modifications."
+      },
+      {
+        "id": "UX10-01",
+        "package": "UX10",
+        "task": "Central undo history and reversible-action inspector",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Show only actual journal entries, exact scope and status; unsupported actions labeled; route through existing verified undo, no second journal."
+      },
+      {
+        "id": "UX10-02",
+        "package": "UX10",
+        "task": "Guided backup/restore and Windows Migration Assistant",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing recovery/migration workflows, source/destination summary, verification, capacity and encryption warnings; safe dry-run; destructive restore requires explicit consent."
+      },
+      {
+        "id": "UX10-03",
+        "package": "UX10",
+        "task": "Driver Recovery export/restore and recovery readiness",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing signed-package validation, manifest and staging, version/compatibility checks; verify safe export/restore on disposable system; physical restore remains original gate."
+      },
+      {
+        "id": "UX11-01",
+        "package": "UX11",
+        "task": "Ctrl+K global command palette and unified search",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Search bilingual/current catalogs, commands, pages and keywords; keyboard focus/Escape; navigation only by default; exact route, no automatic privileged action."
+      },
+      {
+        "id": "UX11-02",
+        "package": "UX11",
+        "task": "Favorites, recent tools and Basic/Advanced discoverability",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing pins and layout persistence; hide advanced presentation only, never remove capabilities; stable route IDs and both menu modes."
+      },
+      {
+        "id": "UX11-03",
+        "package": "UX11",
+        "task": "Context help, empty states and keyboard/accessibility navigation",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Consistent back/deep links, explanations, focus restoration, UIA names and no dead ends; native keyboard checks across theme/menu/compact modes."
+      },
+      {
+        "id": "UX12-01",
+        "package": "UX12",
+        "task": "Shared semantic icons, card templates, tooltips and visual hierarchy",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets."
+      },
+      {
+        "id": "UX12-02",
+        "package": "UX12",
+        "task": "Adaptive secondary windows, compact/wide/4K, both menus and light/dark",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "New UI changes respect all 25 theme pairs, both palettes, retained languages/RTL, text scaling and DPI; native matrix plus physical gate separate."
+      },
+      {
+        "id": "UX12-03",
+        "package": "UX12",
+        "task": "Content-rich update/application rows and consistent motion",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Coordinate SU lane: icons, publisher/version/source, available changelog link and risk/priority, review-only state; no fabricated metadata or parallel updater. Reduced-motion, lazy creation and hidden pause; existing CI reused."
+      },
+      {
+        "id": "UX13-01",
+        "package": "UX13",
+        "task": "Profile overview and difference preview (Gaming/Office/Privacy/Laptop/Custom)",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing settings and profile engines; preview exact changes, import validation, no default security weakening; unsupported values excluded."
+      },
+      {
+        "id": "UX13-02",
+        "package": "UX13",
+        "task": "Maintenance Scheduler with calendar/history and explicit task selection",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing scheduler, show actual tasks/next run and result; privilege and overlap guard, cancel/delete, no silent destructive changes."
+      },
+      {
+        "id": "UX13-03",
+        "package": "UX13",
+        "task": "Reversible profile automation and notification center",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Opt-in triggers, owned status and bounded local notifications, conflict detection/rollback, quiet settings; never override foreground work."
+      },
+      {
+        "id": "UX14-01",
+        "package": "UX14",
+        "task": "Reliability timeline and crash/BSOD/application error summaries",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Read-only OS events, source/time/error grouping; distinguish correlation from cause, redact sensitive details; no fabricated causes."
+      },
+      {
+        "id": "UX14-02",
+        "package": "UX14",
+        "task": "Software Inventory and USB Device Manager",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Publisher/version/signature where available, connected/historical USB distinction, search/filter/export; no default removal or secret/serial exposure in shared reports."
+      },
+      {
+        "id": "UX14-03",
+        "package": "UX14",
+        "task": "Unified PC Health Report and interactive activity/history timeline",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse reports/action log, filter and export with redaction, data timestamps/coverage, before/after references and real outcomes; local export, no telemetry."
+      }
+    ],
+    "execution": {
+      "first": [
+        "GW73-02-07",
+        "GW73-05-06",
+        "UX11-01",
+        "UX11-02",
+        "UX12-01",
+        "UX01-01",
+        "UX04-01",
+        "UX07-01",
+        "UX08-01",
+        "UX02-01",
+        "UX14-01",
+        "UX14-02",
+        "UX09-01",
+        "UX10-01",
+        "UX06-01",
+        "UX13-01",
+        "UX03-01",
+        "UX05-01",
+        "UX12-02"
+      ],
+      "waveB": [
+        "UX01-02",
+        "UX01-03",
+        "UX02-02",
+        "UX02-03",
+        "UX03-02",
+        "UX04-02",
+        "UX04-03",
+        "UX05-02",
+        "UX06-02",
+        "UX07-02",
+        "UX07-03",
+        "UX08-02",
+        "UX09-02",
+        "UX09-03",
+        "UX10-02",
+        "UX11-03",
+        "UX12-03",
+        "UX13-02",
+        "UX13-03",
+        "UX14-03"
+      ],
+      "waveC": [
+        "UX03-03",
+        "UX05-03",
+        "UX06-03",
+        "UX08-03",
+        "UX10-03"
+      ],
+      "parallelOriginal": [
+        "GW73-03-08",
+        "GW73-04-06",
+        "GW73-04-08",
+        "GW73-06-06",
+        "GW73-06-07",
+        "GW73-06-08",
+        "GW73-07-06"
+      ],
+      "externalOriginal": [
+        "GW73-01-08",
+        "GW73-03-07",
+        "GW73-05-08",
+        "GW73-07-08"
+      ],
+      "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
+    }
+  }
 }
