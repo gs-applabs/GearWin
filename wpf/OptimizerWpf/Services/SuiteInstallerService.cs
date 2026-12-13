@@ -188,7 +188,7 @@ namespace OptimizerWpf.Services
                         await dst.WriteAsync(buffer.AsMemory(0, n), token);
                         sha.TransformBlock(buffer, 0, n, null, 0);
                         read += n;
-                        progress?.Report(Math.Min(0.99, read / (double)total));
+                        try { progress?.Report(Math.Min(0.99, read / (double)total)); } catch { }
                     }
                     if (read != total) throw new InvalidDataException("size-mismatch");
                     sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);

@@ -148,6 +148,7 @@ namespace OptimizerWpf.Services
         public static async Task<(SuiteCatalog Catalog, bool Live, string Source)> LoadAsync(
             string? cacheDir = null, HttpMessageHandler? handler = null, DateTime? now = null, TimeSpan? timeout = null, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             cacheDir ??= OncePerVersionStore.AppDataDir();
             var clock = now ?? DateTime.UtcNow;
             var best = LoadEmbedded();
@@ -164,16 +165,27 @@ namespace OptimizerWpf.Services
             if (cached != null && string.CompareOrdinal(cached.Updated, best.Updated) > 0) { best = cached; source = "cache"; }
 
             var fresh = false;
-            try { fresh = File.Exists(cachePath) && clock - File.GetLastWriteTimeUtc(cachePath) < TimeSpan.FromHours(24); } catch { }
+            try
+            {
+                var age = clock - File.GetLastWriteTimeUtc(cachePath);
+                fresh = cached != null && age >= TimeSpan.Zero && age < TimeSpan.FromHours(24);
+            }
+            catch { }
             if (fresh) return (best, false, source);
 
             var json = await FetchAsync(CatalogUrl, handler, timeout ?? TimeSpan.FromSeconds(5), ct);
+            ct.ThrowIfCancellationRequested();
             if (json != null)
             {
                 var live = Parse(json, out _);
                 if (live != null)
                 {
-                    try { Directory.CreateDirectory(cacheDir); File.WriteAllText(cachePath, json); } catch { }
+                    // Keep the last known good catalogue if a stale server response arrives.
+                    // Atomic replacement prevents a retired reader from seeing partial JSON.
+                    if (cached == null || string.CompareOrdinal(live.Updated, cached.Updated) >= 0)
+                    {
+                        try { Directory.CreateDirectory(cacheDir); AppSettingsService.WriteIfChanged(cachePath, json, null); } catch { }
+                    }
                     if (string.CompareOrdinal(live.Updated, best.Updated) > 0) { best = live; source = "live"; }
                     return (best, true, source);
                 }
@@ -255,6 +267,7 @@ namespace OptimizerWpf.Services
                 return resp.IsSuccessStatusCode
                     ? await ReadBoundedTextAsync(resp, maxBytes, deadline.Token).ConfigureAwait(false) : null;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException or UriFormatException) { return null; }
         }
     }

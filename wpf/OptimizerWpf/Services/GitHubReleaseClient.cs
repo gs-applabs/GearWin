@@ -100,7 +100,8 @@ namespace OptimizerWpf.Services
                 var newTag = resp.Headers.ETag?.ToString();
                 return data == null ? new ReleaseFetchResult(ReleaseFetchStatus.NoStableRelease, null, newTag) : new ReleaseFetchResult(ReleaseFetchStatus.Ok, data, newTag);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or InvalidOperationException or System.IO.IOException or UriFormatException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException or System.IO.IOException or UriFormatException)
             {
                 return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
             }

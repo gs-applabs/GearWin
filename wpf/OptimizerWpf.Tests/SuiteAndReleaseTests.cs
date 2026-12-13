@@ -314,6 +314,35 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async Task CorruptFreshCacheDoesNotSuppressNetworkRefresh()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gwcat_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "suite-apps.cache.json"), "{bad");
+                var live = Good.Replace("2026-10-23", "2099-01-01");
+                var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(live) });
+                var result = await SuiteCatalogService.LoadAsync(dir, handler);
+                Assert.True(result.Live);
+                Assert.Equal("live", result.Source);
+                Assert.Single(handler.Requests);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task CancelledCatalogueAndReleaseRequestsDoNotMasqueradeAsOffline()
+        {
+            using var cancel = new CancellationTokenSource();
+            cancel.Cancel();
+            var handler = new FakeHandler(_ => throw new InvalidOperationException("request should not start"));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuiteCatalogService.LoadAsync(handler: handler, ct: cancel.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitHubReleaseClient.GetLatestAsync("gs-applabs", "GearWin", handler: handler, ct: cancel.Token));
+            Assert.Empty(handler.Requests);
+        }
+
+        [Fact]
         public async Task LoadPrefersNewerLiveFileCachesIt_AndFallsBackSilently()
         {
             var dir = Path.Combine(Path.GetTempPath(), "gwcat_" + Guid.NewGuid().ToString("N"));

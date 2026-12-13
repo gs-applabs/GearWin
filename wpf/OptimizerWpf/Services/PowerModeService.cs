@@ -97,41 +97,57 @@ namespace OptimizerWpf.Services
                 key.SetValue(setting.Name, value.Value, RegistryValueKind.DWord);
             }
             else key?.DeleteValue(setting.Name, false);
+            key?.Flush();
             if (Read(setting) != value) throw new IOException("Profile registry change could not be verified.");
         }
 
         internal static bool StillOwned(bool exists, int value, int applied) => exists && value == applied;
 
-        private static Snapshot? Load(string path)
+        private static bool ValidSnapshot(Snapshot state) =>
+            state.Mode is "Office" or "Gaming" && state.OriginalPlan != Guid.Empty &&
+            state.Values != null && state.Values.Length == Settings(state.Mode).Length &&
+            state.Values.All(value => value != null && (value.Exists || value.Value == 0));
+
+        private static Snapshot? Load(string path) =>
+            ProtectedOperationJournal.Read<Snapshot>(path, ValidSnapshot);
+
+        // Array-valued legacy snapshots need structural, not record reference,
+        // comparison. Preserve the on-disk schema and validate actual readback.
+        internal static bool ValidSnapshotJson(string json)
         {
-            try { _ = File.GetAttributes(path); }
-            catch (FileNotFoundException) { return null; }
-            if (!SecureStorage.IsProtectedFile(path) || new FileInfo(path).Length > 65536)
-                throw new IOException("Unsafe profile snapshot.");
-            var state = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid profile snapshot.");
-            if (state.OriginalPlan == Guid.Empty || state.Values == null || state.Values.Length != Settings(state.Mode).Length)
-                throw new InvalidDataException("Invalid profile snapshot.");
-            return state;
+            try
+            {
+                using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+                _ = ProtectedOperationJournal.Parse<Snapshot>(stream, ValidSnapshot);
+                return true;
+            }
+            catch (InvalidDataException) { return false; }
         }
 
         private static void Persist(string path, Snapshot state, bool replace = false)
         {
+            if (!ValidSnapshot(state)) throw new InvalidDataException("Invalid profile snapshot.");
+            if (replace && Load(path) == null) throw new IOException("Missing profile snapshot.");
             var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool owned = false;
             try
             {
                 using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    owned = true;
                     JsonSerializer.Serialize(stream, state);
                     stream.Flush(flushToDisk: true);
                 }
-                var info = new FileInfo(tmp);
-                var security = info.GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner);
-                security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
-                info.SetAccessControl(security);
+                ProtectedOperationJournal.SetTrustedOwner(tmp);
                 if (!SecureStorage.IsProtectedFile(tmp)) throw new IOException("Profile journal is not protected.");
                 File.Move(tmp, path, overwrite: replace);
+                owned = false;
+                var actual = Load(path);
+                if (actual == null || actual.Mode != state.Mode || actual.OriginalPlan != state.OriginalPlan ||
+                    actual.Committed != state.Committed || !actual.Values.SequenceEqual(state.Values))
+                    throw new IOException("Profile journal readback failed.");
             }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            finally { if (owned) File.Delete(tmp); }
         }
 
         private static void Restore(string path, Snapshot state)

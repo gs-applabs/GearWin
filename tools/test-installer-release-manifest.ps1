@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('gw-manifest-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
-    $version = '7.3.0-dev.1'; $commit = '0123456789abcdef0123456789abcdef01234567'; $run = '123'
+    $version = '7.5.0-dev.1'; $commit = '0123456789abcdef0123456789abcdef01234567'; $run = '123'
     $name = Get-GearWinCandidateName $version
     $file = Join-Path $dir $name
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,4))
@@ -16,7 +16,7 @@ try {
         Write-Host "PASS reject $Label"
     }
     Reject { Assert-GearWinReleaseManifest $dir '7.3.1' $commit $run } 'wrong version'
-    Reject { Assert-GearWinReleaseManifest $dir ('7.3.0-dev.1') ('f' * 40) $run } 'wrong commit'
+    Reject { Assert-GearWinReleaseManifest $dir ($version) ('f' * 40) $run } 'wrong commit'
     Reject { Assert-GearWinReleaseManifest $dir $version $commit '999' } 'wrong run'
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,5))
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'same-length tampering'
@@ -38,5 +38,9 @@ try {
     $m.installer.name = '..\other.exe'
     $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'path substitution'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    ('x' * 4097) | Set-Content -LiteralPath $sumPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'oversized checksum'
+    Reject { New-GearWinReleaseManifest $dir $version $commit 'not-a-run' } 'invalid run ID'
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

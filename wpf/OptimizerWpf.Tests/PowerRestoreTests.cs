@@ -7,6 +7,17 @@ namespace OptimizerWpf.Tests;
 public class PowerRestoreTests
 {
     [Fact]
+    public void PowerSnapshotRejectsAmbiguousAndInvalidOriginalValues()
+    {
+        const string valid = """{"Mode":"Gaming","OriginalPlan":"381b4222-f694-41f0-9685-ff5bb260df2e","Values":[{"Exists":false,"Value":0},{"Exists":true,"Value":1}],"Committed":false}""";
+        Assert.True(PowerModeService.ValidSnapshotJson(valid));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Mode\":\"Gaming\"", "\"Mode\":\"Gaming\",\"Mode\":\"Office\"")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Value\":0", "\"Value\":1")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Committed\":false", "\"Unknown\":false")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("{\"Exists\":false,\"Value\":0}", "null")));
+    }
+
+    [Fact]
     public void ASavedProfileIsClassifiedFromItsCommitMarkerAndTheLiveValues()
     {
         Assert.Equal(PowerProfileState.Active, PowerRestore.Classify(true, true));
