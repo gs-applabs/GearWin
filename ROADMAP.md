@@ -884,3 +884,7 @@ At every completed batch report in Greek: branch + commit + full source ZIP, act
 ### 2026-12-13 — ULTRA GIGA UX/UI PASS 08 (partial)
 - Production antivirus evidence fixes and five regression cases at a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f. Exact CI 49116304903; no acceptance credit pending evidence. PASS07 CI 49116046919 observed in_progress.
 - Branch heads reviewed; no parallel source merge, no cancellation. Eight UX criteria remain partial, 50-variant matrix not rerun. Original 43/56 (76.79%); expanded 43/98 (43.88%).
+
+
+### 2026-12-13 — PASS09 / target version 7.5.0
+Owner changes target from 7.3.0 to 7.5.0. Existing 98 criterion IDs and evidence remain intact; historical refs and filenames retained for compatibility. Development package and installer now 7.5.0-dev.1, binary versions 7.5.0.0 at 73f61ac38accbb209e58baa10fc01322d93bfa1c. New CI 49120919635. PASS07/08 CI success, PASS08 2327 desktop +117 migration +1 icon. No additional criterion credit, 43/98 (43.88%), original 43/56. No release promotion, native 50-variant rerun or parallel branch migration yet.
