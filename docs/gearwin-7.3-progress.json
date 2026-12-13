@@ -1211,6 +1211,19 @@
         }
       ],
       "credit": 0
+    },
+    "patchbackReuse": {
+      "version": "0.30.0",
+      "archiveSha256": "b0117c05b651e033e50d5ce446c811a50682419ff69f0486e2a124dd44990e73",
+      "scope": "source review only, no import",
+      "gearwinRef": "51ff9cc83579f672e0de817d7f7820e0d79de263",
+      "crosswalk": "docs/GEARWIN-7.3-PATCHBACK-GAMING-REUSE.md",
+      "criteria": [
+        "UX05-01",
+        "UX05-02",
+        "UX05-03"
+      ],
+      "credit": 0
     }
   }
 }

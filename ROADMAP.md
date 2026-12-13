@@ -24,6 +24,10 @@ Owner-approved expanded scope. This section and [machine-readable registry](docs
 - PASS02 candidate [51ff9cc8](https://github.com/gs-applabs/GearWin/commit/51ff9cc83579f672e0de817d7f7820e0d79de263) adds Greek/English search aliases from existing translations, empty-state navigation retained on clear and language refresh, Escape on empty results, bounded recent routes from existing history, adaptive search rows and inherited state-specific text/glyph foreground. No new search engine, history store, skin or upstream theme changes. Default Windows 11 Settings remains fresh-only.
 - UX11-01, UX11-02 and UX12-01 partial, exact [49110812502](https://github.com/gs-applabs/GearWin/actions/runs/49110812502) in_progress. Full native keyboard/visual acceptance, favorites and Basic/Advanced remain open; no new verified criterion. Original 43/56, expanded 43/98. Next ready work: review exact CI, finish UX11, reuse existing pin mechanism and extend dashboard and diagnostic presentation. Do not duplicate existing work or rerun successful unrelated CI.
 
+### Gaming Center 2.0 — Patchback reuse (2026-12-13)
+
+Reviewed actual archived Patchback 0.30.0 source and checksum, compared with existing GearWin gaming services. [Source crosswalk and reuse order](docs/GEARWIN-7.3-PATCHBACK-GAMING-REUSE.md). Prioritize UX05-01 adaptive game cards, stable provider/ID favorites, bounded cover cache and existing inventory/filter reuse. UX05-02 reuses existing profile journal/save recovery with verified local progress and provider ownership evidence; UX05-03 retains existing DXGI ETW overlay. No wholesale Python/Electron port, mod installer, duplicate scanners, automatic account access or new criteria. Optional achievements/owned metadata/build comparisons are design candidates within the existing scope only, not extra mandatory release gates. No code change or certification credit; 43/98 unchanged.
+
 ### Original packages (unchanged)
 
 | ID | Package | Verified | Completion |
