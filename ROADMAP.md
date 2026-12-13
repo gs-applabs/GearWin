@@ -18,6 +18,12 @@ Owner-approved expanded scope. This section and [machine-readable registry](docs
 - Default for genuinely fresh settings: Windows 11 Settings, wide rail and normal dashboard, existing dark preference. Existing/recovered settings, older missing theme fields and other security/automation defaults unchanged. All five skins and 25 theme pairs remain; existing semantic tokens, routes, OpsisUI pin and search engine reused. Ctrl+K now offers canonical navigation when empty and refreshes current query; accessible name and accelerator added. Tests cover fresh vs legacy preferences, both variants of all theme pairs and rejection of invalid routes. Whole-app visual matrix remains pending.
 - UX11-01 and UX12-01 partial source only; CI 49104582531 pending. No new verified criterion. 43/56 original, 43/98 expanded. GW73-02-07 and GW73-05-06 remain open. Next ready work: exact evidence review; finish keyboard/native search, then favorites and shared visual delta. Reuse existing pins, do not create another search or theme engine.
 
+### UX PASS02 — existing search and theme integration (2026-12-13)
+
+- PASS01 [49104582531](https://github.com/gs-applabs/GearWin/actions/runs/49104582531) success, 294 focused tests including default skin, persistence and existing theme contract checks. Recovery/performance skipped; no native visual certification. Observed parallel 7.3 refs unchanged relative to PASS01; no branch promotion.
+- PASS02 candidate [51ff9cc8](https://github.com/gs-applabs/GearWin/commit/51ff9cc83579f672e0de817d7f7820e0d79de263) adds Greek/English search aliases from existing translations, empty-state navigation retained on clear and language refresh, Escape on empty results, bounded recent routes from existing history, adaptive search rows and inherited state-specific text/glyph foreground. No new search engine, history store, skin or upstream theme changes. Default Windows 11 Settings remains fresh-only.
+- UX11-01, UX11-02 and UX12-01 partial, exact [49110812502](https://github.com/gs-applabs/GearWin/actions/runs/49110812502) in_progress. Full native keyboard/visual acceptance, favorites and Basic/Advanced remain open; no new verified criterion. Original 43/56, expanded 43/98. Next ready work: review exact CI, finish UX11, reuse existing pin mechanism and extend dashboard and diagnostic presentation. Do not duplicate existing work or rerun successful unrelated CI.
+
 ### Original packages (unchanged)
 
 | ID | Package | Verified | Completion |

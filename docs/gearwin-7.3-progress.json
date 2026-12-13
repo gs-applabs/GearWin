@@ -988,7 +988,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS01: existing Ctrl+K/Ctrl+F, translated index, fuzzy matching, safe anchor navigation retained; added empty Ctrl+K canonical destination list and accessible search input. Exact focused and native evidence pending.",
+        "proof": "PASS01 exact 294 focused tests passed (49104582531). PASS02 extends existing Ctrl+K/Ctrl+F with empty suggestions after clear, Escape on zero results, and Greek/English aliases sourced from existing catalog. Native keyboard/UIA/focus and exact new CI remain pending.",
         "acceptance": "Search bilingual/current catalogs, commands, pages and keywords; keyboard focus/Escape; navigation only by default; exact route, no automatic privileged action."
       },
       {
@@ -997,9 +997,9 @@
         "task": "Favorites, recent tools and Basic/Advanced discoverability",
         "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
         "wave": "A",
-        "implementation": "open",
+        "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "proof": "PASS02 adds up to 5 distinct canonical recent routes from existing bounded navigation history; no duplicate store. Favorites and Basic/Advanced remain open.",
         "acceptance": "Reuse existing pins and layout persistence; hide advanced presentation only, never remove capabilities; stable route IDs and both menu modes."
       },
       {
@@ -1021,7 +1021,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS01: audited central SkinCatalog, ThemeCatalog, theme tokens and existing contrast tests; first-run Windows 11 Settings selected without changing existing/recovered preferences. No whole-app glyph/card/native matrix closure.",
+        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified.",
         "acceptance": "Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets."
       },
       {
@@ -1182,6 +1182,21 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
+      "candidate": "51ff9cc83579f672e0de817d7f7820e0d79de263",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "21a008e95500086a3384521f17c2f4b1e0d5551d",
+      "defaultSkin": "Windows 11 Settings, new installs only",
+      "sourceAudit": "docs/GEARWIN-7.3-UX-QUICK-WINS-PASS02.md",
+      "runs": [
+        {
+          "id": 49110812502,
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
       "candidate": "21a008e95500086a3384521f17c2f4b1e0d5551d",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "d294ed9a760fae1afc9dd0e85b4deaae59b6962f",
@@ -1190,9 +1205,9 @@
       "runs": [
         {
           "id": 49104582531,
-          "status": "pending",
-          "conclusion": null,
-          "name": "GearWin focused development checks"
+          "status": "completed",
+          "conclusion": "success",
+          "tests": 294
         }
       ],
       "credit": 0
