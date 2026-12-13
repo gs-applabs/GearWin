@@ -14,6 +14,13 @@ public class SkinCatalogTests
         Assert.Equal(SkinNav.WideRail, SkinCatalog.For(fresh.ThemeName)!.Nav);
         Assert.False(SkinCatalog.For(fresh.ThemeName)!.HeroHome);
         Assert.Equal("el", fresh.Language);
+        var defaults = new OptimizerWpf.Services.AppSettings();
+        Assert.Equal(defaults.AutoRestorePointBeforeRiskyActions, fresh.AutoRestorePointBeforeRiskyActions);
+        Assert.Equal(defaults.AutoInstallDrivers, fresh.AutoInstallDrivers);
+        Assert.Equal(defaults.ScheduledMaintenanceEnabled, fresh.ScheduledMaintenanceEnabled);
+        Assert.Equal(defaults.ShareAppearanceWithMotionDesk, fresh.ShareAppearanceWithMotionDesk);
+        Assert.Equal(defaults.LastNonPcManagerTheme, fresh.LastNonPcManagerTheme);
+        Assert.Equal(defaults.IsDarkMode, fresh.IsDarkMode);
         var older = OptimizerWpf.Services.AppSettingsService.ParseSettings("{\"Language\":\"en\"}");
         Assert.Equal(ThemeCatalog.Windows11Fluent.DisplayName, older.ThemeName);
         foreach (var pair in ThemeCatalog.AllIncludingSkins)
@@ -29,10 +36,11 @@ public class SkinCatalogTests
     }
 
     [Fact]
-    public void CommandPaletteEmptyStateUsesOnlyCanonicalNavigationForEverySkin()
+    public void CommandPaletteEmptyStateUsesOnlyCanonicalNavigationAndRejectsUnknownRoutes()
     {
         var items = NavItems.All;
-        var rows = MainWindow.CommandPaletteNavigation(items.Concat(items));
+        var invalid = items[0] with { Tag = "InvalidRoute#999" };
+        var rows = MainWindow.CommandPaletteNavigation(items.Concat(items).Append(invalid));
         Assert.Equal(items.Count, rows.Count);
         Assert.Equal(items.Select(i => i.Tag), rows.Select(r => r.Leaf.Action.NavigateTag));
         Assert.All(rows, row =>
