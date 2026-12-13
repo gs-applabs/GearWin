@@ -7,6 +7,16 @@ public class ViveMutationTransactionTests
     private const string Banner = "ViVeTool v0.3.4 - Windows feature configuration tool\n";
     private const string Simple = "[1234]\nPriority : User (8)\nState : Enabled (2)\nType : Override (0)\n";
 
+    [Theory]
+    [InlineData("26100:0:lab", true)]
+    [InlineData("26100:100:lab", true)]
+    [InlineData("26100:0100:lab", false)]
+    [InlineData("26100:2147483648:lab", false)]
+    [InlineData("26100:9999999999:lab", false)]
+    [InlineData("26300:100:lab", false)]
+    public void BuildFingerprintRequiresCanonicalNativeUbr(string fingerprint, bool expected) =>
+        Assert.Equal(expected, ViveMutationTransaction.ValidFingerprint(fingerprint, 26100));
+
     [Fact]
     public void FullStoreParserRejectsErrorsAndComplexUserOverrides()
     {

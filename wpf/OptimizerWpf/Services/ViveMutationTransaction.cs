@@ -70,9 +70,17 @@ internal static class ViveMutationTransaction
         return result;
     }
 
-    internal static bool ValidFingerprint(string? fingerprint, int build) =>
-        fingerprint != null && fingerprint.Length <= 200 &&
-        Regex.IsMatch(fingerprint, @"\A" + build.ToString(System.Globalization.CultureInfo.InvariantCulture) + @":[0-9]{1,10}:[A-Za-z0-9._-]{1,160}\z");
+    internal static bool ValidFingerprint(string? fingerprint, int build)
+    {
+        if (build <= 0 || fingerprint == null || fingerprint.Length > 200) return false;
+        var match = Regex.Match(fingerprint, @"\A" + build.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+            @":([0-9]{1,10}):[A-Za-z0-9._-]{1,160}\z", RegexOptions.CultureInvariant);
+        // UBR is a non-negative Windows DWORD read through the signed Int32
+        // registry API. Reject aliases and impossible build fingerprints.
+        return match.Success && int.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var ubr) && ubr >= 0 &&
+            match.Groups[1].Value == ubr.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     internal static bool MatchesBuild(ViveMutationJournal journal, int build, string? fingerprint) =>
         journal.Build == build && (journal.Attempted == 0 && journal.CheckpointVersion == 1 ||
@@ -106,8 +114,9 @@ internal static class ViveMutationTransaction
             // incompatible value leaves the entire recovery record untouched.
             foreach (var group in steps.GroupBy(s => s.Store))
             {
+                if (!Current()) return ViveMutationOutcome.RecoveryRequired;
                 var snapshot = await query(group.Key).ConfigureAwait(false);
-                if (group.Any(s => { var v = Read(snapshot, s.Id); return v != s.Original && v != journal.Target; }))
+                if (!Current() || group.Any(s => { var v = Read(snapshot, s.Id); return v != s.Original && v != journal.Target; }))
                     return ViveMutationOutcome.RecoveryRequired;
             }
             foreach (var step in steps.Reverse())
@@ -154,7 +163,9 @@ internal static class ViveMutationTransaction
         var steps = new List<Step>();
         foreach (var store in new[] { "runtime", "boot" })
         {
+            if (!Current()) return ViveMutationOutcome.Refused;
             var snapshot = await query(store).ConfigureAwait(false);
+            if (!Current()) return ViveMutationOutcome.Refused;
             foreach (var id in ids)
             {
                 var original = Read(snapshot, id);
