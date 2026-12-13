@@ -57,6 +57,29 @@ public class AutoGameProfileJournalTests
         Assert.False(AutoGameProfileJournal.CanRestoreValue(new("dword", "0"), original, applied));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AdmittedRecoveryAttemptsBothMembersAndRetainsParentOnFailure(bool failDx)
+    {
+        var attempted = new System.Collections.Generic.List<string>();
+        bool completed = false;
+        void Restore(string name, bool fail)
+        {
+            attempted.Add(name);
+            if (fail) throw new System.IO.IOException("Injected member failure");
+        }
+        Assert.Throws<AggregateException>(() => AutoGameProfileJournal.RestoreAdmittedMembers(
+            () => Restore("mode", !failDx), () => Restore("dx", failDx), () => completed = true));
+        Assert.Equal(new[] { "dx", "mode" }, attempted);
+        Assert.False(completed);
+        attempted.Clear();
+        AutoGameProfileJournal.RestoreAdmittedMembers(
+            () => Restore("mode", false), () => Restore("dx", false), () => completed = true);
+        Assert.Equal(new[] { "dx", "mode" }, attempted);
+        Assert.True(completed);
+    }
+
     [Fact]
     public void ManualHandoffSuppressesOnlyCurrentForegroundSession()
     {

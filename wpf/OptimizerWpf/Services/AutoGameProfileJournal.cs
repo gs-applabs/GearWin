@@ -123,9 +123,21 @@ internal static class AutoGameProfileJournal
         if ((mode != null && !CanRestoreValue(mode, plan.ModeBefore!, plan.ModeAfter!)) ||
             (dx != null && !CanRestoreValue(dx, plan.DxBefore!, plan.DxAfter!)))
             throw new IOException("Automatic gaming settings changed externally. Recovery journal retained.");
-        if (mode != null) Write(ModeKey, ModeName, RegistryValueKind.DWord, mode, plan.ModeBefore!);
-        if (dx != null) Write(DxKey, DxName, RegistryValueKind.String, dx, plan.DxBefore!);
-        File.Delete(JournalPath);
+        RestoreAdmittedMembers(
+            mode == null ? null : () => Write(ModeKey, ModeName, RegistryValueKind.DWord, mode, plan.ModeBefore!),
+            dx == null ? null : () => Write(DxKey, DxName, RegistryValueKind.String, dx, plan.DxBefore!),
+            () => File.Delete(JournalPath));
+    }
+
+    // Both members have already passed conflict preflight. Attempt independent
+    // restores in reverse apply order and retain the parent on any failure.
+    internal static void RestoreAdmittedMembers(Action? mode, Action? dx, Action complete)
+    {
+        var members = new System.Collections.Generic.List<Action>(2);
+        if (mode != null) members.Add(mode);
+        if (dx != null) members.Add(dx);
+        GroupedRegistryTweaks.RestoreAll(members, restore => restore());
+        complete();
     }
 
     private static long _manualEpoch;
@@ -166,9 +178,13 @@ internal static class AutoGameProfileJournal
             if (plan.ModeBefore != null) Write(ModeKey, ModeName, RegistryValueKind.DWord, plan.ModeBefore, plan.ModeAfter!);
             if (plan.DxBefore != null) Write(DxKey, DxName, RegistryValueKind.String, plan.DxBefore, plan.DxAfter!);
         }
-        catch
+        catch (Exception failure)
         {
-            RestoreUnderPowerLease();
+            try { RestoreUnderPowerLease(); }
+            catch (Exception recovery)
+            {
+                throw new AggregateException("Automatic profile apply and recovery failed; review retained journal.", failure, recovery);
+            }
             throw;
         }
         return true;
