@@ -22,3 +22,5 @@ PASS 36 alias and palette tests passed in CI 46880056392 (1622/1622 desktop). Sh
 
 ## GearWin 7.5.0 — CORE PASS16 candidate preparation
 Reconciled the exact QA lane e6b9c3b9283a0dd3da6078336b8dff4cc40a0e00 without reverting the active 7.5 version. Shared resource aliases and opt-in QA reference checks are now on the existing development lane. For final acceptance only, supply the independently obtained frozen .NET 11 Opsis.UI.Wpf 0.6.1 binary and run `dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true -p:OpsisWpfDll=<absolute-path>`. The required SHA256 is `12a60d9dd46d019bd58b94a79abc26e16524ad84f10e5371d4fa015cda51db70`. Build verifies identity, input, resolved and copied hashes; candidate mode forbids publication. Default local dictionary remains active; no binary has been copied, no production adoption or independent private certification claimed. Final tests deferred.
+
+PASS18: resolved reference and copied output must each match the independently pinned SHA256, not merely the mutable source file. Explicit reference-required mode also refuses publish. No production binary admission or new QA execution.

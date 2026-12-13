@@ -42,5 +42,17 @@ try {
     ('x' * 4097) | Set-Content -LiteralPath $sumPath
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'oversized checksum'
     Reject { New-GearWinReleaseManifest $dir $version $commit 'not-a-run' } 'invalid run ID'
+    Reject { New-GearWinReleaseManifest $dir $version $commit '0123' } 'noncanonical run ID'
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit '0' } 'zero run ID'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    ('x' * 65537) | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'oversized manifest'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    Remove-Item -LiteralPath $sumPath
+    New-Item -ItemType Directory -Path $sumPath | Out-Null
+    Reject { New-GearWinReleaseManifest $dir $version $commit $run } 'directory sidecar'
+    Remove-Item -LiteralPath $sumPath
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $null = Assert-GearWinReleaseManifest $dir $version $commit $run
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

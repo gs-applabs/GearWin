@@ -13,7 +13,7 @@
     <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity" /></GetAssemblyIdentity>
     <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF candidate identity." />
   </Target>
-  <Target Name="RejectUnpromotedOpsisWpfCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCandidate)' == 'true'">
+  <Target Name="RejectUnpromotedOpsisWpfCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfReferenceRequired)' == 'true'">
     <Error Text="Shared WPF candidate mode is QA only. Production promotion requires independent acceptance." />
   </Target>
   <!-- Shared fail-closed check for the app and its test host. Other projects do not opt in. -->
@@ -29,7 +29,7 @@
     <GetFileHash Files="@(_OpsisWpfResolved)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_ResolvedWpfHash" />
     </GetFileHash>
-    <Error Condition="'$(_SelectedWpfHash)' != '$(_ResolvedWpfHash)'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
+    <Error Condition="'$(_SelectedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70' Or '$(_ResolvedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
   </Target>
   <Target Name="ValidateCopiedOpsisWpf" AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
@@ -40,6 +40,6 @@
     <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" />
     </GetFileHash>
-    <Error Condition="'$(_SelectedWpfHash)' != '$(_CopiedWpfHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
+    <Error Condition="'$(_SelectedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70' Or '$(_CopiedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
   </Target>
 </Project>
