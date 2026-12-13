@@ -81,6 +81,7 @@ namespace OptimizerWpf.Services
 
         // SHA-256 of ViVeTool v0.3.4, as published independently by the winget and Scoop
         // manifests. That release has no digest on GitHub itself.
+        internal const string PinnedToolTag = "v0.3.4";
         private static readonly string[] KnownArchives =
         {
             "cc27f073f3fe5dd2c3d947faf558fd4b2f8e34454f812689b0d65ee8a52e4147", // IntelAmd
@@ -97,8 +98,10 @@ namespace OptimizerWpf.Services
             return (known ?? KnownArchives).Contains(actual, StringComparer.OrdinalIgnoreCase);
         }
 
-        private static string? DigestOf(JsonElement asset) =>
-            asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+        internal static bool MatchesPinnedToolAsset(string tag, string name, string? url, string architecture) =>
+            tag == PinnedToolTag && architecture is "IntelAmd" or "SnapdragonArm64" &&
+            name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains(architecture, StringComparison.OrdinalIgnoreCase) &&
+            GitHubReleaseClient.IsExactAssetUrl(url, "thebookisclosed", "ViVe", tag, name);
 
         private static string RootDir => SecureStorage.RootDir;
         private static string ToolsParent => Path.Combine(RootDir, "tools");
@@ -157,13 +160,18 @@ namespace OptimizerWpf.Services
             progress?.Report(LanguageService.T("Vive_Downloading"));
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }; // χωρίς timeout η λήψη μπορούσε να κρεμάσει για πάντα
-                http.DefaultRequestHeaders.Add("User-Agent", "OptimizerWpf");
-                var json = await http.GetStringAsync("https://api.github.com/repos/thebookisclosed/ViVe/releases/latest");
-                using var document = JsonDocument.Parse(json);
-                var root = document.RootElement;
-                string? assetUrl = null;
-                string? assetDigest = null; // "sha256:<hex>" όπως το δημοσιεύει το GitHub API για κάθε asset (αν υπάρχει)
+                // The transaction parser understands exactly the v0.3.4 protocol.
+                // Do not install an arbitrary newer release or the other architecture.
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                var token = deadline.Token;
+                using var http = SuiteCatalogService.CreateDownloadClient(null);
+                http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+                using var metadata = await SuiteCatalogService.GetTrustedResponseAsync(http,
+                    "https://api.github.com/repos/thebookisclosed/ViVe/releases/tags/" + PinnedToolTag, false, token);
+                metadata.EnsureSuccessStatusCode();
+                var json = await SuiteCatalogService.ReadBoundedTextAsync(metadata, 2 * 1024 * 1024, token);
+                if (json == null) throw new InvalidDataException("ViVe release metadata exceeds limit.");
+                var release = GitHubReleaseClient.Parse(json, "thebookisclosed", "ViVe");
                 var architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
                 var requiredAsset = architecture switch
                 {
@@ -171,26 +179,30 @@ namespace OptimizerWpf.Services
                     System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.X86 => "IntelAmd",
                     _ => null
                 };
-                if (requiredAsset == null) return null;
-                foreach (var asset in root.GetProperty("assets").EnumerateArray())
-                {
-                    var name = asset.GetProperty("name").GetString() ?? "";
-                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains(requiredAsset, StringComparison.OrdinalIgnoreCase))
-                    { assetUrl = asset.GetProperty("browser_download_url").GetString(); assetDigest = DigestOf(asset); break; }
-                }
-                if (assetUrl == null) throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
-                // Μόνο HTTPS προς το github.com (ή τα δικά του asset hosts) — το URL προέρχεται από απάντηση API.
-                if (!Uri.TryCreate(assetUrl, UriKind.Absolute, out var assetUri) || assetUri.Scheme != Uri.UriSchemeHttps || !IsGitHubHost(assetUri.Host))
+                if (requiredAsset == null || release == null || release.Tag != PinnedToolTag) return null;
+                var candidates = release.Assets.Where(asset => MatchesPinnedToolAsset(release.Tag, asset.Name, asset.Url, requiredAsset)).ToArray();
+                if (candidates.Length != 1 || candidates[0].Size <= 0 || candidates[0].Size > MaxArchiveBytes)
                     throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
-
-                http.MaxResponseContentBufferSize = MaxArchiveBytes;
-                using var response = await http.GetAsync(assetUri);
+                var selected = candidates[0];
+                using var response = await SuiteCatalogService.GetTrustedResponseAsync(http, selected.Url, true, token);
                 response.EnsureSuccessStatusCode();
-                var served = response.RequestMessage?.RequestUri;
-                if (served == null || served.Scheme != Uri.UriSchemeHttps || !IsGitHubHost(served.Host))
-                    throw new InvalidOperationException(LanguageService.T("Vive_NoAssetFound"));
-                var bytes = await response.Content.ReadAsByteArrayAsync();
-                if (!IsVerifiedArchive(bytes, assetDigest))
+                if (response.Content.Headers.ContentLength is long length && length != selected.Size)
+                    throw new InvalidDataException("ViVe archive size mismatch.");
+                await using var input = await response.Content.ReadAsStreamAsync(token);
+                using var output = new MemoryStream((int)selected.Size);
+                var buffer = new byte[32768];
+                int read;
+                while ((read = await input.ReadAsync(buffer.AsMemory(), token)) != 0)
+                {
+                    if (read > selected.Size - output.Length) throw new InvalidDataException("ViVe archive exceeds advertised size.");
+                    output.Write(buffer, 0, read);
+                }
+                if (output.Length != selected.Size) throw new InvalidDataException("ViVe archive size mismatch.");
+                var bytes = output.ToArray();
+                var knownHash = KnownArchives[requiredAsset == "IntelAmd" ? 0 : 1];
+                var actualHash = Convert.ToHexString(SHA256.HashData(bytes));
+                if (!actualHash.Equals(knownHash, StringComparison.OrdinalIgnoreCase) ||
+                    (selected.Sha256 != null && !actualHash.Equals(selected.Sha256, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException(LanguageService.T("Vive_Unverified"));
                 using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
                 if (archive.Entries.Count > 64 || archive.Entries.Sum(en => en.Length) > MaxExtractedBytes)

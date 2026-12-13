@@ -7,6 +7,17 @@ namespace OptimizerWpf.Tests;
 public class ViveToolHostTests
 {
     [Theory]
+    [InlineData("v0.3.4", "ViVeTool-v0.3.4-IntelAmd.zip", "IntelAmd", true)]
+    [InlineData("v0.3.5", "ViVeTool-v0.3.5-IntelAmd.zip", "IntelAmd", false)]
+    [InlineData("v0.3.4", "ViVeTool-v0.3.4-SnapdragonArm64.zip", "IntelAmd", false)]
+    public void DownloadProtocolIsPinnedToKnownVersionAndArchitecture(string tag, string name, string architecture, bool expected)
+    {
+        var url = $"https://github.com/thebookisclosed/ViVe/releases/download/{tag}/{name}";
+        Assert.Equal(expected, ViveToolService.MatchesPinnedToolAsset(tag, name, url, architecture));
+        Assert.False(ViveToolService.MatchesPinnedToolAsset(tag, name, "https://github.com/another/ViVe/releases/download/" + tag + "/" + name, architecture));
+    }
+
+    [Theory]
     [InlineData("01234", false)]
     [InlineData("000062762248", false)]
     [InlineData("62762248", true)]
