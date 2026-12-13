@@ -44,6 +44,20 @@ namespace OptimizerWpf.Services
                 .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
 
+        // Explicitly selected local artwork for all providers, using the same
+        // provider-scoped key as favorites. No arbitrary URL or directory scan.
+        internal static bool IsCoverPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.Length > 1024) return false;
+            try
+            {
+                if (!Path.IsPathFullyQualified(path)) return false;
+                var ext = Path.GetExtension(path).ToLowerInvariant();
+                return ext is ".jpg" or ".jpeg" or ".png";
+            }
+            catch { return false; }
+        }
+
         // Local launcher artwork only; no account, HTTP, webview or new service.
         // Old flat Steam cache and current per-app/hash layout. Reject untrusted
         // IDs, paths and oversized files. Bounded traversal of one hash level.

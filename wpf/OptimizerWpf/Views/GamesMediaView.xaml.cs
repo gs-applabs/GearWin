@@ -29,6 +29,9 @@ namespace OptimizerWpf.Views
         public GameEntry Entry { get; }
         public string Details { get; }
         public bool IsFavorite { get; }
+        public string CoverActionLabel => GamesMediaView.CoverLabel(LanguageService.Current);
+        public bool HasCustomCover => GameLibraryService.FavoriteKey(Entry) is string key &&
+            AppSettingsService.Current.GameCoverPaths?.ContainsKey(key) == true;
         public bool CanFavorite => GameLibraryService.FavoriteKey(Entry) != null;
         private ImageSource? _cover;
         public ImageSource? Cover
@@ -238,6 +241,72 @@ namespace OptimizerWpf.Views
             ApplyLibraryLayout();
         }
 
+        internal static string CoverLabel(string language) => language switch
+        {
+            "el" => "Εξώφυλλο", "de" => "Cover", "fr" => "Jaquette",
+            "es" => "Portada", "it" => "Copertina", "ru" => "Обложка",
+            "pt" => "Capa", "tr" => "Kapak", "zh" => "封面",
+            "ja" => "カバー", "ko" => "표지", "ar" => "الغلاف",
+            "hi" => "कवर", _ => "Cover"
+        };
+
+        private async void GameCover_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } button ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = CoverLabel(LanguageService.Current), Filter = "JPEG / PNG (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+                CheckFileExists = true, Multiselect = false
+            };
+            if (dlg.ShowDialog() != true) return;
+            var path = dlg.FileName;
+            var token = _lifetime.Token;
+            button.IsEnabled = false;
+            try
+            {
+                await CoverGate.WaitAsync(token);
+                ImageSource? image;
+                try { image = await System.Threading.Tasks.Task.Run(() => DecodeCover(path), token); }
+                finally { CoverGate.Release(); }
+                if (token.IsCancellationRequested || !IsLoaded) return;
+                if (image == null) { TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+                var settings = AppSettingsService.Current;
+                var previous = settings.GameCoverPaths;
+                var next = (previous ?? new Dictionary<string, string>()).Take(GameLibraryService.FavoriteLimit)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+                if (!next.ContainsKey(key) && next.Count >= GameLibraryService.FavoriteLimit)
+                { TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+                next[key] = path;
+                settings.GameCoverPaths = next;
+                if (!AppSettingsService.TrySave())
+                {
+                    settings.GameCoverPaths = previous;
+                    TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                    return;
+                }
+                ApplyFilter();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex); }
+            finally { button.IsEnabled = true; }
+        }
+
+        private void GameCoverReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.GameCoverPaths;
+            if (previous == null || !previous.ContainsKey(key)) return;
+            var next = new Dictionary<string, string>(previous, StringComparer.Ordinal);
+            next.Remove(key);
+            settings.GameCoverPaths = next;
+            if (!AppSettingsService.TrySave())
+            { settings.GameCoverPaths = previous; TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+            ApplyFilter();
+        }
+
         private void GamePrev_Click(object sender, RoutedEventArgs e) { if (_libraryPage > 0) { _libraryPage--; ApplyFilter(); } }
         private void GameNext_Click(object sender, RoutedEventArgs e) { _libraryPage++; ApplyFilter(); }
 
@@ -308,12 +377,21 @@ namespace OptimizerWpf.Views
                 await System.Threading.Tasks.Task.Delay(150, token);
                 await CoverGate.WaitAsync(token);
                 entered = true;
+                var custom = (AppSettingsService.Current.GameCoverPaths ?? new Dictionary<string, string>())
+                    .Take(GameLibraryService.FavoriteLimit).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
                 var root = await System.Threading.Tasks.Task.Run(GameLibraryService.SteamRoot, token);
                 foreach (var row in rows)
                 {
                     token.ThrowIfCancellationRequested();
-                    var cover = await System.Threading.Tasks.Task.Run(() => DecodeCover(
-                        GameLibraryService.FindLocalSteamCover(root, row.Entry)), token);
+                    var cover = await System.Threading.Tasks.Task.Run(() =>
+                    {
+                        if (GameLibraryService.FavoriteKey(row.Entry) is string key && custom.TryGetValue(key, out var path))
+                        {
+                            var chosen = DecodeCover(path);
+                            if (chosen != null) return chosen;
+                        }
+                        return DecodeCover(GameLibraryService.FindLocalSteamCover(root, row.Entry));
+                    }, token);
                     if (token.IsCancellationRequested || !ReferenceEquals(_coverLoad, load) || !IsLoaded) return;
                     row.Cover = cover;
                 }
@@ -330,15 +408,17 @@ namespace OptimizerWpf.Views
 
         internal static ImageSource? DecodeCover(string? path)
         {
-            if (path == null) return null;
+            if (!GameLibraryService.IsCoverPath(path)) return null;
             try
             {
-                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
-                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path!)) return null;
+                using var input = new FileStream(path!, FileMode.Open, FileAccess.Read, FileShare.Read);
                 if (input.Length is <= 0 or > 8 * 1024 * 1024) return null;
-                var decoder = new System.Windows.Media.Imaging.JpegBitmapDecoder(input,
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(input,
                     System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,
                     System.Windows.Media.Imaging.BitmapCacheOption.OnDemand);
+                if (decoder is not (System.Windows.Media.Imaging.JpegBitmapDecoder or System.Windows.Media.Imaging.PngBitmapDecoder))
+                    return null;
                 if (decoder.Frames.Count != 1) return null;
                 var frame = decoder.Frames[0];
                 if (frame.PixelWidth is <= 0 or > 4096 || frame.PixelHeight is <= 0 or > 4096 ||
@@ -347,7 +427,8 @@ namespace OptimizerWpf.Views
                 var image = new System.Windows.Media.Imaging.BitmapImage();
                 image.BeginInit();
                 image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 144;
+                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = 144;
+                else image.DecodePixelHeight = 216;
                 image.StreamSource = input;
                 image.EndInit();
                 image.Freeze();

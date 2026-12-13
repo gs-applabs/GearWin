@@ -1,0 +1,5 @@
+# UX PASS05 — explicit all-provider artwork and keyboard focus (2026-12-13)
+
+Epic official release notes https://launcher.epicgames.com/release-notes list 0.134.0 on 2026-12-11. The user reports no Preview label in their installation; use format/path detection rather than visual branding/version. Existing v1 and JSONL detection retained; actual 0.134 fixture not supplied. No native certification.
+
+UX05-01: user-selected JPG/PNG per stable provider/game ID for all five providers, persisted through existing settings atomic save, reset to automatic fallback, existing worker and bounded decode; no web requests, no new dependency. Automatic Steam artwork remains; other-provider automatic discovery not claimed. Existing favorites, grid/list and paging retained. Images bounded to 8 MiB / 8M pixels, scaled, one shared worker, no full-size retained UI images. UX11-01: weak previous focus snapshot for keyboard search and Escape restoration when still usable; no new search engine or privileged action. Native focus and theme matrices pending. Source tests for image extension/path added. No new credit.

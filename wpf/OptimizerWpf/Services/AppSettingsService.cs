@@ -96,6 +96,7 @@ namespace OptimizerWpf.Services
         // Game identities are provider-scoped, not localized tweak labels.
         public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
         public bool GameLibraryGrid { get; set; }
+        public System.Collections.Generic.Dictionary<string, string> GameCoverPaths { get; set; } = new();
 
         // ΝΕΟ - roadmap "Προγραμματισμένος (background) Πλήρης Έλεγχος Υγείας" - απλούστερη, ασφαλέστερη
         // εκδοχή από πλήρες Windows Task Scheduler background scan: η Αρχική δείχνει μια ήπια υπενθύμιση

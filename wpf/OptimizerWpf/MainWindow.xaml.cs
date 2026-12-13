@@ -642,6 +642,7 @@ public partial class MainWindow : Window
 
     private List<SearchResultRow> _searchIndex = new();
     private bool _commandPaletteActive;
+    private WeakReference<IInputElement>? _searchReturnFocus;
 
     private static Storyboard BuildSpinnerStoryboard()
     {
@@ -800,6 +801,8 @@ public partial class MainWindow : Window
         {
             // Search is covered by the horizontal modern menu while expanded.
             if (HorizModernStrip.Visibility == Visibility.Visible) HideHorizModernStrip();
+            if (Keyboard.FocusedElement is IInputElement focus && !ReferenceEquals(focus, TxtSearch) && !ListSearchResults.IsKeyboardFocusWithin)
+                _searchReturnFocus = new WeakReference<IInputElement>(focus);
             TxtSearch.Focus();
             TxtSearch.SelectAll();
             // Ctrl+K opens useful navigation even before the user types.
@@ -1620,6 +1623,7 @@ public partial class MainWindow : Window
     private void ActivateSearchResult(SearchResultRow? row)
     {
         if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
+        _searchReturnFocus = null;
         _commandPaletteActive = false;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
@@ -1730,7 +1734,12 @@ public partial class MainWindow : Window
         {
             _commandPaletteActive = false;
             SearchPopup.IsOpen = false;
-            TxtSearch.Focus();
+            var previous = _searchReturnFocus;
+            _searchReturnFocus = null;
+            if (previous == null || !previous.TryGetTarget(out var focus) ||
+                focus is not UIElement { IsVisible: true, IsEnabled: true, Focusable: true } ||
+                Keyboard.Focus(focus) != focus)
+                TxtSearch.Focus();
             e.Handled = true;
         }
         else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch) && SearchPopup.IsOpen)

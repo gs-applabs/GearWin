@@ -69,6 +69,17 @@ public class GameLibraryServiceTests
         Assert.Equal("A", game.Name);
     }
 
+    [Fact]
+    public void CustomCoverPathAcceptsOnlyLocalImageExtensions()
+    {
+        Assert.True(GameLibraryService.IsCoverPath(@"C:\Art\cover.PNG"));
+        Assert.True(GameLibraryService.IsCoverPath(@"C:\Art\cover.jpeg"));
+        Assert.False(GameLibraryService.IsCoverPath("https://example.com/image.jpg"));
+        Assert.False(GameLibraryService.IsCoverPath("relative.png"));
+        Assert.False(GameLibraryService.IsCoverPath(@"C:\Art\cover.exe"));
+        Assert.False(GameLibraryService.IsCoverPath(null));
+    }
+
     private const string LibraryFolders = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"730\"\t\t\"123\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
 
     [Fact]
