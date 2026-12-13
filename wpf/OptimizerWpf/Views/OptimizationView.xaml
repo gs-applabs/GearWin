@@ -28,8 +28,8 @@
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Optimization_SoftwareUpdate}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="8,6" Margin="0,0,0,6" Visibility="{Binding Visibility, ElementName=TxtUpdateReviewSummary}">
-                        <TextBlock x:Name="TxtUpdateReviewSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="8,6" Margin="0,0,0,6" x:Name="UpdateReviewSummaryPanel" Visibility="Collapsed">
+                        <TextBlock x:Name="TxtUpdateReviewSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     </Border>
                     <TextBlock x:Name="TxtWingetStatus" Text="{tr:Tr Opt_WingetPrompt}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
                     <!-- ΝΕΟ (χρήστης ανέφερε: "δεν βλέπω progress bar"): ορατή μόνο όσο τρέχει σάρωση/
