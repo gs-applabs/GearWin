@@ -1521,7 +1521,7 @@ public partial class MainWindow : Window
     internal static string SearchCatalogKeywords(SearchResultRow row)
     {
         var keys = new List<string>();
-        if (row.SettingKey is { Length: > 0 } key) keys.Add(key);
+        if (row.SettingKey is { Length: > 0 } settingKey) keys.Add(settingKey);
         if (TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out var tag, out var page))
         {
             keys.Add("Tab" + tag);

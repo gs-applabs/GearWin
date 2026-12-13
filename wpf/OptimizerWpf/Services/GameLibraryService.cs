@@ -20,6 +20,61 @@ namespace OptimizerWpf.Services
     // steam:// URI) - δεν παριστάνουμε ότι κατεβάζουμε οι ίδιοι.
     public static class GameLibraryService
     {
+        // Patchback provider/ID identity; do not merge editions by title.
+        internal const int LibraryPageSize = 24;
+        internal const int FavoriteLimit = 2048;
+
+        internal static string? FavoriteKey(GameEntry entry)
+        {
+            if (entry.Launcher is not ("Steam" or "Epic" or "GOG" or "Ubisoft" or "Xbox") ||
+                string.IsNullOrWhiteSpace(entry.Id) || entry.Id.Length > 256 ||
+                entry.Id.Any(char.IsControl)) return null;
+            return entry.Launcher + ":" + entry.Id;
+        }
+
+        internal static IReadOnlyList<GameEntry> FilterLibrary(IEnumerable<GameEntry> entries,
+            IEnumerable<string>? favoriteKeys, string launcher, string term, bool onlyFavorites)
+        {
+            var favorites = new HashSet<string>((favoriteKeys ?? Array.Empty<string>()).Take(FavoriteLimit),
+                StringComparer.Ordinal);
+            return entries.Where(g => launcher.Length == 0 || g.Launcher == launcher)
+                .Where(g => term.Length == 0 || g.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                .Where(g => !onlyFavorites || FavoriteKey(g) is string key && favorites.Contains(key))
+                .OrderByDescending(g => FavoriteKey(g) is string key && favorites.Contains(key))
+                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
+
+        // Local launcher artwork only; no account, HTTP, webview or new service.
+        // Old flat Steam cache and current per-app/hash layout. Reject untrusted
+        // IDs, paths and oversized files. Bounded traversal of one hash level.
+        internal static string? FindLocalSteamCover(string? root, GameEntry entry)
+        {
+            if (entry.Launcher != "Steam" || root == null ||
+                entry.Id.Length is < 1 or > 20 || !entry.Id.All(c => c >= '0' && c <= '9')) return null;
+            try
+            {
+                var cache = Path.Combine(root, "appcache", "librarycache");
+                if (!MaintenancePaths.IsOrdinaryLocalPath(cache)) return null;
+                bool Safe(string p) => MaintenancePaths.IsWithin(cache, p) &&
+                    MaintenancePaths.IsOrdinaryLocalPath(p) &&
+                    new FileInfo(p).Length is > 0 and <= 8 * 1024 * 1024;
+                var flat = Path.Combine(cache, entry.Id + "_library_600x900.jpg");
+                if (Safe(flat)) return flat;
+                var app = Path.Combine(cache, entry.Id);
+                if (!MaintenancePaths.IsOrdinaryLocalPath(app)) return null;
+                var direct = Path.Combine(app, "library_600x900.jpg");
+                if (Safe(direct)) return direct;
+                foreach (var sub in Directory.EnumerateDirectories(app).Take(32))
+                {
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(sub)) continue;
+                    var candidate = Path.Combine(sub, "library_600x900.jpg");
+                    if (Safe(candidate)) return candidate;
+                }
+            }
+            catch { /* Missing/unavailable art is a normal fallback. */ }
+            return null;
+        }
+
         // ── Steam ────────────────────────────────────────────────────────────────────────────
 
         // Ελάχιστος parser για το Valve KeyValues (VDF): "key" "value" και "key" { ... } εμφωλευμένα.

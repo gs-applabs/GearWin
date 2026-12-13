@@ -16,21 +16,28 @@
             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,8" Margin="0,0,0,6">
                 <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Entry.Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Width="56" Height="82" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
+                        <Grid>
+                            <views:HeaderGlyphIcon Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Entry.Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
+                        <WrapPanel>
+                            <CheckBox Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
+                                      AutomationProperties.Name="{Binding Entry.Name}" Tag="{Binding}" Click="GameFavorite_Click" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Border Background="{DynamicResource TabSelectBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Entry.Launcher}" FontSize="10" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Entry.Launcher}" FontSize="10" Foreground="{DynamicResource SelectedSurfaceTextBrush}"/>
                             </Border>
                             <Border Background="#33F59E0B" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                     Visibility="{Binding UpdatePending, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{tr:Tr Games_UpdatePending}" FontSize="10" Foreground="{DynamicResource TextBrush}"/>
                             </Border>
-                        </StackPanel>
+                        </WrapPanel>
                         <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel Margin="0,6,0,0">
                         <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnLaunchGame_Click"
                                 Visibility="{Binding CanLaunch, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnGameFolder_Click"/>
@@ -38,6 +45,7 @@
                                 Visibility="{Binding CanVerify, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
+                        </WrapPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -80,7 +88,13 @@
                          της σάρωσης οδηγών κατασκευαστή (καρτέλα Βελτιστοποίηση), ΔΕΝ ξεκινά νέα δική
                          του (αργή, δικτυακή) σάρωση - αν ο χρήστης δεν έχει σκανάρει ποτέ εκεί, κενό. -->
                     <TextBlock x:Name="TxtDriverHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="#F59E0B"/>
+                    <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>
+                        <TextBlock x:Name="TxtGamePage" VerticalAlignment="Center" Margin="12,0"/>
+                        <Button x:Name="BtnGameNext" Content="›" AutomationProperties.Name="{tr:Tr Guide_Next}" Style="{StaticResource FlatButtonStyle}" Click="GameNext_Click"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

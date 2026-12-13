@@ -8,6 +8,31 @@ namespace OptimizerWpf.Tests;
 // 6.1.0 - νέες καρτέλες Παιχνίδια / Πολυμέσα: καθαρή λογική (parsers, registry value builders, ορίσματα ffmpeg).
 public class GameLibraryServiceTests
 {
+    [Fact]
+    public void FavoriteIdentityKeepsStoreEditionsSeparateAndFilterIsBounded()
+    {
+        var steam = new GameEntry("Steam", "42", "Same game", "", 0, null, false, null, null, null);
+        var epic = steam with { Launcher = "Epic" };
+        Assert.NotEqual(GameLibraryService.FavoriteKey(steam), GameLibraryService.FavoriteKey(epic));
+        Assert.Null(GameLibraryService.FavoriteKey(steam with { Id = "" }));
+        Assert.Null(GameLibraryService.FavoriteKey(steam with { Id = "bad\nkey" }));
+        Assert.Equal(new[] { epic }, GameLibraryService.FilterLibrary(new[] { steam, epic },
+            new[] { "Epic:42" }, "", "", true));
+        Assert.Equal(epic, GameLibraryService.FilterLibrary(new[] { steam, epic },
+            new[] { "Epic:42" }, "", "", false)[0]);
+        Assert.Empty(GameLibraryService.FilterLibrary(new[] { steam, epic }, new[] { "Epic:42" }, "Steam", "", true));
+        Assert.Equal(24, GameLibraryService.LibraryPageSize);
+    }
+
+    [Fact]
+    public void LocalCoverRejectsInvalidIdsAndDoesNotRequireNetwork()
+    {
+        var game = new GameEntry("Steam", "../42", "Game", "", 0, null, false, null, null, null);
+        Assert.Null(GameLibraryService.FindLocalSteamCover(@"C:\\Steam", game));
+        Assert.Null(GameLibraryService.FindLocalSteamCover(null, game with { Id = "42" }));
+        Assert.Null(GameLibraryService.FindLocalSteamCover(@"C:\\Steam", game with { Launcher = "Epic", Id = "42" }));
+    }
+
     private const string LibraryFolders = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"730\"\t\t\"123\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
 
     [Fact]

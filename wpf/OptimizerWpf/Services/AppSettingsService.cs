@@ -93,6 +93,8 @@ namespace OptimizerWpf.Services
         // ταιριάξει αν ο χρήστης αλλάξει γλώσσα εφαρμογής μετά το καρφίτσωμα (καμία σταθερή, γλωσσο-
         // ανεξάρτητη ταυτότητα υπάρχει ακόμα ανά tweak). Αποδεκτός συμβιβασμός για ένα "Μεσαίο" χαρακτηριστικό.
         public System.Collections.Generic.List<string> PinnedTweakKeys { get; set; } = new();
+        // Game identities are provider-scoped, not localized tweak labels.
+        public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
 
         // ΝΕΟ - roadmap "Προγραμματισμένος (background) Πλήρης Έλεγχος Υγείας" - απλούστερη, ασφαλέστερη
         // εκδοχή από πλήρες Windows Task Scheduler background scan: η Αρχική δείχνει μια ήπια υπενθύμιση

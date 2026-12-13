@@ -13,11 +13,12 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή λίστας παιχνιδιών (έτοιμη για binding).
-    public class GameRowVm
+    public class GameRowVm : System.ComponentModel.INotifyPropertyChanged
     {
-        public GameRowVm(GameEntry entry)
+        public GameRowVm(GameEntry entry, bool favorite = false)
         {
             Entry = entry;
+            IsFavorite = favorite;
             var size = entry.SizeBytes > 0 ? QuickCleanService.FormatSize(entry.SizeBytes) : "";
             var played = entry.LastPlayed is DateTime d
                 ? string.Format(LanguageService.T("Games_LastPlayed"), d.ToString("d"))
@@ -27,6 +28,19 @@ namespace OptimizerWpf.Views
 
         public GameEntry Entry { get; }
         public string Details { get; }
+        public bool IsFavorite { get; }
+        public bool CanFavorite => GameLibraryService.FavoriteKey(Entry) != null;
+        private ImageSource? _cover;
+        public ImageSource? Cover
+        {
+            get => _cover;
+            set
+            {
+                _cover = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Cover)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool UpdatePending => Entry.UpdatePending;
         public bool CanLaunch => !string.IsNullOrEmpty(Entry.LaunchTarget);
         public bool CanVerify => Entry.VerifyTarget != null;
@@ -77,6 +91,9 @@ namespace OptimizerWpf.Views
         private static IReadOnlyList<GameEntry>? s_gamesCache;
         private IReadOnlyList<GameEntry> _allGames = Array.Empty<GameEntry>();
         private bool _gamesLoading = true;
+        private int _libraryPage;
+        private CancellationTokenSource? _coverLoad;
+        private static readonly SemaphoreSlim CoverGate = new(1, 1);
 
         // ── Πολυμέσα ───────────────────────────────────────────────────────────────────────
 
@@ -105,7 +122,7 @@ namespace OptimizerWpf.Views
             _gamesLoading = false;
             ShowDriverFreshnessHint();
 
-            if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); }
+            if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); Loaded += (_, _) => { if (ListGames.IsVisible) ApplyFilter(); }; }
             else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
             Loaded += async (_, _) =>
@@ -149,6 +166,7 @@ namespace OptimizerWpf.Views
             {
                 LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
                 _saveRecoveryCancellation?.Cancel();
+                _coverLoad?.Cancel();
             };
         }
 
@@ -181,22 +199,125 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
 
-        private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) ApplyFilter(); }
-        private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) ApplyFilter(); }
+        private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void GamePrev_Click(object sender, RoutedEventArgs e) { if (_libraryPage > 0) { _libraryPage--; ApplyFilter(); } }
+        private void GameNext_Click(object sender, RoutedEventArgs e) { _libraryPage++; ApplyFilter(); }
+
+        private void GameFavorite_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not CheckBox { Tag: GameRowVm row } check ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.FavoriteGameKeys;
+            var next = (previous ?? new List<string>()).Take(GameLibraryService.FavoriteLimit)
+                .Where(k => k != key).Distinct(StringComparer.Ordinal).ToList();
+            if (check.IsChecked == true)
+            {
+                if (next.Count >= GameLibraryService.FavoriteLimit)
+                {
+                    check.IsChecked = row.IsFavorite;
+                    TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                    return;
+                }
+                next.Add(key);
+            }
+            settings.FavoriteGameKeys = next;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.FavoriteGameKeys = previous;
+                check.IsChecked = row.IsFavorite;
+                TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                return;
+            }
+            ApplyFilter();
+        }
 
         private void ApplyFilter()
         {
             var launcher = (CmbLauncher.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             var term = TxtGameSearch.Text.Trim();
-            var rows = _allGames
-                .Where(g => launcher.Length == 0 || g.Launcher == launcher)
-                .Where(g => term.Length == 0 || g.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
-                .Select(g => new GameRowVm(g)).ToList();
+            var favorites = new HashSet<string>((AppSettingsService.Current.FavoriteGameKeys ?? new List<string>())
+                .Take(GameLibraryService.FavoriteLimit), StringComparer.Ordinal);
+            var filtered = GameLibraryService.FilterLibrary(_allGames, favorites, launcher, term,
+                ChkFavoriteGames.IsChecked == true);
+            int pages = Math.Max(1, (filtered.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
+            _libraryPage = Math.Clamp(_libraryPage, 0, pages - 1);
+            var rows = filtered.Skip(_libraryPage * GameLibraryService.LibraryPageSize)
+                .Take(GameLibraryService.LibraryPageSize)
+                .Select(g => new GameRowVm(g, GameLibraryService.FavoriteKey(g) is string key && favorites.Contains(key))).ToList();
             ListGames.ItemsSource = rows;
-            var total = rows.Sum(r => r.Entry.SizeBytes);
+            BtnGamePrev.IsEnabled = _libraryPage > 0;
+            BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
+            TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
+            var total = filtered.Sum(g => g.SizeBytes);
             TxtGamesSummary.Text = _allGames.Count == 0
                 ? LanguageService.T("Games_NoGames")
-                : string.Format(LanguageService.T("Games_Summary"), rows.Count, QuickCleanService.FormatSize(total), rows.Count(r => r.UpdatePending));
+                : string.Format(LanguageService.T("Games_Summary"), filtered.Count, QuickCleanService.FormatSize(total), filtered.Count(g => g.UpdatePending));
+            _coverLoad?.Cancel();
+            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(rows);
+        }
+
+        // Decode only the visible page, on a single shared worker; no persistent
+        // cache, network requests or retained full-size images. Cancel on filter/unload.
+        private async void LoadCoversAsync(IReadOnlyList<GameRowVm> rows)
+        {
+            var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _coverLoad = load;
+            var token = load.Token;
+            bool entered = false;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(150, token);
+                await CoverGate.WaitAsync(token);
+                entered = true;
+                var root = await System.Threading.Tasks.Task.Run(GameLibraryService.SteamRoot, token);
+                foreach (var row in rows)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var cover = await System.Threading.Tasks.Task.Run(() => DecodeCover(
+                        GameLibraryService.FindLocalSteamCover(root, row.Entry)), token);
+                    if (token.IsCancellationRequested || !ReferenceEquals(_coverLoad, load) || !IsLoaded) return;
+                    row.Cover = cover;
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Game cover: " + ex.GetType().Name); }
+            finally
+            {
+                if (entered) CoverGate.Release();
+                if (ReferenceEquals(_coverLoad, load)) _coverLoad = null;
+                load.Dispose();
+            }
+        }
+
+        internal static ImageSource? DecodeCover(string? path)
+        {
+            if (path == null) return null;
+            try
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (input.Length is <= 0 or > 8 * 1024 * 1024) return null;
+                var decoder = new System.Windows.Media.Imaging.JpegBitmapDecoder(input,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,
+                    System.Windows.Media.Imaging.BitmapCacheOption.OnDemand);
+                if (decoder.Frames.Count != 1) return null;
+                var frame = decoder.Frames[0];
+                if (frame.PixelWidth is <= 0 or > 4096 || frame.PixelHeight is <= 0 or > 4096 ||
+                    (long)frame.PixelWidth * frame.PixelHeight > 8_000_000) return null;
+                input.Position = 0;
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 144;
+                image.StreamSource = input;
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch { return null; }
         }
 
         private static void OpenUri(string target)
