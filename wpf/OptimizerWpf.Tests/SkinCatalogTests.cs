@@ -7,6 +7,43 @@ namespace OptimizerWpf.Tests;
 public class SkinCatalogTests
 {
     [Fact]
+    public void FirstRunUsesWindowsSettingsSkinButExistingPreferencesStayIntact()
+    {
+        var fresh = OptimizerWpf.Services.AppSettingsService.CreateFirstRunSettings("el");
+        Assert.Equal(ThemeCatalog.Windows11Settings.DisplayName, fresh.ThemeName);
+        Assert.Equal(SkinNav.WideRail, SkinCatalog.For(fresh.ThemeName)!.Nav);
+        Assert.False(SkinCatalog.For(fresh.ThemeName)!.HeroHome);
+        Assert.Equal("el", fresh.Language);
+        var older = OptimizerWpf.Services.AppSettingsService.ParseSettings("{\"Language\":\"en\"}");
+        Assert.Equal(ThemeCatalog.Windows11Fluent.DisplayName, older.ThemeName);
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        {
+            foreach (bool dark in new[] { true, false })
+            {
+                var saved = new OptimizerWpf.Services.AppSettings { ThemeName = pair.DisplayName, IsDarkMode = dark, Language = "en" };
+                var loaded = OptimizerWpf.Services.AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(saved));
+                Assert.Equal(saved.ThemeName, loaded.ThemeName);
+                Assert.Equal(dark, loaded.IsDarkMode);
+            }
+        }
+    }
+
+    [Fact]
+    public void CommandPaletteEmptyStateUsesOnlyCanonicalNavigationForEverySkin()
+    {
+        var items = NavItems.All;
+        var rows = MainWindow.CommandPaletteNavigation(items.Concat(items));
+        Assert.Equal(items.Count, rows.Count);
+        Assert.Equal(items.Select(i => i.Tag), rows.Select(r => r.Leaf.Action.NavigateTag));
+        Assert.All(rows, row =>
+        {
+            Assert.True(MainWindow.IsSearchDestination(row));
+            Assert.Null(row.Leaf.Action.DestinationKey);
+        });
+        Assert.Empty(MainWindow.FindSearchResults(rows, ""));
+    }
+
+    [Fact]
     public void EverySkinHasUniqueNameAndAMatchingThemePair()
     {
         Assert.Equal(SkinCatalog.All.Count, SkinCatalog.All.Select(s => s.ThemeName).Distinct().Count());

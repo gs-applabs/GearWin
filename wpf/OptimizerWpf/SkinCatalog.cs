@@ -23,6 +23,10 @@ namespace OptimizerWpf
 
     public static class SkinCatalog
     {
+        // First-run recommendation, not an upgrade migration. Keep the existing
+        // plain-theme fallback and every explicit saved choice intact.
+        public const string RecommendedDefault = "Windows 11 Settings";
+
         internal static SkinPresentation Presentation(string? themeName) => themeName switch
         {
             "Microsoft PC Manager" => new(16, 14, 9, 16, 9, 14, 8, 10, 7, 22, false),

@@ -230,7 +230,8 @@
                                Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center" Margin="10,0,4,0" IsHitTestVisible="False"/>
                     <TextBox x:Name="TxtSearch" Grid.Column="1" BorderThickness="0" Background="Transparent"
                              Foreground="{DynamicResource TextBrush}" VerticalContentAlignment="Center" Padding="0,0,4,0"
-                             ToolTip="{local:Tr Main_SearchPlaceholder}" MaxLength="128" TextChanged="TxtSearch_TextChanged" PreviewKeyDown="Search_PreviewKeyDown"/>
+                             ToolTip="{local:Tr Main_SearchPlaceholder}" AutomationProperties.Name="{local:Tr Main_SearchPlaceholder}"
+                             AutomationProperties.AcceleratorKey="Ctrl+K" MaxLength="128" TextChanged="TxtSearch_TextChanged" PreviewKeyDown="Search_PreviewKeyDown"/>
                     <Button x:Name="BtnClearSearch" Grid.Column="2" Width="24" Height="24" Margin="0,0,5,0" Padding="0"
                             Background="Transparent" BorderThickness="0" Cursor="Hand" Visibility="Collapsed"
                             Click="BtnClearSearch_Click" ToolTip="{local:Tr Cancel}">

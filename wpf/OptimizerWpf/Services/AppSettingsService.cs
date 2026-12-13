@@ -215,12 +215,18 @@ namespace OptimizerWpf.Services
                     if (_cache == null)
                     {
                         _cache = new AppSettings();
-                        if (missing && !_loadFailed) _cache.Language = DetectSystemLanguage();
+                        if (missing && !_loadFailed) _cache = CreateFirstRunSettings(DetectSystemLanguage());
                     }
                     return _cache;
                 }
             }
         }
+
+        internal static AppSettings CreateFirstRunSettings(string language) => new()
+        {
+            ThemeName = SkinCatalog.RecommendedDefault,
+            Language = language
+        };
 
         // Unattended mutations require a fresh primary file, never recovered
         // or cached preferences from an earlier opt-in.

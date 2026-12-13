@@ -800,6 +800,9 @@ public partial class MainWindow : Window
             if (HorizModernStrip.Visibility == Visibility.Visible) HideHorizModernStrip();
             TxtSearch.Focus();
             TxtSearch.SelectAll();
+            // Ctrl+K opens useful navigation even before the user types.
+            // Ctrl+F remains the existing text-search shortcut.
+            if (e.Key == Key.K) RefreshSearchResults(showNavigationWhenEmpty: true);
             e.Handled = true;
             return;
         }
@@ -1394,13 +1397,16 @@ public partial class MainWindow : Window
         RefreshSearchResults();
     }
 
-    private void RefreshSearchResults()
+    private void RefreshSearchResults(bool showNavigationWhenEmpty = false)
     {
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var settings = AppSettingsService.Current;
-        var results = FindSearchResults(_searchIndex.Where(row =>
-            IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query)
+        var candidates = query.Length == 0 && showNavigationWhenEmpty
+            ? CommandPaletteNavigation(NavItems.All)
+            : FindSearchResults(_searchIndex.Where(row =>
+                IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query);
+        var results = candidates
             .Select(row => row with { StateText = FormatSearchState(row.SettingKey, settings,
                 SearchMonitorState(row.SettingKey, settings), LanguageService.Current) }).ToList();
         ListSearchResults.SelectedIndex = -1;
@@ -1474,6 +1480,15 @@ public partial class MainWindow : Window
             ? TabLayout.TryResolveNavigation(route, out _, out _)
             : row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
         !key.StartsWith("Lang:", StringComparison.Ordinal);
+
+    // Empty Ctrl+K uses the same canonical navigation destinations as the
+    // sidebar, never a separate action registry or a privileged command.
+    internal static IReadOnlyList<SearchResultRow> CommandPaletteNavigation(IEnumerable<NavItem> items) =>
+        items.Where(item => TabLayout.TryResolveNavigation(item.Tag, out _, out _))
+            .Select(item => new SearchResultRow(item.Icon, item.Label, item.Label,
+                new MenuLeaf(item.Icon, item.Label, new MenuAction(item.Tag, null))))
+            .Where(IsSearchDestination).GroupBy(row => row.Leaf.Action.NavigateTag)
+            .Select(group => group.First()).Take(12).ToArray();
 
     internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
     {
