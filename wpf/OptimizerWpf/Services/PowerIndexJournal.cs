@@ -118,7 +118,36 @@ internal static class PowerIndexJournal
         }
         if (!snapshot.CanChange(spec, scheme, current))
             throw new IOException("Power setting changed externally; journal retained.");
-        Write(spec, scheme, current, enable ? spec.Target : snapshot.Original);
-        if (!enable) File.Delete(path);
+        if (!enable)
+        {
+            Write(spec, scheme, current, snapshot.Original);
+            File.Delete(path);
+            return;
+        }
+        // A failed activation must attempt to restore the admitted pre-call
+        // state. Never overwrite external values or change another scheme.
+        ApplyWithRollback(() => Write(spec, scheme, current, spec.Target), () =>
+        {
+            AssertActive(scheme);
+            var observed = Read(spec, scheme);
+            if (!snapshot.CanChange(spec, scheme, observed))
+                throw new IOException("Power setting changed externally; journal retained.");
+            Write(spec, scheme, observed, current);
+            if (current == snapshot.Original) File.Delete(path);
+        });
+    }
+
+    internal static void ApplyWithRollback(Action apply, Action rollback)
+    {
+        try { apply(); }
+        catch (Exception failure)
+        {
+            try { rollback(); }
+            catch (Exception recovery)
+            {
+                throw new AggregateException("Power index activation and rollback failed; review retained journal.", failure, recovery);
+            }
+            throw;
+        }
     }
 }

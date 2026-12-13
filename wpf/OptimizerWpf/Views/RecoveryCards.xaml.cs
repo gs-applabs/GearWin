@@ -584,26 +584,40 @@ namespace OptimizerWpf.Views
             _editorImportActive = true;
             int generation = _viewGeneration;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("TransferUi_EditorImport");
             try
             {
                 var preview = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token, mergeExisting: true), cancel.Token), ct: cancel.Token);
-                if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
+                if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 TxtTransferStatus.Text = OptimizerWpf.Services.MigrationMessage.Text(preview.Message);
-                if (!preview.Complete) return;
+                if (!preview.Complete)
+                {
+                    activity.EndParts(MigrationMessage.StatusParts(preview.Message));
+                    return;
+                }
                 var message = (preview.Merges ? LanguageService.T("Editor_MergeConfirm") : TransferLocalization.T(TransferText.ConfirmEditorImport))
                     + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
-                if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 cancel.Token.ThrowIfCancellationRequested();
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token, expectedPreviewSha256: preview.PreviewSha256, mergeExisting: preview.Merges), cancel.Token), ct: cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (IsLoaded && generation == _viewGeneration)
                     TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputPath;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _editorImportActive = false;
@@ -617,13 +631,15 @@ namespace OptimizerWpf.Views
             if (_transferCheck != null || ComboEditorImport.SelectedItem is not ComboBoxItem { Tag: string editor }) return;
             if (ThemedMessageBox.Show(LanguageService.T("Editor_RestoreConfirm"), "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             BtnEditorRestore.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Editor_RestoreButton");
             try
             {
                 var status = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Restore(editor)));
+                activity.EndKey("Editor_Restore" + status);
                 if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Editor_Restore" + status);
             }
-            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtTransferStatus.Text = UserError.Text(ex); }
             finally { BtnEditorRestore.IsEnabled = true; }
         }
 
@@ -678,6 +694,7 @@ namespace OptimizerWpf.Views
             if (picker.ShowDialog() != true) return;
 
             BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Apps_Reading");
             try
             {
                 TxtAppsExportStatus.Text = LanguageService.T("Apps_Reading");
@@ -719,10 +736,12 @@ namespace OptimizerWpf.Views
                 string json = GearWin.Migration.MigrationDocuments.SerializeFile(inventory);
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     AppSettingsService.WriteIfChanged(Path.GetFullPath(picker.FileName), json, null)));
+                activity.EndFormat("Apps_Exported", inventory.Applications.Count.ToString(), inventory.Warnings.Count.ToString(), picker.FileName);
                 TxtAppsExportStatus.Text = string.Format(LanguageService.T("Apps_Exported"), inventory.Applications.Count, inventory.Warnings.Count, picker.FileName);
             }
             catch (System.Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 TxtAppsExportStatus.Text = UserError.Text(ex);
             }
             finally { BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = true; }

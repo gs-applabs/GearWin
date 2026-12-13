@@ -29,6 +29,26 @@ public class PowerIndexJournalTests
         Assert.Equal(expected, state.CanChange(spec, Scheme, new PowerIndices(ac, dc)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedPowerActivationAttemptsRollbackAndPreservesFailureCauses(bool rollbackFails)
+    {
+        var original = new System.IO.IOException("activation");
+        var recovery = new System.IO.IOException("recovery");
+        int attempts = 0;
+        var failure = Record.Exception(() => PowerIndexJournal.ApplyWithRollback(
+            () => throw original, () =>
+            {
+                attempts++;
+                if (rollbackFails) throw recovery;
+            }));
+        Assert.Equal(1, attempts);
+        if (rollbackFails)
+            Assert.Equal(new System.Exception[] { original, recovery }, Assert.IsType<AggregateException>(failure).InnerExceptions);
+        else Assert.Same(original, failure);
+    }
+
     [Fact]
     public void SnapshotCannotRestoreIntoAnotherPlanOrSetting()
     {
