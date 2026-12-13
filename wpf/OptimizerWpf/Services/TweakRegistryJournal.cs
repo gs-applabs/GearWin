@@ -56,7 +56,17 @@ internal sealed record TweakRegistrySnapshot(TweakValue Original, TweakValue App
 
     internal static TweakRegistrySnapshot Parse(Stream stream)
     {
-        using var doc = JsonDocument.Parse(stream);
+        // Enforce the limit on actual bytes, not just FileStream.Length.
+        var bytes = new byte[TweakRegistryJournal.MaxBytes + 1];
+        int count = 0;
+        while (count < bytes.Length)
+        {
+            int read = stream.Read(bytes, count, bytes.Length - count);
+            if (read == 0) break;
+            count += read;
+        }
+        if (count > TweakRegistryJournal.MaxBytes) throw new InvalidDataException("Oversized tweak journal.");
+        using var doc = JsonDocument.Parse(bytes.AsMemory(0, count));
         static void Exact(JsonElement element, params string[] names)
         {
             if (element.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid tweak journal object.");
@@ -214,6 +224,7 @@ internal static class TweakRegistryJournal
         var target = TweakValue.Capture(tweak.OnValue, tweak.Kind);
         var current = Current(tweak);
         var snapshot = Read(path);
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             if (current == target) return; // already on, not owned by GearWin
@@ -226,7 +237,35 @@ internal static class TweakRegistryJournal
         if (snapshot.Applied != target || !snapshot.CanRestore(current))
             throw new InvalidOperationException("Registry value or tweak definition changed externally; journal retained.");
         if (Current(tweak) != current) throw new IOException("Registry changed during backup.");
-        if (current != target) Write(tweak, target);
+        if (current != target)
+            ApplyWithRecovery(current, target, () => Current(tweak), value => Write(tweak, value),
+                () => { if (created) File.Delete(path); });
+    }
+
+    // Only the admitted pre-call or intended value is eligible for recovery.
+    // Existing ownership remains intact on retry; a newly created journal is
+    // removed only after the actual pre-call state is verified again.
+    internal static void ApplyWithRecovery(TweakValue before, TweakValue target, Func<TweakValue> read,
+        Action<TweakValue> write, Action completeRollback)
+    {
+        try { write(target); }
+        catch (Exception failure)
+        {
+            try
+            {
+                var observed = read();
+                if (observed != before && observed != target)
+                    throw new IOException("Registry changed externally; journal retained.");
+                if (observed != before) write(before);
+                if (read() != before) throw new IOException("Registry rollback not verified; journal retained.");
+                completeRollback();
+            }
+            catch (Exception recovery)
+            {
+                throw new AggregateException("Registry change and recovery failed; review retained journal.", failure, recovery);
+            }
+            throw;
+        }
     }
 
     internal static void Restore(RegTweak tweak)

@@ -6,6 +6,14 @@ namespace OptimizerWpf.Tests;
 public class SharedTelemetryTests
 {
     [Theory]
+    [InlineData(5999L, 5, 5, 1000L, true)]
+    [InlineData(6000L, 5, 5, 1000L, false)]
+    [InlineData(5999L, 6, 5, 1000L, false)]
+    [InlineData(5999L, 5, 5, 0L, false)]
+    public void CounterBackoffDoesNotAdmitWorkersUntilDemandGenerationOrDeadlineChanges(long now, int generation, int failedGeneration, long failedAt, bool expected) =>
+        Assert.Equal(expected, SharedTelemetryService.ShouldDeferCounterRetry(now, generation, failedGeneration, failedAt));
+
+    [Theory]
     [InlineData(1499L, 0L, 1500L, true)]
     [InlineData(1500L, 0L, 1500L, false)]
     [InlineData(10L, 20L, 1500L, false)]

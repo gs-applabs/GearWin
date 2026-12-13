@@ -41,6 +41,14 @@ namespace OptimizerWpf.Services
                 StringComparison.Ordinal));
         }
 
+        internal static string ExactReleasePage(string owner, string repo, string tag, string? supplied)
+        {
+            var suffix = $"/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
+            var fallback = $"https://github.com/{owner}{suffix}";
+            return OwnerAliases(owner).Any(o => string.Equals(supplied, $"https://github.com/{o}{suffix}", StringComparison.Ordinal))
+                ? supplied! : fallback;
+        }
+
         // Μετονομασία λογαριασμού: ο γνωστός owner ισχύει και με το παλιό και με το νέο όνομα.
         private static string[] OwnerAliases(string owner) => SuiteCatalogService.IsKnownOwner(owner) ? new[] { SuiteCatalogService.Owner, SuiteCatalogService.LegacyOwner } : new[] { owner };
 
@@ -58,9 +66,8 @@ namespace OptimizerWpf.Services
                 if (root.TryGetProperty("draft", out var d) && d.ValueKind != JsonValueKind.False) return null;
                 if (root.TryGetProperty("prerelease", out var p) && p.ValueKind != JsonValueKind.False) return null;
                 var notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
-                var fallbackPage = $"https://github.com/{owner}/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
                 var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
-                if (!SuiteCatalogService.IsAllowedUrl(page) || !OwnerAliases(owner).Any(o => page!.StartsWith($"https://github.com/{o}/{repo}/", StringComparison.Ordinal))) page = fallbackPage;
+                page = ExactReleasePage(owner, repo, tag, page);
                 var assets = new List<ReleaseAsset>();
                 if (root.TryGetProperty("assets", out var arr) && arr.ValueKind == JsonValueKind.Array)
                 {

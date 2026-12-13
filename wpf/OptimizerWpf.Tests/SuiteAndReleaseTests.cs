@@ -600,6 +600,22 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async Task OrphanedEtagAndUntrustedCachedReleasePageAreNotAccepted()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            store.SetRaw("gearwin.etag", "\"orphan\"");
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
+            var current = ReleaseVersion.ParseOrNull("6.6.0")!;
+            var invalid = await ReleaseCheckService.CheckAsync(store, current, handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, invalid.Status);
+            Assert.False(handler.Requests.Single().Headers.Contains("If-None-Match"));
+            store.SetRawBatch(("gearwin.latest", "v9.9.9"), ("gearwin.page", "https://github.com/other/repo/releases/tag/v9.9.9"), ("gearwin.cani", "1"));
+            var cached = await ReleaseCheckService.CheckAsync(store, current, handler);
+            Assert.Equal("https://github.com/gs-applabs/GearWin/releases/tag/v9.9.9", cached.PageUrl);
+            Assert.True(cached.ShouldNotify);
+        }
+
+        [Fact]
         public async Task ReleaseWithoutDigestCannotBeInstalledInApp()
         {
             var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));

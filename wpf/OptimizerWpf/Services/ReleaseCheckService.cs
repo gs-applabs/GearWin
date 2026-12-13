@@ -40,6 +40,9 @@ namespace OptimizerWpf.Services
         {
             var cached = store.Snapshot();
             cached.TryGetValue(KeyEtag, out var etag);
+            cached.TryGetValue(KeyTag, out var cachedTag);
+            if (ReleaseVersion.ParseOrNull(cachedTag) is not { IsPrerelease: false }) etag = null;
+            if (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var parsedEtag) || parsedEtag.Tag == "*") etag = null;
             var res = await GitHubReleaseClient.GetLatestAsync(SelfUpdateService.Owner, SelfUpdateService.Repo, etag, handler, ct: ct);
             ct.ThrowIfCancellationRequested();
             string? tag; string page; bool can;
@@ -53,9 +56,12 @@ namespace OptimizerWpf.Services
                     store.SetRawBatch((KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0"));
                     break;
                 case ReleaseFetchStatus.NotModified:
-                    cached.TryGetValue(KeyTag, out tag);
-                    page = cached.TryGetValue(KeyPage, out var cachedPage) && cachedPage != null ? cachedPage : $"https://github.com/{SelfUpdateService.Owner}/{SelfUpdateService.Repo}/releases";
-                    can = cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
+                    if (etag == null || cachedTag == null)
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
+                    tag = cachedTag;
+                    cached.TryGetValue(KeyPage, out var cachedPage);
+                    page = GitHubReleaseClient.ExactReleasePage(SelfUpdateService.Owner, SelfUpdateService.Repo, tag, cachedPage);
+                    can = SelfUpdateService.TryParseTag(tag, out _) && cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
                     break;
                 default:
                     return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);

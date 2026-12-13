@@ -22,6 +22,7 @@ internal static class SharedTelemetryService
     private static int _inFlightGeneration;
     private static int _counterGeneration;
     private static long _counterFailureAt;
+    private static int _failureGeneration = -1;
     private const long CounterFailureBackoffMs = 5000;
     private static int _releasePending;
 
@@ -73,7 +74,10 @@ internal static class SharedTelemetryService
             if (_stopped || _consumers == 0) return Task.FromResult<int?>(null);
             if (_inFlight is { IsCompleted: false })
                 return _inFlightGeneration == _generation ? _inFlight : Task.FromResult<int?>(null);
-            if (_lastSampleAt != 0 && IsFresh(Environment.TickCount64, _lastSampleAt, 1500))
+            long now = Environment.TickCount64;
+            if (ShouldDeferCounterRetry(now, _generation, Volatile.Read(ref _failureGeneration), Interlocked.Read(ref _counterFailureAt)))
+                return Task.FromResult<int?>(null);
+            if (_lastSampleAt != 0 && IsFresh(now, _lastSampleAt, 1500))
                 return Task.FromResult(_lastGpu);
             int generation = _generation;
             _inFlightGeneration = generation;
@@ -83,6 +87,15 @@ internal static class SharedTelemetryService
 
     internal static bool CounterRetryDue(long now, long failedAt) =>
         failedAt == 0 || !IsFresh(now, failedAt, CounterFailureBackoffMs);
+
+    internal static bool ShouldDeferCounterRetry(long now, int generation, int failedGeneration, long failedAt) =>
+        generation == failedGeneration && !CounterRetryDue(now, failedAt);
+
+    private static void RecordCounterFailure(int generation, long at)
+    {
+        Interlocked.Exchange(ref _counterFailureAt, at);
+        Volatile.Write(ref _failureGeneration, generation);
+    }
 
     private static int? SampleGpu(int generation)
     {
@@ -95,7 +108,7 @@ internal static class SharedTelemetryService
             // A disappearing engine can make every sample fail while games
             // launch/exit. Bound costly PDH reconstruction; a new demand or
             // topology generation may retry immediately.
-            if (_counterGeneration != generation) _counterFailureAt = 0;
+            if (_counterGeneration != generation) RecordCounterFailure(generation, 0);
             if (!CounterRetryDue(now, _counterFailureAt))
             {
                 lock (Gate)
@@ -113,7 +126,7 @@ internal static class SharedTelemetryService
                 _gpuCounters = GpuInfoService.CreateUsageCounters();
                 _counterCreated = Environment.TickCount64;
                 _counterGeneration = generation;
-                _counterFailureAt = _gpuCounters == null ? _counterCreated : 0;
+                RecordCounterFailure(generation, _gpuCounters == null ? _counterCreated : 0);
             }
             else if (_gpuCounters != null)
             {
@@ -123,9 +136,9 @@ internal static class SharedTelemetryService
                 if (!value.HasValue)
                 {
                     DisposeCounters();
-                    _counterFailureAt = Environment.TickCount64;
+                    RecordCounterFailure(generation, Environment.TickCount64);
                 }
-                else _counterFailureAt = 0;
+                else RecordCounterFailure(generation, 0);
             }
 
             lock (Gate)
