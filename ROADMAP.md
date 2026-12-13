@@ -879,3 +879,8 @@ At every completed batch report in Greek: branch + commit + full source ZIP, act
 ### 2026-12-13 — ULTRA GIGA UX/UI PASS 07 (partial)
 - PASS06 focused runs 49114293741 and 49114459389 failed the same legacy Defender unknown-evidence assertion; performance steps skipped. PASS07 b0324e5c44505250aac0710a220bbf9aab39f19e reconciles that assertion with the explicit unknown contract and preserves confirmed-off checks. Exact focused CI [49116046919](https://github.com/gs-applabs/GearWin/actions/runs/49116046919) active at observation.
 - Eight UX criteria remain partial: UX01-01, UX02-01, UX04-01, UX05-01, UX07-01, UX11-01, UX11-02, UX12-01. No new acceptance, no native 50-variant result, no promotion. Original 43/56 (76.79%); expanded 43/98 (43.88%). Other feature branches untouched; full parallel source reconciliation not completed.
+
+
+### 2026-12-13 — ULTRA GIGA UX/UI PASS 08 (partial)
+- Production antivirus evidence fixes and five regression cases at a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f. Exact CI 49116304903; no acceptance credit pending evidence. PASS07 CI 49116046919 observed in_progress.
+- Branch heads reviewed; no parallel source merge, no cancellation. Eight UX criteria remain partial, 50-variant matrix not rerun. Original 43/56 (76.79%); expanded 43/98 (43.88%).
