@@ -33,6 +33,42 @@ public class GameLibraryServiceTests
         Assert.Null(GameLibraryService.FindLocalSteamCover(@"C:\\Steam", game with { Launcher = "Epic", Id = "42" }));
     }
 
+    [Fact]
+    public void EpicPreviewLastInstallationRecordWinsAndLegacyIsDeduplicated()
+    {
+        const string data = """
+            {"version":1,"entries":0}
+            {"installationId":"a","artifactId":"GameA","complete":true,"platform":"Windows","dir":"C:\\Games\\A","namespace":"ns","itemId":"item"}
+            {"installationId":"a","artifactId":"GameA","complete":false,"platform":"Windows","dir":"C:\\Games\\A"}
+            {"installationId":"b","artifactId":"GameB","complete":true,"platform":"Windows","dir":"C:\\Games\\B","namespace":"ns","itemId":"item"}
+            {"installationId":"c","artifactId":"GameC","complete":true,"platform":"Linux","dir":"C:\\Games\\C"}
+            {"broken":
+            """;
+        var parsed = GameLibraryService.ParseEpicPreview(data);
+        Assert.Equal(3, parsed.Count);
+        var legacy = new[] {
+            new GameEntry("Epic", "GameA", "A", @"C:\Games\A", 42, null, false, null, null, null),
+            new GameEntry("Epic", "GameB", "Friendly B", @"C:\Games\B", 43, null, false, null, null, null),
+            new GameEntry("Epic", "Legacy", "Old", @"C:\Games\Old", 44, null, false, null, null, null)
+        };
+        var rows = GameLibraryService.MergeEpicInstallations(legacy, parsed, _ => true);
+        Assert.Equal(2, rows.Count);
+        var b = Assert.Single(rows.Where(g => g.Id == "GameB"));
+        Assert.Equal("Friendly B", b.Name);
+        Assert.Equal("com.epicgames.launcher://apps/ns%3Aitem%3AGameB?action=launch&silent=true", b.LaunchTarget);
+        Assert.DoesNotContain(rows, g => g.Id == "GameA" || g.Id == "GameC");
+        Assert.Single(GameLibraryService.MergeEpicInstallations(legacy, parsed, _ => false));
+    }
+
+    [Fact]
+    public void EpicPreviewWithoutCatalogIdentityDoesNotInventLaunchTarget()
+    {
+        var row = new GameLibraryService.EpicPreviewRow("a", "GameA", @"C:\Games\A", null, null, true);
+        var game = Assert.Single(GameLibraryService.MergeEpicInstallations(Array.Empty<GameEntry>(), new[] { row }, _ => true));
+        Assert.Null(game.LaunchTarget);
+        Assert.Equal("A", game.Name);
+    }
+
     private const string LibraryFolders = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"730\"\t\t\"123\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
 
     [Fact]

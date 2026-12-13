@@ -223,18 +223,119 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
+        // EGL Preview installation log (community-observed format, not a
+        // stable API). Last record per installation ID wins.
+        internal sealed record EpicPreviewRow(string InstallationId, string ArtifactId,
+            string? Directory, string? Namespace, string? ItemId, bool Complete);
+
+        internal static IReadOnlyList<EpicPreviewRow> ParseEpicPreview(string jsonl)
+        {
+            if (jsonl.Length > 8 * 1024 * 1024) return Array.Empty<EpicPreviewRow>();
+            var latest = new Dictionary<string, EpicPreviewRow>(StringComparer.OrdinalIgnoreCase);
+            using var reader = new StringReader(jsonl);
+            for (int count = 0; count < 50000 && reader.ReadLine() is string line; count++)
+            {
+                if (line.Length == 0 || line.Length > 65536) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 16 });
+                    var r = doc.RootElement;
+                    if (r.ValueKind != JsonValueKind.Object) continue;
+                    string? S(string key) => r.TryGetProperty(key, out var value) &&
+                        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                    bool Valid(string? value) => !string.IsNullOrWhiteSpace(value) &&
+                        value.Length <= 256 && !value.Any(char.IsControl);
+                    var id = S("installationId");
+                    var artifact = S("artifactId");
+                    if (!Valid(id)) continue;
+                    if (!r.TryGetProperty("complete", out var complete) ||
+                        complete.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) continue;
+                    var platform = S("platform");
+                    bool windows = string.Equals(platform, "Windows", StringComparison.OrdinalIgnoreCase);
+                    // Incomplete states supersede prior installed state.
+                    if (!Valid(artifact) && latest.TryGetValue(id!, out var previous))
+                        artifact = previous.ArtifactId;
+                    latest[id!] = new EpicPreviewRow(id!, Valid(artifact) ? artifact! : "",
+                        S("dir"), S("namespace"), S("itemId"), complete.ValueKind == JsonValueKind.True &&
+                        windows && Valid(artifact));
+                }
+                catch (JsonException) { /* tolerate a torn append */ }
+            }
+            return latest.Values.ToArray();
+        }
+
+        internal static IReadOnlyList<GameEntry> MergeEpicInstallations(IEnumerable<GameEntry> legacy,
+            IEnumerable<EpicPreviewRow> preview, Func<string, bool> directoryExists)
+        {
+            var old = legacy.ToList();
+            var states = preview.ToList();
+            var previewIds = new HashSet<string>(states.Where(r => !string.IsNullOrEmpty(r.ArtifactId))
+                .Select(r => r.ArtifactId), StringComparer.OrdinalIgnoreCase);
+            var results = old.Where(g => !previewIds.Contains(g.Id)).ToList();
+            foreach (var row in states)
+            {
+                if (!row.Complete || string.IsNullOrWhiteSpace(row.Directory)) continue;
+                try
+                {
+                    if (!Path.IsPathFullyQualified(row.Directory) || !directoryExists(row.Directory)) continue;
+                    var full = Path.GetFullPath(row.Directory);
+                    var prior = old.FirstOrDefault(g => string.Equals(g.Id, row.ArtifactId, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(Path.TrimEndingDirectorySeparator(g.InstallDir), Path.TrimEndingDirectorySeparator(full),
+                            StringComparison.OrdinalIgnoreCase));
+                    bool SafePart(string? value) => !string.IsNullOrWhiteSpace(value) &&
+                        value.Length <= 256 && !value.Any(char.IsControl);
+                    var uri = SafePart(row.Namespace) && SafePart(row.ItemId)
+                        ? $"com.epicgames.launcher://apps/{Uri.EscapeDataString(row.Namespace!)}%3A{Uri.EscapeDataString(row.ItemId!)}%3A{Uri.EscapeDataString(row.ArtifactId)}?action=launch&silent=true"
+                        : null;
+                    var name = prior?.Name ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(full));
+                    if (string.IsNullOrWhiteSpace(name)) name = row.ArtifactId;
+                    results.Add(new GameEntry("Epic", row.ArtifactId, name, full,
+                        prior?.SizeBytes ?? 0, prior?.LastPlayed, false, uri, null, null));
+                }
+                catch { /* malformed or unavailable path is not a verified installation */ }
+            }
+            return results.GroupBy(g => g.Id + "\0" + g.InstallDir, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First()).ToArray();
+        }
+
+        private static string? ReadBoundedEpicFile(string path)
+        {
+            try
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (input.Length > 8 * 1024 * 1024) return null;
+                using var reader = new StreamReader(input);
+                var buffer = new char[8192];
+                var text = new System.Text.StringBuilder();
+                int read;
+                while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (text.Length + read > 8 * 1024 * 1024) return null;
+                    text.Append(buffer, 0, read);
+                }
+                return text.ToString();
+            }
+            catch { return null; }
+        }
+
         private static IEnumerable<GameEntry> ScanEpic()
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
-            if (!Directory.Exists(dir)) yield break;
-            string[] files;
-            try { files = Directory.GetFiles(dir, "*.item"); } catch { yield break; }
-            foreach (var f in files)
+            var legacy = new List<GameEntry>();
+            try
             {
-                GameEntry? g = null;
-                try { g = ParseEpicManifest(File.ReadAllText(f)); } catch { }
-                if (g != null) yield return g;
+                if (MaintenancePaths.IsOrdinaryLocalPath(dir))
+                    foreach (var file in Directory.EnumerateFiles(dir, "*.item").Take(10000))
+                        if (ReadBoundedEpicFile(file) is string json && ParseEpicManifest(json) is GameEntry game)
+                            legacy.Add(game);
             }
+            catch { /* retain already parsed rows */ }
+            var previewPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "com.epicgames.eglv2", "installations.jsonl");
+            var preview = ReadBoundedEpicFile(previewPath);
+            return MergeEpicInstallations(legacy, preview == null ? Array.Empty<EpicPreviewRow>() :
+                ParseEpicPreview(preview), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path));
         }
 
         // ── GOG / Ubisoft / Xbox ─────────────────────────────────────────────────────────────
