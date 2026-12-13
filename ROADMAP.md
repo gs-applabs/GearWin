@@ -28,6 +28,12 @@ Owner-approved expanded scope. This section and [machine-readable registry](docs
 
 Reviewed actual archived Patchback 0.30.0 source and checksum, compared with existing GearWin gaming services. [Source crosswalk and reuse order](docs/GEARWIN-7.3-PATCHBACK-GAMING-REUSE.md). Prioritize UX05-01 adaptive game cards, stable provider/ID favorites, bounded cover cache and existing inventory/filter reuse. UX05-02 reuses existing profile journal/save recovery with verified local progress and provider ownership evidence; UX05-03 retains existing DXGI ETW overlay. No wholesale Python/Electron port, mod installer, duplicate scanners, automatic account access or new criteria. Optional achievements/owned metadata/build comparisons are design candidates within the existing scope only, not extra mandatory release gates. No code change or certification credit; 43/98 unchanged.
 
+### UX PASS03 — Patchback + Playnite/Heroic lightweight gaming implementation (2026-12-13)
+
+- PASS02 [49110812502](https://github.com/gs-applabs/GearWin/actions/runs/49110812502) failed compilation CS0136 in MainWindow.SearchCatalogKeywords; actual shadowed variable repaired. No test suppression. Parallel 7.3 refs observed unchanged. Windows 11 Settings fresh-only default retained.
+- PASS03 source [8799ec12](https://github.com/gs-applabs/GearWin/commit/8799ec126a1a8f78a1e14fd87f429119425ae7bd) implements favorite identity by provider and ID, safe existing settings save/rollback, favorite filter/sort, 24 cards per page, wrap layout and local Steam artwork with fallback, no network or new launcher. One cancellable worker, only visible page retained, bounded file/dimensions and 144px decode. Based on Patchback patterns and public Playnite/Heroic source/reference review, no imported third-party code or dependencies.
+- UX05-01 now partial; UX11-01/02 and UX12-01 still partial. New [CI 49111830349](https://github.com/gs-applabs/GearWin/actions/runs/49111830349) in_progress. No new criterion credit. Original 43/56, expanded 43/98. Pending grid/list selection, other provider covers, native skin matrix and actual resource benchmarks. Dashboard, diagnostics, security and storage not changed in PASS03. Prioritize independent ready A work and review exact CI before closure.
+
 ### Original packages (unchanged)
 
 | ID | Package | Verified | Completion |
