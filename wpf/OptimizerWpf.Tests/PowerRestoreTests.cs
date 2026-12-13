@@ -20,6 +20,21 @@ public class PowerRestoreTests
         Assert.True(PowerModeService.ValidSnapshotJson(valid.Replace(",\"Committed\":false", "")));
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    public void OnlyDurablyAdmittedProfileMembersAreEligibleForRollback(int checkpoint, int expected)
+    {
+        Assert.Equal(expected, PowerModeService.AdmittedRegistryCount(checkpoint, 2));
+        const string prefix = """{"Mode":"Gaming","OriginalPlan":"381b4222-f694-41f0-9685-ff5bb260df2e","Values":[{"Exists":false,"Value":0},{"Exists":true,"Value":1}],"Committed":false""";
+        Assert.True(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":" + checkpoint + "}"));
+        Assert.False(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":4}"));
+        Assert.False(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":-1}"));
+        Assert.Equal(checkpoint == 3, PowerModeService.ValidSnapshotJson(prefix.Replace("\"Committed\":false", "\"Committed\":true", System.StringComparison.Ordinal) + ",\"Attempted\":" + checkpoint + "}"));
+    }
+
     [Fact]
     public void ASavedProfileIsClassifiedFromItsCommitMarkerAndTheLiveValues()
     {

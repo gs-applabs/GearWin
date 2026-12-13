@@ -27,7 +27,7 @@ namespace OptimizerWpf.Services
             [property: System.Text.Json.Serialization.JsonRequired] string Mode,
             [property: System.Text.Json.Serialization.JsonRequired] Guid OriginalPlan,
             [property: System.Text.Json.Serialization.JsonRequired] Previous[] Values,
-            bool? Committed = null);
+            bool? Committed = null, int? Attempted = null);
 
         // Security policy, desktop appearance, menu delays, HAGS and capture settings
         // are independent user choices, not prerequisites for a performance profile.
@@ -119,7 +119,9 @@ namespace OptimizerWpf.Services
         private static bool ValidSnapshot(Snapshot state) =>
             state.Mode is "Office" or "Gaming" && state.OriginalPlan != Guid.Empty &&
             state.Values != null && state.Values.Length == Settings(state.Mode).Length &&
-            state.Values.All(value => value != null && (value.Exists || value.Value == 0));
+            state.Values.All(value => value != null && (value.Exists || value.Value == 0)) &&
+            (state.Attempted == null || state.Attempted >= 0 && state.Attempted <= state.Values.Length + 1 &&
+                (state.Committed != true || state.Attempted == state.Values.Length + 1));
 
         private static Snapshot? Load(string path) =>
             ProtectedOperationJournal.Read<Snapshot>(path, ValidSnapshot);
@@ -157,7 +159,7 @@ namespace OptimizerWpf.Services
                 owned = false;
                 var actual = Load(path);
                 if (actual == null || actual.Mode != state.Mode || actual.OriginalPlan != state.OriginalPlan ||
-                    actual.Committed != state.Committed || !actual.Values.SequenceEqual(state.Values))
+                    actual.Committed != state.Committed || actual.Attempted != state.Attempted || !actual.Values.SequenceEqual(state.Values))
                     throw new IOException("Profile journal readback failed.");
             }
             finally { if (owned) File.Delete(tmp); }
@@ -166,9 +168,10 @@ namespace OptimizerWpf.Services
         private static void Restore(string path, Snapshot state)
         {
             var settings = Settings(state.Mode);
+            int admitted = state.Attempted ?? settings.Length + 1; // legacy journal schema
             // Each member rechecks ownership at execution time. A failed
             // registry restore must not prevent independent admitted recovery.
-            var members = settings.Select((setting, index) => (Action)(() =>
+            var members = settings.Take(AdmittedRegistryCount(admitted, settings.Length)).Select((setting, index) => (Action)(() =>
             {
                 var current = Read(setting);
                 if (StillOwned(current.Exists, current.Value, setting.Applied) && current != state.Values[index])
@@ -176,9 +179,11 @@ namespace OptimizerWpf.Services
             })).ToArray();
             RestoreOwnedMembers(members, () =>
             {
-                if (GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
+                if (admitted > 0 && GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
             }, () => File.Delete(path));
         }
+
+        internal static int AdmittedRegistryCount(int admitted, int settingsCount) => Math.Clamp(admitted - 1, 0, settingsCount);
 
         internal static void RestoreOwnedMembers(System.Collections.Generic.IReadOnlyList<Action> members, Action restorePlan, Action complete)
         {
@@ -224,7 +229,7 @@ namespace OptimizerWpf.Services
                     Restore(path, existing);
                 }
                 var settings = Settings(mode);
-                var state = new Snapshot(mode, GetPlan(), settings.Select(Read).ToArray(), false);
+                var state = new Snapshot(mode, GetPlan(), settings.Select(Read).ToArray(), false, 0);
                 Persist(path, state);
                 try
                 {
@@ -232,11 +237,20 @@ namespace OptimizerWpf.Services
                     // overwrite an external change made while persisting it.
                     if (GetPlan() != state.OriginalPlan || !settings.Select(Read).SequenceEqual(state.Values))
                         throw new IOException("Profile changed during snapshot creation.");
+                    // Step 0 is the plan; each following member is checkpointed
+                    // before its write. A crash can recover only the admitted prefix.
+                    state = state with { Attempted = 1 };
+                    Persist(path, state, replace: true);
+                    if (GetPlan() != state.OriginalPlan) throw new IOException("Power plan changed before activation.");
                     SetPlan(Target(mode));
                     for (var i = 0; i < settings.Length; i++)
                     {
                         if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
                             throw new IOException("Profile changed during activation; review retained snapshot.");
+                        state = state with { Attempted = i + 2 };
+                        Persist(path, state, replace: true);
+                        if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
+                            throw new IOException("Profile changed after checkpoint; review retained snapshot.");
                         if (state.Values[i] != new Previous(true, settings[i].Applied))
                             Write(settings[i], new Previous(true, settings[i].Applied));
                     }
@@ -245,7 +259,11 @@ namespace OptimizerWpf.Services
                 }
                 catch (Exception failure)
                 {
-                    try { Restore(path, state); }
+                    try
+                    {
+                        var durable = Load(path) ?? throw new IOException("Profile checkpoint is missing; manual review required.");
+                        Restore(path, durable);
+                    }
                     catch (Exception recovery)
                     {
                         throw new AggregateException("Power profile apply and recovery failed; review retained snapshot.", failure, recovery);

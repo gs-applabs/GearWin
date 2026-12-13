@@ -259,7 +259,7 @@ namespace OptimizerWpf.Views
                     row.InstalledState = await BloatwareService.ProbeInstalledAsync(row.App.WingetId);
                     var observation = row.InstalledState == null
                         ? new[] { StatusService.Part.Key("Bloatware_InstallStateUnconfirmed") }
-                        : new[] { StatusService.Part.Key(row.InstalledState == true ? "Bloatware_Uninstall" : "Bloatware_Install"),
+                        : new[] { StatusService.Part.Key(row.InstalledState == true ? "Suite_InstalledNoVer" : "Suite_NotInstalled"),
                             StatusService.Part.Literal(": " + row.App.Title) };
                     busy.EndParts(observation);
                     if (IsLoaded) TxtRecommendedStatus.Text = StatusService.RenderParts(observation);

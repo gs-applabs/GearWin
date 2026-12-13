@@ -85,8 +85,9 @@ namespace OptimizerWpf.Services
         public static async Task<bool> InstallWindowsMediaPlayerAsync()
         {
             var ok = await RunPsForSuccessAsync(
-                "Enable-WindowsOptionalFeature -Online -FeatureName MediaPlayback -All -NoRestart -ErrorAction SilentlyContinue; " +
-                "Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -ErrorAction SilentlyContinue");
+                "$ErrorActionPreference='Stop'; Enable-WindowsOptionalFeature -Online -FeatureName MediaPlayback -All -NoRestart -ErrorAction Stop | Out-Null; " +
+                "Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -ErrorAction Stop | Out-Null; " +
+                "if ((Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer).State -eq 'Enabled') { exit 0 }; exit 1");
             if (!ok) return false;
             await SetDefaultAppAssociationsAsync(new Dictionary<string, string>
             {
@@ -172,7 +173,8 @@ try {{
         }
 
         public static Task<bool> RemoveWindowsMediaPlayerAsync() => RunPsForSuccessAsync(
-            "Disable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -NoRestart -ErrorAction SilentlyContinue");
+            "$ErrorActionPreference='Stop'; Disable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -NoRestart -ErrorAction Stop | Out-Null; " +
+            "if ((Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer).State -eq 'Disabled') { exit 0 }; exit 1");
 
         private const string PhotoViewerKey = @"SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations";
         private const string PhotoViewerExtension = ".jpg";
