@@ -25,4 +25,14 @@ public class SecurityOverviewEvidenceTests
         var item = SecurityStatusService.Build(null, null, null, null, enabled).Single(i => i.Key == "SecureBoot");
         Assert.Equal(expected, item.Level);
     }
+    [Theory]
+    [InlineData("Active via ESET", "Active via {0}", true)]
+    [InlineData("Active via ", "Active via {0}", false)]
+    [InlineData("Unknown", "Active via {0}", false)]
+    [InlineData("ESET active", "{0} active", true)]
+    [InlineData("Unknown", "{0}", false)]
+    public void ThirdPartyProtectionRequiresRecognizedNonemptyProvider(string value, string format, bool expected)
+    {
+        Assert.Equal(expected, SecurityStatusService.IsReportedThirdPartyProtection(value, format));
+    }
 }

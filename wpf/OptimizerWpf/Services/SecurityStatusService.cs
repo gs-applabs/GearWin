@@ -39,7 +39,8 @@ namespace OptimizerWpf.Services
                 // Οτιδήποτε άλλο (Ενεργό, ή "Ενεργό μέσω X" όταν ανιχνεύεται τρίτο AV) είναι Good, όχι
                 // ουδέτερο Info - η προηγούμενη έκδοση δεν έκανε ποτέ αυτή τη διάκριση.
                 var level = def == T("Sys_Disabled") ? SecurityLevel.Warning :
-                    def == T("Sec_Unknown") || def == "—" ? SecurityLevel.Info : SecurityLevel.Good;
+                    def == T("Sys_Enabled") ? SecurityLevel.Good :
+                    IsReportedThirdPartyProtection(def, T("Sys_DefenderActiveViaFormat")) ? SecurityLevel.Good : SecurityLevel.Info;
                 list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), level, def));
             }
             else
@@ -77,6 +78,17 @@ namespace OptimizerWpf.Services
                     os.PendingReboot ? T("Sec_Yes") : T("Sec_No")));
 
             return list;
+        }
+
+        internal static bool IsReportedThirdPartyProtection(string value, string format)
+        {
+            var marker = format.IndexOf("{0}", StringComparison.Ordinal);
+            if (marker < 0) return false;
+            var prefix = format[..marker];
+            var suffix = format[(marker + 3)..];
+            if (prefix.Length + suffix.Length == 0 || value.Length <= prefix.Length + suffix.Length ||
+                !value.StartsWith(prefix, StringComparison.Ordinal) || !value.EndsWith(suffix, StringComparison.Ordinal)) return false;
+            return !string.IsNullOrWhiteSpace(value.Substring(prefix.Length, value.Length - prefix.Length - suffix.Length));
         }
 
         private static readonly object ScanGate = new();
