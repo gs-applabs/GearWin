@@ -13,17 +13,18 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <DataTemplate x:Key="GameRowTemplate">
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+            <Border x:Name="GameCardRoot" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,8" Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Width="56" Height="82" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border x:Name="GameCover" Width="56" Height="82" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
                         <Grid>
                             <views:HeaderGlyphIcon Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Column="1">
+                    <StackPanel x:Name="GameDetails" Grid.Column="1">
                         <TextBlock Text="{Binding Entry.Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
                         <WrapPanel>
                             <CheckBox Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
@@ -49,7 +50,23 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                    <Setter TargetName="GameCardRoot" Property="Width" Value="216"/>
+                    <Setter TargetName="GameCardRoot" Property="Margin" Value="4"/>
+                    <Setter TargetName="GameCover" Property="Grid.ColumnSpan" Value="2"/>
+                    <Setter TargetName="GameCover" Property="Width" Value="104"/>
+                    <Setter TargetName="GameCover" Property="Height" Value="144"/>
+                    <Setter TargetName="GameCover" Property="HorizontalAlignment" Value="Center"/>
+                    <Setter TargetName="GameDetails" Property="Grid.Row" Value="1"/>
+                    <Setter TargetName="GameDetails" Property="Grid.Column" Value="0"/>
+                    <Setter TargetName="GameDetails" Property="Grid.ColumnSpan" Value="2"/>
+                    <Setter TargetName="GameDetails" Property="Margin" Value="0,6,0,0"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
+        <ItemsPanelTemplate x:Key="GameGridPanel"><WrapPanel/></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="GameListPanel"><StackPanel/></ItemsPanelTemplate>
         <DataTemplate x:Key="GameTweakRowTemplate">
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -88,7 +105,10 @@
                          της σάρωσης οδηγών κατασκευαστή (καρτέλα Βελτιστοποίηση), ΔΕΝ ξεκινά νέα δική
                          του (αργή, δικτυακή) σάρωση - αν ο χρήστης δεν έχει σκανάρει ποτέ εκεί, κενό. -->
                     <TextBlock x:Name="TxtDriverHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="#F59E0B"/>
-                    <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,0,8"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,12,0"/>
+                        <CheckBox x:Name="ChkGameGrid" Click="GameGrid_Click"/>
+                    </WrapPanel>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>

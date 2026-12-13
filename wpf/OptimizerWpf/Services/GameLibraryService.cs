@@ -331,9 +331,18 @@ namespace OptimizerWpf.Services
                             legacy.Add(game);
             }
             catch { /* retain already parsed rows */ }
+            string? preview = null;
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Epic Games\EpicGamesLauncher");
+                if (key?.GetValue("AppDataPath") is string root &&
+                    Path.IsPathFullyQualified(root) && MaintenancePaths.IsOrdinaryLocalPath(root))
+                    preview = ReadBoundedEpicFile(Path.Combine(root, "installations.jsonl"));
+            }
+            catch { }
             var previewPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "com.epicgames.eglv2", "installations.jsonl");
-            var preview = ReadBoundedEpicFile(previewPath);
+            preview ??= ReadBoundedEpicFile(previewPath);
             return MergeEpicInstallations(legacy, preview == null ? Array.Empty<EpicPreviewRow>() :
                 ParseEpicPreview(preview), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path));
         }

@@ -116,6 +116,9 @@ namespace OptimizerWpf.Views
             foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
+            ChkGameGrid.Content = GridViewLabel(LanguageService.Current);
+            ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
+            ApplyLibraryLayout();
             CmbGpuPref.SelectedIndex = 0;
             _gameTweakRows = TweakRowVm.CreateDeferred(GamingTweaksService.GlobalTweaks(), "Gaming", startDetection: false);
             ListGameTweaks.ItemsSource = _gameTweakRows;
@@ -202,6 +205,39 @@ namespace OptimizerWpf.Views
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        internal static string GridViewLabel(string language) => language switch
+        {
+            "el" => "Προβολή πλέγματος", "de" => "Rasteransicht",
+            "fr" => "Vue en grille", "es" => "Vista de cuadrícula",
+            "it" => "Vista a griglia", "ru" => "Вид сеткой",
+            "pt" => "Vista em grelha", "tr" => "Izgara görünümü",
+            "zh" => "网格视图", "ja" => "グリッド表示",
+            "ko" => "그리드 보기", "ar" => "عرض شبكي",
+            "hi" => "ग्रिड दृश्य", _ => "Grid view"
+        };
+
+        private void ApplyLibraryLayout()
+        {
+            bool grid = ChkGameGrid.IsChecked == true;
+            ListGames.Tag = grid ? "True" : "False";
+            ListGames.ItemsPanel = (ItemsPanelTemplate)Resources[grid ? "GameGridPanel" : "GameListPanel"];
+        }
+
+        private void GameGrid_Click(object sender, RoutedEventArgs e)
+        {
+            if (_gamesLoading) return;
+            var settings = AppSettingsService.Current;
+            bool previous = settings.GameLibraryGrid;
+            settings.GameLibraryGrid = ChkGameGrid.IsChecked == true;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.GameLibraryGrid = previous;
+                ChkGameGrid.IsChecked = previous;
+                TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+            }
+            ApplyLibraryLayout();
+        }
+
         private void GamePrev_Click(object sender, RoutedEventArgs e) { if (_libraryPage > 0) { _libraryPage--; ApplyFilter(); } }
         private void GameNext_Click(object sender, RoutedEventArgs e) { _libraryPage++; ApplyFilter(); }
 
