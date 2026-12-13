@@ -658,7 +658,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 adds per-skin persisted reorder and reset of existing six QuickActions, canonical allowlist, duplicate/invalid rejection, rollback on save failure and keyboard-accessible context menu; roundtrip test across five skins. Full dashboard card hide/resize, Basic/compact layout, plain themes and native keyboard acceptance still open.",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 adds per-skin persisted reorder and reset of existing six QuickActions, canonical allowlist, duplicate/invalid rejection, rollback on save failure and keyboard-accessible context menu; roundtrip test across five skins. Full dashboard card hide/resize, Basic/compact layout, plain themes and native keyboard acceptance still open. PASS10 implements per-skin hide/restore of shortcuts, visible-only reordering, save rollback, one reachable shortcut minimum, canonical persisted settings and 14-language labels; full dashboard resizing/Basic and native acceptance remain open.",
         "acceptance": "Round-trip persisted order/size/visibility per layout; reset restores defaults; keyboard reorder, both menus; no duplicate cards."
       },
       {
@@ -702,7 +702,7 @@
         "wave": "B",
         "implementation": "open",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS10 keyboard Enter invokes existing guarded folder navigation, no new scanner or mutation; size/date filters and full acceptance remain open.",
         "acceptance": "Cancellable bounded scan; hardlinks/reparse/access-denied safe; keyboard/list equivalent; duplicates use existing engine and explicit selection."
       },
       {
@@ -1021,7 +1021,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified. PASS05 uses existing shared catalog registration for three gaming labels; full native theme audit pending. PASS06 fixes historical layout test assumption by explicitly selecting horizontal Fluent theme for existing 14-language layout assertions, also checks Windows 11 Settings default rail/hidden strip. No default change. Full all-skin native audit remains open.",
+        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified. PASS05 uses existing shared catalog registration for three gaming labels; full native theme audit pending. PASS06 fixes historical layout test assumption by explicitly selecting horizontal Fluent theme for existing 14-language layout assertions, also checks Windows 11 Settings default rail/hidden strip. No default change. Full all-skin native audit remains open. PASS10 wires existing full UiSweepTests and secondary click-through to focused UX branch on Windows 2022 and 2025, no endurance restart; exact results pending.",
         "acceptance": "Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets."
       },
       {
@@ -1182,6 +1182,20 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
+      "candidate": "697a27100befa6134306c88504cbfb78b74c4c74",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "73f61ac38accbb209e58baa10fc01322d93bfa1c",
+      "runs": [
+        {
+          "id": 49121187983,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "697a27100befa6134306c88504cbfb78b74c4c74"
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
       "candidate": "73f61ac38accbb209e58baa10fc01322d93bfa1c",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f",
@@ -1191,20 +1205,6 @@
           "status": "in_progress",
           "conclusion": null,
           "head": "73f61ac38accbb209e58baa10fc01322d93bfa1c"
-        }
-      ],
-      "credit": 0
-    },
-    "previousUxPass": {
-      "candidate": "a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f",
-      "branch": "feature/gearwin-7.3-ux-quick-wins",
-      "base": "b0324e5c44505250aac0710a220bbf9aab39f19e",
-      "runs": [
-        {
-          "id": 49116304903,
-          "status": "completed",
-          "conclusion": "success",
-          "head": "a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f"
         }
       ],
       "credit": 0

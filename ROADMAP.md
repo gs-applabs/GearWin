@@ -888,3 +888,10 @@ At every completed batch report in Greek: branch + commit + full source ZIP, act
 
 ### 2026-12-13 — PASS09 / target version 7.5.0
 Owner changes target from 7.3.0 to 7.5.0. Existing 98 criterion IDs and evidence remain intact; historical refs and filenames retained for compatibility. Development package and installer now 7.5.0-dev.1, binary versions 7.5.0.0 at 73f61ac38accbb209e58baa10fc01322d93bfa1c. New CI 49120919635. PASS07/08 CI success, PASS08 2327 desktop +117 migration +1 icon. No additional criterion credit, 43/98 (43.88%), original 43/56. No release promotion, native 50-variant rerun or parallel branch migration yet.
+
+
+### 2026-12-13 — GearWin 7.5.0 ULTRA GIGA PASS10 (partial)
+- Source 00d4ea84d3b9cae50c8a6b8d88b5e89ca8f8f34d: per-skin shortcut visibility persistence and restoration, visible-only ordering, keyboard disk navigation, two translated keys across 14 languages and regressions. CI 49121096542 observed in_progress/null; version CI 49120919635 observed in_progress/null.
+- 697a27100befa6134306c88504cbfb78b74c4c74 adds scoped existing native UI sweep and click-through on both Windows runners, 50 variants, without full endurance restart. CI 49121187983; results pending.
+- Git ancestry: 8/9 reviewed feature/integration branches are ancestors of candidate. Visual/performance 4fa1673 diverged by 3 commits; 12 of 29 paths in divergent diff have identical blobs, remaining paths require semantic reconciliation. No branch heads moved other than UX and evidence; no cancellation or release promotion. Version convergence of independent branch tips remains open.
+- No new accepted criteria: original 43/56, combined 43/98 (43.88%). All eight active UX criteria still partial; UX02-02 additionally has a bounded keyboard improvement, not certified. No additional criterion credit.
