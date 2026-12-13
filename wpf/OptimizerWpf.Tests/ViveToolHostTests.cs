@@ -67,6 +67,22 @@ public class ViveToolHostTests
     }
 
     [Fact]
+    public async Task DuplicateMutationInputIsBoundedBeforeNativeAdmission()
+    {
+        int count = 0;
+        IEnumerable<string> Repeated()
+        {
+            while (count < 1000)
+            {
+                count++;
+                yield return "1234";
+            }
+        }
+        Assert.Equal(ViveMutationOutcome.Refused, await ViveToolService.ChangeWithResultAsync(Repeated(), true));
+        Assert.Equal(65, count);
+    }
+
+    [Fact]
     public void UnknownOrMixedStoreNeverAuthorizesMutation()
     {
         Assert.False(ViveToolService.CanChangeObservedConfiguration(ViveConfigurationObservation.Unknown));

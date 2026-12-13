@@ -553,8 +553,12 @@ namespace OptimizerWpf.Services
 
         internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
         {
-            var values = ids.Distinct(StringComparer.Ordinal).ToArray();
-            if (values.Length == 0 || values.Length > 64 || values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)) ||
+            // Bound input enumeration before de-duplication, including repeated IDs.
+            var requested = ids.Take(65).ToArray();
+            if (requested.Length is < 1 or > 64)
+                return Task.FromResult(ViveMutationOutcome.Refused);
+            var values = requested.Distinct(StringComparer.Ordinal).ToArray();
+            if (values.Any(id => !ValidId(id) || ViveCandidateCatalog.IsUncertified(id)) ||
                 !HasCompleteCuratedGroups(values, enable))
                 return Task.FromResult(ViveMutationOutcome.Refused);
             return GearWinCore.RunAsync(CoreWork.TweakChange, async () =>
@@ -567,8 +571,12 @@ namespace OptimizerWpf.Services
                     var admittedFingerprint = ReadBuildFingerprint();
                     if (admittedFingerprint == null || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
                     foreach (var id in values)
-                        if (!CanChangeObservedConfiguration(await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)))
+                    {
+                        if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
+                        var observation = await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false);
+                        if (ReadBuildFingerprint() != admittedFingerprint || !CanChangeObservedConfiguration(observation))
                             return ViveMutationOutcome.Refused;
+                    }
                     if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
                     return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),

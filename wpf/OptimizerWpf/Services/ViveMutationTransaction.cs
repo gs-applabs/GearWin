@@ -202,8 +202,24 @@ internal static class ViveMutationTransaction
                     System.Diagnostics.Trace.TraceWarning("ViVeTool checkpoint uncertain: " + ex.GetType().Name);
                     return ViveMutationOutcome.RecoveryRequired;
                 }
+                if (!Current()) return ViveMutationOutcome.RecoveryRequired;
+                // The checkpoint can take time. Re-read the exact member before
+                // calling the writer; an external value must not be overwritten
+                // or treated as our own attempted mutation during rollback.
+                ViveFeatureState afterCheckpoint;
+                try { afterCheckpoint = Read(await query(step.Store).ConfigureAwait(false), step.Id); }
+                catch { return ViveMutationOutcome.RecoveryRequired; }
+                if (!Current()) return ViveMutationOutcome.RecoveryRequired;
+                if (afterCheckpoint != step.Original)
+                {
+                    // We know this step was not written. Durably remove it from
+                    // the admitted prefix before rolling back earlier members.
+                    try { checkpoint?.Invoke(journal with { Attempted = attempted.Count }); }
+                    catch { return ViveMutationOutcome.RecoveryRequired; }
+                    throw new InvalidOperationException("External configuration changed after checkpoint.");
+                }
                 attempted.Add(step);
-                if (!Current()) throw new InvalidOperationException("Windows build changed after checkpoint.");
+                if (!Current()) return ViveMutationOutcome.RecoveryRequired;
                 if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||
                     Read(await query(step.Store).ConfigureAwait(false), step.Id) != target)
                     throw new InvalidOperationException("Mutation not verified.");

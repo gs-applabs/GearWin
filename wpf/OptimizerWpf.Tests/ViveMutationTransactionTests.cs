@@ -158,6 +158,54 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task ExternalValueAfterCheckpointIsNotOverwrittenOrRolledBack()
+    {
+        var runtime = new Dictionary<string, ViveFeatureState>();
+        var boot = new Dictionary<string, ViveFeatureState>();
+        ViveMutationJournal? durable = null;
+        bool cleared = false, injected = false;
+        int writes = 0;
+        var result = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            store => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime" ? runtime : boot),
+            (_, _, _) => { writes++; return Task.FromResult(true); },
+            journal => durable = journal, () => cleared = true,
+            journal =>
+            {
+                durable = journal;
+                if (journal.Attempted == 1 && !injected)
+                {
+                    injected = true;
+                    runtime["1234"] = ViveFeatureState.Enabled;
+                }
+            });
+        Assert.Equal(ViveMutationOutcome.Refused, result);
+        Assert.Equal(0, writes);
+        Assert.Equal(0, durable!.Attempted);
+        Assert.Equal(ViveFeatureState.Enabled, runtime["1234"]);
+        Assert.True(cleared);
+    }
+
+    [Fact]
+    public async Task FailedCheckpointRewindRetainsRecoveryWithoutWriting()
+    {
+        var values = new Dictionary<string, ViveFeatureState>();
+        int writes = 0;
+        bool cleared = false;
+        var result = await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(values),
+            (_, _, _) => { writes++; return Task.FromResult(true); },
+            _ => { }, () => cleared = true,
+            journal =>
+            {
+                if (journal.Attempted == 0) throw new System.IO.IOException("rewind uncertain");
+                values["1234"] = ViveFeatureState.Enabled;
+            });
+        Assert.Equal(ViveMutationOutcome.RecoveryRequired, result);
+        Assert.Equal(0, writes);
+        Assert.False(cleared);
+    }
+
+    [Fact]
     public async Task BuildPinnedMutationRequiresDurableCheckpointBeforeAnyReadOrWrite()
     {
         int build = Environment.OSVersion.Version.Build;
