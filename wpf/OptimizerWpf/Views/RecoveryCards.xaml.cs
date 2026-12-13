@@ -377,6 +377,7 @@ namespace OptimizerWpf.Views
             _transferCheck = cancel;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Xfer_CheckingFolders");
             try
             {
                 var from = TxtTransferFrom.Text;
@@ -384,15 +385,16 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = LanguageService.T("Xfer_CheckingFolders");
                 var result = await TransferPreflight.InspectAsync(from, to, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Ready ? "Xfer_PreflightPassed" : "Xfer_PreflightBlocked"),
                     result.FileCount, result.ByteCount, result.SkippedLinks, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
+            { activity.EndKey("Xfer_PreflightCanceled");
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_PreflightCanceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -423,19 +425,21 @@ namespace OptimizerWpf.Views
             _transferCopyActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Xfer_Copying");
             try
             {
                 TxtTransferStatus.Text = LanguageService.T("Xfer_Copying");
                 var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Complete ? "Xfer_Completed" : "Xfer_Incomplete"),
                     result.CopiedFiles, result.CopiedBytes, result.OutputDirectory, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
+            { activity.EndKey("Xfer_Canceled");
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_Canceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -471,16 +475,18 @@ namespace OptimizerWpf.Views
             _profileBundleActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Bundle_Creating");
             try
             {
                 TxtTransferStatus.Text = LanguageService.T("Bundle_Creating");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
@@ -522,6 +528,7 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope(stage ? "TransferUi_Staging" : "TransferUi_Verifying");
             try
             {
                 TxtTransferStatus.Text = TransferLocalization.T(stage ? TransferText.Staging : TransferText.Verifying);
@@ -529,6 +536,7 @@ namespace OptimizerWpf.Views
                 {
                     var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileBundle.StageVerifiedBundle(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
+                    activity.EndParts(MigrationMessage.StatusParts(result.Message));
                     if (IsLoaded && generation == _viewGeneration)
                         TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 }
@@ -536,14 +544,15 @@ namespace OptimizerWpf.Views
                 {
                     var result = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileIntegrity.Verify(source, cancel.Token), cancel.Token), ct: cancel.Token);
+                    activity.EndParts(MigrationMessage.StatusParts(result.Message));
                     if (IsLoaded && generation == _viewGeneration)
                         TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + $" ({result.Files:N0} / {result.Bytes:N0} bytes)";
                 }
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;

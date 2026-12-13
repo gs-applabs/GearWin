@@ -27,6 +27,27 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void MigrationCompletionRendersKnownSentencesAndLiteralDetailAfterLanguageSwitch()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        try
+        {
+            LanguageService.SetLanguage("en");
+            using (var scope = state.BeginScope("migration"))
+                scope.EndParts(MigrationMessage.StatusParts("File contents copied and verified. Timestamps preserved except for 3 entries. fixture-detail"));
+            foreach (var language in new[] { "el", "de", "ar", "en" })
+            {
+                LanguageService.SetLanguage(language);
+                var expected = LanguageService.T("Mig_Copied") + " " +
+                    string.Format(LanguageService.T("Mig_TimesExcept"), "3") + " fixture-detail";
+                Assert.Equal(expected, state.Capture().Completion);
+            }
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void CapturedFrameHasConsistentCountMessageAndDetails()
     {
         var state = new StatusService.State();
