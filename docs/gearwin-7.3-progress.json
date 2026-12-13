@@ -689,9 +689,9 @@
         "task": "Storage summary and category bars, drive selection and safe cleanup preview",
         "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
         "wave": "A",
-        "implementation": "open",
+        "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "proof": "PASS05 fixes existing Home category graph: unrounded used bytes converted to GiB, true segment weights without 0.5 minimum, denominator handles live mismatch, Other/unknown label and explicit existing cleanup navigation; no new scanner or deletion. Added pure proportion fixtures; full drive fixture and all skin layout validation pending.",
         "acceptance": "Known-size fixtures agree with displayed totals; unknown/unclassified bytes separate; no deletion by preview; open exact existing cleanup route."
       },
       {
@@ -755,9 +755,9 @@
         "task": "Symptom-based read-only diagnostic entry: slow PC/startup, network, update, space, crashes, heat, audio",
         "owner": "HealthView, HealthCheckWindow, existing repair and network services",
         "wave": "A",
-        "implementation": "open",
+        "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "proof": "PASS05 adds safe entry routes to existing performance, startup, network, update, storage and device pages; existing HealthCheck and reliability timeline dialogs, no auto repair. Added canonical route tests; symptom-specific read-only results and native UI validation pending.",
         "acceptance": "Each symptom maps to existing diagnostic commands or explicitly unsupported; user-readable result and exact route; no automatic mutations."
       },
       {
@@ -790,7 +790,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS03 source favorites and 24-item page, bounded Steam artwork. PASS04 source adds persistent grid/list using one shared template and settings save/rollback, EGL Preview per-user registry/default path, bounded JSONL latest state/legacy merge, and synthetic parser fixtures. WMT provider-state principles reviewed; no external tools or auth. Exact CI, non-Steam artwork, native launcher validation and resource/visual acceptance remain open.",
+        "proof": "PASS05 adds explicit per-provider local JPG/PNG cover selection and reset with stable ID, existing atomic settings and bounded one-worker decode. Automatic Steam covers retained; automatic artwork of other providers and native UI/measurement pending. Epic official release notes list 0.134.0 2026-12-11, user reports no Preview label; format-based legacy+JSONL detection is independent of branding. Exact 0.134 local fixture not provided.",
         "acceptance": "Existing launcher inventory, lawful local/authorized covers with fallback; no telemetry; searchable keyboard-accessible list/grid."
       },
       {
@@ -988,7 +988,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "PASS01 exact 294 focused tests passed (49104582531). PASS02 extends existing Ctrl+K/Ctrl+F with empty suggestions after clear, Escape on zero results, and Greek/English aliases sourced from existing catalog. Native keyboard/UIA/focus and exact new CI remain pending. PASS02 CI 49110812502 failed at compile CS0136 (shadowed key); PASS03 fixes the actual variable collision. New exact CI required.",
+        "proof": "PASS05 restores prior valid keyboard focus on Escape via weak reference; no additional search engine or automatic privileged action. Native keyboard/UIA acceptance pending.",
         "acceptance": "Search bilingual/current catalogs, commands, pages and keywords; keyboard focus/Escape; navigation only by default; exact route, no automatic privileged action."
       },
       {
@@ -1182,6 +1182,27 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
+      "candidate": "14c07c218ef80224f031f4f7a0e65544185ac608",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "b068c1a6357a24596d0283dec9b734e8dd0fa86b",
+      "sourceAudit": "docs/GEARWIN-7.3-UX-QUICK-WINS-PASS05.md",
+      "runs": [
+        {
+          "id": 49113107582,
+          "status": "completed",
+          "conclusion": "cancelled",
+          "head": "3fab69bc9bfbc4cbc7371f0d7951015a86cad5e9"
+        },
+        {
+          "id": 49113274854,
+          "status": "pending",
+          "conclusion": null,
+          "head": "14c07c218ef80224f031f4f7a0e65544185ac608"
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
       "candidate": "b068c1a6357a24596d0283dec9b734e8dd0fa86b",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "8799ec126a1a8f78a1e14fd87f429119425ae7bd",
@@ -1190,30 +1211,15 @@
       "runs": [
         {
           "id": 49112424883,
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "success",
           "head": "beb94648098356d1d7d52b6e68b82ebb800c9a2a"
         },
         {
           "id": 49112558784,
-          "status": "pending",
+          "status": "in_progress",
           "conclusion": null,
           "head": "b068c1a6357a24596d0283dec9b734e8dd0fa86b"
-        }
-      ],
-      "credit": 0
-    },
-    "previousUxPass": {
-      "candidate": "8799ec126a1a8f78a1e14fd87f429119425ae7bd",
-      "branch": "feature/gearwin-7.3-ux-quick-wins",
-      "base": "51ff9cc83579f672e0de817d7f7820e0d79de263",
-      "defaultSkin": "Windows 11 Settings, new installs only",
-      "sourceAudit": "docs/GEARWIN-7.3-UX-QUICK-WINS-PASS03.md",
-      "runs": [
-        {
-          "id": 49111830349,
-          "status": "completed",
-          "conclusion": "success"
         }
       ],
       "credit": 0
