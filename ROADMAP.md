@@ -12,6 +12,12 @@ Owner-approved expanded scope. This section and [machine-readable registry](docs
 
 21 packages (7 original + 14 incremental), 55 open criteria (13 original + 42 incremental). Same equal criterion weighting; no partial or duplicate credit. Original schema-1 counters are intentionally retained for compatibility; expandedRoadmap.combinedTotals is the full-scope counter. The scope increase, not a regression, explains the lower percentage. Existing Bloatware, Smart Update (SU01–SU12), Performance, Hardware and release lanes retain their owners; only incremental UX behavior is scored here. Latest observed scoped candidate d294ed9a: [CI 48768992138](https://github.com/gs-applabs/GearWin/actions/runs/48768992138) successful focused regression/security and recovery fixtures, performance skipped. GW73-02-07 and GW73-05-06 remain open: no complete producer audit or full cross-feature native recovery proof. No integrated release acceptance claim.
 
+### UX PASS01 — reuse and default skin (2026-12-13)
+
+- Source candidate [21a008e9](https://github.com/gs-applabs/GearWin/commit/21a008e95500086a3384521f17c2f4b1e0d5551d) on `feature/gearwin-7.3-ux-quick-wins`, based on closure candidate d294ed9a. [Existing functionality and skin crosswalk](https://github.com/gs-applabs/GearWin/blob/21a008e95500086a3384521f17c2f4b1e0d5551d/docs/GEARWIN-7.3-UX-QUICK-WINS-PASS01.md).
+- Default for genuinely fresh settings: Windows 11 Settings, wide rail and normal dashboard, existing dark preference. Existing/recovered settings, older missing theme fields and other security/automation defaults unchanged. All five skins and 25 theme pairs remain; existing semantic tokens, routes, OpsisUI pin and search engine reused. Ctrl+K now offers canonical navigation when empty and refreshes current query; accessible name and accelerator added. Tests cover fresh vs legacy preferences, both variants of all theme pairs and rejection of invalid routes. Whole-app visual matrix remains pending.
+- UX11-01 and UX12-01 partial source only; CI 49104582531 pending. No new verified criterion. 43/56 original, 43/98 expanded. GW73-02-07 and GW73-05-06 remain open. Next ready work: exact evidence review; finish keyboard/native search, then favorites and shared visual delta. Reuse existing pins, do not create another search or theme engine.
+
 ### Original packages (unchanged)
 
 | ID | Package | Verified | Completion |
