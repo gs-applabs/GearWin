@@ -134,7 +134,12 @@ namespace OptimizerWpf.Tests
             var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
             var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
             Assert.Contains($"#define MyAppVersion \"{ver}\"", installer);
-            Assert.True(changelog.Contains($"## v{ver} ") || (ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ") && changelog.Contains(ver)) || (!ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ")));
+            var heading = changelog.Split('\n').Select(line => line.Trim()).First(line => line.StartsWith("## ", StringComparison.Ordinal));
+            var isPrerelease = ReleaseVersion.ParseOrNull(ver)!.IsPrerelease;
+            Assert.True(heading.StartsWith($"## v{ver} ", StringComparison.Ordinal) ||
+                (heading.StartsWith("## Unreleased ", StringComparison.Ordinal) &&
+                 (!isPrerelease || heading.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(ver, StringComparer.Ordinal))),
+                $"Latest changelog heading '{heading}' does not match project version '{ver}'.");
         }
 
         [Fact]
