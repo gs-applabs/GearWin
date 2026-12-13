@@ -1200,11 +1200,13 @@ namespace OptimizerWpf.Views
             var cats = result.Categories.Where(c => c.SizeGb > 0).OrderByDescending(c => c.SizeGb).ToList();
             if (cats.Count == 0) return;
 
-            var totalGb = Math.Max(0.01, result.TotalUsedGb);
+            var totalGb = DiskAnalysisService.PresentationTotal(result);
+            if (totalGb > result.TotalUsedGb + 0.001)
+                TxtDiskAnalysisStatus.Text += "\n" + LanguageService.T("Sec_Unknown");
             foreach (var cat in cats)
             {
                 var color = CategoryColors.GetValueOrDefault(cat.Name, Color.FromRgb(150, 150, 150));
-                DiskBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.5, cat.SizeGb), GridUnitType.Star) });
+                DiskBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cat.SizeGb, GridUnitType.Star) });
                 var seg = new Border { Background = new SolidColorBrush(color) };
                 Grid.SetColumn(seg, DiskBarGrid.ColumnDefinitions.Count - 1);
                 DiskBarGrid.Children.Add(seg);
@@ -1212,8 +1214,9 @@ namespace OptimizerWpf.Views
 
             ListDiskLegend.ItemsSource = cats.Select(c =>
             {
-                var pct = Math.Round(100.0 * c.SizeGb / totalGb, 1);
+                var pct = Math.Round(DiskAnalysisService.CategoryPercent(c.SizeGb, totalGb), 1);
                 var label = CategoryLabels.GetValueOrDefault(c.Name, c.Name);
+                if (c.Name == "Other") label += " / " + LanguageService.T("Sec_Unknown");
                 return new DiskLegendRow(
                     label,
                     $"{label} - {c.SizeGb:0.0} GB ({pct}%)",
@@ -1224,6 +1227,9 @@ namespace OptimizerWpf.Views
 
         // Port του Show-DiskCategoryDrilldown click routing (Optimizer.ps1 ~18341-18348) - μόνο
         // κατηγορίες με roots (όλες εκτός "Λοιπά") ανοίγουν το δευτερεύον παράθυρο.
+        private void OpenStorageCleanup_Click(object sender, RoutedEventArgs e) =>
+            (Window.GetWindow(this) as MainWindow)?.SelectTab("Health#2");
+
         private void DiskLegendItem_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button { Tag: DiskLegendRow row } || row.Roots.Count == 0) return;

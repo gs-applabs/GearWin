@@ -60,6 +60,32 @@ namespace OptimizerWpf.Views
             };
         }
 
+        // Read-only diagnostic entry: route to the existing owner instead of
+        // executing SFC/repair/update/cleanup automatically.
+        internal static string? DiagnosticRoute(string? symptom) => symptom switch
+        {
+            "performance" => "Health#1",
+            "startup" => "Health#3",
+            "network" => "Network#1",
+            "updates" => "Bloatware#0",
+            "storage" => "Health#2",
+            "devices" => "System#0",
+            _ => null
+        };
+
+        private void DiagnosticRoute_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: string symptom } &&
+                DiagnosticRoute(symptom) is string route)
+                (Window.GetWindow(this) as MainWindow)?.SelectTab(route);
+        }
+
+        private void DiagnosticScan_Click(object sender, RoutedEventArgs e) =>
+            new HealthCheckWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
+        private void DiagnosticTimeline_Click(object sender, RoutedEventArgs e) =>
+            new HealthTimelineWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
         // ΝΕΟ - roadmap "Τάση υγείας δίσκου (S.M.A.R.T.)" - δείχνει τα στιγμιότυπα που έχει ήδη
         // καταγράψει το SystemView (βλ. DiskHealthHistoryService) - αν ο χρήστης δεν έχει ανοίξει ποτέ
         // την καρτέλα Σύστημα, δεν υπάρχει ακόμα ιστορικό - honest empty state, όχι ψεύτικα δεδομένα.

@@ -27,6 +27,18 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_Tools}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
 
+                    <!-- Read-only entry routes reuse existing diagnostics and never start repair. -->
+                    <WrapPanel Margin="0,0,0,12">
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="{tr:Tr HealthCheck_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,6,6" Click="DiagnosticScan_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Dial" Content="{tr:Tr Sub_Performance}" Style="{StaticResource FlatButtonStyle}" Tag="performance" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr Sub_Startup}" Style="{StaticResource FlatButtonStyle}" Tag="startup" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" Content="{tr:Tr Sub_Network}" Style="{StaticResource FlatButtonStyle}" Tag="network" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Sub_Updates}" Style="{StaticResource FlatButtonStyle}" Tag="updates" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Disk" Content="{tr:Tr Sub_Cleanup}" Style="{StaticResource FlatButtonStyle}" Tag="storage" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Sub_Info}" Style="{StaticResource FlatButtonStyle}" Tag="devices" Margin="0,0,6,6" Click="DiagnosticRoute_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Timeline_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,6,6" Click="DiagnosticTimeline_Click"/>
+                    </WrapPanel>
+
                     <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "στα εργαλεία υγείας τα πλαίσια είναι κολλημένα") - τα
                          κουμπιά δεν είχαν αναδίπλωση κειμένου (σε αντίθεση με το ίδιο μοτίβο πλατιού
                          κουμπιού+περιγραφής στο AdvancedView), οπότε το μακρύ μεταφρασμένο κείμενο σε

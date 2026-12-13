@@ -383,7 +383,7 @@
                                 <views:HeaderGlyphIcon Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="{tr:Tr Home_DiskAnalysis}" Style="{StaticResource CardTitleStyle}"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtDiskAnalysisStatus" Text="{tr:Tr Home_DiskAnalysisPrompt}" Style="{StaticResource SubTextStyle}"/>
+                            <TextBlock x:Name="TxtDiskAnalysisStatus" Text="{tr:Tr Home_DiskAnalysisPrompt}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <!-- Η ανάλυση χώρου έχει ΔΙΚΗ ΤΗΣ επιλογή δίσκου (ανεξάρτητη από το πλακίδιο Disk παραπάνω, που
                              κυκλώνει δίσκους με τα βελάκια) - ο δίσκος που αναλύεται επιλέγεται εδώ, δίπλα στο κουμπί. -->
@@ -404,6 +404,7 @@
                     <Border Height="16" CornerRadius="8" Background="{DynamicResource BtnDefaultBrush}" Margin="0,12,0,10" ClipToBounds="True">
                         <Grid x:Name="DiskBarGrid"/>
                     </Border>
+                    <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Sub_Cleanup}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8" Click="OpenStorageCleanup_Click"/>
                     <ItemsControl x:Name="ListDiskLegend">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -416,7 +417,7 @@
                                         Background="Transparent" Padding="16,3" Margin="0,0,10,6" HorizontalContentAlignment="Left">
                                     <StackPanel Orientation="Horizontal" MaxWidth="220">
                                         <Border Width="10" Height="10" CornerRadius="2" Background="{Binding BarColor}" VerticalAlignment="Top" Margin="0,3,6,0"/>
-                                        <TextBlock Text="{Binding LegendText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" FontSize="12"/>
+                                        <TextBlock Text="{Binding LegendText}" TextWrapping="Wrap" FontSize="12"/>
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>

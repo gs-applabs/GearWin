@@ -85,6 +85,21 @@ public class SkinCatalogTests
         Assert.Single(MainWindow.FindSearchResults(new[] { enriched }, el));
     }
 
+    [Theory]
+    [InlineData("performance", "Health#1")]
+    [InlineData("startup", "Health#3")]
+    [InlineData("network", "Network#1")]
+    [InlineData("updates", "Bloatware#0")]
+    [InlineData("storage", "Health#2")]
+    [InlineData("devices", "System#0")]
+    public void DiagnosticEntryUsesOnlyExistingRoutes(string symptom, string expected)
+    {
+        var route = OptimizerWpf.Views.HealthView.DiagnosticRoute(symptom);
+        Assert.Equal(expected, route);
+        Assert.True(TabLayout.TryResolveNavigation(route, out _, out _));
+        Assert.Null(OptimizerWpf.Views.HealthView.DiagnosticRoute("automatic-repair"));
+    }
+
     [Fact]
     public void EverySkinHasUniqueNameAndAMatchingThemePair()
     {
