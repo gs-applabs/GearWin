@@ -27,7 +27,8 @@ namespace OptimizerWpf.Services
             return true;
         }
 
-        public static IReadOnlyList<SecurityItem> Build(OsInfo? os, string? tpmStatus, bool? firewallAllOn, bool? uacOn)
+        public static IReadOnlyList<SecurityItem> Build(OsInfo? os, string? tpmStatus, bool? firewallAllOn, bool? uacOn,
+            bool? verifiedSecureBoot = null)
         {
             string T(string k) => LanguageService.T(k);
             var list = new List<SecurityItem>();
@@ -42,7 +43,7 @@ namespace OptimizerWpf.Services
                 list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), level, def));
             }
             else
-                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Warning, T("Sec_Unknown")));
+                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Info, T("Sec_Unknown")));
 
             list.Add(firewallAllOn switch
             {
@@ -58,15 +59,18 @@ namespace OptimizerWpf.Services
                 _ => new SecurityItem("Uac", "UAC", SecurityLevel.Info, T("Sec_Unknown")),
             });
 
-            if (os != null)
-                list.Add(new SecurityItem("SecureBoot", "Secure Boot", os.SecureBoot ? SecurityLevel.Good : SecurityLevel.Warning,
-                    os.SecureBoot ? T("Sec_On") : T("Sec_Off")));
+            // The older OsInfo bool collapses missing registry evidence into false.
+            // Only a positively observed value can produce an off warning.
+            var boot = verifiedSecureBoot ?? (os?.SecureBoot == true ? true : (bool?)null);
+            list.Add(new SecurityItem("SecureBoot", "Secure Boot",
+                boot == true ? SecurityLevel.Good : boot == false ? SecurityLevel.Warning : SecurityLevel.Info,
+                T(boot == true ? "Sec_On" : boot == false ? "Sec_Off" : "Sec_Unknown")));
 
-            if (!string.IsNullOrWhiteSpace(tpmStatus))
-                list.Add(new SecurityItem("Tpm", "TPM", SecurityLevel.Info, tpmStatus!));
+            list.Add(new SecurityItem("Tpm", "TPM", SecurityLevel.Info,
+                string.IsNullOrWhiteSpace(tpmStatus) ? T("Sec_Unknown") : tpmStatus));
 
-            if (!string.IsNullOrWhiteSpace(os?.BitLocker))
-                list.Add(new SecurityItem("BitLocker", "BitLocker", SecurityLevel.Info, os!.BitLocker!));
+            list.Add(new SecurityItem("BitLocker", "BitLocker", SecurityLevel.Info,
+                string.IsNullOrWhiteSpace(os?.BitLocker) ? T("Sec_Unknown") : os.BitLocker));
 
             if (os != null)
                 list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), os.PendingReboot ? SecurityLevel.Warning : SecurityLevel.Good,
@@ -96,8 +100,23 @@ namespace OptimizerWpf.Services
                 os = summary.Os; tpm = summary.Motherboard.TpmStatus;
             }
             catch { }
-            return Build(os, tpm, ReadFirewallAllOn(), ReadUacOn());
+            return Build(os, tpm, ReadFirewallAllOn(), ReadUacOn(), ReadSecureBoot());
         });
+
+        private static bool? ReadSecureBoot()
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State");
+                return key?.GetValue("UEFISecureBootEnabled") switch
+                {
+                    int n when n == 1 => true,
+                    int n when n == 0 => false,
+                    _ => null
+                };
+            }
+            catch { return null; }
+        }
 
         private static bool? ReadFirewallAllOn()
         {

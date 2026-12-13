@@ -369,7 +369,15 @@ namespace OptimizerWpf.Views
                             var chosen = DecodeCover(path);
                             if (chosen != null) return chosen;
                         }
-                        return DecodeCover(GameLibraryService.FindLocalSteamCover(root, row.Entry));
+                        var automatic = DecodeCover(GameLibraryService.FindLocalSteamCover(root, row.Entry));
+                        if (automatic != null) return automatic;
+                        foreach (var candidate in GameLibraryService.LocalCoverCandidates(row.Entry))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            automatic = DecodeCover(candidate);
+                            if (automatic != null) return automatic;
+                        }
+                        return null;
                     }, token);
                     if (token.IsCancellationRequested || !ReferenceEquals(_coverLoad, load) || !IsLoaded) return;
                     row.Cover = cover;

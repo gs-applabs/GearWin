@@ -59,6 +59,27 @@ namespace OptimizerWpf.Services
             catch { return false; }
         }
 
+        // All supported providers can expose a conventional local portrait.
+        // Look only at exact names within the registered installation root;
+        // never guess from screenshots or scan unrelated directories.
+        internal static IReadOnlyList<string> LocalCoverCandidates(GameEntry entry)
+        {
+            if (FavoriteKey(entry) == null || string.IsNullOrWhiteSpace(entry.InstallDir))
+                return Array.Empty<string>();
+            try
+            {
+                if (!Path.IsPathFullyQualified(entry.InstallDir) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(entry.InstallDir, @"^[A-Za-z]:[\\/]"))
+                    return Array.Empty<string>();
+                var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entry.InstallDir));
+                if (string.Equals(root, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(root)!),
+                    StringComparison.OrdinalIgnoreCase)) return Array.Empty<string>();
+                return new[] { "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg" }
+                    .Select(name => Path.Combine(root, name)).ToArray();
+            }
+            catch { return Array.Empty<string>(); }
+        }
+
         // Local launcher artwork only; no account, HTTP, webview or new service.
         // Old flat Steam cache and current per-app/hash layout. Reject untrusted
         // IDs, paths and oversized files. Bounded traversal of one hash level.

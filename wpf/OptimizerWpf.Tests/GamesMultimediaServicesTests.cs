@@ -81,6 +81,24 @@ public class GameLibraryServiceTests
         Assert.False(GameLibraryService.IsCoverPath(null));
     }
 
+    [Theory]
+    [InlineData("Steam")]
+    [InlineData("Epic")]
+    [InlineData("GOG")]
+    [InlineData("Ubisoft")]
+    [InlineData("Xbox")]
+    public void LocalCoverCandidatesAreBoundedToRegisteredGameRoot(string provider)
+    {
+        var entry = new GameEntry(provider, "42", "Game", @"C:\Games\Title", 0, null, false, null, null, null);
+        var candidates = GameLibraryService.LocalCoverCandidates(entry);
+        Assert.Equal(4, candidates.Count);
+        Assert.Equal(@"C:\Games\Title\cover.jpg", candidates[0]);
+        Assert.All(candidates, path => Assert.True(GameLibraryService.IsCoverPath(path)));
+        Assert.Empty(GameLibraryService.LocalCoverCandidates(entry with { InstallDir = @"C:\" }));
+        Assert.Empty(GameLibraryService.LocalCoverCandidates(entry with { InstallDir = @"\\server\games" }));
+        Assert.Empty(GameLibraryService.LocalCoverCandidates(entry with { InstallDir = "relative" }));
+    }
+
     private const string LibraryFolders = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"730\"\t\t\"123\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
 
     [Fact]

@@ -39,8 +39,14 @@ namespace OptimizerWpf.Tests
                     OptimizerWpf.ThemeManager.LoadPersisted();
                     SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
                     var original = LanguageService.Current;
+                    var originalTheme = ThemeManager.CurrentPair;
+                    // The historical tab-strip assertions are for horizontal navigation.
+                    // Fresh installations now intentionally use a rail instead.
+                    ThemeManager.PreviewTheme(ThemeCatalog.Windows11Fluent);
                     var w = new MainWindow { Width = 946, Height = 800, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = 0 };
                     w.Show();
+                    try
+                    {
                     foreach (var lang in Languages)
                     {
                         LanguageService.SetLanguage(lang);
@@ -63,8 +69,22 @@ namespace OptimizerWpf.Tests
                         double Mid(FrameworkElement e) => e.TransformToAncestor(w).Transform(new Point(0, e.ActualHeight / 2)).Y;
                         if (Math.Abs(Mid(chips) - Mid(upg)) > 24 || Math.Abs(Mid(upg) - Mid(ms)) > 1) problems.Add($"{lang}: filters and action buttons are not on one row ({Mid(chips):0}/{Mid(upg):0}/{Mid(ms):0})");
                     }
-                    LanguageService.SetLanguage(original);
-                    w.Close();
+                    // Verify the actual new-install default independently rather
+                    // than transforming hidden horizontal visuals.
+                    ThemeManager.PreviewTheme(ThemeCatalog.Windows11Settings);
+                    w.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    w.UpdateLayout();
+                    if (((FrameworkElement)w.FindName("PcManagerRail")).Visibility != Visibility.Visible)
+                        problems.Add("Windows 11 Settings: rail must be visible");
+                    if (((FrameworkElement)w.FindName("TabStripScroll")).Visibility != Visibility.Collapsed)
+                        problems.Add("Windows 11 Settings: horizontal strip must be collapsed");
+                    }
+                    finally
+                    {
+                        LanguageService.SetLanguage(original);
+                        w.Close();
+                        ThemeManager.PreviewTheme(originalTheme);
+                    }
                 }
                 catch (Exception ex) { error = ex; }
             });
