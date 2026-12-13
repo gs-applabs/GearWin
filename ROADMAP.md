@@ -34,6 +34,13 @@ Reviewed actual archived Patchback 0.30.0 source and checksum, compared with exi
 - PASS03 source [8799ec12](https://github.com/gs-applabs/GearWin/commit/8799ec126a1a8f78a1e14fd87f429119425ae7bd) implements favorite identity by provider and ID, safe existing settings save/rollback, favorite filter/sort, 24 cards per page, wrap layout and local Steam artwork with fallback, no network or new launcher. One cancellable worker, only visible page retained, bounded file/dimensions and 144px decode. Based on Patchback patterns and public Playnite/Heroic source/reference review, no imported third-party code or dependencies.
 - UX05-01 now partial; UX11-01/02 and UX12-01 still partial. New [CI 49111830349](https://github.com/gs-applabs/GearWin/actions/runs/49111830349) in_progress. No new criterion credit. Original 43/56, expanded 43/98. Pending grid/list selection, other provider covers, native skin matrix and actual resource benchmarks. Dashboard, diagnostics, security and storage not changed in PASS03. Prioritize independent ready A work and review exact CI before closure.
 
+### UX PASS04 — Epic Preview + WMT + grid/list (2026-12-13)
+
+- PASS03 CI [49111830349](https://github.com/gs-applabs/GearWin/actions/runs/49111830349) completed/success at observation. Parallel refs unchanged at initial review. No cancellation or promotion. New commits [beb94648](https://github.com/gs-applabs/GearWin/commit/beb94648098356d1d7d52b6e68b82ebb800c9a2a) and [b068c1a6](https://github.com/gs-applabs/GearWin/commit/b068c1a6357a24596d0283dec9b734e8dd0fa86b).
+- Official Epic Preview announced 14 October 2026; community evidence FModel PR 712/BoilR issue 641. Added read-only installations.jsonl parser with registry/default path, latest record per installationId, incomplete/non-Windows exclusion, bounded read, legacy merge, verified local path and existing protocol identity. Synthetic tests added; native validation open.
+- Persistent grid/list toggle on same template, existing settings and same bounded page/cover worker. WMT inspected provider local-state, cache and verified import logic; no second launcher, auth, external binaries or provider writes. [Source crosswalk](docs/GEARWIN-7.3-UX-QUICK-WINS-PASS04.md).
+- Exact CI: [49112424883](https://github.com/gs-applabs/GearWin/actions/runs/49112424883) in_progress; [49112558784](https://github.com/gs-applabs/GearWin/actions/runs/49112558784) pending. UX05-01 remains partial; UX11-01/02 and UX12-01 unchanged. No new credit; 43/56 original, 43/98 expanded. Other provider artwork, full native matrix, real resource benchmarks, dashboard, diagnostics, security and storage remain open.
+
 ### Original packages (unchanged)
 
 | ID | Package | Verified | Completion |
