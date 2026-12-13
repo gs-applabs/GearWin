@@ -43,6 +43,24 @@ public class PowerRestoreTests
     }
 
     [Fact]
+    public void MemberFailureRetainsPowerSnapshotAndDoesNotAdvanceOuterLayer()
+    {
+        var steps = new List<string>();
+        System.Action[] members = { () => steps.Add("a"), () =>
+        {
+            steps.Add("b");
+            throw new System.IO.IOException("Injected restore failure");
+        }};
+        Assert.Throws<System.AggregateException>(() => PowerModeService.RestoreOwnedMembers(
+            members, () => steps.Add("plan"), () => steps.Add("complete")));
+        Assert.Equal(new[] { "b", "a" }, steps);
+        steps.Clear();
+        PowerModeService.RestoreOwnedMembers(new System.Action[] { () => steps.Add("a"), () => steps.Add("b") },
+            () => steps.Add("plan"), () => steps.Add("complete"));
+        Assert.Equal(new[] { "b", "a", "plan", "complete" }, steps);
+    }
+
+    [Fact]
     public void APlanChosenByTheUserIsKeptAndReported()
     {
         var changed = Run("mine", new("Office", PowerProfileState.Changed, false), "balanced", "high", null);

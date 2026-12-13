@@ -137,15 +137,27 @@ namespace OptimizerWpf.Services
         private static void Restore(string path, Snapshot state)
         {
             var settings = Settings(state.Mode);
-            // Do not overwrite any value changed since activation by another tool or the user.
-            for (var i = 0; i < settings.Length; i++)
+            // Each member rechecks ownership at execution time. A failed
+            // registry restore must not prevent independent admitted recovery.
+            var members = settings.Select((setting, index) => (Action)(() =>
             {
-                var current = Read(settings[i]);
-                if (StillOwned(current.Exists, current.Value, settings[i].Applied) && current != state.Values[i])
-                    Write(settings[i], state.Values[i]);
-            }
-            if (GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
-            File.Delete(path);
+                var current = Read(setting);
+                if (StillOwned(current.Exists, current.Value, setting.Applied) && current != state.Values[index])
+                    Write(setting, state.Values[index]);
+            })).ToArray();
+            RestoreOwnedMembers(members, () =>
+            {
+                if (GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
+            }, () => File.Delete(path));
+        }
+
+        internal static void RestoreOwnedMembers(System.Collections.Generic.IReadOnlyList<Action> members, Action restorePlan, Action complete)
+        {
+            // Do not restore the outer power-plan layer until all its registry
+            // members are reconciled; an incomplete inner layer keeps its journal.
+            GroupedRegistryTweaks.RestoreAll(members, restore => restore());
+            restorePlan();
+            complete();
         }
 
         private static bool MatchesApplied(Snapshot state)
@@ -194,9 +206,13 @@ namespace OptimizerWpf.Services
                     if (!MatchesApplied(state)) throw new IOException("Profile activation could not be verified.");
                     Persist(path, state with { Committed = true }, replace: true);
                 }
-                catch
+                catch (Exception failure)
                 {
-                    Restore(path, state); // if rollback fails, the durable snapshot stays available for retry
+                    try { Restore(path, state); }
+                    catch (Exception recovery)
+                    {
+                        throw new AggregateException("Power profile apply and recovery failed; review retained snapshot.", failure, recovery);
+                    }
                     throw;
                 }
             }
