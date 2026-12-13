@@ -1,7 +1,8 @@
 name: Opsis.UI 6 WPF compatibility
 on:
+  workflow_dispatch:
   push:
-    branches: ['**']
+    branches: ['**', '!feature/gearwin-7.3-ux-quick-wins']
     paths:
       - 'wpf/OptimizerWpf/App.xaml'
       - 'wpf/OptimizerWpf/Themes/OpsisUI6Midnight.xaml'

@@ -1,7 +1,9 @@
 name: GearWin focused development checks
 on:
   push:
-    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, feature/gearwin-7.3-roadmap-closure, feature/gearwin-7.3-recovery-safety, feature/gearwin-7.3-ux-quick-wins]
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, feature/gearwin-7.3-roadmap-closure, feature/gearwin-7.3-recovery-safety]
+    # Active UX/core development lane: owner requests implementation first.
+    # Run this unchanged acceptance suite on demand after the candidate is frozen.
     # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
     paths:
       - '**'
@@ -146,7 +148,7 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - name: Measure exact responsiveness candidate navigation and process resources
-        if: ${{ success() && github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' }}
+        if: ${{ success() && (github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' || (github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' && github.event_name == 'workflow_dispatch')) }}
         shell: pwsh
         run: |
           $env:GEARWIN_NAV_PERF = Join-Path $env:RUNNER_TEMP 'gearwin-focused/navigation-performance.json'
@@ -180,7 +182,7 @@ jobs:
           retention-days: 30
           if-no-files-found: error
   performance-root-diagnostics:
-    if: github.ref_name == 'fix/gearwin-7.3-responsiveness'
+    if: github.ref_name == 'fix/gearwin-7.3-responsiveness' || (github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' && github.event_name == 'workflow_dispatch')
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
