@@ -636,10 +636,12 @@ public partial class MainWindow : Window
             AddTransferAction("System#1", key);
         AddTransferAction("GamesMedia#0", TransferText.GameSaves);
         return rows.Where(IsSearchDestination).GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
-            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First()).ToList();
+            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First())
+            .Select(row => row with { Keywords = SearchCatalogKeywords(row) }).ToList();
     }
 
     private List<SearchResultRow> _searchIndex = new();
+    private bool _commandPaletteActive;
 
     private static Storyboard BuildSpinnerStoryboard()
     {
@@ -802,7 +804,8 @@ public partial class MainWindow : Window
             TxtSearch.SelectAll();
             // Ctrl+K opens useful navigation even before the user types.
             // Ctrl+F remains the existing text-search shortcut.
-            if (e.Key == Key.K) RefreshSearchResults(showNavigationWhenEmpty: true);
+            _commandPaletteActive = e.Key == Key.K;
+            RefreshSearchResults();
             e.Handled = true;
             return;
         }
@@ -1139,6 +1142,7 @@ public partial class MainWindow : Window
     {
         TitleTextPanel.Visibility = Visibility.Collapsed;
         SearchBox.Visibility = Visibility.Collapsed;
+        _commandPaletteActive = false;
         SearchPopup.IsOpen = false;
         HorizModernStrip.Visibility = Visibility.Visible;
         HorizModernScroll.ScrollToHorizontalOffset(0);
@@ -1397,13 +1401,13 @@ public partial class MainWindow : Window
         RefreshSearchResults();
     }
 
-    private void RefreshSearchResults(bool showNavigationWhenEmpty = false)
+    private void RefreshSearchResults()
     {
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var settings = AppSettingsService.Current;
-        var candidates = query.Length == 0 && showNavigationWhenEmpty
-            ? CommandPaletteNavigation(NavItems.All)
+        var candidates = query.Length == 0 && _commandPaletteActive
+            ? CommandPaletteNavigation(NavItems.All, _navigationHistory.RecentRoutes())
             : FindSearchResults(_searchIndex.Where(row =>
                 IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query);
         var results = candidates
@@ -1483,12 +1487,56 @@ public partial class MainWindow : Window
 
     // Empty Ctrl+K uses the same canonical navigation destinations as the
     // sidebar, never a separate action registry or a privileged command.
-    internal static IReadOnlyList<SearchResultRow> CommandPaletteNavigation(IEnumerable<NavItem> items) =>
-        items.Where(item => TabLayout.TryResolveNavigation(item.Tag, out _, out _))
-            .Select(item => new SearchResultRow(item.Icon, item.Label, item.Label,
-                new MenuLeaf(item.Icon, item.Label, new MenuAction(item.Tag, null))))
-            .Where(IsSearchDestination).GroupBy(row => row.Leaf.Action.NavigateTag)
-            .Select(group => group.First()).Take(12).ToArray();
+    internal static IReadOnlyList<SearchResultRow> CommandPaletteNavigation(IEnumerable<NavItem> items,
+        IEnumerable<string>? recentRoutes = null)
+    {
+        var nav = items.Where(item => TabLayout.TryResolveNavigation(item.Tag, out _, out _))
+            .GroupBy(item => item.Tag).ToDictionary(group => group.Key, group => group.First());
+        var results = new List<SearchResultRow>();
+        var seen = new HashSet<string>();
+        void Add(NavItem item, string route, string label)
+        {
+            if (!TabLayout.TryResolveNavigation(route, out var tag, out var page) ||
+                !seen.Add(tag + "#" + page)) return;
+            var row = new SearchResultRow(item.Icon, label, item.Label,
+                new MenuLeaf(item.Icon, label, new MenuAction(route, null)));
+            if (IsSearchDestination(row)) results.Add(row);
+        }
+        // Reuse the bounded back/forward history, no second history store.
+        foreach (var route in (recentRoutes ?? Array.Empty<string>()).Take(5))
+        {
+            if (!TabLayout.TryResolveNavigation(route, out var tag, out var page) ||
+                !nav.TryGetValue(tag, out var item)) continue;
+            var pages = TabLayout.SubPages(tag);
+            var label = pages != null && page < pages.Count
+                ? item.Label + " › " + LanguageService.T(pages[page].TitleKey) : item.Label;
+            Add(item, tag + "#" + page, label);
+        }
+        foreach (var item in nav.Values) Add(item, item.Tag, item.Label);
+        return results.Take(12).ToArray();
+    }
+
+    // Use existing catalog translations as aliases; do not build a parallel
+    // bilingual index or display foreign labels in the current-language UI.
+    internal static string SearchCatalogKeywords(SearchResultRow row)
+    {
+        var keys = new List<string>();
+        if (row.SettingKey is { Length: > 0 } key) keys.Add(key);
+        if (TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out var tag, out var page))
+        {
+            keys.Add("Tab" + tag);
+            var pages = TabLayout.SubPages(tag);
+            if (pages != null && page < pages.Count) keys.Add(pages[page].TitleKey);
+        }
+        foreach (var language in new[] { "el", "en" })
+        {
+            if (!LanguageService.AllTranslations.TryGetValue(language, out var catalog)) continue;
+            foreach (var key in keys.ToArray())
+                if (catalog.TryGetValue(key, out var label) && !string.IsNullOrWhiteSpace(label))
+                    keys.Add(label);
+        }
+        return string.Join(" ", keys.Distinct());
+    }
 
     internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
     {
@@ -1513,7 +1561,7 @@ public partial class MainWindow : Window
             if (words.All(w => Contains(row.Label, w))) return 3;
             return 4;
         }
-        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader, w)))
+        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader + " " + r.Keywords, w)))
             .OrderBy(Rank).ThenBy(r => r.Label.Length).Take(12).ToList();
         if (exact.Count > 0 || words.Any(w => w.Length < 3)) return exact;
         return candidates.Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
@@ -1572,6 +1620,7 @@ public partial class MainWindow : Window
     private void ActivateSearchResult(SearchResultRow? row)
     {
         if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
+        _commandPaletteActive = false;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
         if (row.SettingKey is { Length: > 0 } settingsKey &&
@@ -1676,14 +1725,15 @@ public partial class MainWindow : Window
 
     private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!SearchPopup.IsOpen) return;
+        if (!SearchPopup.IsOpen && !_commandPaletteActive) return;
         if (e.Key == Key.Escape)
         {
+            _commandPaletteActive = false;
             SearchPopup.IsOpen = false;
             TxtSearch.Focus();
             e.Handled = true;
         }
-        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch))
+        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch) && SearchPopup.IsOpen)
         {
             if (ListSearchResults.Items.Count > 0)
             {
@@ -1693,7 +1743,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
             }
         }
-        else if (e.Key == Key.Enter)
+        else if (e.Key == Key.Enter && SearchPopup.IsOpen)
         {
             var row = ListSearchResults.SelectedItem as SearchResultRow ??
                 ListSearchResults.Items.OfType<SearchResultRow>().FirstOrDefault();
@@ -1767,6 +1817,7 @@ public record SearchResultRow(string Icon, string Label, string GroupHeader, Men
 {
     public string? SettingKey { get; init; }
     public string StateText { get; init; } = "";
+    public string Keywords { get; init; } = "";
     public GlyphKind IconKind => NavItems.All.FirstOrDefault(n => n.Tag == Leaf.Action.NavigateTag?.Split('#')[0])?.IconKind
         ?? GlyphKind.Document;
 }

@@ -34,6 +34,9 @@ namespace OptimizerWpf
         internal int Count => _routes.Count;
         internal string? Current => _cursor >= 0 ? _routes[_cursor] : null;
 
+        internal IReadOnlyList<string> RecentRoutes() => _routes.Take(_cursor + 1)
+            .Reverse().Distinct().Take(5).ToArray();
+
         internal void Record(string? route)
         {
             if (_replaying || !TabLayout.TryResolveNavigation(route, out var tag, out var page)) return;

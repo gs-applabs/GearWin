@@ -52,6 +52,40 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void RecentCommandRoutesReuseBoundedHistoryAndCanonicalDeduplication()
+    {
+        var history = new NavigationHistory();
+        history.Record("Health#2");
+        history.Record("Network#1");
+        history.Record("Health#2");
+        history.Record("invalid");
+        Assert.Equal(new[] { "Health#2", "Network#1" }, history.RecentRoutes());
+        var rows = MainWindow.CommandPaletteNavigation(NavItems.All, history.RecentRoutes());
+        Assert.Equal("Health#2", rows[0].Leaf.Action.NavigateTag);
+        Assert.Equal("Network#1", rows[1].Leaf.Action.NavigateTag);
+        Assert.All(rows, row => Assert.True(MainWindow.IsSearchDestination(row)));
+        Assert.True(rows.Count <= 12);
+        Assert.True(history.TryMove(-1, _ => true));
+        Assert.Equal("Network#1", history.RecentRoutes()[0]);
+    }
+
+    [Fact]
+    public void SearchAliasesUseExistingGreekAndEnglishCatalogWithoutChangingLabels()
+    {
+        var row = MainWindow.CommandPaletteNavigation(NavItems.All,
+            new[] { "Health#2" })[0];
+        var catalog = OptimizerWpf.Services.LanguageService.AllTranslations;
+        var en = catalog["en"]["Sub_Cleanup"];
+        var el = catalog["el"]["Sub_Cleanup"];
+        var enriched = row with { Keywords = MainWindow.SearchCatalogKeywords(row) };
+        Assert.Contains(en, enriched.Keywords);
+        Assert.Contains(el, enriched.Keywords);
+        Assert.Equal(row.Label, enriched.Label);
+        Assert.Single(MainWindow.FindSearchResults(new[] { enriched }, en));
+        Assert.Single(MainWindow.FindSearchResults(new[] { enriched }, el));
+    }
+
+    [Fact]
     public void EverySkinHasUniqueNameAndAMatchingThemePair()
     {
         Assert.Equal(SkinCatalog.All.Count, SkinCatalog.All.Select(s => s.ThemeName).Distinct().Count());

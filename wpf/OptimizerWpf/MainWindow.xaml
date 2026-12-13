@@ -246,12 +246,17 @@
                              PreviewKeyDown="Search_PreviewKeyDown" PreviewMouseLeftButtonUp="ListSearchResults_PreviewMouseLeftButtonUp">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="4">
-                                    <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                    <StackPanel Width="260">
-                                        <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding GroupHeader}" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding StateText}" Foreground="{DynamicResource SubTextBrush}" FontSize="11" TextWrapping="Wrap">
+                                <Grid Margin="4" TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding GroupHeader}" FontSize="10" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding StateText}" FontSize="11" TextWrapping="Wrap">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
@@ -263,7 +268,7 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                     </StackPanel>
-                                </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
