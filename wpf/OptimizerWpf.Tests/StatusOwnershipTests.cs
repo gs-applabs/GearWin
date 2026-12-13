@@ -68,6 +68,18 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void CoreOperationResultsDoNotReplaceFailuresWithReady()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        foreach (var view in new[] { "OptimizationView", "SystemView", "BloatwareView" })
+        {
+            var source = File.ReadAllText(Path.Combine(dir!.FullName, "OptimizerWpf", "Views", view + ".xaml.cs"));
+            Assert.DoesNotContain(".EndKey(\"Ready\")", source);
+        }
+    }
+
+    [Fact]
     public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -706,45 +706,58 @@ namespace OptimizerWpf.Views
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Winapp2 (*.ini)|*.ini" };
             if (dialog.ShowDialog() != true) return;
-            await RunExtraCleanAsync(async ct =>
+            await RunExtraCleanAsync(async (ct, activity) =>
             {
                 var rules = await Task.Run(() => ExternalCleanupRules.Load(dialog.FileName), ct);
                 var preview = await QuickCleanService.ScanExternalAsync(rules.Rules, ct);
                 TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_RulePreview"),
                     rules.Rules.Count, rules.Rejected, preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
                 if (preview.Incomplete) TxtExtraCleanStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
-                if (preview.Incomplete || preview.Files.Count == 0) return;
+                if (preview.Incomplete) { activity.EndKey("Sys_DiagnosticIncomplete"); return; }
+                if (preview.Files.Count == 0)
+                {
+                    activity.EndFormat("Sys_RulePreview", rules.Rules.Count.ToString(), rules.Rejected.ToString(), "0", QuickCleanService.FormatSize(preview.Bytes));
+                    return;
+                }
+                ct.ThrowIfCancellationRequested();
                 var folders = string.Join("\n", preview.Parts.Select(p => p.Rule.Root + "  [" + p.Rule.Pattern + "]").Distinct().Take(15));
                 if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_RuleConfirm"), preview.Files.Count,
                         QuickCleanService.FormatSize(preview.Bytes)) + "\n\n" + folders,
-                        LanguageService.T("Sys_RuleFile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                        LanguageService.T("Sys_RuleFile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                { activity.EndKey("Err_Cancelled"); return; }
+                ct.ThrowIfCancellationRequested();
                 var removed = await QuickCleanService.CleanExternalAsync(preview);
+                activity.EndFormat("Sys_DiagnosticRemovedSummary", QuickCleanService.FormatSize(removed));
                 TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"), QuickCleanService.FormatSize(removed));
             });
         }
 
-        private async void BtnCompactDatabases_Click(object sender, RoutedEventArgs e) => await RunExtraCleanAsync(async ct =>
+        private async void BtnCompactDatabases_Click(object sender, RoutedEventArgs e) => await RunExtraCleanAsync(async (ct, activity) =>
         {
             var databases = await BrowserDatabaseService.ScanAsync(ct);
-            if (databases.Count == 0) { TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbNone"); return; }
+            if (databases.Count == 0) { activity.EndKey("Sys_DbNone"); TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbNone"); return; }
+            ct.ThrowIfCancellationRequested();
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DbConfirm"), databases.Count,
                     string.Join(", ", databases.Select(d => d.Browser).Distinct()), QuickCleanService.FormatSize(databases.Sum(d => d.Bytes))),
-                    LanguageService.T("Sys_DbCompact"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                    LanguageService.T("Sys_DbCompact"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            { activity.EndKey("Err_Cancelled"); return; }
+            ct.ThrowIfCancellationRequested();
             var result = await BrowserDatabaseService.CompactAllAsync(databases);
+            activity.EndFormat("Sys_DbDone", result.Compacted.ToString(), QuickCleanService.FormatSize(result.Saved), result.InUse.ToString(), result.Unsupported.ToString());
             TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DbDone"), result.Compacted,
                 QuickCleanService.FormatSize(result.Saved), result.InUse, result.Unsupported);
         });
 
-        private async Task RunExtraCleanAsync(System.Func<System.Threading.CancellationToken, Task> run)
+        private async Task RunExtraCleanAsync(System.Func<System.Threading.CancellationToken, StatusService.Scope, Task> run)
         {
             if (_extraCleanBusy || _viewLifetime == null || !IsLoaded) return;
             _extraCleanBusy = true;
             BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = false;
             var ct = _viewLifetime.Token;
             using var busy = StatusService.BeginKeyScope("Sys_DiagnosticScanning");
-            try { await run(ct); }
-            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
-            catch (System.Exception ex) { TxtExtraCleanStatus.Text = UserError.Text(ex); }
+            try { await run(ct, busy); }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtExtraCleanStatus.Text = UserError.Text(ex); }
             finally
             {
                 _extraCleanBusy = false;
@@ -757,11 +770,20 @@ namespace OptimizerWpf.Views
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
             using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
-            var results = await SystemService.FindLargeFilesAsync();
-            activity.EndKey("Ready");
-            foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
-            TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
-            s_storageStatusCache = TxtStorageStatus.Text;
+            try
+            {
+                var results = await SystemService.FindLargeFilesAsync();
+                var parts = new[] { StatusService.Part.Key("Sys_FoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Sys_LargeFilesSuffix") };
+                activity.EndParts(parts);
+                foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
+                TxtStorageStatus.Text = StatusService.RenderParts(parts);
+                s_storageStatusCache = TxtStorageStatus.Text;
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
+                if (IsLoaded) TxtStorageStatus.Text = UserError.Text(ex);
+            }
         }
 
         private void BtnHealthTimeline_Click(object sender, RoutedEventArgs e) =>
@@ -772,10 +794,15 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Sys_OneDriveConfirm"),
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             using var activity = StatusService.BeginKeyScope("Sys_OneDriveFreeing");
-            var ok = await SystemService.OneDriveFreeUpSpaceAsync();
-            activity.EndKey("Ready");
-            TxtStorageStatus.Text = ok ? LanguageService.T("Sys_Completed") : LanguageService.T("Sys_OneDriveNotFound");
-            s_storageStatusCache = TxtStorageStatus.Text;
+            try
+            {
+                var ok = await SystemService.OneDriveFreeUpSpaceAsync();
+                var key = ok ? "Sys_Completed" : "Sys_OneDriveNotFound";
+                activity.EndKey(key);
+                TxtStorageStatus.Text = LanguageService.T(key);
+                s_storageStatusCache = TxtStorageStatus.Text;
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtStorageStatus.Text = UserError.Text(ex); }
         }
 
         // ΝΕΑ v3.2.0 - βλ. σχόλιο στο SystemService.cs's FindDuplicatesInFolderAsync/
@@ -784,29 +811,47 @@ namespace OptimizerWpf.Views
         private async void BtnGoogleDrive_Click(object sender, RoutedEventArgs e)
         {
             var folder = SystemService.FindGoogleDriveFolder();
-            if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
+            if (folder == null) { StatusService.ReportKey("Sys_CloudNotFound"); TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
             using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
-            var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            activity.EndKey("Ready");
-            foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
-            TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
-            s_storageStatusCache = TxtStorageStatus.Text;
+            try
+            {
+                var results = await SystemService.FindLargeFilesInFolderAsync(folder);
+                var parts = new[] { StatusService.Part.Key("Sys_FoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Sys_LargeFilesSuffix") };
+                activity.EndParts(parts);
+                foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
+                TxtStorageStatus.Text = StatusService.RenderParts(parts);
+                s_storageStatusCache = TxtStorageStatus.Text;
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
+                if (IsLoaded) TxtStorageStatus.Text = UserError.Text(ex);
+            }
         }
 
         private async void BtnDropbox_Click(object sender, RoutedEventArgs e)
         {
             var folder = SystemService.FindDropboxFolder();
-            if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
+            if (folder == null) { StatusService.ReportKey("Sys_CloudNotFound"); TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
             using var activity = StatusService.BeginKeyScope("Sys_SearchingLargeFiles");
             _storage.Clear();
-            var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            activity.EndKey("Ready");
-            foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
-            TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
-            s_storageStatusCache = TxtStorageStatus.Text;
+            try
+            {
+                var results = await SystemService.FindLargeFilesInFolderAsync(folder);
+                var parts = new[] { StatusService.Part.Key("Sys_FoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Sys_LargeFilesSuffix") };
+                activity.EndParts(parts);
+                foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
+                TxtStorageStatus.Text = StatusService.RenderParts(parts);
+                s_storageStatusCache = TxtStorageStatus.Text;
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
+                if (IsLoaded) TxtStorageStatus.Text = UserError.Text(ex);
+            }
         }
 
         private void BtnRecycleFile_Click(object sender, RoutedEventArgs e)

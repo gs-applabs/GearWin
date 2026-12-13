@@ -325,7 +325,7 @@ namespace OptimizerWpf.Views
                 UpdateScheduledMaintenanceStatusText(ok);
                 if (!ok) TxtScheduledMaintenanceStatus.Text = LanguageService.T("Opt_ScheduledMaintenanceFailed");
                 ScheduledMaintenanceGate.Release();
-                status.EndKey("Ready");
+                status.EndKey(!ok ? "Opt_ScheduledMaintenanceFailed" : wantEnabled ? "Opt_ScheduledMaintenanceOnStatus" : "Sys_Disabled");
             }
             if (!ok)
                 ThemedMessageBox.Show(LanguageService.T("Opt_ScheduledMaintenanceFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -491,10 +491,11 @@ namespace OptimizerWpf.Views
             try
             {
                 var r = await MemoryCleanerService.CleanAsync();
-                TxtFreeRamResult.Text = MemoryCleanerService.Describe(r);
+                var result = MemoryCleanerService.DescribeParts(r);
+                activity.EndParts(result);
+                if (IsLoaded) TxtFreeRamResult.Text = StatusService.RenderParts(result);
             }
-            catch { TxtFreeRamResult.Text = ""; }
-            finally { activity.EndKey("Ready"); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtFreeRamResult.Text = UserError.Text(ex); }
         }
 
         private void ToggleNightlyWindowsUpdates_Click(object sender, RoutedEventArgs e)
@@ -1101,9 +1102,18 @@ namespace OptimizerWpf.Views
 
             TxtWingetPortableStatus.Text = LanguageService.T("Opt_WingetExporting");
             using var activity = StatusService.BeginKeyScope("Opt_WingetExporting");
-            var ok = await WingetService.ExportAsync(dlg.FileName);
-            activity.EndKey("Ready");
-            TxtWingetPortableStatus.Text = LanguageService.T(ok ? "Opt_WingetExportDone" : "Opt_WingetExportFailed");
+            try
+            {
+                var ok = await WingetService.ExportAsync(dlg.FileName);
+                var key = ok ? "Opt_WingetExportDone" : "Opt_WingetExportFailed";
+                activity.EndKey(key);
+                if (IsLoaded) TxtWingetPortableStatus.Text = LanguageService.T(key);
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_WingetExportFailed"));
+                if (IsLoaded) TxtWingetPortableStatus.Text = UserError.Text(ex);
+            }
         }
 
         private async void BtnImportWingetList_Click(object sender, RoutedEventArgs e)
@@ -1114,9 +1124,18 @@ namespace OptimizerWpf.Views
 
             TxtWingetPortableStatus.Text = LanguageService.T("Opt_WingetImporting");
             using var activity = StatusService.BeginKeyScope("Opt_WingetImporting");
-            var ok = await WingetService.ImportAsync(dlg.FileName);
-            activity.EndKey("Ready");
-            TxtWingetPortableStatus.Text = LanguageService.T(ok ? "Opt_WingetImportDone" : "Opt_WingetImportFailed");
+            try
+            {
+                var ok = await WingetService.ImportAsync(dlg.FileName);
+                var key = ok ? "Opt_WingetImportDone" : "Opt_WingetImportFailed";
+                activity.EndKey(key);
+                if (IsLoaded) TxtWingetPortableStatus.Text = LanguageService.T(key);
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_WingetImportFailed"));
+                if (IsLoaded) TxtWingetPortableStatus.Text = UserError.Text(ex);
+            }
         }
 
         // ===== Ενημερώσεις Οδηγών Συσκευών - ΕΝΙΑΙΑ λειτουργία (ρητό αίτημα χρήστη: "οι δύο
@@ -1223,7 +1242,7 @@ namespace OptimizerWpf.Views
                 try
                 {
                     DriverScan.SetStatusParts(result);
-                    if (result.Length > 0) scope.EndParts(result); else scope.EndKey("Ready");
+                    if (result.Length > 0) scope.EndParts(result); else scope.EndKey("Mig_ResultUnconfirmed");
                 }
                 finally { scope.Dispose(); DriverScan.End(); }
             }
@@ -1427,15 +1446,17 @@ namespace OptimizerWpf.Views
                 var (started, exit, logDir) = await SdioService.RunAsync(action);
                 if (exit == WingetService.NotApprovedExit)
                 {
+                    activity.EndKey("Tool_NotApproved");
                     ThemedMessageBox.Show(LanguageService.T("Tool_NotApproved"), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
                 var ok = started && exit == 0;
+                activity.EndFormat(ok ? "Opt_SdioRunDone" : "Opt_SdioRunFailed", ok ? logDir : exit.ToString());
                 ThemedMessageBox.Show(ok ? string.Format(LanguageService.T("Opt_SdioRunDone"), logDir) : string.Format(LanguageService.T("Opt_SdioRunFailed"), exit) + "\n" + logDir,
                     LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
-            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
-            finally { activity.EndKey("Ready"); button.IsEnabled = true; }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { button.IsEnabled = true; }
         }
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
@@ -1578,7 +1599,7 @@ namespace OptimizerWpf.Views
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_DownloadVerifyInstallPrefix"), StatusService.Part.Literal(candidate.Title), StatusService.Part.Literal("..."));
             var ok = await DriverService.InstallCatalogDriverAsync(candidate);
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
-            activity.EndKey("Ready");
+            activity.EndParts(new[] { StatusService.Part.Literal(candidate.Title + ": "), StatusService.Part.Key(!ok ? "Opt_DriverInstallFailedMsg" : DriverService.LastInstallVersionConfirmed ? "Drv_ReadbackOk" : "Drv_ReadbackPending") });
 
             if (ok)
             {
@@ -1618,10 +1639,11 @@ namespace OptimizerWpf.Views
 
             bool ok = false;
             try { ok = await DriverService.BackupAsync(destPath); }
-            catch { /* αποτυχία → μήνυμα παρακάτω */ }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver backup: " + ex.GetType().Name); }
             finally
             {
-                activity.EndKey("Ready");
+                if (ok) activity.EndKeySuffix("Opt_BackupCompletedPrefix", destPath);
+                else activity.EndKey("Opt_BackupFailedOrCancelled");
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
@@ -1650,7 +1672,15 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name); }
             finally
             {
-                activity.EndKey("Ready");
+                if (result.Rejected) activity.EndKey("Drv_BackupRejected");
+                else if (!result.Ran) activity.EndKey("Opt_RestoreFailed");
+                else
+                {
+                    var parts = new List<StatusService.Part> { StatusService.Part.Key(result.Success ? "Opt_RestoreCompleted" : "Opt_RestoreFailed"),
+                        StatusService.Part.Key(result.Success ? "Opt_RestoreCommandsDone" : "Opt_RestorePartialChanges") };
+                    if (result.RestartRequired) { parts.Add(StatusService.Part.Literal(" ")); parts.Add(StatusService.Part.Key("Opt_RestartRequiredAfterUpdates")); }
+                    activity.EndParts(parts);
+                }
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
             }
@@ -1682,17 +1712,19 @@ namespace OptimizerWpf.Views
                 var duplicates = DriverService.SelectOldDrivers(all).ToList();
 
                 foreach (var d in duplicates) _driverStoreEntries.Add(d);
-                TxtDriverStoreStatus.Text = duplicates.Count == 0
-                    ? LanguageService.T("Opt_NoDuplicateDriversFound")
-                    : $"{LanguageService.T("Opt_DuplicateDriversFoundPrefix")}{duplicates.Count}{LanguageService.T("Opt_DuplicateDriversFoundSuffix")}";
+                var parts = duplicates.Count == 0
+                    ? new[] { StatusService.Part.Key("Opt_NoDuplicateDriversFound") }
+                    : new[] { StatusService.Part.Key("Opt_DuplicateDriversFoundPrefix"), StatusService.Part.Literal(duplicates.Count.ToString()), StatusService.Part.Key("Opt_DuplicateDriversFoundSuffix") };
+                activity.EndParts(parts);
+                TxtDriverStoreStatus.Text = StatusService.RenderParts(parts);
             }
             catch (Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
                 TxtDriverStoreStatus.Text = $"{LanguageService.T("Opt_ScanFailed")}{UserError.Text(ex)}";
             }
             finally
             {
-                activity.EndKey("Ready");
                 ProgressDriverStore.Visibility = Visibility.Collapsed;
                 BtnScanDriverStore.IsEnabled = true;
                 s_driverStoreStatusCache = TxtDriverStoreStatus.Text;
