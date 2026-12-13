@@ -15,6 +15,9 @@ public class PowerRestoreTests
         Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Value\":0", "\"Value\":1")));
         Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Committed\":false", "\"Unknown\":false")));
         Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("{\"Exists\":false,\"Value\":0}", "null")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Exists\":false,", "")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace(",\"Value\":0", "")));
+        Assert.True(PowerModeService.ValidSnapshotJson(valid.Replace(",\"Committed\":false", "")));
     }
 
     [Fact]

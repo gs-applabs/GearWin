@@ -18,8 +18,16 @@ namespace OptimizerWpf.Services
         private static readonly Guid High = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
 
         private sealed record Setting(bool Machine, string Path, string Name, int Applied);
-        private sealed record Previous(bool Exists, int Value);
-        private sealed record Snapshot(string Mode, Guid OriginalPlan, Previous[] Values, bool? Committed = null);
+        // Missing members must not deserialize into the default value (false/0)
+        // and be mistaken for an explicitly absent original registry entry.
+        private sealed record Previous(
+            [property: System.Text.Json.Serialization.JsonRequired] bool Exists,
+            [property: System.Text.Json.Serialization.JsonRequired] int Value);
+        private sealed record Snapshot(
+            [property: System.Text.Json.Serialization.JsonRequired] string Mode,
+            [property: System.Text.Json.Serialization.JsonRequired] Guid OriginalPlan,
+            [property: System.Text.Json.Serialization.JsonRequired] Previous[] Values,
+            bool? Committed = null);
 
         // Security policy, desktop appearance, menu delays, HAGS and capture settings
         // are independent user choices, not prerequisites for a performance profile.
@@ -82,7 +90,12 @@ namespace OptimizerWpf.Services
         {
             using var key = Hive(setting).OpenSubKey(setting.Path);
             var value = key?.GetValue(setting.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            if (value == null) return new(false, 0);
+            if (value == null)
+            {
+                if (key != null && key.GetValueNames().Any(name => name.Equals(setting.Name, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Profile registry value is unreadable, not absent.");
+                return new(false, 0);
+            }
             if (value is not int number || key!.GetValueKind(setting.Name) != RegistryValueKind.DWord)
                 throw new IOException("Unexpected existing registry value type.");
             return new(true, number);
@@ -215,10 +228,18 @@ namespace OptimizerWpf.Services
                 Persist(path, state);
                 try
                 {
+                    // Revalidate the snapshot before making any change. Never
+                    // overwrite an external change made while persisting it.
+                    if (GetPlan() != state.OriginalPlan || !settings.Select(Read).SequenceEqual(state.Values))
+                        throw new IOException("Profile changed during snapshot creation.");
                     SetPlan(Target(mode));
                     for (var i = 0; i < settings.Length; i++)
+                    {
+                        if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
+                            throw new IOException("Profile changed during activation; review retained snapshot.");
                         if (state.Values[i] != new Previous(true, settings[i].Applied))
                             Write(settings[i], new Previous(true, settings[i].Applied));
+                    }
                     if (!MatchesApplied(state)) throw new IOException("Profile activation could not be verified.");
                     Persist(path, state with { Committed = true }, replace: true);
                 }

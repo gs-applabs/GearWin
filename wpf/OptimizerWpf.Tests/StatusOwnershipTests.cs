@@ -50,6 +50,23 @@ public class StatusOwnershipTests
         Assert.Contains("activity.EndKey(\"Drill_Failed\")", source);
     }
 
+    [Theory]
+    [InlineData(true, true, true, "Bloatware_CompletedSuffix")]
+    [InlineData(true, false, false, "Bloatware_RemovedSuffix")]
+    [InlineData(true, null, true, "Bloatware_InstallStateUnconfirmed")]
+    [InlineData(true, false, true, "Bloatware_InstallStateUnconfirmed")]
+    [InlineData(false, true, true, "Bloatware_FailedSuffix")]
+    public void RecommendedMutationOutcomeRequiresObservedState(bool command, bool? observed, bool expected, string key) =>
+        Assert.Equal(key, OptimizerWpf.Views.BloatwareView.RecommendedOutcomeKey(command, observed, expected));
+
+    [Fact]
+    public void BuiltinActionsRejectUnlistedOrWildcardNames()
+    {
+        Assert.Equal("Microsoft.BingNews", OptimizerWpf.Services.BloatwareService.BuiltinPackageName("BingNews"));
+        Assert.Null(OptimizerWpf.Services.BloatwareService.BuiltinPackageName("*"));
+        Assert.Null(OptimizerWpf.Services.BloatwareService.BuiltinPackageName("Microsoft.WindowsStore"));
+    }
+
     [Fact]
     public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
     {

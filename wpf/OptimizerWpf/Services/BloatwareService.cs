@@ -32,12 +32,50 @@ namespace OptimizerWpf.Services
     {
         // ===== Ενσωματωμένα Στοιχεία Windows =====
 
-        public static Task<bool> InstallAppxAsync(string namePattern, string wingetId) => RunPsForSuccessAsync(
-            $"try {{ Add-AppxPackage -Register \"$(Get-AppxPackage -AllUsers | Where {{$_.Name -like '*{namePattern}*'}} | Select -First 1 -ExpandProperty InstallLocation)\\AppxManifest.xml\" -DisableDevelopmentMode -ErrorAction Stop }} " +
-            $"catch {{ winget install --id {wingetId} --exact --silent --accept-source-agreements --accept-package-agreements }}");
+        // Only the four existing built-in package actions may use this path.
+        // Match exact package names, not an arbitrary wildcard over all packages.
+        internal static string? BuiltinPackageName(string key) => key switch
+        {
+            "Copilot" => "Microsoft.Copilot",
+            "XboxGamingOverlay" => "Microsoft.XboxGamingOverlay",
+            "BingNews" => "Microsoft.BingNews",
+            "HEVCVideoExtensions" => "Microsoft.HEVCVideoExtension",
+            _ => null
+        };
 
-        public static Task<bool> RemoveAppxAsync(string namePattern) => RunPsForSuccessAsync(
-            $"Get-AppxPackage -Name '*{namePattern}*' -AllUsers | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue");
+        public static Task<bool> InstallAppxAsync(string namePattern, string wingetId)
+        {
+            var name = BuiltinPackageName(namePattern);
+            var expectedId = namePattern switch
+            {
+                "Copilot" => "9NXTC3B7QF27",
+                "XboxGamingOverlay" => "9NZKPSTSNW4P",
+                "BingNews" => "9WZDNCRFHVFW",
+                "HEVCVideoExtensions" => "9N4WGH0Z6VHQ",
+                _ => null
+            };
+            if (name == null || wingetId != expectedId) return Task.FromResult(false);
+            return RunPsForSuccessAsync(
+                "$ErrorActionPreference='Stop'; $name='" + name + "'; " +
+                "if (@(Get-AppxPackage -Name $name).Count -gt 0) { exit 0 }; " +
+                "try { $p=Get-AppxPackage -AllUsers -Name $name | Where-Object { $_.InstallLocation } | Select-Object -First 1; " +
+                "if (-not $p) { throw 'Package not staged' }; Add-AppxPackage -Register (Join-Path $p.InstallLocation 'AppxManifest.xml') -DisableDevelopmentMode -ErrorAction Stop } " +
+                "catch { winget install --id " + wingetId + " --exact --source msstore --silent --accept-source-agreements --accept-package-agreements; if ($LASTEXITCODE -ne 0) { exit 1 } }; " +
+                "if (@(Get-AppxPackage -Name $name).Count -gt 0) { exit 0 }; exit 1");
+        }
+
+        public static Task<bool> RemoveAppxAsync(string namePattern)
+        {
+            var name = BuiltinPackageName(namePattern);
+            if (name == null) return Task.FromResult(false);
+            // Use current-user scope, like the reviewed UWP manager. Do not
+            // remove another user's package through a single-row action.
+            return RunPsForSuccessAsync("$ErrorActionPreference='Stop'; $name='" + name + "'; " +
+                "$p=@(Get-AppxPackage -Name $name); " +
+                "if (@($p | Where-Object { $_.NonRemovable -or $_.IsFramework -or $_.IsResourcePackage }).Count -gt 0) { exit 1 }; " +
+                "foreach ($item in $p) { Remove-AppxPackage -Package $item.PackageFullName -ErrorAction Stop }; " +
+                "if (@(Get-AppxPackage -Name $name).Count -eq 0) { exit 0 }; exit 1");
+        }
 
         // ΝΕΟ (εντοπίστηκε σε audit παλαιότητας WPF-έναντι-ps1 v2.8.2): το ps1 original δεν κάνει ΜΟΝΟ
         // enable του optional feature - ορίζει επίσης το WMP Legacy ως προεπιλογή για αρχεία μουσικής

@@ -37,7 +37,8 @@ namespace OptimizerWpf.Views
         // εφαρμογή (CheckRecommendedInstalledAsync) επαναλαμβανόταν από την αρχή κάθε φορά. Η cache
         // ζει όσο τρέχει η εφαρμογή· ενημερώνεται ΚΑΙ από τα Install/Uninstall handlers παρακάτω ώστε
         // να μην ξεμείνει stale μέσα στην ίδια συνεδρία.
-        private bool _recommendedBusy;
+        private static bool _recommendedBusy;
+        private static bool _builtinBusy;
         private System.Threading.CancellationTokenSource? _inventoryLifetime;
         private System.Threading.CancellationTokenSource? _recommendedReadLifetime;
         private System.Threading.CancellationTokenSource? _featureReadLifetime;
@@ -178,40 +179,72 @@ namespace OptimizerWpf.Views
 
         private static string BuiltinTitle(BuiltinAppRow row) => row.Name;
 
-        private async void BtnBuiltinInstall_Click(object sender, RoutedEventArgs e)
+        private static StatusService.Part BuiltinName(BuiltinAppRow row) => row.Key switch
         {
-            if (sender is not Button { Tag: BuiltinAppRow row }) return;
-            TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_InstallingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_InstallingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
-            var ok = row.Key switch
-            {
-                "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
-                "XboxGamingOverlay" => await BloatwareService.InstallAppxAsync("XboxGamingOverlay", "9NZKPSTSNW4P"),
-                "BingNews" => await BloatwareService.InstallAppxAsync("BingNews", "9WZDNCRFHVFW"),
-                "WMP" => await BloatwareService.InstallWindowsMediaPlayerAsync(),
-                "HEVCVideoExtensions" => await BloatwareService.InstallAppxAsync("HEVCVideoExtensions", "9N4WGH0Z6VHQ"),
-                "PhotoViewer" => BloatwareService.InstallPhotoViewer(),
-                _ => false,
-            };
-            activity.EndKey("Ready");
-            TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_CompletedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedManualSuffix")}";
-        }
+            "BingNews" => StatusService.Part.Key("Bloatware_NewsWeather"),
+            "PhotoViewer" => StatusService.Part.Key("Bloatware_PhotoViewerClassic"),
+            _ => StatusService.Part.Literal(row.Name)
+        };
+
+        private static StatusService.Part[] AppResult(StatusService.Part name, string key) =>
+            new[] { name, StatusService.Part.Key(key) };
+
+        internal static string RecommendedOutcomeKey(bool commandOk, bool? observed, bool expected) =>
+            !commandOk ? "Bloatware_FailedSuffix" :
+            observed != expected ? "Bloatware_InstallStateUnconfirmed" :
+            expected ? "Bloatware_CompletedSuffix" : "Bloatware_RemovedSuffix";
+
+        private async void BtnBuiltinInstall_Click(object sender, RoutedEventArgs e)
+            => await ChangeBuiltinAsync(sender, install: true);
 
         private async void BtnBuiltinRemove_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is not Button { Tag: BuiltinAppRow row }) return;
-            TxtBuiltinStatus.Text = $"{LanguageService.T("Bloatware_RemovingPrefix")}{row.Name}...";
-            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Bloatware_RemovingPrefix"), StatusService.Part.Literal(row.Name), StatusService.Part.Literal("..."));
-            var ok = row.Key switch
-            {
-                "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
-                "PhotoViewer" => BloatwareService.RemovePhotoViewer(),
-                _ => await BloatwareService.RemoveAppxAsync(row.Key),
-            };
-            activity.EndKey("Ready");
-            TxtBuiltinStatus.Text = ok ? $"{row.Name}{LanguageService.T("Bloatware_RemovedSuffix")}" : $"{row.Name}{LanguageService.T("Bloatware_FailedSuffix")}";
-        }
+            => await ChangeBuiltinAsync(sender, install: false);
 
+        private async System.Threading.Tasks.Task ChangeBuiltinAsync(object sender, bool install)
+        {
+            if (_builtinBusy || sender is not Button { Tag: BuiltinAppRow row } button) return;
+            _builtinBusy = true;
+            button.IsEnabled = false;
+            var name = BuiltinName(row);
+            var prefix = install ? "Bloatware_InstallingPrefix" : "Bloatware_RemovingPrefix";
+            var start = new[] { StatusService.Part.Key(prefix), name, StatusService.Part.Literal("...") };
+            TxtBuiltinStatus.Text = StatusService.RenderParts(start);
+            using var activity = StatusService.BeginPartsScope(start);
+            try
+            {
+                bool ok = install ? row.Key switch
+                {
+                    "Copilot" => await BloatwareService.InstallAppxAsync("Copilot", "9NXTC3B7QF27"),
+                    "XboxGamingOverlay" => await BloatwareService.InstallAppxAsync("XboxGamingOverlay", "9NZKPSTSNW4P"),
+                    "BingNews" => await BloatwareService.InstallAppxAsync("BingNews", "9WZDNCRFHVFW"),
+                    "WMP" => await BloatwareService.InstallWindowsMediaPlayerAsync(),
+                    "HEVCVideoExtensions" => await BloatwareService.InstallAppxAsync("HEVCVideoExtensions", "9N4WGH0Z6VHQ"),
+                    "PhotoViewer" => BloatwareService.InstallPhotoViewer(),
+                    _ => false,
+                } : row.Key switch
+                {
+                    "WMP" => await BloatwareService.RemoveWindowsMediaPlayerAsync(),
+                    "PhotoViewer" => BloatwareService.RemovePhotoViewer(),
+                    _ => await BloatwareService.RemoveAppxAsync(row.Key),
+                };
+                var result = AppResult(name, ok
+                    ? install ? "Bloatware_CompletedSuffix" : "Bloatware_RemovedSuffix"
+                    : install ? "Bloatware_FailedManualSuffix" : "Bloatware_FailedSuffix");
+                activity.EndParts(result);
+                if (IsLoaded) TxtBuiltinStatus.Text = StatusService.RenderParts(result);
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtBuiltinStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                RecommendedInventoryService.Invalidate();
+                _builtinBusy = false;
+                button.IsEnabled = true;
+            }
+        }
 
         private async void BtnRecommendedToggle_Click(object sender, RoutedEventArgs e)
         {
@@ -224,10 +257,15 @@ namespace OptimizerWpf.Views
                 if (row.InstalledState == null)
                 {
                     row.InstalledState = await BloatwareService.ProbeInstalledAsync(row.App.WingetId);
-                    if (row.InstalledState == null)
-                        TxtRecommendedStatus.Text = LanguageService.T("Bloatware_InstallStateUnconfirmed");
+                    var observation = row.InstalledState == null
+                        ? new[] { StatusService.Part.Key("Bloatware_InstallStateUnconfirmed") }
+                        : new[] { StatusService.Part.Key(row.InstalledState == true ? "Bloatware_Uninstall" : "Bloatware_Install"),
+                            StatusService.Part.Literal(": " + row.App.Title) };
+                    busy.EndParts(observation);
+                    if (IsLoaded) TxtRecommendedStatus.Text = StatusService.RenderParts(observation);
                     return;
                 }
+                bool expectedInstalled = !row.IsInstalled;
                 var ok = row.IsInstalled
                     ? await BloatwareService.WingetUninstallAsync(row.App.WingetId)
                     : row.App.WingetId == "CodecGuide.K-LiteCodecPack.Mega"
@@ -235,10 +273,16 @@ namespace OptimizerWpf.Views
                         : await BloatwareService.WingetInstallAsync(row.App.WingetId);
                 RecommendedInventoryService.Invalidate();
                 row.InstalledState = await BloatwareService.ProbeInstalledAsync(row.App.WingetId);
-                if (!ok) ThemedMessageBox.Show($"{LanguageService.T("Bloatware_ActionFailedPrefix")}{row.App.Title}{LanguageService.T("Bloatware_ActionFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                string key = RecommendedOutcomeKey(ok, row.InstalledState, expectedInstalled);
+                var outcome = key == "Bloatware_InstallStateUnconfirmed"
+                    ? new[] { StatusService.Part.Literal(row.App.Title + ": "), StatusService.Part.Key(key) }
+                    : AppResult(StatusService.Part.Literal(row.App.Title), key);
+                busy.EndParts(outcome);
+                if (IsLoaded) TxtRecommendedStatus.Text = StatusService.RenderParts(outcome);
+                if (!ok && IsLoaded) ThemedMessageBox.Show($"{LanguageService.T("Bloatware_ActionFailedPrefix")}{row.App.Title}{LanguageService.T("Bloatware_ActionFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (System.Exception ex) { TxtRecommendedStatus.Text = UserError.Text(ex); }
-            finally { button.IsEnabled = true; _recommendedBusy = false; }
+            catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtRecommendedStatus.Text = UserError.Text(ex); }
+            finally { RecommendedInventoryService.Invalidate(); button.IsEnabled = true; _recommendedBusy = false; }
         }
 
         private async void BtnInstallGroup_Click(object sender, RoutedEventArgs e)
@@ -251,7 +295,7 @@ namespace OptimizerWpf.Views
             _recommendedBusy = true;
             button.IsEnabled = false;
             using var busy = StatusService.BeginKeyScope("Bloatware_Install");
-            int failed = 0;
+            var failed = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             try
             {
                 foreach (var row in toInstall)
@@ -260,16 +304,34 @@ namespace OptimizerWpf.Views
                         ? await BloatwareService.InstallKLiteAsync()
                         : await BloatwareService.WingetInstallAsync(row.App.WingetId);
                     row.InstalledState = null;
-                    if (!ok) failed++;
+                    if (!ok) failed.Add(row.App.WingetId);
                 }
                 RecommendedInventoryService.Invalidate();
                 var inventory = await RecommendedInventoryService.GetAsync(refresh: true);
                 foreach (var row in _recommended)
                     row.InstalledState = inventory.TryGetValue(row.App.WingetId, out var state) ? state : null;
-                if (failed > 0) ThemedMessageBox.Show($"{failed}{LanguageService.T("Bloatware_InstallAllFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                // Exit code is not proof of installation. A fresh inventory
+                // determines which successful commands actually changed state.
+                var uncertain = toInstall.Count(row => row.InstalledState == null && !failed.Contains(row.App.WingetId));
+                foreach (var row in toInstall.Where(row => row.InstalledState == false))
+                    failed.Add(row.App.WingetId);
+                int confirmed = toInstall.Count - failed.Count - uncertain;
+                var outcome = new List<StatusService.Part>
+                {
+                    StatusService.Part.Literal(confirmed.ToString()), StatusService.Part.Key("Bloatware_CompletedSuffix"),
+                    StatusService.Part.Literal(" " + failed.Count), StatusService.Part.Key("Bloatware_InstallAllFailedSuffix")
+                };
+                if (uncertain > 0)
+                {
+                    outcome.Add(StatusService.Part.Literal(" " + uncertain + ": "));
+                    outcome.Add(StatusService.Part.Key("Bloatware_InstallStateUnconfirmed"));
+                }
+                busy.EndParts(outcome);
+                if (IsLoaded) TxtRecommendedStatus.Text = StatusService.RenderParts(outcome);
+                if (failed.Count > 0 && IsLoaded) ThemedMessageBox.Show($"{failed.Count}{LanguageService.T("Bloatware_InstallAllFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (System.Exception ex) { RecommendedInventoryService.Invalidate(); TxtRecommendedStatus.Text = UserError.Text(ex); }
-            finally { button.IsEnabled = true; _recommendedBusy = false; }
+            catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtRecommendedStatus.Text = UserError.Text(ex); }
+            finally { RecommendedInventoryService.Invalidate(); button.IsEnabled = true; _recommendedBusy = false; }
         }
 
         private void BtnOpenUwpManager_Click(object sender, RoutedEventArgs e)
@@ -300,6 +362,7 @@ namespace OptimizerWpf.Views
                          s.Name.Contains(app.DisplayName, System.StringComparison.CurrentCultureIgnoreCase)));
                     _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
                 }
+                busy.EndParts(new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(apps.Count.ToString()), StatusService.Part.Key("Uwp_FoundSuffix") });
             }
             catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally
@@ -324,6 +387,7 @@ namespace OptimizerWpf.Views
             {
                 var apps = await BloatwareService.LoadInstalledAppsAsync();
                 var result = await System.Threading.Tasks.Task.Run(() => AppUsageReview.Read(apps));
+                busy.EndKey(result == null ? "Bloatware_UsageUnavailable" : result.Count == 0 ? "Bloatware_UsageEmpty" : "Bloatware_UsageResults");
                 if (!IsLoaded) return;
                 var text = result == null
                     ? LanguageService.T("Bloatware_UsageUnavailable")
@@ -333,7 +397,7 @@ namespace OptimizerWpf.Views
                           "\n\n" + string.Join("\n", result.Select(row => row.Name + " · " + row.LastObservedUtc.ToLocalTime().ToString("d")));
                 ThemedMessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
-            catch { if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Opt_Unknown"), title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Opt_Unknown"), title, MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { BtnUsageReview.IsEnabled = true; s_usageReviewBusy = false; }
         }
 
