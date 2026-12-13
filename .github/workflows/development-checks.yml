@@ -205,6 +205,37 @@ jobs:
           name: performance-root-and-stall-evidence
           path: ${{ runner.temp }}/gearwin-root-evidence
           if-no-files-found: warn
+  ux-native-matrix:
+    if: github.ref_name == 'feature/gearwin-7.3-ux-quick-wins'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Existing full native UI sweep and all 50 palettes
+        shell: pwsh
+        env:
+          GEARWIN_TEST_HOST: '1'
+          GEARWIN_UI_SWEEP: ${{ runner.temp }}/ui-sweep
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiSweepTests --logger 'console;verbosity=detailed' --blame-hang-timeout 30m --blame-hang-dump-type none
+      - name: Existing native secondary window click-through
+        if: always()
+        shell: pwsh
+        env:
+          GEARWIN_UI_CLICKTHROUGH: '1'
+        run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UIAutomationClickThroughTests --logger 'console;verbosity=detailed' --blame-hang-timeout 15m --blame-hang-dump-type none
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ux-native-matrix-${{ matrix.os }}
+          path: ${{ runner.temp }}/ui-sweep
+          if-no-files-found: warn
   recovery-fixtures:
     needs: focused
     if: needs.focused.outputs.recovery_required == 'true'
