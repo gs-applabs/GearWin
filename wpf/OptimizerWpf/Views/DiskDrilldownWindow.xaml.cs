@@ -54,6 +54,7 @@ namespace OptimizerWpf.Views
             if (_closed || _scan != null) return;
             using var scan = new CancellationTokenSource();
             _scan = scan;
+            using var activity = StatusService.BeginKeyScope("Drilldown_InProgress");
             _snapshot = null;
             _visible = Array.Empty<DiskSubfolderSize>();
             ListResults.ItemsSource = _visible;
@@ -67,15 +68,31 @@ namespace OptimizerWpf.Views
                 var limit = PerformanceProfileService.Current.Tier == PerformanceTier.Low ? 40 : 100;
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics,
                     () => DiskAnalysisService.DetailedDrilldownAsync(_roots, scan.Token, _excludedRoots, limit), ct: scan.Token);
-                if (_closed || scan.IsCancellationRequested) return;
+                if (_closed || scan.IsCancellationRequested)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 _snapshot = results;
                 FilterPanel.IsEnabled = true;
                 RefreshResults();
+                // Global outcome must not imply a complete inventory when paths were skipped.
+                if (results.SkippedFolders > 0)
+                    activity.EndFormat("Disk_Skipped", results.SkippedFolders.ToString());
+                else
+                    activity.EndFormat("Drill_Summary", QuickCleanService.FormatSize(results.ObservedBytes),
+                        results.FileCount.ToString(), _visible.Count.ToString(),
+                        (Mode.SelectedIndex switch { 1 => results.Files.Count, 2 => results.Types.Count, _ => results.Folders.Count }).ToString(),
+                        results.RetainedLimit.ToString());
             }
-            catch (OperationCanceledException) when (_closed || scan.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (_closed || scan.IsCancellationRequested)
+            {
+                activity.EndKey("Err_Cancelled");
+            }
             catch (Exception ex)
             {
                 System.Diagnostics.Trace.TraceError(ex.Message);
+                activity.EndKey("Drill_Failed");
                 if (!_closed) TxtStatus.Text = LanguageService.T("Drill_Failed");
             }
             finally

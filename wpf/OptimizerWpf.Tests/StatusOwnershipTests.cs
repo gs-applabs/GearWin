@@ -38,6 +38,19 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void DiskDrilldownOwnsLocalizedCompletionOnAllReadOutcomes()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = File.ReadAllText(Path.Combine(dir!.FullName, "OptimizerWpf", "Views", "DiskDrilldownWindow.xaml.cs"));
+        Assert.Contains("using var activity = StatusService.BeginKeyScope(\"Drilldown_InProgress\")", source);
+        Assert.Contains("activity.EndFormat(\"Disk_Skipped\"", source);
+        Assert.Contains("activity.EndFormat(\"Drill_Summary\"", source);
+        Assert.Contains("activity.EndKey(\"Err_Cancelled\")", source);
+        Assert.Contains("activity.EndKey(\"Drill_Failed\")", source);
+    }
+
+    [Fact]
     public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

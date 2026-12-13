@@ -34,7 +34,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
-          GEARWIN_NATIVE_GROUP_RECOVERY: ${{ (github.ref_name == 'feature/gearwin-7.3-recovery-safety' || github.ref_name == 'integration/gearwin-7.3-functional-smartupdate' || github.ref_name == 'feature/gearwin-7.3-roadmap-closure') && '1' || '0' }}
+          GEARWIN_NATIVE_GROUP_RECOVERY: ${{ (github.ref_name == 'feature/gearwin-7.3-recovery-safety' || github.ref_name == 'integration/gearwin-7.3-functional-smartupdate' || github.ref_name == 'feature/gearwin-7.3-roadmap-closure' || github.ref_name == 'feature/gearwin-7.3-ux-quick-wins') && '1' || '0' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'
