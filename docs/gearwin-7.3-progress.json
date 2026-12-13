@@ -658,7 +658,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 adds per-skin persisted reorder and reset of existing six QuickActions, canonical allowlist, duplicate/invalid rejection, rollback on save failure and keyboard-accessible context menu; roundtrip test across five skins. Full dashboard card hide/resize, Basic/compact layout, plain themes and native keyboard acceptance still open. PASS10 implements per-skin hide/restore of shortcuts, visible-only reordering, save rollback, one reachable shortcut minimum, canonical persisted settings and 14-language labels; full dashboard resizing/Basic and native acceptance remain open.",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 adds per-skin persisted reorder and reset of existing six QuickActions, canonical allowlist, duplicate/invalid rejection, rollback on save failure and keyboard-accessible context menu; roundtrip test across five skins. Full dashboard card hide/resize, Basic/compact layout, plain themes and native keyboard acceptance still open. PASS10 implements per-skin hide/restore of shortcuts, visible-only reordering, save rollback, one reachable shortcut minimum, canonical persisted settings and 14-language labels; full dashboard resizing/Basic and native acceptance remain open. PASS11: focused suite on PASS10 had only unrelated version-history failure (2329/2330 desktop); native matrix active, no full acceptance.",
         "acceptance": "Round-trip persisted order/size/visibility per layout; reset restores defaults; keyboard reorder, both menus; no duplicate cards."
       },
       {
@@ -1182,6 +1182,20 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
+      "candidate": "5adb72ed6f974f9feccc74bed56d31da6e5dbe2a",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "697a27100befa6134306c88504cbfb78b74c4c74",
+      "runs": [
+        {
+          "id": 49121511248,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "5adb72ed6f974f9feccc74bed56d31da6e5dbe2a"
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
       "candidate": "697a27100befa6134306c88504cbfb78b74c4c74",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "73f61ac38accbb209e58baa10fc01322d93bfa1c",
@@ -1190,21 +1204,9 @@
           "id": 49121187983,
           "status": "in_progress",
           "conclusion": null,
-          "head": "697a27100befa6134306c88504cbfb78b74c4c74"
-        }
-      ],
-      "credit": 0
-    },
-    "previousUxPass": {
-      "candidate": "73f61ac38accbb209e58baa10fc01322d93bfa1c",
-      "branch": "feature/gearwin-7.3-ux-quick-wins",
-      "base": "a8bd16e85c03a3a32426a99ed39bc6ee7c8c911f",
-      "runs": [
-        {
-          "id": 49120919635,
-          "status": "in_progress",
-          "conclusion": null,
-          "head": "73f61ac38accbb209e58baa10fc01322d93bfa1c"
+          "head": "697a27100befa6134306c88504cbfb78b74c4c74",
+          "focusedConclusion": "failure",
+          "failure": "LatestHistoryEntryMatchesTheProjectVersion"
         }
       ],
       "credit": 0
@@ -1228,6 +1230,7 @@
       ],
       "wmtReview": "ios12checker/Windows-Maintenance-Tool main; authoritative local provider registration, offline cache, explicit import, no forged manifests; no WMT code or binaries imported"
     },
-    "targetVersion": "7.5.0"
+    "targetVersion": "7.5.0",
+    "branchPolicy": "Owner directive: retain existing development branch names and history; version change only, no new version-specific branch or branch rename. Existing UX lane remains feature/gearwin-7.3-ux-quick-wins; do not move frozen acceptance refs."
   }
 }
