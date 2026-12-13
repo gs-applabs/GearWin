@@ -17,6 +17,20 @@ public class ViveToolHostTests
         Assert.False(ViveToolService.MatchesPinnedToolAsset(tag, name, "https://github.com/another/ViVe/releases/download/" + tag + "/" + name, architecture));
     }
 
+    [Fact]
+    public void InstalledToolManifestRequiresPinnedProtocolArchiveAndArchitecture()
+    {
+        const string archive = "cc27f073f3fe5dd2c3d947faf558fd4b2f8e34454f812689b0d65ee8a52e4147";
+        var files = new Dictionary<string, string> { ["vivetool.exe"] = new string('a', 64) };
+        var manifest = new ViveToolService.ToolManifest("v0.3.4", "IntelAmd", archive, files);
+        Assert.True(ViveToolService.ValidToolManifest(manifest, "IntelAmd"));
+        Assert.False(ViveToolService.ValidToolManifest(manifest, "SnapdragonArm64"));
+        Assert.False(ViveToolService.ValidToolManifest(manifest with { Tag = "v0.3.5" }, "IntelAmd"));
+        Assert.False(ViveToolService.ValidToolManifest(manifest with { ArchiveSha256 = new string('b', 64) }, "IntelAmd"));
+        files["ViVeTool.exe"] = new string('c', 64);
+        Assert.False(ViveToolService.ValidToolManifest(manifest, "IntelAmd"));
+    }
+
     [Theory]
     [InlineData("01234", false)]
     [InlineData("000062762248", false)]

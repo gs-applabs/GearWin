@@ -59,7 +59,7 @@ namespace OptimizerWpf.Services
             {
                 using var doc = JsonDocument.Parse(json);
                 var root = doc.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) return null;
+                if (root.ValueKind != JsonValueKind.Object || !UniqueFields(root)) return null;
                 if (!root.TryGetProperty("tag_name", out var tagEl) || tagEl.ValueKind != JsonValueKind.String) return null;
                 var tag = tagEl.GetString()!;
                 if (!ReleaseVersion.TryParse(tag, out var version) || version.IsPrerelease) return null;
@@ -69,14 +69,16 @@ namespace OptimizerWpf.Services
                 var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
                 page = ExactReleasePage(owner, repo, tag, page);
                 var assets = new List<ReleaseAsset>();
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (root.TryGetProperty("assets", out var arr) && arr.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var a in arr.EnumerateArray())
                     {
-                        if (a.ValueKind != JsonValueKind.Object) continue;
+                        if (a.ValueKind != JsonValueKind.Object || !UniqueFields(a)) return null;
                         var name = a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
                         var url = a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                         if (!IsExactAssetUrl(url, owner, repo, tag, name)) continue;
+                        if (!names.Add(name)) return null;
                         var size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number &&
                             s.TryGetInt64(out var sz) && sz >= 0 ? sz : 0;
                         var digest = SelfUpdateService.ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);
@@ -86,6 +88,12 @@ namespace OptimizerWpf.Services
                 return new ReleaseData(tag, version, page!, notes, assets, json);
             }
             catch (JsonException) { return null; }
+        }
+
+        private static bool UniqueFields(JsonElement element)
+        {
+            var fields = new HashSet<string>(StringComparer.Ordinal);
+            return element.EnumerateObject().All(property => fields.Add(property.Name));
         }
 
         public static async Task<ReleaseFetchResult> GetLatestAsync(string owner, string repo, string? etag = null,

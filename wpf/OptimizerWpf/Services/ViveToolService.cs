@@ -105,7 +105,33 @@ namespace OptimizerWpf.Services
 
         private static string RootDir => SecureStorage.RootDir;
         private static string ToolsParent => Path.Combine(RootDir, "tools");
-        private static string ToolsDir => Path.Combine(ToolsParent, "vivetool-verified-v1");
+        // Keep old installations untouched, but never execute an older
+        // directory whose manifest does not prove the pinned protocol.
+        private static string ToolsDir => Path.Combine(ToolsParent, "vivetool-pinned-034-" +
+            (CurrentToolArchitecture() ?? "unsupported"));
+        private static string? CurrentToolArchitecture() =>
+            System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch
+            {
+                System.Runtime.InteropServices.Architecture.Arm64 => "SnapdragonArm64",
+                System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.X86 => "IntelAmd",
+                _ => null
+            };
+
+        internal sealed record ToolManifest(string Tag, string Architecture, string ArchiveSha256,
+            Dictionary<string, string> Files);
+
+        internal static bool ValidToolManifest(ToolManifest manifest, string architecture)
+        {
+            if (manifest.Tag != PinnedToolTag || manifest.Architecture != architecture ||
+                architecture is not ("IntelAmd" or "SnapdragonArm64") ||
+                !string.Equals(manifest.ArchiveSha256, KnownArchives[architecture == "IntelAmd" ? 0 : 1], StringComparison.OrdinalIgnoreCase) ||
+                manifest.Files == null || manifest.Files.Count is 0 or > 64) return false;
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, hash) in manifest.Files)
+                if (!SuiteInstallerService.IsPlainFileName(name) || name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase) ||
+                    !names.Add(name) || hash == null || hash.Length != 64 || !hash.All(Uri.IsHexDigit)) return false;
+            return names.Contains("vivetool.exe");
+        }
         private static void SecureDirectory(string dir) => SecureStorage.SecureDirectory(dir);
         private static string ExePath => Path.Combine(ToolsDir, "vivetool.exe");
         private const string ManifestName = "gearwin-verified-files.json";
@@ -125,9 +151,11 @@ namespace OptimizerWpf.Services
                 SecureDirectory(directory);
                 var manifest = Path.Combine(directory, ManifestName);
                 if (!SecureStorage.IsProtectedFile(manifest) || new FileInfo(manifest).Length > 65536) return false;
-                var hashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifest));
-                if (hashes == null || hashes.Count == 0 || hashes.Count > 64 ||
-                    !hashes.Keys.Any(n => n.Equals("vivetool.exe", StringComparison.OrdinalIgnoreCase))) return false;
+                var architecture = CurrentToolArchitecture();
+                if (architecture == null) return false;
+                var verified = ProtectedOperationJournal.Read<ToolManifest>(manifest, m => ValidToolManifest(m, architecture));
+                if (verified == null) return false;
+                var hashes = new Dictionary<string, string>(verified.Files, StringComparer.OrdinalIgnoreCase);
                 if (Directory.EnumerateDirectories(directory).Any()) return false;
                 var files = Directory.GetFiles(directory);
                 if (files.Length != hashes.Count + 1) return false;
@@ -153,6 +181,7 @@ namespace OptimizerWpf.Services
 
         private static async Task<string?> EnsureAvailableCoreAsync(IProgress<string>? progress)
         {
+            if (CurrentToolArchitecture() == null) return null;
             if (Directory.Exists(ToolsDir))
                 return IsVerifiedInstall(ToolsDir) ? ExePath : null;
             // Do not execute legacy or partially extracted copies. Install into a new protected directory.
@@ -172,13 +201,7 @@ namespace OptimizerWpf.Services
                 var json = await SuiteCatalogService.ReadBoundedTextAsync(metadata, 2 * 1024 * 1024, token);
                 if (json == null) throw new InvalidDataException("ViVe release metadata exceeds limit.");
                 var release = GitHubReleaseClient.Parse(json, "thebookisclosed", "ViVe");
-                var architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
-                var requiredAsset = architecture switch
-                {
-                    System.Runtime.InteropServices.Architecture.Arm64 => "SnapdragonArm64",
-                    System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.X86 => "IntelAmd",
-                    _ => null
-                };
+                var requiredAsset = CurrentToolArchitecture();
                 if (requiredAsset == null || release == null || release.Tag != PinnedToolTag) return null;
                 var candidates = release.Assets.Where(asset => MatchesPinnedToolAsset(release.Tag, asset.Name, asset.Url, requiredAsset)).ToArray();
                 if (candidates.Length != 1 || candidates[0].Size <= 0 || candidates[0].Size > MaxArchiveBytes)
@@ -230,7 +253,17 @@ namespace OptimizerWpf.Services
                         entry.ExtractToFile(destination, false);
                         hashes[name] = FileDigest(destination);
                     }
-                    File.WriteAllText(Path.Combine(staging, ManifestName), JsonSerializer.Serialize(hashes));
+                    // Bind the protected local manifest to the independently
+                    // pinned archive, not just self-generated extracted hashes.
+                    var provenance = new ToolManifest(PinnedToolTag, requiredAsset, actualHash, hashes);
+                    if (!ValidToolManifest(provenance, requiredAsset)) throw new IOException("Invalid tool provenance.");
+                    var manifestPath = Path.Combine(staging, ManifestName);
+                    using (var manifestStream = new FileStream(manifestPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        JsonSerializer.Serialize(manifestStream, provenance);
+                        manifestStream.Flush(true);
+                    }
+                    ProtectedOperationJournal.SetTrustedOwner(manifestPath);
                     if (!IsVerifiedInstall(staging)) throw new IOException("Tool installation failed integrity checks.");
                     // Same protected volume: publish the complete directory in one rename.
                     try { Directory.Move(staging, ToolsDir); }

@@ -540,6 +540,17 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void AmbiguousReleaseMetadataCannotAuthorizeAnInstaller()
+        {
+            var json = ReleaseJson("v9.9.9", new string('a', 64));
+            Assert.Null(GitHubReleaseClient.Parse(json.Insert(json.IndexOf('{') + 1, "\"tag_name\":\"v8.8.8\","), Owner, "GearWin"));
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var assets = root["assets"]!.AsArray();
+            assets.Add(assets[0]!.DeepClone());
+            Assert.Null(GitHubReleaseClient.Parse(root.ToJsonString(), Owner, "GearWin"));
+        }
+
+        [Fact]
         public async Task EtagIsSentAndNotModifiedIsHandled()
         {
             var h = new FakeHandler(req =>
