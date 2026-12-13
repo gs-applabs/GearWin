@@ -856,7 +856,7 @@
         "wave": "A",
         "implementation": "partial",
         "evidence": "open",
-        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 reuses SecurityStatusService; missing Defender, TPM, BitLocker and Secure Boot evidence remains visible as unknown; explicit registry Secure Boot observation separates unknown from off. Added evidence fixtures. Effective firewall policy, updates/ransomware, managed states and native acceptance remain open.",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 reuses SecurityStatusService; missing Defender, TPM, BitLocker and Secure Boot evidence remains visible as unknown; explicit registry Secure Boot observation separates unknown from off. Added evidence fixtures. Effective firewall policy, updates/ransomware, managed states and native acceptance remain open. PASS07: both PASS06 focused runs failed only legacy Defender missing-evidence severity expectation (Warning vs Info); updated legacy assertion to Info and explicit unknown detail, preserving confirmed-off firewall/UAC assertions. New exact CI 49116046919 active; no credit.",
         "acceptance": "Read-only evidence source, unavailable/managed/unknown distinct from disabled; direct safe routes; no weakening of security defaults."
       },
       {
@@ -1182,6 +1182,20 @@
       "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization."
     },
     "latestUxPass": {
+      "candidate": "b0324e5c44505250aac0710a220bbf9aab39f19e",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "58217797940f9cc68e20c237f28a4c78f88ea907",
+      "runs": [
+        {
+          "id": 49116046919,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "b0324e5c44505250aac0710a220bbf9aab39f19e"
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
       "candidate": "58217797940f9cc68e20c237f28a4c78f88ea907",
       "branch": "feature/gearwin-7.3-ux-quick-wins",
       "base": "098f12d1f3e41fe0c69074ad0196bfa7e3c154f9",
@@ -1189,36 +1203,15 @@
       "runs": [
         {
           "id": 49114293741,
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "failure",
           "head": "1f1fe957e269736e6d46977f69f6c87bdd334f8a"
         },
         {
           "id": 49114459389,
-          "status": "in_progress",
-          "conclusion": null,
+          "status": "completed",
+          "conclusion": "failure",
           "head": "58217797940f9cc68e20c237f28a4c78f88ea907"
-        }
-      ],
-      "credit": 0
-    },
-    "previousUxPass": {
-      "candidate": "098f12d1f3e41fe0c69074ad0196bfa7e3c154f9",
-      "branch": "feature/gearwin-7.3-ux-quick-wins",
-      "base": "b068c1a6357a24596d0283dec9b734e8dd0fa86b",
-      "sourceAudit": "docs/GEARWIN-7.3-UX-QUICK-WINS-PASS05.md",
-      "runs": [
-        {
-          "id": 49113274854,
-          "status": "completed",
-          "conclusion": "failure",
-          "head": "14c07c218ef80224f031f4f7a0e65544185ac608"
-        },
-        {
-          "id": 49113478950,
-          "status": "completed",
-          "conclusion": "failure",
-          "head": "098f12d1f3e41fe0c69074ad0196bfa7e3c154f9"
         }
       ],
       "credit": 0
