@@ -1179,8 +1179,51 @@
         "GW73-05-08",
         "GW73-07-08"
       ],
-      "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization. OWNER CORE PASS12: suspend new UX/UI functionality; focus original 13 open gates first, do not erase or reweight expanded criteria.",
-      "coreFirst": true
+      "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization. OWNER CORE PASS12: suspend new UX/UI functionality; focus original 13 open gates first, do not erase or reweight expanded criteria. OWNER 2026-12-13: no new per-commit CI on active core lane; finish existing queue without cancellation; implement remaining core code in consolidated batches, then manually dispatch existing full checks against frozen candidate. No criterion credit without evidence.",
+      "coreFirst": true,
+      "testingPolicy": {
+        "mode": "implementation-first",
+        "branch": "feature/gearwin-7.3-ux-quick-wins",
+        "workflowCommit": "9a23624626d84b9a7f215adf1abfa01e40a0d1ea",
+        "existingRuns": [
+          {
+            "id": 49122991284,
+            "status": "queued",
+            "head": "f326d8f86659012afb951546aa44e0b68cf448e4"
+          },
+          {
+            "id": 49122416608,
+            "status": "in_progress",
+            "head": "240dd1f021a94a33927077fb4f7e7f3028539c0b"
+          },
+          {
+            "id": 49122344591,
+            "status": "queued",
+            "head": "b6446d4293fb7845a63588373c61701349ef89db"
+          },
+          {
+            "id": 49122076420,
+            "status": "in_progress",
+            "head": "6ba6656d648eb1f1b178fa8f042983a2ab43e553"
+          },
+          {
+            "id": 49121990876,
+            "status": "in_progress",
+            "head": "692b24f87055f28e07fbb6bc268b1f121936eac5"
+          }
+        ],
+        "manualFinal": [
+          "development-checks.yml",
+          "certification.yml",
+          "installer-e2e.yml",
+          "gearwin-endurance.yml",
+          "recovery-vm.yml",
+          "live-update-audit.yml",
+          "live-winget-com-audit.yml",
+          "opsis-ui6-smoke.yml"
+        ],
+        "externalGatesPreserved": true
+      }
     },
     "latestUxPass": {
       "candidate": "5adb72ed6f974f9feccc74bed56d31da6e5dbe2a",
@@ -1272,5 +1315,5 @@
     }
   },
   "targetVersion": "7.5.0",
-  "executionPriority": "CORE FIRST: suspend new UX/UI feature development; retain all 98 criteria; close original 13 open criteria with exact evidence before resuming scope expansion."
+  "executionPriority": "CORE FIRST / IMPLEMENTATION FIRST: let all already queued/running CI finish unchanged; defer new CI on active development lane until full code batch is complete and candidate frozen. No acceptance gate waived; record implementation separately from certification."
 }
