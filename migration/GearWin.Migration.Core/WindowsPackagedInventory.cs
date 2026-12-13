@@ -12,19 +12,20 @@ public sealed record MachinePackageScan(IReadOnlyList<MachinePackage> Packages, 
 public static class WindowsPackagedInventory
 {
         public static string PackagedInventoryScript(bool removableStoreOnly) =>
-            "$ErrorActionPreference = 'Stop'; Get-AppxPackage" + (removableStoreOnly ? "" : " -PackageTypeFilter Main,Optional") +
+            "$ErrorActionPreference = 'Stop'; $rows = @(Get-AppxPackage" + (removableStoreOnly ? "" : " -PackageTypeFilter Main,Optional") +
             " | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage" +
             (removableStoreOnly ? " -and -not $_.NonRemovable -and $_.SignatureKind -eq 'Store'" : "") +
-            " } | Select-Object Name, PackageFullName, @{Name='Signature';Expression={[string]$_.SignatureKind}} | Sort-Object Name | ConvertTo-Json -Compress";
+            " } | Select-Object Name, PackageFullName, @{Name='Signature';Expression={[string]$_.SignatureKind}} | Sort-Object Name); ConvertTo-Json -InputObject $rows -Compress -Depth 3";
 
         public static WindowsPackagedScan ParsePackagedInventory(string output, bool removableStoreOnly)
         {
-            if (string.IsNullOrWhiteSpace(output)) return new(Array.Empty<WindowsPackagedApp>(), false);
+            if (string.IsNullOrWhiteSpace(output)) return new(Array.Empty<WindowsPackagedApp>(), true);
             using var document = System.Text.Json.JsonDocument.Parse(output);
             var root = document.RootElement;
             var elements = root.ValueKind == System.Text.Json.JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
             var apps = new List<WindowsPackagedApp>();
             bool incomplete = false;
+            var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             static string? Field(System.Text.Json.JsonElement element, string key) =>
                 element.TryGetProperty(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
             foreach (var element in elements)
@@ -40,6 +41,7 @@ public static class WindowsPackagedInventory
                 { incomplete = true; continue; }
                 bool isStore = signature == "Store";
                 if (removableStoreOnly && !isStore) { incomplete = true; continue; }
+                if (!identities.Add(fullName!)) { incomplete = true; continue; }
                 apps.Add(new(name, fullName!, isStore));
             }
             return new(apps, incomplete);

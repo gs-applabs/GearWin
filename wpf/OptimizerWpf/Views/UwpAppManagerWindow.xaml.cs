@@ -129,15 +129,15 @@ namespace OptimizerWpf.Views
             try
             {
                 var apps = await BloatwareService.ScanUwpAppsAsync(token);
-                if (_closed) return;
+                if (_closed || token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); return; }
                 var metadata = await UwpDisplayMetadata.ReadAsync(apps, token);
-                if (_closed) return;
+                if (_closed || token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); return; }
                 PublishRows(apps.Select(app => new AppRow(app, metadata.GetValueOrDefault(app.PackageFullName))));
                 var parts = new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(_apps.Count.ToString()),
                     StatusService.Part.Key("Uwp_FoundSuffix") };
                 busy.EndParts(parts); TxtStatus.Text = StatusService.RenderParts(parts);
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
             catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtStatus.Text = UserError.Text(ex); }
             finally { _busy = false; if (!_closed) { Progress.Visibility = Visibility.Collapsed; UpdateControls(); } }
         }

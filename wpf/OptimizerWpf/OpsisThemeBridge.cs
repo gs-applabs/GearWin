@@ -17,6 +17,12 @@ internal static class OpsisThemeBridge
         Set(resources, "Accent", theme.Accent);
         resources["OpsisCardRadius"] = new CornerRadius(skin?.CornerRadius ?? 10);
         resources["OpsisPrimaryTextBrush"] = Frozen(ContrastText(theme.Accent));
+        resources["OpsisOnAccentBrush"] = resources["OpsisPrimaryTextBrush"];
+        resources["OpsisFocusBrush"] = resources["OpsisTextBrush"];
+        var muted = ReadableText(theme.SubText, theme.CardBg);
+        if (ContrastRatio(muted, theme.MainBg) < 4.5) muted = ReadableText(muted, theme.MainBg);
+        if (ContrastRatio(muted, theme.CardBg) < 4.5) muted = theme.Text;
+        resources["OpsisReadableMutedBrush"] = Frozen(muted);
         // Existing GearWin XAML names are compatibility aliases, not separate
         // palettes. The shared immutable brush instance is the single source.
         foreach (var (legacy, token) in new[]
