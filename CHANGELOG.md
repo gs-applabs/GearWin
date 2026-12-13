@@ -6,7 +6,10 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased — 7.3.0-dev.1
+## Unreleased — 7.5.0-dev.1
+- Target version advanced from 7.3.0 to 7.5.0; development only, not a published or fully certified release.
+- Skin-specific shortcuts support persisted hide/restore and ordering; disk drilldown supports keyboard Enter. Native acceptance remains pending.
+- Security overview distinguishes unavailable antivirus observations from confirmed active or disabled protection.
 - Development candidate, not a published release. Inherits reviewed 7.1.0.2 and 7.1.0.3 maintenance fixes.
 - Password manager: responsive rejected-password delay without accepting input or closing the dialog to bypass the pause; preserves existing verification and retry policy.
 - Retire Home timer handlers and explicit value-animation clocks when leaving the view.
