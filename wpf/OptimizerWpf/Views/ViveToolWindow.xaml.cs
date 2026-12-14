@@ -154,10 +154,13 @@ namespace OptimizerWpf.Views
                     activity.UpdateParts(StatusService.Part.Key("Vive_CheckingFeatureState"), StatusService.Part.Literal($" {value.Completed}/{value.Total}"));
                     TxtStatus.Text = Render();
                 });
+                string completion;
                 try
                 {
-                    if (research) await RefreshResearchRowsAsync(refresh.Token, progress);
-                    else await RefreshRowsAsync(refresh.Token, progress);
+                    completion = research
+                        ? await RefreshResearchRowsAsync(refresh.Token, progress)
+                        : await RefreshRowsAsync(refresh.Token, progress);
+                    refresh.Token.ThrowIfCancellationRequested();
                 }
                 catch (System.OperationCanceledException)
                 {
@@ -170,9 +173,9 @@ namespace OptimizerWpf.Views
                     throw;
                 }
                 finally { _manualRefresh = null; BtnCancelRefresh.IsEnabled = false; }
-                activity.EndKey("Vive_StatusUpdated");
+                activity.EndKey(completion);
                 if (_closed) return;
-                TxtStatus.Text = LanguageService.T("Vive_StatusUpdated");
+                TxtStatus.Text = LanguageService.T(completion);
             }
             catch (System.Exception ex) { ReportFailure(ex); }
             finally { EndOperation(); }
@@ -194,7 +197,7 @@ namespace OptimizerWpf.Views
             _ => LanguageService.T("Health_WinREStatusUnknown"),
         };
 
-        private async System.Threading.Tasks.Task RefreshRowsAsync(System.Threading.CancellationToken token = default,
+        private async System.Threading.Tasks.Task<string> RefreshRowsAsync(System.Threading.CancellationToken token = default,
             System.IProgress<(int Completed, int Total)>? progress = null)
         {
             foreach (var row in _rows)
@@ -208,7 +211,9 @@ namespace OptimizerWpf.Views
             refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
             var observations = await ViveToolService.ObserveConfigurationsAsync(
                 _rows.SelectMany(r => r.Feature.Ids), refresh.Token, progress);
-            if (_closed) return;
+            refresh.Token.ThrowIfCancellationRequested();
+            var completion = ViveToolService.ObservationCompletionKey(observations);
+            if (_closed) return completion;
             var runtime = observations.ToDictionary(x => x.Key, x => x.Value.Runtime);
             foreach (var row in _rows)
             {
@@ -218,6 +223,7 @@ namespace OptimizerWpf.Views
                 row.StateText = StateLabel(state);
                 row.ObservationText = FormatObservations(row.Feature.Ids, observations);
             }
+            return completion;
         }
 
         // Same readback formatter and bounded service for research and curated IDs.
@@ -238,7 +244,7 @@ namespace OptimizerWpf.Views
             foreach (var row in _candidateRows) row.ObservationText = LanguageService.T("Vive_StateUnknownPress");
         }
 
-        private async System.Threading.Tasks.Task RefreshResearchRowsAsync(System.Threading.CancellationToken token,
+        private async System.Threading.Tasks.Task<string> RefreshResearchRowsAsync(System.Threading.CancellationToken token,
             System.IProgress<(int Completed, int Total)> progress)
         {
             foreach (var row in _candidateRows) row.ObservationText = LanguageService.T("Vive_Checking");
@@ -246,8 +252,11 @@ namespace OptimizerWpf.Views
             refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
             var observations = await ViveToolService.ObserveConfigurationsAsync(
                 _candidateRows.SelectMany(row => row.Candidate.Ids), refresh.Token, progress);
-            if (_closed) return;
+            refresh.Token.ThrowIfCancellationRequested();
+            var completion = ViveToolService.ObservationCompletionKey(observations);
+            if (_closed) return completion;
             foreach (var row in _candidateRows) row.ObservationText = FormatObservations(row.Candidate.Ids, observations);
+            return completion;
         }
 
         // Port του Win11-style toggle (ρητό αίτημα χρήστη: "δεν έχουν το κουμπί των win11") - ένας

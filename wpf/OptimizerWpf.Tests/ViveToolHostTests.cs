@@ -141,6 +141,21 @@ public class ViveToolHostTests
     }
 
     [Fact]
+    public void ReadCompletionRequiresEveryStoreAndPriorityObservation()
+    {
+        var complete = new ViveConfigurationObservation(ViveFeatureState.Enabled, ViveFeatureState.Mixed,
+            ViveFeatureState.Default, ViveFeatureState.NotFound);
+        var rows = new Dictionary<string, ViveConfigurationObservation>();
+        Assert.Equal("Check_Incomplete", ViveToolService.ObservationCompletionKey(rows));
+        rows["1234"] = complete;
+        Assert.Equal("Vive_StatusUpdated", ViveToolService.ObservationCompletionKey(rows));
+        rows["1235"] = complete with { BootUser = ViveFeatureState.Unknown };
+        Assert.Equal("Check_Incomplete", ViveToolService.ObservationCompletionKey(rows));
+        rows["1235"] = ViveConfigurationObservation.Unknown;
+        Assert.Equal("Check_Incomplete", ViveToolService.ObservationCompletionKey(rows));
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task ResearchIdsRemainReadOnlyEvenThroughCustomMutation()
     {
         foreach (var item in ViveCandidateCatalog.All)

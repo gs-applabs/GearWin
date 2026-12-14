@@ -454,6 +454,14 @@ namespace OptimizerWpf.Services
             IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
             ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token), ReadBuildFingerprint, token, progress);
 
+        // Unknown is not evidence of a complete read. NotFound, Default and
+        // Mixed are legitimate observations, not proof of actual activation.
+        internal static string ObservationCompletionKey(IReadOnlyDictionary<string, ViveConfigurationObservation> observations) =>
+            observations.Count > 0 && observations.Values.All(value =>
+                value.Runtime != ViveFeatureState.Unknown && value.Boot != ViveFeatureState.Unknown &&
+                value.RuntimeUser != ViveFeatureState.Unknown && value.BootUser != ViveFeatureState.Unknown)
+                ? "Vive_StatusUpdated" : "Check_Incomplete";
+
         internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
             IReadOnlyDictionary<string, ViveFeatureState> observations) =>
             CombineStates(ids.Distinct(StringComparer.Ordinal).Select(id =>
