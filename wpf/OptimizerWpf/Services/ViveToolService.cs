@@ -460,6 +460,17 @@ namespace OptimizerWpf.Services
             IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
             ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token), ReadBuildFingerprint, token, progress);
 
+        // Bind the UI's displayed build identity to the actual query batch.
+        // If that identity changes between UI capture and query admission,
+        // do not silently present new-build data under the previous label.
+        internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsForBuildAsync(
+            IEnumerable<string> ids, string? expected, CancellationToken token,
+            IProgress<(int Completed, int Total)>? progress = null) =>
+            ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token),
+                () => ViveCompatibilityEngine.IsKnownWindows11Build(expected, Environment.OSVersion.Version.Build) &&
+                    string.Equals(expected, ReadBuildFingerprint(), StringComparison.Ordinal) ? expected : null,
+                token, progress);
+
         // Unknown is not evidence of a complete read. NotFound, Default and
         // Mixed are legitimate observations, not proof of actual activation.
         internal static string ObservationCompletionKey(IReadOnlyDictionary<string, ViveConfigurationObservation> observations) =>

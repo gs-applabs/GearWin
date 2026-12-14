@@ -15,12 +15,14 @@ namespace OptimizerWpf.Views
         private bool _busy;
         private bool _closed;
         private bool _recoveryBlocked;
+        private string? _displayedFingerprint;
         private System.Threading.CancellationTokenSource? _manualRefresh;
         private readonly System.Threading.CancellationTokenSource _windowLifetime = new();
 
         private bool TryBegin()
         {
             if (_busy || _closed) return false;
+            RefreshBuildIdentity();
             _busy = true;
             ListFeatures.IsEnabled = false;
             BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = BtnCustomEnable.IsEnabled = BtnCustomDisable.IsEnabled = BtnRecoverPending.IsEnabled = false;
@@ -31,6 +33,7 @@ namespace OptimizerWpf.Views
         {
             _busy = false;
             if (_closed) { _windowLifetime.Dispose(); return; }
+            RefreshBuildIdentity();
             RefreshRecoveryState();
             BtnRefreshAll.IsEnabled = BtnResearchRefresh.IsEnabled = true;
         }
@@ -73,12 +76,25 @@ namespace OptimizerWpf.Views
             // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ: δεν υπάρχει "επιβεβαιωμένο σε build X" ισχυρισμός εδώ (σε αντίθεση
             // με τη screenshot αναφορά της 2.8.2) - η λίστα IDs βασίζεται σε δημόσια τεκμηρίωση, όχι σε
             // επαλήθευση πάνω σε συγκεκριμένο build από τον ίδιο τον προγραμματιστή αυτού του port.
-            var build = System.Environment.OSVersion.Version.Build;
-            var fingerprint = ViveToolService.ReadBuildFingerprint();
-            var buildLabel = fingerprint == null ? build.ToString() : string.Join(".", fingerprint.Split(':').Take(2));
-            TxtBuildInfo.Text = $"Windows Build: {buildLabel}{LanguageService.T("Vive_BuildInfoSuffix")}";
+            RefreshBuildIdentity();
             RefreshRecoveryState();
+            Activated += (_, _) => { if (!_busy && !_closed) RefreshBuildIdentity(); };
             Loaded += InitialRefresh;
+        }
+
+        private string? RefreshBuildIdentity()
+        {
+            var fingerprint = ViveToolService.ReadBuildFingerprint();
+            var label = ViveCompatibilityEngine.BuildLabel(fingerprint, System.Environment.OSVersion.Version.Build);
+            if (label == null) fingerprint = null;
+            if (fingerprint == null || !string.Equals(_displayedFingerprint, fingerprint, System.StringComparison.Ordinal))
+            {
+                InvalidateAllRows();
+                InvalidateResearchRows();
+            }
+            _displayedFingerprint = fingerprint;
+            TxtBuildInfo.Text = $"Windows Build: {label ?? LanguageService.T("Dash_Unknown")}{LanguageService.T("Vive_BuildInfoSuffix")}";
+            return fingerprint;
         }
 
         private void RefreshRecoveryState()
@@ -204,6 +220,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task<string> RefreshRowsAsync(System.Threading.CancellationToken token = default,
             System.IProgress<(int Completed, int Total)>? progress = null)
         {
+            var fingerprint = RefreshBuildIdentity();
             foreach (var row in _rows)
             {
                 row.StateText = LanguageService.T("Vive_Checking");
@@ -213,11 +230,14 @@ namespace OptimizerWpf.Views
             // its existing process timeout. Never abort a feature mutation.
             using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token, token);
             refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
-            var observations = await ViveToolService.ObserveConfigurationsAsync(
-                _rows.SelectMany(r => r.Feature.Ids), refresh.Token, progress);
+            var observations = await ViveToolService.ObserveConfigurationsForBuildAsync(
+                _rows.SelectMany(r => r.Feature.Ids), fingerprint, refresh.Token, progress);
             refresh.Token.ThrowIfCancellationRequested();
             var completion = ViveToolService.ObservationCompletionKey(observations);
             if (_closed) return completion;
+            var currentFingerprint = RefreshBuildIdentity();
+            if (fingerprint == null || !string.Equals(fingerprint, currentFingerprint, System.StringComparison.Ordinal))
+                return "Check_Incomplete";
             var runtime = observations.ToDictionary(x => x.Key, x => x.Value.Runtime);
             foreach (var row in _rows)
             {
@@ -251,14 +271,18 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task<string> RefreshResearchRowsAsync(System.Threading.CancellationToken token,
             System.IProgress<(int Completed, int Total)> progress)
         {
+            var fingerprint = RefreshBuildIdentity();
             foreach (var row in _candidateRows) row.ObservationText = LanguageService.T("Vive_Checking");
             using var refresh = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token, token);
             refresh.CancelAfter(System.TimeSpan.FromMinutes(3));
-            var observations = await ViveToolService.ObserveConfigurationsAsync(
-                _candidateRows.SelectMany(row => row.Candidate.Ids), refresh.Token, progress);
+            var observations = await ViveToolService.ObserveConfigurationsForBuildAsync(
+                _candidateRows.SelectMany(row => row.Candidate.Ids), fingerprint, refresh.Token, progress);
             refresh.Token.ThrowIfCancellationRequested();
             var completion = ViveToolService.ObservationCompletionKey(observations);
             if (_closed) return completion;
+            var currentFingerprint = RefreshBuildIdentity();
+            if (fingerprint == null || !string.Equals(fingerprint, currentFingerprint, System.StringComparison.Ordinal))
+                return "Check_Incomplete";
             foreach (var row in _candidateRows) row.ObservationText = FormatObservations(row.Candidate.Ids, observations);
             return completion;
         }

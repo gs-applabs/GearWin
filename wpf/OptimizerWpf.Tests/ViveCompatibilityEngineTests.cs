@@ -21,7 +21,10 @@ public class ViveCompatibilityEngineTests
     [Fact]
     public void DocumentaryReferenceCannotAuthorizeResearchMutation()
     {
+        Assert.Equal("26340.9750", ViveCompatibilityEngine.BuildLabel(Fingerprint, Build));
+        Assert.Null(ViveCompatibilityEngine.BuildLabel(null, Build));
         Assert.True(ViveCompatibilityEngine.MatchesDocumentedBuild("26340.9750", Fingerprint, Build));
+        Assert.True(ViveCompatibilityEngine.MatchesDocumentedBuild("26340.9577 / 26340.9750", Fingerprint, Build));
         Assert.False(ViveCompatibilityEngine.MatchesDocumentedBuild("26340.9751", Fingerprint, Build));
         Assert.False(ViveCompatibilityEngine.MatchesDocumentedBuild("KB5124008", Fingerprint, Build));
         Assert.False(ViveCompatibilityEngine.MatchesDocumentedBuild("26340.9750 build varies", Fingerprint, Build));
