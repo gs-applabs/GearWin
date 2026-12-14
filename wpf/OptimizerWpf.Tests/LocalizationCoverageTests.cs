@@ -113,7 +113,9 @@ namespace OptimizerWpf.Tests
                 ["Services/UwpReviewCatalog.cs"] = 14,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
-                ["Services/DashboardOrderCatalog.cs"] = 4,
+                // Reviewed eight Greek labels: four ordering, two layout and two timeline labels,
+                // each registered in the same complete 14-language catalog.
+                ["Services/DashboardOrderCatalog.cs"] = 8,
                 ["Services/RecoveryResultCatalog.cs"] = 4,
             };
             var root = ViewsDir();
