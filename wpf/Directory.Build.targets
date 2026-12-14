@@ -29,6 +29,11 @@
           Condition="'$(MSBuildProjectName)' == 'OptimizerWpf' And '$(OpsisWpfReferenceRequired)' != 'true'">
     <Error Condition="Exists('$(PublishDir)Opsis.UI.Wpf.dll')" Text="Production output contains an unapproved shared WPF DLL." />
   </Target>
+  <!-- The existing frozen package targets .NET 11. Never relabel it as .NET 10. -->
+  <Target Name="RejectLegacyNet11OpsisWpfOnNet10" BeforeTargets="ResolveReferences;ResolveAssemblyReferences"
+          Condition="'$(OpsisWpfReferenceRequired)' == 'true' And '$(TargetFramework)' == 'net10.0-windows'">
+    <Error Text="A newly built and independently pinned .NET 10 Opsis.UI.Wpf package is required. Existing .NET 11 QA packages cannot be used." />
+  </Target>
   <Target Name="RequirePinnedOpsisWpfCandidate" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
     <Error Condition="'$(OpsisWpfCandidate)' != 'true' And '$(OpsisWpfCertification)' != 'true'" Text="Explicit QA candidate or producer certification mode required." />
     <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="Alternate hash requires explicit producer certification mode." />

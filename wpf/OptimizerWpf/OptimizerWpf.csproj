@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -114,7 +114,7 @@
          still uses the existing runtime fallback. -->
     <EmbeddedResource Include="Assets\healthcheck\motherboard.png"
                       LogicalName="GearWin.HealthCheck.Motherboard" />
-    <PackageReference Include="System.Management" Version="11.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
     <!-- Approved per-app intro: H.264/AAC copy of the approved master (plays without codec add-ons), no new browser dependency. -->
     <None Update="Assets\intro\intro.mp4;Assets\intro\poster-clean.png;Assets\intro\README.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -151,7 +151,7 @@
          υπάρχει τρόπος να διαβαστεί χωρίς πραγματικό SQLite reader (το format της σελίδας δεν είναι
          hand-parseable αξιόπιστα). Το Microsoft.Data.Sqlite είναι η επίσημη, ελαφριά βιβλιοθήκη της
          Microsoft γι' αυτό ακριβώς (φέρνει το δικό της native e_sqlite3, καμία εξωτερική εξάρτηση). -->
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
