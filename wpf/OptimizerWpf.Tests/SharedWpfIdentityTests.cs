@@ -22,10 +22,20 @@ public sealed class SharedWpfIdentityTests
         Assert.Equal(new Version(0, 6, 1, 0), assembly.GetName().Version);
         var expected = Assert.Single(admitted).Value;
         Assert.NotNull(expected);
+        var mode = Assert.Single(typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Where(a => a.Key == "OpsisWpfIntegrationMode")).Value;
+        Assert.Contains(mode, new[] { "local-qa", "producer-certification", "production-preparation" });
+        var hostMode = Assert.Single(typeof(OptimizerWpf.App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Where(a => a.Key == "OpsisWpfIntegrationMode")).Value;
+        Assert.Equal(mode, hostMode);
+        OptimizerWpf.OpsisSharedResources.ValidateSharedFile(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll"),
+            typeof(OptimizerWpf.App).Assembly);
         Assert.Equal(expected, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assembly.Location))), ignoreCase: true);
         Assert.Equal(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll")), Path.GetFullPath(assembly.Location), StringComparer.OrdinalIgnoreCase);
 #else
         Assert.Empty(admitted);
+        Assert.DoesNotContain(typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>(),
+            a => a.Key == "OpsisWpfIntegrationMode");
         Assert.False(OptimizerWpf.OpsisSharedResources.UsesSharedCandidate);
 #endif
     }

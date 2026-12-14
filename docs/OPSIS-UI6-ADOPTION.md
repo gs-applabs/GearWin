@@ -47,3 +47,6 @@ The exact immutable public WPF binary and manifest/license are now retained in t
 
 ## CORE PASS30 — exact vendored identity
 The current GearWin DLL and manifest match the public delivery Git blobs byte-for-byte (DLL 98dffb9006d9075bab9b2983c9d951feae027ab4, manifest ca241acea72270b7e85ddcaf5ea490495dace4ad). Added source regression for manifest provenance, pinned SHA256, file size, assembly identity, and loaded framework in candidate mode. Native test execution and production promotion remain separate.
+
+## Exclusive closure 03/06 — production-reference preparation
+Use `dotnet build wpf/OptimizerWpf/OptimizerWpf.csproj -c Release -p:OpsisWpfProduction=true` or the corresponding test project with the same property. This is a build-only preparation mode: exact vendored Unified .NET 11 DLL and pinned SHA256, no legacy/external path or QA/certification combination. The mode is embedded in host and test metadata; the resource loader checks the exact application-local file before resolving the provider type and validates loaded location, identity, framework and digest again. The existing publication gate remains unconditional for every shared mode; independent acceptance must be recorded before a reviewed source change enables packaging. No runtime execution or publication is claimed.

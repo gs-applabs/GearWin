@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Windows;
 
@@ -28,7 +29,11 @@ public sealed class OpsisSharedResources : ResourceDictionary
     public OpsisSharedResources()
     {
 #if OPSIS_WPF_CANDIDATE
-        ValidateSharedAssembly(typeof(Opsis.UI.Wpf.ThemeScope).Assembly, typeof(OpsisSharedResources).Assembly);
+        var host = typeof(OpsisSharedResources).Assembly;
+        // Check the file beside the host before resolving the provider type.
+        // The separate non-inlined method avoids an eager direct type reference here.
+        ValidateSharedFile(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll"), host);
+        LoadAndValidateSharedAssembly(host);
         var palette = Load("/Opsis.UI.Wpf;component/Themes/opsis-ui6-midnight.xaml");
         var controls = Load("/Opsis.UI.Wpf;component/Themes/Controls.xaml");
         OpsisResourceContract.Validate(palette, OpsisResourceContract.RequiredPalette(true));
@@ -51,14 +56,35 @@ public sealed class OpsisSharedResources : ResourceDictionary
         expectedHash is { Length: 64 } && expectedHash.All(Uri.IsHexDigit) &&
         string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase);
 
+    private static string? ExpectedHash(Assembly host) =>
+        host.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(item => item.Key == "OpsisWpfAdmittedHash")?.Value;
+
+    internal static void ValidateSharedFile(string path, Assembly host)
+    {
+        var expected = ExpectedHash(host);
+        using var stream = File.OpenRead(path);
+        var actual = Convert.ToHexString(SHA256.HashData(stream));
+        if (expected is not { Length: 64 } || !expected.All(Uri.IsHexDigit) ||
+            !string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Shared WPF file does not match the admitted SHA256.");
+    }
+
+#if OPSIS_WPF_CANDIDATE
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void LoadAndValidateSharedAssembly(Assembly host) =>
+        ValidateSharedAssembly(typeof(Opsis.UI.Wpf.ThemeScope).Assembly, host);
+#endif
+
     internal static void ValidateSharedAssembly(Assembly shared, Assembly host)
     {
-        var expected = host.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(item => item.Key == "OpsisWpfAdmittedHash")?.Value;
+        var expected = ExpectedHash(host);
         var identity = shared.GetName();
         var framework = shared.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
-        if (string.IsNullOrEmpty(shared.Location))
-            throw new InvalidOperationException("Shared WPF assembly has no verifiable file location.");
+        if (string.IsNullOrEmpty(shared.Location) ||
+            !string.Equals(Path.GetFullPath(shared.Location),
+                Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll")), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Shared WPF assembly is not loaded from the verified application output.");
         using var stream = File.OpenRead(shared.Location);
         var actual = Convert.ToHexString(SHA256.HashData(stream));
         if (!MatchesSharedIdentity(identity.Name, identity.Version, framework, expected, actual))
