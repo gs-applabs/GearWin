@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text;
 
 namespace OptimizerWpf.Services
 {
@@ -14,59 +14,125 @@ namespace OptimizerWpf.Services
     {
         private static readonly SemaphoreSlim BackupGate = new(1, 1);
 
-        public static async Task<(bool Success, string Output)> StartSystemImageBackupAsync(string targetDrive)
-        {
-            if (!IsDriveLetter(targetDrive))
-                return (false, "Select a local backup volume.");
+        internal sealed record BackupTarget(string Drive, string VolumeGuid, uint DiskNumber, string Label);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetVolumeNameForVolumeMountPoint(string mount, StringBuilder volume, uint length);
+
+        internal static string NormalizeDrive(string? drive)
+        {
+            if (drive == null || drive.Length != 2 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':')
+                throw new ArgumentException("Select a local backup volume.");
+            return char.ToUpperInvariant(drive[0]) + ":";
+        }
+
+        internal static string VolumeArgument(string volume)
+        {
+            const string prefix = @"\\?\Volume{";
+            if (!volume.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                !volume.EndsWith("}\\", StringComparison.Ordinal) ||
+                !Guid.TryParseExact(volume.Substring(prefix.Length, volume.Length - prefix.Length - 2), "D", out var guid) ||
+                guid == Guid.Empty)
+                throw new IOException("Invalid volume GUID.");
+            return prefix + guid.ToString("D") + "}";
+        }
+
+        private static string ReadVolumeGuid(string drive)
+        {
+            var volume = new StringBuilder(128);
+            if (!GetVolumeNameForVolumeMountPoint(drive + "\\", volume, (uint)volume.Capacity))
+                throw new IOException("Could not identify the selected volume.", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+            return VolumeArgument(volume.ToString());
+        }
+
+        private static BackupTarget PrepareTarget(string drive)
+        {
+            drive = NormalizeDrive(drive);
+            string identity = ReadVolumeGuid(drive);
+            var disk = SeparateBackupDisk(drive) ?? throw new IOException(
+                "The backup volume must be on a separate physical disk from the Windows and boot partitions.");
+            var volume = new DriveInfo(drive);
+            if (!volume.IsReady || !string.Equals(volume.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("System image backup requires a ready NTFS destination.");
+            if (StorageTemperatureService.ResolveDiskNumber(drive) != disk)
+                throw new IOException("The backup volume physical identity could not be independently confirmed.");
+            var label = volume.VolumeLabel;
+            if (ReadVolumeGuid(drive) != identity) throw new IOException("Backup volume changed during identification.");
+            return new BackupTarget(drive, identity, disk, label);
+        }
+
+        internal static Task<BackupTarget> PrepareTargetAsync(string drive) => Task.Run(() => PrepareTarget(drive));
+
+        internal static bool SameTarget(BackupTarget expected, BackupTarget actual) =>
+            expected.Drive == actual.Drive && expected.VolumeGuid == actual.VolumeGuid &&
+            expected.DiskNumber == actual.DiskNumber && expected.Label == actual.Label;
+
+        internal static async Task<(bool Success, string Output)> StartSystemImageBackupAsync(BackupTarget target)
+        {
             if (!await BackupGate.WaitAsync(0))
-                return (false, "A system image backup is already running.");
+                return (false, LanguageService.T("Bkp_AlreadyRunning"));
 
             try
             {
-                if (!await Task.Run(() => IsSeparateBackupDisk(targetDrive)))
-                    return (false, "The backup volume must be on a separate physical disk from the Windows and boot partitions.");
+                using var lease = await GearWinCore.EnterAsync(CoreWork.Backup);
+                if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
+                    return (false, LanguageService.T("Bkp_VolumeChanged"));
 
-                // Capture a baseline. A readable catalog may contain only older images.
-                var previous = await RunAsync("get", "versions", $"-backupTarget:{targetDrive}");
-                var backup = await RunAsync("start", "backup", $"-backupTarget:{targetDrive}", "-allCritical", "-vssCopy", "-quiet");
+                // Capture catalog IDs before backup; an unreadable baseline is not proof of no backups.
+                var previous = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
+                if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
+                    return (false, LanguageService.T("Bkp_VolumeChangedBaseline"));
+
+                // wbadmin accepts a volume GUID for the backup target. Do not rely on a
+                // drive letter that can be reassigned by Windows while the job is queued.
+                var backup = await RunBackupAsync("start", "backup", "-backupTarget:" + target.VolumeGuid,
+                    "-allCritical", "-vssCopy", "-quiet");
                 if (!backup.Success) return backup;
-                var catalog = await RunAsync("get", "versions", $"-backupTarget:{targetDrive}");
-                if (!catalog.Success || string.IsNullOrWhiteSpace(catalog.Output))
-                    return (false, "Windows Backup reported success but the image catalog cannot be read. " +
-                        "Do not assume recovery is possible. " + catalog.Output);
-                if (!HasNewCatalogVersion(previous.Success ? previous.Output : null, catalog.Output))
-                    return (false, "Backup completed but a NEW catalog version could not be verified. " +
-                        "Do not assume this run produced a restorable image. " + catalog.Output);
-                return (true, "A NEW Windows Backup catalog version was detected. " +
-                    "Actual Windows Recovery Environment restore/UEFI boot is not yet validated.\n" + catalog.Output);
+                if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
+                    return (false, LanguageService.T("Bkp_IdentityChanged"));
+                var catalog = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
+                if (!SameTarget(target, await PrepareTargetAsync(target.Drive)) ||
+                    !catalog.Success || string.IsNullOrWhiteSpace(catalog.Output))
+                    return (false, LanguageService.T("Bkp_CatalogUnchecked") + " " + catalog.Output);
+                if (!previous.Success || !HasNewCatalogVersion(previous.Output, catalog.Output))
+                    return (false, LanguageService.T("Bkp_NoNewId") + "\n" + catalog.Output);
+                return (true, LanguageService.T("Bkp_NewId") + "\n" + catalog.Output);
             }
-            catch (Exception ex) when (ex is ManagementException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            catch (Exception ex) when (ex is ManagementException or IOException or UnauthorizedAccessException or
+                System.Runtime.InteropServices.COMException or ArgumentException or OperationCanceledException or TimeoutException)
             {
                 return (false, ex.Message);
             }
-            finally
-            {
-                BackupGate.Release();
-            }
+            finally { BackupGate.Release(); }
         }
 
-        public static Task<(bool Success, string Output)> GetBackupVersionsAsync(string targetDrive) =>
-            IsDriveLetter(targetDrive)
-                ? RunAsync("get", "versions", $"-backupTarget:{targetDrive}")
-                : Task.FromResult((false, "Select a local backup volume."));
+        public static async Task<(bool Success, string Output)> GetBackupVersionsAsync(string targetDrive)
+        {
+            if (!await BackupGate.WaitAsync(0)) return (false, LanguageService.T("Bkp_QueryActive"));
+            try
+            {
+                var drive = NormalizeDrive(targetDrive);
+                var identity = ReadVolumeGuid(drive);
+                var result = await RecoveryMetadataProbe.CatalogAsync(drive);
+                return ReadVolumeGuid(drive) == identity ? result : (false, "Catalog volume changed during query.");
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return (false, ex.Message);
+            }
+            finally { BackupGate.Release(); }
+        }
 
-        private static bool IsDriveLetter(string drive) =>
-            drive.Length == 2 && char.IsAsciiLetter(drive[0]) && drive[1] == ':';
-
-        private static bool IsSeparateBackupDisk(string targetDrive)
+        private static uint? SeparateBackupDisk(string targetDrive)
         {
             var volume = new DriveInfo(targetDrive);
             if (!volume.IsReady || volume.DriveType is not (DriveType.Fixed or DriveType.Removable))
-                return false;
+                return null;
 
-            using var searcher = new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage",
-                "SELECT DiskNumber, DriveLetter, IsBoot, IsSystem FROM MSFT_Partition");
+            using var searcher = new ManagementObjectSearcher(new ManagementScope(@"root\Microsoft\Windows\Storage"),
+                new ObjectQuery("SELECT DiskNumber, DriveLetter, IsBoot, IsSystem FROM MSFT_Partition"),
+                new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true });
             using var partitions = searcher.Get();
             var criticalDisks = new HashSet<uint>();
             uint? targetDisk = null;
@@ -75,8 +141,8 @@ namespace OptimizerWpf.Services
             {
                 using (partition)
                 {
-                    if (partition["DiskNumber"] is not uint disk)
-                        continue;
+                    if (partition["DiskNumber"] is not uint disk || partition["IsBoot"] is not bool || partition["IsSystem"] is not bool)
+                        return null;
 
                     bool boot = partition["IsBoot"] is true;
                     bool system = partition["IsSystem"] is true;
@@ -95,26 +161,46 @@ namespace OptimizerWpf.Services
                     if (char.ToUpperInvariant(letter) == char.ToUpperInvariant(targetDrive[0]))
                     {
                         if (targetDisk is not null)
-                            return false;
+                            return null;
                         targetDisk = disk;
                     }
                 }
             }
-            return bootFound && systemFound && targetDisk is uint number && !criticalDisks.Contains(number);
+            var systemDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+            uint? windowsDisk = systemDrive == null ? null : StorageTemperatureService.ResolveDiskNumber(systemDrive);
+            return bootFound && systemFound && windowsDisk.HasValue && criticalDisks.Contains(windowsDisk.Value) &&
+                targetDisk is uint number && !criticalDisks.Contains(number) && number != windowsDisk.Value ? number : null;
         }
 
-        // Pure helper: compare before/after catalogs, not only nonempty output. Localization
-        // of wbadmin output differs across languages, so equality is intentionally generic.
-        public static bool HasNewCatalogVersion(string? before, string? after)
+        // Microsoft documents version identifiers as MM/DD/YYYY-HH:MM. Compare
+        // actual IDs, not changed headers, whitespace, removal of old versions or error text.
+        // An unknown/empty baseline is deliberately inconclusive, including first backup.
+        internal static HashSet<string> CatalogIdentifiers(string? output)
         {
-            if (string.IsNullOrWhiteSpace(after)) return false;
-            static string Normalize(string value) => string.Join("\n", value.Split('\n')
-                .Select(line => line.Trim()).Where(line => line.Length > 0));
-            return string.IsNullOrWhiteSpace(before) ||
-                !string.Equals(Normalize(before), Normalize(after), StringComparison.OrdinalIgnoreCase);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (string.IsNullOrWhiteSpace(output) || output.Contains("[Output truncated]", StringComparison.Ordinal))
+                return ids;
+            foreach (var line in output.Split('\n'))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(line.Trim(),
+                    @"^[^:]+:\s*(\d{2}/\d{2}/\d{4}-\d{2}:\d{2})$");
+                if (match.Success && DateTime.TryParseExact(match.Groups[1].Value, "MM/dd/yyyy-HH:mm",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                    ids.Add(match.Groups[1].Value);
+            }
+            return ids;
         }
 
-        private static async Task<(bool Success, string Output)> RunAsync(params string[] arguments)
+        internal static bool HasNewCatalogVersion(string? before, string? after)
+        {
+            var old = CatalogIdentifiers(before);
+            var current = CatalogIdentifiers(after);
+            if (old.Count == 0 || current.Count == 0) return false;
+            current.ExceptWith(old);
+            return current.Count != 0;
+        }
+
+        private static async Task<(bool Success, string Output)> RunBackupAsync(params string[] arguments)
         {
             var startInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wbadmin.exe"))
             {
@@ -129,46 +215,12 @@ namespace OptimizerWpf.Services
             try
             {
                 using var process = Process.Start(startInfo);
-                if (process is null) return (false, "Windows Backup could not be started.");
-                // Bounded capture prevents large backup status logs from consuming RAM.
-                static async Task<string> ReadBoundedAsync(StreamReader reader)
-                {
-                    const int maxCharacters = 65536;
-                    var buffer = new char[4096];
-                    var output = new StringBuilder();
-                    bool truncated = false;
-                    int count;
-                    while ((count = await reader.ReadAsync(buffer.AsMemory())) != 0)
-                    {
-                        int allowed = Math.Min(count, maxCharacters - output.Length);
-                        if (allowed > 0) output.Append(buffer, 0, allowed);
-                        if (allowed < count) truncated = true;
-                    }
-                    if (truncated) output.Append("\n[Output truncated; see Windows event logs for details.]");
-                    return output.ToString();
-                }
-                var stdout = ReadBoundedAsync(process.StandardOutput);
-                var stderr = ReadBoundedAsync(process.StandardError);
-                bool isBackup = arguments.Length >= 2 && arguments[0] == "start" && arguments[1] == "backup";
-                if (isBackup)
-                {
-                    // A backup can legitimately take hours. Do not force-kill live imaging.
-                    await process.WaitForExitAsync();
-                }
-                else
-                {
-                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-                    try { await process.WaitForExitAsync(deadline.Token); }
-                    catch (OperationCanceledException)
-                    {
-                        if (!process.HasExited) process.Kill(entireProcessTree: true);
-                        await process.WaitForExitAsync();
-                        await Task.WhenAll(stdout, stderr);
-                        return (false, "Windows Backup metadata query exceeded 90 seconds.");
-                    }
-                }
-                var outputs = await Task.WhenAll(stdout, stderr);
-                return (process.ExitCode == 0, string.Join("\n", outputs).Trim());
+                if (process is null)
+                    return (false, LanguageService.T("Bkp_NotStarted"));
+                var stdout = HealthCleanupService.ReadBoundedOutputAsync(process.StandardOutput, 32768);
+                var stderr = HealthCleanupService.ReadBoundedOutputAsync(process.StandardError, 32768);
+                await process.WaitForExitAsync();
+                return (process.ExitCode == 0, (await stdout + await stderr).Trim());
             }
             catch (System.ComponentModel.Win32Exception ex)
             {

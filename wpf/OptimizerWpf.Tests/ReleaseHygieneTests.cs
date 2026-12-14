@@ -41,8 +41,10 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("GearWin - Complete PC Care", v.ProductName);
                 Assert.Contains("gs-applabs", v.LegalCopyright);
                 Assert.False(string.IsNullOrWhiteSpace(v.FileDescription));
-                Assert.Matches(@"^\d+\.\d+\.\d+\.0$", v.FileVersion);
-                Assert.StartsWith(v.FileVersion!.Substring(0, v.FileVersion.Length - 2), v.ProductVersion);
+                Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", v.FileVersion);
+                var expected = typeof(OptimizerWpf.MainWindow).Assembly.GetName().Version!;
+                Assert.Equal(expected, Version.Parse(v.FileVersion!));
+                Assert.StartsWith(expected.ToString(3), v.ProductVersion);
             }
         }
 
@@ -50,7 +52,7 @@ namespace OptimizerWpf.Tests
         public void BuildOutputHasNoPersonalDataOrLocalPaths()
         {
             var problems = new List<string>();
-            foreach (var f in new[] { "GearWin.dll", "GearWin.exe", "GearWin.deps.json", "GearWin.runtimeconfig.json" }.Select(n => Path.Combine(AppDir(), n)).Where(File.Exists))
+            foreach (var f in new[] { "GearWin.dll", "GearWin.exe", "GearWin.deps.json", "GearWin.runtimeconfig.json", "GearWin.Migration.Core.dll" }.Select(n => Path.Combine(AppDir(), n)).Where(File.Exists))
                 problems.AddRange(Hits(f));
             // der publish-Ordner (falls vorhanden): exe/dll/json, keine PDB
             var publish = Path.Combine(Root(), "wpf", "OptimizerWpf", "publish", "win-x64");
@@ -60,6 +62,17 @@ namespace OptimizerWpf.Tests
                 Assert.Empty(Directory.EnumerateFiles(publish, "*.pdb", SearchOption.AllDirectories));
             }
             Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(20)));
+        }
+
+        [Fact]
+        public void ShippedMigrationProjectsMapTheBuildFolderAway()
+        {
+            foreach (var name in new[] { "GearWin.Migration.Core", "GearWin.Migration.Cli" })
+            {
+                var project = File.ReadAllText(Path.Combine(Root(), "migration", name, name + ".csproj"));
+                Assert.Contains("<PathMap>$(MSBuildProjectDirectory)=/src/" + name + "</PathMap>", project);
+                Assert.Contains("<DebugType>none</DebugType>", project);
+            }
         }
 
         [Fact]

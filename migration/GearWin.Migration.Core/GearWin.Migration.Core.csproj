@@ -3,5 +3,20 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>7.1.0</Version>
+    <FileVersion>7.1.0.2</FileVersion>
   </PropertyGroup>
+
+  <!-- Shipped files must not carry the build machine's folders, and releases carry no PDB. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src/GearWin.Migration.Core</PathMap>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="GearWin.Migration.Tests" />
+  </ItemGroup>
 </Project>

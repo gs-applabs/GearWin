@@ -103,6 +103,20 @@ namespace OptimizerWpf.Tests
 
         private static OncePerVersionStore TempStore() => new(Path.Combine(Path.GetTempPath(), "gwwin_" + Guid.NewGuid().ToString("N"), "s.json"));
 
+        [Theory]
+        [InlineData(true, false, false)]
+        [InlineData(false, false, false)]
+        [InlineData(false, true, true)]
+        public void OverlayOfferRequiresSuccessfulVisibleShow(bool fails, bool visible, bool expected)
+        {
+            int cleanups = 0;
+            bool result = StartupGuideCoordinator.TryShowOverlay(
+                () => { if (fails) throw new InvalidOperationException("closed owner"); },
+                () => visible, () => cleanups++);
+            Assert.Equal(expected, result);
+            Assert.Equal(expected ? 0 : 1, cleanups);
+        }
+
         [Fact]
         public void WelcomeGuideTextFitsInEveryLanguageAndPage()
         {
@@ -150,7 +164,9 @@ namespace OptimizerWpf.Tests
                     var s = new SuiteShowcaseWindow(main, probe, allowNetwork: false);
                     s.Show(); Pump(s); Pump(s);
                     var ctx = $"suite/{lang}";
-                    if (s.CardCount != 7) problems.Add($"{ctx}: {s.CardCount} cards");
+                    if (s.CardCount != 6) problems.Add($"{ctx}: {s.CardCount} cards");
+                    Assert.NotNull(Descendants<TextBlock>(s).FirstOrDefault(t => t.Name == "Status_mediasuite"));
+                    Assert.NotNull(Descendants<TextBlock>(s).FirstOrDefault(t => t.Name == "Status_chronikologio"));
                     problems.AddRange(UiClippingProbeTests.FindClippedButtonText(s, ctx));
                     problems.AddRange(TextProblems(s, ctx));
                     // η κάρτα της ίδιας της εφαρμογής: «Εδώ είστε», χωρίς κουμπί εγκατάστασης

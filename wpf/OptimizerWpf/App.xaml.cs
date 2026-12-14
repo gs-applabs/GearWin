@@ -24,7 +24,7 @@ public partial class App : Application
     // τα δύο σημεία (ο installer/VerHist ενημερώνονταν σωστά, αυτά όχι). Τώρα διαβάζεται μία φορά εδώ,
     // από το πραγματικό AssemblyVersion (που ΠΑΝΤΑ ταιριάζει με το <Version>, βλ. csproj) - αδύνατο να
     // ξαναμείνει stale σε μελλοντικά version bumps.
-    public static string DisplayVersion { get; } = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)}";
+    public static string DisplayVersion { get; } = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!}";
 
     // 6.9.1 - προσβασιμότητα: οι διακόπτες (ToggleSwitchStyle) δεν έχουν δικό τους κείμενο· τους δίνουμε όνομα από την ετικέτα της ίδιας γραμμής
     // (πρώτο μη-κενό TextBlock σε κάποιον από τους 4 πρώτους γονείς), εκτός αν ο προγραμματιστής όρισε ήδη AutomationProperties.Name.
@@ -82,6 +82,7 @@ public partial class App : Application
     }
 
     private static System.Threading.Mutex? _singleInstanceMutex;
+    private static System.Threading.Mutex? _introMutex;
     private static DateTime _lastErrorDialog = DateTime.MinValue;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -91,21 +92,23 @@ public partial class App : Application
         // πρέπει να τρέξει η κανονική εκκίνηση (tray, ενημερώσεις, single-instance mutex). Πριν, με ήδη τρέχον GearWin το
         // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
         if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
-        Services.CrashLogService.Install();
-
-        // Optional post-install introduction (installer [Run]): only the video window - no mutex, tray, settings, theme or network.
-        var introIdx = Array.IndexOf(e.Args, "--installer-intro");
-        if (introIdx >= 0)
+        // Installer-only playback, before main application startup or services.
+        var intro = Array.IndexOf(e.Args, "--installer-intro");
+        if (intro >= 0)
         {
             try
             {
-                MainWindow = new IntroWindow(introIdx + 1 < e.Args.Length ? e.Args[introIdx + 1] : null);
                 ShutdownMode = ShutdownMode.OnMainWindowClose;
+                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName); // held until this process ends
+                MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
                 MainWindow.Show();
             }
-            catch { Shutdown(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(); }
             return;
         }
+        Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
+        Services.PowerShellModulePath.RestrictForElevatedProcess();
+        Services.CrashLogService.Install();
 
         // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.
         // installer/OptimizerWpf.iss, TweakService.RestoreAllTrackedTweaks) - ρητό αίτημα χρήστη:
@@ -116,12 +119,12 @@ public partial class App : Application
         // 6.9.9: δοκιμή installer-e2e της ΠΡΑΓΜΑΤΙΚΗΣ διαδρομής ενημέρωσης (LaunchInstallerAfterExit) πάνω σε τρέχουσα εφαρμογή. Μόνο σε GitHub runner
         // (GITHUB_ACTIONS=true) και μόνο για αρχείο μέσα στον προστατευμένο φάκελο ενημέρωσης (εγγράψιμος μόνο από admin) - όχι gadget ανύψωσης.
         var e2eIdx = Array.IndexOf(e.Args, "--e2e-self-update");
-        if (e2eIdx >= 0 && e2eIdx + 1 < e.Args.Length && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        if (e2eIdx >= 0 && e2eIdx + 2 < e.Args.Length && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
             var file = System.IO.Path.GetFullPath(e.Args[e2eIdx + 1]);
             if (file.StartsWith(System.IO.Path.GetFullPath(Services.SelfUpdateService.UpdateDir) + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(file))
             {
-                Services.SelfUpdateService.LaunchInstallerAfterExit(file);
+                Services.SelfUpdateService.LaunchCiFixture(file, e.Args[e2eIdx + 2]);
                 // όπως η πραγματική ροή, η εφαρμογή μένει ζωντανή λίγο: ο installer πρέπει να τη βρει και να την κλείσει ο ίδιος
                 var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(180) };
                 t.Tick += (_, _) => Shutdown();
@@ -149,8 +152,10 @@ public partial class App : Application
         // (βλ. OptimizationView) - ίδιο μοτίβο headless-run με το --reset-tweaks παραπάνω, καμία οθόνη.
         if (e.Args.Contains("--auto-maintenance"))
         {
-            try { Services.AdvancedToolsService.RunScheduledMaintenance(); } catch { }
-            Shutdown();
+            int exitCode;
+            try { exitCode = Services.AdvancedToolsService.RunScheduledMaintenance(); }
+            catch { exitCode = 1; }
+            Shutdown(exitCode);
             return;
         }
 
@@ -182,6 +187,7 @@ public partial class App : Application
         // Single-instance: η αυτόματη εκκίνηση με τα Windows (--tray) + μια χειροκίνητη εκκίνηση έδιναν ΔΥΟ
         // διεργασίες — διπλά tray icons, διπλά timers/ειδοποιήσεις, και σύγκρουση στο ETW "NT Kernel Logger".
         // Τα headless modes παραπάνω (--reset-tweaks/--auto-maintenance) δεν επηρεάζονται — έχουν ήδη επιστρέψει.
+        IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30));
         _singleInstanceMutex = new System.Threading.Mutex(true, @"Local\GearWin.SingleInstance", out bool isFirstInstance);
         if (!isFirstInstance)
         {
@@ -210,8 +216,7 @@ public partial class App : Application
         // ΝΕΟ - roadmap "Αυτόματο Gaming Mode" - ξεκινά ΜΟΝΟ αν ο χρήστης το έχει ενεργοποιήσει
         // ρητά (Βελτιστοποίηση), σταματά καθαρά στο κλείσιμο της εφαρμογής (επαναφέρει Gaming Mode
         // αν ήταν ενεργό αυτόματα, ώστε να μη μείνει "κολλημένο" μετά το κλείσιμο).
-        if (Services.AppSettingsService.Current.AutoGamingModeEnabled) Services.AutoGamingModeService.Start();
-        Exit += (_, _) => Services.AutoGamingModeService.Stop();
+
 
         // ΝΕΟ - roadmap "Κίνηση δικτύου ανά εφαρμογή" (v4.3.5) - δίχτυ ασφαλείας. Το NetworkView ήδη
         // σταματά το ETW session στο Unloaded (αλλαγή καρτέλας), αλλά αν ο χρήστης κλείσει ΟΛΟΚΛΗΡΗ
@@ -276,6 +281,7 @@ public partial class App : Application
         }
 
         // ΝΕΟ - roadmap "Mini widget / system tray live view" - ενεργό όσο τρέχει η εφαρμογή.
+        Exit += (_, _) => Services.GearWinCore.Stop();
         Services.TrayIconService.Start(main);
         Exit += (_, _) => Services.TrayIconService.Stop();
 
@@ -283,46 +289,26 @@ public partial class App : Application
         // υπάρχουν διαθέσιμες ενημερώσεις εφαρμογών/οδηγών, ακόμα κι όταν η εφαρμογή είναι
         // ελαχιστοποιημένη στο tray - βλ. Services/UpdateNotificationService.cs. Μετά το
         // TrayIconService.Start παραπάνω, αφού το ShowUpdateBalloon χρειάζεται το NotifyIcon έτοιμο.
-        Services.UpdateNotificationService.Start();
-        Exit += (_, _) => Services.UpdateNotificationService.Stop();
-
-        // 6.6.0 - ειδοποίηση νέας έκδοσης GearWin (balloon): πρώτος έλεγχος ~30 s μετά την εκκίνηση, μετά κάθε 24 ώρες.
         Services.PerformanceProfileService.LogStartup();
         Services.PerformanceProfileService.StartGovernor();
         Exit += (_, _) => Services.PerformanceProfileService.StopGovernor();
-        Services.ReleaseCheckService.Start();
-        Exit += (_, _) => Services.ReleaseCheckService.Stop();
+        Exit += (_, _) => Services.SensorService.Close();
+        Exit += (_, _) => Services.SharedTelemetryService.Stop();
 
-        // ΝΕΟ (6.1.0) - ειδοποιήσεις θερμοκρασίας/S.M.A.R.T. (ρυθμίζονται στο Κέντρο Συντήρησης).
-        Services.AlertService.Start();
-        Exit += (_, _) => Services.AlertService.Stop();
-
-        // ΝΕΟ - REQ-570-02 - όταν ξεκινά αυτόματα στο tray, άμεσος έλεγχος ενημερώσεων (ΟΧΙ αναμονή
-        // για το πρώτο tick του περιοδικού timer, βλ. UpdateNotificationService.Start) ώστε το
-        // balloon (αν βρεθούν ενημερώσεις) και η κάρτα "Ενημερώσεις Συστήματος" της Αρχικής να
-        // ενημερωθούν αμέσως, ίδιο RunCheckAsync με το κουμπί "Έλεγχος Τώρα" των Ρυθμίσεων.
-        // 6.1.0 - έλεγχος ενημερώσεων σε ΚΑΘΕ εκκίνηση (όχι μόνο --tray), με αναμονή δικτύου και ειδοποίηση.
-        _ = Services.UpdateNotificationService.StartupCheckAsync();
-
-        // 6.1.0 - μετανάστευση της "εκκίνηση με τα Windows" από το μη-λειτουργικό Run key σε εργασία Task Scheduler.
-        _ = Services.SystemService.EnsureLaunchTaskAsync();
-
-        // ΝΕΟ - roadmap "Widget επιφάνειας εργασίας" - ξεκινά ΜΟΝΟ αν ο χρήστης το έχει ενεργοποιήσει
-        // ρητά (Ρυθμίσεις Εμφάνισης), ίδιο μοτίβο με το AutoGamingModeEnabled παραπάνω.
-        if (Services.AppSettingsService.Current.DesktopWidgetEnabled) Services.DesktopWidgetService.Start();
-        Exit += (_, _) => Services.DesktopWidgetService.Stop();
-
-        // ΝΕΟ - roadmap "Αναζητήσιμο ιστορικό clipboard" (ρητό αίτημα χρήστη) - ενεργό ΠΑΝΤΑ όσο τρέχει
-        // η εφαρμογή (ίδιο μοτίβο με το TrayIconService παραπάνω, ΟΧΙ προαιρετικό όπως το Desktop
-        // Widget) - το global hotkey (Win+Shift+V) πρέπει να δουλεύει από την πρώτη εκκίνηση χωρίς να
-        // χρειάζεται ρητή ενεργοποίηση, ίδιο πνεύμα με τα υπόλοιπα "πάντα διαθέσιμα" tray/system
-        // χαρακτηριστικά.
-        Services.ClipboardManagerService.Start(main);
         Services.ClipboardManagerService.HotkeyPressed += () =>
         {
-            main.Dispatcher.Invoke(() => new Views.ClipboardHistoryWindow().Show());
+            main.Dispatcher.Invoke(() => Views.ClipboardHistoryWindow.ShowFor());
         };
-        Exit += (_, _) => Services.ClipboardManagerService.Stop();
+        // One preference-driven lifecycle, deferred until the initial shell can render.
+        main.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            Services.CoreFeatureLifecycle.Start(main);
+            if (Services.AppSettingsService.Current.LaunchWithWindowsToTray)
+                _ = Services.SystemService.EnsureLaunchTaskAsync();
+        }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Exit += (_, _) => Services.CoreFeatureLifecycle.Stop();
+        Services.SystemLifecycleService.Start(this);
+        Exit += (_, _) => Services.SystemLifecycleService.Stop();
     }
 }
 

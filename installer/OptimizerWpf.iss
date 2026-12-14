@@ -19,7 +19,7 @@
 #if Ver < EncodeVer(7,0,0)
   #error GearWin needs Inno Setup 7 or newer (an older compiler writes an older uninstaller that an upgrade keeps; see CHANGELOG 6.9.5)
 #endif
-#define MyAppVersion "7.0.0"
+#define MyAppVersion "7.1.0.3"
 #define MyAppPublisher "gs-applabs"
 #define MyAppURL "https://github.com/gs-applabs/GearWin"
 ; ΝΕΟ - ρητό αίτημα χρήστη: "το όνομα του exe να προσαρμοστεί στο όνομα της εφαρμογής" - πρέπει να
@@ -40,9 +40,10 @@ AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
-VersionInfoVersion={#MyAppVersion}.0
+VersionInfoVersion=7.1.0.3
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion={#MyAppVersion}
+VersionInfoProductVersion=7.1.0.3
+VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoCopyright=Copyright (c) 2026 gs-applabs
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
@@ -57,9 +58,13 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\wpf\OptimizerWpf\AppIcon.ico
-; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.py
-WizardImageFile=wizard\large-100.bmp,wizard\large-125.bmp,wizard\large-150.bmp,wizard\large-200.bmp
-WizardSmallImageFile=wizard\small-100.bmp,wizard\small-125.bmp,wizard\small-150.bmp,wizard\small-200.bmp
+; 6.9.0: εικόνες wizard με το εικονίδιο του GearWin (δεν έχουν κείμενο - ο installer είναι σε 14 γλώσσες)· βλ. make_wizard_images.mjs
+WizardImageFile=wizard-product-light.png
+WizardImageFileDynamicDark=wizard-product-dark.png
+WizardSmallImageFile=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
+WizardSmallImageFileDynamicDark=wizard\small-100.png,wizard\small-125.png,wizard\small-150.png,wizard\small-200.png
+WizardSmallImageBackColor=none
+WizardSmallImageBackColorDynamicDark=none
 DisableWelcomePage=no
 
 ; Ρητό αίτημα χρήστη: "είναι δωρεάν εφαρμογή με άδεια ανοιχτού κώδικα, ουδεμία ευθύνη φέρει η
@@ -94,6 +99,7 @@ Name: "chinese"; MessagesFile: "Chinese.isl"; LicenseFile: "license_zh.txt"; Inf
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"; LicenseFile: "license_ja.txt"; InfoBeforeFile: "app_description_ja.txt"
 Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"; LicenseFile: "license_pt.txt"; InfoBeforeFile: "app_description_pt.txt"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"; LicenseFile: "license_ko.txt"; InfoBeforeFile: "app_description_ko.txt"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"; LicenseFile: "license_tr.txt"; InfoBeforeFile: "app_description_tr.txt"
 
 ; Σελίδα "Πρόσθετες Εργασίες" του wizard - το checkbox της συντόμευσης στην Επιφάνεια Εργασίας
 ; είναι επιλεγμένο από προεπιλογή (ίδια σύμβαση με τα περισσότερα επαγγελματικά installers), ο
@@ -117,8 +123,15 @@ Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription
 ; installer (η ιδέα του χρήστη για αργότερα) θα ήταν μια ΔΕΥΤΕΡΗ, μικρότερη διανομή πάνω σε αυτό εδώ
 ; το ίδιο μηχανισμό - όχι απαραίτητο ακόμα, μπορεί να προστεθεί όποτε χρειαστεί.
 [Files]
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
+; replacesameversion: a file with an unchanged version number but other contents is replaced too.
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.
+
+[InstallDelete]
+; Replaced by intro.mp4 (plays without codec add-ons); an upgrade would otherwise keep the old file.
+Type: files; Name: "{app}\Assets\intro\intro.webm"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -126,6 +139,8 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; Mandatory post-copy intro; no checkbox, no dependency on optional startup registration.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser
 ; ΝΕΟ - αν επιλέχθηκε το "startwithwindows" task, γράφει το LaunchWithWindowsToTray flag στο
 ; AppSettings.json ΠΡΙΝ την πρώτη εκκίνηση - η ίδια η εφαρμογή (SystemService.EnsureLaunchTaskAsync,
 ; τρέχει σε ΚΑΘΕ εκκίνηση) δημιουργεί τότε την πραγματική εργασία Task Scheduler μόνη της, ίδια
@@ -133,10 +148,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
-; Optional OPSIS introduction: no nowait, so it finishes (or is skipped, 22 s at most) before the app starts. GearWin requires elevation,
-; therefore runascurrentuser (the setup's elevated token) instead of runasoriginaluser, which cannot start an elevated program.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Description: "{cm:IntroDescription}"; Flags: postinstall skipifsilent runascurrentuser
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; The program requires administrator rights. A postinstall entry starts as the non-elevated original user by default,
+; which fails with error 740, so it uses the rights the setup already has.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
 ; ΝΕΟ - ρητό αίτημα χρήστη: "έλεγξε αν υπάρχει πρόβλεψη για ορθή απεγκατάσταση/διόρθωση και επαναφορά
@@ -150,12 +164,13 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; απεγκαταστάτης (PrivilegesRequired=admin) όσο και το ίδιο το exe (app.manifest) απαιτούν ήδη admin -
 ; καμία επιπλέον προτροπή UAC αφού ο γονικός απεγκαταστάτης είναι ήδη elevated.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--reset-tweaks"; Flags: runhidden waituntilterminated; Check: ShouldResetTweaks; RunOnceId: "ResetTweaks"
-
 ; 6.1.0 - αφαίρεση των εργασιών Task Scheduler που δημιουργεί η εφαρμογή (εκκίνηση με τα Windows,
 ; εβδομαδιαία συντήρηση) - αλλιώς θα έμεναν να δείχνουν σε exe που δεν υπάρχει πια. Σφάλμα (η εργασία
 ; δεν υπάρχει) αγνοείται σιωπηλά.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""GearWin\Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelAutostartTask"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMaintenance"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelMaintTask"
+; The nightly update task stayed behind after an uninstall. Delayed-start tasks of the user's own programs are kept.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_NightlyUpdates"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelUpdateTask"
 
 ; ΣΗΜΕΙΩΣΗ ("διόρθωση"): το Inno Setup δεν έχει ξεχωριστή λειτουργία "Repair" σαν το MSI - η καθιερωμένη
 ; πρακτική του (και αυτή που υποστηρίζεται ήδη εδώ χωρίς επιπλέον κώδικα) είναι η επανεκτέλεση του ΙΔΙΟΥ
@@ -164,19 +179,6 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_WeeklyMa
 ; πραγματικά αλλαγμένα αρχεία (όχι όλα) σε αυτό το σενάριο.
 
 [CustomMessages]
-greek.IntroDescription=Προβολή της εισαγωγής OPSIS (15 δευτ.)
-english.IntroDescription=Watch the OPSIS introduction (15 s)
-german.IntroDescription=OPSIS-Einführung ansehen (15 s)
-french.IntroDescription=Voir l'introduction OPSIS (15 s)
-arabic.IntroDescription=مشاهدة مقدمة OPSIS (15 ثانية)
-hindi.IntroDescription=OPSIS परिचय देखें (15 सेकंड)
-spanish.IntroDescription=Ver la introducción de OPSIS (15 s)
-italian.IntroDescription=Guarda l'introduzione OPSIS (15 s)
-russian.IntroDescription=Посмотреть вступление OPSIS (15 с)
-chinese.IntroDescription=观看 OPSIS 简介（15 秒）
-japanese.IntroDescription=OPSIS のイントロを見る（15 秒）
-portuguese.IntroDescription=Ver a introdução OPSIS (15 s)
-korean.IntroDescription=OPSIS 소개 보기(15초)
 
 greek.ResetPromptText=Το {#MyAppName} άλλαξε ορισμένες ρυθμίσεις των Windows (π.χ. απόρρητο, εκκίνηση, δίκτυο, απόδοση). Θέλετε να επαναφερθούν όλες αυτές οι αλλαγές στις προηγούμενες τιμές τους πριν ολοκληρωθεί η απεγκατάσταση;
 english.ResetPromptText={#MyAppName} changed some Windows settings (e.g. privacy, startup, network, performance). Do you want to restore all of these changes to their previous values before uninstalling?
@@ -191,6 +193,7 @@ chinese.ResetPromptText={#MyAppName} 更改了一些 Windows 设置（例如隐�
 japanese.ResetPromptText={#MyAppName} はいくつかの Windows 設定を変更しました（プライバシー、スタートアップ、ネットワーク、パフォーマンスなど）。アンインストールを完了する前に、これらすべての変更を以前の値に戻しますか？
 portuguese.ResetPromptText=O {#MyAppName} alterou algumas definições do Windows (por exemplo, privacidade, arranque, rede, desempenho). Deseja restaurar todas estas alterações aos seus valores anteriores antes de concluir a desinstalação?
 korean.ResetPromptText={#MyAppName}이(가) 일부 Windows 설정을 변경했습니다(예: 개인 정보 보호, 시작 프로그램, 네트워크, 성능). 제거를 완료하기 전에 이 모든 변경 사항을 이전 값으로 복원하시겠습니까?
+turkish.ResetPromptText={#MyAppName} bazı Windows ayarlarını değiştirdi (ör. gizlilik, başlangıç, ağ, performans). Kaldırmadan önce bu değişikliklerin tümünü önceki değerlerine döndürmek ister misiniz?
 
 ; ΝΕΟ - ρητό αίτημα χρήστη: "να υπάρχει η επιλογή ενημέρωση" - όταν ο installer εντοπίζει ήδη
 ; εγκατεστημένη έκδοση (μέσω του registry uninstall key, βλ. [Code] παρακάτω), η σελίδα καλωσορίσματος
@@ -209,6 +212,7 @@ chinese.UpdateDetected=检测到已安装的 {#MyAppName} 版本 %1。%n%n将更
 japanese.UpdateDetected={#MyAppName} バージョン %1 の既存のインストールが検出されました。%n%nバージョン {#MyAppVersion} に更新されます - 変更されたファイルのみがコピーされ、アプリケーション全体が最初からコピーされることはありません。
 portuguese.UpdateDetected=Foi detetada uma instalação existente do {#MyAppName} versão %1.%n%nSerá atualizada para a versão {#MyAppVersion} - apenas os ficheiros alterados serão copiados, não a aplicação inteira desde o início.
 korean.UpdateDetected={#MyAppName} 버전 %1의 기존 설치가 감지되었습니다.%n%n버전 {#MyAppVersion}(으)로 업데이트됩니다 - 변경된 파일만 복사되며, 전체 애플리케이션을 처음부터 복사하지 않습니다.
+turkish.UpdateDetected={#MyAppName} %1 sürümünün mevcut kurulumu algılandı.%n%n{#MyAppVersion} sürümüne güncellenecek; yalnızca değişen dosyalar kopyalanacak, uygulamanın tamamı yeniden kopyalanmayacaktır.
 
 ; ΝΕΟ - ρητό αίτημα χρήστη: περιγραφή του "startwithwindows" task παραπάνω, σε όλες τις 13 γλώσσες
 ; του installer wizard (ίδιο σύνολο γλωσσών με το ResetPromptText/UpdateDetected παραπάνω).
@@ -225,6 +229,7 @@ chinese.StartWithWindows=随 Windows 自动启动（最小化到系统托盘）
 japanese.StartWithWindows=Windows 起動時に自動的に開始する（タスク トレイに最小化）
 portuguese.StartWithWindows=Iniciar automaticamente com o Windows (minimizado no tabuleiro)
 korean.StartWithWindows=Windows 시작 시 자동으로 실행 (트레이로 최소화)
+turkish.StartWithWindows=Windows ile otomatik başlat (sistem tepsisine küçült)
 
 [Code]
 var

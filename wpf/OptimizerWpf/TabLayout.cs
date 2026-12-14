@@ -24,6 +24,44 @@ namespace OptimizerWpf
     //   System        = Σύστημα & Εργαλεία        (Πληροφορίες | Εργαλεία)
     // Κάθε προβολή δηλώνει ποια ΚΑΡΤΑ ανήκει σε ποια ενότητα (Sections): ο δείκτης είναι η θέση του παιδιού στη ρίζα της προβολής.
     // Το TabLayoutTests επιβεβαιώνει ότι ο πίνακας ταιριάζει με το XAML (προστέθηκε κάρτα χωρίς ενότητα = test αποτυγχάνει).
+    // Session-local bounded route history: never retain UI objects or write settings.
+    internal sealed class NavigationHistory
+    {
+        private const int Capacity = 32;
+        private readonly List<string> _routes = new();
+        private int _cursor = -1;
+        private bool _replaying;
+        internal int Count => _routes.Count;
+        internal string? Current => _cursor >= 0 ? _routes[_cursor] : null;
+
+        internal void Record(string? route)
+        {
+            if (_replaying || !TabLayout.TryResolveNavigation(route, out var tag, out var page)) return;
+            var canonical = tag + "#" + page;
+            if (Current == canonical) return;
+            if (_cursor + 1 < _routes.Count)
+                _routes.RemoveRange(_cursor + 1, _routes.Count - _cursor - 1);
+            _routes.Add(canonical);
+            if (_routes.Count > Capacity) _routes.RemoveAt(0);
+            _cursor = _routes.Count - 1;
+        }
+
+        internal bool TryMove(int direction, Func<string, bool> navigate)
+        {
+            if (_replaying || (direction != -1 && direction != 1)) return false;
+            var next = _cursor + direction;
+            if (next < 0 || next >= _routes.Count) return false;
+            _replaying = true;
+            try
+            {
+                if (!navigate(_routes[next])) return false;
+                _cursor = next;
+                return true;
+            }
+            finally { _replaying = false; }
+        }
+    }
+
     public static class TabLayout
     {
         private static readonly IReadOnlyDictionary<string, TabSubPage[]> Pages = new Dictionary<string, TabSubPage[]>
@@ -40,7 +78,7 @@ namespace OptimizerWpf
             {
                 new TabSubPage("Sub_Repair", new TabPart("Health", "Repair"), new TabPart("System", "Timeline")),
                 new TabSubPage("Sub_Performance", new TabPart("Optimization", "Modes"), new TabPart("System", "Processes"), new TabPart("Advanced", "Benchmark")),
-                new TabSubPage("Sub_Cleanup", new TabPart("Health", "Cleanup"), new TabPart("System", "Storage"), new TabPart("Advanced", "Duplicates")),
+                new TabSubPage("Sub_Cleanup", new TabPart("Health", "Cleanup"), new TabPart("System", "Storage")),
                 new TabSubPage("Sub_Startup", new TabPart("Advanced", "Startup")),
             },
             ["Network"] = new[]
@@ -66,7 +104,7 @@ namespace OptimizerWpf
         private static readonly IReadOnlyDictionary<string, string?[]> RootSections = new Dictionary<string, string?[]>
         {
             ["Optimization"] = new[] { "Updates", "Updates", "Updates", "Updates", "Drivers", "Drivers", "DriverBackup", "Drivers", "Modes", "Modes" },
-            ["Health"] = new[] { "Repair", "Repair", "Backups", "Cleanup", "Repair", "Reports", "Repair", "@Recovery" },
+            ["Health"] = new[] { "Repair", "Cleanup", "Cleanup", "Cleanup", "Repair", "Reports", "Repair", "@Recovery" },
             ["Network"] = new[] { "Network", "Network", "Network", "Network", "Network", "Security", "Security", "Security", "Security", "Network", "Network" },
             ["Advanced"] = new[] { null, "Tools", "Tools", "Ghost", "Tools", "Tools", "Tools", "Startup", "Startup", "Security", "@PowerTools" },
             ["System"] = new[] { "Info", "Info", "Info", "Info", "Processes", "Storage", "Timeline", "Fonts" },
@@ -79,10 +117,44 @@ namespace OptimizerWpf
         private static readonly IReadOnlyDictionary<string, string?[]> NestedSections = new Dictionary<string, string?[]>
         {
             ["@Recovery"] = new[] { "Backups", "Backups", "Backups" },
-            ["@PowerTools"] = new[] { "Startup", "Startup", "Duplicates", "Security", "Benchmark" },
+            ["@PowerTools"] = new[] { "Startup", "Startup", "Security", "Benchmark", "Benchmark" },
         };
 
         public static IReadOnlyList<TabSubPage>? SubPages(string tag) => Pages.TryGetValue(tag, out var p) ? p : null;
+
+        // One validated route for menus, tray, keyboard, rail and Quick Find.
+        // Keep documented historical aliases, but never silently clamp malformed
+        // or out-of-range destinations into an unrelated page.
+        internal static bool TryResolveNavigation(string? spec, out string tag, out int page)
+        {
+            tag = "";
+            page = 0;
+            if (string.IsNullOrEmpty(spec)) return false;
+            var hash = spec.IndexOf('#');
+            var candidate = hash < 0 ? spec : spec[..hash];
+            var index = 0;
+            if (hash >= 0 && !int.TryParse(spec[(hash + 1)..],
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out index))
+                return false;
+
+            switch (candidate)
+            {
+                case "Optimization" when index <= 2: candidate = "Health"; index++; break;
+                case "Advanced" when index <= 1: candidate = "System"; index = 1; break;
+                case "Bloatware" when index == 2: index = 1; break;
+                case "GamesMedia" when index == 1: candidate = "System"; index = 0; break;
+                case "System" when index == 2: index = 1; break; // legacy Tools
+            }
+            if (Pages.TryGetValue(candidate, out var pages))
+            {
+                if (index >= pages.Length) return false;
+            }
+            else if ((candidate != "Home" && candidate != "Tweaks") || index != 0)
+                return false;
+            tag = candidate;
+            page = index;
+            return true;
+        }
 
         public static bool IsComposite(string tag) => Pages.ContainsKey(tag);
 
@@ -127,6 +199,18 @@ namespace OptimizerWpf
             var panel = RootPanel(view);
             if (panel == null || panel.Children.Count != map.Length) return false;
 
+            // Validate every nested mapping before removing any card. A stale XAML map
+            // must leave the entire view intact, not silently produce a partial page.
+            for (var i = 0; i < map.Length; i++)
+            {
+                var section = map[i];
+                if (section == null || !section.StartsWith('@')) continue;
+                if (!NestedSections.TryGetValue(section, out var nested) ||
+                    panel.Children[i] is not UserControl uc ||
+                    RootPanel(uc) is not StackPanel inner || inner.Children.Count != nested.Length)
+                    return false;
+            }
+
             for (var i = map.Length - 1; i >= 0; i--)
             {
                 var section = map[i];
@@ -134,8 +218,7 @@ namespace OptimizerWpf
                 if (section != null && section.StartsWith('@'))
                 {
                     var nested = NestedSections[section];
-                    var inner = child is UserControl uc ? RootPanel(uc) : null;
-                    if (inner == null || inner.Children.Count != nested.Length) continue; // ασυμφωνία: αφήνεται ανέπαφο
+                    var inner = RootPanel((UserControl)child)!; // preflight verified every nested panel
                     for (var j = nested.Length - 1; j >= 0; j--)
                         if (nested[j] == null || !keep.Contains(nested[j]!)) inner.Children.RemoveAt(j);
                     if (inner.Children.Count == 0) panel.Children.RemoveAt(i);

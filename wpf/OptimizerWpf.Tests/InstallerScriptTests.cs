@@ -48,5 +48,131 @@ namespace OptimizerWpf.Tests
             Assert.Contains("UninstallSilent", body);
             Assert.True(body.IndexOf("UninstallSilent", StringComparison.Ordinal) < body.IndexOf("MsgBox", StringComparison.Ordinal), "the silent check must come before the MsgBox");
         }
+
+        [Fact]
+        public void AllInstallerDescriptionsMatchTheSevenTabCatalog()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var installer = Path.Combine(dir!.FullName, "installer");
+            var descriptions = System.Text.RegularExpressions.Regex.Matches(Iss(), @"InfoBeforeFile: ""([^""]+)""")
+                .Select(match => match.Groups[1].Value).ToArray();
+            Assert.Equal(14, descriptions.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Equal(14, descriptions.Length);
+            foreach (var name in descriptions)
+            {
+                var body = File.ReadAllText(Path.Combine(installer, name));
+                Assert.Equal(7, body.Split('\n').Count(line => line.StartsWith("* ", StringComparison.Ordinal)));
+                Assert.Contains("20", body);
+                Assert.Contains("5", body);
+                Assert.Contains("14", body);
+                Assert.Contains("GearWin", body);
+                Assert.Contains("Opsis", body);
+            }
+        }
+
+        [Fact]
+        public void UninstallRemovesEveryScheduledTaskTheAppCreatesAndUpgradeRemovesTheOldIntro()
+        {
+            var iss = Iss();
+            foreach (var task in new[] { OptimizerWpf.Services.SystemService.AutostartTaskName,
+                         "OptimizerWpf_WeeklyMaintenance", OptimizerWpf.Services.AutoUpdateService.TaskName })
+                Assert.Contains($"/Delete /TN \"\"{task}\"\" /F", iss);
+            Assert.DoesNotContain("/TN \"\"GearWinDelayed", iss);
+            Assert.Contains("Type: files; Name: \"{app}\\Assets\\intro\\intro.webm\"", iss);
+        }
+
+        [Fact]
+        public void ANormalStartWaitsUntilTheIntroHasEnded()
+        {
+            var name = @"Local\GearWin.IntroTest." + Guid.NewGuid().ToString("N");
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(1), name)); // no intro running
+            using var started = new System.Threading.ManualResetEventSlim();
+            using var finish = new System.Threading.ManualResetEventSlim();
+            var intro = new System.Threading.Thread(() =>
+            {
+                using var held = new System.Threading.Mutex(true, name);
+                started.Set();
+                finish.Wait();
+                held.ReleaseMutex();
+            });
+            intro.Start();
+            started.Wait();
+            Assert.False(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromMilliseconds(200), name));
+            finish.Set();
+            Assert.True(OptimizerWpf.IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(10), name));
+            intro.Join();
+        }
+
+        [Fact]
+        public void EveryStartOfTheElevatedProgramKeepsTheSetupRights()
+        {
+            // postinstall defaults to the non-elevated user: the program would fail to start with error 740.
+            var run = Iss().Split('\n').Where(l => l.StartsWith("Filename: \"{app}\\{#MyAppExeName}\"")).ToArray();
+            Assert.NotEmpty(run);
+            Assert.All(run.Where(l => l.Contains("postinstall")), l => Assert.Contains("runascurrentuser", l));
+            Assert.All(run, l => Assert.DoesNotContain("runasoriginaluser", l));
+        }
+
+        [Fact]
+        public void WizardArtUsesTransparentPngAtAllFourDpiLevels()
+        {
+            var iss = Iss();
+            Assert.Contains("WizardSmallImageBackColor=none", iss);
+            Assert.Contains("WizardSmallImageBackColorDynamicDark=none", iss);
+            Assert.Contains("WizardSmallImageFileDynamicDark=", iss);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            // Small header logos for every DPI level; one centred product image (light and dark) for welcome/finish.
+            var art = new[] { 100, 125, 150, 200 }.Select(dpi => Path.Combine("wizard", $"small-{dpi}.png"))
+                .Concat(new[] { "wizard-product-light.png", "wizard-product-dark.png" });
+            foreach (var name in art)
+            {
+                Assert.Contains(name, iss);
+                var bytes = File.ReadAllBytes(Path.Combine(dir!.FullName, "installer", name));
+                Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
+                Assert.True(bytes.Length > 100);
+            }
+        }
+
+        [Fact]
+        public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
+        {
+            var iss = Iss();
+            var intro = iss.Split('\n').Single(line => line.Contains("Parameters: \"--installer-intro"));
+            Assert.DoesNotContain("postinstall", intro);
+            Assert.Contains("skipifsilent", intro);
+            Assert.DoesNotContain("unchecked", intro);
+            Assert.Contains("waituntilterminated", intro);
+            Assert.DoesNotContain("Description:", intro);
+            Assert.DoesNotContain("IntroDescription=", iss);
+            Assert.True(iss.IndexOf(intro, StringComparison.Ordinal) < iss.IndexOf("Check: WantsRelaunch", StringComparison.Ordinal));
+            Assert.DoesNotContain("nowait", intro);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var folder = Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "Assets", "intro");
+            using var video = File.OpenRead(Path.Combine(folder, "intro.mp4"));
+            Assert.Equal(OptimizerWpf.IntroWindow.VideoSha256,
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(video)).ToLowerInvariant());
+            Assert.True(File.Exists(Path.Combine(folder, "poster-clean.png")));
+            Assert.Equal("Παράλειψη", OptimizerWpf.IntroWindow.SkipLabel("greek"));
+            Assert.Equal("Skip", OptimizerWpf.IntroWindow.SkipLabel("unknown"));
+            var player = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            Assert.Contains("if (_closed || _posterOnly) return;", player);
+            Assert.Contains("if (!_closed && !_posterOnly)", player);
+            Assert.Contains("TimeSpan.FromSeconds(5)", player);
+            var langs = iss.Split('\n').Where(line => line.StartsWith("Name: ") && line.Contains("MessagesFile:"))
+                .Select(line => line.Split('"')[1]);
+            var languages = langs.ToArray();
+            Assert.Equal(14, languages.Distinct().Count());
+            Assert.Contains("turkish", languages);
+            foreach (var lang in languages)
+                foreach (var key in new[] { "ResetPromptText", "UpdateDetected", "StartWithWindows" })
+                    Assert.Contains(lang + "." + key + "=", iss);
+            Assert.Equal("Atla", OptimizerWpf.IntroWindow.SkipLabel("turkish"));
+        }
     }
 }

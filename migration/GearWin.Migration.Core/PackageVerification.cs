@@ -11,8 +11,95 @@ public enum VerificationStatus { FoundInLocalMetadata, NotConfirmed, Unsupported
 
 public sealed record PackageVerification(VerificationStatus Status, string? Version, string? Architecture, string Detail);
 
+public sealed record InstalledWindowsPackage(string Id, string Source, string? Version);
+
 public static partial class PackageVerifier
 {
+    // Match only explicit installed WinGet records. Imported inventories are
+    // advisory, not live installed-package evidence.
+    public static IReadOnlyList<ApplicationPlan> VerifyWindowsInstalled(IReadOnlyList<ApplicationPlan> plan,
+        IEnumerable<InstalledWindowsPackage>? inventory)
+    {
+        var index = (inventory ?? []).Where(p => (p.Source is "winget" or "msstore") &&
+            !string.IsNullOrWhiteSpace(p.Id))
+            .ToLookup(p => (p.Source, p.Id.ToUpperInvariant()));
+        return plan.Select(entry =>
+        {
+            if (entry is not { Status: PlanStatus.CommandPreview, Candidate: { } candidate }) return entry;
+            if (candidate.Manager != PackageManager.Winget)
+                return entry with { Verification = new(VerificationStatus.Unsupported, null, null,
+                    "This backend is not part of Windows installed WinGet verification.") };
+            var source = candidate.Source ?? "winget";
+            var matches = index[(source, candidate.PackageId.ToUpperInvariant())].Take(2).ToArray();
+            var result = inventory == null ? NotConfirmed("Installed WinGet inventory unavailable.") :
+                matches.Length == 1 ? new PackageVerification(VerificationStatus.InstalledOnDestination,
+                    string.IsNullOrWhiteSpace(matches[0].Version) || matches[0].Version == "Unknown" || matches[0].Version == "?"
+                        ? null : matches[0].Version, null, "Exact installed WinGet identity and source observed. Availability and compatibility were not checked.") :
+                NotConfirmed(matches.Length > 1 ? "Multiple installed records matched." : "No exact installed WinGet record was confirmed.");
+            return entry with { Verification = result };
+        }).ToArray();
+    }
+
+    public sealed record WindowsPackageRow(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
+
+    public static IReadOnlyList<WindowsPackageRow> ParseWindowsPackageTable(string rawText, bool requireExplicitSource = false, string? scopedSource = null)
+    {
+        if (scopedSource is not (null or "winget" or "msstore")) throw new ArgumentException("Unknown query source.", nameof(scopedSource));
+        var result = new List<WindowsPackageRow>();
+        var cleaned = Regex.Replace(rawText, @"\x1B\[[0-9;]*[a-zA-Z]", "");
+        var lines = cleaned.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+        var headerIndex = Array.FindIndex(lines, l => Regex.IsMatch(l, @"^\s*Name\s+Id\s+Version"));
+        if (headerIndex < 0 || headerIndex + 2 >= lines.Length) return result;
+
+        var headerLine = lines[headerIndex];
+        var columns = new[] { "Name", "Id", "Version", "Available", "Source" }
+            .Select(name => (Name: name, Start: headerLine.IndexOf(name, StringComparison.Ordinal)))
+            .Where(c => c.Start >= 0)
+            .OrderBy(c => c.Start)
+            .ToList();
+
+        for (var i = headerIndex + 2; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (Regex.IsMatch(line, @"^\d+ upgrades? available") ||
+                line.StartsWith("No installed package found") ||
+                Regex.IsMatch(line, @"^-+$"))
+                continue;
+
+            var fields = new Dictionary<string, string>();
+            for (var c = 0; c < columns.Count; c++)
+            {
+                var start = columns[c].Start;
+                if (start >= line.Length) continue;
+                var len = c + 1 < columns.Count ? columns[c + 1].Start - start : line.Length - start;
+                if (start + len > line.Length) len = line.Length - start;
+                if (len <= 0) continue;
+                fields[columns[c].Name] = line.Substring(start, len).Trim();
+            }
+
+            if (fields.TryGetValue("Id", out var id) && !string.IsNullOrEmpty(id))
+            {
+                // Only a successful, source-scoped command may supply an omitted
+                // Source column. Never override an explicit or blank Source cell.
+                bool hasSourceColumn = columns.Any(c => c.Name == "Source");
+                var source = fields.GetValueOrDefault("Source", "");
+                if (!hasSourceColumn && scopedSource != null) source = scopedSource;
+                if (scopedSource != null && source != scopedSource) continue;
+                if (requireExplicitSource && source is not ("winget" or "msstore")) continue;
+                result.Add(new WindowsPackageRow(
+                    fields.GetValueOrDefault("Name", ""),
+                    id,
+                    fields.GetValueOrDefault("Version", ""),
+                    fields.GetValueOrDefault("Available", ""),
+                    hasSourceColumn || scopedSource != null ? source : "winget"));
+            }
+        }
+
+        return result;
+    }
+
     private sealed record Query(string Executable, IReadOnlyList<string> Arguments);
     private sealed record QueryResult(string? Output, string? Error = null);
     private static readonly Query FlatpakList = new("/usr/bin/flatpak",
@@ -23,6 +110,8 @@ public static partial class PackageVerifier
 
     public static async Task<IReadOnlyList<ApplicationPlan>> VerifyAsync(IReadOnlyList<ApplicationPlan> plan)
     {
+        if (OperatingSystem.IsWindows())
+            return VerifyWindowsInstalled(plan, await ReadWindowsInstalledAsync());
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var cache = new Dictionary<(PackageManager Manager, string PackageId, string? Source), PackageVerification>();
         var results = new List<ApplicationPlan>(plan.Count);
@@ -62,12 +151,46 @@ public static partial class PackageVerifier
         string? nativeArchitecture = RuntimeInformation.OSArchitecture switch
         {
             Architecture.X64 => "x86_64",
+            Architecture.X86 => "i686",
             Architecture.Arm64 => "aarch64",
             Architecture.S390x => "s390x",
             Architecture.Ppc64le => "ppc64le",
             _ => null
         };
         return result.Output is null ? NotConfirmed(result.Error!) : ParseLocalMetadata(candidate, result.Output, nativeArchitecture);
+    }
+
+    private static async Task<IReadOnlyList<InstalledWindowsPackage>?> ReadWindowsInstalledAsync()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "WindowsApps", "winget.exe");
+        var start = new ProcessStartInfo(alias)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardOutputEncoding = Encoding.UTF8
+        };
+        start.ArgumentList.Add("list");
+        start.ArgumentList.Add("--disable-interactivity");
+        using var process = new Process { StartInfo = start };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            if (!process.Start()) return null;
+            process.StandardInput.Close();
+            var output = ReadLimitedAsync(process.StandardOutput, timeout.Token);
+            var error = ReadLimitedAsync(process.StandardError, timeout.Token);
+            await Task.WhenAll(process.WaitForExitAsync(timeout.Token), output, error);
+            if (process.ExitCode != 0 || output.Result is null || error.Result is null) return null;
+            return ParseWindowsPackageTable(output.Result, true)
+                .Select(p => new InstalledWindowsPackage(p.Id, p.Source, p.CurrentVersion)).ToArray();
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or OperationCanceledException or InvalidOperationException)
+        {
+            TryTerminate(process);
+            return null;
+        }
     }
 
     private static Query? BuildQuery(PackageCandidate candidate, string? command)
@@ -167,7 +290,7 @@ public static partial class PackageVerifier
     public static PackageVerification ParseLocalMetadata(PackageCandidate candidate, string output, string? nativeArchitecture = null) =>
         candidate.Manager switch
         {
-            PackageManager.Apt or PackageManager.Pacman => ParseFields(candidate, output),
+            PackageManager.Apt or PackageManager.Pacman => ParseFields(candidate, output, nativeArchitecture),
             PackageManager.Dnf => ParseDnf(candidate, output, nativeArchitecture),
             PackageManager.Zypper => ParseZypper(candidate, output, nativeArchitecture),
             PackageManager.Apk => ParseApk(candidate, output, nativeArchitecture),
@@ -176,10 +299,20 @@ public static partial class PackageVerifier
             _ => throw new ArgumentException("No local metadata parser for this backend.")
         };
 
-    private static PackageVerification ParseFields(PackageCandidate candidate, string output)
+    private static PackageVerification ParseFields(PackageCandidate candidate, string output, string? nativeArchitecture)
     {
         string[] requested = candidate.PackageId.Split(':', 2);
         string nameKey = candidate.Manager == PackageManager.Apt ? "Package" : "Name";
+        string? expectedArchitecture = requested.Length == 2 ? requested[1] :
+            candidate.Manager == PackageManager.Apt ? nativeArchitecture switch
+            {
+                "x86_64" => "amd64",
+                "aarch64" => "arm64",
+                "i686" => "i386",
+                "ppc64le" => "ppc64el",
+                _ => nativeArchitecture
+            } : nativeArchitecture;
+        string independentArchitecture = candidate.Manager == PackageManager.Apt ? "all" : "any";
 
         foreach (string record in output.Replace("\r\n", "\n", StringComparison.Ordinal).Split("\n\n"))
         {
@@ -194,7 +327,7 @@ public static partial class PackageVerifier
             string? version = fields.GetValueOrDefault("Version");
             string? arch = fields.GetValueOrDefault("Architecture");
             if (fields.GetValueOrDefault(nameKey) == requested[0] && !string.IsNullOrWhiteSpace(version) &&
-                !string.IsNullOrWhiteSpace(arch) && (requested.Length == 1 || requested[1] == arch || arch == "all"))
+                !string.IsNullOrWhiteSpace(arch) && (expectedArchitecture is null || expectedArchitecture == arch || independentArchitecture == arch))
                 return Found(version, arch);
         }
         return Missing();

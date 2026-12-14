@@ -12,7 +12,7 @@
 - Η ενεργή εφαρμογή είναι στο `wpf/OptimizerWpf/` (.NET 11, WPF/C#). Το `Optimizer.ps1` (PowerShell/
   WinForms) είναι το αρχικό εργαλείο, διατηρείται μόνο ως ιστορική αναφορά — **μην** προσθέτεις νέες
   λειτουργίες εκεί.
-- Για γενική προσανατολισμό στη δομή/λογική του κώδικα, δες το `HANDOFF.md` (κυρίως ελληνικά,
+- Για γενική προσανατολισμό στη δομή/λογική του κώδικα, δες το `ROADMAP.md` and `CLAUDE.md` (κυρίως ελληνικά,
   αγγλική σύνοψη στην κορυφή) και το `README.md`.
 - Άνοιξε πρώτα ένα issue αν σκοπεύεις μια μεγάλη αλλαγή, ώστε να συζητηθεί η προσέγγιση πριν επενδύσεις
   χρόνο σε κώδικα.
@@ -51,7 +51,7 @@ a PR:
 
 - The active app lives in `wpf/OptimizerWpf/` (.NET 11, WPF/C#). `Optimizer.ps1` (PowerShell/WinForms)
   is the original tool, kept only as historical reference — **do not** add new features there.
-- For orientation on the codebase, see `HANDOFF.md` (mostly Greek, English summary at the top) and
+- For orientation on the codebase, see `ROADMAP.md` and `CLAUDE.md` (mostly Greek, English summary at the top) and
   `README.md`.
 - Open an issue first for anything large, so the approach can be discussed before you invest time.
 

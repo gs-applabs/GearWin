@@ -57,4 +57,69 @@ public class StorageResultRowTests
         Assert.Equal("#FF4CAF50", Row(@"C:\Temp\old.tmp", 400).SafetyColor);   // Υψηλή -> πράσινο
         Assert.Equal("#FF9E9E9E", Row(@"C:\Program Files\app.exe", 1).SafetyColor); // Χαμηλή -> γκρι
     }
+
+    // A multiple of every common NTFS cluster size, so size on disk equals length.
+    private const int Unit = 64 * 1024;
+
+    [Fact]
+    public void DiskCategoryExcludesNestedGameRootsAndPreservesSiblingPrefixes()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.Guid.NewGuid().ToString("N"));
+        var game = System.IO.Path.Combine(root, "Steam", "games");
+        var sibling = game + "2";
+        System.IO.Directory.CreateDirectory(game);
+        System.IO.Directory.CreateDirectory(sibling);
+        try
+        {
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(game, "game.bin"), new byte[2 * Unit]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(sibling, "app.bin"), new byte[4 * Unit]);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.bin"), new byte[Unit]);
+            Assert.Equal(5L * Unit, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root, new[] { game }));
+            Assert.Equal(7L * Unit, OptimizerWpf.Services.DiskAnalysisService.GetFolderSizeBytes(root));
+            Assert.Single(OptimizerWpf.Services.DiskAnalysisService.CanonicalRoots(new[] { game, root, sibling }));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task DetailedDiskInventoryCountsRootFilesAndBoundsRetainedResults()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, "root.txt"), new byte[100 * Unit]);
+            for (int n = 1; n <= 20; n++)
+            {
+                var folder = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "folder" + n));
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder.FullName, "data.bin"), new byte[n * Unit]);
+            }
+            var excluded = System.IO.Path.Combine(root, "folder20");
+            var snapshot = await OptimizerWpf.Services.DiskAnalysisService.DetailedDrilldownAsync(
+                new[] { root }, default, new[] { excluded }, 10);
+            Assert.Equal(290L * Unit, snapshot.ObservedBytes);
+            Assert.Equal(20L, snapshot.FileCount);
+            Assert.Equal(19, snapshot.FolderCount);
+            Assert.Equal(10, snapshot.Files.Count);
+            Assert.Equal(10, snapshot.Folders.Count);
+            Assert.Equal(100L * Unit, snapshot.Files[0].Bytes);
+            Assert.Equal(19L * Unit, snapshot.Folders[0].Bytes);
+            Assert.Contains(snapshot.Types, row => row.Name == ".txt" && row.Bytes == 100 * Unit);
+            Assert.Contains(snapshot.Types, row => row.Name == ".bin" && row.Bytes == 190 * Unit);
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void DiskNavigationCannotEscapeCurrentRootsOrEnterExcludedSubtrees()
+    {
+        var roots = new[] { @"C:\Data" };
+        var excluded = new[] { @"C:\Data\Games" };
+        Assert.True(DiskDrilldownWindow.IsChildScope(@"C:\Data\Photos", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data2", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data\Games\Steam", roots, excluded));
+        Assert.False(DiskDrilldownWindow.IsChildScope(@"C:\Data\..\Windows", roots, excluded));
+        Assert.True(DiskDrilldownWindow.IsChildScope(@"C:\Data\Games2", roots, excluded));
+    }
 }

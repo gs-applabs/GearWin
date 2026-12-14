@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
@@ -20,12 +21,35 @@ namespace OptimizerWpf.Services
     {
         // ===== Συντήρηση & Διάγνωση Συστήματος (10 ενέργειες) =====
 
-        public static void FullMaintenance() => RunPsDetached(
-            "Remove-Item \\\"$env:TEMP\\*\\\" -Recurse -Force -ErrorAction SilentlyContinue; sfc /scannow; DISM /Online /Cleanup-Image /RestoreHealth");
+        private static readonly System.Threading.SemaphoreSlim FullMaintenanceGate = new(1, 1);
+
+        public static async Task<(bool Success, string Output)> FullMaintenanceAsync()
+        {
+            if (!await FullMaintenanceGate.WaitAsync(0))
+                return (false, LanguageService.T("Svc_MaintenanceRunning"));
+            try
+            {
+                var removed = await SystemMaintenanceService.QuickCleanAsync();
+                // Repair the component store before using it as the SFC repair source.
+                var dism = await HealthCleanupService.RunDismRestoreHealthAsync();
+                if (!dism.Success)
+                    return (false, $"Cleanup: {QuickCleanService.FormatSize(removed)}; DISM" +
+                        (dism.Outcome == ServicingOutcome.RestartRequired ? LanguageService.T("Vive_RestartNeededSuffix") : LanguageService.T("Health_ToolFailedSuffix")) +
+                        Environment.NewLine + dism.Output);
+                var sfc = await HealthCleanupService.RunSfcScanAsync();
+                return (sfc.Success, $"Cleanup: {QuickCleanService.FormatSize(removed)}\\nDISM: {dism.Output}\\nSFC: {sfc.Output}");
+            }
+            finally
+            {
+                HealthScoreService.Invalidate();
+                FullMaintenanceGate.Release();
+            }
+        }
 
         public static bool EnablePrivilege(string privilege) => TokenPrivilege.Enable(privilege);
 
-        public static void NetworkReset() => RunPsDetached("netsh winsock reset; netsh int ip reset; ipconfig /flushdns");
+        public static async Task<bool> NetworkResetAsync() =>
+            (await NetworkService.ResetAsync(false)).Success;
 
         public static int ClearEventLogs()
         {
@@ -44,56 +68,98 @@ namespace OptimizerWpf.Services
 
         public static void CollectGarbage() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
-        public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo("devmgmt.msc") { UseShellExecute = true });
-        public static void OpenWindowsUpdateTroubleshooter() => Process.Start(new ProcessStartInfo("ms-settings:troubleshoot") { UseShellExecute = true });
+        public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true });
+        public static void OpenWindowsUpdateTroubleshooter() => ShellLauncher.Open("ms-settings:troubleshoot");
 
-        public static void CreateSystemReport()
+        // One systeminfo capture for the report button and the diagnostics bundle.
+        internal static async Task<bool> WriteSystemInfoAsync(string path)
         {
-            var path = Path.Combine(Path.GetTempPath(), $"OptimizerWpfSystemReport_{Guid.NewGuid():N}.txt");
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c systeminfo > \"{path}\"") { UseShellExecute = false, CreateNoWindow = true });
-                p?.WaitForExit();
-            }
-            catch { }
-            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = true });
+            var start = BoundedProcessOutput.Hidden(SystemExecutables.System32("cmd.exe"), $"/c systeminfo > \"{path}\"");
+            start.WorkingDirectory = Environment.SystemDirectory;
+            return await BoundedProcessOutput.SucceedsAsync(start) && File.Exists(path);
         }
 
-        public static void ResetWindowsUpdateServices() => RunPsDetached("net stop wuauserv; net stop bits; net start wuauserv; net start bits");
+        public static async Task<bool> CreateSystemReportAsync()
+        {
+            try
+            {
+                var path = SecureStorage.NewReportPath("System", ".txt");
+                if (!await WriteSystemInfoAsync(path)) return false;
+                return ShellLauncher.Open(path);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Trace.TraceWarning("System report: " + ex.GetType().Name);
+                return false;
+            }
+        }
+
+        public static Task<bool> ResetWindowsUpdateServicesAsync() => RunMaintenanceAsync(WindowsUpdateResetScript(), CoreWork.Repair);
 
         public static void SetDotNetRollForward() =>
             Environment.SetEnvironmentVariable("DOTNET_ROLL_FORWARD", "LatestMajor", EnvironmentVariableTarget.Machine);
 
-        public static int CleanXboxCredentials()
+        // A removal counts only when cmdkey reports success for that exact target.
+        public sealed record CredentialCleanupResult(bool Listed, int Removed, int Failed);
+
+        internal static IReadOnlyList<string> ParseXboxCredentialTargets(string listing) =>
+            System.Text.RegularExpressions.Regex.Matches(listing, @"Xbl\S+")
+                .Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(64).ToArray();
+
+        public static Task<CredentialCleanupResult> CleanXboxCredentialsAsync() =>
+            CleanXboxCredentialsAsync(RecoveryMetadataProbe.CredentialListAsync, DeleteCredentialAsync);
+
+        internal static async Task<CredentialCleanupResult> CleanXboxCredentialsAsync(
+            Func<Task<(bool Success, string Output)>> list, Func<string, Task<bool>> delete)
         {
-            var count = 0;
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo("cmdkey.exe", "/list") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = p?.StandardOutput.ReadToEnd() ?? "";
-                p?.WaitForExit();
-                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(output, @"(Xbl\S+)"))
-                {
-                    using var del = Process.Start(new ProcessStartInfo("cmdkey.exe", $"/delete:{m.Groups[1].Value}") { UseShellExecute = false, CreateNoWindow = true });
-                    del?.WaitForExit();
-                    count++;
-                }
-            }
-            catch { }
-            return count;
+            var listing = await list();
+            if (!listing.Success) return new CredentialCleanupResult(false, 0, 0);
+            int removed = 0, failed = 0;
+            foreach (var target in ParseXboxCredentialTargets(listing.Output))
+                if (await delete(target)) removed++; else failed++;
+            return new CredentialCleanupResult(true, removed, failed);
         }
 
-        public static void InstallGroupPolicyEditor() => RunPsDetached(
-            "Get-ChildItem \\\"$env:SystemRoot\\servicing\\Packages\\\" -Filter '*GroupPolicy*' | ForEach-Object { dism /online /norestart /add-package:$($_.FullName) }");
+        private static Task<bool> DeleteCredentialAsync(string target)
+        {
+            var info = new ProcessStartInfo(SystemExecutables.System32("cmdkey.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            info.ArgumentList.Add("/delete:" + target);
+            return BoundedProcessOutput.SucceedsAsync(info);
+        }
+
+        public static Task<bool> InstallGroupPolicyEditorAsync() => RunMaintenanceAsync(GroupPolicyEditorScript(), CoreWork.SoftwareChange);
+
+        // Native tools are called by full path inside the script.
+        private static string Native(string fileName) => "& '" + SystemExecutables.System32(fileName).Replace("'", "''") + "'";
+
+        // A service that is already stopped makes "net stop" fail; only the restarts decide the outcome.
+        internal static string WindowsUpdateResetScript() =>
+            $"{Native("net.exe")} stop wuauserv; {Native("net.exe")} stop bits; " +
+            $"{Native("net.exe")} start wuauserv; $first=$LASTEXITCODE; {Native("net.exe")} start bits; " +
+            "if ($first -ne 0 -or $LASTEXITCODE -ne 0) { exit 1 }; exit 0";
+
+        // Exit 2: this Windows edition ships no Group Policy packages, so nothing was installed.
+        internal static string GroupPolicyEditorScript() =>
+            "$ErrorActionPreference='Stop'; " +
+            "$packages = @(Get-ChildItem -Path (Join-Path $env:SystemRoot 'servicing\\Packages') -Filter '*GroupPolicy*.mum'); " +
+            "if ($packages.Count -eq 0) { exit 2 }; $failed=0; foreach ($package in $packages) { " +
+            $"{Native("dism.exe")} /online /norestart (\"/add-package:\" + $package.FullName); " +
+            "if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { $failed=1 } }; exit $failed";
+
+        private static async Task<bool> RunMaintenanceAsync(string script, CoreWork work)
+        {
+            using var lease = await GearWinCore.EnterAsync(work);
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell(script));
+        }
 
         // ===== Εργαλειοθήκη (launchers) =====
 
-        public static void OpenSnippingTool() => Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true });
-        public static void OpenNotepad() => Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
-        public static void OpenCalculator() => Process.Start(new ProcessStartInfo("calc.exe") { UseShellExecute = true });
-        public static void OpenControlPanel() => Process.Start(new ProcessStartInfo("control.exe") { UseShellExecute = true });
-        public static void OpenTaskManager() => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
-        public static void OpenRegistryEditor() => Process.Start(new ProcessStartInfo("regedit.exe") { UseShellExecute = true });
+        public static void OpenSnippingTool() => ShellLauncher.Open("ms-screenclip:");
+        public static void OpenNotepad() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true });
+        public static void OpenCalculator() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true });
+        public static void OpenControlPanel() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true });
+        public static void OpenTaskManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("taskmgr.exe")) { UseShellExecute = true });
+        public static void OpenRegistryEditor() => Process.Start(new ProcessStartInfo(SystemExecutables.Windows("regedit.exe")) { UseShellExecute = true });
 
         [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);
         private const int VK_LWIN = 0x5B, VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_B = 0x42, KEYEVENTF_KEYUP = 0x2;
@@ -125,48 +191,87 @@ namespace OptimizerWpf.Services
             return key?.GetValue("AutoAdminLogon")?.ToString() == "1";
         }
 
-        public static bool EnableAutologon(string username, string password, string? domain)
+        // Do not write plaintext Winlogon passwords. Use Microsoft's dedicated
+        // Sysinternals utility for opt-in setup; keep explicit local disable.
+        public static bool EnableAutologon(string username, string password, string? domain) => false;
+
+        public static bool DisableAutologon() => ChangeWinlogon(key =>
+            ApplyRegistryStrings(key, new (string, string?)[] { ("AutoAdminLogon", "0"), ("DefaultPassword", null) }));
+
+        private static bool ChangeWinlogon(Func<RegistryKey, bool> change)
         {
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey(WinlogonKeyPath, writable: true);
-                if (key == null) return false;
-                key.SetValue("AutoAdminLogon", "1", RegistryValueKind.String);
-                key.SetValue("DefaultUserName", username, RegistryValueKind.String);
-                key.SetValue("DefaultPassword", password, RegistryValueKind.String);
-                if (!string.IsNullOrWhiteSpace(domain)) key.SetValue("DefaultDomainName", domain, RegistryValueKind.String);
-                return true;
+                return key != null && change(key);
             }
-            catch { return false; }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // The message never carries values: one of them can be a password.
+                Trace.TraceError("Sign-in settings: " + ex.GetType().Name);
+                return false;
+            }
         }
 
-        public static bool DisableAutologon()
+        // All values change and read back, or the earlier ones are put back. A null value deletes.
+        // The earlier values are held in memory only; a password is never copied to a journal.
+        internal static bool ApplyRegistryStrings(RegistryKey key, IReadOnlyList<(string Name, string? Value)> changes,
+            Action<RegistryKey, string, string?>? write = null)
         {
+            write ??= (target, name, value) =>
+            {
+                if (value == null) target.DeleteValue(name, throwOnMissingValue: false);
+                else target.SetValue(name, value, RegistryValueKind.String);
+            };
+            var before = changes.Select(change =>
+            {
+                var raw = key.GetValue(change.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                return (change.Name, Raw: raw, Kind: raw == null ? RegistryValueKind.None : key.GetValueKind(change.Name));
+            }).ToArray();
+            bool Matches() => changes.All(change => Equals(key.GetValue(change.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), change.Value));
+            bool done = false;
             try
             {
-                using var key = Registry.LocalMachine.OpenSubKey(WinlogonKeyPath, writable: true);
-                if (key == null) return false;
-                key.SetValue("AutoAdminLogon", "0", RegistryValueKind.String);
-                key.DeleteValue("DefaultPassword", throwOnMissingValue: false);
-                return true;
+                foreach (var (name, value) in changes) write(key, name, value);
+                return done = Matches();
             }
-            catch { return false; }
+            finally
+            {
+                if (!done)
+                    foreach (var old in before)
+                    {
+                        if (old.Raw == null) key.DeleteValue(old.Name, throwOnMissingValue: false);
+                        else key.SetValue(old.Name, old.Raw, old.Kind);
+                    }
+            }
         }
 
-        public static readonly (string FeatureName, string DisplayName)[] CuratedFeatures =
+        // A property, so the translated name follows the current language.
+        public static (string FeatureName, string DisplayName)[] CuratedFeatures => new (string FeatureName, string DisplayName)[]
         {
             ("NetFx3", ".NET Framework 3.5"),
             ("Containers-DisposableClientVM", "Windows Sandbox"),
             ("Microsoft-Hyper-V-All", "Hyper-V"),
             ("Microsoft-Windows-Subsystem-Linux", "WSL"),
             ("TelnetClient", "Telnet Client"),
-            ("SMB1Protocol", "SMB 1.0/CIFS (legacy, ανασφαλές)"),
+            ("SMB1Protocol", LanguageService.T("Adv_SmbLegacy")),
         };
 
-        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled) => RunPsForSuccessAsync(
-            enabled
-                ? $"Enable-WindowsOptionalFeature -Online -FeatureName {featureName} -All -NoRestart"
-                : $"Disable-WindowsOptionalFeature -Online -FeatureName {featureName} -NoRestart");
+        internal static string? FeatureMutationCommand(string featureName, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(featureName) || featureName.Length > 256 ||
+                featureName.Any(char.IsControl)) return null;
+            var literal = "'" + featureName.Replace("'", "''") + "'";
+            return enabled
+                ? $"Enable-WindowsOptionalFeature -Online -FeatureName {literal} -All -NoRestart"
+                : $"Disable-WindowsOptionalFeature -Online -FeatureName {literal} -NoRestart";
+        }
+
+        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        {
+            var command = FeatureMutationCommand(featureName, enabled);
+            return command == null ? Task.FromResult(false) : RunPsForSuccessAsync(command);
+        }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η λίστα και η από κάτω λειτουργία που είναι ακριβώς το ίδιο
         // να καταργηθεί, ενοποίησε") - πριν υπήρχαν 2 ξεχωριστές κάρτες (μια curated λίστα 6
@@ -203,12 +308,15 @@ namespace OptimizerWpf.Services
                 // Εξαιρεί ΜΟΝΟ το MediaPlayback/WindowsMediaPlayer - έχει τη δική του, ειδική λογική
                 // στο Bloatware tab (πραγματική διαφορετική καρτέλα, όχι εσωτερικός διπλότυπος κατάλογος).
                 var excluded = new[] { "MediaPlayback", "WindowsMediaPlayer" }.ToHashSet();
-                const string script = "Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State | ConvertTo-Json -Compress";
-                var (output, error) = await RunPsCaptureWithErrorAsync(script);
-                if (string.IsNullOrWhiteSpace(output)) return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
+                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State)";
+                var (output, error) = await RunPsCaptureWithErrorAsync(script).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(output) || !string.IsNullOrWhiteSpace(error))
+                    return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
 
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Array) return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
+                var elements = root.EnumerateArray();
                 var list = elements
                     .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))
                     .Where(x => x.Name != "" && !excluded.Contains(x.Name))
@@ -252,21 +360,14 @@ namespace OptimizerWpf.Services
 
         public static async Task<System.Collections.Generic.IReadOnlyList<GhostDeviceInfo>> ScanGhostDevicesAsync()
         {
-            const string script = "Get-PnpDevice -PresentOnly:$false | Where-Object { -not $_.Present -and $_.FriendlyName } | " +
-                                   "Select-Object InstanceId, FriendlyName, Class | ConvertTo-Json -Compress";
-            var output = await RunPsCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<GhostDeviceInfo>();
-            try
-            {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                return elements.Select(e => new GhostDeviceInfo(
-                    e.GetProperty("InstanceId").GetString() ?? "",
-                    e.GetProperty("FriendlyName").GetString() ?? "",
-                    e.TryGetProperty("Class", out var c) ? c.GetString() ?? "" : "")).ToList();
-            }
-            catch (JsonException) { return Array.Empty<GhostDeviceInfo>(); }
+            const string script = "ConvertTo-Json -Compress -InputObject @(Get-PnpDevice -PresentOnly:$false | Where-Object { -not $_.Present -and $_.FriendlyName } | " +
+                                   "Select-Object InstanceId, FriendlyName, Class)";
+            return ParseGhostInventory(await RunPsCaptureAsync(script).ConfigureAwait(false));
         }
+
+        internal static System.Collections.Generic.IReadOnlyList<GhostDeviceInfo> ParseGhostInventory(string output) =>
+            ParseInventory(output, e => new GhostDeviceInfo(RequiredInventoryText(e, "InstanceId"),
+                RequiredInventoryText(e, "FriendlyName"), OptionalInventoryText(e, "Class")));
 
         // ΔΙΟΡΘΩΣΗ (βλ. HANDOFF.md §0.4ιβ - ο ps1 original ΔΕΝ έχει confirm dialog εδώ, το πιο
         // επικίνδυνο, ανεπιβεβαίωτο σημείο όλης της καρτέλας) - το confirm dialog είναι στο UI layer.
@@ -282,29 +383,76 @@ namespace OptimizerWpf.Services
         // ανά εκκίνηση, τελευταίες N φορές, ώστε να φαίνεται τάση (πιο αργή εκκίνηση με τον καιρό).
         public record BootTimeEntry(DateTime When, double Seconds);
 
-        public static System.Collections.Generic.IReadOnlyList<BootTimeEntry> GetRecentBootTimes(int max = 10)
+        public static System.Collections.Generic.IReadOnlyList<BootTimeEntry> GetRecentBootTimes(int max = 10,
+            System.Threading.CancellationToken ct = default)
         {
             var results = new System.Collections.Generic.List<BootTimeEntry>();
+            if (max <= 0) return results;
+            max = Math.Min(max, 100);
+            ct.ThrowIfCancellationRequested();
+            var query = new EventLogQuery("Microsoft-Windows-Diagnostics-Performance/Operational", PathType.LogName,
+                "*[System[(EventID=100)]]") { ReverseDirection = true };
+            using var reader = new EventLogReader(query);
+            // Bound even malformed records, and never fetch one extra native handle after the limit.
+            for (int inspected = 0; inspected < max * 20 && results.Count < max; inspected++)
+            {
+                ct.ThrowIfCancellationRequested();
+                using var entry = reader.ReadEvent();
+                if (entry == null) return results;
+                if (ParseBootTime(entry.ToXml(), entry.TimeCreated) is { } parsed) results.Add(parsed);
+            }
+            ct.ThrowIfCancellationRequested();
+            if (results.Count < max) throw new InvalidDataException("Boot event scan limit reached.");
+            return results;
+        }
+
+        // Home's optional trend must not turn a missing/disabled Event Log into a fatal
+        // UI error, nor manufacture a zero-duration boot. Advanced inventory remains strict.
+        internal static double? ReadBootTrend(System.Threading.CancellationToken ct,
+            Func<System.Threading.CancellationToken, System.Collections.Generic.IReadOnlyList<BootTimeEntry>>? read = null)
+        {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                var query = new EventLogQuery("Microsoft-Windows-Diagnostics-Performance/Operational", PathType.LogName, "*[System[(EventID=100)]]");
-                using var reader = new EventLogReader(query);
-                for (var e = reader.ReadEvent(); e != null && results.Count < max; e = reader.ReadEvent())
-                {
-                    try
-                    {
-                        var xml = System.Xml.Linq.XDocument.Parse(e.ToXml());
-                        var ns = xml.Root!.GetDefaultNamespace();
-                        var bootMs = xml.Descendants(ns + "Data").FirstOrDefault(d => (string?)d.Attribute("Name") == "BootTime")?.Value;
-                        if (bootMs != null && double.TryParse(bootMs, out var ms) && e.TimeCreated.HasValue)
-                            results.Add(new BootTimeEntry(e.TimeCreated.Value, Math.Round(ms / 1000.0, 1)));
-                    }
-                    catch { }
-                    finally { e.Dispose(); }
-                }
+                var entries = (read ?? (token => GetRecentBootTimes(10, token)))(ct);
+                ct.ThrowIfCancellationRequested();
+                return BootTrendPercent(entries);
             }
-            catch { /* Χρειάζεται elevation (η εφαρμογή τρέχει ήδη elevated) ή το log μπορεί να μην υπάρχει σε πολύ παλιά Windows - honest empty αντί για crash. */ }
-            return results;
+            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                ct.ThrowIfCancellationRequested();
+                Trace.TraceWarning("Boot trend unavailable: " + ex.GetType().Name);
+                return null;
+            }
+        }
+
+        internal static double? BootTrendPercent(System.Collections.Generic.IReadOnlyList<BootTimeEntry> entries)
+        {
+            if (entries.Count < 2 || entries.Any(b => !double.IsFinite(b.Seconds) || b.Seconds < 0)) return null;
+            var ordered = entries.OrderBy(b => b.When).ToArray();
+            int half = ordered.Length / 2;
+            var older = ordered.Take(half).Average(b => b.Seconds);
+            var newer = ordered.Skip(ordered.Length - half).Average(b => b.Seconds);
+            if (older <= 0.1) return null;
+            var percent = (older - newer) / older * 100.0;
+            return double.IsFinite(percent) ? percent : null;
+        }
+
+        internal static BootTimeEntry? ParseBootTime(string xml, DateTime? when)
+        {
+            if (!when.HasValue) return null;
+            try
+            {
+                var document = XDocument.Parse(xml);
+                if (document.Root == null) return null;
+                var ns = document.Root.GetDefaultNamespace();
+                var value = document.Descendants(ns + "Data").FirstOrDefault(d => (string?)d.Attribute("Name") == "BootTime")?.Value;
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var ms) || !double.IsFinite(ms) || ms < 0)
+                    return null;
+                return new BootTimeEntry(when.Value, Math.Round(ms / 1000.0, 1));
+            }
+            catch (System.Xml.XmlException) { return null; }
         }
 
         // ===== Προγραμματισμένη Συντήρηση (roadmap) =====
@@ -320,51 +468,89 @@ namespace OptimizerWpf.Services
         {
             // 6.1.0 - XML εργασία (TaskSchedulerService) αντί για `schtasks /Create` ορίσματα: οι εργασίες
             // του CLI δεν τρέχουν σε laptop με μπαταρία (προεπιλεγμένος περιορισμός).
-            if (!enabled) { await TaskSchedulerService.DeleteAsync(ScheduledMaintenanceTaskName); return true; }
+            if (!enabled) return await TaskSchedulerService.DeleteAsync(ScheduledMaintenanceTaskName);
 
-            var exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
-            if (string.IsNullOrEmpty(exePath)) return false;
-            // Εργασία HighestAvailable χωρίς UAC: το exe πρέπει να είναι σε φάκελο που δεν τροποποιούν απλοί χρήστες (βλ. SecureStorage).
-            if (!SecureStorage.IsDirectoryAdminOnlyWritable(Path.GetDirectoryName(exePath))) return false;
-            var xml = TaskSchedulerService.BuildWeeklyTaskXml(exePath, "--auto-maintenance", TaskSchedulerService.CurrentUserId(), "GearWin - weekly maintenance");
-            return await TaskSchedulerService.CreateAsync(ScheduledMaintenanceTaskName, xml);
+            var xml = ExpectedScheduledMaintenanceXml();
+            return xml != null && await TaskSchedulerService.CreateAsync(ScheduledMaintenanceTaskName, xml);
+        }
+
+        private static string? ExpectedScheduledMaintenanceXml()
+        {
+            var exePath = Environment.ProcessPath;
+            // HighestAvailable tasks must only target a protected executable.
+            if (string.IsNullOrWhiteSpace(exePath) || !SecureStorage.IsProtectedExecutable(exePath)) return null;
+            return TaskSchedulerService.BuildWeeklyTaskXml(exePath, "--auto-maintenance",
+                TaskSchedulerService.CurrentUserId(), "GearWin - weekly maintenance");
+        }
+
+        internal static async Task<bool> VerifyScheduledMaintenanceAsync()
+        {
+            try
+            {
+                if (!AppSettingsService.ScheduledMaintenanceOptedIn()) return false;
+                var xml = ExpectedScheduledMaintenanceXml();
+                return xml != null && await TaskSchedulerService.VerifyRegistrationAsync(ScheduledMaintenanceTaskName, xml)
+                    && AppSettingsService.ScheduledMaintenanceOptedIn();
+            }
+            catch { return false; }
         }
 
         // Καλείται ΜΟΝΟ από το App.xaml.cs όταν η εφαρμογή ξεκινά με --auto-maintenance (headless, καμία
         // οθόνη) - ίδια λογική με το "Διόρθωση Όλων" κουμπί της Αρχικής (ΜΟΝΟ ο ασφαλής, αναστρέψιμος
         // καθαρισμός temp - ΠΟΤΕ αυτόματο SFC/DISM/registry σε μια απρόσεκτη, χωρίς επίβλεψη εκτέλεση),
         // με απλό αρχείο καταγραφής αφού δεν υπάρχει UI να δείξει τι έγινε.
-        public static void RunScheduledMaintenance()
+        internal static int ScheduledMaintenanceDecision(bool optedIn, HealthResult result)
+            => !optedIn ? 0 : !result.IsComplete ? 2 :
+                result.Issues.Any(issue => issue.FixType == "Storage") ? 1 : 0;
+
+        public static int RunScheduledMaintenance()
         {
+            if (!AppSettingsService.ScheduledMaintenanceOptedIn()) return 0;
             var log = new System.Text.StringBuilder();
-            log.AppendLine($"=== OptimizerWpf scheduled maintenance - {DateTime.Now:yyyy-MM-dd HH:mm} ===");
+            int exit = 0;
+            log.AppendLine($"=== GearWin scheduled maintenance - {DateTime.Now:yyyy-MM-dd HH:mm} ===");
             try
             {
-                var result = HealthScoreService.Compute();
-                log.AppendLine($"Health score before: {result.Score}");
-                var cleanedTemp = false;
-                foreach (var issue in result.Issues)
+                var result = HealthScoreService.ComputeAsync(priority: CorePriority.Background).GetAwaiter().GetResult();
+                log.AppendLine($"Health score before: {result.DisplayScore}");
+                var decision = ScheduledMaintenanceDecision(AppSettingsService.ScheduledMaintenanceOptedIn(), result);
+                if (decision == 2)
                 {
-                    if (issue.FixType != "Storage") continue;
-                    var temp = Environment.GetEnvironmentVariable("TEMP");
-                    if (string.IsNullOrEmpty(temp)) continue;
-                    foreach (var f in Directory.EnumerateFileSystemEntries(temp))
-                    {
-                        try { if (Directory.Exists(f)) Directory.Delete(f, true); else File.Delete(f); } catch { }
-                    }
-                    cleanedTemp = true;
+                    exit = 2;
+                    log.AppendLine("Skipped: health inventory incomplete.");
                 }
-                log.AppendLine(cleanedTemp ? "Temp files cleaned." : "No storage issue found - nothing to clean.");
+                else if (decision == 1)
+                {
+                    var removed = SystemMaintenanceService.ScheduledCleanAsync().GetAwaiter().GetResult();
+                    log.AppendLine($"Deleted logical bytes: {removed}. Active, recent, redirected and inaccessible files skipped.");
+                }
+                else log.AppendLine("No confirmed storage issue or opt-in withdrawn - no cleanup.");
             }
-            catch (Exception ex) { log.AppendLine($"Error: {ex.Message}"); }
+            catch (PartialCleanupException partial)
+            {
+                exit = 2;
+                log.AppendLine($"Partial cleanup; confirmed logical bytes removed: {partial.BytesRemoved}.");
+            }
+            catch (OperationCanceledException) { exit = 2; log.AppendLine("Maintenance not admitted or opt-in withdrawn."); }
+            catch (Exception ex) { exit = 1; log.AppendLine($"Error: {ex.GetType().Name}"); }
 
             try
             {
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf");
-                Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "ScheduledMaintenanceLog.txt"), log + "\n");
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+                var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
+                SecureStorage.SecureDirectory(dir);
+                // One bounded, protected last-result file. Preserve old user-local logs;
+                // never append to a user-writable path from an elevated scheduled process.
+                var path = Path.Combine(dir, "ScheduledMaintenanceLog.txt");
+                if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
+                    throw new IOException("Untrusted maintenance log.");
+                AppSettingsService.WriteIfChanged(path, log.ToString(), null);
+                ProtectedOperationJournal.SetTrustedOwner(path);
+                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
             }
-            catch { }
+            catch { if (exit == 0) exit = 1; }
+            return exit;
         }
 
         // ===== Προγραμματισμένες Εργασίες (roadmap "Προβολή Προγραμματισμένων Εργασιών") =====
@@ -374,26 +560,39 @@ namespace OptimizerWpf.Services
         // custom φακέλους) - εκεί βρίσκονται σχεδόν πάντα οι ύποπτες/ανεπιθύμητες καταχωρήσεις.
         public static async Task<System.Collections.Generic.IReadOnlyList<ScheduledTaskInfo>> ScanScheduledTasksAsync()
         {
-            const string script = "Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\Windows\\*' } | " +
-                                   "Select-Object TaskName, TaskPath, State, @{N='Author';E={$_.Principal.UserId}} | ConvertTo-Json -Compress";
-            var output = await RunPsCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<ScheduledTaskInfo>();
-            try
-            {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                return elements.Select(e => new ScheduledTaskInfo(
-                    e.GetProperty("TaskName").GetString() ?? "",
-                    e.GetProperty("TaskPath").GetString() ?? "\\",
-                    e.TryGetProperty("State", out var s) ? TaskStateToString(s) : "",
-                    e.TryGetProperty("Author", out var a) ? a.GetString() ?? "" : "")).ToList();
-            }
-            // ΔΙΟΡΘΩΣΗ - βλ. σχόλιο στο TaskStateToString: InvalidOperationException (GetString() σε
-            // Number element) ΔΕΝ είναι JsonException - χρειάζεται ρητά εδώ ώστε ΟΠΟΙΑΔΗΠΟΤΕ παρόμοια
-            // απρόσμενη μορφή τιμής (όχι μόνο State) να επιστρέφει honest άδεια λίστα αντί να ρίξει την
-            // εφαρμογή σε μη διαχειρίσιμη εξαίρεση.
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return Array.Empty<ScheduledTaskInfo>(); }
+            const string script = "ConvertTo-Json -Compress -InputObject @(Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\Windows\\*' } | " +
+                                   "Select-Object TaskName, TaskPath, State, @{N='Author';E={$_.Principal.UserId}})";
+            return ParseScheduledInventory(await RunPsCaptureAsync(script).ConfigureAwait(false));
         }
+
+        internal static System.Collections.Generic.IReadOnlyList<ScheduledTaskInfo> ParseScheduledInventory(string output) =>
+            ParseInventory(output, e =>
+            {
+                var state = TaskStateToString(e.GetProperty("State"));
+                if (state is not ("Disabled" or "Queued" or "Ready" or "Running"))
+                    throw new InvalidDataException("Unknown task state.");
+                return new ScheduledTaskInfo(RequiredInventoryText(e, "TaskName"),
+                    RequiredInventoryText(e, "TaskPath"), state, OptionalInventoryText(e, "Author"));
+            });
+
+        private static System.Collections.Generic.IReadOnlyList<T> ParseInventory<T>(string output, Func<JsonElement, T> parse)
+        {
+            // The producer always emits an array. Blank/partial/malformed output is never a successful empty scan.
+            using var document = JsonDocument.Parse(output);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("Inventory is not an array.");
+            return document.RootElement.EnumerateArray().Select(parse).ToList();
+        }
+
+        private static string RequiredInventoryText(JsonElement row, string property)
+        {
+            string? value = row.GetProperty(property).GetString();
+            if (string.IsNullOrWhiteSpace(value)) throw new InvalidDataException("Missing inventory identity.");
+            return value;
+        }
+
+        private static string OptionalInventoryText(JsonElement row, string property) =>
+            row.TryGetProperty(property, out var value) ? value.GetString() ?? "" : "";
 
         // ΔΙΟΡΘΩΣΗ - ίδια ρίζα με το IsFeatureStateEnabled παραπάνω: το PowerShell's ConvertTo-Json
         // δεν σειριοποιεί πάντα το TaskState enum ως string - ζωντανά επιβεβαιωμένο ότι "The requested
@@ -417,19 +616,11 @@ namespace OptimizerWpf.Services
 
         // ===== helpers =====
 
-        private static void RunPsDetached(string command)
-        {
-            try { Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
-            catch { }
-        }
-
         private static async Task<string> RunPsCaptureAsync(string command)
         {
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 });
-            if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
+            var (output, error) = await RunPsCaptureWithErrorAsync("$ErrorActionPreference = 'Stop'; " + command).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(error) || string.IsNullOrWhiteSpace(output))
+                throw new InvalidDataException("Inventory was not confirmed.");
             return output;
         }
 
@@ -451,32 +642,12 @@ namespace OptimizerWpf.Services
         // bytes που γράφει να ταιριάζουν ΠΡΑΓΜΑΤΙΚΑ με αυτό που περιμένει να διαβάσει η πλευρά .NET.
         private static async Task<(string Output, string Error)> RunPsCaptureWithErrorAsync(string command)
         {
-            command = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command;
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-                StandardErrorEncoding = System.Text.Encoding.UTF8,
-            });
-            if (process == null) return ("", "");
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            await Task.WhenAll(outputTask, errorTask);
-            await process.WaitForExitAsync();
-            return (outputTask.Result, errorTask.Result);
+            var (success, output) = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(command).ConfigureAwait(false);
+            return success ? (output, "") : ("", output);
         }
 
-        private static async Task<bool> RunPsForSuccessAsync(string command)
-        {
-            using var process = Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { UseShellExecute = false, CreateNoWindow = true });
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
+        private static Task<bool> RunPsForSuccessAsync(string command) =>
+            BoundedProcessOutput.RunPowerShellMutationAsync(command);
     }
 
     // Ελάχιστο P/Invoke wrapper για AdjustTokenPrivileges - port του .NET custom interop type που
@@ -499,16 +670,25 @@ namespace OptimizerWpf.Services
         [DllImport("advapi32.dll", SetLastError = true)]
         private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES newState, uint bufLen, IntPtr prev, IntPtr ret);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
         private const uint TOKEN_ADJUST_PRIVILEGES = 0x20, TOKEN_QUERY = 0x8, SE_PRIVILEGE_ENABLED = 0x2;
 
         public static bool Enable(string privilege)
         {
             try
             {
-                if (!OpenProcessToken(Process.GetCurrentProcess().Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out var token)) return false;
-                if (!LookupPrivilegeValue(null, privilege, out var luid)) return false;
-                var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Privilege = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = SE_PRIVILEGE_ENABLED } };
-                return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                using var process = Process.GetCurrentProcess();
+                if (!OpenProcessToken(process.Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out var token)) return false;
+                try
+                {
+                    if (!LookupPrivilegeValue(null, privilege, out var luid)) return false;
+                    var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Privilege = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = SE_PRIVILEGE_ENABLED } };
+                    return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero)
+                        && Marshal.GetLastWin32Error() == 0;
+                }
+                finally { CloseHandle(token); }
             }
             catch { return false; }
         }

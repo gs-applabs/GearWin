@@ -1,0 +1,21 @@
+﻿GearWin — Complete PC Care
+
+Windows 11 için ücretsiz, açık kaynaklı bilgisayar bakım aracı.
+
+* Ana sayfa — sistem sağlığı, hızlı bakım ve ağ durumu.
+
+* Güncellemeler ve uygulamalar — uygulama, Windows ve sürücü güncellemeleri; yüklü ve önerilen uygulamalar.
+
+* Sağlık ve onarım — onarım, performans, temizlik ve başlangıç araçları.
+
+* Güvenlik ve gizlilik — güvenlik denetimleri, ağ araçları ve yerel parola yönetimi.
+
+* Oyunlar ve multimedya — oyun kitaplığı, oyuna özel ayarlar ve kayıt yedekleme.
+
+* Windows ayarları — arayüz, performans ve gizlilik ayarları ile geri yükleme seçenekleri.
+
+* Sistem ve araçlar — aygıt ve kodek bilgileri, raporlar, sistem yedekleri, geçiş ve kurtarma araçları.
+
+20 tema, 5 görünüm, açık/koyu modlar ve 14 arayüz dili. Dosya dönüştürme GearWin'e değil, ayrı Opsis medya uygulamalarına aittir. Bakım, geçiş ve kurtarma öncesinde ekrandaki uyarıları okuyun; bazı işlemler yönetici yetkisi veya uyumlu donanım gerektirir. Talimatlar ve lisans bilgileri için Yardım'a bakın.
+
+Devam etmek için İleri'yi tıklayın.

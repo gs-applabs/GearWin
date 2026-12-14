@@ -35,13 +35,15 @@ namespace OptimizerWpf.Views
 
     public class CodecRowVm
     {
-        public CodecRowVm(MediaExtension ext, bool installed)
+        public CodecRowVm(MediaExtension ext, bool? installed)
         {
             Extension = ext;
             Name = ext.DisplayName;
-            Missing = !installed;
-            Status = LanguageService.T(installed ? "Media_CodecInstalled" : "Media_CodecMissing");
-            StatusBrush = installed ? new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)) : new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));
+            Missing = installed == false;
+            Status = LanguageService.T(installed == true ? "Media_CodecInstalled" :
+                installed == false ? "Media_CodecMissing" : "Sec_Unknown");
+            StatusBrush = installed == true ? new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)) : new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E));
+            StatusBrush.Freeze();
         }
 
         // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: third-party codecs, π.χ. K-Lite) - βλ. ThirdPartyCodecService. Πάντα
@@ -82,10 +84,14 @@ namespace OptimizerWpf.Views
         // να αλλάξει IsOn + να καλέσει OnAction/OffAction στα ΙΔΙΑ TweakRowVm που βλέπει ο χρήστης.
         private List<TweakRowVm> _gameTweakRows = new();
 
+        private readonly ViewLifetime _lifetime;
+
         public GamesMediaView()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
 
+            UpdateSaveRecoveryLabel();
             // Games init
             CmbLauncher.Items.Add(new ComboBoxItem { Content = LanguageService.T("Games_FilterAll"), Tag = "" });
             foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
@@ -98,9 +104,27 @@ namespace OptimizerWpf.Views
             ShowDriverFreshnessHint();
 
             if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); }
-            else Loaded += async (_, _) => { if (_allGames.Count == 0) await ScanGamesAsync(); };
+            else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
-            Loaded += async (_, _) => await LoadMediaAsync();
+            Loaded += async (_, _) =>
+            {
+                if (ListDisplays.IsVisible || ListCodecs.IsVisible)
+                {
+                    try { await LoadMediaAsync(); }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Media inventory: " + ex.GetType().Name); }
+                }
+            };
+            Loaded += (_, _) =>
+            {
+                LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
+                LanguageService.Changed += OnSaveRecoveryLanguageChanged;
+                UpdateSaveRecoveryLabel();
+            };
+            Unloaded += (_, _) =>
+            {
+                LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
+                _saveRecoveryCancellation?.Cancel();
+            };
         }
 
         // ── Παιχνίδια: Βιβλιοθήκη ─────────────────────────────────────────────────────────
@@ -109,10 +133,10 @@ namespace OptimizerWpf.Views
         {
             BtnScanGames.IsEnabled = false;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
-            StatusService.SetBusy(LanguageService.T("Games_Scanning"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Games_Scanning"));
             try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
-            catch (Exception ex) { TxtGamesSummary.Text = ex.Message; }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
+            catch (Exception ex) { TxtGamesSummary.Text = UserError.Text(ex); }
+            finally { busy.End(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
             ApplyFilter();
         }
 
@@ -138,8 +162,8 @@ namespace OptimizerWpf.Views
 
         private static void OpenUri(string target)
         {
-            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            if (!OptimizerWpf.Services.ShellLauncher.Open(target))
+                ThemedMessageBox.Show(LanguageService.T("Shell_OpenFailed") + "\n" + target, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private void BtnLaunchGame_Click(object sender, RoutedEventArgs e)
@@ -182,7 +206,8 @@ namespace OptimizerWpf.Views
             BtnApplyGameSettings.IsEnabled = true;
             BtnSaveGameProfile.IsEnabled = true;
             BtnLoadGameProfile.IsEnabled = GameProfileService.HasProfile(dlg.FileName);
-            TxtGameSettingsStatus.Text = "";
+            TxtGameSettingsStatus.Text = !BtnLoadGameProfile.IsEnabled && GameProfileService.HasLegacyProfile(dlg.FileName)
+                ? LanguageService.T("Game_LegacyProfile") : "";
         }
 
         // ── Παιχνίδια: Προφίλ ανά παιχνίδι (REQ-590-06) ──────────────────────────────────
@@ -197,14 +222,18 @@ namespace OptimizerWpf.Views
             {
                 GpuPreference = (GpuPreference)CmbGpuPref.SelectedIndex,
                 DisableFullscreenOptimizations = ChkDisableFso.IsChecked == true,
-                GlobalTweaks = _gameTweakRows.Where(r => r.Tweak.Id != null).ToDictionary(r => r.Tweak.Id!, r => r.IsOn),
+                GlobalTweaks = _gameTweakRows.Where(r => r.Tweak.Id != null && r.HasKnownState).ToDictionary(r => r.Tweak.Id!, r => r.IsOn),
             };
             var ok = GameProfileService.Save(exe, data);
             TxtGameSettingsStatus.Text = LanguageService.T(ok ? "Games_ProfileSaved" : "Autostart_Failed");
-            if (ok) BtnLoadGameProfile.IsEnabled = true;
+            if (ok)
+            {
+                BtnLoadGameProfile.IsEnabled = true;
+                TxtGameSettingsStatus.Text += LanguageService.T("Game_AutoProfileScope");
+            }
         }
 
-        private void BtnLoadGameProfile_Click(object sender, RoutedEventArgs e)
+        private async void BtnLoadGameProfile_Click(object sender, RoutedEventArgs e)
         {
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
@@ -213,16 +242,29 @@ namespace OptimizerWpf.Views
 
             if (data.GpuPreference is { } gpu) CmbGpuPref.SelectedIndex = (int)gpu;
             if (data.DisableFullscreenOptimizations is { } fso) ChkDisableFso.IsChecked = fso;
-            GamingTweaksService.SetGpuPreference(exe, data.GpuPreference);
-            GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, data.DisableFullscreenOptimizations == true);
-
-            foreach (var row in _gameTweakRows)
+            BtnLoadGameProfile.IsEnabled = false;
+            int failed = 0;
+            try
             {
-                if (row.Tweak.Id == null || !data.GlobalTweaks.TryGetValue(row.Tweak.Id, out var wantOn) || wantOn == row.IsOn) continue;
-                try { if (wantOn) row.Tweak.OnAction(); else row.Tweak.OffAction(); row.IsOn = wantOn; row.RecordChange(wantOn); }
-                catch { /* ένα αποτυχημένο tweak δεν ακυρώνει την εφαρμογή των υπολοίπων */ }
+                failed += await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                {
+                    int errors = 0;
+                    if (data.GpuPreference.HasValue && !GamingTweaksService.SetGpuPreference(exe, data.GpuPreference)) errors++;
+                    if (data.DisableFullscreenOptimizations.HasValue && !GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, data.DisableFullscreenOptimizations.Value)) errors++;
+                    return errors;
+                }));
+                foreach (var row in _gameTweakRows)
+                {
+                    if (row.Tweak.Id == null || !data.GlobalTweaks.TryGetValue(row.Tweak.Id, out var wantOn)) continue;
+                    if (row.HasKnownState && wantOn == row.IsOn) continue;
+                    try { await row.ApplyRequestedAsync(wantOn); }
+                    catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
+                }
             }
-            TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileApplied");
+            catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
+            finally { BtnLoadGameProfile.IsEnabled = true; }
+            TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
+                string.Format(LanguageService.T("Game_ProfilePartial"), failed);
         }
 
         // ── Παιχνίδια: GPU driver freshness hint ─────────────────────────────────────────
@@ -253,11 +295,78 @@ namespace OptimizerWpf.Views
                 ImpactTrackingService.RecordBytesFreed(freed);
                 TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), QuickCleanService.FormatSize(freed));
             }
-            catch (Exception ex) { TxtShaderStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanLauncherCache.IsEnabled = true; }
         }
 
         // ── Παιχνίδια: Αντίγραφο ασφαλείας αποθηκεύσεων ──────────────────────────────────
+
+        private System.Threading.CancellationTokenSource? _saveRecoveryCancellation;
+
+        private void OnSaveRecoveryLanguageChanged()
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            if (Dispatcher.CheckAccess()) { if (IsLoaded) UpdateSaveRecoveryLabel(); }
+            else Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded) UpdateSaveRecoveryLabel(); }));
+        }
+
+        private void UpdateSaveRecoveryLabel() =>
+            BtnRecoverSaves.Content = _saveRecoveryCancellation != null ? LanguageService.T("Cancel") :
+                TransferLocalization.T(TransferText.GameSaves);
+
+        private async void BtnRecoverSaves_Click(object sender, RoutedEventArgs e)
+        {
+            if (_saveRecoveryCancellation != null) { _saveRecoveryCancellation.Cancel(); return; }
+            if (!BtnBackupSaves.IsEnabled) return;
+            var archive = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true };
+            if (archive.ShowDialog() != true) return;
+            using var folder = new System.Windows.Forms.FolderBrowserDialog { ShowNewFolderButton = true };
+            if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Game_RecoveryConfirm"),
+                    "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _saveRecoveryCancellation = cancellation;
+            BtnBackupSaves.IsEnabled = false;
+            UpdateSaveRecoveryLabel();
+            try
+            {
+                TxtSaveBackupStatus.Text = LanguageService.T("Game_Recovering");
+                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                    GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                if (IsLoaded)
+                    TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
+                if (IsLoaded && result.Complete && result.OutputDirectory is { } extracted)
+                    await OfferMissingSavesAsync(extracted, cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                if (IsLoaded) TxtSaveBackupStatus.Text = LanguageService.T("Cancel");
+            }
+            catch (Exception ex) { if (IsLoaded) TxtSaveBackupStatus.Text = UserError.Text(ex); }
+            finally
+            {
+                _saveRecoveryCancellation = null;
+                BtnBackupSaves.IsEnabled = true;
+                UpdateSaveRecoveryLabel();
+            }
+        }
+
+        private async System.Threading.Tasks.Task OfferMissingSavesAsync(string extracted, System.Threading.CancellationToken ct)
+        {
+            var plan = await System.Threading.Tasks.Task.Run(
+                () => GameSaveReturn.Plan(extracted, GameSaveBackupService.KnownSaveFolders()), ct);
+            if (!IsLoaded) return;
+            if (plan.Missing.Count == 0)
+            {
+                TxtSaveBackupStatus.Text += Environment.NewLine + string.Format(LanguageService.T("Save_ReturnNothing"), plan.Different);
+                return;
+            }
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Save_ReturnAsk"), plan.Missing.Count, plan.Different),
+                    "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var (copied, failed) = await GearWinCore.RunAsync(CoreWork.Backup,
+                () => System.Threading.Tasks.Task.Run(() => GameSaveReturn.CopyMissing(plan)), ct: ct);
+            if (IsLoaded) TxtSaveBackupStatus.Text += Environment.NewLine + string.Format(LanguageService.T("Save_ReturnDone"), copied, failed);
+        }
 
         private async void BtnBackupSaves_Click(object sender, RoutedEventArgs e)
         {
@@ -268,14 +377,15 @@ namespace OptimizerWpf.Views
             if (dlg.ShowDialog() != true) return;
 
             BtnBackupSaves.IsEnabled = false;
+            BtnRecoverSaves.IsEnabled = false;
             TxtSaveBackupStatus.Text = LanguageService.T("Games_SaveBackupRunning");
             try
             {
                 var ok = await GameSaveBackupService.BackupAsync(dlg.FileName);
                 TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
             }
-            catch (Exception ex) { TxtSaveBackupStatus.Text = ex.Message; }
-            finally { BtnBackupSaves.IsEnabled = true; }
+            catch (Exception ex) { TxtSaveBackupStatus.Text = UserError.Text(ex); }
+            finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
         private void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
@@ -297,15 +407,18 @@ namespace OptimizerWpf.Views
 
         // ── Παιχνίδια: Καθολικά tweaks / shader cache ───────────────────────────────────
 
-        private void ToggleGameTweak_Click(object sender, RoutedEventArgs e)
+        private async void ToggleGameTweak_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: TweakRowVm row }) return;
-            try { if (row.IsOn) row.Tweak.OnAction(); else row.Tweak.OffAction(); row.RecordChange(row.IsOn); }
-            catch
+            if (sender is not ToggleButton { Tag: TweakRowVm row } button) return;
+            button.IsEnabled = false;
+            try { await row.ApplyRequestedAsync(row.IsOn); }
+            catch (Exception ex)
             {
-                row.IsOn = !row.IsOn;
-                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed"), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                try { row.IsOn = await System.Threading.Tasks.Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
+                catch { row.IsOn = !row.IsOn; }
+                ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            finally { button.IsEnabled = true; }
         }
 
         private async void BtnCleanShader_Click(object sender, RoutedEventArgs e)
@@ -317,7 +430,7 @@ namespace OptimizerWpf.Views
                 ImpactTrackingService.RecordBytesFreed(freed);
                 TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), QuickCleanService.FormatSize(freed));
             }
-            catch (Exception ex) { TxtShaderStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanShader.IsEnabled = true; }
         }
 
@@ -325,7 +438,10 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task LoadMediaAsync()
         {
+            // A native read already running finishes; leaving the view stops the ones after it.
+            var token = _lifetime.Token;
             var displays = await System.Threading.Tasks.Task.Run(DisplayInfoService.GetDisplays);
+            if (token.IsCancellationRequested) return;
             ListDisplays.ItemsSource = displays.Select(d =>
                 $"{d.Name}{(d.IsPrimary ? " (" + LanguageService.T("Media_Primary") + ")" : "")} — {d.Width}×{d.Height} @ {d.RefreshHz} Hz, {d.BitsPerPixel}-bit").ToList();
             TxtDisplayHint.Text = displays.Any(d => DisplayInfoService.LooksLikeHighRefreshAtSixty(d.RefreshHz))
@@ -335,14 +451,17 @@ namespace OptimizerWpf.Views
             TxtHdrHint.Text = displays.Any(d => d.BitsPerPixel >= 30) ? LanguageService.T("Media_HdrHint") : "";
 
             var audio = await System.Threading.Tasks.Task.Run(AudioDeviceService.GetEndpoints);
+            if (token.IsCancellationRequested) return;
             string Line(AudioEndpoint a) => $"{(a.IsActive ? "●" : "○")} {a.Name}{(a.IsActive ? "" : "  (" + LanguageService.T("Media_Inactive") + ")")}";
             ListPlayback.ItemsSource = audio.Where(a => a.IsPlayback).Select(Line).ToList();
             ListRecording.ItemsSource = audio.Where(a => !a.IsPlayback).Select(Line).ToList();
 
             await LoadAccessAsync();
+            if (token.IsCancellationRequested) return;
 
             var codecs = await System.Threading.Tasks.Task.Run(MediaCodecService.Check);
             var thirdParty = await System.Threading.Tasks.Task.Run(ThirdPartyCodecService.Check);
+            if (token.IsCancellationRequested) return;
             ListCodecs.ItemsSource = codecs.Select(c => new CodecRowVm(c.Extension, c.Installed))
                 .Concat(thirdParty.Select(c => new CodecRowVm(c)))
                 .ToList();
@@ -369,7 +488,7 @@ namespace OptimizerWpf.Views
 
         private static void Open(string target)
         {
-            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+            OptimizerWpf.Services.ShellLauncher.Open(target);
         }
 
         private void BtnOpenDisplay_Click(object sender, RoutedEventArgs e) => Open("ms-settings:display-advanced");
@@ -386,7 +505,7 @@ namespace OptimizerWpf.Views
 
         private void BtnTestMic_Click(object sender, RoutedEventArgs e)
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "mmsys.cpl,,1") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("control.exe"), "mmsys.cpl,,1") { UseShellExecute = true }); }
             catch { }
         }
 

@@ -2,20 +2,100 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Management;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    public record HealthIssue(string Title, string FixType);
-    public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues);
+    public record HealthIssue(string Title, string FixType)
+    {
+        public string? SubjectKey { get; init; }
+    }
+    public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
+    {
+        internal int SnapshotGeneration { get; init; } = -1;
+        internal string? SnapshotLanguage { get; init; }
+        public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
+        public string DisplayScore => IsComplete ? Score.ToString() : "—";
+    }
 
     // Direct C# port of Get-SystemHealthScore from Optimizer.ps1 (line ~17852) - same checks, same
     // score deductions, same v2.8.2 fix (PendingFileRenameOperations removed from the reboot check -
     // see the comment on PendingReboot below for why).
     public static class HealthScoreService
     {
-        public static HealthResult Compute()
+        private static readonly object SnapshotGate = new();
+        private static HealthResult? _cached;
+        private static long _cachedAt;
+        private static string? _cachedLanguage;
+        private static int _generation;
+        private static int _cachedGeneration;
+        internal static bool IsFresh(long now, long then) => now >= then && now - then < 15000;
+
+        public static HealthResult Compute() => GetSnapshot(false);
+        public static HealthResult ComputeFresh() => GetSnapshot(true);
+        private static readonly object AsyncGate = new();
+        private static System.Threading.Tasks.Task<HealthResult>? _sharedScan;
+
+        internal static System.Threading.Tasks.Task<HealthResult> ComputeAsync(bool fresh = false, CorePriority priority = CorePriority.User)
+        {
+            // One automatic snapshot even if many views were opened during a repair.
+            // Explicit refresh still retains its fresh semantics and is bounded by the core.
+            if (fresh) return GearWinCore.RunAsync(CoreWork.HealthScan, () => System.Threading.Tasks.Task.Run(() => GetSnapshot(true)), priority);
+            lock (AsyncGate)
+            {
+                if (_sharedScan is { IsCompleted: false }) return _sharedScan;
+                return _sharedScan = GearWinCore.RunAsync(CoreWork.HealthScan, () => System.Threading.Tasks.Task.Run(() => GetSnapshot(false)), priority);
+            }
+        }
+        internal static event Action<HealthResult>? SnapshotAvailable;
+        internal static event Action? Invalidated;
+
+        public static void Invalidate()
+        {
+            System.Threading.Interlocked.Increment(ref _generation);
+            var handlers = Invalidated;
+            if (handlers != null)
+                foreach (Action handler in handlers.GetInvocationList())
+                    try { handler(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health invalidation: " + ex.GetType().Name); }
+        }
+
+        internal static bool IsCurrent(HealthResult result) =>
+            result.SnapshotGeneration == System.Threading.Volatile.Read(ref _generation) &&
+            result.SnapshotLanguage == LanguageService.Current;
+
+        private static void Publish(HealthResult result)
+        {
+            if (!IsCurrent(result)) return;
+            var handlers = SnapshotAvailable;
+            if (handlers == null) return;
+            foreach (Action<HealthResult> handler in handlers.GetInvocationList())
+                try { handler(result); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health subscriber: " + ex.GetType().Name); }
+        }
+
+        private static HealthResult GetSnapshot(bool fresh)
+        {
+            // One set of WMI checks for simultaneous Home, hero and shell requests.
+            lock (SnapshotGate)
+            {
+                var language = LanguageService.Current;
+                var generation = System.Threading.Volatile.Read(ref _generation);
+                if (!fresh && _cached != null && _cachedLanguage == language && _cachedGeneration == generation && IsFresh(Environment.TickCount64, _cachedAt))
+                {
+                    Publish(_cached);
+                    return _cached;
+                }
+                var result = ComputeCore() with { SnapshotGeneration = generation, SnapshotLanguage = language };
+                _cached = result;
+                _cachedAt = Environment.TickCount64;
+                _cachedLanguage = language;
+                _cachedGeneration = generation;
+                Publish(result);
+                return result;
+            }
+        }
+
+        private static HealthResult ComputeCore()
         {
             var checks = new Func<(int Delta, HealthIssue? Issue)>[]
             {
@@ -32,7 +112,7 @@ namespace OptimizerWpf.Services
             // σειριακά, ο συνολικός χρόνος καθορίζεται από τον ΠΙΟ αργό έλεγχο αντί από το άθροισμα
             // όλων. AsOrdered() διατηρεί την ίδια σειρά ευρημάτων με πριν (σειριακά) για προβλέψιμη
             // εμφάνιση, χωρίς επιπλέον κόστος αφού είναι ήδη μόνο 5 στοιχεία.
-            var results = checks.AsParallel().AsOrdered().Select(check => check()).ToList();
+            var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select(check => check()).ToList();
 
             var score = 100 + results.Sum(r => r.Delta);
             var issues = results.Where(r => r.Issue != null).Select(r => r.Issue!).ToList();
@@ -41,13 +121,16 @@ namespace OptimizerWpf.Services
             return new HealthResult(score, issues);
         }
 
+        private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
+            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown") { SubjectKey = subjectKey });
+
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {
             try
             {
                 var sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                 var drive = new DriveInfo(sysRoot);
-                if (!drive.IsReady || drive.TotalSize <= 0) return (0, null);
+                if (!drive.IsReady || drive.TotalSize <= 0) return Unknown("HealthData_DiskSpace");
 
                 var freePct = Math.Round(100.0 * drive.TotalFreeSpace / drive.TotalSize);
                 if (freePct < 10)
@@ -55,7 +138,7 @@ namespace OptimizerWpf.Services
                 if (freePct < 20)
                     return (-10, new HealthIssue(LanguageService.T("HealthScore_DiskLowSpace"), "Storage"));
             }
-            catch { /* drive can be unready mid-check - skip, matches the WinForms try/catch-empty pattern */ }
+            catch { return Unknown("HealthData_DiskSpace"); }
             return (0, null);
         }
 
@@ -68,65 +151,86 @@ namespace OptimizerWpf.Services
             // used to test the original fix. Only the two servicing-stack-specific keys are checked.
             try
             {
-                var cbsPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") != null;
-                var wuPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") != null;
+                using var cbsPending = Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+                using var wuPending = Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
 
-                if (cbsPending || wuPending)
+                if (cbsPending != null || wuPending != null)
                     return (-10, new HealthIssue(LanguageService.T("HealthScore_RebootPending"), "Restart"));
             }
-            catch { }
+            catch { return Unknown("HealthData_PendingReboot"); }
             return (0, null);
         }
+
+        // Fixed read-only query. An unavailable provider is not evidence that
+        // protection is disabled. Share the existing bounded metadata runner.
+        private const string AntivirusQuery = @"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$defender = @(Get-CimInstance -Namespace 'root\Microsoft\Windows\Defender' -ClassName MSFT_MpComputerStatus -ErrorAction Stop)
+if ($defender.Count -ne 1 -or $defender[0].RealTimeProtectionEnabled -isnot [bool]) { throw 'Defender status unavailable' }
+$other = $null
+if (-not $defender[0].RealTimeProtectionEnabled) {
+    try {
+        $other = @(Get-CimInstance -Namespace 'root\SecurityCenter2' -ClassName AntiVirusProduct -ErrorAction Stop |
+            Select-Object displayName, productState)
+    } catch { $other = $null }
+}
+ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $defender[0].RealTimeProtectionEnabled; Products = $other }) -Depth 4 -Compress
+";
 
         private static (int Delta, HealthIssue? Issue) CheckDefender()
         {
             try
             {
-                var defenderScope = new ManagementScope(@"root\Microsoft\Windows\Defender");
-                defenderScope.Connect();
-                using var searcher = new ManagementObjectSearcher(defenderScope, new ObjectQuery("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"));
-                using var results = searcher.Get();
-                var status = results.Cast<ManagementBaseObject>().FirstOrDefault();
-                if (status == null) return (0, null);
+                var query = RecoveryMetadataProbe.ReadPowerShellQueryAsync(AntivirusQuery,
+                    TimeSpan.FromSeconds(25), 32768).GetAwaiter().GetResult();
+                return query.Success ? EvaluateAntivirusInventory(query.Output) :
+                    Unknown("HealthData_Antivirus");
+            }
+            catch { return Unknown("HealthData_Antivirus"); }
+        }
 
-                var realTimeOn = (bool)(status["RealTimeProtectionEnabled"] ?? true);
-                if (realTimeOn) return (0, null);
+        internal static (int Delta, HealthIssue? Issue) EvaluateAntivirusInventory(string json)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("RealTimeProtectionEnabled", out var enabled) ||
+                    enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return Unknown("HealthData_Antivirus");
+                if (enabled.GetBoolean()) return (0, null);
+                if (!root.TryGetProperty("Products", out var products) || products.ValueKind != JsonValueKind.Array)
+                    return Unknown("HealthData_OtherAntivirus");
 
-                // Real-time protection is off - check whether another active AV explains it (Windows
-                // Security Center only allows one active real-time AV at a time by design).
-                string? otherAvName = null;
-                try
+                string? active = null;
+                foreach (var product in products.EnumerateArray())
                 {
-                    var scScope = new ManagementScope(@"root\SecurityCenter2");
-                    scScope.Connect();
-                    using var scSearcher = new ManagementObjectSearcher(scScope, new ObjectQuery("SELECT displayName, productState FROM AntiVirusProduct"));
-                    foreach (ManagementBaseObject av in scSearcher.Get())
-                    {
-                        var name = av["displayName"]?.ToString() ?? "";
-                        if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        var productState = Convert.ToInt32(av["productState"]);
-                        var stateHex = productState.ToString("X6");
-                        var middleByte = stateHex.Substring(2, 2);
-                        if (middleByte is "10" or "11") { otherAvName = name; break; }
-                    }
+                    if (product.ValueKind != JsonValueKind.Object ||
+                        !product.TryGetProperty("displayName", out var nameValue) || nameValue.ValueKind != JsonValueKind.String ||
+                        !product.TryGetProperty("productState", out var stateValue) || !stateValue.TryGetInt32(out int state) ||
+                        state < 0 || state > 0xFFFFFF)
+                        return Unknown("HealthData_OtherAntivirus");
+                    var name = nameValue.GetString();
+                    if (string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl))
+                        return Unknown("HealthData_OtherAntivirus");
+                    if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase)) continue;
+                    // Retain the existing Security Center registration heuristic.
+                    // This is a reported state, not independent proof of AV efficacy.
+                    if (((state >> 8) & 0xFF) is 0x10 or 0x11) active ??= name;
                 }
-                catch { }
 
-                if (otherAvName != null)
-                {
+                if (active != null)
                     return (-5, new HealthIssue(
-                        $"{LanguageService.T("HealthScore_DefenderOtherAvPrefix")}{otherAvName}{LanguageService.T("HealthScore_DefenderOtherAvSuffix")}",
-                        "DefenderOtherAV"));
-                }
-
+                        LanguageService.T("HealthScore_DefenderOtherAvPrefix") + active +
+                        LanguageService.T("HealthScore_DefenderOtherAvSuffix"), "DefenderOtherAV"));
                 return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
             }
-            catch { return (0, null); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+            { return Unknown("HealthData_Antivirus"); }
         }
 
         private static (int Delta, HealthIssue? Issue) CheckStartupCount()
@@ -149,7 +253,7 @@ namespace OptimizerWpf.Services
                     return (-10, new HealthIssue($"{LanguageService.T("HealthScore_TooManyStartupPrefix")}{startupCount}{LanguageService.T("HealthScore_TooManyStartupSuffix")}", "Startup"));
                 }
             }
-            catch { }
+            catch { return Unknown("HealthData_StartupEntries"); }
             return (0, null);
         }
 
@@ -157,26 +261,23 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                var scope = new ManagementScope(@"root\default");
-                scope.Connect();
-                using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CreationTime FROM SystemRestore"));
-                using var results = searcher.Get();
-                var creationTimes = results.Cast<ManagementBaseObject>()
-                    .Select(rp => ManagementDateTimeConverter.ToDateTime(rp["CreationTime"].ToString()))
-                    .ToList();
-
-                if (creationTimes.Count > 0)
-                {
-                    var lastRp = creationTimes.Max();
-                    if ((DateTime.Now - lastRp).TotalDays > 30)
-                        return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
-                }
-                else
-                {
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
-                }
+                // Reuse the same bounded, dispatcher-independent inventory used by
+                // recovery tools. No duplicate WMI provider connection or empty-on-error.
+                var points = SystemService.ListRestorePointsAsync().GetAwaiter().GetResult();
+                return EvaluateRestoreInventory(points, DateTime.Now);
             }
-            catch { }
+            catch { return Unknown("HealthData_RestorePoints"); }
+        }
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateRestoreInventory(
+            IReadOnlyList<RestorePointInfo> points, DateTime now)
+        {
+            if (points.Any(p => p.CreationTime == default || p.CreationTime > now))
+                return Unknown("HealthData_RestorePoints");
+            if (points.Count == 0)
+                return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
+            if ((now - points.Max(p => p.CreationTime)).TotalDays > 30)
+                return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
             return (0, null);
         }
     }

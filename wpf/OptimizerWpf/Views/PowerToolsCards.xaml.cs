@@ -17,12 +17,6 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<StartupRow> _startup = new();
         private readonly ObservableCollection<ServiceRowVm> _services = new();
 
-        // ===== Εύρεση διπλότυπων αρχείων (ενοποιημένη - μετακινήθηκε εδώ από την καρτέλα Προηγμένα
-        // Εργαλεία, ρητό αίτημα χρήστη - ίδια καρτέλα με το υπόλοιπο "Αποθηκευτικός Χώρος") =====
-        private static readonly ObservableCollection<DuplicateGroupVm> _duplicateGroups = new();
-        private static string? s_duplicateFolder;
-        private static string? s_duplicateStatusCache;
-
         // ΝΕΟ - roadmap "Lazy πρώτη φόρτωση καρτελών" - το DriveInfo.GetDrives() (I/O σε κάθε
         // μονάδα δίσκου) γινόταν σύγχρονα μέσα στον constructor, πριν καν εμφανιστεί το πρώτο frame
         // της καρτέλας - μετακινήθηκε στο ήδη καθιερωμένο Task.Run+async μοτίβο της υπόλοιπης
@@ -56,11 +50,32 @@ namespace OptimizerWpf.Views
                     row.ImpactColor = new SolidColorBrush(seconds < 2 ? Color.FromRgb(0x4C, 0xAF, 0x50)
                         : seconds < 5 ? Color.FromRgb(0xFF, 0x98, 0x00)
                         : Color.FromRgb(0xE5, 0x39, 0x35));
-                    // Frozen: this runs after an await; without a SynchronizationContext (test host) it may run on a pool thread, and an unfrozen Brush then breaks the template ("Must create DependencySource on same Thread")
-                    row.ImpactColor.Freeze();
+                    row.ImpactColor.Freeze(); // immutable across dispatcher boundaries
                 }
                 _startup.Add(row);
             }
+        }
+
+        private void ShowPageFileStatus()
+        {
+            var report = PageFileStatus.Read();
+            var key = report.Mode switch
+            {
+                PageFileMode.Automatic => "Page_Automatic",
+                PageFileMode.SystemSized => "Page_SystemSized",
+                PageFileMode.Custom => "Page_Custom",
+                PageFileMode.None => "Page_None",
+                _ => "Opt_Unknown"
+            };
+            TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+        }
+
+        private void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => ShowPageFileStatus();
+
+        private void BtnPageFileSettings_Click(object sender, RoutedEventArgs e)
+        {
+            try { using var dialog = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("SystemPropertiesPerformance.exe")) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async void BtnRefreshStartup_Click(object sender, RoutedEventArgs e) => await LoadStartupAsync();
@@ -72,106 +87,25 @@ namespace OptimizerWpf.Views
             center.ShowDialog();
         }
 
-        private void ToggleStartupItem_Click(object sender, RoutedEventArgs e)
+        private async void ToggleStartupItem_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: StartupRow row }) return;
-            var ok = SystemService.SetStartupItemEnabled(row.Item, row.IsEnabled);
+            if (sender is not ToggleButton { Tag: StartupRow row } button) return;
+            button.IsEnabled = false;
+            bool ok = false;
+            try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, row.IsEnabled); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
+            finally { button.IsEnabled = true; }
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη επιτυχίας/αποτυχίας - σε αποτυχία
             // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
             if (ok)
             {
-                StatusService.SetIdle(row.IsEnabled ? $"{row.Item.Name}{LanguageService.T("Sys_StartupEnabledSuffix")}" : $"{row.Item.Name}{LanguageService.T("Sys_StartupDisabledSuffix")}");
+                StatusService.Report(row.IsEnabled ? $"{row.Item.Name}{LanguageService.T("Sys_StartupEnabledSuffix")}" : $"{row.Item.Name}{LanguageService.T("Sys_StartupDisabledSuffix")}");
             }
             else
             {
                 row.IsEnabled = !row.IsEnabled;
                 ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-        }
-
-        // ===== Εύρεση διπλότυπων αρχείων (βλ. σχόλιο στο XAML) =====
-
-        private void BtnChooseDuplicateFolder_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = LanguageService.T("Advanced_ChooseFolder") };
-            if (dialog.ShowDialog() != true) return;
-            s_duplicateFolder = dialog.FolderName;
-            TxtDuplicateFolder.Text = s_duplicateFolder;
-            BtnScanDuplicates.IsEnabled = true;
-        }
-
-        private System.Threading.CancellationTokenSource? _duplicateCts;
-
-        // Το κουμπί σάρωσης λειτουργεί ως "Ακύρωση" όσο τρέχει η σάρωση.
-        private async void BtnScanDuplicates_Click(object sender, RoutedEventArgs e)
-        {
-            if (_duplicateCts != null) { _duplicateCts.Cancel(); return; }
-            if (s_duplicateFolder == null) return;
-            var scanLabel = BtnScanDuplicates.Content;
-            BtnScanDuplicates.Content = LanguageService.T("Cancel");
-            BtnDeleteDuplicates.IsEnabled = false;
-            _duplicateGroups.Clear();
-            TxtDuplicateStatus.Text = LanguageService.T("Advanced_ScanningDuplicates");
-            StatusService.SetBusy(LanguageService.T("Advanced_ScanningDuplicates"));
-            _duplicateCts = new System.Threading.CancellationTokenSource();
-
-            IReadOnlyList<DuplicateGroup> groups;
-            try { groups = await DuplicateFileService.ScanAsync(s_duplicateFolder, null, _duplicateCts.Token); }
-            catch (OperationCanceledException)
-            {
-                TxtDuplicateStatus.Text = LanguageService.T("Health_ToolCancelled");
-                s_duplicateStatusCache = TxtDuplicateStatus.Text;
-                return;
-            }
-            finally
-            {
-                StatusService.SetIdle(LanguageService.T("Ready"));
-                _duplicateCts.Dispose();
-                _duplicateCts = null;
-                BtnScanDuplicates.Content = scanLabel;
-            }
-
-            foreach (var g in groups) _duplicateGroups.Add(new DuplicateGroupVm(g));
-            TxtDuplicateStatus.Text = groups.Count == 0
-                ? LanguageService.T("Advanced_NoDuplicatesFound")
-                : string.Format(LanguageService.T("Advanced_DuplicatesFoundPrefix"), groups.Count);
-            BtnDeleteDuplicates.IsEnabled = groups.Count > 0;
-            s_duplicateStatusCache = TxtDuplicateStatus.Text;
-        }
-
-        private async void BtnDeleteDuplicates_Click(object sender, RoutedEventArgs e)
-        {
-            // ΑΣΦΑΛΕΙΑ ΔΕΔΟΜΕΝΩΝ: αν ο χρήστης έχει επιλέξει ΟΛΑ τα αντίγραφα μιας ομάδας, η διαγραφή θα έσβηνε και το
-            // τελευταίο αντίτυπο (η διαγραφή είναι μόνιμη). Σε κάθε τέτοια ομάδα κρατάμε πάντα το πρώτο αρχείο.
-            var selected = new List<string>();
-            foreach (var g in _duplicateGroups)
-            {
-                var picked = g.Files.Where(f => f.IsSelected).Select(f => f.Path).ToList();
-                if (picked.Count == g.Files.Count && picked.Count > 0) picked.RemoveAt(0);
-                selected.AddRange(picked);
-            }
-            if (selected.Count == 0)
-            {
-                ThemedMessageBox.Show(LanguageService.T("Health_NoSelectionMsg"), LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Advanced_DeleteDuplicatesConfirm"), selected.Count),
-                    LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-
-            BtnDeleteDuplicates.IsEnabled = false;
-            StatusService.SetBusy(LanguageService.T("Advanced_DeletingDuplicates"));
-            var deleted = await DuplicateFileService.DeleteAsync(selected);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-
-            var deletedSet = new HashSet<string>(selected);
-            foreach (var g in _duplicateGroups.ToList())
-            {
-                foreach (var f in g.Files.Where(f => deletedSet.Contains(f.Path)).ToList()) g.Files.Remove(f);
-                if (g.Files.Count < 2) _duplicateGroups.Remove(g);
-            }
-            TxtDuplicateStatus.Text = string.Format(LanguageService.T("Advanced_DuplicatesDeletedPrefix"), deleted);
-            BtnDeleteDuplicates.IsEnabled = _duplicateGroups.Count > 0;
-            s_duplicateStatusCache = TxtDuplicateStatus.Text;
         }
 
         // ΝΕΟ - roadmap "Κλείδωμα φακέλων με κωδικούς" (ρητό αίτημα χρήστη) - βλ. FolderLockService για
@@ -200,15 +134,17 @@ namespace OptimizerWpf.Views
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_PasswordMismatch"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (ThemedMessageBox.Show($"{LanguageService.T("FolderLock_LockConfirmPrefix")}{_lockFolderPath}{LanguageService.T("FolderLock_LockConfirmSuffix")}",
+            var safetyNotice = LanguageService.T("Vault_CopyConfirm");
+            if (ThemedMessageBox.Show(safetyNotice,
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             BtnLockFolder.IsEnabled = false;
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; StatusService.SetBusy(msg); });
+            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Compressing"));
+            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
             try
             {
                 await FolderLockService.LockFolderAsync(_lockFolderPath, pwd, progress);
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_LockedDonePrefix")}{_lockFolderPath}{FolderLockService.VaultExtension}";
+                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), _lockFolderPath + FolderLockService.VaultExtension);
                 TxtLockFolderPath.Text = "";
                 PwdLock.Password = "";
                 PwdLockConfirm.Password = "";
@@ -216,11 +152,11 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{ex.Message}";
+                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
             }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                busy.End(LanguageService.T("Ready"));
                 BtnLockFolder.IsEnabled = true;
             }
         }
@@ -243,9 +179,12 @@ namespace OptimizerWpf.Views
             var pwd = PwdUnlock.Password;
             if (string.IsNullOrEmpty(pwd)) return;
 
+            if (!_unlockVaultPath.EndsWith(FolderLockService.VaultExtension, System.StringComparison.OrdinalIgnoreCase)) return;
             var destination = _unlockVaultPath[..^FolderLockService.VaultExtension.Length];
+            if (Directory.Exists(destination) || File.Exists(destination)) destination += ".unlocked";
             BtnUnlockFolder.IsEnabled = false;
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; StatusService.SetBusy(msg); });
+            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Decrypting"));
+            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
             try
             {
                 await FolderLockService.UnlockFolderAsync(_unlockVaultPath, pwd, destination, progress);
@@ -260,11 +199,11 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{ex.Message}";
+                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
             }
             finally
             {
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                busy.End(LanguageService.T("Ready"));
                 BtnUnlockFolder.IsEnabled = true;
             }
         }
@@ -280,11 +219,16 @@ namespace OptimizerWpf.Views
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
-            StatusService.SetBusy($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
-            var ok = row.IsAutomatic
-                ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
-                : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
+            bool ok = false;
+            try
+            {
+                ok = row.IsAutomatic
+                    ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
+                    : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
+            finally { busy.End(LanguageService.T("Ready")); }
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -293,10 +237,11 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
             BtnStartBenchmark.IsEnabled = false;
             TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
-            StatusService.SetBusy($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
+            // Keep the button and status consistent even if native admission fails.
+            try
+            {
             var result = await SystemService.RunBenchmarkAsync(drive);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            BtnStartBenchmark.IsEnabled = true;
             if (result.Error != null)
             {
                 TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
@@ -305,26 +250,47 @@ namespace OptimizerWpf.Views
             }
             TxtBenchWrite.Text = $"{result.WriteMbps} MB/s";
             TxtBenchRead.Text = $"{result.ReadMbps} MB/s";
+            }
+            catch (Exception ex)
+            {
+                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                BtnStartBenchmark.IsEnabled = true;
+                busy.End(LanguageService.T("Ready"));
+            }
+        }
+
+        private void LoadWhenVisible(FrameworkElement element, Func<System.Threading.Tasks.Task> load)
+        {
+            bool loaded = false, running = false;
+            async System.Threading.Tasks.Task TryLoad()
+            {
+                if (loaded || running || !IsLoaded || !element.IsVisible) return;
+                running = true;
+                try { await load(); loaded = element.IsVisible && IsLoaded; }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Power tools load: " + ex.GetType().Name); }
+                finally { running = false; }
+            }
+            Loaded += (_, _) => { _ = TryLoad(); };
+            element.IsVisibleChanged += (_, e) => { if (e.NewValue is true) _ = TryLoad(); };
         }
 
         public PowerToolsCards()
         {
             InitializeComponent();
+            TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
+            BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;
             ListServices.ItemsSource = _services;
-            ListDuplicateGroups.ItemsSource = _duplicateGroups;
-
-            if (s_duplicateFolder != null)
-            {
-                TxtDuplicateFolder.Text = s_duplicateFolder;
-                BtnScanDuplicates.IsEnabled = true;
-            }
-            if (s_duplicateStatusCache != null) TxtDuplicateStatus.Text = s_duplicateStatusCache;
-            BtnDeleteDuplicates.IsEnabled = _duplicateGroups.Count > 0;
-
-            _ = LoadBenchmarkDrivesAsync();
-            _ = LoadStartupAsync();
-            _ = LoadServicesAsync();
+            // TabLayout collapses unselected nested cards before this view is
+            // loaded. Do not query their native data merely to construct a page.
+            LoadWhenVisible(CmbBenchmarkDrive, LoadBenchmarkDrivesAsync);
+            LoadWhenVisible(ListStartup, LoadStartupAsync);
+            LoadWhenVisible(ListServices, LoadServicesAsync);
+            LoadWhenVisible(TxtPageFileStatus, () => { ShowPageFileStatus(); return System.Threading.Tasks.Task.CompletedTask; });
         }
     }
 }

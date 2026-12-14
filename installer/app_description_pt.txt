@@ -1,58 +1,21 @@
-GearWin - Complete PC Care
+﻿GearWin — Complete PC Care
 
-Ferramentas completas para manter, limpar e melhorar o seu PC.
+Ferramenta gratuita e de código aberto para manutenção do Windows 11.
 
-Uma ferramenta de manutenção e otimização gratuita e de código aberto para Windows 11, criada para
-reunir num só lugar tudo o que um utilizador precisa para manter o seu PC rápido, limpo, seguro e
-sob o seu próprio controlo - já não é preciso procurar em dezenas de ferramentas separadas ou
-editar manualmente o registo do Windows.
+* Início — estado do sistema, manutenção rápida e estado da rede.
 
-A aplicação está organizada em 9 separadores:
+* Atualizações e aplicações — atualizações de aplicações, Windows e controladores; aplicações instaladas e recomendadas.
 
-* Início - Visão geral do seu PC num relance: pontuação de saúde do sistema (com um gráfico de
-  tendência e um selo de saúde do disco S.M.A.R.T.), ações rápidas de manutenção, análise do espaço
-  em disco, e estado da ligação de rede com um gráfico de débito em tempo real.
+* Estado e reparação — reparação, desempenho, limpeza e arranque.
 
-* Atualizações e Aplicações - Procure uma só vez atualizações de aplicações, Windows e controladores
-  em várias fontes fiáveis, instale-as em lote, remova componentes do Windows de que não precisa ou
-  instale aplicações recomendadas com um clique.
+* Segurança e privacidade — verificações de segurança, ferramentas de rede e gestão local de palavras-passe.
 
-* Limpeza e Desempenho - Ative os modos Escritório, Jogo ou Ultimate Performance, liberte RAM de
-  imediato (com um número real antes/depois), limpe ficheiros temporários e caches e controle o que
-  arranca com o Windows.
+* Jogos e multimédia — biblioteca de jogos, definições por jogo e cópias de segurança de jogos guardados.
 
-* Saúde e Reparação - Verifique e repare ficheiros do sistema (SFC/DISM), o disco (CHKDSK) e o
-  WinRE, limpe o registo com segurança (com cópia automática antes de cada alteração) e acompanhe a
-  saúde do disco ao longo do tempo.
+* Ajustes do Windows — interface, desempenho e privacidade com opções de restauro.
 
-* Segurança e Privacidade - Execute uma análise rápida com o Windows Defender, reveja regras da
-  firewall e portas abertas, bloqueie a telemetria da Microsoft, gira localmente as palavras-passe
-  dos navegadores e reponha ou ajuste a rede (DNS, hosts) com um clique.
+* Sistema e ferramentas — informações sobre dispositivos e codecs, relatórios, cópias do sistema, migração e recuperação.
 
-* Jogos e Multimédia - A sua biblioteca Steam/Epic/GOG/Ubisoft/Xbox com arranque, perfis de GPU/gaming por jogo e limpeza da cache dos launchers; verificação de ecrãs, áudio e câmara/microfone, deteção de codecs e conversor de vídeo/áudio com conversão em lote.
+20 temas e 5 skins, modos claro/escuro e 14 idiomas de interface. A conversão de ficheiros pertence às aplicações multimédia Opsis separadas, não ao GearWin. Leia os avisos antes da manutenção, migração e recuperação; algumas operações exigem permissões de administrador ou hardware compatível. Consulte a Ajuda para instruções e licenças.
 
-* Ajustes do Windows - Dezenas de ajustes de interface/desempenho/privacidade do Windows,
-  ativados com um só clique, com restauro seguro ao valor original, entradas personalizadas do menu
-  de contexto, e perfis de definições com nome ou baseados em ficheiro que pode guardar e alternar
-  instantaneamente.
-
-* Cópias e Relatórios - Exporte relatórios (PDF/TXT, ZIP de diagnóstico, relatório da bateria,
-  pacote de problema) e gira pontos de restauro, cópias do registo e dos controladores num só local.
-
-* Sistema e Ferramentas - Veja uma análise completa do seu hardware em «O meu dispositivo» e use as
-  ferramentas: manutenção completa com um clique, caixa de ferramentas do Windows, WSL, histórico
-  USB e mais.
-
-Extras: um ícone na bandeja do sistema com ações rápidas (Limpeza Rápida, Verificação de Saúde,
-mini pop-up em tempo real de CPU/RAM/rede) e um widget de ambiente de trabalho opcional sempre
-visível, 21 temas visuais com modos claro/escuro e fundos animados, uma aparência "Windows Classic"
-e "Microsoft PC Manager", e deteção automática do idioma de visualização do Windows no primeiro
-arranque.
-
-Suporta totalmente 14 idiomas (grego, inglês, alemão, francês, espanhol, italiano, russo, chinês,
-japonês, português, coreano, turco, árabe, hindi), e é distribuído gratuitamente sob a Licença MIT.
-Algumas funcionalidades individuais dependem de bibliotecas de código aberto separadas sob as suas
-próprias licenças (veja a página de Licença desta instalação) - detalhes completos no separador
-Ajuda > Licença da própria aplicação.
-
-Clique em "Seguinte" para continuar a instalação.
+Clique em Seguinte.

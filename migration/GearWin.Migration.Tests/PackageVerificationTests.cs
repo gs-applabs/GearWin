@@ -4,6 +4,30 @@ namespace GearWin.Migration.Tests;
 
 public sealed class PackageVerificationTests
 {
+    [Theory]
+    [InlineData("winget", "Vendor.App", VerificationStatus.InstalledOnDestination)]
+    [InlineData("msstore", "Vendor.App", VerificationStatus.NotConfirmed)]
+    [InlineData("winget", "Vendor.App.Other", VerificationStatus.NotConfirmed)]
+    [InlineData("", "Vendor.App", VerificationStatus.NotConfirmed)]
+    public void WindowsInstalledEvidenceRequiresExactIdAndExplicitSource(string source, string id, VerificationStatus expected)
+    {
+        var plan = new[] { new ApplicationPlan("Example", PlanStatus.CommandPreview,
+            new(PackageManager.Winget, "vendor.app"), null, "") };
+        var verified = PackageVerifier.VerifyWindowsInstalled(plan, [new(id, source, "2.0")]);
+        Assert.Equal(expected, Assert.Single(verified).Verification?.Status);
+        Assert.Equal(PlanStatus.CommandPreview, Assert.Single(verified).Status);
+    }
+
+    [Fact]
+    public void UnavailableOrAmbiguousWindowsInventoryNeverConfirmsInstallation()
+    {
+        var plan = new[] { new ApplicationPlan("Example", PlanStatus.CommandPreview,
+            new(PackageManager.Winget, "Vendor.App", "msstore"), null, "") };
+        Assert.Equal(VerificationStatus.NotConfirmed, Assert.Single(PackageVerifier.VerifyWindowsInstalled(plan, null)).Verification?.Status);
+        Assert.Equal(VerificationStatus.NotConfirmed, Assert.Single(PackageVerifier.VerifyWindowsInstalled(plan,
+            [new("Vendor.App", "msstore", "1.0"), new("Vendor.App", "msstore", "2.0")])).Verification?.Status);
+    }
+
     [Fact]
     public void AptVerificationRequiresAnExactNameAndRequestedArchitecture()
     {
@@ -28,6 +52,25 @@ public sealed class PackageVerificationTests
         Assert.Equal("x86_64", result.Architecture);
         Assert.Equal(VerificationStatus.NotConfirmed,
             PackageVerifier.ParseLocalMetadata(new(PackageManager.Pacman, "vl"), output).Status);
+    }
+
+    [Theory]
+    [InlineData(PackageManager.Apt, "x86_64", "amd64", true)]
+    [InlineData(PackageManager.Apt, "x86_64", "i386", false)]
+    [InlineData(PackageManager.Apt, "aarch64", "arm64", true)]
+    [InlineData(PackageManager.Apt, "i686", "i386", true)]
+    [InlineData(PackageManager.Apt, "ppc64le", "ppc64el", true)]
+    [InlineData(PackageManager.Apt, "aarch64", "all", true)]
+    [InlineData(PackageManager.Pacman, "x86_64", "x86_64", true)]
+    [InlineData(PackageManager.Pacman, "x86_64", "aarch64", false)]
+    [InlineData(PackageManager.Pacman, "aarch64", "any", true)]
+    public void NativeArchitectureIsCheckedForFieldBasedMetadata(PackageManager manager,
+        string native, string architecture, bool expected)
+    {
+        string key = manager == PackageManager.Apt ? "Package" : "Name";
+        string output = $"{key}: example\nVersion: 1.0\nArchitecture: {architecture}\n";
+        Assert.Equal(expected ? VerificationStatus.FoundInLocalMetadata : VerificationStatus.NotConfirmed,
+            PackageVerifier.ParseLocalMetadata(new(manager, "example"), output, native).Status);
     }
 
     [Fact]
@@ -124,9 +167,21 @@ public sealed class PackageVerificationTests
         var candidate = new PackageCandidate(PackageManager.Winget, "Example.App");
         var command = new CommandPreview("winget.exe", ["install", "--id", "Example.App", "--exact"]);
         var plan = new ApplicationPlan("Example", PlanStatus.CommandPreview, candidate, command, "Preview");
-        var verified = Assert.Single(await PackageVerifier.VerifyAsync([plan]));
+        // WinGet has a Windows installed-inventory verifier; do not invoke a live provider.
+        var unsupported = plan with { Candidate = new PackageCandidate(PackageManager.Apt, "example") };
+        var verified = Assert.Single(PackageVerifier.VerifyWindowsInstalled([unsupported], []));
         Assert.Equal(VerificationStatus.Unsupported, verified.Verification?.Status);
         Assert.Equal(command, verified.Command);
+        Assert.Equal(PlanStatus.CommandPreview, verified.Status);
+        var absent = Assert.Single(PackageVerifier.VerifyWindowsInstalled([plan], []));
+        Assert.Equal(VerificationStatus.NotConfirmed, absent.Verification?.Status);
+        Assert.Equal(command, absent.Command);
+        if (!OperatingSystem.IsWindows())
+        {
+            var local = Assert.Single(await PackageVerifier.VerifyAsync([plan]));
+            Assert.Equal(VerificationStatus.Unsupported, local.Verification?.Status);
+            Assert.Equal(command, local.Command);
+        }
     }
 
     [Fact]

@@ -7,7 +7,7 @@ namespace OptimizerWpf.Views
         public PlaceholderView(string tabName)
         {
             InitializeComponent();
-            TxtLabel.Text = $"{tabName} - δεν έχει μεταφερθεί ακόμα από το Optimizer.ps1";
+            TxtLabel.Text = string.Format(OptimizerWpf.Services.LanguageService.T("Placeholder_NotAvailable"), tabName);
         }
     }
 }

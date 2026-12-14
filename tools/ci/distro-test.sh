@@ -7,28 +7,28 @@ cd /w
 . /etc/os-release
 echo "=== $PRETTY_NAME ($ID) kernel $(uname -r) ==="
 case "$ID" in
-  debian|ubuntu)  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 util-linux lvm2 e2fsprogs partclone curl ca-certificates tar gzip procps ;;
+  debian|ubuntu)  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 util-linux fdisk lvm2 e2fsprogs partclone curl ca-certificates tar gzip procps ;;
   fedora)         dnf install -y -q python3 util-linux lvm2 e2fsprogs partclone curl ca-certificates tar gzip procps-ng ;;
   arch)           pacman -Sy --noconfirm --needed python util-linux lvm2 e2fsprogs partclone curl ca-certificates tar gzip procps-ng ;;
   opensuse*)      zypper --non-interactive --gpg-auto-import-keys refresh && zypper --non-interactive install -y python3 util-linux lvm2 e2fsprogs partclone curl ca-certificates tar gzip procps ;;
-  alpine)         apk add --no-cache python3 util-linux lvm2 e2fsprogs partclone curl ca-certificates tar gzip bash procps icu-libs libstdc++ libgcc krb5-libs ;;
+  alpine)         apk add --no-cache python3 util-linux sfdisk blkid lvm2 e2fsprogs partclone curl ca-certificates tar gzip bash procps icu-libs libstdc++ libgcc krb5-libs ;;
   *) echo "unsupported distro $ID"; exit 2 ;;
 esac
 command -v lsblk >/dev/null || { [ "$ID" != "opensuse-tumbleweed" ] || zypper --non-interactive install -y util-linux-systemd; }
 command -v lsblk >/dev/null || { echo "lsblk missing on $ID"; exit 3; }
-export GEARWIN_CONTAINER=1
-python3 --version; lsblk --version | head -1; command -v partclone.ext4 || echo "partclone.ext4 NOT installed (partclone tests will skip)"
+[ "${GITHUB_ACTIONS:-}" = "true" ] || { echo "Disposable GitHub runner required"; exit 4; }
+python3 --version; lsblk --version | head -1; command -v partclone.ext4 || { echo "partclone.ext4 missing"; exit 5; }
 
 echo "=== python unit tests (no devices) ==="
 python3 -m unittest discover -s tools/recovery/tests -v
 
 echo "=== real loop-device tests + Partclone round trip ==="
-CI=1 python3 tools/recovery/ci_loop_device_test.py
+python3 tools/recovery/ci_loop_device_test.py
 
 echo "=== migration CLI on this distro's real package manager (.NET 11) ==="
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 HOME=/tmp/home
 mkdir -p "$HOME"
-curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
 bash /tmp/dotnet-install.sh --channel 11.0 --install-dir /opt/dotnet >/dev/null
 export PATH="/opt/dotnet:$PATH"
 dotnet --version

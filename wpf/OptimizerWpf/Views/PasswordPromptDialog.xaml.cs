@@ -12,6 +12,11 @@ namespace OptimizerWpf.Views
 
         public string Value { get; private set; } = "";
 
+        // Pause after a rejected password. The dialog stays responsive (it repaints and moves) but accepts
+        // no input and cannot be closed to skip the pause.
+        public Func<TimeSpan>? RejectionDelay { get; init; }
+        private bool _waiting;
+
         // validate: επιστρέφει null αν ο κωδικός γίνεται δεκτός, αλλιώς το μήνυμα σφάλματος που θα εμφανιστεί (ο διάλογος μένει ανοιχτός).
         // confirmPrompt != null: δεύτερο πεδίο "επανάληψη κωδικού" (ορισμός νέου κωδικού).
         public PasswordPromptDialog(string title, string prompt, Func<string, string?> validate, string? confirmPrompt = null)
@@ -34,11 +39,31 @@ namespace OptimizerWpf.Views
         private void Pwd_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) BtnOk_Click(sender, e); }
         private void BtnCancel_Click(object sender, RoutedEventArgs e) { DialogResult = false; }
 
-        private void BtnOk_Click(object sender, RoutedEventArgs e)
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            if (_waiting) e.Cancel = true;
+            base.OnClosing(e);
+        }
+
+        private async void BtnOk_Click(object sender, RoutedEventArgs e)
+        {
+            if (_waiting) return;
             if (_confirm && Pwd1.Password != Pwd2.Password) { Show(LanguageService.T("PwdMgr_PasswordMismatch")); return; }
             var error = _validate(Pwd1.Password);
-            if (error != null) { Show(error); Pwd1.Clear(); Pwd2.Clear(); Pwd1.Focus(); return; }
+            if (error != null)
+            {
+                Show(error); Pwd1.Clear(); Pwd2.Clear();
+                if (RejectionDelay?.Invoke() is { } delay && delay > TimeSpan.Zero)
+                {
+                    var content = (UIElement)Content;
+                    _waiting = true;
+                    content.IsEnabled = false;
+                    try { await System.Threading.Tasks.Task.Delay(delay); }
+                    finally { _waiting = false; content.IsEnabled = true; }
+                }
+                Pwd1.Focus();
+                return;
+            }
             Value = Pwd1.Password;
             DialogResult = true;
         }

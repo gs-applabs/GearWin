@@ -29,10 +29,16 @@ namespace OptimizerWpf.Services
             return PerformanceTier.Balanced;
         }
 
+        private static readonly PerformanceProfile LowProfile = new(PerformanceTier.Low, 1, false, false, 4);
+        private static readonly PerformanceProfile BalancedProfile = new(PerformanceTier.Balanced, 2, true, true, 2);
+        private static readonly PerformanceProfile HighProfile = new(PerformanceTier.High, 3, true, true, 1);
+
+        // These immutable records are shared; reading Current never allocates a profile.
         public static PerformanceProfile ProfileFor(PerformanceTier tier) => tier switch
         {
-            PerformanceTier.Low => new PerformanceProfile(tier, 1, false, false, 4),
-            PerformanceTier.Balanced => new PerformanceProfile(tier, 2, true, true, 2),
+            PerformanceTier.Low => LowProfile,
+            PerformanceTier.Balanced => BalancedProfile,
+            PerformanceTier.High => HighProfile,
             _ => new PerformanceProfile(tier, 3, true, true, 1),
         };
 
@@ -79,7 +85,14 @@ namespace OptimizerWpf.Services
 
         public static bool Downgraded => _downgrade > 0;
 
-        public static void Reevaluate() { _specs = null; Changed?.Invoke(); }
+        public static void Reevaluate()
+        {
+            _specs = null;
+            _downgrade = Math.Min(_downgrade, (int)ConfiguredTier);
+            Samples.Clear();
+            _lastGovernorSampleAt = 0;
+            Changed?.Invoke();
+        }
 
         // Γράφεται μία γραμμή «Performance tier» (έλεγχοι CI/διάγνωση)
         public static void LogStartup()
@@ -90,7 +103,9 @@ namespace OptimizerWpf.Services
                 Directory.CreateDirectory(dir);
                 var d = Detected;
                 var forced = Environment.GetEnvironmentVariable("GEARWIN_FORCE_TIER");
-                File.AppendAllText(Path.Combine(dir, "performance.log"),
+                var log = Path.Combine(dir, "performance.log");
+                if (File.Exists(log) && new FileInfo(log).Length > 256 * 1024) File.Move(log, log + ".previous", overwrite: true);
+                File.AppendAllText(log,
                     $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Performance tier: {ConfiguredTier}{(ParseMode(forced).HasValue ? " (forced)" : AppSettingsService.Current.PerformanceMode is "low" or "balanced" or "high" ? " (setting)" : " (detected)")} - RAM {d.RamGb} GB, {d.LogicalCores} logical cores, battery {d.OnBattery}, power saver {d.PowerSaver}{Environment.NewLine}");
             }
             catch { }
@@ -109,16 +124,30 @@ namespace OptimizerWpf.Services
         public const int DowngradeSeconds = 10, RecoverSeconds = 30;
 
         // Καθαρή λογική: samples = ένα δείγμα CPU % ανά δευτερόλεπτο (το νεότερο τελευταίο).
-        public static int NextDowngrade(int current, IReadOnlyList<double> samples)
+        public static int NextDowngrade(int current, IReadOnlyList<double> samples) =>
+            NextDowngrade(current, samples, 2);
+
+        internal static int NextDowngrade(int current, IReadOnlyList<double> samples, int maxDowngrade)
         {
-            if (samples.Count >= DowngradeSeconds && samples.Skip(samples.Count - DowngradeSeconds).All(c => c > HighCpu)) return Math.Min(2, current + 1);
-            if (current > 0 && samples.Count >= RecoverSeconds && samples.Skip(samples.Count - RecoverSeconds).All(c => c < LowCpu)) return current - 1;
+            int limit = Math.Clamp(maxDowngrade, 0, 2);
+            current = Math.Clamp(current, 0, limit);
+            if (current < limit && samples.Count >= DowngradeSeconds &&
+                samples.Skip(samples.Count - DowngradeSeconds).All(c => IsValidCpu(c) && c > HighCpu)) return current + 1;
+            if (current > 0 && samples.Count >= RecoverSeconds &&
+                samples.Skip(samples.Count - RecoverSeconds).All(c => IsValidCpu(c) && c < LowCpu)) return current - 1;
             return current;
         }
+
+        private static bool IsValidCpu(double value) => double.IsFinite(value) && value >= 0 && value <= 100;
 
         private static DispatcherTimer? _timer;
         private static readonly List<double> Samples = new();
         private static ulong _lastIdle, _lastKernel, _lastUser;
+        private static int _powerTicks;
+        private static long _lastGovernorSampleAt;
+        private static readonly object CpuGate = new();
+        private static long _cpuAt;
+        private static double _cpuValue = -1;
 
         public static void StartGovernor()
         {
@@ -126,39 +155,86 @@ namespace OptimizerWpf.Services
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _timer.Tick += (_, _) =>
             {
+                // Reuse this governor tick to refresh power policy, no second timer.
+                if (++_powerTicks >= 30)
+                {
+                    _powerTicks = 0;
+                    var before = Detected;
+                    var after = Detect();
+                    if (before.OnBattery != after.OnBattery || before.PowerSaver != after.PowerSaver)
+                    {
+                        _specs = after;
+                        _downgrade = Math.Min(_downgrade, (int)ConfiguredTier);
+                        Samples.Clear();
+                        Changed?.Invoke();
+                    }
+                }
+                var now = Environment.TickCount64;
+                bool continuous = ContinuousSampleWindow(now, _lastGovernorSampleAt);
+                _lastGovernorSampleAt = now;
                 var cpu = SampleCpu();
-                if (cpu < 0) return;
+                // Do not count the first tick after a long pause as a continuous CPU observation.
+                if (!continuous || !IsValidCpu(cpu)) { Samples.Clear(); return; }
                 Samples.Add(cpu);
                 if (Samples.Count > RecoverSeconds + 5) Samples.RemoveAt(0);
-                var next = NextDowngrade(_downgrade, Samples);
+                var next = NextDowngrade(_downgrade, Samples, (int)ConfiguredTier);
                 if (next != _downgrade)
                 {
                     // μετά από αλλαγή, νέα μέτρηση από την αρχή (υστέρηση)
                     Samples.Clear();
-                    // δεν υποβαθμίζουμε κάτω από Low
-                    if ((int)ConfiguredTier - next >= 0) SetDowngrade(next);
+                    SetDowngrade(next);
                 }
             };
             _timer.Start();
         }
 
-        public static void StopGovernor() { _timer?.Stop(); _timer = null; }
+        internal static bool ContinuousSampleWindow(long now, long previous) => previous != 0 && now > previous && now - previous <= 2000;
 
-        private static double SampleCpu()
+        public static void StopGovernor() { _timer?.Stop(); _timer = null; Samples.Clear(); _lastGovernorSampleAt = 0; lock (CpuGate) { _lastIdle = _lastKernel = _lastUser = 0; _cpuAt = 0; _cpuValue = -1; } _powerTicks = 0; }
+
+        internal static double SampleCpu()
+        {
+            lock (CpuGate)
+            {
+                var now = Environment.TickCount64;
+                if (_cpuAt != 0 && SharedTelemetryService.IsFresh(now, _cpuAt, 750)) return _cpuValue;
+                if (!CanReuseCpuBaseline(now, _cpuAt)) _lastIdle = _lastKernel = _lastUser = 0;
+                _cpuValue = ReadCpu();
+                _cpuAt = now;
+                return _cpuValue;
+            }
+        }
+
+        // Covers the existing slow/inactive Home cadence, but not a suspended or stale interval.
+        internal static bool CanReuseCpuBaseline(long now, long previous) =>
+            previous != 0 && now > previous && now - previous <= 15000;
+
+        private static double ReadCpu()
         {
             try
             {
-                if (!GetSystemTimes(out var idle, out var kernel, out var user)) return -1;
+                if (!GetSystemTimes(out var idle, out var kernel, out var user))
+                {
+                    _lastIdle = _lastKernel = _lastUser = 0;
+                    return -1;
+                }
                 ulong i = unchecked((ulong)idle), k = unchecked((ulong)kernel), u = unchecked((ulong)user);
-                var di = i - _lastIdle; var dk = k - _lastKernel; var du = u - _lastUser;
-                var first = _lastKernel == 0;
+                var result = _lastKernel == 0 ? -1 : CpuCounterDelta(_lastIdle, _lastKernel, _lastUser, i, k, u);
                 _lastIdle = i; _lastKernel = k; _lastUser = u;
-                if (first) return -1;
-                var total = dk + du;
-                return total == 0 ? 0 : (total - di) * 100.0 / total;
+                return result;
             }
-            catch { return -1; }
+            catch { _lastIdle = _lastKernel = _lastUser = 0; return -1; }
         }
+
+        internal static double CpuCounterDelta(ulong oldIdle, ulong oldKernel, ulong oldUser, ulong idle, ulong kernel, ulong user)
+        {
+            if (idle < oldIdle || kernel < oldKernel || user < oldUser) return -1;
+            ulong dk = kernel - oldKernel, du = user - oldUser;
+            if (ulong.MaxValue - dk < du) return -1;
+            return CpuPercent(idle - oldIdle, dk + du);
+        }
+
+        internal static double CpuPercent(ulong idle, ulong total) => total == 0 || idle > total ? -1 : (total - idle) * 100.0 / total;
 
         [StructLayout(LayoutKind.Sequential)] private struct SystemPowerStatus { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
         [DllImport("kernel32.dll")] private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);

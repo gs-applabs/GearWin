@@ -19,6 +19,7 @@ namespace OptimizerWpf.Views
 
         private IReadOnlyList<StartupItem> _startupItems = Array.Empty<StartupItem>();
         private bool _loading = true;
+        private bool _initialLoadStarted, _closed, _securityLoading, _undoRunning;
 
         public MaintenanceCenterWindow()
         {
@@ -38,12 +39,18 @@ namespace OptimizerWpf.Views
             ChangeJournalService.Changed += OnJournalChanged;
             Loaded += async (_, _) =>
             {
+                if (_initialLoadStarted || _closed) return;
+                _initialLoadStarted = true;
                 await LoadSecurityAsync();
-                await LoadStartupItemsAsync();
+                if (!_closed) await LoadStartupItemsAsync();
             };
         }
 
-        private void Window_Closed(object sender, EventArgs e) => ChangeJournalService.Changed -= OnJournalChanged;
+        private void Window_Closed(object sender, EventArgs e)
+        {
+            _closed = true;
+            ChangeJournalService.Changed -= OnJournalChanged;
+        }
 
         /// <summary>Ανοίγει το παράθυρο κατευθείαν στην καρτέλα "Καθυστέρηση εκκίνησης" (4η).</summary>
         public void ShowStartupTab() => Tabs.SelectedIndex = 3;
@@ -92,11 +99,14 @@ namespace OptimizerWpf.Views
         // ── Ασφάλεια ─────────────────────────────────────────────────────────────────────────
         private async System.Threading.Tasks.Task LoadSecurityAsync()
         {
+            if (_closed || _securityLoading) return;
+            _securityLoading = true;
             BtnRefreshSecurity.IsEnabled = false;
             TxtSecurityStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
             try
             {
                 var items = await SecurityStatusService.GetAsync();
+                if (_closed) return;
                 ListSecurity.ItemsSource = items.Select(i => new SecurityRow(i.Label, i.Detail,
                     i.Level switch { SecurityLevel.Good => "✔", SecurityLevel.Warning => "⚠", _ => "ℹ" },
                     i.Level switch
@@ -107,11 +117,13 @@ namespace OptimizerWpf.Views
                     })).ToList();
                 var warnings = items.Count(i => i.Level == SecurityLevel.Warning);
                 TxtSecurityStatus.Text = warnings == 0
-                    ? LanguageService.T("Center_SecurityAllGood")
+                    ? (items.Any(i => i.Detail == LanguageService.T("Sec_Unknown"))
+                        ? LanguageService.T("Center_SecurityIncomplete")
+                        : LanguageService.T("Center_SecurityAllGood"))
                     : string.Format(LanguageService.T("Center_SecurityWarnings"), warnings);
             }
-            catch (Exception ex) { TxtSecurityStatus.Text = ex.Message; }
-            finally { BtnRefreshSecurity.IsEnabled = true; }
+            catch (Exception ex) { if (!_closed) TxtSecurityStatus.Text = UserError.Text(ex); }
+            finally { _securityLoading = false; if (!_closed) BtnRefreshSecurity.IsEnabled = true; }
         }
 
         private async void BtnRefreshSecurity_Click(object sender, RoutedEventArgs e)
@@ -121,7 +133,11 @@ namespace OptimizerWpf.Views
         }
 
         // ── Αλλαγές / αναίρεση / σημείο επαναφοράς ──────────────────────────────────────────
-        private void OnJournalChanged() => Dispatcher.Invoke(RefreshChanges);
+        private void OnJournalChanged()
+        {
+            if (_closed || Dispatcher.HasShutdownStarted) return;
+            Dispatcher.Invoke(() => { if (!_closed) RefreshChanges(); });
+        }
 
         private void RefreshChanges()
         {
@@ -130,27 +146,41 @@ namespace OptimizerWpf.Views
             ListChanges.DisplayMemberPath = null;
             if (entries.Count == 0) TxtChangesStatus.Text = LanguageService.T("Center_NoChanges");
             else if (TxtChangesStatus.Text == LanguageService.T("Center_NoChanges")) TxtChangesStatus.Text = "";
-            BtnUndoChange.IsEnabled = (ListChanges.SelectedItem as ChangeEntry)?.CanUndo == true;
+            BtnUndoChange.IsEnabled = !_undoRunning && (ListChanges.SelectedItem as ChangeEntry)?.CanUndo == true;
         }
 
         private void ListChanges_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-            BtnUndoChange.IsEnabled = (ListChanges.SelectedItem as ChangeEntry)?.CanUndo == true;
+            BtnUndoChange.IsEnabled = !_undoRunning && (ListChanges.SelectedItem as ChangeEntry)?.CanUndo == true;
 
         private async void BtnUndoChange_Click(object sender, RoutedEventArgs e)
         {
-            if (ListChanges.SelectedItem is not ChangeEntry entry) return;
+            if (_closed || _undoRunning || ListChanges.SelectedItem is not ChangeEntry { CanUndo: true } entry) return;
+            _undoRunning = true;
             BtnUndoChange.IsEnabled = false;
-            var ok = await ChangeJournalService.UndoAsync(entry);
-            TxtChangesStatus.Text = LanguageService.T(ok ? "Center_UndoDone" : "Center_UndoFailed");
+            try
+            {
+                var ok = await ChangeJournalService.UndoAsync(entry);
+                if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Center_UndoDone" : "Center_UndoFailed");
+            }
+            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
+            finally
+            {
+                _undoRunning = false;
+                if (!_closed) BtnUndoChange.IsEnabled = (ListChanges.SelectedItem as ChangeEntry)?.CanUndo == true;
+            }
         }
 
         private async void BtnCreateRestorePoint_Click(object sender, RoutedEventArgs e)
         {
             BtnCreateRestorePoint.IsEnabled = false;
             TxtChangesStatus.Text = LanguageService.T("Sys_CreatingRestorePoint");
-            var ok = await SystemService.CreateRestorePointAsync();
-            TxtChangesStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
-            BtnCreateRestorePoint.IsEnabled = true;
+            try
+            {
+                var ok = await SystemService.CreateRestorePointAsync();
+                if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
+            }
+            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
+            finally { if (!_closed) BtnCreateRestorePoint.IsEnabled = true; }
         }
 
         // ── Ειδοποιήσεις / ρυθμίσεις ────────────────────────────────────────────────────────
@@ -168,6 +198,7 @@ namespace OptimizerWpf.Views
             if (share && !s.ShareAppearanceWithMotionDesk) ThemeManager.PublishSharedAppearance();
             s.ShareAppearanceWithMotionDesk = share;
             AppSettingsService.Save();
+            CoreFeatureLifecycle.Apply();
         }
 
         private void BtnCheckAlertsNow_Click(object sender, RoutedEventArgs e) => AlertService.CheckNow();
@@ -178,6 +209,7 @@ namespace OptimizerWpf.Views
             try { _startupItems = await SystemService.LoadStartupItemsAsync(); }
             catch { _startupItems = Array.Empty<StartupItem>(); }
             // Μόνο τα HKCU/HKLM Run items που ο SetStartupItemEnabled μπορεί να χειριστεί.
+            if (_closed) return;
             CmbStartupItems.ItemsSource = _startupItems.ToList();
             if (_startupItems.Count > 0) CmbStartupItems.SelectedIndex = 0;
             RefreshDelayedList();
@@ -192,27 +224,41 @@ namespace OptimizerWpf.Views
                   string.Join(Environment.NewLine, delays.Select(kv => $"• {kv.Key} — {kv.Value} s"));
         }
 
+        private bool _delayBusy;
         private async void BtnApplyDelay_Click(object sender, RoutedEventArgs e)
         {
-            if (CmbStartupItems.SelectedItem is not StartupItem item) return;
-            if (!int.TryParse(TxtDelaySeconds.Text.Trim(), out var seconds) || seconds < 5)
+            if (_delayBusy || CmbStartupItems.SelectedItem is not StartupItem item) return;
+            if (!int.TryParse(TxtDelaySeconds.Text.Trim(), out var seconds) || seconds < 5 || seconds > 3600)
             {
-                TxtStartupStatus.Text = LanguageService.T("Center_DelayInvalid");
+                TxtStartupStatus.Text = LanguageService.T("Center_DelayRange");
                 return;
             }
-            BtnApplyDelay.IsEnabled = false;
-            var ok = await StartupDelayService.ApplyDelayAsync(item, seconds);
-            TxtStartupStatus.Text = LanguageService.T(ok ? "Center_DelayApplied" : "Center_DelayFailed");
-            BtnApplyDelay.IsEnabled = true;
-            if (ok) await LoadStartupItemsAsync();
+            await ChangeDelayAsync(item, seconds);
         }
 
         private async void BtnRemoveDelay_Click(object sender, RoutedEventArgs e)
         {
-            if (CmbStartupItems.SelectedItem is not StartupItem item) return;
-            var ok = await StartupDelayService.RemoveDelayAsync(item);
-            TxtStartupStatus.Text = LanguageService.T(ok ? "Center_DelayRemoved" : "Center_DelayFailed");
-            if (ok) await LoadStartupItemsAsync();
+            if (_delayBusy || CmbStartupItems.SelectedItem is not StartupItem item) return;
+            await ChangeDelayAsync(item, null);
+        }
+
+        private async System.Threading.Tasks.Task ChangeDelayAsync(StartupItem item, int? seconds)
+        {
+            _delayBusy = true;
+            BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = false;
+            using var busy = StatusService.BeginScope("Startup delay");
+            try
+            {
+                var ok = seconds.HasValue
+                    ? await StartupDelayService.ApplyDelayAsync(item, seconds.Value)
+                    : await StartupDelayService.RemoveDelayAsync(item);
+                await LoadStartupItemsAsync();
+                TxtStartupStatus.Text = ok
+                    ? LanguageService.T(seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved")
+                    : LanguageService.T("Center_DelayUnverified");
+            }
+            catch (Exception ex) { TxtStartupStatus.Text = UserError.Text(ex); }
+            finally { BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = true; _delayBusy = false; }
         }
 
         // ── Αναφορά συστήματος ──────────────────────────────────────────────────────────────
@@ -230,10 +276,10 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await System.Threading.Tasks.Task.Run(() => SystemReportService.Save(path, content));
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportStatus.Text = LanguageService.T("Center_ReportSaved") + path;
             }
-            catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + ex.Message; }
+            catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
             finally { BtnReportTxt.IsEnabled = BtnReportPdf.IsEnabled = true; }
         }
     }

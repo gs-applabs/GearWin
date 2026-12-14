@@ -19,7 +19,24 @@ namespace OptimizerWpf.Services
         // Wi-Fi συνδεδεμένο), όχι αν υπάρχει πραγματικά Internet (π.χ. router συνδεδεμένο αλλά χωρίς
         // WAN) - ping σε γνωστό, σταθερό host (1.1.1.1 - Cloudflare DNS, καμία εξάρτηση από DNS
         // resolution του ίδιου του ping) με ΣΥΝΤΟΜΟ timeout (1.5s) είναι ο μόνος αξιόπιστος τρόπος.
-        public static async Task<(bool Connected, int? LatencyMs)> CheckInternetAsync()
+        private static readonly object ConnectivityGate = new();
+        private static Task<(bool Connected, int? LatencyMs)>? _connectivityTask;
+        private static long _connectivityStarted;
+
+        public static Task<(bool Connected, int? LatencyMs)> CheckInternetAsync()
+        {
+            lock (ConnectivityGate)
+            {
+                if (_connectivityTask is { IsCompleted: false }) return _connectivityTask;
+                var now = Environment.TickCount64;
+                if (_connectivityTask != null && SharedTelemetryService.IsFresh(now, _connectivityStarted, 10000))
+                    return _connectivityTask;
+                _connectivityStarted = now;
+                return _connectivityTask = CheckInternetCoreAsync();
+            }
+        }
+
+        private static async Task<(bool Connected, int? LatencyMs)> CheckInternetCoreAsync()
         {
             try
             {
@@ -55,55 +72,190 @@ namespace OptimizerWpf.Services
             return total;
         }
 
-        public static Task<string> FullResetAsync() => RunConsoleAsync(
-            "netsh winsock reset & netsh int ip reset & ipconfig /release & ipconfig /renew & ipconfig /flushdns");
+        internal sealed record ResetStep(string Tool, string[] Arguments);
+        internal sealed record ResetStepResult(ResetStep Step, bool Success, int? ExitCode, string Output);
+        internal sealed record ResetResult(bool BackupSaved, System.Collections.Generic.IReadOnlyList<ResetStepResult> Steps, int Planned)
+        {
+            public bool Success => BackupSaved && Steps.Count == Planned && Steps.All(s => s.Success);
+            public string Describe() => !BackupSaved ? LanguageService.T("Net_NetBackupFailed") :
+                string.Join(Environment.NewLine, Steps.Select(s =>
+                    s.Step.Tool + " " + string.Join(" ", s.Step.Arguments) + ": " +
+                    LanguageService.T(s.Success ? "Adv_Completed" : "Adv_Failed") +
+                    (s.ExitCode.HasValue ? " (" + s.ExitCode + ")" : "") + Environment.NewLine + s.Output)) +
+                Environment.NewLine + LanguageService.T(Success ? "Adv_Completed" : "Adv_Failed") +
+                " (" + Steps.Count(s => s.Success) + "/" + Planned + ")";
+        }
+
+        internal static ResetStep[] ResetPlan(bool renewDhcp)
+        {
+            var steps = new System.Collections.Generic.List<ResetStep>
+            {
+                new("netsh.exe", new[] { "winsock", "reset" }),
+                new("netsh.exe", new[] { "int", "ip", "reset" })
+            };
+            if (renewDhcp)
+            {
+                steps.Add(new("ipconfig.exe", new[] { "/release" }));
+                steps.Add(new("ipconfig.exe", new[] { "/renew" }));
+            }
+            steps.Add(new("ipconfig.exe", new[] { "/flushdns" }));
+            return steps.ToArray();
+        }
+
+        internal static async Task<ResetResult> ExecuteResetPlanAsync(bool renewDhcp,
+            Func<Task<bool>> backup, Func<ResetStep, Task<ResetStepResult>> execute)
+        {
+            var plan = ResetPlan(renewDhcp);
+            var results = new System.Collections.Generic.List<ResetStepResult>();
+            if (!await backup().ConfigureAwait(false)) return new(false, results, plan.Length);
+            foreach (var step in plan)
+            {
+                ResetStepResult outcome;
+                try { outcome = await execute(step).ConfigureAwait(false); }
+                catch (Exception ex) { outcome = new(step, false, null, ex.GetType().Name); }
+                results.Add(outcome);
+                if (!outcome.Success) break; // leave a truthful partial result
+            }
+            return new(true, results, plan.Length);
+        }
+
+        internal static Task<ResetResult> ResetAsync(bool renewDhcp) =>
+            GearWinCore.RunAsync(CoreWork.NetworkChange, () =>
+                ExecuteResetPlanAsync(renewDhcp, RememberStaticSettingsAsync, RunResetStepAsync));
+
+        public static async Task<string> FullResetAsync() => (await ResetAsync(true)).Describe();
+
+        private static async Task<ResetStepResult> RunResetStepAsync(ResetStep step)
+        {
+            var start = new ProcessStartInfo(SystemExecutables.System32(step.Tool))
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = ServicingOutput.EncodingFor(step.Tool),
+                StandardErrorEncoding = ServicingOutput.EncodingFor(step.Tool)
+            };
+            foreach (var argument in step.Arguments) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start);
+            if (process == null) return new(step, false, null, "");
+            var streams = Task.WhenAll(
+                BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, System.Threading.CancellationToken.None),
+                BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None));
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            var output = await streams.ConfigureAwait(false);
+            var text = output[0].Text + Environment.NewLine + output[1].Text;
+            if (output.Any(o => o.Exceeded)) text += Environment.NewLine + "[output truncated]";
+            return new(step, process.ExitCode == 0 && !output.Any(o => o.Exceeded), process.ExitCode, text);
+        }
+
+        // False means manual DNS or IP settings could not be recorded, so a stack reset must not run.
+        internal static async Task<bool> RememberStaticSettingsAsync()
+        {
+            try
+            {
+                return await DnsRestore.RememberAsync(DnsRestore.WindowsHost()) &&
+                    await StaticAddressRestore.RememberAsync(StaticAddressRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Network record: " + ex.Message); return false; }
+        }
+
+        public static bool HasPreviousStaticAddress()
+        {
+            try { return StaticAddressRestore.WindowsHost().Load() != null; }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("Address journal: " + ex.Message); return false; }
+        }
+
+        internal static async Task<DnsRestoreResult?> RestorePreviousStaticAddressAsync()
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await StaticAddressRestore.RestoreAsync(StaticAddressRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Address restore: " + ex.Message); return null; }
+        }
 
         public static Task<string> GetIpConfigAllAsync() => RunConsoleAsync("ipconfig /all");
         public static Task<string> GetRoutingTableAsync() => RunConsoleAsync("route print");
 
         public static Task<bool> RestartWifiAdaptersAsync() =>
-            RunPowerShellForSuccessAsync("Restart-NetAdapter -Name '*' -Confirm:$false -ErrorAction SilentlyContinue");
+            RunPowerShellForSuccessAsync("Get-NetAdapter -Physical | Where-Object { $_.NdisPhysicalMedium -in 1,9 } | Restart-NetAdapter -Confirm:$false -ErrorAction Stop");
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - Set-DnsClientServerAddress εφαρμόζεται σε ΚΑΘΕ
         // ενεργό προσαρμογέα (Status -eq 'Up'), ίδια λογική με το ήδη υπάρχον RestartWifiAdaptersAsync
         // παραπάνω - χωρίς να χρειάζεται να μαντέψει η εφαρμογή ΠΟΙΟΣ είναι ο "κύριος" προσαρμογέας.
         public static Task<bool> SetDnsAsync(string primary, string? secondary = null)
         {
-            var servers = secondary is null ? $"'{primary}'" : $"'{primary}','{secondary}'";
-            return RunPowerShellForSuccessAsync(
-                $"Get-NetAdapter | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ServerAddresses {servers}");
+            if (!System.Net.IPAddress.TryParse(primary, out var first)) return Task.FromResult(false);
+            var servers = new System.Collections.Generic.List<System.Net.IPAddress> { first };
+            if (secondary != null)
+            {
+                if (!System.Net.IPAddress.TryParse(secondary, out var second)) return Task.FromResult(false);
+                servers.Add(second);
+            }
+            return ApplyDnsAsync(servers);
         }
 
-        public static Task<bool> ResetDnsAsync() =>
-            RunPowerShellForSuccessAsync("Get-NetAdapter | Where-Object Status -eq 'Up' | Set-DnsClientServerAddress -ResetServerAddresses");
+        public static Task<bool> ResetDnsAsync() => ApplyDnsAsync(Array.Empty<System.Net.IPAddress>());
+
+        // The previous static servers are journaled before any change so they can be put back.
+        private static async Task<bool> ApplyDnsAsync(System.Collections.Generic.IReadOnlyList<System.Net.IPAddress> servers)
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await DnsRestore.ApplyAsync(DnsRestore.WindowsHost(), servers);
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS: " + ex.Message); return false; }
+        }
+
+        public static bool HasPreviousDns()
+        {
+            try { return DnsRestore.WindowsHost().Load() != null; }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("DNS journal: " + ex.Message); return false; }
+        }
+
+        internal static async Task<DnsRestoreResult?> RestorePreviousDnsAsync()
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                return await DnsRestore.RestoreAsync(DnsRestore.WindowsHost());
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("DNS restore: " + ex.Message); return null; }
+        }
+
+        private static bool IsJournalFailure(Exception ex) =>
+            ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException;
 
         public static void OpenFirewallManager() =>
-            Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.WindowsFirewall") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.WindowsFirewall") { UseShellExecute = true });
 
         // ===== Κανόνες Firewall =====
 
-        public static async Task<System.Collections.Generic.IReadOnlyList<FirewallRule>> LoadFirewallRulesAsync()
+        // Null means unknown. A typical machine has hundreds of rules, so the full inventory bound applies.
+        public static async Task<System.Collections.Generic.IReadOnlyList<FirewallRule>?> LoadFirewallRulesAsync()
         {
-            const string script = "Get-NetFirewallRule | Select-Object Name,DisplayName,Direction,Action,Enabled | ConvertTo-Json -Compress";
-            var output = await RunPowerShellCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<FirewallRule>();
+            const string script = "$ErrorActionPreference='Stop'; Get-NetFirewallRule | Select-Object Name,DisplayName,Direction,Action,Enabled | ConvertTo-Json -Compress";
+            var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(script);
+            return query.Success ? ParseFirewallRules(query.Output) : null;
+        }
+
+        internal static System.Collections.Generic.IReadOnlyList<FirewallRule>? ParseFirewallRules(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) return null;
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                var rules = new System.Collections.Generic.List<FirewallRule>();
-                foreach (var r in elements)
-                {
-                    rules.Add(new FirewallRule(
-                        r.GetProperty("Name").GetString() ?? "",
-                        r.GetProperty("DisplayName").GetString() ?? "",
-                        r.GetProperty("Direction").ToString(),
-                        r.GetProperty("Action").ToString(),
-                        r.GetProperty("Enabled").ToString() is "1" or "True"));
-                }
-                return rules;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToArray() : new[] { root };
+                return elements.Select(r => new FirewallRule(
+                    r.GetProperty("Name").GetString() ?? "",
+                    r.GetProperty("DisplayName").GetString() ?? "",
+                    r.GetProperty("Direction").ToString(),
+                    r.GetProperty("Action").ToString(),
+                    r.GetProperty("Enabled").ToString() is "1" or "True")).ToList();
             }
-            catch (JsonException) { return Array.Empty<FirewallRule>(); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException) { return null; }
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" (τεχνική βελτίωση από έρευνα ανταγωνιστικών εργαλείων) -
@@ -111,32 +263,68 @@ namespace OptimizerWpf.Services
         // παραπάνω) - αν είναι ενεργό για τον DNS server που χρησιμοποιεί ο χρήστης, ο αποκλεισμός
         // τηλεμετρίας μέσω hosts δεν κάνει ουσιαστικά τίποτα, χωρίς καμία ένδειξη γι' αυτό μέχρι τώρα.
         // Get-DnsClientDohServerAddress (Windows 11, ενσωματωμένο) - AutoUpgrade=True σημαίνει ενεργό DoH.
-        public static async Task<bool> IsDohEnabledAsync()
+        public static async Task<bool?> IsDohEnabledAsync(System.Threading.CancellationToken ct = default)
         {
             const string script = "(Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.AutoUpgrade -eq $true -or $_.DohFlags -ne 0 } | Measure-Object).Count";
-            var output = await RunPowerShellCaptureAsync(script);
-            return int.TryParse(output?.Trim(), out var count) && count > 0;
+            return ParsePositiveCount(await RunPowerShellCaptureAsync(script, ct));
         }
 
         public static Task<bool> SetFirewallRuleEnabledAsync(string ruleName, bool enabled) =>
             RunPowerShellForSuccessAsync($"Set-NetFirewallRule -Name '{ruleName.Replace("'", "''")}' -Enabled {(enabled ? "True" : "False")}");
 
-        public static Task<bool> ExportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync("netsh.exe", $"advfirewall export \"{path}\"");
-        public static Task<bool> ImportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync("netsh.exe", $"advfirewall import \"{path}\"");
-        public static Task<bool> ResetFirewallAsync() => RunProcessForSuccessAsync("netsh.exe", "advfirewall reset");
+        public static Task<bool> ExportFirewallPolicyAsync(string path) => RunProcessForSuccessAsync(SystemExecutables.System32("netsh.exe"), $"advfirewall export \"{path}\"");
+        private static Task<bool> NetshFirewallAsync(string arguments) => BoundedProcessOutput.SucceedsAsync(
+            new ProcessStartInfo(SystemExecutables.System32("netsh.exe"), arguments) { UseShellExecute = false, CreateNoWindow = true });
+
+        private static bool TrustFirewallBackup(string path)
+        {
+            ProtectedOperationJournal.SetTrustedOwner(path);
+            return SecureStorage.IsProtectedFile(path);
+        }
+
+        public static bool HasFirewallBackup()
+        {
+            try { return FirewallBackup.List(FirewallBackup.Root).Any(SecureStorage.IsProtectedFile); }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceWarning("Firewall backups: " + ex.Message); return false; }
+        }
+
+        private static async Task<FirewallOutcome> GuardedFirewallAsync(Func<string, Task<FirewallOutcome>> run)
+        {
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+                SecureStorage.SecureDirectory(FirewallBackup.Root);
+                return await run(FirewallBackup.Root);
+            }
+            catch (Exception ex) when (IsJournalFailure(ex)) { Trace.TraceError("Firewall: " + ex.Message); return FirewallOutcome.BackupFailed; }
+        }
+
+        private static Task<FirewallOutcome> ReplaceFirewallPolicyAsync(string arguments) => GuardedFirewallAsync(folder =>
+            FirewallBackup.ChangeAsync(folder, DateTime.UtcNow, path => NetshFirewallAsync($"advfirewall export \"{path}\""),
+                TrustFirewallBackup, () => NetshFirewallAsync(arguments)));
+
+        internal static Task<FirewallOutcome> ImportFirewallPolicyAsync(string path) =>
+            ReplaceFirewallPolicyAsync($"advfirewall import \"{path}\"");
+
+        internal static Task<FirewallOutcome> ResetFirewallAsync() => ReplaceFirewallPolicyAsync("advfirewall reset");
+
+        internal static Task<FirewallOutcome> RestoreFirewallBackupAsync() => GuardedFirewallAsync(folder =>
+            FirewallBackup.RestoreAsync(folder, DateTime.UtcNow, path => NetshFirewallAsync($"advfirewall export \"{path}\""),
+                path => SecureStorage.IsProtectedFile(path), path => NetshFirewallAsync($"advfirewall import \"{path}\"")));
 
         // ΝΕΟ - roadmap "Έλεγχος τείχους προστασίας/ανοιχτών θυρών": οι κανόνες τείχους προστασίας
         // (παραπάνω) υπήρχαν ήδη, αλλά όχι το "ποιες θύρες είναι πραγματικά ανοιχτές/σε ακρόαση αυτή
         // τη στιγμή" - καθαρά ενημερωτικό, καμία ενέργεια/αλλαγή, ίδιο μοτίβο parsing με
         // LoadFirewallRulesAsync (Get-NetTCPConnection είναι το σύγχρονο PowerShell ισοδύναμο του
         // netstat -ano, με δομημένη JSON έξοδο αντί για parsing κειμένου σταθερού πλάτους).
-        public static async Task<System.Collections.Generic.IReadOnlyList<ListeningPort>> LoadListeningPortsAsync()
+        public static async Task<System.Collections.Generic.IReadOnlyList<ListeningPort>?> LoadListeningPortsAsync()
         {
             const string script = "Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | " +
                 "Select-Object LocalPort,OwningProcess,@{N='ProcessName';E={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}} | " +
                 "Sort-Object LocalPort -Unique | ConvertTo-Json -Compress";
-            var output = await RunPowerShellCaptureAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<ListeningPort>();
+            var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(script);
+            var output = query.Success ? query.Output : "";
+            if (string.IsNullOrWhiteSpace(output)) return null;
             try
             {
                 var root = JsonDocument.Parse(output).RootElement;
@@ -150,7 +338,7 @@ namespace OptimizerWpf.Services
                 }
                 return ports;
             }
-            catch (JsonException) { return Array.Empty<ListeningPort>(); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException) { return null; }
         }
 
         // ===== Hosts editor =====
@@ -244,67 +432,68 @@ namespace OptimizerWpf.Services
 
         // ===== Windows Defender =====
 
-        public static void StartQuickScan()
+        // Opens Windows Security for live progress and returns the observed scan outcome.
+        public static Task<bool> RunQuickScanAsync()
         {
-            RunPowerShellDetached("try { Start-MpScan -ScanType QuickScan -ErrorAction Stop } catch {}");
-            try { Process.Start(new ProcessStartInfo("windowsdefender://scan/?scantype=quick") { UseShellExecute = true }); } catch { }
+            ShellLauncher.Open("windowsdefender://scan/?scantype=quick");
+            return BoundedProcessOutput.SucceedsAsync(
+                BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; Start-MpScan -ScanType QuickScan"));
         }
 
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi" - Get-NetConnectionProfile.NetworkCategory είναι η
         // ίδια κατηγοριοποίηση που δείχνουν οι Ρυθμίσεις Windows (Δημόσιο/Ιδιωτικό/Domain) - καμία
         // δική μας ανίχνευση, απλή ανάγνωση της ήδη υπάρχουσας απόφασης των Windows.
-        public static async Task<bool> IsOnPublicNetworkAsync()
-        {
-            var output = await RunPowerShellCaptureAsync(
-                "(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count");
-            return int.TryParse(output.Trim(), out var count) && count > 0;
-        }
+        public static async Task<bool?> IsOnPublicNetworkAsync(System.Threading.CancellationToken ct = default) =>
+            ParsePositiveCount(await RunPowerShellCaptureAsync(
+                "@(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' }).Count", ct));
+
+        // An unreadable count is unknown, never "no".
+        internal static bool? ParsePositiveCount(string output) =>
+            int.TryParse(output.Trim(), out var count) && count >= 0 ? count > 0 : null;
 
         // ===== helpers =====
 
+        // The working directory keeps the tool names inside the command resolving to System32.
+        internal static ProcessStartInfo ConsoleStart(string command) =>
+            new(SystemExecutables.System32("cmd.exe"), $"/c {command}")
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = ServicingOutput.EncodingFor("cmd.exe"), StandardErrorEncoding = ServicingOutput.EncodingFor("cmd.exe")
+            };
+
         private static async Task<string> RunConsoleAsync(string command)
         {
-            var psi = new ProcessStartInfo("cmd.exe", $"/c {command}") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-            using var process = Process.Start(psi);
+            using var process = Process.Start(ConsoleStart(command));
             if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
+            // Both pipes are drained together and bounded. A network reset is a mutation,
+            // so the client is never terminated on a deadline.
+            var streams = Task.WhenAll(
+                BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, System.Threading.CancellationToken.None),
+                BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, System.Threading.CancellationToken.None));
             await process.WaitForExitAsync();
-            return output;
+            var output = await streams;
+            var text = string.IsNullOrWhiteSpace(output[1].Text) ? output[0].Text : output[0].Text + "\n" + output[1].Text;
+            if (output[0].Exceeded || output[1].Exceeded) text += "\n[output truncated]";
+            return process.ExitCode == 0 ? text : text + $"\n[exit code {process.ExitCode}]";
         }
 
-        private static async Task<string> RunPowerShellCaptureAsync(string command)
+        private static async Task<string> RunPowerShellCaptureAsync(string command, System.Threading.CancellationToken ct = default)
         {
-            var psi = new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-            using var process = Process.Start(psi);
-            if (process == null) return "";
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return output;
+            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(command, TimeSpan.FromSeconds(15), 65536, ct).ConfigureAwait(false);
+            return result.Success ? result.Output : "";
         }
 
         private static async Task<bool> RunPowerShellForSuccessAsync(string command)
         {
-            var psi = new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command))
-            { UseShellExecute = false, CreateNoWindow = true };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
-
-        private static void RunPowerShellDetached(string command)
-        {
-            try { Process.Start(new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(command, hidden: true)) { UseShellExecute = false, CreateNoWindow = true }); }
-            catch { }
+            using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference = 'Stop'; " + command));
         }
 
         private static async Task<bool> RunProcessForSuccessAsync(string fileName, string arguments)
         {
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
-            if (process == null) return false;
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
+            using var lease = await GearWinCore.EnterAsync(CoreWork.NetworkChange);
+            return await BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.Hidden(fileName, arguments));
         }
     }
 }

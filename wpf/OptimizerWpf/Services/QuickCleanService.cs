@@ -3,11 +3,21 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended);
+    public record QuickCleanItem(string Key, string Label, long SizeBytes, bool Recommended)
+    {
+        public bool IsComplete { get; init; } = true;
+    }
+
+    public sealed class PartialCleanupException(long bytesRemoved) : IOException(
+        string.Format(LanguageService.T("Clean_PartialConfirmed"), QuickCleanService.FormatSize(bytesRemoved)))
+    {
+        public long BytesRemoved { get; } = bytesRemoved;
+    }
 
     // ΝΕΟ - ρητό αίτημα χρήστη: "θέλω αυτόματο καθαρισμό συστήματος στο Home όπως στο PC Manager,
     // έλεγξε ποιες λειτουργίες ενσωματώνει αυτό το εργαλείο γρήγορου καθαρισμού εκτός από temp αρχεία".
@@ -16,7 +26,7 @@ namespace OptimizerWpf.Services
     // Delivery Optimization, cache shader κάρτας γραφικών, και cache περιηγητών - όλα τα παρακάτω.
     public static class QuickCleanService
     {
-        private static string SystemRoot => Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
+        private static string SystemRoot => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         private static string WindowsTempDir => Path.Combine(SystemRoot, "Temp");
@@ -46,179 +56,355 @@ namespace OptimizerWpf.Services
             return dirs;
         }
 
-        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => Task.Run(() =>
-        {
-            var items = new List<QuickCleanItem>
-            {
-                new("UserTemp", LanguageService.T("QuickClean_UserTemp"), DirSize(Path.GetTempPath()), true),
-                new("WindowsTemp", LanguageService.T("QuickClean_WindowsTemp"), DirSize(WindowsTempDir), true),
-                new("RecycleBin", LanguageService.T("QuickClean_RecycleBin"), RecycleBinSize(), true),
-                new("ThumbnailCache", LanguageService.T("QuickClean_ThumbnailCache"), ThumbCacheSize(), true),
-                new("WindowsUpdateCache", LanguageService.T("QuickClean_WindowsUpdateCache"), DirSize(WindowsUpdateCacheDir), false),
-                new("DeliveryOptimization", LanguageService.T("QuickClean_DeliveryOptimization"), DirSize(DeliveryOptimizationDir), false),
-                new("ShaderCache", LanguageService.T("QuickClean_ShaderCache"), ShaderCacheDirs().Sum(DirSize), false),
-                new("LauncherCache", LanguageService.T("QuickClean_LauncherCache"), LauncherCacheDirs().Sum(DirSize), false),
-                new("BrowserCache", LanguageService.T("QuickClean_BrowserCache"), HealthCleanupService.DetectBrowsers().Sum(BrowserCacheSize), false),
-            };
-            return (IReadOnlyList<QuickCleanItem>)items;
-        });
+        internal sealed record CleanupRule(string Category, string Root, TimeSpan MinAge, bool Recursive = true, string Pattern = "*");
 
-        public static async Task<long> CleanAsync(IReadOnlyList<string> keys)
+        private static readonly string[] Categories = {
+            "UserTemp", "ThumbnailCache", "WindowsTemp", "RecycleBin", "WindowsUpdateCache",
+            "DeliveryOptimization", "ShaderCache", "LauncherCache", "BrowserCache"
+        };
+
+        // Separate opt-in diagnostics review. Do not add to automatic health,
+        // scheduled maintenance or generic category-key based CleanAsync.
+        internal sealed record DiagnosticDump(string Path, long Bytes, FileShredderService.FileIdentity Identity)
         {
-            long freed = 0;
-            foreach (var key in keys)
-            {
-                switch (key)
-                {
-                    case "UserTemp":
-                        freed += DirSize(Path.GetTempPath());
-                        await Task.Run(() => DeleteContents(Path.GetTempPath()));
-                        break;
-                    case "WindowsTemp":
-                        freed += DirSize(WindowsTempDir);
-                        await Task.Run(() => DeleteContents(WindowsTempDir));
-                        break;
-                    case "RecycleBin":
-                        freed += RecycleBinSize();
-                        await Task.Run(EmptyRecycleBin);
-                        break;
-                    case "ThumbnailCache":
-                        freed += ThumbCacheSize();
-                        await Task.Run(DeleteThumbCache);
-                        break;
-                    case "WindowsUpdateCache":
-                        freed += DirSize(WindowsUpdateCacheDir);
-                        await Task.Run(() => DeleteContents(WindowsUpdateCacheDir));
-                        break;
-                    case "DeliveryOptimization":
-                        freed += DirSize(DeliveryOptimizationDir);
-                        await Task.Run(() => DeleteContents(DeliveryOptimizationDir));
-                        break;
-                    case "ShaderCache":
-                        foreach (var dir in ShaderCacheDirs())
-                        {
-                            freed += DirSize(dir);
-                            await Task.Run(() => DeleteContents(dir));
-                        }
-                        break;
-                    case "LauncherCache":
-                        foreach (var dir in LauncherCacheDirs())
-                        {
-                            freed += DirSize(dir);
-                            await Task.Run(() => DeleteContents(dir));
-                        }
-                        break;
-                    case "BrowserCache":
-                        foreach (var browser in HealthCleanupService.DetectBrowsers())
-                        {
-                            freed += BrowserCacheSize(browser);
-                            await HealthCleanupService.ClearBrowserCacheAsync(browser);
-                        }
-                        break;
-                }
-            }
-            return freed;
+            public string Size => FormatSize(Bytes);
+        }
+        internal sealed record DiagnosticPreview(string Root, DateTime CutoffUtc,
+            IReadOnlyList<DiagnosticDump> Files, bool Incomplete)
+        {
+            public long Bytes => Files.Sum(f => f.Bytes);
+        }
+        private const int DiagnosticPreviewLimit = 200;
+        internal static string DiagnosticDumpRoot => Path.Combine(LocalAppData, "CrashDumps");
+
+        // Microsoft's WER LocalDumps default folder. Do not follow a custom
+        // registry DumpFolder, user-provided path, recursive wildcard or ADS.
+        internal static CleanupRule DiagnosticRule(string root) =>
+            new("DiagnosticDumps", Path.GetFullPath(root), TimeSpan.FromDays(30), false, "*.dmp");
+
+        internal static bool IsMinidump(Stream stream)
+        {
+            if (stream.Length < 32) return false;
+            Span<byte> header = stackalloc byte[4];
+            stream.ReadExactly(header);
+            return header.SequenceEqual("MDMP"u8);
         }
 
-        private static long BrowserCacheSize(BrowserCacheEntry browser)
+        internal static Task<DiagnosticPreview> ScanDiagnosticDumpsAsync(CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan,
+                () => Task.Run(() => PreviewDiagnosticRule(DiagnosticRule(DiagnosticDumpRoot), DateTime.UtcNow, ct), ct), ct: ct);
+
+        internal static DiagnosticPreview PreviewDiagnosticRule(CleanupRule rule, DateTime now, CancellationToken ct = default) =>
+            PreviewReviewed(rule, now, IsMinidump, DiagnosticPreviewLimit, ct);
+
+        // Rules from a user file: the same review and per-file identity checks as the dumps,
+        // limited in total. A folder that does not exist simply contributes nothing.
+        private const int ExternalPreviewLimit = 2000;
+        internal sealed record ExternalPreview(IReadOnlyList<(CleanupRule Rule, DiagnosticPreview Preview)> Parts)
         {
-            long total = 0;
-            foreach (var basePath in browser.Paths)
+            public IReadOnlyList<DiagnosticDump> Files => Parts.SelectMany(p => p.Preview.Files).ToArray();
+            public long Bytes => Parts.Sum(p => p.Preview.Bytes);
+            public bool Incomplete => Parts.Any(p => p.Preview.Incomplete);
+        }
+
+        internal static ExternalPreview PreviewExternal(IEnumerable<ExternalRule> rules, DateTime now, CancellationToken ct = default)
+        {
+            var parts = new List<(CleanupRule, DiagnosticPreview)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int left = ExternalPreviewLimit;
+            foreach (var item in rules)
             {
-                if (browser.Name is "Chrome" or "Edge" or "Brave" or "Vivaldi")
+                ct.ThrowIfCancellationRequested();
+                if (!Directory.Exists(item.Rule.Root)) continue;
+                var preview = PreviewReviewed(item.Rule, now, _ => true, left, ct);
+                var fresh = preview.Files.Where(f => seen.Add(f.Path)).ToArray();
+                left -= fresh.Length;
+                if (fresh.Length > 0 || preview.Incomplete) parts.Add((item.Rule, preview with { Files = fresh }));
+                if (preview.Incomplete) break;
+            }
+            return new(parts);
+        }
+
+        internal static Task<ExternalPreview> ScanExternalAsync(IReadOnlyList<ExternalRule> rules, CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() => PreviewExternal(rules, DateTime.UtcNow, ct), ct), ct: ct);
+
+        internal static long CleanExternalPreview(ExternalPreview preview, DateTime now)
+        {
+            if (preview.Incomplete || preview.Files.Count > ExternalPreviewLimit) throw new PartialCleanupException(0);
+            long bytes = 0;
+            bool incomplete = false;
+            foreach (var (rule, part) in preview.Parts)
+            {
+                try { bytes += CleanReviewed(rule, part, now, _ => true, ExternalPreviewLimit); }
+                catch (PartialCleanupException ex) { bytes += ex.BytesRemoved; incomplete = true; }
+            }
+            if (incomplete) throw new PartialCleanupException(bytes);
+            return bytes;
+        }
+
+        internal static Task<long> CleanExternalAsync(ExternalPreview preview) =>
+            RunExclusiveAsync(() => CleanExternalPreview(preview, DateTime.UtcNow));
+
+        private static DiagnosticPreview PreviewReviewed(CleanupRule rule, DateTime now, Func<Stream, bool> accept, int limit,
+            CancellationToken ct)
+        {
+            var files = new List<DiagnosticDump>();
+            bool incomplete = false;
+            var cutoff = now - rule.MinAge;
+            int observed = 0;
+            foreach (var path in MaintenancePaths.Candidates(rule.Root, cutoff, rule.Recursive, rule.Pattern,
+                null, ct, () => incomplete = true))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (++observed > limit) { incomplete = true; break; }
+                try
                 {
-                    foreach (var profileDir in SafeDirs(basePath))
+                    if (!FileShredderService.IsAllowedTarget(path)) { incomplete = true; continue; }
+                    using var handle = FileShredderService.OpenDuplicateReviewHandle(path, false);
+                    if (handle.IsInvalid || !FileShredderService.GetFileInformationByHandle(handle, out var identity) ||
+                        !FileShredderService.SafeIdentity(identity) || !FileShredderService.MatchesResolvedPath(handle, path))
+                    { incomplete = true; continue; }
+                    using var stream = new FileStream(handle, FileAccess.Read);
+                    if (!accept(stream)) continue;
+                    if (!FileShredderService.GetFileInformationByHandle(handle, out var after) ||
+                        !FileShredderService.SameSnapshot(identity, after) ||
+                        !OwnsFile(rule, path, File.GetLastWriteTimeUtc(path), now))
+                    { incomplete = true; continue; }
+                    files.Add(new(path, stream.Length, after));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { incomplete = true; }
+            }
+            return new(rule.Root, cutoff, files.AsReadOnly(), incomplete);
+        }
+
+        internal static Task<long> CleanDiagnosticDumpsAsync(DiagnosticPreview preview) =>
+            RunExclusiveAsync(() => CleanDiagnosticPreview(DiagnosticRule(DiagnosticDumpRoot), preview, DateTime.UtcNow));
+
+        internal static long CleanDiagnosticPreview(CleanupRule rule, DiagnosticPreview preview, DateTime now) =>
+            CleanReviewed(rule, preview, now, IsMinidump, DiagnosticPreviewLimit);
+
+        private static long CleanReviewed(CleanupRule rule, DiagnosticPreview preview, DateTime now, Func<Stream, bool> accept, int limit)
+        {
+            if (preview.Incomplete || preview.Files.Count > limit ||
+                !string.Equals(rule.Root, preview.Root, StringComparison.OrdinalIgnoreCase) ||
+                preview.CutoffUtc > now - rule.MinAge)
+                throw new PartialCleanupException(0);
+
+            long bytes = 0;
+            bool incomplete = false;
+            foreach (var item in preview.Files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    // Only the exact previewed file, still old enough and
+                    // matching both the rule and original native identity.
+                    if (!FileShredderService.IsAllowedTarget(item.Path) ||
+                        !OwnsFile(rule, item.Path, File.GetLastWriteTimeUtc(item.Path), preview.CutoffUtc + rule.MinAge))
+                    { incomplete = true; continue; }
+                    bool requested;
+                    using (var handle = FileShredderService.OpenDuplicateReviewHandle(item.Path, true))
                     {
-                        foreach (var cacheSub in new[] { "Cache", "Code Cache", "GPUCache" })
-                            total += DirSize(Path.Combine(profileDir, cacheSub));
+                        if (handle.IsInvalid || !FileShredderService.GetFileInformationByHandle(handle, out var identity) ||
+                            !FileShredderService.SafeIdentity(identity) ||
+                            !FileShredderService.SameSnapshot(item.Identity, identity) ||
+                            !FileShredderService.MatchesResolvedPath(handle, item.Path))
+                        { incomplete = true; continue; }
+                        using var stream = new FileStream(handle, FileAccess.Read);
+                        if (stream.Length != item.Bytes || !accept(stream))
+                        { incomplete = true; continue; }
+                        requested = FileShredderService.RemoveReviewedFile(handle, item.Path, item.Identity);
                     }
+                    if (requested && MaintenancePaths.ClassifyLocalPath(item.Path) == MaintenancePaths.PathStatus.Missing)
+                        bytes += item.Bytes;
+                    else incomplete = true;
                 }
-                else
-                {
-                    total += DirSize(basePath);
-                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { incomplete = true; }
             }
-            return total;
+            if (incomplete) throw new PartialCleanupException(bytes);
+            return bytes;
         }
 
-        // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): Directory.EnumerateFiles(dir, "*",
-        // SearchOption.AllDirectories) είναι ΤΕΜΠΕΛΗΣ (lazy) - το UnauthorizedAccessException από έναν
-        // απαγορευμένο υποφάκελο (π.χ. AppContainer temp folders μέσα στο C:\Windows\Temp, ακόμα και με
-        // Administrator) πετάγεται ΜΕΣΑ στο foreach, ΟΧΙ στην αρχική κλήση - το try/catch γύρω από την
-        // κλήση δεν το έπιανε καθόλου, με αποτέλεσμα η σάρωση να "κολλάει" σιωπηλά για πάντα (καμία
-        // εξαίρεση, καμία ενημέρωση UI, βλ. LoadQuickCleanAsync). Αναδρομικός, ΑΝΑ-ΦΑΚΕΛΟ προστατευμένος
-        // περίπατος αντί για αυτό - ένας απρόσβατος υποφάκελος παραλείπεται (συνεισφέρει 0), η σάρωση
-        // συνεχίζει κανονικά στους υπόλοιπους.
-        internal static long DirSize(string dir)
-        {
-            if (!Directory.Exists(dir)) return 0;
-            long total = 0;
+        private static bool Recommended(string category) => category is "UserTemp" or "ThumbnailCache";
 
-            string[] files;
-            try { files = Directory.GetFiles(dir); } catch { files = Array.Empty<string>(); }
-            foreach (var f in files)
+        // One rule catalog for both estimation and execution. Earlier categories own
+        // overlap; selecting a later category cannot silently expand its scan estimate.
+        private static IEnumerable<CleanupRule> RulesFor(string category, Action? incomplete = null)
+        {
+            var age = TimeSpan.FromDays(2);
+            switch (category)
             {
-                try { total += new FileInfo(f).Length; } catch { }
+                case "UserTemp":
+                    if (MaintenancePaths.VerifiedUserTemp() is string temp) yield return new(category, temp, age);
+                    else incomplete?.Invoke();
+                    break;
+                case "ThumbnailCache":
+                    yield return new(category, ExplorerCacheDir, age, false, "thumbcache_*.db");
+                    yield return new(category, ExplorerCacheDir, age, false, "iconcache_*.db");
+                    break;
+                case "WindowsTemp": yield return new(category, WindowsTempDir, TimeSpan.FromDays(7)); break;
+                case "WindowsUpdateCache": yield return new(category, WindowsUpdateCacheDir, TimeSpan.FromDays(7)); break;
+                case "DeliveryOptimization": yield return new(category, DeliveryOptimizationDir, TimeSpan.FromDays(7)); break;
+                case "ShaderCache":
+                    foreach (var root in ShaderCacheDirs()) yield return new(category, root, age);
+                    break;
+                case "LauncherCache":
+                    foreach (var root in LauncherCacheDirs()) yield return new(category, root, age);
+                    break;
+                case "BrowserCache":
+                    foreach (var root in HealthCleanupService.AllBrowserCacheDirectories(HealthCleanupService.DetectBrowsers(incomplete), incomplete))
+                        yield return new(category, root, age);
+                    break;
             }
-
-            string[] subdirs;
-            try { subdirs = Directory.GetDirectories(dir); } catch { subdirs = Array.Empty<string>(); }
-            foreach (var d in subdirs) total += DirSize(d);
-
-            return total;
         }
 
-        private static void DeleteContents(string dir)
+        internal static bool OwnsFile(CleanupRule rule, string file, DateTime modifiedUtc, DateTime nowUtc)
         {
-            if (!Directory.Exists(dir)) return;
-            foreach (var f in SafeTopFiles(dir))
+            if (modifiedUtc > nowUtc - rule.MinAge || !MaintenancePaths.IsWithin(rule.Root, file)) return false;
+            if (!rule.Recursive && !string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(rule.Root)), Path.GetDirectoryName(Path.GetFullPath(file)),
+                StringComparison.OrdinalIgnoreCase)) return false;
+            return System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(rule.Pattern, Path.GetFileName(file), ignoreCase: true);
+        }
+
+        private static bool Overlaps(string a, string b) =>
+            string.Equals(a, b, StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsWithin(a, b) || MaintenancePaths.IsWithin(b, a);
+
+        internal static bool CoversRule(CleanupRule earlier, CleanupRule later) =>
+            earlier.MinAge <= later.MinAge && (earlier.Pattern == "*" ||
+                string.Equals(earlier.Pattern, later.Pattern, StringComparison.OrdinalIgnoreCase)) &&
+            (earlier.Recursive
+                ? string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsWithin(earlier.Root, later.Root)
+                : !later.Recursive && string.Equals(earlier.Root, later.Root, StringComparison.OrdinalIgnoreCase));
+
+        private static Dictionary<string, long> RunPlan(HashSet<string> selected, bool clean, CancellationToken ct = default, HashSet<string>? incomplete = null)
+        {
+            var totals = new Dictionary<string, long>(StringComparer.Ordinal);
+            var prior = new List<CleanupRule>();
+            var now = DateTime.UtcNow;
+            int last = Array.FindLastIndex(Categories, selected.Contains);
+            for (int i = 0; i <= last; i++)
             {
-                try { File.Delete(f); } catch { }
+                ct.ThrowIfCancellationRequested();
+                string category = Categories[i];
+                bool run = selected.Contains(category);
+                long bytes = 0;
+                void MarkIncomplete() => incomplete?.Add(category);
+                if (category == "RecycleBin" && run)
+                {
+                    try
+                    {
+                        var before = QueryRecycleBin();
+                        if (clean && before.Count > 0)
+                        {
+                            EmptyRecycleBin();
+                            var after = QueryRecycleBin();
+                            bytes = Math.Max(0, before.Bytes - after.Bytes);
+                            if (after.Count != 0) MarkIncomplete();
+                        }
+                        else bytes = clean ? 0 : before.Bytes;
+                    }
+                    catch (IOException) { MarkIncomplete(); }
+                }
+                foreach (var raw in RulesFor(category, run ? MarkIncomplete : null))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (MaintenancePaths.IsProtectedMaintenancePath(raw.Root)) continue;
+                    var status = MaintenancePaths.ClassifyLocalPath(raw.Root);
+                    if (status != MaintenancePaths.PathStatus.Ordinary)
+                    {
+                        if (run && status == MaintenancePaths.PathStatus.Unavailable) MarkIncomplete();
+                        continue;
+                    }
+                    if (!Directory.Exists(raw.Root))
+                    {
+                        if (run) MarkIncomplete();
+                        continue;
+                    }
+                    var rule = raw with { Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw.Root)) };
+                    if (prior.Any(earlier => CoversRule(earlier, rule))) continue;
+                    if (run)
+                    {
+                        var overlapping = prior.Where(earlier => Overlaps(earlier.Root, rule.Root)).ToArray();
+                        Func<string, bool>? exclude = overlapping.Length == 0 ? null : file =>
+                        {
+                            var modified = File.GetLastWriteTimeUtc(file);
+                            return overlapping.Any(earlier => OwnsFile(earlier, file, modified, now));
+                        };
+                        bytes += clean
+                            ? MaintenancePaths.CleanFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, MarkIncomplete)
+                            : MaintenancePaths.MeasureFiles(rule.Root, rule.MinAge, rule.Recursive, rule.Pattern, exclude, now, ct, MarkIncomplete);
+                    }
+                    prior.Add(rule);
+                }
+                if (run) totals[category] = bytes;
             }
-            foreach (var d in SafeDirs(dir))
+            ct.ThrowIfCancellationRequested();
+            return totals;
+        }
+
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync() => ScanAsync(default);
+        public static Task<IReadOnlyList<QuickCleanItem>> ScanAsync(CancellationToken ct) => ScanCoreAsync(Categories, ct);
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanRecommendedAsync() =>
+            ScanCoreAsync(Categories.Where(Recommended), default);
+
+        // Health Check displays only these three categories and must not enumerate unrelated files
+        // or depend on the availability of the Recycle Bin API.
+        internal static IReadOnlyList<string> HealthCheckCategories() =>
+            Categories.Where(category => Recommended(category) || category == "BrowserCache").ToArray();
+
+        internal static Task<IReadOnlyList<QuickCleanItem>> ScanHealthCheckAsync(CancellationToken ct = default) =>
+            ScanCoreAsync(HealthCheckCategories(), ct);
+
+        private static Task<IReadOnlyList<QuickCleanItem>> ScanCoreAsync(IEnumerable<string> categories, CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.CleanupScan, () => Task.Run(() =>
             {
-                // ΑΣΦΑΛΕΙΑ: ποτέ διαγραφή μέσω junction/symlink - η εφαρμογή τρέχει elevated και οι φάκελοι Temp είναι
-                // εγγράψιμοι από κάθε διεργασία χρήστη· ένα junction προς π.χ. C:\Windows\System32 θα οδηγούσε σε διαγραφή εκεί.
-                try { if ((File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0) continue; } catch { continue; }
-                try { Directory.Delete(d, true); } catch { }
+                var selected = categories.ToHashSet(StringComparer.Ordinal);
+                var incomplete = new HashSet<string>(StringComparer.Ordinal);
+                var totals = RunPlan(selected, clean: false, ct, incomplete);
+                return (IReadOnlyList<QuickCleanItem>)Categories.Where(selected.Contains)
+                    .Select(category => new QuickCleanItem(category, LanguageService.T("QuickClean_" + category), totals[category], Recommended(category)) { IsComplete = !incomplete.Contains(category) }).ToArray();
+            }, ct), ct: ct);
+
+        // The weekly task bypasses the GUI's single-instance mutex. Use a user-specific
+        // mutex spanning processes in the interactive session. Acquire/release on the same thread.
+        internal static Task<long> RunExclusiveAsync(Func<long> action, CorePriority priority = CorePriority.User) => GearWinCore.RunAsync(CoreWork.Cleanup, () => Task.Run(() =>
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+            using var mutex = new System.Threading.Mutex(false, @"Local\GearWin.Cleanup." + sid);
+            bool acquired = false;
+            try
+            {
+                try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(30)); }
+                catch (System.Threading.AbandonedMutexException) { acquired = true; }
+                if (!acquired) throw new TimeoutException("Another maintenance operation is active.");
+                return action();
             }
-        }
-
-        private static long ThumbCacheSize()
-        {
-            if (!Directory.Exists(ExplorerCacheDir)) return 0;
-            long total = 0;
-            foreach (var pattern in new[] { "thumbcache_*.db", "iconcache_*.db" })
-                foreach (var f in SafeFilesPattern(ExplorerCacheDir, pattern))
+            finally
+            {
+                if (acquired)
                 {
-                    try { total += new FileInfo(f).Length; } catch { }
+                    try { HealthScoreService.Invalidate(); }
+                    finally { mutex.ReleaseMutex(); }
                 }
-            return total;
+            }
+        }), priority);
+
+        public static Task<long> CleanAsync(IReadOnlyList<string> keys)
+        {
+            var selected = keys.Where(key => Categories.Contains(key, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
+            if (selected.Length == 0) return Task.FromResult(0L);
+            return RunExclusiveAsync(() => CleanCore(selected));
         }
 
-        private static void DeleteThumbCache()
+        private static long CleanCore(IReadOnlyList<string> keys)
         {
-            if (!Directory.Exists(ExplorerCacheDir)) return;
-            foreach (var pattern in new[] { "thumbcache_*.db", "iconcache_*.db" })
-                foreach (var f in SafeFilesPattern(ExplorerCacheDir, pattern))
-                {
-                    try { File.Delete(f); } catch { } // κλειδωμένα από την ενεργή Εξερεύνηση - αγνοούνται σιωπηλά
-                }
-        }
-
-        private static IEnumerable<string> SafeDirs(string root)
-        {
-            try { return Directory.EnumerateDirectories(root); } catch { return Array.Empty<string>(); }
-        }
-
-        private static IEnumerable<string> SafeTopFiles(string root)
-        {
-            try { return Directory.EnumerateFiles(root); } catch { return Array.Empty<string>(); }
-        }
-
-        private static IEnumerable<string> SafeFilesPattern(string root, string pattern)
-        {
-            try { return Directory.EnumerateFiles(root, pattern); } catch { return Array.Empty<string>(); }
+            var incomplete = new HashSet<string>(StringComparer.Ordinal);
+            var removed = RunPlan(keys.ToHashSet(StringComparer.Ordinal), clean: true, incomplete: incomplete).Values.Sum();
+            if (incomplete.Count > 0) throw new PartialCleanupException(removed);
+            return removed;
         }
 
         // ===== Κάδος Ανακύκλωσης μέσω shell32.dll - καμία διαθέσιμη διαχειριζόμενη API για
@@ -241,14 +427,25 @@ namespace OptimizerWpf.Services
         private const uint SHERB_NOPROGRESSUI = 0x00000002;
         private const uint SHERB_NOSOUND = 0x00000004;
 
-        private static long RecycleBinSize()
+        internal static (long Bytes, long Count) ValidateRecycleBinQuery(int result, long bytes, long count)
         {
-            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO)) };
-            return SHQueryRecycleBin(null, ref info) == 0 ? info.i64Size : 0;
+            if (result != 0 || bytes < 0 || count < 0)
+                throw new IOException($"Recycle Bin inventory unavailable (0x{unchecked((uint)result):X8}).");
+            return (bytes, count);
         }
 
-        private static void EmptyRecycleBin() =>
-            SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+        private static (long Bytes, long Count) QueryRecycleBin()
+        {
+            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO)) };
+            int result = SHQueryRecycleBin(null, ref info);
+            return ValidateRecycleBinQuery(result, info.i64Size, info.i64NumItems);
+        }
+
+        private static void EmptyRecycleBin()
+        {
+            int result = SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+            if (result != 0) throw new IOException($"Recycle Bin cleanup not confirmed (0x{unchecked((uint)result):X8}).");
+        }
 
         public static string FormatSize(long bytes)
         {

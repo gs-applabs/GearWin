@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -75,6 +76,7 @@ namespace OptimizerWpf.Services
         public System.Collections.Generic.List<string> GitRepoRoots { get; set; } = new();
         // 6.9.1: ενημερώσεις που ο χρήστης επέλεξε να αγνοεί στον ενημερωτή ("πηγή|id")
         public System.Collections.Generic.List<string> IgnoredUpdates { get; set; } = new();
+        public System.Collections.Generic.List<string> SavedUpdateSelection { get; set; } = new();
         // 6.9.1: η νυχτερινή εργασία εγκαθιστά και τις σημαντικές ενημερώσεις Windows (ποτέ επανεκκίνηση)
         public bool NightlyWindowsUpdates { get; set; }
         // 6.9.0: κλείδωμα διαχειριστή κωδικών browser (salted PBKDF2 hash, βλ. PasswordVaultLock)
@@ -105,6 +107,8 @@ namespace OptimizerWpf.Services
         // Views/DesktopWidgetWindow.xaml(.cs). Θέση null σημαίνει "δεν έχει μετακινηθεί ακόμα από τον
         // χρήστη" (προεπιλογή κάτω-δεξιά, ίδιο μοτίβο με το tray popup).
         public bool DesktopWidgetEnabled { get; set; }
+        // Explicit opt-in; previously this listener was always on.
+        public bool ClipboardHistoryEnabled { get; set; }
         public double? DesktopWidgetX { get; set; }
         public double? DesktopWidgetY { get; set; }
 
@@ -153,11 +157,7 @@ namespace OptimizerWpf.Services
         // ρυθμίσεις σε προσωρινό φάκελο. Πριν, το live UI-Automation click-through πατούσε κάθε διακόπτη και ΑΠΟΘΗΚΕΥΕ στο
         // πραγματικό AppSettings.json του χρήστη - έκλεισε π.χ. τις ειδοποιήσεις ενημερώσεων και ο αυτόματος έλεγχος
         // σταμάτησε (UpdateNotificationsEnabled=false).
-        private static readonly string StorePath = Path.Combine(
-            Environment.GetEnvironmentVariable("GEARWIN_DATA_DIR") is { Length: > 0 } custom
-                ? custom
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf"),
-            "AppSettings.json");
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "AppSettings.json");
 
         private static AppSettings? _cache;
 
@@ -178,74 +178,313 @@ namespace OptimizerWpf.Services
             return Array.IndexOf(SupportedLanguages, code) >= 0 ? code : "el";
         }
 
+        private static readonly object PersistenceGate = new();
+        private static string? _lastPersisted;
+        private static string? _lastPersistedText;
+        private static bool _loadFailed;
+
         public static AppSettings Current
         {
             get
             {
-                if (_cache != null) return _cache;
-                var fileExists = File.Exists(StorePath);
+                lock (PersistenceGate)
+                {
+                    if (_cache != null) return _cache;
+                    bool missing = false;
+                    try
+                    {
+                        ValidateStorePath();
+                        var text = ReadSettingsFile(StorePath);
+                        _cache = ParseSettings(text);
+                        _lastPersisted = JsonSerializer.Serialize(_cache);
+                        _lastPersistedText = text;
+                    }
+                    catch (FileNotFoundException) { missing = true; }
+                    catch (DirectoryNotFoundException) { missing = true; }
+                    catch (Exception ex)
+                    {
+                        _loadFailed = true;
+                        System.Diagnostics.Trace.TraceError("Settings read failed: " + ex.Message);
+                        if (ex is JsonException or InvalidDataException) _cache = TryRecoverSettings(StorePath);
+                    }
+                    if (missing)
+                    {
+                        _cache = RecoverMissingPrimary(StorePath, out bool blockWrites);
+                        _loadFailed = blockWrites;
+                    }
+                    if (_cache == null)
+                    {
+                        _cache = new AppSettings();
+                        if (missing && !_loadFailed) _cache.Language = DetectSystemLanguage();
+                    }
+                    return _cache;
+                }
+            }
+        }
+
+        // Unattended mutations require a fresh primary file, never recovered
+        // or cached preferences from an earlier opt-in.
+        internal static bool ScheduledMaintenanceOptedIn() => ScheduledMaintenanceOptedIn(StorePath);
+
+        internal static bool ScheduledMaintenanceOptedIn(string path)
+        {
+            try
+            {
+                ValidateSettingsPath(path);
+                using var document = JsonDocument.Parse(ReadSettingsFile(path));
+                if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+                var matches = document.RootElement.EnumerateObject()
+                    .Where(p => string.Equals(p.Name, nameof(AppSettings.ScheduledMaintenanceEnabled), StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                return matches.Length == 1 &&
+                    matches[0].Name == nameof(AppSettings.ScheduledMaintenanceEnabled) &&
+                    matches[0].Value.ValueKind == JsonValueKind.True;
+            }
+            catch { return false; }
+        }
+
+        private static void ValidateStorePath() => ValidateSettingsPath(StorePath);
+
+        private static void ValidateSettingsPath(string path)
+        {
+            if (!Path.IsPathFullyQualified(path)) throw new IOException("Relative settings path.");
+            var full = Path.GetFullPath(path);
+            // Check every existing ancestor before any directory creation.
+            for (var dir = new DirectoryInfo(Path.GetDirectoryName(full)!); dir != null; dir = dir.Parent)
+            {
                 try
                 {
-                    if (fileExists)
-                    {
-                        _cache = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(StorePath));
-                    }
+                    _ = File.GetAttributes(dir.FullName);
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(dir.FullName) || !Directory.Exists(dir.FullName))
+                        throw new IOException("Unsafe settings directory.");
+                    break;
                 }
-                catch { }
-                if (_cache == null)
-                {
-                    _cache = new AppSettings();
-                    if (!fileExists) _cache.Language = DetectSystemLanguage();
-                }
-                return _cache;
+                catch (DirectoryNotFoundException) { }
+                catch (FileNotFoundException) { }
             }
+            try
+            {
+                var attributes = File.GetAttributes(full);
+                if ((attributes & FileAttributes.Directory) != 0 || !MaintenancePaths.IsOrdinaryLocalPath(full))
+                    throw new IOException("Unsafe settings file.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
 
-        public static void Save()
+        internal static AppSettings ParseSettings(string json)
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Invalid settings object.");
+            var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in document.RootElement.EnumerateObject())
+                if (!names.Add(property.Name)) throw new InvalidDataException("Ambiguous settings properties.");
+            var settings = JsonSerializer.Deserialize<AppSettings>(json);
+            if (settings == null || Array.IndexOf(SupportedLanguages, settings.Language) < 0)
+                throw new InvalidDataException("Invalid settings language.");
+            return settings;
+        }
+
+        // Recovery is read-only. Retain the corrupt original, and suppress automatic
+        // writes until explicit import repairs it. Never overwrite a valid backup
+        // with malformed data.
+        internal static AppSettings? TryRecoverSettings(string path)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-                // Ατομική εγγραφή (tmp + move): το απλό WriteAllText κόβει πρώτα το αρχείο — μια διακοπή/crash στη
-                // μέση άφηνε κενό/μισό JSON, και η επόμενη εκκίνηση έπεφτε σιωπηλά σε ΠΡΟΕΠΙΛΕΓΜΕΝΕΣ ρυθμίσεις.
-                var tmp = StorePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(Current));
-                File.Move(tmp, StorePath, overwrite: true);
+                ValidateSettingsPath(path + ".bak");
+                return ParseSettings(ReadSettingsFile(path + ".bak"));
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            { return null; }
         }
 
-        // ΝΕΟ (πρόταση χρήστη): αντίγραφο ασφαλείας/επαναφορά των ρυθμίσεων της ΙΔΙΑΣ της εφαρμογής -
-        // χρήσιμο σε επανεγκατάσταση Windows/μετακόμιση σε νέο υπολογιστή. Save() πρώτα ώστε το
-        // εξαγόμενο αρχείο να αντανακλά την ΤΡΕΧΟΥΣΑ κατάσταση, όχι μια πιθανώς παλιά αποθηκευμένη.
+        // A missing primary is not necessarily a first run: preserve an existing
+        // backup (even an unreadable one), and wait for explicit repair.
+        internal static AppSettings? RecoverMissingPrimary(string path, out bool blockWrites)
+        {
+            blockWrites = true;
+            try
+            {
+                ValidateSettingsPath(path + ".bak");
+                _ = File.GetAttributes(path + ".bak");
+                return TryRecoverSettings(path);
+            }
+            catch (FileNotFoundException) { blockWrites = false; return null; }
+            catch (DirectoryNotFoundException) { blockWrites = false; return null; }
+            catch { return null; }
+        }
+
+        internal static bool WriteSettingsWithBackup(string path, string json, string? lastPersisted, bool explicitRepair = false, string? expectedDocument = null)
+        {
+            ValidateSettingsPath(path);
+            // Serialize cooperating GearWin writers across processes without a
+            // permanent thread, lock file or unbounded UI wait.
+            using var lease = CoreProcessLease.TryAcquire(SettingsMutexName(path))
+                ?? throw new IOException("Settings are being written by another GearWin process.");
+            ValidateSettingsPath(path);
+            _ = ParseSettings(json);
+            if (!FitsSettings(json)) throw new InvalidDataException("Settings size exceeded.");
+            if (!File.Exists(path))
+            {
+                if (!explicitRepair)
+                {
+                    _ = RecoverMissingPrimary(path, out bool backupPresent);
+                    if (lastPersisted != null || backupPresent)
+                        throw new IOException("Settings disappeared or require recovery; explicit import required.");
+                }
+                // Refuse to overwrite a file created concurrently after our check.
+                return WriteIfChanged(path, json, null, overwrite: false);
+            }
+            var prior = ReadSettingsFile(path);
+            // Do not silently overwrite independent external edits. Compare the
+            // normalized snapshot, not formatting differences.
+            try
+            {
+                var old = ParseSettings(prior);
+                var normalized = JsonSerializer.Serialize(old);
+                if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted ||
+                    (expectedDocument != null && !SameSettingsDocument(expectedDocument, prior))))
+                    throw new IOException("Settings changed outside GearWin.");
+                if (normalized == json) return false;
+                var backup = path + ".bak";
+                ValidateSettingsPath(backup);
+                // Only write backup on a real change; no timer or idle writes.
+                WriteIfChanged(backup, prior, null);
+            }
+            catch (Exception ex) when (explicitRepair && ex is (JsonException or InvalidDataException))
+            {
+                // Preserve malformed original separately before explicit repair.
+                var archive = path + ".corrupt." + Guid.NewGuid().ToString("N");
+                WriteIfChanged(archive, prior, null);
+            }
+            return WriteIfChanged(path, json, null, expectedCurrentText: prior);
+        }
+
+        internal static string SettingsMutexName(string path) =>
+            @"Global\GearWin.Settings.v1." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
+
+        internal static bool SameSettingsDocument(string expected, string actual) =>
+            System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(expected),
+                System.Text.Json.Nodes.JsonNode.Parse(actual));
+
+        internal const int MaxSettingsBytes = 16 * 1024 * 1024;
+
+        internal static bool FitsSettings(string json) => System.Text.Encoding.UTF8.GetByteCount(json) <= MaxSettingsBytes;
+
+        internal static string ReadSettingsFile(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > MaxSettingsBytes) throw new InvalidDataException("Settings file exceeds 16 MiB.");
+            using var reader = new StreamReader(stream);
+            var buffer = new char[8192];
+            var text = new System.Text.StringBuilder();
+            int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) != 0)
+            {
+                if (text.Length > MaxSettingsBytes - read || stream.Position > MaxSettingsBytes)
+                    throw new InvalidDataException("Settings file exceeds 16 MiB.");
+                text.Append(buffer, 0, read);
+            }
+            return text.ToString();
+        }
+
+        internal static bool WriteIfChanged(string path, string json, string? lastPersisted, bool overwrite = true, string? expectedCurrentText = null)
+        {
+            if (string.Equals(json, lastPersisted, StringComparison.Ordinal) && File.Exists(path)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool ownsStage = false;
+            try
+            {
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    ownsStage = true;
+                    using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true))
+                        writer.Write(json);
+                    stream.Flush(flushToDisk: true);
+                }
+                if (expectedCurrentText != null)
+                {
+                    ValidateSettingsPath(path);
+                    if (!string.Equals(ReadSettingsFile(path), expectedCurrentText, StringComparison.Ordinal))
+                        throw new IOException("Settings changed while preparing the replacement.");
+                }
+                // Atomic publication; the final comparison narrows but cannot
+                // eliminate a race with an unrelated noncooperating writer.
+                File.Move(tmp, path, overwrite: overwrite);
+                ownsStage = false;
+                return true;
+            }
+            finally { if (ownsStage) try { File.Delete(tmp); } catch { } }
+        }
+
+        private static bool SaveCore()
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(Current);
+                // Never replace an unreadable original with default settings.
+                if (_loadFailed || !FitsSettings(json)) return false;
+                ValidateStorePath();
+                bool changed = WriteSettingsWithBackup(StorePath, json, _lastPersisted, expectedDocument: _lastPersistedText);
+                _lastPersisted = json;
+                if (changed) _lastPersistedText = json;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("Settings write failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        public static void Save() => TrySave();
+
+        internal static bool TrySave()
+        {
+            lock (PersistenceGate) return SaveCore();
+        }
+
         public static bool Export(string destinationPath)
         {
-            try
+            lock (PersistenceGate)
             {
-                Save();
-                File.Copy(StorePath, destinationPath, overwrite: true);
-                return true;
+                try
+                {
+                    if (!SaveCore()) return false;
+                    WriteIfChanged(Path.GetFullPath(destinationPath), JsonSerializer.Serialize(Current), null);
+                    return true;
+                }
+                catch { return false; }
             }
-            catch { return false; }
         }
 
-        // Επικυρώνει ότι το αρχείο πραγματικά αποσειριοποιείται σε AppSettings ΠΡΙΝ αντικαταστήσει το
-        // πραγματικό αρχείο ρυθμίσεων - ένα κατεστραμμένο/άσχετο αρχείο δεν πρέπει ποτέ να καταστρέψει
-        // τις υπάρχουσες ρυθμίσεις του χρήστη.
         public static bool Import(string sourcePath)
         {
-            try
+            lock (PersistenceGate)
             {
-                var text = File.ReadAllText(sourcePath);
-                if (JsonSerializer.Deserialize<AppSettings>(text) == null) return false;
-                Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-                var tmpImport = StorePath + ".tmp";
-                File.WriteAllText(tmpImport, text);
-                File.Move(tmpImport, StorePath, overwrite: true);
-                _cache = null;
-                return true;
+                try
+                {
+                    var text = ReadSettingsFile(sourcePath);
+                    using var document = JsonDocument.Parse(text);
+                    if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                        !document.RootElement.TryGetProperty(nameof(AppSettings.Language), out _)) return false;
+                    var settings = ParseSettings(text);
+                    var json = JsonSerializer.Serialize(settings);
+                    if (!FitsSettings(json)) return false;
+                    ValidateStorePath();
+                    WriteSettingsWithBackup(StorePath, json, null, explicitRepair: true);
+                    _cache = null;
+                    _lastPersisted = null;
+                    _lastPersistedText = null;
+                    _loadFailed = false;
+                    return true;
+                }
+                catch { return false; }
             }
-            catch { return false; }
         }
     }
 }

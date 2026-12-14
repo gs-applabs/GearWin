@@ -57,7 +57,7 @@
                         <Grid Margin="0,10,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Home" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Help_HomeTitle}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr TabHome}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_HomeDesc}"/>
                         <Grid Margin="0,10,0,0">
@@ -117,7 +117,6 @@
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Bolt" Width="15" Height="15"/></Border>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Appr_SelfUpdateTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_SelfUpdate}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
-                        <TextBlock Text="{tr:Tr Sub_Drivers}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Wrench" Width="15" Height="15"/></Border>
@@ -162,9 +161,31 @@
                         </Grid>
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Bolt" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr TabOptimization}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Heart" Width="19" Height="19"/></Border>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr TabHealth}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
+                        <TextBlock Text="{tr:Tr Sub_Repair}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Broom" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_Tools}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_Tools}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Broom" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_RegistryCleaner}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_RegistryCleaner}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Shield" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_WinRE}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_WinRE}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Disk" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_DiskTrend}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_DiskTrend}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"><Run Text="{tr:Tr Timeline_Title}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Timeline_Desc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         <TextBlock Text="{tr:Tr Sub_Performance}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -214,6 +235,7 @@
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Disk" Width="15" Height="15"/></Border>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr System_Storage}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Sys_Storage}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
+                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"><Run Text="{tr:Tr Advanced_DuplicateFinder}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Advanced_DuplicateFinderDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         <TextBlock Text="{tr:Tr Sub_Startup}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -237,31 +259,6 @@
                         </Grid>
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Heart" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr TabHealth}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
-                        </Grid>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Broom" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_Tools}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_Tools}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Broom" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_RegistryCleaner}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_RegistryCleaner}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Shield" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_WinRE}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_WinRE}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Disk" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Health_DiskTrend}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Health_DiskTrend}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,14,0,4">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Shield" Width="19" Height="19"/></Border>
                             <TextBlock Grid.Column="1" Text="{tr:Tr TabNetwork}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
@@ -276,6 +273,11 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Lock" Width="15" Height="15"/></Border>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Network_PasswordManagerTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Net_PasswordManager}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Lock" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Network_WifiPasswordsTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Network_WifiPasswordsDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -319,21 +321,14 @@
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Gamepad" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Help_GamesTitle}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr TabGamesMedia}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_GamesDesc}"/>
-                        <Grid Margin="0,14,0,4">
+                        <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Play" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Help_MediaTitle}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Games_SaveBackupTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Games_SaveBackupDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         </Grid>
-                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_MediaDesc}"/>
-                        <Grid Margin="0,14,0,4">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Monitor" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr Sub_Devices}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
-                        </Grid>
-                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_DevicesDesc}"/>
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Wrench" Width="19" Height="19"/></Border>
@@ -374,9 +369,52 @@
 
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Document" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr TabAdvanced}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Monitor" Width="19" Height="19"/></Border>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr TabSystem}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
+                        <TextBlock Text="{tr:Tr Sub_Info}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Monitor" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Sys_InfoHeader}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Sys_MyDevice}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <TextBlock Text="{tr:Tr Help_MediaTitle}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_MediaDesc}"/>
+                        <TextBlock Text="{tr:Tr Sub_Devices}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_DevicesDesc}"/>
+                        <TextBlock Text="{tr:Tr Sub_Tools}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Backup_Title}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Backup_Desc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Transfer_Title}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Transfer_Help}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Migration_CreatePlan}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Migration_PlanHelp}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Document" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr TransferUi_Stage}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr TransferUi_ConfirmStage}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Wrench" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Advanced_Maintenance}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Adv_Maintenance}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Tools" Width="15" Height="15"/></Border>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Advanced_Toolbox}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Adv_Toolbox}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        </Grid>
+                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"><Run Text="{tr:Tr Appr_FontsInstalledTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Appr_FontsPreviewHint}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"><Run Text="{tr:Tr Appr_FontsSuggestedTitle}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Appr_FontsSuggestedDesc}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
                         <TextBlock Text="{tr:Tr Sub_Reports}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -412,28 +450,6 @@
                         </Grid>
                         <Grid Margin="0,14,0,4">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Monitor" Width="19" Height="19"/></Border>
-                            <TextBlock Grid.Column="1" Text="{tr:Tr TabSystem}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
-                        </Grid>
-                        <TextBlock Text="{tr:Tr Sub_Info}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Monitor" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Sys_InfoHeader}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Sys_MyDevice}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <TextBlock Text="{tr:Tr Sub_Tools}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,14,0,0"/>
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Wrench" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Advanced_Maintenance}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Adv_Maintenance}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,2,8,0" VerticalAlignment="Top"><views:HeaderGlyphIcon Kind="Tools" Width="15" Height="15"/></Border>
-                            <TextBlock Grid.Column="1" TextWrapping="Wrap"><Run Text="{tr:Tr Advanced_Toolbox}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/><Run Text=" — "/><Run Text="{tr:Tr Help_Adv_Toolbox}" Foreground="{DynamicResource SubTextBrush}"/></TextBlock>
-                        </Grid>
-                        <Grid Margin="0,14,0,4">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource PulsingIconContainerStyle}" Margin="0,0,8,0"><views:HeaderGlyphIcon Kind="Shield" Width="19" Height="19"/></Border>
                             <TextBlock Grid.Column="1" Text="{tr:Tr Help_CenterTitle}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
                         </Grid>
@@ -450,6 +466,9 @@
 
                         <TextBlock Text="{tr:Tr Help_SafetyTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,14,0,4"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_SafetyDesc}"/>
+
+                        <TextBlock Text="{tr:Tr Help_RecoveryTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,14,0,4"/>
+                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr Help_RecoveryDesc}"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -501,12 +520,15 @@
                         <TextBlock Text="{tr:Tr VerHist_Title}" Style="{StaticResource CardTitleStyle}" FontSize="16" Margin="0,0,0,4"/>
                         <TextBlock Text="{tr:Tr VerHist_Subtitle}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
+                        <TextBlock x:Name="CurrentCandidateVersion" Visibility="Collapsed" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="CurrentCandidateDescription" Visibility="Collapsed" Style="{StaticResource SubTextStyle}" Text="{tr:Tr VerHist_CandidateDesc}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                        <TextBlock Text="{tr:Tr VerHist_v710Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr VerHist_v710Desc}" Margin="0,0,0,14"/>
+                        <TextBlock x:Name="Version710PatchNotes" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                         <TextBlock Text="{tr:Tr VerHist_v700Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr VerHist_v700Desc}" Margin="0,0,0,14"/>
-
                         <TextBlock Text="{tr:Tr VerHist_v6912Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr VerHist_v6912Desc}" Margin="0,0,0,14"/>
-
                         <TextBlock Text="{tr:Tr VerHist_v6911Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr VerHist_v6911Desc}" Margin="0,0,0,14"/>
 

@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+using OptimizerWpf.Services;
+using Xunit;
+
+namespace OptimizerWpf.Tests;
+
+public class PowerRestoreTests
+{
+    [Fact]
+    public void ASavedProfileIsClassifiedFromItsCommitMarkerAndTheLiveValues()
+    {
+        Assert.Equal(PowerProfileState.Active, PowerRestore.Classify(true, true));
+        Assert.Equal(PowerProfileState.Active, PowerRestore.Classify(null, true));
+        Assert.Equal(PowerProfileState.Changed, PowerRestore.Classify(true, false));
+        Assert.Equal(PowerProfileState.Interrupted, PowerRestore.Classify(false, true));
+        Assert.False(new PowerStatus(null, PowerProfileState.None, false).CanRestore);
+        Assert.True(new PowerStatus(null, PowerProfileState.None, true).CanRestore);
+    }
+
+    // The plan is a stack: each journal returns it to the plan it replaced.
+    private static (PowerRestoreResult Result, List<string> Steps, string Plan) Run(string plan, PowerStatus before,
+        string? profileFrom, string profilePlan, string? ultimateFrom)
+    {
+        var steps = new List<string>();
+        var result = PowerRestore.Run(before, () => ultimateFrom != null && plan == "ultimate",
+            () => { steps.Add("ultimate"); plan = ultimateFrom!; },
+            mode => { steps.Add(mode); if (plan == profilePlan) plan = profileFrom!; });
+        return (result, steps, plan);
+    }
+
+    [Fact]
+    public void LayeredActivationsUnwindInEitherOrder()
+    {
+        var gaming = new PowerStatus("Gaming", PowerProfileState.Changed, true);
+        var ultimateLast = Run("ultimate", gaming, "balanced", "high", "high");
+        Assert.Equal(new[] { "ultimate", "Gaming" }, ultimateLast.Steps);
+        Assert.Equal("balanced", ultimateLast.Plan);
+
+        var profileLast = Run("high", new("Gaming", PowerProfileState.Active, false), "ultimate", "high", "balanced");
+        Assert.Equal(new[] { "Gaming", "ultimate" }, profileLast.Steps);
+        Assert.Equal("balanced", profileLast.Plan);
+        Assert.Equal(new PowerRestoreResult(true, true, false), profileLast.Result);
+    }
+
+    [Fact]
+    public void APlanChosenByTheUserIsKeptAndReported()
+    {
+        var changed = Run("mine", new("Office", PowerProfileState.Changed, false), "balanced", "high", null);
+        Assert.Equal("mine", changed.Plan);
+        Assert.Equal(new PowerRestoreResult(true, false, true), changed.Result);
+        var nothing = Run("mine", new(null, PowerProfileState.None, false), null, "high", null);
+        Assert.Empty(nothing.Steps);
+    }
+}

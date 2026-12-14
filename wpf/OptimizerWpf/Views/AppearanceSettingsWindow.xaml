@@ -80,6 +80,7 @@
                         <Button x:Name="BtnSelfUpdateInstall" Content="{tr:Tr Appr_SelfUpdateInstall}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="200" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateInstall_Click"/>
                         <Button x:Name="BtnSelfUpdateNotes" Content="{tr:Tr Appr_SelfUpdateNotes}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateNotes_Click"/>
                     </WrapPanel>
+                    <Button x:Name="BtnSelfUpdateCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateCancel_Click"/>
                     <ProgressBar x:Name="BarSelfUpdate" Height="6" Minimum="0" Maximum="1" Margin="0,0,0,6" Visibility="Collapsed"/>
                     <TextBlock x:Name="TxtSelfUpdateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
 

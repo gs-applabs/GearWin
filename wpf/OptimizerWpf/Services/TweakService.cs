@@ -73,23 +73,15 @@ namespace OptimizerWpf.Services
 
         public static IReadOnlyList<SimpleTweak> PerfPowercfgTweaks => new[]
         {
-            new SimpleTweak(LanguageService.T("Tweak_P0Label"), LanguageService.T("Tweak_P0Desc"),
-                () => RunPowercfg("/setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD 0", "/S SCHEME_CURRENT"),
-                () => RunPowercfg("/setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD 20", "/S SCHEME_CURRENT"),
-                Id: "PowerSaverThreshold", DetectState: () => GetPowercfgIndex("SUB_ENERGYSAVER", "ESBATTTHRESHOLD", ac: false) is int i0 ? i0 == 0 : null),
-            new SimpleTweak(LanguageService.T("Tweak_P1Label"), LanguageService.T("Tweak_P1Desc"),
-                () => RunPowercfg("/setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0",
-                                   "/setdcvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0", "/S SCHEME_CURRENT"),
-                () => RunPowercfg("/setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 1",
-                                   "/setdcvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 1", "/S SCHEME_CURRENT"),
-                Id: "PowerThrottling", DetectState: () => GetPowercfgIndex("2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", ac: true) is int i1 ? i1 == 0 : null),
-            new SimpleTweak(LanguageService.T("Tweak_P2Label"), LanguageService.T("Tweak_P2Desc"),
-                () => RunPowercfg("/setacvalueindex SCHEME_CURRENT 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 0",
-                                   "/setdcvalueindex SCHEME_CURRENT 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 0", "/S SCHEME_CURRENT"),
-                () => RunPowercfg("/setacvalueindex SCHEME_CURRENT 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 1",
-                                   "/setdcvalueindex SCHEME_CURRENT 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 1", "/S SCHEME_CURRENT"),
-                Id: "PowerPerfBoost", DetectState: () => GetPowercfgIndex("501a4d13-42af-4429-9fd1-a8218c268e20", "ee12f906-d277-404b-b6da-e5fa1a576df5", ac: true) is int i2 ? i2 == 0 : null),
+            PowerTweak(PowerIndexSpec.Threshold, "Tweak_P0Label", "Tweak_P0Desc"),
+            PowerTweak(PowerIndexSpec.Usb, "Tweak_P1Label", "Tweak_P1Desc"),
+            PowerTweak(PowerIndexSpec.Pcie, "Tweak_P2Label", "Tweak_P2Desc"),
         };
+
+        private static SimpleTweak PowerTweak(PowerIndexSpec spec, string label, string description) =>
+            new(LanguageService.T(label), LanguageService.T(description),
+                () => PowerIndexJournal.Change(spec, true), () => PowerIndexJournal.Change(spec, false),
+                DetectState: () => PowerIndexJournal.IsOn(spec), Id: spec.Id, RequiresAdmin: true);
 
         // Ενιαία λίστα των 14 κύριων tweaks σε μια μορφή (RegTweak + ειδικές περιπτώσεις μαζί) -
         // απλοποιεί το UI σε ένα ItemsControl αντί για ανάμειξη δύο τύπων record.
@@ -100,19 +92,19 @@ namespace OptimizerWpf.Services
             list.Add(ToSimple(m[0])); // Storage Sense
             list.Add(ToSimple(m[1])); // Fast Startup
             list.Add(new SimpleTweak(LanguageService.T("Tweak_ClassicMenuLabel"), LanguageService.T("Tweak_ClassicMenuDesc"), EnableClassicContextMenu, DisableClassicContextMenu,
-                Id: "ClassicMenu", DetectState: () => { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"); return k != null; }));
+                Id: "ClassicMenu", DetectState: () => GroupedRegistryTweaks.IsOn(GroupedRegistryTweaks.ClassicMenu)));
             list.Add(ToSimple(m[2])); // File extensions
             list.Add(ToSimple(m[3])); // Delivery Optimization
             list.Add(new SimpleTweak(LanguageService.T("Tweak_MouseAccelLabel"), LanguageService.T("Tweak_MouseAccelDesc"), MouseAccelOff, MouseAccelOn,
-                Id: "MouseAccel", DetectState: () => { using var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Mouse"); return k?.GetValue("MouseSpeed")?.ToString() == "0"; }));
-            list.Add(new SimpleTweak(LanguageService.T("Tweak_HibernateLabel"), "", HibernateOn, HibernateOff,
-                Id: "Hibernate", RequiresAdmin: true, DetectState: () => { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Power"); return Convert.ToInt32(k?.GetValue("HibernateEnabled") ?? 0) == 1; }));
+                Id: "MouseAccel", DetectState: () => GroupedRegistryTweaks.IsOn(GroupedRegistryTweaks.Mouse)));
+            list.Add(new SimpleTweak(LanguageService.T("Tweak_HibernateLabel"), LanguageService.T("Tweak_HibernateOffWarning"), HibernateOn, HibernateOff,
+                Id: "Hibernate", RequiresAdmin: true, DetectState: HibernateSettings.IsEnabled));
             list.Add(ToSimple(m[4])); // Remove Recommended
             list.Add(ToSimple(m[5])); // Clipboard history
             list.Add(ToSimple(m[6])); // Network throttling
             list.Add(ToSimple(m[7])); // System responsiveness
             list.Add(new SimpleTweak(LanguageService.T("Tweak_GameBarLabel"), LanguageService.T("Tweak_GameBarDesc"), DisableGameBar, EnableGameBar,
-                Id: "GameBar", DetectState: () => { using var k = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore"); return Convert.ToInt32(k?.GetValue("GameDVR_Enabled") ?? 1) == 0; }));
+                Id: "GameBar", RequiresAdmin: true, DetectState: () => GroupedRegistryTweaks.IsOn(GroupedRegistryTweaks.GameBar)));
             list.Add(ToSimple(m[8])); // Telemetry
             return list;
         }
@@ -133,17 +125,6 @@ namespace OptimizerWpf.Services
             return Convert.ToInt64(current) == Convert.ToInt64(t.OnValue);
         }
 
-        // ΔΙΟΡΘΩΣΗ (γνωστό κενό #01) - διαβάζει το τρέχον AC/DC Power Setting Index ενός powercfg
-        // υπο-ρύθμισης (π.χ. USB Selective Suspend, PCIe Power Saving) μέσω "powercfg /q", για τα 3
-        // tweaks που δεν έχουν καθόλου registry-based αναπαράσταση. null αν το parsing αποτύχει.
-        private static int? GetPowercfgIndex(string subgroup, string setting, bool ac)
-        {
-            var output = RunProcessCapture("powercfg.exe", $"/q SCHEME_CURRENT {subgroup} {setting}");
-            var pattern = ac ? @"Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)" : @"Current DC Power Setting Index:\s*0x([0-9a-fA-F]+)";
-            var match = System.Text.RegularExpressions.Regex.Match(output, pattern);
-            return match.Success ? Convert.ToInt32(match.Groups[1].Value, 16) : (int?)null;
-        }
-
         public static IReadOnlyList<SimpleTweak> AiCopilotTweaksSimple() => AiCopilotTweaks.Select(ToSimple).ToList();
 
         // ΝΕΟ - ρητό αίτημα χρήστη ("ενσωμάτωσε τα... ελαφρύτερα Windows") - 2 tweaks που ελαφρώνουν
@@ -151,7 +132,7 @@ namespace OptimizerWpf.Services
         public static IReadOnlyList<SimpleTweak> LighterWindowsTweaksSimple() => new[]
         {
             new SimpleTweak(LanguageService.T("Tweak_BgAppsLabel"), LanguageService.T("Tweak_BgAppsDesc"),
-                DisableBackgroundApps, EnableBackgroundApps, Id: "BackgroundApps", DetectState: DetectBackgroundAppsOff),
+                DisableBackgroundApps, EnableBackgroundApps, Id: "BackgroundApps", DetectState: DetectBackgroundAppsOff, RequiresAdmin: true),
             new SimpleTweak(LanguageService.T("Tweak_SysMainLabel"), LanguageService.T("Tweak_SysMainDesc"),
                 DisableSysMain, EnableSysMain, Id: "SysMain", DetectState: DetectSysMainOff, RequiresAdmin: true),
         };
@@ -164,59 +145,29 @@ namespace OptimizerWpf.Services
         public static IReadOnlyList<SimpleTweak> PerfTweaksSimple() =>
             PerfRegTweaks.Where(t => t.BackupKey != HagsBackupKey).Select(ToSimple).Concat(PerfPowercfgTweaks).ToList();
 
-        private static void MouseAccelOff()
-        {
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseSpeed", "0", RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", "0", RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", "0", RegistryValueKind.String);
-        }
+        private static void MouseAccelOff() => GroupedRegistryTweaks.Change(GroupedRegistryTweaks.Mouse, "MouseAccel", false);
 
-        private static void MouseAccelOn()
-        {
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseSpeed", "1", RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", "6", RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", "10", RegistryValueKind.String);
-        }
+        private static void MouseAccelOn() => GroupedRegistryTweaks.Change(GroupedRegistryTweaks.Mouse, "MouseAccel", true);
 
-        public static void ApplyOn(RegTweak tweak)
-        {
-            using var key = OpenHive(tweak.Hive).CreateSubKey(tweak.Path, writable: true);
-            var current = key?.GetValue(tweak.Name);
-            if (current != null) TweakBackupService.BackupIfNeeded(tweak.BackupKey, current.ToString()!);
-            key?.SetValue(tweak.Name, tweak.OnValue, tweak.Kind);
-        }
+        public static void ApplyOn(RegTweak tweak) => TweakRegistryJournal.Apply(tweak);
 
-        public static void ApplyOff(RegTweak tweak)
-        {
-            using var key = OpenHive(tweak.Hive).CreateSubKey(tweak.Path, writable: true);
-            var backup = TweakBackupService.GetBackup(tweak.BackupKey);
-            if (backup == null) { key?.DeleteValue(tweak.Name, throwOnMissingValue: false); return; }
-            object value = tweak.Kind == RegistryValueKind.String ? backup : int.Parse(backup);
-            key?.SetValue(tweak.Name, value, tweak.Kind);
-            TweakBackupService.Remove(tweak.BackupKey);
-        }
+        public static void ApplyOff(RegTweak tweak) => TweakRegistryJournal.Restore(tweak);
 
         private static RegistryKey OpenHive(RegistryHive hive) => hive == RegistryHive.LocalMachine ? Registry.LocalMachine : Registry.CurrentUser;
 
-        // ===== Κλασικό (Win10) Δεξί-Κλικ Μενού - key create/delete, ΟΧΙ value backup =====
+        // Classic context menu: restore only the original default value.
+        // Leave registry containers intact; do not kill Explorer across sessions.
+        // Sign out/in may be required for Windows to apply the change.
+        public static void EnableClassicContextMenu() =>
+            GroupedRegistryTweaks.Change(GroupedRegistryTweaks.ClassicMenu, "ClassicMenu", false);
 
-        public static void EnableClassicContextMenu()
-        {
-            using var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32", writable: true);
-            key?.SetValue("", "", RegistryValueKind.String);
-            RestartExplorer();
-        }
-
-        public static void DisableClassicContextMenu()
-        {
-            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}", throwOnMissingSubKey: false); } catch { }
-            RestartExplorer();
-        }
+        public static void DisableClassicContextMenu() =>
+            GroupedRegistryTweaks.Change(GroupedRegistryTweaks.ClassicMenu, "ClassicMenu", true);
 
         // ===== Αρχείο Αδρανοποίησης / Ultimate Performance =====
 
-        public static void HibernateOn() => RunProcess("powercfg.exe", "/hibernate on");
-        public static void HibernateOff() => RunProcess("powercfg.exe", "/hibernate off");
+        public static void HibernateOn() => HibernateSettings.Change(true);
+        public static void HibernateOff() => HibernateSettings.Change(false);
 
         // ΔΙΟΡΘΩΣΗ (ROADMAP.md REQ-570-03, ρητό αίτημα χρήστη: "αυτόματο gaming mode κάτω από gaming
         // mode & ultimate performance") - το toggle αυτού του tweak μετακινήθηκε από τη γενική λίστα
@@ -225,310 +176,118 @@ namespace OptimizerWpf.Services
         // feedback_correct_tab_placement). Η ανίχνευση κατάστασης εξήχθη εδώ σε δική της μέθοδο (πριν
         // ήταν ανώνυμο lambda μέσα στο AllMainTweaks) ώστε να τη χρησιμοποιεί απευθείας το
         // OptimizationView.xaml.cs χωρίς να περνάει πια από το SimpleTweak/AllMainTweaks μονοπάτι.
-        private const string UltimateTemplateGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
-        private static readonly System.Text.RegularExpressions.Regex GuidRegex =
-            new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+        public static bool IsUltimatePerformanceActive() => UltimatePlanJournal.IsActive();
 
-        // ΔΙΟΡΘΩΣΗ: το "powercfg -duplicatescheme <template>" φτιάχνει ΝΕΟ σχέδιο με ΤΥΧΑΙΟ GUID (όχι το e9a42b02…) —
-        // η παλιά ανίχνευση (αναζήτηση του template GUID στο /list) δεν το έβρισκε ποτέ, το σχέδιο δεν ΕΝΕΡΓΟΠΟΙΟΥΝΤΑΝ
-        // (καμία /setactive), και κάθε νέο "On" δημιουργούσε ένα ακόμη διπλότυπο. Το Off έβρισκε το σχέδιο μόνο με το
-        // αγγλικό όνομα "Ultimate Performance" (αποτυχία σε ελληνικά/άλλα Windows). Τώρα αποθηκεύουμε το GUID που
-        // δημιουργήσαμε και το προηγούμενο ενεργό σχέδιο, και ανιχνεύουμε/επαναφέρουμε με βάση αυτά.
-        private const string UltimateCreatedKey = "UP_CREATED_SCHEME";
-        private const string UltimatePreviousKey = "UP_PREVIOUS_SCHEME";
+        public static void UltimatePerformanceOn() => UltimatePlanJournal.Enable();
 
-        public static bool IsUltimatePerformanceActive()
-        {
-            var active = GuidRegex.Match(RunProcessCapture("powercfg.exe", "/getactivescheme")).Value;
-            if (string.IsNullOrEmpty(active)) return false;
-            if (active.Equals(UltimateTemplateGuid, StringComparison.OrdinalIgnoreCase)) return true;
-            var created = TweakBackupService.GetBackup(UltimateCreatedKey);
-            return created != null && active.Equals(created, StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static void UltimatePerformanceOn()
-        {
-            if (IsUltimatePerformanceActive()) return;
-            var previous = GuidRegex.Match(RunProcessCapture("powercfg.exe", "/getactivescheme")).Value;
-            // Ξαναχρησιμοποιούμε ήδη δημιουργημένο σχέδιο αν υπάρχει ακόμα (όχι διπλότυπα σε κάθε ενεργοποίηση).
-            var list = RunProcessCapture("powercfg.exe", "/list");
-            var created = TweakBackupService.GetBackup(UltimateCreatedKey);
-            if (created == null || !list.Contains(created, StringComparison.OrdinalIgnoreCase))
-            {
-                created = GuidRegex.Match(RunProcessCapture("powercfg.exe", $"-duplicatescheme {UltimateTemplateGuid}")).Value;
-                if (string.IsNullOrEmpty(created)) return; // το template δεν υπάρχει σε αυτό το Windows build
-                TweakBackupService.Remove(UltimateCreatedKey);
-                TweakBackupService.BackupIfNeeded(UltimateCreatedKey, created);
-            }
-            if (!string.IsNullOrEmpty(previous) && !previous.Equals(created, StringComparison.OrdinalIgnoreCase))
-            {
-                TweakBackupService.Remove(UltimatePreviousKey);
-                TweakBackupService.BackupIfNeeded(UltimatePreviousKey, previous);
-            }
-            RunProcess("powercfg.exe", $"/setactive {created}");
-        }
-
-        public static void UltimatePerformanceOff()
-        {
-            var created = TweakBackupService.GetBackup(UltimateCreatedKey);
-            var previous = TweakBackupService.GetBackup(UltimatePreviousKey);
-            // Επιστροφή στο σχέδιο που ήταν ενεργό ΠΡΙΝ (π.χ. High performance) — πριν γινόταν πάντα Balanced.
-            RunProcess("powercfg.exe", string.IsNullOrEmpty(previous) ? "/setactive SCHEME_BALANCED" : $"/setactive {previous}");
-            if (!string.IsNullOrEmpty(created)) RunProcess("powercfg.exe", $"-delete {created}");
-            TweakBackupService.Remove(UltimateCreatedKey);
-            TweakBackupService.Remove(UltimatePreviousKey);
-        }
+        public static void UltimatePerformanceOff() => UltimatePlanJournal.Disable();
 
         // ===== Απενεργοποίηση Game Bar / Game DVR (ξεχωριστό από Gaming Mode) =====
 
-        public static void DisableGameBar()
-        {
-            RegSet(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0);
-            RegSet(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0);
-        }
+        public static void DisableGameBar() =>
+            GroupedRegistryTweaks.Change(GroupedRegistryTweaks.GameBar, "GameBar", false);
 
-        public static void EnableGameBar()
-        {
-            RegSet(Registry.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 1);
-            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\Policies\Microsoft\Windows\GameDVR", throwOnMissingSubKey: false); } catch { }
-        }
+        public static void EnableGameBar() =>
+            GroupedRegistryTweaks.Change(GroupedRegistryTweaks.GameBar, "GameBar", true);
 
         // ===== Οπτικά Εφέ - ΠΟΤΕ το undocumented UserPreferencesMask =====
 
-        public static void SetVisualEffectsPreset(int visualFx, int onOff)
-        {
-            RegSet(Registry.CurrentUser, @"Control Panel\Desktop", "DragFullWindows", onOff.ToString(), RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", onOff.ToString(), RegistryValueKind.String);
-            RegSet(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ListviewAlphaSelect", onOff);
-            RegSet(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAnimations", onOff);
-            RegSet(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ListviewShadow", onOff);
-            RegSet(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "EnableTransparency", onOff);
-            RegSet(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", visualFx);
-            RestartExplorer();
-        }
+        public static void SetVisualEffectsPreset(int visualFx, int onOff) =>
+            VisualEffectsJournal.Apply(visualFx, onOff);
 
         // ===== Κρυπτογράφηση Συσκευής - ΠΟΤΕ registry toggle, μόνο άνοιγμα ρυθμίσεων =====
 
         public static void OpenDeviceEncryptionSettings()
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.BitLockerDriveEncryption") { UseShellExecute = true }); }
-            catch { Process.Start(new ProcessStartInfo("ms-settings:deviceencryption") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.BitLockerDriveEncryption") { UseShellExecute = true }); }
+            catch { ShellLauncher.Open("ms-settings:deviceencryption"); }
         }
 
         // ===== 2 hardcoded δεξί-κλικ επιλογές (Ιδιοκτησία/PowerShell εδώ) =====
 
-        public static void InstallTakeOwnership()
-        {
-            foreach (var root in new[] { @"*\shell\OptimizerTakeOwnership", @"Directory\shell\OptimizerTakeOwnership", @"Drive\shell\OptimizerTakeOwnership" })
-            {
-                using var key = Registry.ClassesRoot.CreateSubKey(root, writable: true);
-                key?.SetValue("", LanguageService.T("Tweak_TakeOwnershipMenuLabel"));
-                key?.SetValue("HasLUAShield", "");
-                using var cmd = Registry.ClassesRoot.CreateSubKey(root + @"\command", writable: true);
-                cmd?.SetValue("", "cmd.exe /c takeown /f \"%1\" && icacls \"%1\" /grant *S-1-3-4:F /c /l & pause");
-            }
-        }
+        public static void InstallTakeOwnership() =>
+            BuiltInShellJournal.Change(BuiltInShellJournal.Own, LanguageService.T("Tweak_TakeOwnershipMenuLabel"), false);
+        public static void RemoveTakeOwnership() =>
+            BuiltInShellJournal.Change(BuiltInShellJournal.Own, "", true);
+        public static bool IsTakeOwnershipInstalled() => BuiltInShellJournal.IsOn(BuiltInShellJournal.Own);
 
-        public static void RemoveTakeOwnership()
-        {
-            foreach (var root in new[] { @"*\shell\OptimizerTakeOwnership", @"Directory\shell\OptimizerTakeOwnership", @"Drive\shell\OptimizerTakeOwnership" })
-                try { Registry.ClassesRoot.DeleteSubKeyTree(root, throwOnMissingSubKey: false); } catch { }
-        }
-
-        // ΔΙΟΡΘΩΣΗ (γνωστό κενό #01) - τα 2 hardcoded ToggleButton (TweaksView.xaml) δεν περνούν από
-        // SimpleTweak/TweakRowVm, οπότε χρειάζονται τη δική τους δημόσια έκθεση κατάστασης.
-        public static bool IsTakeOwnershipInstalled() =>
-            new[] { @"*\shell\OptimizerTakeOwnership", @"Directory\shell\OptimizerTakeOwnership", @"Drive\shell\OptimizerTakeOwnership" }
-                .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; });
-
-        public static void InstallOpenPowerShellHere()
-        {
-            foreach (var root in new[] { @"Directory\shell\OptimizerOpenPS", @"Directory\Background\shell\OptimizerOpenPS" })
-            {
-                using var key = Registry.ClassesRoot.CreateSubKey(root, writable: true);
-                key?.SetValue("", LanguageService.T("Tweak_OpenPsHereMenuLabel"));
-                using var cmd = Registry.ClassesRoot.CreateSubKey(root + @"\command", writable: true);
-                cmd?.SetValue("", root.Contains("Background")
-                    ? "powershell.exe -NoExit -Command \"Set-Location -LiteralPath '%V'\""
-                    : "powershell.exe -NoExit -Command \"Set-Location -LiteralPath '%1'\"");
-            }
-        }
-
-        public static void RemoveOpenPowerShellHere()
-        {
-            foreach (var root in new[] { @"Directory\shell\OptimizerOpenPS", @"Directory\Background\shell\OptimizerOpenPS" })
-                try { Registry.ClassesRoot.DeleteSubKeyTree(root, throwOnMissingSubKey: false); } catch { }
-        }
-
-        public static bool IsOpenPowerShellHereInstalled() =>
-            new[] { @"Directory\shell\OptimizerOpenPS", @"Directory\Background\shell\OptimizerOpenPS" }
-                .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; });
+        public static void InstallOpenPowerShellHere() =>
+            BuiltInShellJournal.Change(BuiltInShellJournal.Open, LanguageService.T("Tweak_OpenPsHereMenuLabel"), false);
+        public static void RemoveOpenPowerShellHere() =>
+            BuiltInShellJournal.Change(BuiltInShellJournal.Open, "", true);
+        public static bool IsOpenPowerShellHereInstalled() => BuiltInShellJournal.IsOn(BuiltInShellJournal.Open);
 
         // ===== Πλήρης επαναφορά (uninstall) =====
 
-        // ΝΕΟ - καλείται ΑΠΟΚΛΕΙΣΤΙΚΑ από τον installer κατά την απεγκατάσταση, μέσω
-        // "GearWin.exe --reset-tweaks" (βλ. App.xaml.cs, installer/OptimizerWpf.iss) -
-        // ρητό αίτημα χρήστη: "έλεγξε
-        // αν υπάρχει πρόβλεψη για... επαναφορά όλων των ρυθμίσεων των windows στα προεπιλεγμένα αν το
-        // θέλει ο χρήστης". ΕΠΑΝΑΦΕΡΕΙ ΜΟΝΟ ό,τι η εφαρμογή έχει ΑΠΟΔΕΔΕΙΓΜΕΝΑ αλλάξει:
-        //  - Τα RegTweak με πραγματική καταγεγραμμένη προηγούμενη τιμή στο TweakBackupService (μη-null
-        //    GetBackup σημαίνει "η εφαρμογή το άλλαξε τουλάχιστον μία φορά, να η αληθινή προηγούμενη τιμή").
-        //  - Τα 3 δικά της namespaced δεξιά-κλικ κλειδιά (Optimizer*) - ασφαλές να αφαιρεθούν αν
-        //    υπάρχουν, αφού ΚΑΝΕΝΑ άλλο πρόγραμμα δεν τα δημιουργεί.
-        //  - Το telemetry hosts-block (state-checkable μέσω IsTelemetryBlocked, όχι εικασία).
-        // ΣΚΟΠΙΜΑ ΔΕΝ αγγίζει mouse acceleration / hibernate / ultimate performance / game bar / visual
-        // effects - καμία από αυτές τις SimpleTweak δεν έχει καταγεγραμμένη "πριν" τιμή πουθενά (ούτε
-        // καν το ίδιο το TweaksView τις παρακολουθεί - κάθε toggle ξεκινάει πάντα ΑΝΕΝΕΡΓΟ σε κάθε
-        // άνοιγμα, βλ. TweaksView.xaml.cs's TweakRowVm), οπότε ένα blind "off" εδώ θα ήταν ΜΙΑ ΑΚΟΜΑ
-        // εικασία (π.χ. θα ζόριζε mouse acceleration ΟΝ ακόμα κι αν ο χρήστης ποτέ δεν άγγιξε αυτό το
-        // tweak μέσω της εφαρμογής) - προτιμότερο να παραλειφθεί παρά να ρισκάρει λάθος επαναφορά.
+        // Bulk reset/uninstall restores only verified originals. Presence of an
+        // old CLSID, shell verb, hosts block or policy is NOT ownership evidence.
+        // Legacy unjournaled settings remain for manual review.
         public static int RestoreAllTrackedTweaks()
         {
-            var reverted = 0;
+            int reverted = 0;
             foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
             {
-                if (TweakBackupService.GetBackup(t.BackupKey) == null) continue;
+                if (!TweakRegistryJournal.CanRestore(t)) continue;
                 try { ApplyOff(t); reverted++; }
-                catch { }
+                catch (Exception ex) { Trace.TraceError("Tweak restore: " + ex.Message); }
             }
-
-            try
+            foreach (var group in GroupedRegistryTweaks.Groups())
             {
-                using var classicMenuKey = Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}");
-                if (classicMenuKey != null) { DisableClassicContextMenu(); reverted++; }
+                if (!GroupedRegistryTweaks.CanRestore(group.Values)) continue;
+                try { GroupedRegistryTweaks.Change(group.Values, group.Id, true); reverted++; }
+                catch (Exception ex) { Trace.TraceError("Grouped tweak restore: " + ex.Message); }
             }
-            catch { }
-
-            try
+            if (BackgroundAppJournal.CanRestore())
             {
-                if (new[] { @"*\shell\OptimizerTakeOwnership", @"Directory\shell\OptimizerTakeOwnership", @"Drive\shell\OptimizerTakeOwnership" }
-                    .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; }))
-                { RemoveTakeOwnership(); reverted++; }
+                try { BackgroundAppJournal.Change(true); reverted++; }
+                catch (Exception ex) { Trace.TraceError("Background app restore: " + ex.Message); }
             }
-            catch { }
-
-            try
+            if (ServiceStartJournal.CanRestoreSysMain())
             {
-                if (new[] { @"Directory\shell\OptimizerOpenPS", @"Directory\Background\shell\OptimizerOpenPS" }
-                    .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; }))
-                { RemoveOpenPowerShellHere(); reverted++; }
+                try { if (ServiceStartJournal.ChangeSysMain(true)) reverted++; }
+                catch (Exception ex) { Trace.TraceError("SysMain restore: " + ex.Message); }
             }
-            catch { }
-
-            try { if (NetworkService.IsTelemetryBlocked()) { NetworkService.UnblockTelemetry(); reverted++; } }
-            catch { }
-
+            if (VisualEffectsJournal.CanRestore())
+            {
+                try { VisualEffectsJournal.Restore(); reverted++; }
+                catch (Exception ex) { Trace.TraceError("Visual preset restore: " + ex.Message); }
+            }
+            foreach (var kind in new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open })
+            {
+                if (!BuiltInShellJournal.CanRestore(kind)) continue;
+                try { BuiltInShellJournal.Change(kind, "", true); reverted++; }
+                catch (Exception ex) { Trace.TraceError("Shell action restore: " + ex.Message); }
+            }
             return reverted;
         }
 
-        // ΝΕΟ - roadmap "Health Check" (ρητό αίτημα χρήστη, βλ. PC Manager's "X default settings can
-        // be restored") - ΙΔΙΑ ακριβώς λογική ανίχνευσης με το RestoreAllTrackedTweaks, αλλά ΧΩΡΙΣ να
-        // εφαρμόζει τίποτα (μόνο μέτρηση, για την κάρτα σύνοψης).
-        public static int CountRestorableTweaks()
-        {
-            var count = 0;
-            foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
-                if (TweakBackupService.GetBackup(t.BackupKey) != null) count++;
-
-            try
-            {
-                using var classicMenuKey = Registry.CurrentUser.OpenSubKey(@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}");
-                if (classicMenuKey != null) count++;
-            }
-            catch { }
-
-            try
-            {
-                if (new[] { @"*\shell\OptimizerTakeOwnership", @"Directory\shell\OptimizerTakeOwnership", @"Drive\shell\OptimizerTakeOwnership" }
-                    .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; }))
-                    count++;
-            }
-            catch { }
-
-            try
-            {
-                if (new[] { @"Directory\shell\OptimizerOpenPS", @"Directory\Background\shell\OptimizerOpenPS" }
-                    .Any(root => { using var k = Registry.ClassesRoot.OpenSubKey(root); return k != null; }))
-                    count++;
-            }
-            catch { }
-
-            try { if (NetworkService.IsTelemetryBlocked()) count++; }
-            catch { }
-
-            return count;
-        }
+        public static int CountRestorableTweaks() =>
+            MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks).Count(TweakRegistryJournal.CanRestore)
+            + GroupedRegistryTweaks.Groups().Count(g => GroupedRegistryTweaks.CanRestore(g.Values))
+            + (BackgroundAppJournal.CanRestore() ? 1 : 0) + (ServiceStartJournal.CanRestoreSysMain() ? 1 : 0)
+            + (VisualEffectsJournal.CanRestore() ? 1 : 0)
+            + new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open }.Count(BuiltInShellJournal.CanRestore);
 
         // ===== Ελαφρύτερα Windows (roadmap) =====
 
-        // ΝΕΟ - μαζική απενεργοποίηση της άδειας "εκτέλεση στο παρασκήνιο" για ΟΛΕΣ τις εγκατεστημένες
-        // εφαρμογές Store/UWP - ο ίδιος μηχανισμός με Ρυθμίσεις > Απόρρητο & Ασφάλεια > Εφαρμογές
-        // Παρασκηνίου, απλά μαζικά αντί για μία-μία. Το registry key
-        // HKCU\...\BackgroundAccessApplications\<PackageFamilyName> με Disabled/DisabledByUser=1 είναι
-        // ο επίσημος, τεκμηριωμένος μηχανισμός (ο ίδιος που χρησιμοποιεί το ίδιο το Windows Settings).
-        private const string BackgroundAppsKeyPath = @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications";
+        // Only the explicitly selected, removable non-system package plan is
+        // changed. Restore does not enumerate installed apps or delete trees.
+        public static void DisableBackgroundApps() => BackgroundAppJournal.Change(false);
+        public static void EnableBackgroundApps() => BackgroundAppJournal.Change(true);
+        private static bool? DetectBackgroundAppsOff() => BackgroundAppJournal.IsOn();
 
-        public static void DisableBackgroundApps()
-        {
-            foreach (var pfn in GetInstalledPackageFamilyNames())
-            {
-                using var key = Registry.CurrentUser.CreateSubKey($@"{BackgroundAppsKeyPath}\{pfn}", writable: true);
-                key?.SetValue("Disabled", 1, RegistryValueKind.DWord);
-                key?.SetValue("DisabledByUser", 1, RegistryValueKind.DWord);
-            }
-        }
-
-        public static void EnableBackgroundApps()
-        {
-            using var root = Registry.CurrentUser.OpenSubKey(BackgroundAppsKeyPath, writable: true);
-            if (root == null) return;
-            foreach (var pfn in root.GetSubKeyNames())
-            {
-                try { root.DeleteSubKeyTree(pfn); } catch { }
-            }
-        }
-
-        // Φθηνός, ΤΟΠΙΚΟΣ έλεγχος μητρώου (καμία διεργασία PowerShell) - ώστε το άνοιγμα της καρτέλας
-        // να μην επιβαρύνεται· "ενεργό" tweak σημαίνει ότι ΟΙ ΠΕΡΙΣΣΟΤΕΡΕΣ ήδη-καταγεγραμμένες εφαρμογές
-        // είναι απενεργοποιημένες (η πλήρης απαρίθμηση εγκατεστημένων εφαρμογών μέσω PowerShell γίνεται
-        // ΜΟΝΟ όταν ο χρήστης πραγματικά πατήσει τον διακόπτη, βλ. DisableBackgroundApps).
-        private static bool? DetectBackgroundAppsOff()
-        {
-            using var root = Registry.CurrentUser.OpenSubKey(BackgroundAppsKeyPath);
-            var names = root?.GetSubKeyNames();
-            if (names == null || names.Length == 0) return false;
-            var disabledCount = names.Count(n =>
-            {
-                using var sub = root!.OpenSubKey(n);
-                return Convert.ToInt32(sub?.GetValue("Disabled") ?? 0) == 1;
-            });
-            return disabledCount > names.Length / 2;
-        }
-
-        private static IReadOnlyList<string> GetInstalledPackageFamilyNames()
-        {
-            const string script = "Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | " +
-                                   "Select-Object -ExpandProperty PackageFamilyName";
-            var output = RunProcessCapture("powershell.exe", $"-NoProfile -NonInteractive -Command \"{script}\"");
-            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        // ΝΕΟ - SysMain (πρώην Superfetch) - η ίδια η Microsoft συστήνει απενεργοποίηση σε συστήματα με
-        // SSD/NVMe (ο prefetch μηχανισμός στοχεύει σε αργούς περιστρεφόμενους δίσκους - σε γρήγορο
-        // δίσκο δεν προσφέρει όφελος, μόνο συνεχή χρήση πόρων στο παρασκήνιο). sc.exe αντί για
-        // ServiceController (καμία νέα εξάρτηση NuGet) - ίδιο πνεύμα με τα υπόλοιπα RunProcess.
         private const string SysMainServiceKey = @"SYSTEM\CurrentControlSet\Services\SysMain";
 
         public static void DisableSysMain()
         {
-            RunProcess("sc.exe", "stop SysMain");
-            RunProcess("sc.exe", "config SysMain start= disabled");
+            if (!ServiceStartJournal.ChangeSysMain(false))
+                throw new InvalidOperationException("SysMain startup cannot be safely changed; original setting retained.");
         }
 
         public static void EnableSysMain()
         {
-            RunProcess("sc.exe", "config SysMain start= auto");
-            RunProcess("sc.exe", "start SysMain");
+            if (!ServiceStartJournal.ChangeSysMain(true))
+                throw new InvalidOperationException("No verified SysMain original startup setting, or external change detected.");
         }
 
         private static bool? DetectSysMainOff()
@@ -544,7 +303,7 @@ namespace OptimizerWpf.Services
         // Windows dialog όπου ο χρήστης εξαιρεί μεγάλους φακέλους (πολυμέσα/ανάπτυξη) ο ίδιος.
         public static void OpenIndexingOptions()
         {
-            try { Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.IndexingOptions") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe"), "/name Microsoft.IndexingOptions") { UseShellExecute = true }); }
             catch { }
         }
 
@@ -558,40 +317,5 @@ namespace OptimizerWpf.Services
             DisableSysMain();
         }
 
-        // ===== helpers =====
-
-        private static void RegSet(RegistryKey hive, string path, string name, object value, RegistryValueKind kind = RegistryValueKind.DWord)
-        {
-            using var key = hive.CreateSubKey(path, writable: true);
-            key?.SetValue(name, value, kind);
-        }
-
-        private static void RestartExplorer()
-        {
-            foreach (var p in Process.GetProcessesByName("explorer")) { try { p.Kill(); } catch { } finally { p.Dispose(); } }
-        }
-
-        private static void RunProcess(string fileName, string arguments)
-        {
-            try { using var p = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Minimized }); p?.WaitForExit(); }
-            catch { }
-        }
-
-        private static string RunProcessCapture(string fileName, string arguments)
-        {
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo(fileName, arguments) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8 });
-                var output = p?.StandardOutput.ReadToEnd() ?? "";
-                p?.WaitForExit();
-                return output;
-            }
-            catch { return ""; }
-        }
-
-        private static void RunPowercfg(params string[] argSets)
-        {
-            foreach (var args in argSets) RunProcess("powercfg.exe", args);
-        }
     }
 }

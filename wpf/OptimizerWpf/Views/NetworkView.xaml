@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:tr="clr-namespace:OptimizerWpf"
              xmlns:views="clr-namespace:OptimizerWpf.Views"
+             xmlns:svc="clr-namespace:OptimizerWpf.Services"
              mc:Ignorable="d">
     <!-- Δίκτυο & Ασφάλεια - port του $tabNetwork (~13792-14193). Βλ. NetworkService.cs. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
@@ -98,7 +99,9 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <views:HeaderGlyphIcon Kind="Shield" Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{tr:Tr Network_Defender}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                        <Ellipse  Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Message}"/>
                     </StackPanel>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Defender].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Button Content="{tr:Tr Network_QuickScanBtn}" Style="{StaticResource AccentButtonStyle}" Width="220" HorizontalAlignment="Left" Click="BtnQuickScan_Click"/>
                     <TextBlock Text="{tr:Tr Network_DefenderDesc}" Style="{StaticResource SubTextStyle}" Margin="0,8,0,0"/>
 
@@ -232,6 +235,7 @@
                         <Button Content="{tr:Tr Network_ImportPolicy}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnImportFirewallPolicy_Click"/>
                         <Button Content="{tr:Tr Network_ResetDefaults}" Background="#FFD12424" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Click="BtnResetFirewall_Click"/>
                     </StackPanel>
+                    <Button x:Name="BtnFirewallRestore" Content="{tr:Tr Net_FwRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnFirewallRestore_Click"/>
                     <TextBlock x:Name="TxtFirewallToolsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
             </Border>
@@ -250,6 +254,8 @@
                         <Button Content="Google (8.8.8.8)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsGoogle_Click"/>
                         <Button Content="Quad9 (9.9.9.9)" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,10" Click="BtnDnsQuad9_Click"/>
                         <Button Content="{tr:Tr Network_DnsReset}" Style="{StaticResource FlatButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnDnsReset_Click"/>
+                        <Button x:Name="BtnDnsRestore" Content="{tr:Tr Net_DnsRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnDnsRestore_Click"/>
+                        <Button x:Name="BtnIpRestore" Content="{tr:Tr Net_IpRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" Margin="0,0,10,10" Visibility="Collapsed" Click="BtnIpRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtDnsStatus" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>

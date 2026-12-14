@@ -53,6 +53,42 @@ namespace OptimizerWpf.Tests
             Assert.Equal(0, PerformanceProfileService.NextDowngrade(0, Enumerable.Repeat(20.0, 60).ToList()));
         }
 
+        [Theory]
+        [InlineData(PerformanceTier.Low)]
+        [InlineData(PerformanceTier.Balanced)]
+        [InlineData(PerformanceTier.High)]
+        public void ProfileRowsAreReused(PerformanceTier tier) =>
+            Assert.Same(PerformanceProfileService.ProfileFor(tier), PerformanceProfileService.ProfileFor(tier));
+
+        [Theory]
+        [InlineData(-1.0)]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(101.0)]
+        public void InvalidSamplesCannotTriggerGovernorTransitions(double invalid)
+        {
+            Assert.Equal(0, PerformanceProfileService.NextDowngrade(0, Enumerable.Repeat(95.0, 9).Append(invalid).ToArray()));
+            Assert.Equal(1, PerformanceProfileService.NextDowngrade(1, Enumerable.Repeat(20.0, 29).Append(invalid).ToArray()));
+        }
+
+        [Theory]
+        [InlineData(0, 0, 0)]
+        [InlineData(0, 1, 1)]
+        [InlineData(1, 1, 1)]
+        [InlineData(1, 2, 2)]
+        public void GovernorRespectsConfiguredFloor(int current, int limit, int expected) =>
+            Assert.Equal(expected, PerformanceProfileService.NextDowngrade(current, Enumerable.Repeat(95.0, 10).ToArray(), limit));
+
+        [Theory]
+        [InlineData(1000L, 0L, false)]
+        [InlineData(1000L, 1000L, false)]
+        [InlineData(999L, 1000L, false)]
+        [InlineData(9000L, 1000L, true)]
+        [InlineData(16000L, 1000L, true)]
+        [InlineData(16001L, 1000L, false)]
+        public void CpuBaselineRejectsLongPauseOrClockDiscontinuity(long now, long previous, bool expected) =>
+            Assert.Equal(expected, PerformanceProfileService.CanReuseCpuBaseline(now, previous));
+
         [Fact]
         public void DetectionNeverThrowsAndGivesSaneNumbers()
         {

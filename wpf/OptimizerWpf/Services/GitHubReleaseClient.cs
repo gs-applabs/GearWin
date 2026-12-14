@@ -28,7 +28,7 @@ namespace OptimizerWpf.Services
 
         public static bool IsRepoDownloadUrl(string? url, string owner, string repo) =>
             Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host == "github.com"
-            && string.IsNullOrEmpty(u.UserInfo) && OwnerAliases(owner).Any(o => url!.StartsWith(DownloadPrefix(o, repo), StringComparison.Ordinal));
+            && string.IsNullOrEmpty(u.UserInfo) && u.IsDefaultPort && OwnerAliases(owner).Any(o => url!.StartsWith(DownloadPrefix(o, repo), StringComparison.Ordinal));
 
         // Μετονομασία λογαριασμού: ο γνωστός owner ισχύει και με το παλιό και με το νέο όνομα.
         private static string[] OwnerAliases(string owner) => SuiteCatalogService.IsKnownOwner(owner) ? new[] { SuiteCatalogService.Owner, SuiteCatalogService.LegacyOwner } : new[] { owner };
@@ -44,8 +44,8 @@ namespace OptimizerWpf.Services
                 if (!root.TryGetProperty("tag_name", out var tagEl) || tagEl.ValueKind != JsonValueKind.String) return null;
                 var tag = tagEl.GetString()!;
                 if (!ReleaseVersion.TryParse(tag, out var version) || version.IsPrerelease) return null;
-                if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
-                if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
+                if (root.TryGetProperty("draft", out var d) && d.ValueKind != JsonValueKind.False) return null;
+                if (root.TryGetProperty("prerelease", out var p) && p.ValueKind != JsonValueKind.False) return null;
                 var notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
                 var fallbackPage = $"https://github.com/{owner}/{repo}/releases/tag/{Uri.EscapeDataString(tag)}";
                 var page = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
@@ -55,10 +55,12 @@ namespace OptimizerWpf.Services
                 {
                     foreach (var a in arr.EnumerateArray())
                     {
+                        if (a.ValueKind != JsonValueKind.Object) continue;
                         var name = a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
                         var url = a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                         if (name.Length == 0 || !IsRepoDownloadUrl(url, owner, repo)) continue;
-                        var size = a.TryGetProperty("size", out var s) && s.TryGetInt64(out var sz) ? sz : 0;
+                        var size = a.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number &&
+                            s.TryGetInt64(out var sz) && sz >= 0 ? sz : 0;
                         var digest = SelfUpdateService.ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);
                         assets.Add(new ReleaseAsset(name, url!, size, digest));
                     }
@@ -73,23 +75,21 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                using var http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
-                http.Timeout = timeout ?? TimeSpan.FromSeconds(8);
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-Suite/1.0");
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(timeout ?? TimeSpan.FromSeconds(8));
+                using var http = SuiteCatalogService.CreateDownloadClient(handler);
                 http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-                using var req = new HttpRequestMessage(HttpMethod.Get, ApiUrl(owner, repo));
-                if (!string.IsNullOrEmpty(etag)) req.Headers.TryAddWithoutValidation("If-None-Match", etag);
-                using var resp = await http.SendAsync(req, ct);
+                using var resp = await SuiteCatalogService.GetTrustedResponseAsync(http, ApiUrl(owner, repo), false, deadline.Token, etag);
                 if (resp.StatusCode == HttpStatusCode.NotModified) return new ReleaseFetchResult(ReleaseFetchStatus.NotModified, null, etag);
                 if (resp.StatusCode == HttpStatusCode.NotFound) return new ReleaseFetchResult(ReleaseFetchStatus.NoStableRelease, null, null);
                 if (!resp.IsSuccessStatusCode) return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
-                var json = await resp.Content.ReadAsStringAsync(ct);
-                if (json.Length > 2 * 1024 * 1024) return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
+                var json = await SuiteCatalogService.ReadBoundedTextAsync(resp, 2 * 1024 * 1024, deadline.Token);
+                if (json == null) return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
                 var data = Parse(json, owner, repo);
                 var newTag = resp.Headers.ETag?.ToString();
                 return data == null ? new ReleaseFetchResult(ReleaseFetchStatus.NoStableRelease, null, newTag) : new ReleaseFetchResult(ReleaseFetchStatus.Ok, data, newTag);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or InvalidOperationException or System.IO.IOException or UriFormatException)
             {
                 return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
             }

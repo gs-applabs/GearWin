@@ -73,6 +73,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        HealthScoreService.SnapshotAvailable += OnHealthSnapshot;
+        HealthScoreService.Invalidated += QueueHealthAttentionRefresh;
+        LanguageService.Changed += QueueHealthAttentionRefresh;
+        Closed += (_, _) =>
+        {
+            _attentionClosed = true;
+            HealthScoreService.SnapshotAvailable -= OnHealthSnapshot;
+            HealthScoreService.Invalidated -= QueueHealthAttentionRefresh;
+            LanguageService.Changed -= QueueHealthAttentionRefresh;
+        };
         if (_borderless) ApplyBorderlessChrome();
         Height = Math.Min(880, SystemParameters.WorkArea.Height * 0.95);
         // Set the initial selected tab AFTER InitializeComponent, not via IsChecked="True" in XAML -
@@ -88,15 +98,13 @@ public partial class MainWindow : Window
 
         PopulateClassicMenu();
 
-        ListThemes.ItemsSource = ThemeCatalog.All;
-        ListThemes.SelectedItem = ThemeManager.CurrentPair;
+        SyncThemePicker();
 
         _searchIndex = BuildSearchIndex();
 
         StatusService.Changed += OnStatusChanged;
         Closed += (_, _) => StatusService.Changed -= OnStatusChanged;
-        StatusService.SetBusy(LanguageService.T("Main_Starting"));
-        StatusService.SetIdle(LanguageService.T("Ready"));
+        StatusService.Report(LanguageService.T("Ready"));
 
         ThemeManager.AttachBackground(AppBackground);
         ThemeManager.Changed += ApplyPcManagerSkinLayout;
@@ -117,19 +125,35 @@ public partial class MainWindow : Window
         // τίτλου έχει ΔΙΚΟ ΤΟΥ, ανεξάρτητο DoubleAnimation με RepeatBehavior=Forever (βλ.
         // ThreeGearIcon.StartSpin) - ίδια λογική εδώ, ίδιος λόγος (δεν έχει νόημα να περιστρέφεται
         // κάτι που δεν είναι καν ορατό).
-        Deactivated += (_, _) => TitleGear.StopSpin();
-        Activated += (_, _) => TitleGear.StartSpin();
-        StateChanged += (_, _) =>
+        void RefreshMotion()
         {
-            if (WindowState == WindowState.Minimized) TitleGear.StopSpin();
-            else if (IsActive) TitleGear.StartSpin();
+            if (CanAnimateChrome()) TitleGear.StartSpin(); else TitleGear.StopSpin();
+            RefreshStatusMotion();
+            RefreshHealthMotion();
+        }
+        Deactivated += (_, _) => RefreshMotion();
+        Activated += (_, _) => RefreshMotion();
+        StateChanged += (_, _) => RefreshMotion();
+        IsVisibleChanged += (_, _) => RefreshMotion();
+        Action profileChanged = () => Dispatcher.BeginInvoke(new Action(RefreshMotion));
+        PerformanceProfileService.Changed += profileChanged;
+        Closed += (_, _) =>
+        {
+            PerformanceProfileService.Changed -= profileChanged;
+            _toastTimer?.Stop();
+            TitleGear.StopSpin();
+            _spinnerStoryboard.Stop(this);
+            ((Storyboard)Resources["PulseAttentionDotStoryboard"]).Stop(this);
         };
 
         FitWidthToTabs();
         SizeChanged += (_, _) => AdaptTabStripToWidth();
         Loaded += (_, _) => { AdaptTabStripToWidth(); NameTabButtonsForAutomation(); };
 
-        _ = CheckHealthAttentionAsync();
+        // Reuse the shared health snapshot, refresh after invalidation only while visible.
+        Loaded += (_, _) => RequestHealthAttention();
+        IsVisibleChanged += (_, _) => RequestHealthAttention();
+        StateChanged += (_, _) => RequestHealthAttention();
     }
 
     private static readonly (string Key, Func<MainWindow, TextBlock> Label)[] TabLabels =
@@ -215,21 +239,71 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    // ΝΕΟ (roadmap: "ένδειξη προσοχής στο tab strip") - υπολογίζεται ΜΙΑ φορά στην εκκίνηση (ίδιο
-    // HealthScoreService.Compute() που ήδη τρέχει η Αρχική) ώστε η κουκκίδα να είναι ήδη ορατή πριν
-    // καν ανοίξει ο χρήστης την καρτέλα Υγεία - χωρίς δικό της περιοδικό timer (ελάφρυνση εφαρμογής).
-    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    private bool _attentionDirty = true;
+    private bool _attentionScanning;
+    private bool _attentionClosed;
+    private int _attentionQueued;
+
+    // Publication is asynchronous, ordered by the existing snapshot lock.
+    // The health scanner never touches a WPF control.
+    private void OnHealthSnapshot(HealthResult result)
     {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         try
         {
-            var result = await System.Threading.Tasks.Task.Run(Services.HealthScoreService.Compute);
-            var needsAttention = result.Score < 70;
-            DotHealthAttention.Visibility = needsAttention ? Visibility.Visible : Visibility.Collapsed;
-            var pulse = (System.Windows.Media.Animation.Storyboard)Resources["PulseAttentionDotStoryboard"];
-            if (needsAttention) pulse.Begin(this, true);
-            else pulse.Stop(this);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_attentionClosed || !HealthScoreService.IsCurrent(result)) return;
+                HealthAttentionState.Instance.Apply(result);
+                RefreshHealthMotion();
+                AdaptTabStripToWidth();
+            }), DispatcherPriority.DataBind);
         }
-        catch { }
+        catch (InvalidOperationException) { /* dispatcher is shutting down */ }
+    }
+
+    private void QueueHealthAttentionRefresh()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (System.Threading.Interlocked.Exchange(ref _attentionQueued, 1) != 0) return;
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+                if (_attentionClosed) return;
+                _attentionDirty = true;
+                RequestHealthAttention();
+            }), DispatcherPriority.Background);
+        }
+        catch (InvalidOperationException)
+        {
+            System.Threading.Interlocked.Exchange(ref _attentionQueued, 0);
+        }
+    }
+
+    private void RequestHealthAttention()
+    {
+        if (_attentionClosed || _attentionScanning || !_attentionDirty ||
+            !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
+        _ = CheckHealthAttentionAsync();
+    }
+
+    private async System.Threading.Tasks.Task CheckHealthAttentionAsync()
+    {
+        _attentionScanning = true;
+        _attentionDirty = false;
+        try
+        {
+            var result = await HealthScoreService.ComputeAsync(priority: CorePriority.Background);
+            if (!HealthScoreService.IsCurrent(result)) _attentionDirty = true;
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health attention unavailable: " + ex.GetType().Name); }
+        finally
+        {
+            _attentionScanning = false;
+            RequestHealthAttention();
+        }
     }
 
     // ΝΕΟ - roadmap "Toast/snackbar για ολοκλήρωση εργασιών παρασκηνίου" - καλείται από όποια
@@ -298,6 +372,7 @@ public partial class MainWindow : Window
 
         PopulateClassicMenu();
         _searchIndex = BuildSearchIndex();
+        if (SearchPopup.IsOpen || TxtSearch.Text.Length > 0) RefreshSearchResults();
         ConfigureRail();
         NameTabButtonsForAutomation();
 
@@ -312,12 +387,14 @@ public partial class MainWindow : Window
         // και ποτέ ξανά. Τώρα έχει x:Name ώστε να μπορεί να ξαναοριστεί εδώ, ίδιο μοτίβο με το
         // ListPcManagerRail ακριβώς από πάνω.
         ListHorizModernShortcuts.ItemsSource = SidebarShortcuts.All;
+        RefreshPageForLanguage();
 
         // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
         // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
         // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
         // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
-        if (_statusIsIdle) StatusService.SetIdle(LanguageService.T("Ready"));
+        if (_statusIsIdle) StatusService.Report(LanguageService.T("Ready"));
+        RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();
     }
@@ -332,6 +409,7 @@ public partial class MainWindow : Window
     private void ApplyPcManagerSkinLayout()
     {
         // Στατικοί συνδρομητές: μπορεί να κληθεί από άλλο thread (π.χ. υπηρεσία παρασκηνίου/δοκιμή) - εκτελείται στο thread του παραθύρου.
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ApplyPcManagerSkinLayout); return; }
         var skin = ThemeManager.CurrentSkin;
         var nav = skin?.Nav ?? SkinNav.Tabs;
@@ -449,28 +527,28 @@ public partial class MainWindow : Window
     // κάθε καρτέλας (π.χ. "Βελτιστοποίηση › Gaming Mode") - η επιλογή ανοίγει την καρτέλα που τη φιλοξενεί.
     private static readonly (string Tag, string[] CardKeys)[] CardIndex =
     {
-        ("Home", new[] { "Home_PerfMonitoring", "Home_HealthScore", "Home_Pinned", "Home_UpdatesTitle", "Home_DiskAnalysis", "Home_RecentActivity" }),
-        ("Bloatware#0", new[] { "Optimization_SoftwareUpdate", "Opt_WindowsUpdatesCardTitle", "Opt_NightlyUpdates", "Optimization_Drivers", "Optimization_DriverStore", "Advanced_GhostDevices" }),
-        ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall" }),
+        ("Home", new[] { "Home_PerfMonitoring", "Home_HealthScore", "Home_Pinned", "Home_UpdatesTitle", "Home_SecurityTitle", "Home_DiskAnalysis", "Home_RecentActivity" }),
+        ("Bloatware#0", new[] { "Opt_SectionUpdates", "Optimization_SoftwareUpdate", "Opt_WindowsUpdatesCardTitle", "Opt_NightlyUpdates", "Optimization_Drivers", "Optimization_DriverStore", "Advanced_GhostDevices" }),
+        ("Bloatware#1", new[] { "Bloatware_Builtin", "Advanced_OptionalFeatures", "Bloatware_Recommended", "Bloatware_UwpManager", "Bloatware_DeepUninstall", "Bloatware_UsageReview" }),
         ("Health#0", new[] { "Timeline_Title" }),
         ("System#1", new[] { "Appr_FontsInstalledTitle", "Appr_FontsSuggestedTitle" }),
-        ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark" }),
-        ("Health#2", new[] { "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder" }),
+        ("Health#1", new[] { "Opt_ModesSection", "Optimization_GamingMode", "Optimization_OfficeMode", "Opt_UltimatePerformance", "Opt_AutoGamingMode", "Opt_ScheduledMaintenance", "System_Processes", "System_Benchmark", "Page_Title" }),
+        ("Health#2", new[] { "Health_RegistryCleaner", "Health_ScanRegistry", "Health_RegBackupHistory", "Health_BrowserCache", "System_Storage", "Advanced_DuplicateFinder", "Sys_DiagnosticCleanupTitle" }),
         ("Health#3", new[] { "Advanced_ScheduledTasks", "Advanced_BootTimeline", "System_Startup", "System_Services" }),
-        ("Health", new[] { "Health_Tools", "Health_RegistryCleaner", "Health_WinRE", "Health_DiskTrend" }),
-        ("Network#0", new[] { "Network_PrivacyTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),
+        ("Health#0", new[] { "Health_Tools", "Health_WinRE", "Health_DiskTrend" }),
+        ("Network#0", new[] { "Network_PrivacyTitle", "Network_PasswordManagerTitle", "Network_WifiPasswordsTitle", "Network_FirewallRules", "Network_OpenPorts", "Network_FirewallPolicy", "Advanced_Autologon", "FolderLock_Title" }),
         ("Network#1", new[] { "Network_TrafficPerApp", "Network_QuickDns", "Network_HostsEditor" }),
         ("Tweaks", new[] { "Tweaks_NamedProfilesTitle", "Tweaks_Main", "Tweaks_AiCopilot", "Tweaks_Performance", "Tweaks_LighterWindows", "Tweaks_Encryption", "Tweaks_VisualEffects", "Tweaks_RightClick" }),
         ("GamesMedia#0", new[] { "Games_LibraryTitle", "Games_PerGameTitle", "Games_TweaksTitle", "Games_ShaderTitle", "Games_SaveBackupTitle" }),
         ("System#0", new[] { "Media_CodecsTitle", "Media_MovedTitle" }),
         ("System#1", new[] { "Reports_Title" }),
-        ("System#1", new[] { "Health_RegBackupHistory", "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup" }),
+        ("System#1", new[] { "System_RestorePoints", "Backup_Title", "Optimization_DriverBackup", "Transfer_Title", "Transfer_Check", "Transfer_ExportApps", "Transfer_ExportSelected", "Migration_ExportProfile", "Migration_CreatePlan", "Migration_CompareDestination", "Migration_VerifyLocalWindows" }),
         ("System#0", new[] { "Sys_MbTitle", "Sys_DrivesTitle", "Sys_OsTitle", "Sys_NetTitle", "Sys_CpuTitle", "Sys_BatteryTitle", "Sys_RamTitle", "Sys_GpuTitle" }),
         ("System#0", new[] { "Media_DisplaysTitle", "Media_AudioTitle", "Media_PrivacyTitle" }),
         ("System#1", new[] { "Advanced_Maintenance", "Advanced_Toolbox", "UsbHistory_Title", "Wsl_Title", "Rgb_Title" }),
     };
 
-    private static List<SearchResultRow> BuildSearchIndex()
+    internal static List<SearchResultRow> BuildSearchIndex()
     {
         var rows = ClassicMenuModel.Groups
             .SelectMany(g => g.Items.SelectMany(l => l.Children ?? new[] { l }).Select(leaf => new SearchResultRow(leaf.Icon, leaf.Label, g.Header, leaf)))
@@ -484,10 +562,41 @@ public partial class MainWindow : Window
                 var text = LanguageService.T(key);
                 if (string.IsNullOrWhiteSpace(text) || text == key) continue;
                 var label = $"{tab.Label} › {text}";
-                rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))));
+                rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null))) { SettingKey = key });
             }
         }
-        return rows;
+        // Settings results navigate directly to their existing settings tab.
+        foreach (var (key, tabIndex) in new (string Key, int TabIndex)[]
+        {
+            ("Appr_DesktopWidget", 0), ("Appr_UpdateNotifications", 0),
+            ("Appr_SelfUpdateCheckBox", 0), ("Appr_LowDiskNotifications", 0),
+            ("Appr_LaunchToTray", 0), ("Appr_AnimatedBg", 1),
+            ("Appr_NativeFrame", 1), ("Appr_SidebarEnabled", 2),
+            ("Perf_Title", 0), ("Appr_SelfUpdateTitle", 0), ("Appr_BackupTitle", 0),
+            ("Appr_AppTheme", 1), ("Appr_AppSkin", 1), ("Appr_Opacity", 1), ("Appr_SetDefaultTheme", 1),
+            ("Appr_MenuMode", 2), ("Appr_SidebarPosition", 2), ("Appr_AppLanguage", 2)
+        })
+        {
+            var label = LanguageService.T(key);
+            if (string.IsNullOrWhiteSpace(label) || label == key) continue;
+            var group = LanguageService.T("Menu_Settings");
+            rows.Add(new SearchResultRow("", label, group, new MenuLeaf("", label,
+                new MenuAction(null, "AppearanceSettings:" + tabIndex))) { SettingKey = key });
+        }
+        // Include recently implemented actions in the same localized index;
+        // selecting a result navigates to its existing card, never executes it.
+        void AddTransferAction(string tag, TransferText key)
+        {
+            if (!tabs.TryGetValue(tag.Split('#')[0], out var tab)) return;
+            var label = $"{tab.Label} › {TransferLocalization.T(key)}";
+            rows.Add(new SearchResultRow(tab.Icon, label, tab.Label, new MenuLeaf(tab.Icon, label, new MenuAction(tag, null)))
+                { SettingKey = "TransferAction:" + key });
+        }
+        foreach (var key in new[] { TransferText.Copy, TransferText.Bundle, TransferText.Verify, TransferText.Stage, TransferText.OfflineKit, TransferText.EditorImport })
+            AddTransferAction("System#1", key);
+        AddTransferAction("GamesMedia#0", TransferText.GameSaves);
+        return rows.Where(IsSearchDestination).GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
+            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First()).ToList();
     }
 
     private List<SearchResultRow> _searchIndex = new();
@@ -517,22 +626,87 @@ public partial class MainWindow : Window
     // επουλώνεται μόλις γίνει η επόμενη πραγματική ενέργεια, ίδιο πνεύμα με άλλες μικρές μεταβατικές
     // περιπτώσεις σε αυτή την εφαρμογή.
     private bool _statusIsIdle = true;
+    private bool _spinnerRunning;
+    private bool _healthPulseRunning;
+
+    private bool CanAnimateChrome() => IsVisible && IsActive && WindowState != WindowState.Minimized && PerformanceProfileService.Current.AnimationsEnabled;
+
+    private void RefreshStatusMotion()
+    {
+        bool animate = !_statusIsIdle && CanAnimateChrome();
+        if (animate == _spinnerRunning) return;
+        _spinnerRunning = animate;
+        if (animate) _spinnerStoryboard.Begin(this, true);
+        else _spinnerStoryboard.Stop(this);
+    }
+
+    private void RefreshHealthMotion()
+    {
+        bool animate = new[] { "Health", "Network", "System" }.Any(key =>
+            HealthAttentionState.Instance[key].Visibility == Visibility.Visible) && CanAnimateChrome();
+        if (animate == _healthPulseRunning) return;
+        _healthPulseRunning = animate;
+        var pulse = (Storyboard)Resources["PulseAttentionDotStoryboard"];
+        if (animate) pulse.Begin(this, true); else pulse.Stop(this);
+    }
+
+    private int _statusRefreshQueued;
 
     private void OnStatusChanged(string message, bool busy)
     {
-        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => OnStatusChanged(message, busy)); return; }
+        // Coalesce bursts. Read current state on the dispatcher rather than replaying
+        // stale messages that arrived from separate worker threads out of order.
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            if (System.Threading.Interlocked.Exchange(ref _statusRefreshQueued, 1) == 0)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    System.Threading.Interlocked.Exchange(ref _statusRefreshQueued, 0);
+                    RefreshStatusSnapshot();
+                }));
+            return;
+        }
+        RefreshStatusSnapshot();
+    }
+
+    private void StatusDetails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (TxtStatusDetails == null) return;
+        TxtStatusDetails.Visibility = StatusDetailsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStatusSnapshot();
+    }
+
+    private void StatusScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll || scroll.ScrollableWidth <= 0) return;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    private void RefreshStatusSnapshot()
+    {
+        var (message, busy) = StatusService.Snapshot();
         _statusIsIdle = !busy;
+        if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
+        // A finished operation leaves "Ready" in the language of that moment; show it in the current one.
+        if (!busy && (string.IsNullOrWhiteSpace(message) ||
+            LanguageService.AllTranslations.Values.Any(t => t.TryGetValue("Ready", out var ready) && ready == message)))
+            message = LanguageService.T("Ready");
+        var details = StatusService.Details();
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
-        if (busy)
+        StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
+        if (TxtStatusDetails.Visibility == Visibility.Visible)
         {
-            ActivitySpinner.Visibility = Visibility.Visible;
-            _spinnerStoryboard.Begin(this, true);
+            var lines = details.Active.Select(m => "• " + m).ToList();
+            if (!string.IsNullOrWhiteSpace(details.Notice)) lines.Add(details.Notice);
+            if (lines.Count == 0) lines.Add(message);
+            if (details.Recent.Length > 0) { lines.Add("────────"); lines.AddRange(details.Recent); }
+            var detailText = string.Join(Environment.NewLine, lines);
+            if (TxtStatusDetails.Text != detailText) TxtStatusDetails.Text = detailText;
         }
-        else
-        {
-            _spinnerStoryboard.Stop(this);
-            ActivitySpinner.Visibility = Visibility.Collapsed;
-        }
+        ActivitySpinner.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStatusMotion();
     }
 
     // Ctrl+1..6 (εναλλαγή καρτέλας) + Ctrl+M (εμφάνιση/απόκρυψη κλασικού μενού) - ρητό αίτημα
@@ -541,6 +715,11 @@ public partial class MainWindow : Window
     // ο handler είναι η πραγματική υλοποίηση πίσω από αυτό το κείμενο.
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey is Key.Left or Key.Right)
+        {
+            e.Handled = NavigateHistory(e.SystemKey == Key.Left ? -1 : 1);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
 
         if (e.Key == Key.M)
@@ -570,6 +749,8 @@ public partial class MainWindow : Window
 
         if (e.Key == Key.F || e.Key == Key.K)
         {
+            // Search is covered by the horizontal modern menu while expanded.
+            if (HorizModernStrip.Visibility == Visibility.Visible) HideHorizModernStrip();
             TxtSearch.Focus();
             TxtSearch.SelectAll();
             e.Handled = true;
@@ -585,26 +766,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        var tag = e.Key switch
-        {
-            Key.D1 or Key.NumPad1 => "Home",
-            Key.D2 or Key.NumPad2 => "Bloatware",
-            Key.D3 or Key.NumPad3 => "Health#1",
-            Key.D4 or Key.NumPad4 => "Health",
-            Key.D5 or Key.NumPad5 => "Network",
-            Key.D6 or Key.NumPad6 => "GamesMedia",
-            Key.D7 or Key.NumPad7 => "Tweaks",
-            Key.D8 or Key.NumPad8 => "System#1",
-            Key.D9 or Key.NumPad9 => "System",
-            _ => null,
-        };
+        var tag = ShortcutDestination(e.Key);
         if (tag == null) return;
-
-        foreach (var child in TabStrip.Children)
-        {
-            if (child is RadioButton rb && rb.Tag as string == tag) { rb.IsChecked = true; break; }
-        }
+        SelectTab(tag);
         e.Handled = true;
+    }
+
+    // Route to the shared tab/subpage resolver in all navigation skins.
+    internal static string? ShortcutDestination(Key key)
+    {
+        int value = (int)key;
+        int digit = value >= (int)Key.D1 && value <= (int)Key.D9 ? value - (int)Key.D0 :
+            value >= (int)Key.NumPad1 && value <= (int)Key.NumPad9 ? value - (int)Key.NumPad0 : 0;
+        return NavItems.ShortcutDestination(digit);
     }
 
     // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "όταν κλείνω το παράθυρο κλείνει και το tray") - δεν υπήρχε ΚΑΝΕΝΑΣ
@@ -681,15 +855,61 @@ public partial class MainWindow : Window
     // Shared by the tab strip's RadioButtons AND the classic menu's "Προβολή" submenu (ρητό αίτημα
     // χρήστη) - keeps both navigation paths in sync instead of duplicating the switch logic.
     private int _pendingSubPage;
+    private readonly NavigationHistory _navigationHistory = new();
+
+    private string? CurrentNavigationRoute() => ContentHost.Content switch
+    {
+        CompositeTabView page when page.CurrentPage >= 0 => page.TabTag + "#" + page.CurrentPage,
+        HomeView or PcManagerHomeView => "Home#0",
+        TweaksView => "Tweaks#0",
+        _ => null
+    };
+
+    private void RecordNavigation() => _navigationHistory.Record(CurrentNavigationRoute());
+
+    private string? _pageLanguage;
+    private bool _languageRefreshPending;
+
+    // Text that a page assigns from code is read when the page is built, so a language change
+    // rebuilds the visible page. While an operation owns a status scope the rebuild waits.
+    private void RefreshPageForLanguage()
+    {
+        var route = CurrentNavigationRoute();
+        if (route == null || _pageLanguage == LanguageService.Current) { _languageRefreshPending = false; return; }
+        // Home only reads, so it rebuilds at once; other pages may own an operation the user started.
+        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ActiveCount > 0) { _languageRefreshPending = true; return; }
+        _languageRefreshPending = false;
+        var parts = route.Split('#');
+        if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
+        ContentHost.Content = null;
+        _pendingSubPage = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+        ShowTabContent(parts[0], parts[0]);
+    }
+
+    private bool NavigateHistory(int direction) => _navigationHistory.TryMove(direction, route =>
+    {
+        SelectTab(route);
+        return CurrentNavigationRoute() == route;
+    });
 
     private void ShowTabContent(string tag, string label)
     {
         _currentTabTag = tag;
+        if (ContentHost.Content == null || ContentHost.Content is not CompositeTabView shown || shown.TabTag != tag)
+            _pageLanguage = LanguageService.Current;
         var subPage = _pendingSubPage;
         _pendingSubPage = 0;
+        if (ContentHost.Content is CompositeTabView current && current.TabTag == tag)
+        {
+            current.SelectPage(subPage);
+            RecordNavigation();
+            SyncRailSelection();
+            return;
+        }
         // Only the Home/Optimization tabs are fully ported so far - every other tab shows a labeled
         // placeholder until it's ported in a later session (see the staged migration plan).
         // 6.5.0: οι καρτέλες που ανασυντέθηκαν (βλ. TabLayout.cs) χτίζονται από κάρτες υπαρχουσών προβολών, με υπο-σελίδες (chips).
+        if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
         ContentHost.Content = TabLayout.IsComposite(tag) ? new CompositeTabView(tag, subPage) : tag switch
         {
             "Home" => ThemeManager.CurrentSkin?.HeroHome == true ? new PcManagerHomeView() : new HomeView(),
@@ -697,13 +917,17 @@ public partial class MainWindow : Window
             "Tweaks" => new TweaksView(),
             _ => new PlaceholderView(label)
         };
+        if (ContentHost.Content is CompositeTabView next) next.PageChanged += RecordNavigation;
+        RecordNavigation();
 
         // ΝΕΟ (roadmap: "ομαλή μετάβαση καρτελών") - απαλό fade-in αντί για ακαριαία εναλλαγή
         // περιεχομένου· μικρή διάρκεια (180ms) ώστε να μην καθυστερεί αισθητά την πλοήγηση.
+        ContentHost.BeginAnimation(OpacityProperty, null);
         if (Services.PerformanceProfileService.Current.TabFadeEnabled) {
         ContentHost.Opacity = 0;
         ContentHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1,
-            new Duration(TimeSpan.FromMilliseconds(180))) { EasingFunction = new System.Windows.Media.Animation.QuadraticEase() });
+            new Duration(TimeSpan.FromMilliseconds(180))) { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = FillBehavior.Stop });
+        ContentHost.Opacity = 1;
         } else ContentHost.Opacity = 1;
         SyncRailSelection();
         AdaptTabStripToWidth();
@@ -755,6 +979,18 @@ public partial class MainWindow : Window
 
     private static object BuildLeafHeader(MenuLeaf leaf)
     {
+        var nav = leaf.Action.NavigateTag?.Split('#')[0];
+        var glyph = NavItems.All.FirstOrDefault(n => n.Tag == nav);
+        if (glyph != null)
+            return new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new HeaderGlyphIcon { Kind = glyph.IconKind, Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), IsHitTestVisible = false },
+                    new TextBlock { Text = leaf.Label },
+                },
+            };
         if (string.IsNullOrEmpty(leaf.Icon)) return leaf.Label;
         return new StackPanel
         {
@@ -785,16 +1021,8 @@ public partial class MainWindow : Window
     // tagSpec: "Tag" ή "Tag#N" (N = υπο-σελίδα της καρτέλας, βλ. TabLayout).
     internal void SelectTab(string tagSpec)
     {
-        var hash = tagSpec.IndexOf('#');
-        var tag = hash < 0 ? tagSpec : tagSpec[..hash];
-        var sub = hash >= 0 && int.TryParse(tagSpec[(hash + 1)..], out var n) ? n : 0;
-        // 6.8.0: η καρτέλα «Καθαρισμός & Απόδοση» ενσωματώθηκε στην «Υγεία & Επισκευή» (υποσελίδες 1-3)
-        if (tag == "Optimization") { tag = "Health"; sub += 1; }
-        // 6.9.0: «Αντίγραφα & Αναφορές» -> Σύστημα › Εργαλεία· οι παλιές υποσελίδες Συσκευές/Εργαλεία του Συστήματος -> Πληροφορίες/Εργαλεία
-        else if (tag == "Advanced") { tag = "System"; sub = 1; }
-        else if (tag == "Bloatware" && sub == 2) { sub = 1; }   // 6.9.1: οι υποσελίδες Ενημερώσεις+Οδηγοί έγιναν μία
-        else if (tag == "GamesMedia" && sub == 1) { tag = "System"; sub = 0; }
-        
+        if (!TabLayout.TryResolveNavigation(tagSpec, out var tag, out var sub)) return;
+
         foreach (var child in TabStrip.Children)
         {
             if (child is not RadioButton rb || rb.Tag as string != tag) continue;
@@ -955,7 +1183,9 @@ public partial class MainWindow : Window
     // είναι σταθερό LanguageService key name (π.χ. "Vive_Title"), ΟΧΙ μεταφρασμένο κείμενο - πριν
     // γινόταν match σε literal ελληνικό κείμενο, που θα έσπαγε τη δρομολόγηση σε κάθε άλλη γλώσσα
     // μετά τη μετάφραση των μενού (ClassicMenuModel.cs/SidebarShortcuts.cs).
-    private void OpenDestination(string key)
+    private void OpenDestination(string key) => OpenDestination(key, null);
+
+    private void OpenDestination(string key, string? anchorKey)
     {
         // 6.1.0 - γλώσσα από το κλασικό μενού (Ρυθμίσεις > Γλώσσα).
         if (key == "App_Exit") { TrayIconService.ExitApplication(); return; }
@@ -1007,10 +1237,20 @@ public partial class MainWindow : Window
         if (key == "Suite_Title") { Views.StartupGuideCoordinator.ShowSuite(this); return; }
         if (key == "Clipboard_Title")
         {
-            new ClipboardHistoryWindow { Owner = this }.Show();
+            ClipboardHistoryWindow.ShowFor(this);
             return;
         }
-        if (window != null) window.ShowDialog();
+        if (window != null)
+        {
+            if (anchorKey != null && window is AppearanceSettingsWindow)
+            {
+                window.Loaded += (_, _) => window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (window.IsVisible) FindSearchAnchor(window, anchorKey)?.BringIntoView();
+                }), DispatcherPriority.Loaded);
+            }
+            window.ShowDialog();
+        }
         else ThemedMessageBox.Show($"{LanguageService.T("Main_NotPortedPrefix")}{LanguageService.T(key)}{LanguageService.T("Main_NotPortedSuffix")}",
             LanguageService.T("Main_NotPortedTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -1043,32 +1283,120 @@ public partial class MainWindow : Window
     // λέξεων ταίριασμα, ρητό αίτημα χρήστη), όχι μόνο ταίριασμα με την αρχή της ετικέτας.
     private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (ListSearchResults == null || SearchPopup == null || BtnClearSearch == null) return;
+        RefreshSearchResults();
+    }
+
+    private void RefreshSearchResults()
+    {
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (query.Length == 0) { SearchPopup.IsOpen = false; return; }
-
-        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var results = _searchIndex
-            .Where(r => words.All(w => r.Label.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .Take(8)
-            .ToList();
-
-        // ΝΕΟ - βελτίωση: fallback σε fuzzy (Levenshtein) matching ΜΟΝΟ όταν το ακριβές substring
-        // matching παραπάνω δεν βρίσκει τίποτα - πιάνει μικρά τυπογραφικά λάθη (π.χ. "netwrok" ->
-        // "network") χωρίς να αλλοιώνει τα ήδη γρήγορα/ακριβή αποτελέσματα του συνηθισμένου path.
-        if (results.Count == 0)
-        {
-            results = _searchIndex
-                .Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
-                .Where(x => x.Score < int.MaxValue)
-                .OrderBy(x => x.Score)
-                .Select(x => x.Row)
-                .Take(8)
-                .ToList();
-        }
-
+        var settings = AppSettingsService.Current;
+        var results = FindSearchResults(_searchIndex.Where(row =>
+            IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query)
+            .Select(row => row with { StateText = FormatSearchState(row.SettingKey, settings,
+                SearchMonitorState(row.SettingKey, settings), LanguageService.Current) }).ToList();
+        ListSearchResults.SelectedIndex = -1;
         ListSearchResults.ItemsSource = results;
-        SearchPopup.IsOpen = results.Count > 0;
+        SearchPopup.IsOpen = results.Count > 0 && SearchBox.Visibility == Visibility.Visible;
+    }
+
+    // Snapshot existing in-process preference and monitor ownership only. No
+    // service starts, registry polling, OS writes or promise of native success.
+    internal static bool? SearchPreference(string? key, AppSettings settings) => key switch
+    {
+        "Appr_DesktopWidget" => settings.DesktopWidgetEnabled,
+        "Appr_UpdateNotifications" => settings.UpdateNotificationsEnabled,
+        "Appr_SelfUpdateCheckBox" => settings.SelfUpdateCheckEnabled,
+        "Appr_LowDiskNotifications" => settings.LowDiskNotificationsEnabled,
+        "Appr_LaunchToTray" => settings.LaunchWithWindowsToTray,
+        "Appr_AnimatedBg" => settings.AnimatedBackgrounds,
+        "Appr_NativeFrame" => settings.NativeWindowFrame,
+        "Appr_SidebarEnabled" => settings.SidebarEnabled,
+        "Opt_AutoGamingMode" => settings.AutoGamingModeEnabled,
+        "Opt_ScheduledMaintenance" => settings.ScheduledMaintenanceEnabled,
+        "Opt_NightlyUpdates" => settings.NightlyUpdatesEnabled,
+        _ => null
+    };
+
+    private static bool? SearchMonitorState(string? key, AppSettings settings) => key switch
+    {
+        "Appr_DesktopWidget" => DesktopWidgetService.IsRunning,
+        "Appr_SelfUpdateCheckBox" => ReleaseCheckService.IsRunning,
+        "Opt_AutoGamingMode" => AutoGamingModeService.IsRunning,
+        // The timer is shared: a disabled preference is not proof that the
+        // other feature's timer stopped, so report ownership only when enabled.
+        "Appr_UpdateNotifications" when settings.UpdateNotificationsEnabled => UpdateNotificationService.IsRunning,
+        "Appr_LowDiskNotifications" when settings.LowDiskNotificationsEnabled => UpdateNotificationService.IsRunning,
+        _ => null
+    };
+
+    // Localized status captions for the existing 14-language search. Preference
+    // is deliberately separate from monitor lifecycle and from OS-side state.
+    private static readonly IReadOnlyDictionary<string, (string Preference, string On, string Off, string Monitor, string Running, string Stopped)> SearchStateLabels =
+        new Dictionary<string, (string, string, string, string, string, string)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["el"] = ("Ρύθμιση", "Ενεργή", "Ανενεργή", "Μηχανισμός", "Σε λειτουργία", "Σταματημένος"),
+            ["en"] = ("Setting", "On", "Off", "Monitor", "Running", "Stopped"),
+            ["de"] = ("Einstellung", "Ein", "Aus", "Überwachung", "Aktiv", "Gestoppt"),
+            ["fr"] = ("Paramètre", "Activé", "Désactivé", "Surveillance", "En cours", "Arrêtée"),
+            ["es"] = ("Ajuste", "Activado", "Desactivado", "Monitor", "En ejecución", "Detenido"),
+            ["it"] = ("Impostazione", "Attiva", "Disattiva", "Monitor", "In esecuzione", "Fermo"),
+            ["ru"] = ("Настройка", "Вкл.", "Выкл.", "Мониторинг", "Работает", "Остановлен"),
+            ["zh"] = ("设置", "开启", "关闭", "监控", "运行中", "已停止"),
+            ["ja"] = ("設定", "オン", "オフ", "監視", "動作中", "停止中"),
+            ["pt"] = ("Definição", "Ativada", "Desativada", "Monitor", "Em execução", "Parado"),
+            ["ko"] = ("설정", "켜짐", "꺼짐", "모니터", "실행 중", "중지됨"),
+            ["tr"] = ("Ayar", "Açık", "Kapalı", "İzleyici", "Çalışıyor", "Durduruldu"),
+            ["ar"] = ("الإعداد", "مفعّل", "معطّل", "المراقبة", "قيد التشغيل", "متوقفة"),
+            ["hi"] = ("सेटिंग", "चालू", "बंद", "निगरानी", "चल रही है", "रुकी हुई है"),
+        };
+
+    internal static string FormatSearchState(string? key, AppSettings settings, bool? monitor, string language)
+    {
+        if (SearchPreference(key, settings) is not bool enabled) return "";
+        var text = SearchStateLabels.TryGetValue(language, out var labels) ? labels : SearchStateLabels["en"];
+        var result = text.Preference + ": " + (enabled ? text.On : text.Off);
+        if (monitor is bool running) result += " · " + text.Monitor + ": " + (running ? text.Running : text.Stopped);
+        return result;
+    }
+
+    // Search opens destinations only, not exit or immediate mutations.
+    internal static bool IsSearchDestination(SearchResultRow row) =>
+        row.Leaf.Action.NavigateTag is string route
+            ? TabLayout.TryResolveNavigation(route, out _, out _)
+            : row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
+        !key.StartsWith("Lang:", StringComparison.Ordinal);
+
+    internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
+    {
+        query = query.Trim();
+        if (query.Length == 0 || query.Length > 128) return Array.Empty<SearchResultRow>();
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 12) return Array.Empty<SearchResultRow>();
+        var candidates = index.Where(IsSearchDestination).ToArray();
+        // Culture-aware matching permits unaccented Greek/French input; rank
+        // exact card titles ahead of category-only or partial matches.
+        var comparer = System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        const System.Globalization.CompareOptions options =
+            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+        bool Contains(string value, string term) => comparer.IndexOf(value, term, options) >= 0;
+        string CardTitle(SearchResultRow row) => row.Label.Split('›').Last().Trim();
+        int Rank(SearchResultRow row)
+        {
+            var title = CardTitle(row);
+            if (comparer.Compare(title, query, options) == 0) return 0;
+            if (comparer.IsPrefix(title, query, options)) return 1;
+            if (words.All(w => Contains(title, w))) return 2;
+            if (words.All(w => Contains(row.Label, w))) return 3;
+            return 4;
+        }
+        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader, w)))
+            .OrderBy(Rank).ThenBy(r => r.Label.Length).Take(12).ToList();
+        if (exact.Count > 0 || words.Any(w => w.Length < 3)) return exact;
+        return candidates.Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
+            .Where(x => x.Score < int.MaxValue).OrderBy(x => x.Score).ThenBy(x => x.Row.Label.Length)
+            .Select(x => x.Row).Take(12).ToList();
     }
 
     // Κάθε λέξη του query πρέπει να ταιριάζει (κατά προσέγγιση) με ΤΟΥΛΑΧΙΣΤΟΝ μία λέξη της ετικέτας -
@@ -1115,12 +1443,151 @@ public partial class MainWindow : Window
         return prev[b.Length];
     }
 
-    private void ListSearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal static bool IsSearchRowAvailable(SearchResultRow row, bool heroHome) =>
+        !heroHome || row.Leaf.Action.NavigateTag != "Home" ||
+        row.SettingKey == null || row.SettingKey == "Home_HealthScore";
+
+    private void ActivateSearchResult(SearchResultRow? row)
     {
-        if (ListSearchResults.SelectedItem is not SearchResultRow row) return;
+        if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
+        if (row.SettingKey is { Length: > 0 } settingsKey &&
+            row.Leaf.Action.DestinationKey is string destination &&
+            destination.StartsWith("AppearanceSettings:", StringComparison.Ordinal))
+        {
+            OpenDestination(destination, settingsKey);
+            return;
+        }
         HandleLeafClick(row.Leaf);
+        if (row.SettingKey is not { Length: > 0 } key ||
+            !TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out var tag, out var page) ||
+            _currentTabTag != tag || ContentHost.Content is not FrameworkElement host) return;
+        var composite = host as CompositeTabView;
+        if (composite != null && composite.CurrentPage != page) return;
+        // A page can be replaced even when the user leaves and returns to the
+        // same tab/page before the dispatcher callback runs.
+        long revision = composite?.PageRevision ?? 0;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!IsVisible || _currentTabTag != tag || !ReferenceEquals(ContentHost.Content, host) ||
+                (composite != null && (composite.CurrentPage != page || composite.PageRevision != revision))) return;
+            NavigateToSearchAnchor(host, key);
+        }), DispatcherPriority.Loaded);
+    }
+
+    // Explicit aliases for merged updater filters and dynamically translated
+    // controls. Do not locate by text or invoke an action button.
+    internal static string? SearchControlName(string key) => key switch
+    {
+        "Optimization_Drivers" => "ChipDrivers",
+        "Opt_WindowsUpdatesCardTitle" => "ChipWindows",
+        "Transfer_Title" => "TxtTransferTitle",
+        "Transfer_Check" => "BtnTransferCheck",
+        "Transfer_ExportApps" => "BtnAppsExport",
+        "Transfer_ExportSelected" => "BtnAppsExportPortable",
+        "Migration_ExportProfile" => "BtnExportTargetProfile",
+        "Migration_CreatePlan" => "BtnCreateMigrationPlan",
+        "Migration_CompareDestination" => "ChkCompareDestination",
+        "Migration_VerifyLocalWindows" => "ChkVerifyLocalWindows",
+        "TransferAction:Copy" => "BtnTransferCopy",
+        "TransferAction:Bundle" => "BtnProfileBundle",
+        "TransferAction:Verify" => "BtnVerifyProfile",
+        "TransferAction:Stage" => "BtnStageProfile",
+        "TransferAction:OfflineKit" => "BtnOfflineRecoveryKit",
+        "TransferAction:EditorImport" => "BtnEditorImport",
+        "TransferAction:GameSaves" => "BtnRecoverSaves",
+        _ => null
+    };
+
+    internal static bool NavigateToSearchAnchor(DependencyObject root, string key, bool visibleOnly = true)
+    {
+        var target = FindSearchAnchor(root, key, visibleOnly);
+        if (target == null) return false;
+        // Only these two allowlisted radio buttons are view filters. Their
+        // Checked handler rebuilds the existing list; it does not scan/install.
+        if (key is "Optimization_Drivers" or "Opt_WindowsUpdatesCardTitle" && target is RadioButton filter)
+            filter.IsChecked = true;
+        if (visibleOnly) target.BringIntoView();
+        return true;
+    }
+
+    internal static FrameworkElement? FindSearchAnchor(DependencyObject root, string key, bool visibleOnly = true)
+    {
+        string? namedTarget = SearchControlName(key);
+        if (root is PcManagerHomeView && key == "Home_HealthScore") namedTarget = "TxtScore";
+        // TrExtension uses a stable LanguageService indexer binding. Search
+        // the actual retained visual/logical tree, not localized label text.
+        // On unmounted test views use the logical tree; live calls require
+        // visibility and stay within the currently selected page.
+        var found = new List<FrameworkElement>();
+        var seen = new HashSet<DependencyObject>();
+        void Visit(DependencyObject node)
+        {
+            if (!seen.Add(node)) return;
+            if (node is FrameworkElement element)
+            {
+                if (element.Visibility != Visibility.Visible || visibleOnly && !element.IsVisible) return;
+                DependencyProperty? property = element switch
+                {
+                    TextBlock => TextBlock.TextProperty,
+                    HeaderedContentControl => HeaderedContentControl.HeaderProperty,
+                    ContentControl => ContentControl.ContentProperty,
+                    _ => null
+                };
+                if (namedTarget != null
+                    ? element.Name == namedTarget
+                    : property != null &&
+                      System.Windows.Data.BindingOperations.GetBinding(element, property) is { } binding &&
+                      ReferenceEquals(binding.Source, LanguageService.Instance) &&
+                      binding.Path?.Path == "[" + key + "]")
+                    found.Add(element);
+            }
+            if (node is Visual || node is System.Windows.Media.Media3D.Visual3D)
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Visit(VisualTreeHelper.GetChild(node, i));
+            if (node is FrameworkElement || node is FrameworkContentElement)
+                foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>()) Visit(child);
+        }
+        Visit(root);
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!SearchPopup.IsOpen) return;
+        if (e.Key == Key.Escape)
+        {
+            SearchPopup.IsOpen = false;
+            TxtSearch.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch))
+        {
+            if (ListSearchResults.Items.Count > 0)
+            {
+                ListSearchResults.SelectedIndex = 0;
+                ListSearchResults.Focus();
+                if (ListSearchResults.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem item) item.Focus();
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Enter)
+        {
+            var row = ListSearchResults.SelectedItem as SearchResultRow ??
+                ListSearchResults.Items.OfType<SearchResultRow>().FirstOrDefault();
+            e.Handled = true;
+            ActivateSearchResult(row);
+        }
+    }
+
+    private void ListSearchResults_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(ListSearchResults, source) is ListBoxItem { DataContext: SearchResultRow row })
+        {
+            e.Handled = true;
+            ActivateSearchResult(row);
+        }
     }
 
     // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: εκσυγχρονισμός searchbar) - κουμπί καθαρισμού (X), ορατό μόνο με κείμενο.
@@ -1146,14 +1613,27 @@ public partial class MainWindow : Window
     private void RefreshThemeToggleLabel() =>
         TxtThemeToggle.Text = ThemeManager.IsDarkMode ? LanguageService.T("Onb_SwitchToLight") : LanguageService.T("Onb_SwitchToDark");
 
+    private bool _syncThemePicker;
+    private void SyncThemePicker()
+    {
+        _syncThemePicker = true;
+        try
+        {
+            ListThemes.ItemsSource = ThemeCatalog.All;
+            ListThemes.SelectedItem = SkinCatalog.IsSkin(ThemeManager.CurrentPair.DisplayName) ? null : ThemeManager.CurrentPair;
+        }
+        finally { _syncThemePicker = false; }
+    }
+
     private void BtnThemePicker_Click(object sender, RoutedEventArgs e)
     {
+        if (!ThemePopup.IsOpen) SyncThemePicker();
         ThemePopup.IsOpen = !ThemePopup.IsOpen;
     }
 
     private void ListThemes_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ListThemes.SelectedItem is not ThemePair pair) return;
+        if (_syncThemePicker || ListThemes.SelectedItem is not ThemePair pair) return;
         ThemeManager.SelectTheme(pair);
         ThemePopup.IsOpen = false;
     }
@@ -1161,4 +1641,10 @@ public partial class MainWindow : Window
 
 // Μία γραμμή αποτελέσματος αναζήτησης - "τυλίγει" ένα MenuLeaf (ίδιο μοντέλο με το κλασικό/πλευρικό
 // μενού) μαζί με την ομάδα του, για εμφάνιση στο popup προεπισκόπησης.
-public record SearchResultRow(string Icon, string Label, string GroupHeader, MenuLeaf Leaf);
+public record SearchResultRow(string Icon, string Label, string GroupHeader, MenuLeaf Leaf)
+{
+    public string? SettingKey { get; init; }
+    public string StateText { get; init; } = "";
+    public GlyphKind IconKind => NavItems.All.FirstOrDefault(n => n.Tag == Leaf.Action.NavigateTag?.Split('#')[0])?.IconKind
+        ?? GlyphKind.Document;
+}

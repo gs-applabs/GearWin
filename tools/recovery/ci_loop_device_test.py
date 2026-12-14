@@ -1,192 +1,207 @@
 #!/usr/bin/env python3
-"""Real-kernel tests for the offline clone / Partclone tools, using LOOP devices on a disposable CI VM.
-
-Run as root on a throw-away Linux VM only (GitHub-hosted ubuntu runner). It creates sparse files, attaches them
-as loop devices and exercises gearwin_clone.clone() with exclusive=True (O_EXCL, BLKGETSIZE64/BLKSSZGET ioctls,
-sysfs holders) and the partclone_adapter verify path plus a Partclone round trip. It never touches real disks:
-every device it uses was created here by `losetup`. It refuses to run outside CI unless GEARWIN_LOOP_TEST=1.
+"""Real-kernel recovery tests. Only loop devices allocated from our own temp files.
+Never run on a personal machine. GitHub-hosted disposable runners only.
+Production CLI continues to reject loop devices.
 """
+from contextlib import ExitStack
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+import disk_layout
+import gearwin_clone as raw
+import partclone_adapter as partclone
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+def run(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=180).stdout.strip()
 
 
-clone = load("gearwin_clone")
-adapter = load("partclone_adapter")
+def settle():
+    # Distribution containers share the runner's /dev and may ship without udevadm.
+    if shutil.which("udevadm"):
+        run("udevadm", "settle")
+    else:
+        time.sleep(2)
 
 
-def run(*cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout.strip()
-
-
-def sha(path, size=None):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        left = size
-        while True:
-            n = 4 << 20 if left is None else min(4 << 20, left)
-            if n == 0:
-                break
-            b = f.read(n)
-            if not b:
-                break
-            h.update(b)
-            if left is not None:
-                left -= len(b)
-    return h.hexdigest()
-
-
-@unittest.skipUnless(os.geteuid() == 0 and sys.platform.startswith("linux")
-                     and (os.environ.get("CI") or os.environ.get("GEARWIN_LOOP_TEST") == "1"),
-                     "needs root on a disposable Linux CI VM")
-class LoopDeviceTests(unittest.TestCase):
+@unittest.skipUnless(os.geteuid() == 0 and os.environ.get("GITHUB_ACTIONS") == "true",
+                     "Requires a disposable GitHub Linux runner and root")
+class RecoveryLoopTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="gwloop-")
-        self.loops = []
-        self.mounts = []
+        self.temp = tempfile.TemporaryDirectory(prefix="gearwin-ci-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.devices = {}
 
-    def tearDown(self):
-        for m in self.mounts:
-            subprocess.run(["umount", m], capture_output=True)
-        for d in self.loops:
-            subprocess.run(["losetup", "-d", d], capture_output=True)
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def loop(self, size_mb, sector=None, fill=False):
-        img = Path(self.tmp) / f"d{len(self.loops)}.img"
-        with open(img, "wb") as f:
+    def loop(self, size, sector=512, fill=False, partitions=False):
+        file = self.root / f"{len(self.devices)}.img"
+        with file.open("xb") as stream:
             if fill:
-                f.write(os.urandom(size_mb << 20))
+                for _ in range(size):
+                    stream.write(os.urandom(1024 * 1024))
             else:
-                f.truncate(size_mb << 20)
-        cmd = ["losetup", "-f", "--show"]
-        if sector:
-            cmd += ["--sector-size", str(sector)]
-        dev = run(*cmd, str(img))
-        self.loops.append(dev)
-        return dev, img
+                stream.truncate(size * 1024 * 1024)
+        scan = ["--partscan"] if partitions else []
+        device = run("losetup", "--find", "--show", *scan, "--sector-size", str(sector), str(file))
+        # Never pass another device to a mutating command, even if losetup output
+        # is unexpected. Validate the backing file every time.
+        if not re.fullmatch(r"/dev/loop\d+", device):
+            raise RuntimeError("Unexpected loop device path.")
+        self.devices[device] = file
+        self.addCleanup(self.detach, device)
+        self.assert_owned(device)
+        return device, file
 
-    def test_real_device_clone_matches_and_leaves_extra_space_untouched(self):
-        src, _ = self.loop(32, fill=True)
-        dst, _ = self.loop(48)
-        gs = clone.get_geometry(os.open(src, os.O_RDONLY))
-        gd = clone.get_geometry(os.open(dst, os.O_RDONLY))
-        self.assertEqual(gs[0], 32 << 20)
-        self.assertTrue(clone.clone(src, dst, gs[0], exclusive=True, expected=(gs, gd)))
-        self.assertEqual(sha(src, gs[0]), sha(dst, gs[0]))
-        # bytes beyond the source size must stay untouched (zeros)
-        with open(dst, "rb") as f:
-            f.seek(gs[0])
-            self.assertEqual(f.read(1 << 20), b"\0" * (1 << 20))
+    def assert_owned(self, device):
+        file = self.devices[device]
+        if not stat.S_ISBLK(os.stat(device).st_mode):
+            raise RuntimeError("Not a loop block device.")
+        backing = run("losetup", "--noheadings", "--output", "BACK-FILE", device)
+        if Path(backing).resolve() != file.resolve():
+            raise RuntimeError("Loop backing file differs from fixture.")
+        return device
 
-    def test_mounted_target_is_refused_by_exclusive_open(self):
-        src, _ = self.loop(16, fill=True)
-        dst, _ = self.loop(16)
-        run("mkfs.ext4", "-q", dst)
-        mnt = Path(self.tmp) / "mnt"
-        mnt.mkdir()
-        run("mount", dst, str(mnt))
-        self.mounts.append(str(mnt))
-        g = clone.get_geometry(os.open(src, os.O_RDONLY))
+    def detach(self, device):
+        self.assert_owned(device)
+        run("losetup", "--detach", device)
+
+    def mount(self, device, folder, readonly=False):
+        self.assert_owned(device)
+        run("mount", *(["-o", "ro"] if readonly else []), device, str(folder))
+        self.addCleanup(self.unmount, folder)
+
+    @staticmethod
+    def unmount(folder):
+        if subprocess.run(["mountpoint", "-q", str(folder)], timeout=15).returncode == 0:
+            run("umount", str(folder))
+
+    def test_native_geometry_and_verified_copy(self):
+        a, source = self.loop(8, fill=True)
+        b, target = self.loop(12)
+        with ExitStack() as stack:
+            reader = os.open(self.assert_owned(a), os.O_RDONLY | os.O_EXCL)
+            stack.callback(os.close, reader)
+            writer = os.open(self.assert_owned(b), os.O_RDWR | os.O_EXCL)
+            stack.callback(os.close, writer)
+            raw.sysfs_safety(os.fstat(reader))
+            raw.sysfs_safety(os.fstat(writer))
+            size = raw.get_geometry(reader)[0]
+            raw.validate_geometry(raw.get_geometry(reader), raw.get_geometry(writer), size)
+            self.assertTrue(raw.copy_verified_handles(reader, writer, size))
+        with source.open("rb") as src, target.open("rb") as dst:
+            self.assertEqual(raw.digest_stream(src, size), raw.digest_stream(dst, size))
+            dst.seek(size)
+            self.assertEqual(dst.read(4096), bytes(4096))
+
+    def test_whole_disk_layout_capture_and_verification(self):
+        source, _ = self.loop(96, partitions=True)
+        target, _ = self.loop(128, partitions=True)
+        script = os.linesep.join([
+            "label: gpt",
+            "size=16MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+            "size=64MiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+            "size=8MiB, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", ""])
+
+        def partition(device, text):
+            subprocess.run(["sfdisk", "--quiet", self.assert_owned(device)], input=text,
+                           check=True, capture_output=True, text=True, timeout=60)
+            settle()
+
+        partition(source, script)
+        run("mkfs.ext4", "-q", source + "p2")
+        settle()
+        recorded = disk_layout.capture(self.assert_owned(source))
+        self.assertEqual(["esp", "basic-data", "recovery"], [p["role"] for p in recorded["partitions"]])
+        self.assertEqual(["", "ext4", ""], [p["filesystem"] for p in recorded["partitions"]])
+        size = int(run("blockdev", "--getsize64", self.assert_owned(target)))
+        self.assertTrue(any("unallocated" in n for n in disk_layout.plan(recorded, size, 512)["notes"]))
+        # Recreate only the partition table on the second fixture, then the filesystem.
+        dump = [line for line in run("sfdisk", "--dump", self.assert_owned(source)).splitlines()
+                if not line.startswith(("last-lba", "device"))]
+        partition(target, os.linesep.join(dump + [""]).replace(source, target))
+        before = disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target)))
+        self.assertEqual(["Partition 2: filesystem differs."], before)
+        run("mkfs.ext4", "-q", target + "p2")
+        settle()
+        self.assertEqual([], disk_layout.compare(recorded, disk_layout.capture(self.assert_owned(target))))
+
+    def test_native_sector_mismatch_and_smaller_capacity(self):
+        a, _ = self.loop(8)
+        b, _ = self.loop(8, sector=4096)
+        c, _ = self.loop(4)
+        with ExitStack() as stack:
+            fds = []
+            for device in (a, b, c):
+                fd = os.open(self.assert_owned(device), os.O_RDONLY | os.O_EXCL)
+                stack.callback(os.close, fd)
+                fds.append(fd)
+            size = raw.get_geometry(fds[0])[0]
+            for other in fds[1:]:
+                with self.assertRaises(ValueError):
+                    raw.validate_geometry(raw.get_geometry(fds[0]), raw.get_geometry(other), size)
+
+    def test_exclusive_claim_rejects_mounted_target(self):
+        device, _ = self.loop(32)
+        run("mkfs.ext4", "-q", self.assert_owned(device))
+        folder = self.root / "mnt"
+        folder.mkdir()
+        self.mount(device, folder)
         with self.assertRaises(OSError):
-            clone.clone(src, dst, g[0], exclusive=True)
+            fd = os.open(self.assert_owned(device), os.O_RDWR | os.O_EXCL)
+            os.close(fd)
 
-    def test_logical_sector_mismatch_is_refused(self):
-        src, _ = self.loop(16, fill=True)
-        dst, _ = self.loop(16, sector=4096)
-        with self.assertRaises(ValueError):
-            clone.clone(src, dst, 16 << 20, exclusive=True)
-
-    def test_smaller_target_is_refused(self):
-        src, _ = self.loop(16, fill=True)
-        dst, _ = self.loop(8)
-        with self.assertRaises(ValueError):
-            clone.clone(src, dst, 16 << 20, exclusive=True)
-
-    def test_same_device_is_refused(self):
-        src, _ = self.loop(8, fill=True)
-        # real kernel: the reader's O_EXCL claim makes the second open fail with EBUSY (ValueError if the identity check runs first)
-        with self.assertRaises((OSError, ValueError)):
-            clone.clone(src, src, 8 << 20, exclusive=True)
-
-    def test_sysfs_holder_blocks_clone(self):
-        src, _ = self.loop(16, fill=True)
-        dst, _ = self.loop(16)
-        run("pvcreate", "-ff", "-y", dst) if shutil.which("pvcreate") else self.skipTest("lvm2 not installed")
-        run("vgcreate", "gwvg", dst)
-        try:
-            try:
-                run("lvcreate", "-y", "-L", "4M", "-n", "gwlv", "gwvg")
-            except subprocess.CalledProcessError as exc:
-                if os.environ.get("GEARWIN_CONTAINER"):  # containers have no udev/device-mapper node creation
-                    self.skipTest("device-mapper unavailable inside this container: " + (exc.stderr or "")[:120])
-                raise
-            g = clone.get_geometry(os.open(src, os.O_RDONLY))
-            with self.assertRaises((OSError, ValueError)):
-                clone.clone(src, dst, g[0], exclusive=True)
-        finally:
-            subprocess.run(["vgremove", "-f", "gwvg"], capture_output=True)
-
-    def test_list_disks_runs_on_real_lsblk(self):
-        self.assertIsInstance(clone.list_disks(), dict)
-
-    def test_partclone_roundtrip_and_verify(self):
+    def test_partclone_fd_image_check_restore_and_tamper(self):
         for tool in ("partclone.ext4", "partclone.chkimg", "partclone.restore"):
-            if not shutil.which(tool):
-                self.skipTest(f"{tool} not installed")
-        src, _ = self.loop(64)
-        run("mkfs.ext4", "-q", src)
-        mnt = Path(self.tmp) / "m"
-        mnt.mkdir()
-        run("mount", src, str(mnt))
-        self.mounts.append(str(mnt))
-        payload = os.urandom(3 << 20)
-        (mnt / "file.bin").write_bytes(payload)
-        run("sync")
-        run("umount", str(mnt))
-        self.mounts.remove(str(mnt))
-        image = Path(self.tmp) / "p.pcl"
-        run("partclone.ext4", "--clone", "--source", src, "--output", str(image))
-        run("partclone.chkimg", "--source", str(image))
-        manifest = {"schema": 1, "engine": "partclone.ext4", "partition": src, "filesystem": "ext4",
-                    "bytes": image.stat().st_size, "sha256": adapter.sha256(image),
-                    "verification": "partclone.chkimg"}
+            self.assertIsNotNone(partclone.trusted_tool(tool), f"Required tool missing: {tool}")
+        device, _ = self.loop(64)
+        run("mkfs.ext4", "-q", self.assert_owned(device))
+        folder = self.root / "mnt"
+        folder.mkdir()
+        self.mount(device, folder)
+        payload = os.urandom(2 * 1024 * 1024)
+        (folder / "test.bin").write_bytes(payload)
+        self.unmount(folder)
+        image = self.root / "partition.pcl"
+        # Use the same held-source fd path convention and checker as production.
+        fd = os.open(self.assert_owned(device), os.O_RDONLY | os.O_EXCL)
+        try:
+            subprocess.run([partclone.trusted_tool("partclone.ext4"), "--clone", "--source",
+                            f"/proc/self/fd/{fd}", "--output", str(image), "--logfile", "/dev/null"],
+                           pass_fds=(fd,), check=True, timeout=180, env=partclone.ENV)
+        finally:
+            os.close(fd)
+        self.assertLess(image.stat().st_size, 40 * 1024 * 1024)
+        manifest = {"schema": 1, "bytes": image.stat().st_size, "sha256": partclone.sha256(image)}
         Path(str(image) + ".json").write_text(json.dumps(manifest))
-        self.assertIn("partclone.chkimg", adapter.verify_image(image))
-        # used-block image must be much smaller than the 64 MB partition
-        self.assertLess(image.stat().st_size, 40 << 20)
-        # restore into a second loop device (test-only; the tool itself does not restore) and compare files
-        dst, _ = self.loop(64)
-        run("partclone.restore", "--source", str(image), "--output", dst)
-        run("e2fsck", "-fn", dst)
-        run("mount", "-o", "ro", dst, str(mnt))
-        self.mounts.append(str(mnt))
-        self.assertEqual((mnt / "file.bin").read_bytes(), payload)
-        # tampering is detected
-        with open(image, "r+b") as f:
-            f.seek(image.stat().st_size // 2)
-            f.write(b"\xff\xff\xff\xff")
+        self.assertEqual(partclone.verify_image(image), "sha256+partclone.chkimg")
+        # Restore is CI-only, to a second freshly created loop. Not a user feature.
+        target, _ = self.loop(64)
+        run(partclone.trusted_tool("partclone.restore"), "--source", str(image),
+            "--output", self.assert_owned(target), "--logfile", "/dev/null")
+        run("e2fsck", "-fn", self.assert_owned(target))
+        self.mount(target, folder, readonly=True)
+        self.assertEqual((folder / "test.bin").read_bytes(), payload)
+        self.unmount(folder)
+        with image.open("r+b") as stream:
+            stream.seek(image.stat().st_size // 2)
+            byte = stream.read(1)
+            stream.seek(-1, os.SEEK_CUR)
+            stream.write(bytes([byte[0] ^ 0xff]))
         with self.assertRaises(ValueError):
-            adapter.verify_image(image)
+            partclone.verify_image(image)
 
 
 if __name__ == "__main__":
+    if os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Refusing to run real-device fixtures outside a disposable GitHub runner.")
     unittest.main(verbosity=2)

@@ -12,33 +12,33 @@ namespace OptimizerWpf.Services
     // αποθήκευσης USB που έχει συνδεθεί ποτέ σε αυτόν τον υπολογιστή - καμία ενέργεια/αλλαγή.
     public static class UsbHistoryService
     {
-        public static IReadOnlyList<UsbHistoryEntry> GetHistory()
+        internal const int MaxRegistryEntries = 4096;
+
+        public static IReadOnlyList<UsbHistoryEntry> GetHistory(System.Threading.CancellationToken ct = default)
         {
             var results = new List<UsbHistoryEntry>();
-            try
+            ct.ThrowIfCancellationRequested();
+            using var usbstor = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USBSTOR");
+            if (usbstor == null) return results;
+            int visited = 0;
+            foreach (var deviceTypeName in usbstor.GetSubKeyNames())
             {
-                using var usbstor = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USBSTOR");
-                if (usbstor == null) return results;
-
-                foreach (var deviceTypeName in usbstor.GetSubKeyNames())
+                ct.ThrowIfCancellationRequested();
+                if (++visited > MaxRegistryEntries) throw new System.IO.InvalidDataException("USB inventory limit reached.");
+                using var deviceTypeKey = usbstor.OpenSubKey(deviceTypeName);
+                if (deviceTypeKey == null) throw new System.IO.IOException("USB inventory changed during scan.");
+                foreach (var instanceName in deviceTypeKey.GetSubKeyNames())
                 {
-                    using var deviceTypeKey = usbstor.OpenSubKey(deviceTypeName);
-                    if (deviceTypeKey == null) continue;
-
-                    foreach (var instanceName in deviceTypeKey.GetSubKeyNames())
-                    {
-                        using var instanceKey = deviceTypeKey.OpenSubKey(instanceName);
-                        if (instanceKey == null) continue;
-
-                        var friendlyName = instanceKey.GetValue("FriendlyName") as string
-                            ?? deviceTypeName.Replace("&", " ").Replace("_", " ");
-                        var lastWrite = GetKeyLastWriteTime(instanceKey);
-                        results.Add(new UsbHistoryEntry(friendlyName, instanceName, lastWrite));
-                    }
+                    ct.ThrowIfCancellationRequested();
+                    if (++visited > MaxRegistryEntries) throw new System.IO.InvalidDataException("USB inventory limit reached.");
+                    using var instanceKey = deviceTypeKey.OpenSubKey(instanceName);
+                    if (instanceKey == null) throw new System.IO.IOException("USB inventory changed during scan.");
+                    var friendlyName = instanceKey.GetValue("FriendlyName") as string
+                        ?? deviceTypeName.Replace("&", " ").Replace("_", " ");
+                    results.Add(new UsbHistoryEntry(friendlyName, instanceName, GetKeyLastWriteTime(instanceKey)));
                 }
             }
-            catch { }
-
+            ct.ThrowIfCancellationRequested();
             results.Sort((a, b) => (b.LastConnected ?? DateTime.MinValue).CompareTo(a.LastConnected ?? DateTime.MinValue));
             return results;
         }

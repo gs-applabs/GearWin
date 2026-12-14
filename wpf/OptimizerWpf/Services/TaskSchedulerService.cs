@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Security;
 using System.Security.Principal;
 using System.Text;
@@ -22,12 +23,12 @@ namespace OptimizerWpf.Services
     {
         private const string Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
-        public static string BuildLogonTaskXml(string exePath, string arguments, int delaySeconds, string userId, string description)
+        public static string BuildLogonTaskXml(string exePath, string arguments, int delaySeconds, string userId, string description, bool elevated = true)
         {
             var delay = delaySeconds > 0 ? $"<Delay>PT{delaySeconds}S</Delay>" : "";
             return Wrap(
                 $"<LogonTrigger><Enabled>true</Enabled><UserId>{Esc(userId)}</UserId>{delay}</LogonTrigger>",
-                exePath, arguments, userId, description);
+                exePath, arguments, userId, description, elevated);
         }
 
         // Εβδομαδιαία, Κυριακή στις 03:00 (ίδια ώρα με την προηγούμενη υλοποίηση).
@@ -44,7 +45,7 @@ namespace OptimizerWpf.Services
                 "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>",
                 exePath, arguments, userId, description);
 
-        private static string Wrap(string trigger, string exePath, string arguments, string userId, string description) =>
+        private static string Wrap(string trigger, string exePath, string arguments, string userId, string description, bool elevated = true) =>
             $@"<?xml version=""1.0"" encoding=""UTF-16""?>
 <Task version=""1.4"" xmlns=""{Ns}"">
   <RegistrationInfo><Description>{Esc(description)}</Description></RegistrationInfo>
@@ -53,7 +54,7 @@ namespace OptimizerWpf.Services
     <Principal id=""Author"">
       <UserId>{Esc(userId)}</UserId>
       <LogonType>InteractiveToken</LogonType>
-      <RunLevel>HighestAvailable</RunLevel>
+      <RunLevel>{(elevated ? "HighestAvailable" : "LeastPrivilege")}</RunLevel>
     </Principal>
   </Principals>
   <Settings>
@@ -102,38 +103,200 @@ namespace OptimizerWpf.Services
             try { return WindowsIdentity.GetCurrent().Name; } catch { return Environment.UserName; }
         }
 
-        public static async Task<bool> CreateAsync(string taskName, string xml)
+        public static async Task<bool> CreateAsync(string taskName, string xml, bool replace = true)
         {
             // ΑΣΦΑΛΕΙΑ: το XML ορίζει εντολή που τρέχει με Highest privileges - ΟΧΙ από %TEMP% (αντικαταστάσιμο πριν το διαβάσει το schtasks).
-            var tmp = SecureStorage.NewPrivateTempFile("task", ".xml");
+            string? tmp = null;
             try
             {
-                File.WriteAllText(tmp, xml, Encoding.Unicode); // UTF-16, όπως δηλώνει το XML
-                return await RunAsync("/Create", "/TN", taskName, "/XML", tmp, "/F");
+                tmp = SecureStorage.NewPrivateTempFile("task", ".xml");
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    using (var writer = new StreamWriter(stream, Encoding.Unicode, 4096, leaveOpen: true)) writer.Write(xml);
+                    stream.Flush(flushToDisk: true);
+                }
+                bool created = replace
+                    ? await RunAsync("/Create", "/TN", taskName, "/XML", tmp, "/F")
+                    : await RunAsync("/Create", "/TN", taskName, "/XML", tmp);
+                if (!created) return false;
+                // Exit zero alone is not evidence that the registered action
+                // is the requested action. Read back the exact task XML.
+                return await VerifyRegistrationAsync(taskName, xml);
             }
-            finally { try { Directory.Delete(Path.GetDirectoryName(tmp)!, true); } catch { } }
+            catch (Exception ex) { Trace.TraceError(ex.Message); return false; }
+            finally
+            {
+                if (tmp != null)
+                {
+                    try { File.Delete(tmp); Directory.Delete(Path.GetDirectoryName(tmp)!); } catch { }
+                }
+            }
         }
 
         public static Task<bool> DeleteAsync(string taskName) => RunAsync("/Delete", "/TN", taskName, "/F");
 
-        public static async Task<bool> ExistsAsync(string taskName) => await RunAsync("/Query", "/TN", taskName);
+        public static async Task<bool> ExistsAsync(string taskName) =>
+            (await RecoveryMetadataProbe.TaskQueryAsync(taskName, xml: false).ConfigureAwait(false)).Success;
 
-        private static async Task<bool> RunAsync(params string[] args)
+        // Query only: no task creation, replacement, execution or deletion.
+        internal static async Task<bool> VerifyRegistrationAsync(string taskName, string expected)
         {
             try
             {
-                var psi = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                foreach (var a in args) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi);
-                if (p == null) return false;
-                // Αδειάζουμε τα pipes ώστε να μη μπλοκάρει η διεργασία σε μεγάλη έξοδο.
-                var o = p.StandardOutput.ReadToEndAsync();
-                var e = p.StandardError.ReadToEndAsync();
-                await p.WaitForExitAsync();
-                await Task.WhenAll(o, e);
-                return p.ExitCode == 0;
+                var (success, actual) = await RecoveryMetadataProbe.TaskQueryAsync(taskName, xml: true).ConfigureAwait(false);
+                return success && RegistrationMatches(expected, actual);
             }
             catch { return false; }
+        }
+
+        internal static bool RegistrationMatches(string expected, string actual) =>
+            ActionsMatch(expected, actual) &&
+            (!IsWeeklyTask(expected) || WeeklyPolicyMatches(expected, actual));
+
+        internal static bool ActionsMatch(string expected, string actual)
+        {
+            try
+            {
+                static (string Command, string Arguments)? ReadAction(string text)
+                {
+                    using var reader = System.Xml.XmlReader.Create(new StringReader(text),
+                        new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                            XmlResolver = null, MaxCharactersInDocument = 256 * 1024 });
+                    var root = System.Xml.Linq.XDocument.Load(reader).Root;
+                    System.Xml.Linq.XNamespace ns = Ns;
+                    if (root?.Name != ns + "Task") return null;
+                    var actions = root.Elements(ns + "Actions").ToArray();
+                    if (actions.Length != 1) return null;
+                    var entries = actions[0].Elements().ToArray();
+                    if (entries.Length != 1 || entries[0].Name != ns + "Exec") return null;
+                    var command = entries[0].Elements(ns + "Command").ToArray();
+                    var args = entries[0].Elements(ns + "Arguments").ToArray();
+                    if (command.Length != 1 || args.Length > 1 || string.IsNullOrWhiteSpace(command[0].Value)) return null;
+                    if (entries[0].Elements(ns + "WorkingDirectory").Any(e => !string.IsNullOrWhiteSpace(e.Value))) return null;
+                    return (command[0].Value, args.Length == 0 ? "" : args[0].Value);
+                }
+                var e = ReadAction(expected);
+                var a = ReadAction(actual);
+                return e.HasValue && a.HasValue &&
+                    string.Equals(e.Value.Command, a.Value.Command, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Value.Arguments, a.Value.Arguments, StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        private static System.Xml.Linq.XElement? ReadTask(string xml)
+        {
+            using var reader = System.Xml.XmlReader.Create(new StringReader(xml),
+                new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    XmlResolver = null, MaxCharactersInDocument = 256 * 1024 });
+            return System.Xml.Linq.XDocument.Load(reader).Root;
+        }
+
+        private static bool IsWeeklyTask(string xml)
+        {
+            System.Xml.Linq.XNamespace ns = Ns;
+            return ReadTask(xml)?.Element(ns + "Triggers")?.Element(ns + "CalendarTrigger")?.Element(ns + "ScheduleByWeek") != null;
+        }
+
+        internal static bool WeeklyPolicyMatches(string expected, string actual)
+        {
+            try
+            {
+                System.Xml.Linq.XNamespace ns = Ns;
+                var e = ReadTask(expected);
+                var a = ReadTask(actual);
+                if (e?.Name != ns + "Task" || a?.Name != ns + "Task") return false;
+                string? Value(System.Xml.Linq.XElement? root, params string[] path)
+                {
+                    foreach (var name in path)
+                    {
+                        var nodes = root?.Elements(ns + name).ToArray();
+                        if (nodes?.Length != 1) return null;
+                        root = nodes[0];
+                    }
+                    return root?.Value;
+                }
+                bool OneChild(System.Xml.Linq.XElement? root, string parent, string child)
+                {
+                    var p = root?.Elements(ns + parent).ToArray();
+                    return p?.Length == 1 && p[0].Elements().Count() == 1 && p[0].Element(ns + child) != null;
+                }
+                if (!OneChild(e, "Triggers", "CalendarTrigger") || !OneChild(a, "Triggers", "CalendarTrigger") ||
+                    !OneChild(e, "Principals", "Principal") || !OneChild(a, "Principals", "Principal")) return false;
+                var et = e.Element(ns + "Triggers")!.Element(ns + "CalendarTrigger")!;
+                var at = a.Element(ns + "Triggers")!.Element(ns + "CalendarTrigger")!;
+                if (et.Elements().Any(x => x.Name != ns + "StartBoundary" && x.Name != ns + "Enabled" && x.Name != ns + "ScheduleByWeek") ||
+                    at.Elements().Any(x => x.Name != ns + "StartBoundary" && x.Name != ns + "Enabled" && x.Name != ns + "ScheduleByWeek")) return false;
+                if (!OneChild(et.Element(ns + "ScheduleByWeek"), "DaysOfWeek", "Sunday") ||
+                    !OneChild(at.Element(ns + "ScheduleByWeek"), "DaysOfWeek", "Sunday") ||
+                    Value(et, "ScheduleByWeek", "WeeksInterval") != "1" ||
+                    Value(at, "ScheduleByWeek", "WeeksInterval") != "1" ||
+                    Value(et, "StartBoundary") != Value(at, "StartBoundary") ||
+                    Value(at, "Enabled") != "true") return false;
+                var ep = e.Element(ns + "Principals")!.Element(ns + "Principal")!;
+                var ap = a.Element(ns + "Principals")!.Element(ns + "Principal")!;
+                string? NormalizeUser(string? user)
+                {
+                    if (string.IsNullOrWhiteSpace(user)) return null;
+                    try { return new SecurityIdentifier(user).Value; } catch { }
+                    try { return ((SecurityIdentifier)new NTAccount(user).Translate(typeof(SecurityIdentifier))).Value; } catch { return user; }
+                }
+                var eu = NormalizeUser(Value(ep, "UserId"));
+                var au = NormalizeUser(Value(ap, "UserId"));
+                if (eu == null || !string.Equals(eu, au, StringComparison.OrdinalIgnoreCase) ||
+                    Value(ap, "LogonType") != "InteractiveToken" || Value(ap, "RunLevel") != "HighestAvailable" ||
+                    (string?)a.Element(ns + "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
+                foreach (var key in new[] { "MultipleInstancesPolicy", "DisallowStartIfOnBatteries",
+                    "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
+                    "Enabled", "WakeToRun", "ExecutionTimeLimit" })
+                {
+                    var wanted = Value(e, "Settings", key);
+                    if (wanted == null || Value(a, "Settings", key) != wanted) return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static async Task<bool> RunAsync(params string[] args) => (await RunCoreAsync(args)).Success;
+
+        // Mutation-specific client: never reuse read-only metadata cancellation semantics
+        // for registration/deletion. A timed-out client does not prove rollback.
+        private static async Task<(bool Success, string Output, bool Exceeded)> RunCoreAsync(string[] args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                using var p = Process.Start(psi);
+                if (p == null) return (false, "", false);
+                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var o = BoundedProcessOutput.ReadAsync(p.StandardOutput, 256 * 1024, timeout.Token);
+                var e = BoundedProcessOutput.ReadAsync(p.StandardError, BoundedProcessOutput.ErrorChars, timeout.Token);
+                var pipes = Task.WhenAll(o, e);
+                try
+                {
+                    await p.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                    await pipes.WaitAsync(timeout.Token).ConfigureAwait(false);
+                    timeout.Token.ThrowIfCancellationRequested();
+                    var output = await o;
+                    var error = await e;
+                    return (p.ExitCode == 0, output.Text, output.Exceeded || error.Exceeded);
+                }
+                catch (OperationCanceledException)
+                {
+                    // This terminates the CLI client, not the registered task.
+                    // Scheduler service mutation may still have occurred.
+                    try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
+                    return (false, "", false);
+                }
+                finally
+                {
+                    _ = pipes.ContinueWith(task => { _ = task.Exception; }, System.Threading.CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                }
+            }
+            catch { return (false, "", false); }
         }
     }
 }

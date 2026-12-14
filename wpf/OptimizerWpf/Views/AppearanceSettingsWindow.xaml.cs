@@ -94,6 +94,8 @@ namespace OptimizerWpf.Views
             LanguageService.Changed += ApplyTranslations;
             Closed += (_, _) =>
             {
+                _selfUpdateClosed = true;
+                _selfUpdateCancellation?.Cancel();
                 LanguageService.Changed -= ApplyTranslations;
                 if (_opacitySaveTimer != null) { _opacitySaveTimer.Stop(); _opacitySaveTimer = null; AppSettingsService.Save(); }
             };
@@ -126,7 +128,9 @@ namespace OptimizerWpf.Views
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "τα skins PC Manager & Windows Classic... να απαλειφθούν
             // από τα θέματα") - το ComboTheme.ItemsSource (ThemeCatalog.All) πλέον ΔΕΝ περιέχει καθόλου
             // αυτά τα δύο skins, άρα κάθε επιλογή εδώ είναι εξ ορισμού ένα κανονικό, μη-skin θέμα.
-            RadioSkinClassic.IsChecked = true;
+            _loading = true;
+            try { RadioSkinClassic.IsChecked = true; }
+            finally { _loading = false; }
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
 
@@ -148,6 +152,9 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - βλ. σχόλιο στο XAML/UpdateNotificationService.cs.
         private SelfUpdateInfo? _selfUpdate;
         private bool _selfUpdateBusy;
+        private bool _selfUpdateClosed;
+        private System.Threading.CancellationTokenSource? _selfUpdateCancellation;
+        private void BtnSelfUpdateCancel_Click(object sender, RoutedEventArgs e) => _selfUpdateCancellation?.Cancel();
 
         private bool _perfLoading;
 
@@ -185,19 +192,25 @@ namespace OptimizerWpf.Views
         {
             AppSettingsService.Current.SelfUpdateCheckEnabled = ChkSelfUpdateCheck.IsChecked == true;
             AppSettingsService.Save();
+            CoreFeatureLifecycle.Apply();
         }
 
         private async void BtnSelfUpdateCheck_Click(object sender, RoutedEventArgs e)
         {
-            if (_selfUpdateBusy) return;
+            if (_selfUpdateBusy || _selfUpdateClosed) return;
             _selfUpdateBusy = true;
+            _selfUpdate = null;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _selfUpdateCancellation = cancellation;
+            BtnSelfUpdateCancel.Visibility = Visibility.Visible;
             BtnSelfUpdateCheck.IsEnabled = false;
             BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
             BtnSelfUpdateNotes.Visibility = Visibility.Collapsed;
             TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
             try
             {
-                var (info, error) = await SelfUpdateService.CheckAsync();
+                var (info, error) = await SelfUpdateService.CheckAsync(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
                 _selfUpdate = info;
                 if (error != null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), error);
                 else if (info == null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
@@ -208,8 +221,19 @@ namespace OptimizerWpf.Views
                     BtnSelfUpdateNotes.Visibility = Visibility.Visible;
                 }
             }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
+            }
+            catch (Exception ex)
+            {
+                _selfUpdate = null;
+                if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+            }
             finally
             {
+                _selfUpdateCancellation = null;
+                BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 BtnSelfUpdateCheck.IsEnabled = true;
                 _selfUpdateBusy = false;
             }
@@ -218,13 +242,13 @@ namespace OptimizerWpf.Views
         private void BtnSelfUpdateNotes_Click(object sender, RoutedEventArgs e)
         {
             if (_selfUpdate == null) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_selfUpdate.ReleaseUrl) { UseShellExecute = true }); } catch { }
+            OptimizerWpf.Services.ShellLauncher.Open(_selfUpdate.ReleaseUrl);
         }
 
         private async void BtnSelfUpdateInstall_Click(object sender, RoutedEventArgs e)
         {
             var info = _selfUpdate;
-            if (info == null || _selfUpdateBusy) return;
+            if (info == null || _selfUpdateBusy || _selfUpdateClosed) return;
             // Χωρίς επαληθεύσιμο SHA-256 (ή χωρίς δικαιώματα διαχειριστή για τον προστατευμένο φάκελο) ΔΕΝ εκτελείται τίποτα αυτόματα.
             if (info.Sha256 == null || !AdminService.IsElevated)
             {
@@ -235,7 +259,11 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("SelfUpdate_Confirm"), info.Version),
                     LanguageService.T("SelfUpdate_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
+            if (_selfUpdateClosed || _selfUpdateBusy) return;
             _selfUpdateBusy = true;
+            using var cancellation = new System.Threading.CancellationTokenSource();
+            _selfUpdateCancellation = cancellation;
+            BtnSelfUpdateCancel.Visibility = Visibility.Visible;
             BtnSelfUpdateInstall.IsEnabled = false;
             BtnSelfUpdateCheck.IsEnabled = false;
             BarSelfUpdate.Value = 0;
@@ -244,14 +272,20 @@ namespace OptimizerWpf.Views
             {
                 var progress = new Progress<double>(p =>
                 {
+                    if (_selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
                     BarSelfUpdate.Value = p;
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Downloading"), (int)Math.Round(p * 100));
                 });
-                var path = await SelfUpdateService.DownloadAsync(info, progress);
+                var path = await SelfUpdateService.DownloadAsync(info, progress, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
-                ChangeJournalService.Record(string.Format(LanguageService.T("SelfUpdate_Journal"), info.Version), (Action?)null);
-                SelfUpdateService.LaunchInstallerAfterExit(path);
-                TrayIconService.ExitApplication();
+                if (!TrayIconService.TryExitForUpdate(() => SelfUpdateService.LaunchInstallerAfterExit(path, info)))
+                    TxtSelfUpdateStatus.Text = LanguageService.T("Tray_ExitBusy");
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (System.IO.InvalidDataException)
             {
@@ -259,10 +293,12 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), ex.Message);
+                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
             }
             finally
             {
+                _selfUpdateCancellation = null;
+                BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 BarSelfUpdate.Visibility = Visibility.Collapsed;
                 BtnSelfUpdateInstall.IsEnabled = true;
                 BtnSelfUpdateCheck.IsEnabled = true;
@@ -275,6 +311,7 @@ namespace OptimizerWpf.Views
             if (_loading) return;
             AppSettingsService.Current.UpdateNotificationsEnabled = ChkUpdateNotifications.IsChecked == true;
             AppSettingsService.Save();
+            CoreFeatureLifecycle.Apply();
         }
 
         private void ComboUpdateInterval_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -288,10 +325,10 @@ namespace OptimizerWpf.Views
         private async void BtnUpdateCheckNow_Click(object sender, RoutedEventArgs e)
         {
             TxtUpdateCheckStatus.Text = LanguageService.T("Appr_UpdateChecking");
-            StatusService.SetBusy(LanguageService.T("Appr_UpdateChecking"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Appr_UpdateChecking"));
             try { await UpdateNotificationService.RunCheckAsync(); }
             catch { /* δίκτυο/API - η κατάσταση ανανεώνεται παρακάτω με ό,τι είναι γνωστό */ }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); }
+            finally { activity.End(LanguageService.T("Ready")); }
             RefreshUpdateCheckStatus();
         }
 
@@ -308,6 +345,7 @@ namespace OptimizerWpf.Views
             if (_loading) return;
             AppSettingsService.Current.LowDiskNotificationsEnabled = ChkLowDiskNotifications.IsChecked == true;
             AppSettingsService.Save();
+            CoreFeatureLifecycle.Apply();
         }
 
         private void ComboLowDiskThreshold_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -328,7 +366,7 @@ namespace OptimizerWpf.Views
             ChkLaunchToTray.IsEnabled = false;
             bool ok;
             try { ok = await SystemService.SetLaunchWithWindowsToTrayAsync(enabled); }
-            catch (Exception ex) { ok = false; ThemedMessageBox.Show(ex.Message, LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ok = false; ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             ChkLaunchToTray.IsEnabled = true;
             if (!ok)
             {
@@ -352,8 +390,8 @@ namespace OptimizerWpf.Views
             var enabled = ChkDesktopWidget.IsChecked == true;
             AppSettingsService.Current.DesktopWidgetEnabled = enabled;
             AppSettingsService.Save();
-            try { if (enabled) DesktopWidgetService.Start(); else DesktopWidgetService.Stop(); }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            try { CoreFeatureLifecycle.Apply(); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private void AnimationStyle_Changed(object sender, RoutedEventArgs e)
@@ -429,23 +467,32 @@ namespace OptimizerWpf.Views
             if (_loading) return;
             var currentName = ThemeManager.CurrentPair.DisplayName;
             var chosen = SkinRadios().FirstOrDefault(r => r.Radio.IsChecked == true);
-            if (chosen.Radio != null)
+            _loading = true;
+            try
             {
-                if (currentName != chosen.Theme.DisplayName) ThemeManager.SelectTheme(chosen.Theme);
+                if (chosen.Radio != null)
+                {
+                    if (currentName != chosen.Theme.DisplayName) ThemeManager.SelectTheme(chosen.Theme);
+                    ComboTheme.SelectedItem = null;
+                }
+                else if (RadioSkinClassic.IsChecked == true && SkinCatalog.IsSkin(currentName))
+                {
+                    var name = AppSettingsService.Current.LastNonPcManagerTheme;
+                    var pair = ThemeCatalog.All.FirstOrDefault(p => p.DisplayName == name) ?? ThemeCatalog.Windows11Fluent;
+                    ThemeManager.SelectTheme(pair);
+                    ComboTheme.SelectedItem = pair;
+                }
+                ChkSetDefaultTheme.IsChecked = AppSettingsService.Current.ThemeName == ThemeManager.CurrentPair.DisplayName;
             }
-            else if (RadioSkinClassic.IsChecked == true && SkinCatalog.IsSkin(currentName))
-            {
-                var name = AppSettingsService.Current.LastNonPcManagerTheme;
-                var pair = ThemeCatalog.All.FirstOrDefault(p => p.DisplayName == name) ?? ThemeCatalog.Windows11Fluent;
-                ThemeManager.SelectTheme(pair);
-                ComboTheme.SelectedItem = pair;
-            }
+            finally { _loading = false; }
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
 
         private void BtnSaveTheme_Click(object sender, RoutedEventArgs e)
         {
-            AppSettingsService.Save();
+            if (ChkSetDefaultTheme.IsChecked == true)
+                ThemeManager.SelectTheme(ThemeManager.CurrentPair);
+            else AppSettingsService.Save();
             ThemedMessageBox.Show(LanguageService.T("Appr_SettingsSaved"), LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -475,6 +522,7 @@ namespace OptimizerWpf.Views
             if (confirm != MessageBoxResult.Yes) return;
 
             var ok = AppSettingsService.Import(dialog.FileName);
+            if (ok) CoreFeatureLifecycle.Apply();
             ThemedMessageBox.Show(
                 LanguageService.T(ok ? "Appr_BackupImportOk" : "Appr_BackupImportFail"),
                 LanguageService.T("AppearanceSettingsTitle"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Error);

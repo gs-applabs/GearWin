@@ -22,7 +22,9 @@ namespace OptimizerWpf.Services
         public static readonly TimeSpan BusyRetry = TimeSpan.FromMinutes(30);
 
         private static DispatcherTimer? _timer;
+        internal static bool IsRunning => _timer != null;
         private static bool _inFlight;
+        private static CancellationTokenSource? _requestLifetime;
 
         // Καθαρός κανόνας: ειδοποίηση μόνο αν η νέα έκδοση είναι μεγαλύτερη από την τρέχουσα ΚΑΙ μεγαλύτερη από αυτήν για την οποία ειδοποιήθηκε ο χρήστης.
         public static bool ShouldNotify(ReleaseVersion current, ReleaseVersion latest, string? notifiedVersion, string? skippedVersion = null)
@@ -36,7 +38,10 @@ namespace OptimizerWpf.Services
 
         public static async Task<ReleaseCheckOutcome> CheckAsync(OncePerVersionStore store, ReleaseVersion current, HttpMessageHandler? handler = null, CancellationToken ct = default)
         {
-            var res = await GitHubReleaseClient.GetLatestAsync(SelfUpdateService.Owner, SelfUpdateService.Repo, store.Get(KeyEtag), handler, ct: ct);
+            var cached = store.Snapshot();
+            cached.TryGetValue(KeyEtag, out var etag);
+            var res = await GitHubReleaseClient.GetLatestAsync(SelfUpdateService.Owner, SelfUpdateService.Repo, etag, handler, ct: ct);
+            ct.ThrowIfCancellationRequested();
             string? tag; string page; bool can;
             switch (res.Status)
             {
@@ -45,46 +50,57 @@ namespace OptimizerWpf.Services
                     page = res.Release.PageUrl;
                     var info = SelfUpdateService.ParseRelease(res.Release.Json);
                     can = info?.Sha256 != null;   // χωρίς digest το SelfUpdateService δεν θα εγκαταστήσει τίποτα
-                    store.SetRaw(KeyEtag, res.ETag);
-                    store.SetRaw(KeyTag, tag);
-                    store.SetRaw(KeyPage, page);
-                    store.SetRaw(KeyCan, can ? "1" : "0");
+                    store.SetRawBatch((KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0"));
                     break;
                 case ReleaseFetchStatus.NotModified:
-                    tag = store.Get(KeyTag);
-                    page = store.Get(KeyPage) ?? $"https://github.com/{SelfUpdateService.Owner}/{SelfUpdateService.Repo}/releases";
-                    can = store.Get(KeyCan) == "1";
+                    cached.TryGetValue(KeyTag, out tag);
+                    page = cached.TryGetValue(KeyPage, out var cachedPage) && cachedPage != null ? cachedPage : $"https://github.com/{SelfUpdateService.Owner}/{SelfUpdateService.Repo}/releases";
+                    can = cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
                     break;
                 default:
                     return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);
             }
             var latest = ReleaseVersion.ParseOrNull(tag);
             if (latest == null) return new ReleaseCheckOutcome(res.Status, tag, null, page, can, false);
-            return new ReleaseCheckOutcome(res.Status, tag, latest, page, can, ShouldNotify(current, latest, store.Get(KeyBalloon), store.Get(Views.UpdateAnnounceWindow.SkippedKey)));
+            var notificationState = store.Snapshot();
+            notificationState.TryGetValue(KeyBalloon, out var notified);
+            notificationState.TryGetValue(Views.UpdateAnnounceWindow.SkippedKey, out var skipped);
+            return new ReleaseCheckOutcome(res.Status, tag, latest, page, can, ShouldNotify(current, latest, notified, skipped));
         }
 
         public static void Start()
         {
-            if (_timer != null) return;
+            if (_timer != null || !AppSettingsService.Current.SelfUpdateCheckEnabled) return;
             _timer = new DispatcherTimer { Interval = FirstDelay };
-            _timer.Tick += async (_, _) => await TickAsync();
+            _timer.Tick += OnTick;
             _timer.Start();
         }
 
-        public static void Stop() { _timer?.Stop(); _timer = null; }
+        private static int _generation;
+        private static async void OnTick(object? sender, EventArgs e) => await TickAsync();
+
+        public static void Stop()
+        {
+            _generation++;
+            _requestLifetime?.Cancel();
+            if (_timer != null) { _timer.Stop(); _timer.Tick -= OnTick; _timer = null; }
+        }
 
         private static async Task TickAsync()
         {
             if (_timer == null || _inFlight) return;
             _timer.Stop();
             _inFlight = true;
+            var generation = _generation;
+            using var request = new CancellationTokenSource();
+            _requestLifetime = request;
             var next = Interval;
             try
             {
                 if (!AppSettingsService.Current.SelfUpdateCheckEnabled) return;
                 var store = new OncePerVersionStore(OncePerVersionStore.DefaultPath());
-                var outcome = await CheckAsync(store, ReleaseVersion.FromVersion(SelfUpdateService.Current));
-                if (!outcome.ShouldNotify || outcome.Latest == null) return;
+                var outcome = await CheckAsync(store, SelfUpdateService.CurrentReleaseVersion, ct: request.Token);
+                if (generation != _generation || !AppSettingsService.Current.SelfUpdateCheckEnabled || !outcome.ShouldNotify || outcome.Latest == null) return;
                 if (UserIsBusy()) { next = BusyRetry; return; }
                 store.MarkSeen(KeyBalloon, outcome.Latest);
                 // 6.7.1: popup με Εγκατάσταση / Αργότερα / Παράλειψη έκδοσης / Τι νέο υπάρχει (όπως στο Crawler) + μπαλόνι του tray
@@ -96,15 +112,22 @@ namespace OptimizerWpf.Services
             catch { /* ο έλεγχος νέας έκδοσης δεν πρέπει ποτέ να ρίξει την εφαρμογή */ }
             finally
             {
+                if (ReferenceEquals(_requestLifetime, request)) _requestLifetime = null;
                 _inFlight = false;
-                if (_timer != null) { _timer.Interval = next; _timer.Start(); }
+                if (_timer != null && AppSettingsService.Current.SelfUpdateCheckEnabled)
+                {
+                    // A disable/enable during a request creates a fresh timer.
+                    // Never let the old request impose its 24-hour delay on it.
+                    _timer.Interval = generation == _generation ? next : FirstDelay;
+                    _timer.Start();
+                }
             }
         }
 
         public static void OpenReleasePage(string url)
         {
             if (!SuiteCatalogService.IsAllowedUrl(url)) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            ShellLauncher.Open(url);
         }
 
         // Πλήρης οθόνη / παιχνίδι D3D / παρουσίαση / κλειδωμένη οθόνη -> όχι ειδοποίηση τώρα.

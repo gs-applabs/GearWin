@@ -12,10 +12,21 @@ namespace OptimizerWpf.Views
     {
         private readonly string _tag;
         private readonly IReadOnlyList<TabSubPage> _pages;
-        private readonly Dictionary<int, List<UserControl>> _pageViews = new();
         private int _current = -1;
+        private System.Windows.Threading.DispatcherOperation? _accessibilityRefresh;
 
         public int CurrentPage => _current;
+        internal long PageRevision { get; private set; }
+        internal event Action? PageChanged;
+        internal string TabTag => _tag;
+
+        internal void SelectPage(int index)
+        {
+            index = Math.Clamp(index, 0, _pages.Count - 1);
+            ShowPage(index);
+            if (_current >= 0 && SubStrip.Children.Count > _current && SubStrip.Children[_current] is RadioButton chip)
+                chip.IsChecked = true;
+        }
 
         public CompositeTabView(string tag, int startPage = 0)
         {
@@ -36,33 +47,80 @@ namespace OptimizerWpf.Views
                         Style = (Style)FindResource("SubPageChipStyle"),
                         Tag = index,
                     };
-                    chip.Checked += (_, _) => ShowPage(index);
+                    var title = LanguageService.T(_pages[i].TitleKey);
+                    // Keep the chip's accessible name and its navigation behavior.
+                    System.Windows.Automation.AutomationProperties.SetName(chip, title);
+                    var content = new StackPanel { Orientation = Orientation.Horizontal };
+                    content.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+                    var dot = new System.Windows.Shapes.Ellipse
+                    {
+                        Width = 8, Height = 8, Margin = new Thickness(6, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35)),
+                    };
+                    string key = tag + "#" + index;
+                    dot.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding("[" + key + "].Visibility")
+                        { Source = HealthAttentionState.Instance });
+                    dot.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("[" + key + "].Message")
+                        { Source = HealthAttentionState.Instance });
+                    chip.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("[" + key + "].Message")
+                        { Source = HealthAttentionState.Instance });
+                    chip.SetBinding(System.Windows.Automation.AutomationProperties.HelpTextProperty,
+                        new System.Windows.Data.Binding("[" + key + "].Message") { Source = HealthAttentionState.Instance });
+                    content.Children.Add(dot);
+                    chip.Content = content;
+                    chip.Checked += (_, _) => SelectPage(index);
                     SubStrip.Children.Add(chip);
                 }
             }
 
+            Loaded += (_, _) => ScheduleAccessibilityRefresh();
+            Unloaded += (_, _) => { _accessibilityRefresh?.Abort(); _accessibilityRefresh = null; };
             ShowPage(Math.Clamp(startPage, 0, _pages.Count - 1));
-            if (SubStrip.Children.Count > _current) ((RadioButton)SubStrip.Children[_current]).IsChecked = true;
+            if (_current >= 0 && SubStrip.Children.Count > _current) ((RadioButton)SubStrip.Children[_current]).IsChecked = true;
         }
 
         private void ShowPage(int index)
         {
             if (index == _current) return;
-            _current = index;
+            // Build before clearing the current page. A failed view construction must
+            // not leave an empty page or mark an unbuilt page as current.
+            List<UserControl> views;
+            try { views = BuildViews(_pages[index]); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("GearWin page {0}#{1}: {2}", _tag, index, ex);
+                // Keep the last working page; on initial failure show a diagnostic
+                // instead of displaying unrelated controls or crashing navigation.
+                if (_current < 0)
+                {
+                    PageHost.Children.Clear();
+                    PageHost.Children.Add(new TextBlock { Text = "GearWin: " + _tag + "#" + index + " — UI layout error", TextWrapping = TextWrapping.Wrap });
+                }
+                return;
+            }
             PageHost.Children.Clear();
             PageScroll.ScrollToTop();
-
-            if (!_pageViews.TryGetValue(index, out var views))
-            {
-                views = BuildViews(_pages[index]);
-                _pageViews[index] = views;
-            }
+            _current = index;
+            PageRevision++;
             for (var i = 0; i < views.Count; i++)
             {
                 views[i].Margin = new Thickness(0, i == 0 ? 0 : 16, 0, 0);   // ίδιο κενό 16 px και ανάμεσα στις προβολές μιας σελίδας
                 PageHost.Children.Add(views[i]);
             }
-            Dispatcher.BeginInvoke(new Action(() => App.NameUnlabelledToggles(PageHost)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            ScheduleAccessibilityRefresh();
+            PageChanged?.Invoke();
+        }
+
+        private void ScheduleAccessibilityRefresh()
+        {
+            if (!IsLoaded || Dispatcher.HasShutdownStarted) return;
+            if (_accessibilityRefresh?.Status == System.Windows.Threading.DispatcherOperationStatus.Pending) return;
+            _accessibilityRefresh = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _accessibilityRefresh = null;
+                if (IsLoaded) App.NameUnlabelledToggles(PageHost);
+            }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         // Μία παρουσία ανά προβολή (με την ένωση των ενοτήτων που ζητούν τα τμήματα της σελίδας), με τη σειρά πρώτης εμφάνισης.
@@ -73,7 +131,8 @@ namespace OptimizerWpf.Views
             {
                 var view = TabLayout.CreateView(group.Key);
                 var keep = new HashSet<string>(group.SelectMany(p => p.Sections));
-                TabLayout.ApplySections(view, group.Key, keep);
+                if (!TabLayout.ApplySections(view, group.Key, keep))
+                    throw new InvalidOperationException("Section layout mismatch: " + group.Key + " / " + page.TitleKey);
                 if (view.Content is ScrollViewer sv)
                 {
                     sv.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;

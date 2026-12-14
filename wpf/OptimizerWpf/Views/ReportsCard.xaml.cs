@@ -12,10 +12,13 @@ namespace OptimizerWpf.Views
     {
         public ReportsCard() => InitializeComponent();
 
+        private StatusService.Scope? _activity;
+
         private void SetBusy(bool busy, string? message = null)
         {
             foreach (var b in new[] { BtnSummaryTxt, BtnSummaryPdf, BtnDiagZip, BtnBattery, BtnSystemInfo, BtnProblem }) b.IsEnabled = !busy;
-            if (busy) StatusService.SetBusy(message ?? ""); else StatusService.SetIdle(LanguageService.T("Ready"));
+            _activity?.End(LanguageService.T("Ready"));
+            _activity = busy ? StatusService.BeginScope(message ?? "") : null;
         }
 
         private void Toast(string text) => (Window.GetWindow(this) as MainWindow)?.ShowToast(text);
@@ -35,10 +38,10 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await Task.Run(() => SystemReportService.Save(path, content));
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportsStatus.Text = LanguageService.T("Center_ReportSaved") + path;
             }
-            catch (Exception ex) { TxtReportsStatus.Text = LanguageService.T("Center_ReportFailed") + ex.Message; }
+            catch (Exception ex) { TxtReportsStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
             finally { SetBusy(false); }
         }
 
@@ -76,17 +79,21 @@ namespace OptimizerWpf.Views
                 var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"GearWin_ProblemReport_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 await ProblemReportService.CreateAsync(path, version);
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 TxtReportsStatus.Text = LanguageService.T("Reports_ProblemBundleDone") + path;
             }
-            catch (Exception ex) { TxtReportsStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtReportsStatus.Text = UserError.Text(ex); }
             finally { SetBusy(false); }
         }
 
-        private void BtnSystemInfo_Click(object sender, RoutedEventArgs e)
+        private async void BtnSystemInfo_Click(object sender, RoutedEventArgs e)
         {
-            try { AdvancedToolsService.CreateSystemReport(); }
-            catch (Exception ex) { TxtReportsStatus.Text = ex.Message; }
+            try
+            {
+                if (!await AdvancedToolsService.CreateSystemReportAsync())
+                    TxtReportsStatus.Text = LanguageService.T("Adv_SystemReportFailed");
+            }
+            catch (Exception ex) { TxtReportsStatus.Text = UserError.Text(ex); }
         }
     }
 }

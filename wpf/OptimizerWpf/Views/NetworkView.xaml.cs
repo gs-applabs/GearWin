@@ -30,9 +30,12 @@ namespace OptimizerWpf.Views
         private readonly ObservableCollection<NetworkTrafficRowVm> _trafficRows = new();
         private DispatcherTimer? _trafficTimer;
 
+        private readonly ViewLifetime _lifetime;
+
         public NetworkView()
         {
             InitializeComponent();
+            _lifetime = new ViewLifetime(this);
             ListFirewallRules.ItemsSource = _displayedRules;
             ListNetworkTraffic.ItemsSource = _trafficRows;
             if (s_firewallStatusCache != null) TxtFirewallStatus.Text = s_firewallStatusCache;
@@ -41,10 +44,20 @@ namespace OptimizerWpf.Views
                 ListOpenPorts.ItemsSource = s_openPortsCache;
                 TxtOpenPortsStatus.Text = s_openPortsStatusCache;
             }
-            TxtHostsContent.Text = NetworkService.ReadHostsFile();
-            RefreshTelemetryButton();
-            _ = CheckPublicWifiAsync();
-            _ = CheckDohAsync();
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    RefreshRestoreButtons();
+                    if (TxtHostsContent.IsVisible) TxtHostsContent.Text = NetworkService.ReadHostsFile();
+                    if (BtnToggleTelemetry.IsVisible) RefreshTelemetryButton();
+                    // Warnings start collapsed, so inspect their visible parent.
+                    if (PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) await CheckPublicWifiAsync();
+                    if (TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) await CheckDohAsync();
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Network inventory: " + ex.GetType().Name); }
+            };
 
             // ΔΙΟΡΘΩΣΗ ("ελάφρυνση εφαρμογής", ίδιο μοτίβο με το HomeView) - κάθε επιστροφή σε αυτή
             // την καρτέλα δημιουργεί ΝΕΟ NetworkView instance· χωρίς αυτό, ένα ενεργό ETW session
@@ -53,18 +66,23 @@ namespace OptimizerWpf.Views
             // ρητά, ΚΑΙ θα εμπόδιζε την επόμενη Έναρξη (το ίδιο session name δεν μπορεί να ανοίξει
             // δύο φορές).
             Unloaded += (_, _) => StopTrafficMonitoring();
+            IsVisibleChanged += (_, _) => { if (!IsVisible && _trafficTimer != null) StopTrafficMonitoring(); };
         }
 
         // ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi".
         private async Task CheckPublicWifiAsync()
         {
-            if (await NetworkService.IsOnPublicNetworkAsync()) PublicWifiWarning.Visibility = Visibility.Visible;
+            var token = _lifetime.Token;
+            if (await NetworkService.IsOnPublicNetworkAsync(token) == true && !token.IsCancellationRequested && IsLoaded &&
+                PublicWifiWarning.Parent is FrameworkElement { IsVisible: true }) PublicWifiWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "εντοπισμός ενεργού DoH" - βλ. NetworkService.IsDohEnabledAsync.
         private async Task CheckDohAsync()
         {
-            if (await NetworkService.IsDohEnabledAsync()) TxtDohWarning.Visibility = Visibility.Visible;
+            var token = _lifetime.Token;
+            if (await NetworkService.IsDohEnabledAsync(token) == true && !token.IsCancellationRequested && IsLoaded &&
+                TxtDohWarning.Parent is FrameworkElement { IsVisible: true }) TxtDohWarning.Visibility = Visibility.Visible;
         }
 
         // ΝΕΟ - roadmap "έλεγχος παραβιασμένων κωδικών" - βλ. HibpService. Ο κωδικός διαβάζεται ΜΟΝΟ
@@ -132,9 +150,20 @@ namespace OptimizerWpf.Views
 
         private async void BtnFullReset_Click(object sender, RoutedEventArgs e)
         {
-            StatusService.SetBusy(LanguageService.T("Net_FullResetBusy"));
-            TxtNetworkOutput.Text = await NetworkService.FullResetAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_FullResetBusy"));
+            try
+            {
+                var result = await NetworkService.ResetAsync(true);
+                TxtNetworkOutput.Text = result.Describe();
+                activity.End(LanguageService.T(result.Success ? "Adv_Completed" : "Adv_Failed"));
+                RefreshRestoreButtons();
+            }
+            catch (Exception ex) { TxtNetworkOutput.Text = UserError.Text(ex); activity.End(LanguageService.T("Adv_Failed")); }
+            finally { button.IsEnabled = true; }
         }
 
         private async void BtnIpConfig_Click(object sender, RoutedEventArgs e) => TxtNetworkOutput.Text = await NetworkService.GetIpConfigAllAsync();
@@ -147,19 +176,20 @@ namespace OptimizerWpf.Views
             // εφαρμογή ζητούν επιβεβαίωση, ΚΑΙ καμία ένδειξη ολοκλήρωσης μετά.
             if (ThemedMessageBox.Show(LanguageService.T("Net_RestartWifiConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            StatusService.SetBusy(LanguageService.T("Net_RestartingWifi"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_RestartingWifi"));
             var ok = await NetworkService.RestartWifiAdaptersAsync();
-            StatusService.SetIdle(ok ? LanguageService.T("Net_WifiRestartedOk") : LanguageService.T("Net_WifiRestartFailed"));
+            activity.End(ok ? LanguageService.T("Net_WifiRestartedOk") : LanguageService.T("Net_WifiRestartFailed"));
         }
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
         private async Task ApplyDnsAsync(string label, System.Func<Task<bool>> apply)
         {
-            StatusService.SetBusy($"{LanguageService.T("Network_DnsApplying")} {label}...");
+            using var activity = StatusService.BeginScope($"{LanguageService.T("Network_DnsApplying")} {label}...");
             var ok = await apply();
             var msg = ok ? $"{LanguageService.T("Network_DnsAppliedPrefix")}{label}" : LanguageService.T("Network_DnsFailed");
             TxtDnsStatus.Text = msg;
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
+            RefreshRestoreButtons();
         }
 
         private Task BtnDnsCloudflare_ClickAsync() => ApplyDnsAsync("Cloudflare", () => NetworkService.SetDnsAsync("1.1.1.1", "1.0.0.1"));
@@ -176,10 +206,12 @@ namespace OptimizerWpf.Views
         private async void BtnLoadFirewallRules_Click(object sender, RoutedEventArgs e)
         {
             TxtFirewallStatus.Text = LanguageService.T("Net_LoadingRules");
-            StatusService.SetBusy(LanguageService.T("Net_LoadingFirewallRules"));
-            _allRules = (await NetworkService.LoadFirewallRulesAsync()).ToList();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            TxtFirewallStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_LoadingFirewallRules"));
+            var rules = await NetworkService.LoadFirewallRulesAsync();
+            activity.End(LanguageService.T("Ready"));
+            _allRules = rules?.ToList() ?? new();
+            TxtFirewallStatus.Text = rules == null ? LanguageService.T("Net_InventoryFailed")
+                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{_allRules.Count}{LanguageService.T("Net_RulesLoadedSuffix")}";
             s_firewallStatusCache = TxtFirewallStatus.Text;
             UpdateFirewallDisplay();
         }
@@ -187,11 +219,12 @@ namespace OptimizerWpf.Views
         private async void BtnLoadOpenPorts_Click(object sender, RoutedEventArgs e)
         {
             TxtOpenPortsStatus.Text = LanguageService.T("Net_LoadingRules");
-            StatusService.SetBusy(LanguageService.T("Network_OpenPorts"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Network_OpenPorts"));
             var ports = await NetworkService.LoadListeningPortsAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             ListOpenPorts.ItemsSource = ports;
-            TxtOpenPortsStatus.Text = $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
+            TxtOpenPortsStatus.Text = ports == null ? LanguageService.T("Net_InventoryFailed")
+                : $"{LanguageService.T("Net_RulesLoadedPrefix")}{ports.Count}{LanguageService.T("Network_OpenPortsSuffix")}";
             s_openPortsCache = ports;
             s_openPortsStatusCache = TxtOpenPortsStatus.Text;
         }
@@ -241,18 +274,60 @@ namespace OptimizerWpf.Views
             var dlg = new OpenFileDialog { Filter = "Firewall Policy (*.wfw)|*.wfw" };
             if (dlg.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(LanguageService.T("Net_ImportConfirm"), LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var ok = await NetworkService.ImportFirewallPolicyAsync(dlg.FileName);
-            TxtFirewallToolsStatus.Text = ok ? LanguageService.T("Net_ImportDone") : LanguageService.T("Net_ImportFailed");
-            _allRules.Clear();
+            ShowFirewallOutcome(await NetworkService.ImportFirewallPolicyAsync(dlg.FileName), "Net_ImportDone", "Net_ImportFailed");
         }
 
         private async void BtnResetFirewall_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Net_ResetFirewallConfirm"),
                     LanguageService.T("Net_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var ok = await NetworkService.ResetFirewallAsync();
-            TxtFirewallToolsStatus.Text = ok ? LanguageService.T("Net_FirewallReset") : LanguageService.T("Net_Failed");
+            ShowFirewallOutcome(await NetworkService.ResetFirewallAsync(), "Net_FirewallReset", "Net_Failed");
+        }
+
+        private void ShowFirewallOutcome(FirewallOutcome outcome, string doneKey, string failedKey)
+        {
+            TxtFirewallToolsStatus.Text = LanguageService.T(outcome switch
+            {
+                FirewallOutcome.Done => doneKey,
+                FirewallOutcome.BackupFailed => "Net_FwBackupFailed",
+                _ => failedKey,
+            });
             _allRules.Clear();
+            RefreshRestoreButtons();
+        }
+
+        private void RefreshRestoreButtons()
+        {
+            BtnFirewallRestore.Visibility = NetworkService.HasFirewallBackup() ? Visibility.Visible : Visibility.Collapsed;
+            BtnDnsRestore.Visibility = NetworkService.HasPreviousDns() ? Visibility.Visible : Visibility.Collapsed;
+            BtnIpRestore.Visibility = NetworkService.HasPreviousStaticAddress() ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void BtnFirewallRestore_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Net_FwRestoreConfirm"),
+                    LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            ShowFirewallOutcome(await NetworkService.RestoreFirewallBackupAsync(), "Net_ImportDone", "Net_ImportFailed");
+        }
+
+        private async void BtnDnsRestore_Click(object sender, RoutedEventArgs e)
+        {
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_DnsRestore"));
+            var result = await NetworkService.RestorePreviousDnsAsync();
+            activity.End(LanguageService.T("Ready"));
+            TxtDnsStatus.Text = result == null ? LanguageService.T("Network_DnsFailed")
+                : string.Format(LanguageService.T("Net_DnsRestored"), result.Restored, result.Changed, result.Failed);
+            RefreshRestoreButtons();
+        }
+
+        private async void BtnIpRestore_Click(object sender, RoutedEventArgs e)
+        {
+            using var activity = StatusService.BeginScope(LanguageService.T("Net_IpRestore"));
+            var result = await NetworkService.RestorePreviousStaticAddressAsync();
+            activity.End(LanguageService.T("Ready"));
+            TxtDnsStatus.Text = result == null ? LanguageService.T("Net_Failed")
+                : string.Format(LanguageService.T("Net_IpRestored"), result.Restored, result.Changed, result.Failed);
+            RefreshRestoreButtons();
         }
 
         private void BtnHostsLoad_Click(object sender, RoutedEventArgs e) => TxtHostsContent.Text = NetworkService.ReadHostsFile();
@@ -277,23 +352,21 @@ namespace OptimizerWpf.Views
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{NetworkService.HostsFilePath}\"") { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.System32("notepad.exe"), $"\"{NetworkService.HostsFilePath}\"") { UseShellExecute = true });
             }
             catch (System.Exception ex)
             {
                 // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία προστασία - αδιαχείριστη εξαίρεση αν
                 // αποτύχει η εκκίνηση του Σημειωματάριου.
-                ThemedMessageBox.Show($"{LanguageService.T("Net_NotepadOpenFailedPrefix")}{ex.Message}", LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                ThemedMessageBox.Show($"{LanguageService.T("Net_NotepadOpenFailedPrefix")}{UserError.Text(ex)}", LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        private void BtnQuickScan_Click(object sender, RoutedEventArgs e)
+        private async void BtnQuickScan_Click(object sender, RoutedEventArgs e)
         {
-            NetworkService.StartQuickScan();
-            // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη ότι πατήθηκε το κουμπί - η ίδια η
-            // σάρωση τρέχει στο Windows Security app (ζωντανή πρόοδος εκεί, ίδιο με ps1 original), αλλά
-            // η εφαρμογή δεν επιβεβαίωνε καν ότι ξεκίνησε.
-            StatusService.SetIdle(LanguageService.T("Net_DefenderScanStarted"));
+            var scan = NetworkService.RunQuickScanAsync();
+            StatusService.Report(LanguageService.T("Net_DefenderScanStarted"));
+            StatusService.Report(LanguageService.T(await scan ? "Net_DefenderScanCompleted" : "Net_DefenderScanFailed"));
         }
 
         // ===== Κίνηση δικτύου ανά εφαρμογή (v4.3.5) - βλ. NetworkTrafficService =====
@@ -338,6 +411,13 @@ namespace OptimizerWpf.Views
 
         private void RefreshTrafficRows()
         {
+            if (!NetworkTrafficService.IsRunning)
+            {
+                var error = NetworkTrafficService.LastError;
+                StopTrafficMonitoring();
+                TxtTrafficStatus.Text = $"{LanguageService.T("Network_TrafficUnavailable")}{error}";
+                return;
+            }
             var usage = NetworkTrafficService.SampleAndReset(1.0);
             _trafficRows.Clear();
             // Cap στα top 30 - ίδιο σκεπτικό με το ήδη υπάρχον cap 50 στα αποτελέσματα αναζήτησης

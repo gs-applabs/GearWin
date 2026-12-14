@@ -1,4 +1,5 @@
 using System;
+using System.Formats.Asn1;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Linq;
 using System.Management;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -13,17 +15,30 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record DriverUpdate(string UpdateId, string Title, string? DriverClass, string? Manufacturer, string? Model, string? Date);
-    public record DriverScanResult(bool PolicyBlocked, IReadOnlyList<DriverUpdate> Updates);
-    public record DriverStoreEntry(string Driver, string OriginalFileName, string? Version, string? Date, string? Class, bool InUse = false, string? KeptInfo = null);
+    public record DriverUpdate(string UpdateId, string Title, string? DriverClass, string? Manufacturer, string? Model, string? Date)
+    {
+        public int Revision { get; init; }
+        public string RowId => $"{UpdateId}|{Revision}";
+    }
+    public record DriverScanResult(bool PolicyBlocked, IReadOnlyList<DriverUpdate> Updates)
+    {
+        public bool ScanSucceeded { get; init; } = true;
+    }
+    public record DriverStoreEntry(string Driver, string OriginalFileName, string? Version, string? Date, string? Class, bool InUse = false, string? KeptInfo = null)
+    {
+        public string? Provider { get; init; }
+        public string? ModelIdentity { get; init; }
+    }
     public record PnpDeviceInfo(string DeviceName, string HardwareId, Version CurrentVersion, DateTime CurrentDate)
     {
         public string PnpClass { get; init; } = "";
+        public string DeviceInstanceId { get; init; } = "";
     }
 
     public record CatalogCandidate(string DeviceName, string HardwareId, string UpdateId, string Title, Version Version, DateTime ReleaseDate, bool IsWhql)
     {
         public string ResultClass { get; init; } = "";
+        public string DeviceInstanceId { get; init; } = "";
     }
 
     // Port των 4 πρόσθετων πηγών του Optimizer.ps1's Start-DriverScan (~11977-12289, βλ. HANDOFF.md
@@ -43,7 +58,14 @@ namespace OptimizerWpf.Services
     public record DellScanResult(bool Installed, IReadOnlyList<DellUpdateInfo> Updates, string? Error);
     public record SdioScanResult(bool Installed, bool TimedOut, bool ReportFound, bool HasDriverPacks, string? ReportPath, string? Error);
     public record OemInfo(string OemName, int? LenovoPackageCount = null);
-    public record VendorScanResult(IReadOnlyList<AmdDriverInfo> Amd, IReadOnlyList<NvidiaDriverInfo> Nvidia, DellScanResult? Dell, SdioScanResult? Sdio, OemInfo? Oem);
+    public record VendorScanResult(IReadOnlyList<AmdDriverInfo> Amd, IReadOnlyList<NvidiaDriverInfo> Nvidia, DellScanResult? Dell, SdioScanResult? Sdio, OemInfo? Oem)
+    {
+        public bool ResponseParsed { get; init; }
+        public bool HasKnownProviderFailure => !ResponseParsed ||
+            Dell is { Error: not null } || Sdio is { TimedOut: true } ||
+            Sdio is { Error: not null } || Sdio is { Installed: true, ReportFound: false } ||
+            Oem is { OemName: "Lenovo", LenovoPackageCount: null };
+    }
 
     // Port του Optimizer.ps1's driver-ενημερώσεων συστήματος (~11847-13411) + ενσωμάτωση της τεχνικής
     // αναζήτησης στο Microsoft Update Catalog ανά Hardware ID (χρήστης παρείχε reference script
@@ -53,10 +75,44 @@ namespace OptimizerWpf.Services
     public static class DriverService
     {
         private static readonly HttpClient Http = BuildHttpClient();
+        private static readonly HttpClient CatalogHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan
+        };
+
+        private static async Task<string> ReadCatalogHtmlAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            const int limit = 2 * 1024 * 1024;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(20));
+            using var response = await CatalogHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode(); // no redirects to arbitrary origins
+            if (response.Content.Headers.ContentLength > limit || response.Content.Headers.ContentEncoding.Count != 0)
+                throw new InvalidDataException("Unsupported Catalog HTML size or encoding.");
+            var charset = response.Content.Headers.ContentType?.CharSet;
+            var encoding = string.IsNullOrWhiteSpace(charset) ? Encoding.UTF8 : Encoding.GetEncoding(charset.Trim('"'));
+            using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+            return await CatalogPackage.ReadBoundedHtmlAsync(stream, limit, encoding, deadline.Token).ConfigureAwait(false);
+        }
 
         // Τελευταίο SHA256 hash που υπολογίστηκε σε εγκατάσταση Catalog driver - διαθέσιμο στο UI
         // για εμφάνιση/log, ίδια λογική με το "κράτα ίχνος τι πραγματικά εγκαταστάθηκε".
         public static string? LastInstallLog { get; private set; }
+
+        // Why the last driver installation did not succeed, ready to show: a sentence in the
+        // selected language, then the technical detail. Installations run one at a time.
+        public static string? LastInstallProblem { get; private set; }
+        public static bool LastInstallVersionConfirmed { get; private set; }
+
+        internal static string InstallProblem(string key, string? detail, Func<string, string> translate) =>
+            string.IsNullOrWhiteSpace(detail) ? translate(key) : translate(key) + " (" + detail.Trim() + ")";
+
+        private static bool InstallFailed(string key, string? detail)
+        {
+            LastInstallProblem = InstallProblem(key, detail, LanguageService.T);
+            return false;
+        }
 
         private static HttpClient BuildHttpClient()
         {
@@ -68,37 +124,65 @@ namespace OptimizerWpf.Services
 
         // ===== Microsoft Update Catalog (ανά Hardware ID) =====
 
-        public static Task<IReadOnlyList<PnpDeviceInfo>> GetSystemDevicesAsync() => Task.Run(() =>
-        {
-            var devices = new List<PnpDeviceInfo>();
-            using var searcher = new ManagementObjectSearcher("SELECT Name, DeviceID, HardwareID, PNPClass FROM Win32_PnPEntity WHERE ConfigManagerErrorCode = 0");
-            foreach (ManagementObject entity in searcher.Get())
-            {
-                var name = entity["Name"] as string;
-                var hwIds = entity["HardwareID"] as string[];
-                var deviceId = entity["DeviceID"] as string;
-                if (string.IsNullOrEmpty(name) || hwIds == null || hwIds.Length == 0 || deviceId == null) continue;
-                var pnpClass = entity["PNPClass"] as string ?? "";
+        internal static bool ValidDeviceIdentity(string? value) =>
+            !string.IsNullOrWhiteSpace(value) && value.Length <= 512 &&
+            !value.Any(ch => char.IsControl(ch) || ch is '"' or ',' or ';');
 
-                var version = new Version(0, 0, 0, 0);
-                var date = DateTime.MinValue;
-                try
+        internal static bool KnownDriverVersion(Version? value) =>
+            value != null && value > new Version(0, 0, 0, 0);
+
+        private static ManagementObjectSearcher DeviceQuery(string query) =>
+            new(new ManagementScope(@"root\CIMV2"), new ObjectQuery(query),
+                new System.Management.EnumerationOptions { ReturnImmediately = true, Rewindable = false, Timeout = TimeSpan.FromSeconds(15) });
+
+        public static Task<IReadOnlyList<PnpDeviceInfo>> GetSystemDevicesAsync(CancellationToken ct = default) => Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            // Fixed WQL, two queries rather than N+1 dynamically interpolated queries.
+            var installed = new Dictionary<string, (Version? Version, DateTime Date)>(StringComparer.OrdinalIgnoreCase);
+            using (var searcher = DeviceQuery("SELECT DeviceID, DriverVersion, DriverDate FROM Win32_PnPSignedDriver"))
+            using (var rows = searcher.Get())
+            {
+                int count = 0;
+                foreach (ManagementObject row in rows)
                 {
-                    using var driverSearcher = new ManagementObjectSearcher(
-                        $"ASSOCIATORS OF {{Win32_PnPEntity.DeviceID=\"{deviceId.Replace("\\", "\\\\")}\"}} WHERE ResultClass = Win32_PnPSignedDriver");
-                    var signed = driverSearcher.Get().Cast<ManagementBaseObject>().FirstOrDefault();
-                    if (signed != null)
+                    using (row)
                     {
-                        if (signed["DriverVersion"] is string vs) Version.TryParse(vs, out version!);
-                        if (signed["DriverDate"] is string ds) date = ManagementDateTimeConverter.ToDateTime(ds);
+                        ct.ThrowIfCancellationRequested();
+                    if (++count > 4096) throw new InvalidDataException("Driver inventory exceeds limit.");
+                        if (row["DeviceID"] is not string id || !ValidDeviceIdentity(id)) continue;
+                        Version.TryParse(row["DriverVersion"] as string, out var version);
+                        DateTime date = DateTime.MinValue;
+                        try { if (row["DriverDate"] is string ds) date = ManagementDateTimeConverter.ToDateTime(ds); }
+                        catch (ArgumentException) { }
+                        if (!installed.TryAdd(id, (version, date))) installed[id] = (null, DateTime.MinValue);
                     }
                 }
-                catch { }
-
-                devices.Add(new PnpDeviceInfo(name, hwIds[0], version, date) { PnpClass = pnpClass });
             }
+
+            var devices = new List<PnpDeviceInfo>();
+            using var entities = DeviceQuery("SELECT Name, DeviceID, HardwareID, PNPClass FROM Win32_PnPEntity WHERE ConfigManagerErrorCode = 0");
+            using var collection = entities.Get();
+            int seen = 0;
+            foreach (ManagementObject entity in collection)
+            {
+                using (entity)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (++seen > 4096) throw new InvalidDataException("Device inventory exceeds limit.");
+                    var name = entity["Name"] as string;
+                    var hwIds = entity["HardwareID"] as string[];
+                    var deviceId = entity["DeviceID"] as string;
+                    if (string.IsNullOrEmpty(name) || hwIds == null || hwIds.Length == 0 ||
+                        !ValidDeviceIdentity(deviceId) || !ValidDeviceIdentity(hwIds[0])) continue;
+                    installed.TryGetValue(deviceId!, out var driver);
+                    devices.Add(new PnpDeviceInfo(name, hwIds[0], driver.Version ?? new Version(0, 0, 0, 0), driver.Date)
+                    { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId! });
+                }
+            }
+            ct.ThrowIfCancellationRequested();
             return (IReadOnlyList<PnpDeviceInfo>)devices;
-        });
+        }, ct);
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "για τα ρίσκα βρες λύσεις και ενσωμάτωσε") - 3 άμυνες πάνω από
         // την απλή έκδοση:
@@ -118,46 +202,43 @@ namespace OptimizerWpf.Services
         // για ΤΟ ΙΔΙΟ αποτέλεσμα - το hardware δεν άλλαξε. ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ: ένα νέο driver που
         // δημοσιεύτηκε ΜΕΣΑ σε αυτό το 24ωρο δεν θα φανεί μέχρι να λήξει η cache - αποδεκτός συμβιβασμός
         // δεδομένου του πόσο σπάνια αλλάζει το διαθέσιμο driver ενός συγκεκριμένου hardware ID.
-        private static readonly string CatalogCachePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "DriverCatalogCache.json");
+        // Session-only bounded cache: legacy disk cache is deliberately not trusted or deleted.
+        // No idle I/O, no cross-process writable metadata used to propose privileged changes.
+        private const int MaxCatalogEntries = 128;
+        private const int MaxCatalogRows = 32;
         private static readonly TimeSpan CatalogCacheTtl = TimeSpan.FromHours(24);
-        private record CachedCandidate(string DeviceName, string HardwareId, string UpdateId, string Title, string Version, string ReleaseDate, bool IsWhql, string ResultClass);
-        private record CatalogCacheEntry(DateTime CachedAtUtc, List<CachedCandidate> Candidates);
-        private static Dictionary<string, CatalogCacheEntry>? _catalogCache;
+        private static readonly object CatalogCacheGate = new();
+        private static readonly Dictionary<string, (DateTime CachedAtUtc, CatalogCandidate[] Rows)> CatalogCache =
+            new(StringComparer.OrdinalIgnoreCase);
 
-        private static Dictionary<string, CatalogCacheEntry> LoadCatalogCache()
+        internal static bool ValidCatalogRow(CatalogCandidate c) =>
+            ValidDeviceIdentity(c.HardwareId) && Guid.TryParseExact(c.UpdateId, "D", out _) &&
+            c.Title is { Length: > 0 and <= 1024 } && c.ResultClass is { Length: <= 256 } &&
+            c.DeviceName is { Length: > 0 and <= 512 } && KnownDriverVersion(c.Version);
+
+        private static List<CatalogCandidate>? ReadCatalogCache(PnpDeviceInfo device)
         {
-            if (_catalogCache != null) return _catalogCache;
-            try
+            lock (CatalogCacheGate)
             {
-                if (File.Exists(CatalogCachePath))
-                    _catalogCache = JsonSerializer.Deserialize<Dictionary<string, CatalogCacheEntry>>(File.ReadAllText(CatalogCachePath));
+                if (!CatalogCache.TryGetValue(device.HardwareId, out var entry)) return null;
+                var age = DateTime.UtcNow - entry.CachedAtUtc;
+                if (age < TimeSpan.Zero || age >= CatalogCacheTtl)
+                { CatalogCache.Remove(device.HardwareId); return null; }
+                return entry.Rows.Select(c => c with { DeviceName = device.DeviceName, DeviceInstanceId = device.DeviceInstanceId }).ToList();
             }
-            catch { }
-            _catalogCache ??= new Dictionary<string, CatalogCacheEntry>();
-            return _catalogCache;
         }
 
-        private static void SaveCatalogCache()
+        private static void CacheCatalogRows(PnpDeviceInfo device, List<CatalogCandidate> candidates)
         {
-            try
+            // Empty or malformed results are not authoritative. Do not truncate
+            // a list and then pretend the truncated search is complete.
+            if (candidates.Count == 0 || candidates.Count > MaxCatalogRows || candidates.Any(c => !ValidCatalogRow(c))) return;
+            lock (CatalogCacheGate)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(CatalogCachePath)!);
-                File.WriteAllText(CatalogCachePath, JsonSerializer.Serialize(_catalogCache));
+                if (CatalogCache.Count >= MaxCatalogEntries && !CatalogCache.ContainsKey(device.HardwareId))
+                    CatalogCache.Remove(CatalogCache.OrderBy(x => x.Value.CachedAtUtc).First().Key);
+                CatalogCache[device.HardwareId] = (DateTime.UtcNow, candidates.ToArray());
             }
-            catch { }
-        }
-
-        private static CachedCandidate ToCached(CatalogCandidate c) =>
-            new(c.DeviceName, c.HardwareId, c.UpdateId, c.Title, c.Version.ToString(), c.ReleaseDate.ToString("O"), c.IsWhql, c.ResultClass);
-
-        private static CatalogCandidate? FromCached(CachedCandidate c)
-        {
-            try
-            {
-                return new CatalogCandidate(c.DeviceName, c.HardwareId, c.UpdateId, c.Title, Version.Parse(c.Version), DateTime.Parse(c.ReleaseDate), c.IsWhql) { ResultClass = c.ResultClass };
-            }
-            catch { return null; }
         }
 
         public static async Task<(IReadOnlyList<CatalogCandidate> Candidates, bool LooksBlocked)> ScanCatalogAsync(
@@ -167,8 +248,7 @@ namespace OptimizerWpf.Services
             var devicesWithAnyResult = 0;
             var devicesScanned = 0;
             var rnd = new Random();
-            var cache = LoadCatalogCache();
-            var cacheChanged = false;
+            var requestFailed = false;
 
             foreach (var device in devices)
             {
@@ -176,9 +256,12 @@ namespace OptimizerWpf.Services
                 progress?.Report(device.DeviceName);
                 devicesScanned++;
 
-                if (cache.TryGetValue(device.HardwareId, out var cached) && DateTime.UtcNow - cached.CachedAtUtc < CatalogCacheTtl)
+                if (!KnownDriverVersion(device.CurrentVersion) || !ValidDeviceIdentity(device.HardwareId) ||
+                    !ValidDeviceIdentity(device.DeviceInstanceId)) { requestFailed = true; continue; }
+
+                var cachedCandidates = ReadCatalogCache(device);
+                if (cachedCandidates != null)
                 {
-                    var cachedCandidates = cached.Candidates.Select(FromCached).Where(c => c != null).Select(c => c!).ToList();
                     if (cachedCandidates.Count > 0) devicesWithAnyResult++;
                     var bestCached = PickBest(device, cachedCandidates);
                     if (bestCached != null) results.Add(bestCached);
@@ -187,51 +270,58 @@ namespace OptimizerWpf.Services
 
                 try
                 {
-                    var candidates = await SearchCatalogForDeviceWithRetryAsync(device);
+                    var candidates = await SearchCatalogForDeviceWithRetryAsync(device, ct);
                     if (candidates.Count > 0) devicesWithAnyResult++;
-                    cache[device.HardwareId] = new CatalogCacheEntry(DateTime.UtcNow, candidates.Select(ToCached).ToList());
-                    cacheChanged = true;
+                    CacheCatalogRows(device, candidates);
                     var best = PickBest(device, candidates);
                     if (best != null) results.Add(best);
                 }
-                catch { /* ένα αποτυχημένο device δεν πρέπει να σταματήσει τα υπόλοιπα */ }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { requestFailed = true; /* do not cache failed requests as empty successes */ }
                 await Task.Delay(350 + rnd.Next(0, 250), ct);
             }
 
-            if (cacheChanged) SaveCatalogCache();
-
-            var looksBlocked = devicesScanned >= 5 && devicesWithAnyResult == 0;
+            var looksBlocked = CatalogScanIncomplete(requestFailed, devicesScanned, devicesWithAnyResult);
             return (results, looksBlocked);
         }
 
-        private static async Task<List<CatalogCandidate>> SearchCatalogForDeviceWithRetryAsync(PnpDeviceInfo device)
+        // The legacy LooksBlocked flag now also covers incomplete coverage.
+        internal static bool CatalogScanIncomplete(bool requestFailed, int scanned, int withResults) =>
+            requestFailed || scanned == 0 || (scanned >= 5 && withResults == 0);
+
+        private static async Task<List<CatalogCandidate>> SearchCatalogForDeviceWithRetryAsync(PnpDeviceInfo device, CancellationToken ct)
         {
-            try { return await SearchCatalogForDeviceAsync(device); }
+            try { return await SearchCatalogForDeviceAsync(device, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch
             {
-                await Task.Delay(1500);
-                try { return await SearchCatalogForDeviceAsync(device); }
-                catch { return new List<CatalogCandidate>(); }
+                await Task.Delay(1500, ct);
+                return await SearchCatalogForDeviceAsync(device, ct);
             }
         }
 
-        private static async Task<List<CatalogCandidate>> SearchCatalogForDeviceAsync(PnpDeviceInfo device)
+        private static async Task<List<CatalogCandidate>> SearchCatalogForDeviceAsync(PnpDeviceInfo device, CancellationToken ct)
         {
             var url = $"https://www.catalog.update.microsoft.com/Search.aspx?q={Uri.EscapeDataString(device.HardwareId)}";
-            var html = await Http.GetStringAsync(url);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            var html = await ReadCatalogHtmlAsync(request, ct);
 
             // Ίδιο regex με το reference script - parsing του πίνακα αποτελεσμάτων του Catalog.
             const string pattern = "(?s)<tr id=\"(?<UpdateId>[a-f0-9\\-]+)_row\".*?class=\"tableRow\">.*?<a.*?>(?<Title>.*?)</a>.*?<td>(?<Class>.*?)</td>.*?<td>(?<Version>.*?)</td>.*?<td>(?<Date>.*?)</td>";
             var list = new List<CatalogCandidate>();
-            foreach (Match m in Regex.Matches(html, pattern))
+            foreach (Match m in Regex.Matches(html, pattern, RegexOptions.None, TimeSpan.FromSeconds(2)))
             {
                 var title = m.Groups["Title"].Value.Trim();
                 if (title.Contains("Beta", StringComparison.OrdinalIgnoreCase) || title.Contains("Preview", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!Version.TryParse(m.Groups["Version"].Value.Trim(), out var version)) continue;
                 if (!DateTime.TryParse(m.Groups["Date"].Value.Trim(), out var date)) continue;
 
-                list.Add(new CatalogCandidate(device.DeviceName, device.HardwareId, m.Groups["UpdateId"].Value, title, version, date, IsWhql: true)
-                { ResultClass = m.Groups["Class"].Value.Trim() });
+                // HTML text alone does not establish WHQL certification.
+                var candidate = new CatalogCandidate(device.DeviceName, device.HardwareId, m.Groups["UpdateId"].Value, title, version, date, IsWhql: false)
+                { ResultClass = m.Groups["Class"].Value.Trim(), DeviceInstanceId = device.DeviceInstanceId };
+                if (ValidCatalogRow(candidate)) list.Add(candidate);
+                if (list.Count > 256) throw new InvalidDataException("Catalog result limit exceeded.");
             }
             return list;
         }
@@ -241,20 +331,21 @@ namespace OptimizerWpf.Services
         // αν η κλάση συσκευής (π.χ. "Net"/"Display"/"HDC") είναι γνωστή ΚΑΙ το αποτέλεσμα του Catalog
         // έχει ΔΙΑΦΟΡΕΤΙΚΗ, μη-κενή κλάση, απορρίπτεται ως πιθανό ψευδές ταίριασμα - όχι τέλεια
         // επικύρωση, αλλά αρκετά καλή για να πιάσει τα πιο προφανή άσχετα αποτελέσματα.
-        private static CatalogCandidate? PickBest(PnpDeviceInfo device, List<CatalogCandidate> candidates)
+        internal static CatalogCandidate? PickBest(PnpDeviceInfo device, List<CatalogCandidate> candidates)
         {
             CatalogCandidate? best = null;
             var bestScore = -1;
             foreach (var c in candidates)
             {
-                if (c.Version <= device.CurrentVersion) continue;
+                if (!KnownDriverVersion(device.CurrentVersion) || !ValidCatalogRow(c) ||
+                    !string.Equals(c.HardwareId, device.HardwareId, StringComparison.OrdinalIgnoreCase) || c.Version <= device.CurrentVersion) continue;
                 if (!string.IsNullOrEmpty(device.PnpClass) && !string.IsNullOrEmpty(c.ResultClass) &&
                     !c.ResultClass.Contains(device.PnpClass, StringComparison.OrdinalIgnoreCase) &&
                     !device.PnpClass.Contains(c.ResultClass, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var score = (c.IsWhql ? 40 : 0) + 30 + (c.ReleaseDate > device.CurrentDate ? 20 : 0);
-                if (score > bestScore) { bestScore = score; best = c; }
+                if (score > bestScore || (score == bestScore && best != null && c.Version > best.Version)) { bestScore = score; best = c; }
             }
             return best;
         }
@@ -266,59 +357,105 @@ namespace OptimizerWpf.Services
         // πραγματικού CDN link από την απάντηση.
         public static async Task<bool> InstallCatalogDriverAsync(CatalogCandidate candidate)
         {
-            // ΑΣΦΑΛΕΙΑ: το πακέτο οδηγού κατεβαίνει, επαληθεύεται (Authenticode) και ΜΕΤΑ εγκαθίσταται elevated (pnputil/wusa) -
-            // σε φάκελο μόνο-Administrators, ώστε να μην αντικατασταθεί ανάμεσα στον έλεγχο και την εγκατάσταση (TOCTOU).
-            var tempDir = SecureStorage.NewPrivateTempDir("DriverCatalog");
+            using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+            LastInstallLog = null;
+            LastInstallProblem = null;
+            LastInstallVersionConfirmed = false;
+            string? tempDir = null;
             try
             {
-                var downloadUrl = await ResolveCatalogDownloadUrlAsync(candidate.UpdateId);
-                if (downloadUrl == null) return false;
-
-                var filePath = Path.Combine(tempDir, Path.GetFileName(new Uri(downloadUrl).LocalPath));
-                var bytes = await Http.GetByteArrayAsync(downloadUrl);
-                await File.WriteAllBytesAsync(filePath, bytes);
-
-                // SHA256 - καταγράφεται στο log ως πρόσθετο, ελέγξιμο ίχνος του τι πραγματικά
-                // κατέβηκε/εγκαταστάθηκε (defense-in-depth πλάι στο Authenticode, δεν αντικαθιστά την
-                // υπογραφή - δεν υπάρχει "γνωστό καλό" hash να συγκριθεί εκ των προτέρων, το Catalog
-                // δεν εκθέτει hashes δημόσια).
-                var sha256 = Convert.ToHexString(SHA256.HashData(bytes));
+                if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
+                    throw new InvalidDataException("Rescan devices before installing this driver.");
+                var downloadUrl = CatalogPackage.Normalize(await ResolveCatalogDownloadUrlAsync(candidate.UpdateId), fromCatalog: true);
+                if (downloadUrl == null) { LastInstallLog = "Unsupported or ambiguous Catalog package (CAB required)."; return InstallFailed("Drv_FailPackage", null); }
+                tempDir = SecureStorage.NewPrivateTempDir("DriverCatalog");
+                var filePath = Path.Combine(tempDir, "driver.cab");
+                var root = Path.GetPathRoot(tempDir)!;
+                if (new DriveInfo(root).AvailableFreeSpace < 3 * CatalogPackage.MaxBytes)
+                    throw new IOException("Insufficient free space for bounded package staging.");
+                var sha256 = await CatalogPackage.DownloadAsync(downloadUrl, filePath);
+                ProtectedOperationJournal.SetTrustedOwner(filePath);
+                if (!SecureStorage.IsProtectedFile(filePath)) throw new IOException("Unprotected driver package.");
                 LastInstallLog = $"{candidate.Title} · SHA256: {sha256}";
+                if (!await VerifyAuthenticodeAsync(filePath)) { LastInstallLog += " · Signature not verified"; return InstallFailed("Drv_FailSignature", "SHA256 " + sha256); }
 
-                // Επαλήθευση Authenticode ΠΡΙΝ την εγκατάσταση - το .NET δεν έχει καθαρό, ενσωματωμένο
-                // API ισοδύναμο του Get-AuthenticodeSignature (θα χρειαζόταν P/Invoke WinVerifyTrust) -
-                // shell out στο ΙΔΙΟ cmdlet που χρησιμοποιεί το PowerShell, ίδιο μοτίβο με τα υπόλοιπα
-                // σημεία της εφαρμογής που στηρίζονται σε PowerShell-only λειτουργικότητα.
-                if (!await VerifyAuthenticodeAsync(filePath)) return false;
+                using (var cabinet = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    CatalogPackage.ValidateCabinet(cabinet);
+                var extractPath = Path.Combine(tempDir, "extracted");
+                SecureStorage.SecureDirectory(extractPath);
+                int expand = await RunCatalogCommandAsync("expand.exe", filePath, "-F:*", extractPath);
+                if (expand != 0) { LastInstallLog += " · CAB extraction failed"; return InstallFailed("Drv_FailContent", "expand " + expand); }
+                var inf = CatalogPackage.SelectInf(extractPath, candidate.HardwareId);
+                if (inf == null) { LastInstallLog += " · No unique exact hardware-ID INF"; return InstallFailed("Drv_FailContent", candidate.HardwareId); }
 
-                if (filePath.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
+                // Recheck the selected device is still present and the
+                // candidate is newer. Do not rely solely on cached metadata.
+                var devices = await GetSystemDevicesAsync();
+                if (!CatalogTargetStillEligible(candidate, devices))
                 {
-                    var extractPath = Path.Combine(tempDir, "extracted");
-                    Directory.CreateDirectory(extractPath);
-                    using var expand = Process.Start(new ProcessStartInfo("expand.exe", $"\"{filePath}\" -F:* \"{extractPath}\"")
-                    { UseShellExecute = false, CreateNoWindow = true });
-                    expand?.WaitForExit();
-                    if (expand?.ExitCode != 0) return false;
-
-                    using var pnputil = Process.Start(new ProcessStartInfo("pnputil.exe", $"/add-driver \"{extractPath}\\*.inf\" /subdirs /install")
-                    { UseShellExecute = false, CreateNoWindow = true });
-                    pnputil?.WaitForExit();
-                    return pnputil?.ExitCode == 0;
+                    LastInstallLog += " · Device/version no longer eligible";
+                    return InstallFailed("Drv_FailDevice", candidate.DeviceName);
                 }
-
-                // .msu ή άλλος τύπος πακέτου - wusa.exe είναι ο επίσημος εγκαταστάτης για .msu.
-                using var wusa = Process.Start(new ProcessStartInfo("wusa.exe", $"\"{filePath}\" /quiet /norestart") { UseShellExecute = false, CreateNoWindow = true });
-                wusa?.WaitForExit();
-                return wusa?.ExitCode == 0;
+                int install = await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install");
+                LastInstallLog += " · PnPUtil exit " + install +
+                    (install == 3010 ? " (restart required)" : "");
+                if (install is not (0 or 3010)) return InstallFailed("Drv_FailInstall", "PnPUtil " + install);
+                if (install == 3010) WingetService.RestartRequiredAfterUpdates = true;
+                // Acceptance is distinct from active version. A reboot or Windows
+                // ranking may defer or prevent activation.
+                try
+                {
+                    var after = await GetSystemDevicesAsync();
+                    var active = after.Where(d => string.Equals(d.DeviceInstanceId, candidate.DeviceInstanceId,
+                        StringComparison.OrdinalIgnoreCase)).ToArray();
+                    LastInstallVersionConfirmed = active.Length == 1 && active[0].CurrentVersion == candidate.Version;
+                    LastInstallLog += LastInstallVersionConfirmed
+                        ? " · Selected device reports requested version"
+                        : " · Accepted; active version not verified";
+                }
+                catch { LastInstallLog += " · Accepted; active version readback unavailable"; }
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LastInstallLog = (LastInstallLog ?? "Catalog installation") + " · " + ex.Message;
+                LastInstallProblem = UserError.Text(ex);
                 return false;
             }
             finally
             {
-                try { Directory.Delete(tempDir, true); } catch { }
+                if (tempDir != null) try { Directory.Delete(tempDir, true); } catch { }
             }
+        }
+
+        internal static bool CatalogTargetStillEligible(CatalogCandidate candidate, IReadOnlyList<PnpDeviceInfo> devices)
+        {
+            if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId)) return false;
+            var matching = devices.Where(d => string.Equals(d.HardwareId, candidate.HardwareId,
+                StringComparison.OrdinalIgnoreCase)).ToArray();
+            // PnPUtil can affect several matching devices. Refuse ambiguous
+            // instance identity or unknown/equal/newer versions in this set.
+            return matching.Count(d => string.Equals(d.DeviceInstanceId, candidate.DeviceInstanceId,
+                StringComparison.OrdinalIgnoreCase)) == 1 &&
+                matching.All(d => ValidDeviceIdentity(d.DeviceInstanceId) &&
+                    KnownDriverVersion(d.CurrentVersion) && candidate.Version > d.CurrentVersion);
+        }
+
+        private static async Task<int> RunCatalogCommandAsync(string executable, params string[] arguments)
+        {
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, executable))
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var arg in arguments) start.ArgumentList.Add(arg);
+            using var child = Process.Start(start) ?? throw new IOException("Cannot start " + executable);
+            var stdout = HealthCleanupService.ReadBoundedOutputAsync(child.StandardOutput, 32768);
+            var stderr = HealthCleanupService.ReadBoundedOutputAsync(child.StandardError, 4096);
+            // Do not kill a running driver installation on an arbitrary deadline.
+            await child.WaitForExitAsync();
+            await Task.WhenAll(stdout, stderr);
+            return child.ExitCode;
         }
 
         private static async Task<string?> ResolveCatalogDownloadUrlAsync(string updateId)
@@ -326,36 +463,75 @@ namespace OptimizerWpf.Services
             // Το updateId μπαίνει σε σώμα JSON/form: δέχεται μόνο GUID (προστασία από injection, π.χ. από παραποιημένη cache στο δίσκο).
             if (!Guid.TryParseExact(updateId, "D", out _)) return null;
             var body = $"updateIDs=[{{\"size\":0,\"updateID\":\"{updateId}\",\"uidInfo\":\"{updateId}\"}}]";
-            var content = new StringContent(Uri.UnescapeDataString(body));
+            using var content = new StringContent(Uri.UnescapeDataString(body));
             content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/x-www-form-urlencoded");
-            using var response = await Http.PostAsync("https://www.catalog.update.microsoft.com/DownloadDialog.aspx", content);
-            var html = await response.Content.ReadAsStringAsync();
-            html = html.Replace("www.download.windowsupdate", "download.windowsupdate");
-            var match = Regex.Match(html, @"(https?://(?:dl\.delivery\.mp\.microsoft\.com|(?:catalog\.s\.)?download\.windowsupdate\.com)/[^'""]*)");
-            return match.Success ? match.Groups[1].Value : null;
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://www.catalog.update.microsoft.com/DownloadDialog.aspx") { Content = content };
+            request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            var html = await ReadCatalogHtmlAsync(request, CancellationToken.None);
+            var urls = Regex.Matches(html, @"(https?://(?:dl\.delivery\.mp\.microsoft\.com|(?:catalog\.s\.|www\.)?download\.windowsupdate\.com)/[^'""]*)", RegexOptions.None, TimeSpan.FromSeconds(2))
+                .Select(m => CatalogPackage.Normalize(System.Net.WebUtility.HtmlDecode(m.Groups[1].Value), fromCatalog: true))
+                .Where(u => u != null).Select(u => u!.AbsoluteUri).Distinct(StringComparer.Ordinal).ToArray();
+            return urls.Length == 1 ? urls[0] : null;
         }
 
-        // 7.0.0 (security review): the catalog download URL may be plain http, so a "Valid" signature from ANY publisher is not enough;
-        // require a valid signature whose signer is Microsoft (Windows Update / WHQL packages).
+        // Require Valid Authenticode AND the actual organization attribute of
+        // the signer certificate. Do not split a formatted DN on commas:
+        // a quoted common name may itself contain a fake organization string.
         internal static bool IsTrustedMicrosoftSignature(string? output)
         {
-            var parts = (output ?? "").Trim().Split('|', 2);
-            return parts.Length == 2 && parts[0] == "Valid" &&
-                parts[1].Split(',').Any(p => p.Trim().Equals("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrWhiteSpace(output) || output.Length > 16384) return false;
+            var parts = output.Trim().Split('|', 2);
+            if (parts.Length != 2 || parts[0] != "Valid") return false;
+            try
+            {
+                var subject = new AsnReader(Convert.FromBase64String(parts[1]), AsnEncodingRules.DER);
+                var sequence = subject.ReadSequence();
+                int organizations = 0;
+                bool matched = false;
+                while (sequence.HasData)
+                {
+                    var rdn = sequence.ReadSetOf();
+                    while (rdn.HasData)
+                    {
+                        var attribute = rdn.ReadSequence();
+                        var oid = attribute.ReadObjectIdentifier();
+                        if (oid == "2.5.4.10")
+                        {
+                            organizations++;
+                            var tag = attribute.PeekTag();
+                            if (tag.TagClass != TagClass.Universal ||
+                                (tag.TagValue != (int)UniversalTagNumber.UTF8String &&
+                                 tag.TagValue != (int)UniversalTagNumber.PrintableString &&
+                                 tag.TagValue != (int)UniversalTagNumber.BMPString)) return false;
+                            matched = string.Equals(attribute.ReadCharacterString((UniversalTagNumber)tag.TagValue),
+                                "Microsoft Corporation", StringComparison.OrdinalIgnoreCase);
+                        }
+                        else attribute.ReadEncodedValue();
+                        attribute.ThrowIfNotEmpty();
+                    }
+                }
+                subject.ThrowIfNotEmpty();
+                return organizations == 1 && matched;
+            }
+            catch (Exception ex) when (ex is FormatException or AsnContentException or ArgumentException)
+            { return false; }
         }
 
         private static async Task<bool> VerifyAuthenticodeAsync(string filePath)
         {
-            var psi = new ProcessStartInfo("powershell.exe",
-                PowerShellArgs.Command($"$s = Get-AuthenticodeSignature -LiteralPath '{filePath.Replace("'", "''")}'; \"$($s.Status)|$($s.SignerCertificate.Subject)\""))
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return IsTrustedMicrosoftSignature(output);
+            var script = $"$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath '{filePath.Replace("'", "''")}'; " +
+                "if ($s.Status -ne 'Valid' -or $null -eq $s.SignerCertificate) { exit 1 }; " +
+                "'Valid|' + [Convert]::ToBase64String($s.SignerCertificate.SubjectName.RawData)";
+            // Read-only signature check through the shared bounded query runner.
+            var query = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(script, TimeSpan.FromSeconds(45), 16384);
+            return query.Success && IsTrustedMicrosoftSignature(query.Output);
         }
-        public static async Task<DriverScanResult> ScanAsync()
+
+        public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
+        internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct), priority, ct);
+
+        private static async Task<DriverScanResult> ScanCoreAsync(CancellationToken ct)
         {
             const string script = @"
 $ErrorActionPreference = 'Continue'
@@ -373,14 +549,16 @@ foreach ($p in @(
 }
 
 $updates = @()
+$scanSucceeded = $false
 if (-not $policyBlocked) {
     try {
         $session = New-Object -ComObject Microsoft.Update.Session
         $searcher = $session.CreateUpdateSearcher()
-        $result = $searcher.Search(""IsInstalled=0 and Type='Driver'"")
+        $result = $searcher.Search(""IsInstalled=0 and IsHidden=0 and Type='Driver'"")
         foreach ($u in $result.Updates) {
             $updates += [PSCustomObject]@{
                 UpdateId     = $u.Identity.UpdateID
+                Revision     = $u.Identity.RevisionNumber
                 Title        = $u.Title
                 DriverClass  = $u.DriverClass
                 Manufacturer = $u.DriverManufacturer
@@ -388,35 +566,51 @@ if (-not $policyBlocked) {
                 Date         = if ($u.DriverVerDate) { $u.DriverVerDate.ToString('yyyy-MM-dd') } else { $null }
             }
         }
+        $scanSucceeded = ($result.ResultCode -eq 2)
     } catch {}
 }
 
-[PSCustomObject]@{ PolicyBlocked = $policyBlocked; Updates = @($updates) } | ConvertTo-Json -Depth 4 -Compress
+[PSCustomObject]@{ PolicyBlocked = $policyBlocked; ScanSucceeded = $scanSucceeded; Updates = @($updates) } | ConvertTo-Json -Depth 4 -Compress
 ";
-            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3));
-            if (string.IsNullOrWhiteSpace(output)) return new DriverScanResult(false, Array.Empty<DriverUpdate>());
+            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3), ct);
+            ct.ThrowIfCancellationRequested();
+            return ParseDriverScan(output);
+        }
 
+        internal static DriverScanResult ParseDriverScan(string output)
+        {
+            static DriverScanResult Unknown() => new(false, Array.Empty<DriverUpdate>()) { ScanSucceeded = false };
+            if (string.IsNullOrWhiteSpace(output)) return Unknown();
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
                 var policyBlocked = root.GetProperty("PolicyBlocked").GetBoolean();
+                var succeeded = root.GetProperty("ScanSucceeded").GetBoolean();
                 var updates = new List<DriverUpdate>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var u in root.GetProperty("Updates").EnumerateArray())
                 {
-                    updates.Add(new DriverUpdate(
+                    var update = new DriverUpdate(
                         u.GetProperty("UpdateId").GetString() ?? "",
                         u.GetProperty("Title").GetString() ?? "",
                         u.TryGetProperty("DriverClass", out var dc) ? dc.GetString() : null,
                         u.TryGetProperty("Manufacturer", out var mf) ? mf.GetString() : null,
                         u.TryGetProperty("Model", out var md) ? md.GetString() : null,
-                        u.TryGetProperty("Date", out var dt) ? dt.GetString() : null));
+                        u.TryGetProperty("Date", out var dt) ? dt.GetString() : null)
+                    { Revision = u.GetProperty("Revision").GetInt32() };
+                    if (!WindowsUpdateService.TryParseRowId(update.RowId, out _, out _) || string.IsNullOrWhiteSpace(update.Title))
+                    { succeeded = false; continue; }
+                    if (!seen.Add(update.RowId)) { succeeded = false; ambiguous.Add(update.RowId); continue; }
+                    updates.Add(update);
                 }
-                return new DriverScanResult(policyBlocked, updates);
+                updates.RemoveAll(update => ambiguous.Contains(update.RowId));
+                return new DriverScanResult(policyBlocked, policyBlocked ? Array.Empty<DriverUpdate>() : updates)
+                    { ScanSucceeded = succeeded && !policyBlocked };
             }
-            catch (JsonException)
-            {
-                return new DriverScanResult(false, Array.Empty<DriverUpdate>());
-            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
+            { return Unknown(); }
         }
 
         // "Νεότερο" πάντα με ημερομηνίες (yyyy-MM-dd) - ίδια λογική με το Complete-DriverScan του ps1
@@ -460,9 +654,12 @@ if (-not $policyBlocked) {
         // τοπικό index - αντίκειτο στο "ΚΑΝΕΝΑ αυτόματο install" που ισχυριζόταν το UI. Χωρίς το flag,
         // το SDIO τρέχει αυστηρά scan-only (συγκρίνει έναντι ΚΕΝΟΥ τοπικού index, άρα πάντα Sum:0/
         // HasDriverPacks=false) - καμία λήψη/εγκατάσταση καμίας μορφής χωρίς ρητή ενέργεια χρήστη.
-        public static async Task<VendorScanResult> ScanVendorSourcesAsync()
+        public static Task<VendorScanResult> ScanVendorSourcesAsync(CancellationToken ct = default) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanVendorSourcesCoreAsync(ct), ct: ct);
+
+        private static async Task<VendorScanResult> ScanVendorSourcesCoreAsync(CancellationToken ct)
         {
-            const string script = @"
+            const string template = @"
 $ErrorActionPreference = 'Continue'
 $installed = @()
 try {
@@ -578,7 +775,10 @@ try {
             } catch {
                 $dellResult = [PSCustomObject]@{ Installed = $true; Updates = @(); Error = $_.Exception.Message }
             } finally {
-                if (Test-Path $dcuReportDir) { Remove-Item -Path $dcuReportDir -Recurse -Force -ErrorAction SilentlyContinue }
+                # The folder is in the user's temp: remove only our report and the folder if empty.
+                # A recursive delete by an administrator could be redirected through a junction.
+                if (Test-Path -LiteralPath $dcuReportPath) { Remove-Item -LiteralPath $dcuReportPath -Force -ErrorAction SilentlyContinue }
+                try { [System.IO.Directory]::Delete($dcuReportDir) } catch {}
             }
         } else {
             $dellResult = [PSCustomObject]@{ Installed = $false; Updates = @(); Error = $null }
@@ -593,7 +793,9 @@ try {
     if (Test-Path $sdioLinksPath) { $sdioPath = $sdioLinksPath }
     else { $sdioCmd = Get-Command 'sdio.exe' -ErrorAction SilentlyContinue; if ($sdioCmd) { $sdioPath = $sdioCmd.Source } }
     if ($sdioPath) {
-        $sdioOutDir = Join-Path $env:TEMP ""OptimizerSDIO_$([guid]::NewGuid().ToString('N'))""
+        $sdioBase = '__SDIO_BASE__'
+        if (-not $sdioBase) { throw 'Protected report storage is unavailable.' }
+        $sdioOutDir = Join-Path $sdioBase ""SDIO_$([guid]::NewGuid().ToString('N'))""
         New-Item -ItemType Directory -Path $sdioOutDir -Force | Out-Null
         try {
             $sdioArgs = ""-nogui -autoclose -nostamp -output_dir:`""$sdioOutDir`"" -log_dir:`""$sdioOutDir`""""
@@ -651,13 +853,33 @@ try {
 
 [PSCustomObject]@{ AmdResults = @($amdResults); NvidiaResults = @($nvidiaResults); DellResult = $dellResult; SdioResult = $sdioResult; OemResult = $oemResult } | ConvertTo-Json -Depth 6 -Compress
 ";
-            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12));
+            var script = template.Replace("__SDIO_BASE__", SdioReportBase().Replace("'", "''"));
+            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12), ct);
+            ct.ThrowIfCancellationRequested();
+            return ParseVendorScan(output);
+        }
+
+        // SDIO runs elevated and writes its logs here; empty means it is skipped.
+        private static string SdioReportBase()
+        {
+            try
+            {
+                var dir = Path.Combine(SecureStorage.RootDir, "SdioReports");
+                SecureStorage.SecureDirectory(dir);
+                return dir;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+        }
+
+        internal static VendorScanResult ParseVendorScan(string output)
+        {
             var empty = new VendorScanResult(Array.Empty<AmdDriverInfo>(), Array.Empty<NvidiaDriverInfo>(), null, null, null);
             if (string.IsNullOrWhiteSpace(output)) return empty;
 
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
 
                 var amd = new List<AmdDriverInfo>();
                 foreach (var a in root.GetProperty("AmdResults").EnumerateArray())
@@ -710,93 +932,180 @@ try {
                         or.GetProperty("OemName").GetString() ?? "",
                         or.TryGetProperty("LenovoPackageCount", out var lpc) && lpc.ValueKind == JsonValueKind.Number ? lpc.GetInt32() : null);
 
-                return new VendorScanResult(amd, nvidia, dell, sdio, oem);
+                return new VendorScanResult(amd, nvidia, dell, sdio, oem) { ResponseParsed = true };
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
             {
                 return empty;
             }
         }
 
-        // Ξεχωριστή background διεργασία ανά driver, ίδιο με το ps1 original - δεν περιμένει να
-        // ολοκληρωθεί (η λήψη+εγκατάσταση μέσω Windows Update μπορεί να πάρει αρκετά λεπτά).
-        // 6.9.0: έκδοση που ΠΕΡΙΜΕΝΕΙ το αποτέλεσμα (η InstallInBackground παρακάτω δεν επέστρεφε ποτέ τίποτα - η γραμμή κατάστασης έμενε «παγωμένη»).
-        public static async Task<bool> InstallAndWaitAsync(string updateId, CancellationToken ct = default)
+        // Await the exact WUA driver result; no detached installation route.
+        public static async Task<bool> InstallAndWaitAsync(string rowId, CancellationToken ct = default)
         {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(updateId ?? "", "^[0-9a-fA-F-]{36}$")) return false;
-            var script = $@"
-$ErrorActionPreference = 'Stop'
-try {{
-    $session = New-Object -ComObject Microsoft.Update.Session
-    $result = $session.CreateUpdateSearcher().Search(""UpdateID='{updateId}'"")
-    if ($result.Updates.Count -eq 0) {{ exit 1 }}
-    $toInstall = New-Object -ComObject Microsoft.Update.UpdateColl
-    $toInstall.Add($result.Updates.Item(0)) | Out-Null
-    $downloader = $session.CreateUpdateDownloader(); $downloader.Updates = $toInstall; $downloader.Download() | Out-Null
-    $installer = $session.CreateUpdateInstaller(); $installer.Updates = $toInstall
-    $r = $installer.Install()
-    if ($r.ResultCode -eq 2 -or $r.ResultCode -eq 3) {{ exit 0 }} else {{ exit 2 }}
-}} catch {{ exit 3 }}
-";
-            var psi = new ProcessStartInfo("powershell.exe", PowerShellArgs.Command(script, hidden: true)) { UseShellExecute = false, CreateNoWindow = true };
-            using var p = Process.Start(psi);
-            if (p == null) return false;
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromMinutes(60));
-            try { await p.WaitForExitAsync(cts.Token); }
-            catch (OperationCanceledException) { try { p.Kill(true); } catch { } return false; }
-            return p.ExitCode == 0;
+            LastInstallProblem = null;
+            var result = await WindowsUpdateService.InstallDriverAsync(rowId, ct);
+            if (result.RebootRequired) WingetService.RestartRequiredAfterUpdates = true;
+            if (result.Ok) return true;
+            Trace.TraceWarning("WUA driver: " + result.Error);
+            return InstallFailed("Drv_FailInstall", result.Error);
         }
 
         // 6.9.1: αντίγραφο των τρεχόντων οδηγών τρίτων (pnputil /export-driver) σε φάκελο με timestamp ΠΡΙΝ από κάθε εγκατάσταση οδηγού· κρατούνται τα 3 τελευταία.
         public static async Task<string?> ExportCurrentDriversAsync()
         {
+            using var lease = await GearWinCore.EnterAsync(CoreWork.Backup);
             try
             {
                 var rootDir = Path.Combine(SecureStorage.RootDir, "DriverExports");
                 SecureStorage.SecureDirectory(rootDir);
-                var dest = Path.Combine(rootDir, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                Directory.CreateDirectory(dest);
-                var ok = await RunProcessAsync("pnputil.exe", "/export-driver * " + BS_Q + dest + BS_Q, TimeSpan.FromMinutes(20));
-                foreach (var old in Directory.GetDirectories(rootDir).OrderByDescending(d => d).Skip(3))
-                    try { Directory.Delete(old, true); } catch { }
-                return ok ? dest : null;
+                // Retain prior backups, including incomplete/legacy folders. Never
+                // recursively delete an arbitrary directory merely because it is old.
+                if (Directory.EnumerateDirectories(rootDir).Take(32).Count() >= 32) return null;
+                var dest = Path.Combine(rootDir, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+                SecureStorage.SecureDirectory(dest);
+                int code = await RunCatalogCommandAsync("pnputil.exe", "/export-driver", "*", dest);
+                // No proof of a bootable or complete backup: require actual INF
+                // output before allowing this export to serve as a precondition.
+                return code == 0 && ReadDriverInfFiles(dest).Count > 0 ? dest : null;
             }
             catch { return null; }
         }
         private const string BS_Q = "\"";
 
-        public static void InstallInBackground(string updateId)
-        {
-            var script = $@"
-$ErrorActionPreference = 'Continue'
-try {{
-    $session = New-Object -ComObject Microsoft.Update.Session
-    $searcher = $session.CreateUpdateSearcher()
-    $result = $searcher.Search(""UpdateID='{updateId}'"")
-    if ($result.Updates.Count -eq 0) {{ exit 1 }}
-    $toInstall = New-Object -ComObject Microsoft.Update.UpdateColl
-    $toInstall.Add($result.Updates.Item(0)) | Out-Null
-    $downloader = $session.CreateUpdateDownloader()
-    $downloader.Updates = $toInstall
-    $downloader.Download() | Out-Null
-    $installer = $session.CreateUpdateInstaller()
-    $installer.Updates = $toInstall
-    $installer.Install() | Out-Null
-}} catch {{}}
-";
-            RunPowerShellScriptDetached(script);
-        }
+        internal static bool DriverBackupReady(bool restorePoint, string? exportPath) =>
+            restorePoint && !string.IsNullOrWhiteSpace(exportPath);
 
         // DISM Export-Driver - εξάγει ΟΛΟΥΣ τους οδηγούς τρίτων κατασκευαστών (ΟΧΙ τους εργοστασιακούς
         // Windows) σε φάκελο. Ίδιος μηχανισμός με καθιερωμένα εργαλεία δημιουργίας αντιγράφων οδηγών.
         public static Task<bool> BackupAsync(string destinationPath) =>
-            RunProcessAsync("dism.exe", $"/Online /Export-Driver /Destination:\"{destinationPath}\"", TimeSpan.FromMinutes(10));
+            GearWinCore.RunAsync(CoreWork.Backup, async () =>
+            {
+                string? stage = null;
+                try
+                {
+                    if (!Path.IsPathFullyQualified(destinationPath)) return false;
+                    var destination = Path.GetFullPath(destinationPath);
+                    var parent = Path.GetDirectoryName(destination);
+                    if (parent == null || !MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true) ||
+                        Directory.Exists(destination) || File.Exists(destination)) return false;
+                    var candidate = destination + "." + Guid.NewGuid().ToString("N") + ".incomplete";
+                    if (Directory.Exists(candidate) || File.Exists(candidate)) return false;
+                    Directory.CreateDirectory(candidate);
+                    stage = candidate;
+                    if (await RunCatalogCommandAsync("pnputil.exe", "/export-driver", "*", stage) != 0 ||
+                        ReadDriverInfFiles(stage).Count == 0) return false;
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true) ||
+                        !MaintenancePaths.IsOrdinaryLocalPath(stage, allowRemovable: true)) return false;
+                    DriverBackupManifest.Write(stage);
+                    Directory.Move(stage, destination);
+                    return true;
+                }
+                catch { return false; }
+                // Failed exports intentionally remain visibly incomplete for review.
+            });
 
-        // pnputil - εγκαθιστά ξανά όλους τους οδηγούς από φάκελο αντιγράφου. Απαιτεί δικαιώματα
-        // διαχειριστή (ήδη διαθέσιμα - βλ. app.manifest).
-        public static Task<bool> RestoreAsync(string sourcePath) =>
-            RunProcessAsync("pnputil.exe", $"/add-driver \"{sourcePath}\\*.inf\" /subdirs /install", TimeSpan.FromMinutes(10));
+        private static IReadOnlyList<string> ReadDriverInfFiles(string root)
+        {
+            if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
+                throw new IOException("Driver folder is not an ordinary local path.");
+            var files = new List<string>();
+            var pending = new Stack<string>();
+            pending.Push(root);
+            int entries = 0;
+            while (pending.TryPop(out var dir))
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(dir, allowRemovable: true))
+                    throw new IOException("Redirected driver directory.");
+                foreach (var item in Directory.EnumerateFileSystemEntries(dir))
+                {
+                    if (++entries > 100000 || !MaintenancePaths.IsOrdinaryLocalPath(item, allowRemovable: true))
+                        throw new IOException("Invalid or oversized driver folder.");
+                    if ((File.GetAttributes(item) & FileAttributes.Directory) != 0) pending.Push(item);
+                    else if (Path.GetExtension(item).Equals(".inf", StringComparison.OrdinalIgnoreCase) && new FileInfo(item).Length > 0)
+                        files.Add(item);
+                }
+            }
+            return files;
+        }
+
+        // Driver restoration remains explicit and Windows enforces its own driver
+        // trust/ranking policy. Back up the current state before touching the store.
+        public sealed record DriverRestoreResult(bool Ran, bool Rejected, int Applied, int Unchanged, int Failed, bool RestartRequired)
+        {
+            public bool Success => Ran && Failed == 0;
+            internal static readonly DriverRestoreResult NotRun = new(false, false, 0, 0, 0, false);
+        }
+
+        // PnPUtil: 259 means the package was accepted and no device needed it.
+        internal static DriverRestoreResult Tally(IEnumerable<int> exitCodes)
+        {
+            int applied = 0, unchanged = 0, failed = 0;
+            bool restart = false;
+            foreach (var code in exitCodes)
+            {
+                if (code is 0 or 3010 or 1641) { applied++; restart |= code != 0; }
+                else if (code == 259) unchanged++;
+                else failed++;
+            }
+            return new DriverRestoreResult(applied + unchanged + failed > 0, false, applied, unchanged, failed, restart);
+        }
+
+        public static async Task<DriverRestoreResult> RestoreAsync(string sourcePath)
+        {
+            var codes = new List<int>();
+            try
+            {
+                if (!Path.IsPathFullyQualified(sourcePath)) return DriverRestoreResult.NotRun;
+                var source = Path.GetFullPath(sourcePath);
+                if (Path.GetFileName(Path.TrimEndingDirectorySeparator(source)).EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase))
+                    return DriverRestoreResult.NotRun;
+                var initial = ReadDriverInfFiles(source);
+                if (initial.Count == 0) return DriverRestoreResult.NotRun;
+                var initialDigest = DriverBackupManifest.ManifestDigest(source);
+                var initialManifest = DriverBackupManifest.Verify(source);
+                if (initialManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
+                if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
+                    string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
+                using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+                var actual = ReadDriverInfFiles(source);
+                if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return DriverRestoreResult.NotRun;
+                // Re-verify under the lease; one failing package must not hide the others.
+                var actualManifest = DriverBackupManifest.Verify(source);
+                if (actualManifest != initialManifest || actualManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
+                if (DriverBackupManifest.ManifestDigest(source) != initialDigest)
+                    return DriverRestoreResult.NotRun with { Rejected = true };
+                var stage = SecureStorage.NewPrivateTempDir("driver_restore", administratorsOnly: true);
+                try
+                {
+                    await Task.Run(() => DriverBackupManifest.CopyToProtectedStage(source, stage, initialManifest, initialDigest));
+                    var staged = ReadDriverInfFiles(stage);
+                    var expectedNames = actual.Select(p => Path.GetRelativePath(source, p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (!expectedNames.SetEquals(staged.Select(p => Path.GetRelativePath(stage, p))))
+                        return DriverRestoreResult.NotRun with { Rejected = true };
+                    foreach (var inf in staged)
+                    {
+                        if (!SecureStorage.IsProtectedFile(inf)) { codes.Add(-1); continue; }
+                        codes.Add(await RunCatalogCommandAsync("pnputil.exe", "/add-driver", inf, "/install"));
+                    }
+                }
+                finally
+                {
+                    try { if (SecureStorage.IsDirectoryAdminOnlyWritable(stage)) Directory.Delete(stage, true); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                return Tally(codes); // tool completion, not proof every device changed driver
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name);
+                codes.Add(-1);
+                return codes.Count > 1 ? Tally(codes) : DriverRestoreResult.NotRun;
+            }
+        }
 
         // Get-WindowsDriver (DISM cmdlet, ΟΧΙ ανάλυση κειμένου pnputil - το τελευταίο είναι localized
         // ανά γλώσσα Windows, ήδη προκάλεσε bug αλλού στο ps1 original). Φιλτράρει Inbox=false (ΜΟΝΟ
@@ -804,44 +1113,84 @@ try {{
         public static async Task<IReadOnlyList<DriverStoreEntry>> ScanStoreAsync()
         {
             const string script = @"
-$ErrorActionPreference = 'Continue'
-$drivers = Get-WindowsDriver -Online -ErrorAction SilentlyContinue | Where-Object { -not $_.Inbox }
+$ErrorActionPreference = 'Stop'
+$drivers = Get-WindowsDriver -Online -ErrorAction Stop | Where-Object { -not $_.Inbox }
 # WMT 6.6: πακέτο ""σε χρήση"" = το InfName που είναι δεσμευμένο σε κάποια συσκευή (Win32_PnPSignedDriver).
 $inUse = @{}
-Get-CimInstance Win32_PnPSignedDriver -ErrorAction SilentlyContinue | ForEach-Object { if ($_.InfName) { $inUse[([string]$_.InfName).ToLowerInvariant()] = 1 } }
+$bindings = @(Get-CimInstance Win32_PnPSignedDriver -ErrorAction Stop)
+if ($bindings.Count -eq 0) { throw 'Driver usage inventory unavailable' }
+$bindings | ForEach-Object { if ($_.InfName) { $inUse[([string]$_.InfName).ToLowerInvariant()] = 1 } }
 $result = @($drivers | ForEach-Object {
     [PSCustomObject]@{
         Driver           = $_.Driver
         OriginalFileName = [System.IO.Path]::GetFileName($_.OriginalFileName)
-        Version          = $_.Version
+        Version          = [string]$_.Version
+        ProviderName     = [string]$_.ProviderName
         Date             = if ($_.Date) { $_.Date.ToString('yyyy-MM-dd') } else { $null }
         ClassName        = $_.ClassName
         InUse            = $inUse.ContainsKey(([string]$_.Driver).ToLowerInvariant())
     }
 })
-$result | ConvertTo-Json -Depth 4 -Compress
+ConvertTo-Json -InputObject $result -Depth 4 -Compress
 ";
             var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(3));
+            if (string.IsNullOrWhiteSpace(output)) throw new IOException("Driver inventory unavailable.");
+            var rows = ParseStoreInventory(output);
+            if (rows.Count == 0 && output.Trim() != "[]")
+                throw new IOException("Driver inventory invalid or unavailable.");
+            return await Task.Run(() => (IReadOnlyList<DriverStoreEntry>)rows.Select(row =>
+                row with { ModelIdentity = ReadStoreModelIdentity(row.Driver) }).ToArray()).ConfigureAwait(false);
+        }
+
+        private static string? ReadStoreModelIdentity(string oemName)
+        {
+            try
+            {
+                if (!Regex.IsMatch(oemName, @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase)) return null;
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", oemName);
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path)) return null;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length is <= 0 or > 1024 * 1024) return null;
+                using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: true);
+                var buffer = new char[1024 * 1024 + 1];
+                var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                return count >= buffer.Length ? null : CatalogPackage.StoreModelIdentity(new string(buffer, 0, count));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            { return null; }
+        }
+
+        internal static IReadOnlyList<DriverStoreEntry> ParseStoreInventory(string output)
+        {
             if (string.IsNullOrWhiteSpace(output)) return Array.Empty<DriverStoreEntry>();
 
             try
             {
-                var root = JsonDocument.Parse(output).RootElement;
+                using var document = JsonDocument.Parse(output);
+                var root = document.RootElement;
+                if (root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object)) return Array.Empty<DriverStoreEntry>();
                 var entries = new List<DriverStoreEntry>();
                 var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
                 foreach (var d in elements)
                 {
+                    if (d.ValueKind != JsonValueKind.Object || !d.TryGetProperty("InUse", out var usage) ||
+                        usage.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return Array.Empty<DriverStoreEntry>();
                     entries.Add(new DriverStoreEntry(
                         d.GetProperty("Driver").GetString() ?? "",
                         d.GetProperty("OriginalFileName").GetString() ?? "",
                         d.TryGetProperty("Version", out var v) ? v.GetString() : null,
                         d.TryGetProperty("Date", out var dt) ? dt.GetString() : null,
                         d.TryGetProperty("ClassName", out var c) ? c.GetString() : null,
-                        d.TryGetProperty("InUse", out var iu) && iu.ValueKind == JsonValueKind.True));
+                        d.TryGetProperty("InUse", out var iu) && iu.ValueKind == JsonValueKind.True)
+                    { Provider = d.TryGetProperty("ProviderName", out var p) ? p.GetString() : null });
                 }
+                if (entries.Any(e => !System.Text.RegularExpressions.Regex.IsMatch(e.Driver, @"\Aoem\d+\.inf\z", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) ||
+                    entries.Select(e => e.Driver).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
+                    return Array.Empty<DriverStoreEntry>();
                 return entries;
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
             {
                 return Array.Empty<DriverStoreEntry>();
             }
@@ -855,14 +1204,24 @@ $result | ConvertTo-Json -Depth 4 -Compress
         {
             static Version V(string? s) => Version.TryParse(s, out var v) ? v : new Version(0, 0);
             var result = new List<DriverStoreEntry>();
-            foreach (var g in all.GroupBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            // No filename-only fallback: unknown model/provider/class evidence cannot
+            // authorize removal. Keep active packages AND the newest known version.
+            var eligible = all.Where(d => !string.IsNullOrWhiteSpace(d.Provider) &&
+                !string.IsNullOrWhiteSpace(d.Class) && !string.IsNullOrWhiteSpace(d.ModelIdentity) &&
+                Version.TryParse(d.Version, out _) &&
+                DateTime.TryParseExact(d.Date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out _));
+            foreach (var g in eligible.GroupBy(d => (d.Provider!.Trim().ToUpperInvariant(),
+                d.Class!.Trim().ToUpperInvariant(), d.ModelIdentity!)).Where(g => g.Count() > 1))
             {
-                var ordered = g.OrderByDescending(d => d.InUse).ThenByDescending(d => V(d.Version))
-                    .ThenByDescending(d => d.Date ?? "", StringComparer.Ordinal).ToList();
+                var ordered = g.OrderByDescending(d => V(d.Version))
+                    .ThenByDescending(d => d.Date, StringComparer.Ordinal).ToList();
                 var keeper = ordered[0];
                 var info = string.Format(LanguageService.T("Opt_DriverKeptInfo"), keeper.Driver, keeper.Version ?? "?");
                 foreach (var d in ordered.Skip(1))
-                    if (!d.InUse) result.Add(d with { KeptInfo = info });
+                    if (!d.InUse && (V(d.Version) < V(keeper.Version) ||
+                        V(d.Version) == V(keeper.Version) && string.CompareOrdinal(d.Date, keeper.Date) < 0))
+                        result.Add(d with { KeptInfo = info });
             }
             return result;
         }
@@ -877,20 +1236,39 @@ $result | ConvertTo-Json -Depth 4 -Compress
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(driverOemName ?? "", @"^oem\d+\.inf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 return Task.FromResult(false);
-            return RunProcessAsync("pnputil.exe", $"/delete-driver {driverOemName}", TimeSpan.FromMinutes(2));
+            return GearWinCore.RunAsync(CoreWork.SoftwareChange, async () =>
+            {
+                IReadOnlyList<DriverStoreEntry> inventory;
+                try { inventory = await ScanStoreAsync(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+                var matches = SelectOldDrivers(inventory).Where(d => string.Equals(d.Driver, driverOemName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length != 1 || matches[0].InUse) return false;
+                // Never kill servicing on an arbitrary deadline; require fresh inventory readback.
+                int code;
+                try { code = await RunCatalogCommandAsync("pnputil.exe", "/delete-driver", matches[0].Driver); }
+                catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) { return false; }
+                if (code != 0) return false;
+                try { return StoreRemovalVerified(matches[0].Driver, await ScanStoreAsync()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+            });
         }
 
-        private static async Task<string> RunPowerShellScriptAsync(string script, TimeSpan timeout)
+        internal static bool StoreRemovalVerified(string removed, IReadOnlyList<DriverStoreEntry> inventory) =>
+            !inventory.Any(row => string.Equals(row.Driver, removed, StringComparison.OrdinalIgnoreCase));
+
+        private static async Task<string> RunPowerShellScriptAsync(string script, TimeSpan timeout, CancellationToken ct = default)
         {
             // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs) - αρχείο μόνο αν το
             // script ξεπερνά το όριο γραμμής εντολών.
+            ct.ThrowIfCancellationRequested();
             var scriptFile = PowerShellArgs.Fits(script) ? null : SecureStorage.NewPrivateTempFile("ps", ".ps1");
-            if (scriptFile != null) File.WriteAllText(scriptFile, script);
             try
             {
+                if (scriptFile != null) File.WriteAllText(scriptFile, script);
+                ct.ThrowIfCancellationRequested();
                 var psi = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
                     Arguments = scriptFile == null ? PowerShellArgs.Command(script) : $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptFile}\"",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -900,69 +1278,39 @@ $result | ConvertTo-Json -Depth 4 -Compress
                 };
                 using var process = Process.Start(psi);
                 if (process == null) return "";
-                var stdoutTask = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync(); // drain — αλλιώς το PowerShell μπλοκάρει όταν γεμίσει το stderr pipe
-                using var cts = new System.Threading.CancellationTokenSource(timeout);
-                try { await process.WaitForExitAsync(cts.Token); }
-                catch (OperationCanceledException) { try { process.Kill(true); } catch { } return ""; }
-                return await stdoutTask;
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(timeout);
+                var stdout = BoundedProcessOutput.ReadAsync(process.StandardOutput, BoundedProcessOutput.InventoryChars, cts.Token);
+                var stderr = BoundedProcessOutput.ReadAsync(process.StandardError, BoundedProcessOutput.ErrorChars, cts.Token);
+                var pipes = Task.WhenAll(stdout, stderr);
+                try
+                {
+                    await process.WaitForExitAsync(cts.Token);
+                    var output = await pipes.WaitAsync(cts.Token);
+                    ct.ThrowIfCancellationRequested();
+                    if (process.ExitCode != 0 || output[0].Exceeded || output[1].Exceeded || !string.IsNullOrWhiteSpace(output[1].Text))
+                        return "";
+                    return output[0].Text;
+                }
+                catch (OperationCanceledException)
+                {
+                    try { if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); } } catch { }
+                    ct.ThrowIfCancellationRequested();
+                    return "";
+                }
+                catch (IOException) { try { process.Kill(true); } catch { } return ""; }
+                finally
+                {
+                    _ = pipes.ContinueWith(task => { _ = task.Exception; }, System.Threading.CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
             }
             finally
             {
-                if (scriptFile != null) { try { File.Delete(scriptFile); } catch { } }
+                if (scriptFile != null) { try { File.Delete(scriptFile); Directory.Delete(Path.GetDirectoryName(scriptFile)!); } catch { } }
             }
         }
 
-        // Fire-and-forget - χρησιμοποιείται μόνο για την εγκατάσταση driver (μπορεί να πάρει πολλά
-        // λεπτά, δεν χρειάζεται να την περιμένει η εφαρμογή· ο χρήστης βλέπει μόνο ότι ξεκίνησε).
-        private static void RunPowerShellScriptDetached(string script)
-        {
-            // ΑΣΦΑΛΕΙΑ: η εγκατάσταση οδηγού τρέχει elevated - ΟΧΙ script στο %TEMP% (αντικαταστάσιμο από μη-elevated
-            // κώδικα πριν εκτελεστεί), βλ. PowerShellArgs.
-            var scriptFile = PowerShellArgs.Fits(script) ? null : SecureStorage.NewPrivateTempFile("psinstall", ".ps1");
-            if (scriptFile != null) File.WriteAllText(scriptFile, script);
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = scriptFile == null ? PowerShellArgs.Command(script) : $"-NoProfile -ExecutionPolicy Bypass -Command \"& '{scriptFile}'; Remove-Item '{scriptFile}' -Force\"",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                });
-            }
-            catch { }
-        }
-
-        private static async Task<bool> RunProcessAsync(string fileName, string arguments, TimeSpan timeout)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                using var process = Process.Start(psi);
-                if (process == null) return false;
-                // Και τα δύο pipes ήταν redirected αλλά ΠΟΤΕ δεν διαβάζονταν — pnputil/expand/wusa με πολλή έξοδο
-                // μπλόκαραν για πάντα μέχρι το timeout και αναφέρονταν ως αποτυχία.
-                _ = process.StandardOutput.ReadToEndAsync();
-                _ = process.StandardError.ReadToEndAsync();
-                using var cts = new System.Threading.CancellationTokenSource(timeout);
-                try { await process.WaitForExitAsync(cts.Token); }
-                catch (OperationCanceledException) { try { process.Kill(true); } catch { } return false; }
-                return process.ExitCode == 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
     }
 }

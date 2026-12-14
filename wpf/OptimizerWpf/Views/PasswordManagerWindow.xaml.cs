@@ -14,6 +14,8 @@ namespace OptimizerWpf.Views
 
         private readonly ObservableCollection<PasswordRow> _all = new();
         private readonly ObservableCollection<PasswordRow> _filtered = new();
+        private bool _closed;
+        private bool _loadedOnce;
 
         public PasswordManagerWindow()
         {
@@ -22,10 +24,19 @@ namespace OptimizerWpf.Views
             ListCredentials.ItemsSource = _filtered;
             BtnRemoveLock.Visibility = PasswordVaultLock.IsSet ? Visibility.Visible : Visibility.Collapsed;
             // 6.9.0: με ενεργό κλείδωμα ο κωδικός ζητείται ΠΡΙΝ γίνει οποιαδήποτε σάρωση των κωδικών του browser
+            Closed += (_, _) =>
+            {
+                _closed = true;
+                ListCredentials.ItemsSource = null;
+                _filtered.Clear();
+                _all.Clear();
+            };
             Loaded += (_, _) =>
             {
+                if (_closed || _loadedOnce) return;
+                _loadedOnce = true;
                 if (PasswordVaultLock.IsSet && !AskUnlock()) { Close(); return; }
-                _ = ScanAsync();
+                if (!_closed) _ = ScanAsync();
             };
         }
 
@@ -37,9 +48,9 @@ namespace OptimizerWpf.Views
             var dlg = new PasswordPromptDialog(LanguageService.T("PwdMgr_LockBtn"), LanguageService.T("PwdMgr_EnterPassword"), pw =>
             {
                 if (PasswordVaultLock.Verify(pw)) return null;
-                System.Threading.Thread.Sleep(Math.Min(++_attempts, 6) * 400);
+                _attempts++;
                 return LanguageService.T("PwdMgr_WrongPassword");
-            }) { Owner = this };
+            }) { Owner = this, RejectionDelay = () => TimeSpan.FromMilliseconds(Math.Min(_attempts, 6) * 400) };
             return dlg.ShowDialog() == true;
         }
 
@@ -51,7 +62,7 @@ namespace OptimizerWpf.Views
             if (dlg.ShowDialog() != true || !PasswordVaultLock.TrySet(dlg.Value)) return;
             BtnRemoveLock.Visibility = Visibility.Visible;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockSet");
-            StatusService.SetIdle(LanguageService.T("PwdMgr_LockSet"));
+            StatusService.Report(LanguageService.T("PwdMgr_LockSet"));
         }
 
         private void BtnRemoveLock_Click(object sender, RoutedEventArgs e)
@@ -60,7 +71,7 @@ namespace OptimizerWpf.Views
             PasswordVaultLock.Clear();
             BtnRemoveLock.Visibility = Visibility.Collapsed;
             TxtStatus.Text = LanguageService.T("PwdMgr_LockRemoved");
-            StatusService.SetIdle(LanguageService.T("PwdMgr_LockRemoved"));
+            StatusService.Report(LanguageService.T("PwdMgr_LockRemoved"));
         }
 
         // 6.9.0: εξαγωγή όλων των κωδικών σε αρχείο .txt (απλό κείμενο, με προειδοποίηση· αν υπάρχει κλείδωμα ζητείται ξανά ο κωδικός)
@@ -76,27 +87,35 @@ namespace OptimizerWpf.Views
                 var text = PasswordVaultLock.FormatExport(_all.Select(r => new PasswordVaultService.SavedCredential(r.Browser, r.Origin, r.Username, r.Password)), DateTime.Now);
                 System.IO.File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(true));
                 TxtStatus.Text = string.Format(LanguageService.T("PwdMgr_ExportDone"), dlg.FileName);
-                StatusService.SetIdle(LanguageService.T("Ready"));
+                StatusService.Report(LanguageService.T("Ready"));
             }
-            catch (Exception ex) { ThemedMessageBox.Show(ex.Message, LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("PwdMgr_ExportBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private async Task ScanAsync()
         {
             TxtStatus.Text = LanguageService.T("PwdMgr_Scanning");
-            StatusService.SetBusy(LanguageService.T("PwdMgr_Scanning"));
-
-            var (credentials, browsers) = await PasswordVaultService.ScanAllAsync();
-
-            _all.Clear();
-            foreach (var c in credentials.OrderBy(c => c.Origin, StringComparer.OrdinalIgnoreCase))
-                _all.Add(new PasswordRow(c.Browser, c.Origin, c.Username, c.Password));
-            ApplyFilter();
-
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            TxtStatus.Text = _all.Count == 0
-                ? LanguageService.T("PwdMgr_NoneFound")
-                : string.Format(LanguageService.T("PwdMgr_FoundFormat"), _all.Count, string.Join(", ", browsers.Select(b => b.Split(' ')[0]).Distinct()));
+            using var busy = StatusService.BeginScope(LanguageService.T("PwdMgr_Scanning"));
+            try
+            {
+                var (credentials, browsers, protectedCount) = await PasswordVaultService.ScanAllAsync();
+                if (_closed) return;
+                _all.Clear();
+                foreach (var c in credentials.OrderBy(c => c.Origin, StringComparer.OrdinalIgnoreCase))
+                    _all.Add(new PasswordRow(c.Browser, c.Origin, c.Username, c.Password));
+                ApplyFilter();
+                TxtStatus.Text = _all.Count == 0
+                    ? LanguageService.T("PwdMgr_NoneFound")
+                    : string.Format(LanguageService.T("PwdMgr_FoundFormat"), _all.Count, string.Join(", ", browsers.Select(b => b.Split(' ')[0]).Distinct()));
+                if (protectedCount > 0) TxtStatus.Text += " " + string.Format(LanguageService.T("PwdMgr_ProtectedCount"), protectedCount);
+                busy.End(LanguageService.T("Ready"));
+            }
+            catch (Exception)
+            {
+                // Do not publish sensitive exception details.
+                if (!_closed) TxtStatus.Text = LanguageService.T("Opt_ScanFailed");
+                busy.End(LanguageService.T("Opt_ScanFailed"));
+            }
         }
 
         private void ApplyFilter()
@@ -116,14 +135,14 @@ namespace OptimizerWpf.Views
 
         private void BtnToggleReveal_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is System.Windows.Controls.Button { Tag: PasswordRow row }) row.IsRevealed = !row.IsRevealed;
+            if (sender is System.Windows.Controls.Button { Tag: PasswordRow row } && row.HasPassword) row.IsRevealed = !row.IsRevealed;
         }
 
         private void BtnCopyPassword_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not System.Windows.Controls.Button { Tag: PasswordRow row }) return;
+            if (sender is not System.Windows.Controls.Button { Tag: PasswordRow row } || !row.HasPassword) return;
             SecureClipboardService.SetSensitiveText(row.Password);
-            StatusService.SetIdle(LanguageService.T("PwdMgr_Copied"));
+            StatusService.Report(LanguageService.T("PwdMgr_Copied"));
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
@@ -150,14 +169,15 @@ namespace OptimizerWpf.Views
             get => _isRevealed;
             set
             {
-                _isRevealed = value;
+                _isRevealed = value && HasPassword;
                 OnChanged(nameof(IsRevealed));
                 OnChanged(nameof(DisplayPassword));
                 OnChanged(nameof(ToggleLabel));
             }
         }
 
-        public string DisplayPassword => IsRevealed ? Password : new string('•', Math.Min(Math.Max(Password.Length, 6), 14));
+        public bool HasPassword => !string.IsNullOrEmpty(Password);
+        public string DisplayPassword => !HasPassword ? "—" : IsRevealed ? Password : new string('•', 8);
         public string ToggleLabel => IsRevealed ? LanguageService.T("PwdMgr_Hide") : LanguageService.T("PwdMgr_Show");
 
         public event PropertyChangedEventHandler? PropertyChanged;

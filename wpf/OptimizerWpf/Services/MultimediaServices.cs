@@ -120,22 +120,22 @@ namespace OptimizerWpf.Services
         public static bool IsInstalled(IEnumerable<string> installedPackageFullNames, string prefix) =>
             installedPackageFullNames.Any(n => n.StartsWith(prefix + "_", StringComparison.OrdinalIgnoreCase));
 
-        public static IReadOnlyList<(MediaExtension Extension, bool Installed)> Check()
+        internal static bool? PackagePresence(IEnumerable<string> names, string prefix, bool complete) =>
+            IsInstalled(names, prefix) ? true : complete ? false : null;
+
+        public static IReadOnlyList<(MediaExtension Extension, bool? Installed)> Check()
         {
+            // Current-user registration is evidence for the current user;
+            // machine-wide staged packages are not proof of registration.
             var names = new List<string>();
+            bool complete = false;
             try
             {
                 using var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
-                if (k != null) names.AddRange(k.GetSubKeyNames());
+                if (k != null) { names.AddRange(k.GetSubKeyNames()); complete = true; }
             }
             catch { }
-            try
-            {
-                using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications");
-                if (k != null) names.AddRange(k.GetSubKeyNames());
-            }
-            catch { }
-            return Extensions.Select(e => (e, IsInstalled(names, e.PackagePrefix))).ToList();
+            return Extensions.Select(e => (e, PackagePresence(names, e.PackagePrefix, complete))).ToList();
         }
 
         public static string StoreSearchUri(MediaExtension e) => "ms-windows-store://search/?query=" + Uri.EscapeDataString(e.StoreSearch);

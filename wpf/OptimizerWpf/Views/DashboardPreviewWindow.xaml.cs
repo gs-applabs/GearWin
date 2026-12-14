@@ -90,7 +90,7 @@ namespace OptimizerWpf.Views
             SidebarTitleBlock.Visibility = _collapsed ? Visibility.Collapsed : Visibility.Visible;
             TxtTabsGroupLabel.Visibility = _collapsed ? Visibility.Collapsed : Visibility.Visible;
             TxtShortcutsGroupLabel.Visibility = _collapsed ? Visibility.Collapsed : Visibility.Visible;
-            BtnCollapseSidebar.Content = _collapsed ? "»" : "Σύμπτυξη μενού";
+            BtnCollapseSidebar.Content = _collapsed ? "»" : LanguageService.T("Dash_CollapseMenu");
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "ολοκλήρωσέ το και παράδωσέ το") - οι 6 συντομεύσεις ανοίγουν
@@ -159,20 +159,20 @@ namespace OptimizerWpf.Views
             var total = (app ?? 0) + (drv ?? 0);
             if (app == null && drv == null)
             {
-                TxtUpdatesPill.Text = "Έλεγχος ενημερώσεων";
+                TxtUpdatesPill.Text = LanguageService.T("Dash_CheckUpdates");
                 UpdatesInfoBar.IsOpen = false;
             }
             else if (total == 0)
             {
-                TxtUpdatesPill.Text = "Ενημερωμένο";
+                TxtUpdatesPill.Text = LanguageService.T("Dash_UpToDate");
                 UpdatesInfoBar.IsOpen = false;
             }
             else
             {
-                TxtUpdatesPill.Text = $"{total} ενημερώσεις";
+                TxtUpdatesPill.Text = string.Format(LanguageService.T("Dash_UpdateCount"), total);
                 UpdatesInfoBar.Severity = InfoBarSeverity.Informational;
-                UpdatesInfoBar.Title = "Βρέθηκαν ενημερώσεις";
-                UpdatesInfoBar.Message = $"{app ?? 0} εφαρμογές και {drv ?? 0} οδηγοί περιμένουν αναβάθμιση.";
+                UpdatesInfoBar.Title = LanguageService.T("Dash_UpdatesFound");
+                UpdatesInfoBar.Message = string.Format(LanguageService.T("Dash_UpdatesWaiting"), app ?? 0, drv ?? 0);
                 UpdatesInfoBar.IsOpen = true;
             }
         }
@@ -187,15 +187,15 @@ namespace OptimizerWpf.Views
         private async Task BtnReviewUpgradeAsync()
         {
             BtnReviewUpgrade.IsEnabled = false;
-            TxtUpdatesStatus.Text = "Έλεγχος ενημερώσεων λογισμικού (winget)...";
+            TxtUpdatesStatus.Text = LanguageService.T("Dash_ScanningWinget");
             try
             {
                 var results = await WingetService.ScanAsync();
                 UpdatesHubService.ReportAppScan(results.Count);
                 TxtAppUpdateNames.Text = results.Count == 0 ? "" : string.Join(", ", results.Take(4).Select(r => r.Name)) + (results.Count > 4 ? $" +{results.Count - 4}" : "");
-                TxtUpdatesStatus.Text = results.Count == 0 ? "Καμία ενημέρωση λογισμικού." : $"Βρέθηκαν {results.Count} ενημερώσεις λογισμικού.";
+                TxtUpdatesStatus.Text = results.Count == 0 ? LanguageService.T("Dash_NoSoftwareUpdates") : string.Format(LanguageService.T("Dash_SoftwareUpdatesFound"), results.Count);
             }
-            catch (Exception ex) { TxtUpdatesStatus.Text = ex.Message; }
+            catch (Exception ex) { TxtUpdatesStatus.Text = UserError.Text(ex); }
             finally { BtnReviewUpgrade.IsEnabled = true; }
             RenderUpdatesSummary();
         }
@@ -204,12 +204,12 @@ namespace OptimizerWpf.Views
 
         private async Task RefreshHealthAsync()
         {
-            var result = await Task.Run(HealthScoreService.Compute);
-            TxtScore.Text = result.Score.ToString();
+            var result = await HealthScoreService.ComputeAsync();
+            TxtScore.Text = result.DisplayScore;
             var good = (Brush)FindResource("AccentBrush");
             var warn = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
             var bad = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
-            ScoreArc.Data = PcManagerHomeView.BuildArc(result.Score / 100.0, 50, 45.5);
+            ScoreArc.Data = PcManagerHomeView.BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 50, 45.5);
             ScoreArc.Stroke = result.Score >= 80 ? good : result.Score >= 60 ? warn : bad;
 
             bool Has(string fixType) => result.Issues.Any(i => i.FixType == fixType);
@@ -217,12 +217,12 @@ namespace OptimizerWpf.Views
             var drv = UpdatesHubService.DriverUpdatesAvailable;
             var rows = new[]
             {
-                new HealthRowVm("Δίσκος & Αποθήκευση", Has("Storage") ? "Έλεγχος" : "Καλή", Has("Storage") ? warn : good),
-                new HealthRowVm("Ασφάλεια", Has("Defender") ? "Έλεγχος" : Has("DefenderOtherAV") ? "Ενεργό (τρίτο AV)" : "Καλή", Has("Defender") ? bad : good),
-                new HealthRowVm("Εκκίνηση & Υπηρεσίες", Has("Startup") ? "Πολλά στοιχεία" : "Καλή", Has("Startup") ? warn : good),
-                new HealthRowVm("Οδηγοί Συσκευών", drv == null ? "Άγνωστο" : drv == 0 ? "Ενημερωμένοι" : $"{drv} εκκρεμούν", drv is null or 0 ? good : warn),
+                new HealthRowVm(LanguageService.T("Dash_DiskStorage"), Has("Storage") ? LanguageService.T("Dash_Review") : LanguageService.T("Dash_Good"), Has("Storage") ? warn : good),
+                new HealthRowVm(LanguageService.T("Dash_Security"), Has("Defender") ? LanguageService.T("Dash_Review") : Has("DefenderOtherAV") ? LanguageService.T("Dash_ThirdPartyAv") : LanguageService.T("Dash_Good"), Has("Defender") ? bad : good),
+                new HealthRowVm(LanguageService.T("Dash_StartupServices"), Has("Startup") ? LanguageService.T("Dash_ManyItems") : LanguageService.T("Dash_Good"), Has("Startup") ? warn : good),
+                new HealthRowVm(LanguageService.T("Dash_DeviceDrivers"), drv == null ? LanguageService.T("Dash_Unknown") : drv == 0 ? LanguageService.T("Dash_DriversUpToDate") : string.Format(LanguageService.T("Dash_DriversPending"), drv), drv is null or 0 ? good : warn),
             };
-            ListHealthRows.ItemsSource = rows;
+            ListHealthRows.ItemsSource = result.IsComplete ? rows : rows.Select(row => new HealthRowVm(row.Label, LanguageService.T("Dash_RecheckNeeded"), warn)).ToArray();
         }
 
         // ── Καρφιτσωμένες συντομεύσεις ────────────────────────────────────────────────────

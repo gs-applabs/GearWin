@@ -98,6 +98,121 @@ public sealed class ApplicationInventoryTests
         Assert.Equal("vlc", Assert.Single(PackagePlanner.CreatePlan(target, manifest, source)).Candidate?.PackageId);
     }
 
+    [Fact]
+    public void StoreFamilyIdentityIsStableAcrossArchitectureAndSupportsExplicitMapping()
+    {
+        var inventory = new ApplicationInventory(1, "windows", [], []);
+        inventory = ApplicationDiscovery.AddStorePackages(inventory, [
+            ("Vendor.App", "Vendor.App_1.2.3.4_x64__abcdefghijklm"),
+            ("Vendor.App", "Vendor.App_1.2.3.4_arm64__abcdefghijklm"),
+            ("Wrong", "Vendor.App_1.2.3.4_x64__abcdefghijklm")
+        ]);
+        var app = Assert.Single(inventory.Applications);
+        Assert.Equal(InventorySource.WindowsStorePackage, app.Kind);
+        Assert.Equal("Vendor.App_abcdefghijklm", app.Id);
+        Assert.Equal("1.2.3.4", app.Version);
+        Assert.Equal(2, inventory.Warnings.Count);
+        var target = new PackageProfile("linux", "x64", "debian", "13", null, [new(PackageManager.Apt, "apt-get")], null);
+        var manifest = new PackageManifest(1, [
+            new("Example", [new(PackageManager.Apt, "example")],
+                [new(InventorySource.WindowsStorePackage, Id: "VENDOR.APP_ABCDEFGHIJKLM")])
+        ]);
+        Assert.Equal("example", Assert.Single(PackagePlanner.CreatePlan(target, manifest, inventory)).Candidate?.PackageId);
+        Assert.Equal(PlanStatus.Unresolved, Assert.Single(PackagePlanner.CreatePlan(target, new PackageManifest(1, []), inventory)).Status);
+    }
+
+    [Fact]
+    public void StoreSupplementCannotBeAddedToLinuxInventory()
+    {
+        Assert.Throws<ArgumentException>(() => ApplicationDiscovery.AddStorePackages(new ApplicationInventory(1, "linux", [], []), []));
+    }
+
+    [Fact]
+    public void SelectedExecutablesStayManualEvenWithMatchingCatalog()
+    {
+        var source = ApplicationDiscovery.AddSelectedExecutables(new ApplicationInventory(1, "windows", [], []),
+            ["portable.exe", "PORTABLE.EXE", @"C:\\private\\other.exe", "not-an-app.txt"]);
+        var entry = Assert.Single(source.Applications);
+        Assert.Equal("portable.exe", entry.Id);
+        Assert.Equal(2, source.Warnings.Count);
+        var target = new PackageProfile("linux", "x64", "debian", "13", null, [new(PackageManager.Apt, "apt-get")], null);
+        var manifest = new PackageManifest(1, [new("Portable", [new(PackageManager.Apt, "example")],
+            [new(InventorySource.WindowsSelectedExecutable, Id: "portable.exe")])]);
+        var plan = Assert.Single(PackagePlanner.CreatePlan(target, manifest, source));
+        Assert.Equal(PlanStatus.Manual, plan.Status);
+        Assert.Null(plan.Command);
+    }
+
+    [Fact]
+    public void SelectedExecutableCountIsBounded()
+    {
+        var source = ApplicationDiscovery.AddSelectedExecutables(new ApplicationInventory(1, "windows", [], []),
+            Enumerable.Range(0, 101).Select(i => $"app{i}.exe"));
+        Assert.Equal(100, source.Applications.Count);
+        Assert.Equal(2, source.Warnings.Count);
+    }
+
+    [Theory]
+    [InlineData(0, DestinationMatchStatus.NotConfirmed)]
+    [InlineData(1, DestinationMatchStatus.ExplicitIdentityFound)]
+    [InlineData(2, DestinationMatchStatus.MultipleMatches)]
+    public void DestinationComparisonUsesExplicitCatalogIdentityWithoutClaimingPackageVerification(int count, DestinationMatchStatus expected)
+    {
+        var target = new PackageProfile("linux", "x64", "debian", "13", null, [new(PackageManager.Apt, "apt-get")], null);
+        var manifest = new PackageManifest(1, [new("VLC", [new(PackageManager.Apt, "vlc")],
+            [new(InventorySource.WindowsRegistry, Id: "vlc"), new(InventorySource.LinuxDesktop, Id: "vlc.desktop")])]);
+        var source = new ApplicationInventory(1, "windows", [new(InventorySource.WindowsRegistry, "vlc", "VLC")], []);
+        var destination = new ApplicationInventory(1, "linux",
+            Enumerable.Range(0, count).Select(i => new InstalledApplication(InventorySource.LinuxDesktop, "vlc.desktop", "VLC", i.ToString())).ToArray(),
+            ["incomplete"]);
+        var report = MigrationDocuments.CreatePlan(target, manifest, source, destination);
+        var entry = Assert.Single(report.Applications);
+        Assert.Equal(expected, entry.DestinationMatch?.Status);
+        Assert.Null(entry.Verification);
+        Assert.Equal("incomplete", Assert.Single(report.DestinationInventoryWarnings!));
+    }
+
+    [Fact]
+    public void DestinationInventoryOfWrongOsIsRejected()
+    {
+        var target = new PackageProfile("linux", "x64", "debian", null, null, [], null);
+        Assert.Throws<ArgumentException>(() => PackagePlanner.CreatePlan(target, new PackageManifest(1, []),
+            destination: new ApplicationInventory(1, "windows", [], [])));
+    }
+
+    [Fact]
+    public void PackagedAppsKeepStoreAndNonStoreIdentitiesSeparate()
+    {
+        var source = ApplicationDiscovery.AddPackagedApps(new ApplicationInventory(1, "windows", [], []), [
+            ("Vendor.App", "Vendor.App_1.2.3.4_x64__abcdefghijklm", true),
+            ("Vendor.App", "Vendor.App_1.2.3.4_arm64__abcdefghijklm", false)
+        ], incomplete: true);
+        Assert.Equal(2, source.Applications.Count);
+        Assert.Contains(source.Applications, a => a.Kind == InventorySource.WindowsStorePackage);
+        Assert.Contains(source.Applications, a => a.Kind == InventorySource.WindowsPackagedApp);
+        Assert.Equal(2, source.Warnings.Count);
+        var target = new PackageProfile("linux", "x64", "debian", "13", null, [new(PackageManager.Apt, "apt-get")], null);
+        var manifest = new PackageManifest(1, [new("Example", [new(PackageManager.Apt, "example")],
+            [new(InventorySource.WindowsPackagedApp, Id: "VENDOR.APP_ABCDEFGHIJKLM")])]);
+        var plan = PackagePlanner.CreatePlan(target, manifest, source);
+        Assert.Equal(PlanStatus.Unresolved, plan.Single(a => a.Source!.Kind == InventorySource.WindowsStorePackage).Status);
+        Assert.Equal(PlanStatus.CommandPreview, plan.Single(a => a.Source!.Kind == InventorySource.WindowsPackagedApp).Status);
+    }
+
+    [Theory]
+    [InlineData(true, "linux", InventorySource.WindowsRegistry)]
+    [InlineData(true, "windows", InventorySource.LinuxDesktop)]
+    [InlineData(false, "linux", InventorySource.WindowsRegistry)]
+    [InlineData(false, "windows", InventorySource.LinuxDesktop)]
+    public void MixedOsIdentityIsRejected(bool source, string os, InventorySource kind)
+    {
+        var target = new PackageProfile(os, "x64", null, null, null, [], null);
+        var inventory = new ApplicationInventory(1, os, [new(kind, "example", "Example")], []);
+        var manifest = new PackageManifest(1, []);
+        Assert.Throws<ArgumentException>(() => PackagePlanner.CreatePlan(target, manifest,
+            source: source ? inventory : null, destination: source ? null : inventory));
+    }
+
     private static string Entry(string name) => $"[Desktop Entry]\nType=Application\nName={name}\n";
 
     private static void WriteEntry(string dataDirectory, string relativePath, string content)
@@ -105,5 +220,43 @@ public sealed class ApplicationInventoryTests
         string path = Path.Combine(dataDirectory, "applications", relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
+    }
+
+    [Fact]
+    public void SharedRegistryProjectionRetainsIdentityAndNeverExportsCommandsOrPaths()
+    {
+        var row = new WindowsRegistration(Microsoft.Win32.RegistryHive.LocalMachine,
+            Microsoft.Win32.RegistryView.Registry64, "app-key", "Example", "1.0", @"C:\Private\Example",
+            "Publisher", "private-uninstall-command", @"C:\Private\icon.exe", false, false, false, true);
+        var duplicate = row with { View = Microsoft.Win32.RegistryView.Registry32 };
+        var otherVersion = row with { Version = "2.0" };
+        var differentPublisher = row with { Publisher = "Another publisher" };
+        var hidden = row with { KeyName = "hidden", SystemComponentPresent = true, HiddenSystemComponent = true };
+        var child = row with { KeyName = "child", HasParentKey = true };
+        var nonHiddenFlag = row with { KeyName = "visible", SystemComponentPresent = true };
+        var result = ApplicationDiscovery.ProjectWindowsRegistrations(
+            [row, duplicate, otherVersion, differentPublisher, hidden, child, nonHiddenFlag], () => true);
+        Assert.Equal(4, result.Applications.Count);
+        Assert.Equal(3, result.Applications.Count(a => a.Id == "app-key"));
+        Assert.Contains(result.Applications, a => a.Id == "visible");
+        Assert.All(result.Applications, a => Assert.Equal(InventorySource.WindowsRegistry, a.Kind));
+        Assert.Equal(2, result.Warnings.Count);
+        var json = MigrationDocuments.SerializeFile(result);
+        Assert.DoesNotContain("private-uninstall-command", json);
+        Assert.DoesNotContain("Private", json);
+        Assert.DoesNotContain("DisplayIcon", json);
+        Assert.DoesNotContain("WindowsInstaller", json);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, 3)]
+    [InlineData(true, true, true, 4)]
+    [InlineData(false, true, true, 2)]
+    public void RegistryScopeKeepsDesktopAndMigrationViewPolicies(bool is64, bool userFirst, bool bothUserViews, int count)
+    {
+        var locations = WindowsRegistrationInventory.Locations(is64, userFirst, bothUserViews);
+        Assert.Equal(count, locations.Length);
+        Assert.Equal(count, locations.Distinct().Count());
+        Assert.Equal(userFirst ? Microsoft.Win32.RegistryHive.CurrentUser : Microsoft.Win32.RegistryHive.LocalMachine, locations[0].Hive);
     }
 }

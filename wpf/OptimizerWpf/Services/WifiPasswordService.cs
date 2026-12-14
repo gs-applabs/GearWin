@@ -72,7 +72,7 @@ namespace OptimizerWpf.Services
             public uint dwFlags;
         }
 
-        public static Task<List<WifiProfile>> GetProfilesAsync() => Task.Run(() =>
+        public static Task<List<WifiProfile>> GetProfilesAsync(System.Threading.CancellationToken ct = default) => Task.Run(() =>
         {
             var results = new List<WifiProfile>();
             if (WlanOpenHandle(2, IntPtr.Zero, out _, out var clientHandle) != ERROR_SUCCESS) return results;
@@ -88,6 +88,7 @@ namespace OptimizerWpf.Services
 
                     for (var i = 0; i < header.dwNumberOfItems; i++)
                     {
+                        ct.ThrowIfCancellationRequested();
                         var iface = Marshal.PtrToStructure<WLAN_INTERFACE_INFO>(IntPtr.Add(itemPtr, i * itemSize));
                         CollectProfilesForInterface(clientHandle, iface.InterfaceGuid, results);
                     }
@@ -97,7 +98,7 @@ namespace OptimizerWpf.Services
             finally { WlanCloseHandle(clientHandle, IntPtr.Zero); }
 
             return results;
-        });
+        }, ct);
 
         private static void CollectProfilesForInterface(IntPtr clientHandle, Guid interfaceGuid, List<WifiProfile> results)
         {

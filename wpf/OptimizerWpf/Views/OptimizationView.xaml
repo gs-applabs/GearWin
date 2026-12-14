@@ -73,7 +73,7 @@
                                         <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold">
                                                         <Run Text="{Binding Update.Name, Mode=OneWay}"/>
@@ -89,6 +89,7 @@
                                                         <Run Text="{Binding Update.AvailableVersion, Mode=OneWay}"/>
                                                         <Run Text=" &#x00B7; "/>
                                                         <Run Text="{Binding Update.Source, Mode=OneWay}" FontStyle="Italic"/>
+                                                        <Run Text=" "/><Run Text="{Binding ManualUpdateNote, Mode=OneWay}"/>
                                                     </TextBlock>
                                                 </StackPanel>
                                                 <!-- ΝΕΟ - roadmap "winget pin" - μόνο για πακέτα με πηγή winget (το "winget pin"
@@ -158,8 +159,14 @@
                         <views:AppUpdateScanButton x:Name="BtnScanWinget" IdleInstallMode="True" Visibility="Collapsed" HorizontalAlignment="Center" Click="BtnUpgradeSelected_Click"/>
                     </StackPanel>
                     <Button x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
+                    <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,6">
+                        <Button x:Name="BtnRetryUnfinished" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnRetryUnfinished_Click"/>
+                        <Button x:Name="BtnSaveSelection" Content="{tr:Tr Opt_SaveSelection}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnSaveSelection_Click"/>
+                        <Button x:Name="BtnSelectSaved" Content="{tr:Tr Opt_SelectSaved}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnSelectSaved_Click"/>
+                    </WrapPanel>
                     <Button x:Name="BtnIgnored" Content="{tr:Tr Opt_IgnoredButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnIgnored_Click"/>
                     <Button Content="{tr:Tr Opt_GitFolderBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnAddGitFolder_Click"/>
+                    <Button Content="{tr:Tr Prov_ProjectBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Click="BtnProjectReview_Click"/>
                     <TextBlock Text="{tr:Tr Opt_ScanAllHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button x:Name="BtnExportWingetList" Content="{tr:Tr Opt_ExportAppsListButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,0" Click="BtnExportWingetList_Click"/>
@@ -372,6 +379,10 @@
                         </StackPanel>
                         <ToggleButton x:Name="ToggleUltimatePerformance" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleUltimatePerformance_Click"/>
                     </Grid>
+                    <StackPanel x:Name="PanelPowerRestore" Visibility="Collapsed" Margin="0,10,0,0">
+                        <TextBlock x:Name="TxtPowerState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                        <Button x:Name="BtnPowerRestore" Content="{tr:Tr Pwr_Restore}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnPowerRestore_Click"/>
+                    </StackPanel>
                     <Border Height="1" Background="{DynamicResource CardBorderBrush}" Opacity="0.6" Margin="0,12,0,12"/>
                     <Grid Margin="0,0,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

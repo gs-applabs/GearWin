@@ -36,7 +36,21 @@ namespace OptimizerWpf.Services
 
         public static IReadOnlyList<RgbSoftwareInfo> DetectRunning()
         {
-            var running = Process.GetProcesses().Select(p => { try { return p.ProcessName; } catch { return ""; } }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var processes = Process.GetProcesses();
+            var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var process in processes)
+                {
+                    try { running.Add(process.ProcessName); }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
+            }
+            finally
+            {
+                foreach (var process in processes) process.Dispose();
+            }
             var found = new List<RgbSoftwareInfo>();
             foreach (var (vendor, names) in KnownTools)
             {

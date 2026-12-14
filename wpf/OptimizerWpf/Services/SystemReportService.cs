@@ -27,7 +27,7 @@ namespace OptimizerWpf.Services
             {
                 H(T("Report_Hardware"));
                 if (d.Cpu.Name != null) sb.AppendLine($"CPU: {d.Cpu.Name} ({d.Cpu.Cores}C/{d.Cpu.Threads}T)");
-                sb.AppendLine($"RAM: {d.Ram.TotalGb:0.#} GB");
+                sb.AppendLine("RAM: " + (d.Ram.InventoryComplete ? $"{d.Ram.TotalGb:0.#} GB" : T("Sys_NotAvailable")));
                 foreach (var g in d.Gpus) sb.AppendLine($"GPU: {g.Name}{(g.DriverVersion != null ? $" (driver {g.DriverVersion})" : "")}");
                 var mb = d.Motherboard;
                 if (mb.BoardModel != null || mb.SystemModel != null)

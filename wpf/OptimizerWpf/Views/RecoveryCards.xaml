@@ -5,25 +5,36 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:tr="clr-namespace:OptimizerWpf"
              xmlns:views="clr-namespace:OptimizerWpf.Views"
+             xmlns:svc="clr-namespace:OptimizerWpf.Services"
              mc:Ignorable="d">
     <!-- Σημεία επαναφοράς + System Image Backup - μετακινήθηκαν από την καρτέλα Σύστημα στην Υγεία (6.1.0). -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <!-- Scope adoption to this view; retain the established keyboard and button template. -->
+        <Style x:Key="RecoveryPrimaryButton" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+            <Setter Property="Background" Value="{DynamicResource OpsisAccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OpsisPrimaryTextBrush}"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
     </UserControl.Resources>
     <StackPanel>
             <!-- Σημεία Επαναφοράς -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr System_RestorePoints}" Style="{StaticResource CardTitleStyle}"/>
+                        <DockPanel Grid.Column="1" LastChildFill="True">
+                            <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Message}"/>
+                            <TextBlock Text="{tr:Tr System_RestorePoints}" Style="{StaticResource CardTitleStyle}"/>
+                        </DockPanel>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource AccentButtonStyle}" Width="220" Height="40" Margin="0,0,10,0" Click="BtnCreateRestorePoint_Click"/>
-                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="40" Margin="0,0,10,0" Click="BtnRefreshRestorePoints_Click"/>
-                        <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" Width="230" Height="40" Click="BtnOpenProtectionSettings_Click"/>
-                    </StackPanel>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[RestorePoint].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="{tr:Tr System_CreatePoint}" Style="{StaticResource RecoveryPrimaryButton}" MinHeight="40" Margin="0,0,10,8" Click="BtnCreateRestorePoint_Click"/>
+                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
+                        <Button Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
+                    </WrapPanel>
                     <TextBlock x:Name="TxtRestorePointsStatus" Text="" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListRestorePoints">
                         <ItemsControl.ItemTemplate>
@@ -44,7 +55,7 @@
 
             <!-- ΝΕΟ - roadmap "Backup/imaging" - GUI wrapper γύρω από το ενσωματωμένο wbadmin.exe
                  των Windows, βλ. BackupService.cs για λεπτομέρειες scope. -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -52,20 +63,23 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Backup_Title}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Backup_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid x:Name="BackupControls" Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <ComboBox x:Name="ListBackupTargetDrives" Grid.Column="0" Margin="0,0,8,0"/>
-                        <Button Grid.Column="1" Content="{tr:Tr Backup_StartButton}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" MinWidth="280" Margin="0,0,8,0" Click="BtnStartBackup_Click"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinWidth="300" Click="BtnViewBackupVersions_Click"/>
-                    </Grid>
+                    <StackPanel x:Name="BackupControls" Margin="0,0,0,10">
+                        <ComboBox x:Name="ListBackupTargetDrives" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
+                        <WrapPanel>
+                            <Button Content="{tr:Tr Backup_StartButton}" Style="{StaticResource RecoveryPrimaryButton}" Padding="16,8" Margin="0,0,8,8" Click="BtnStartBackup_Click"/>
+                            <Button Content="{tr:Tr Backup_ViewVersionsButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,0,8" Click="BtnViewBackupVersions_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
                     <WrapPanel Margin="0,0,0,8">
+                        <Button Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
+                                Click="BtnRefreshBackupTargets_Click"/>
                         <Button Content="Windows RE" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0"
                                 Click="BtnWindowsRecoveryGuide_Click"/>
                         <Button Content="Clonezilla Live" Style="{StaticResource FlatButtonStyle}"
                                 Click="BtnDiskCloneGuide_Click"/>
-                        <Button Content="Offline clone kit (expert)" ToolTip="Exports ZIP for independently booted Linux Live, not a Windows clone action"
+                        <Button x:Name="BtnOfflineRecoveryKit" Content="Offline clone / restore kit (expert)" ToolTip="Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk."
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnExportOfflineClone_Click"/>
-                        <Button Content="Windows RE status" ToolTip="Read-only recovery environment status"
+                        <Button Content="{tr:Tr Recovery_WinReStatus}" ToolTip="{tr:Tr Recovery_WinReStatusTip}"
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnCheckWindowsRe_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtBackupStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -81,27 +95,76 @@
 
 
             <!-- 7.0.0: below System Image Backup in System > Tools -->
-            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+            <Border Style="{StaticResource OpsisCardStyle}" Margin="0,16,0,0">
                 <StackPanel>
                     <TextBlock x:Name="TxtTransferTitle" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtTransferHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="TxtTransferFrom" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="TxtTransferFrom" AutomationProperties.Name="{tr:Tr Transfer_SourceFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
                         <Button x:Name="BtnChooseFrom" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferFrom_Click"/>
                     </Grid>
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="TxtTransferTo" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="TxtTransferTo" AutomationProperties.Name="{tr:Tr Transfer_DestinationFolder}" Grid.Column="0" IsReadOnly="True" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
                         <Button x:Name="BtnChooseTo" Grid.Column="1" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Click="ChooseTransferTo_Click"/>
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="BtnTransferCheck" Style="{StaticResource AccentButtonStyle}" Padding="12,8"
+                        <Button x:Name="BtnTransferCheck" Style="{StaticResource RecoveryPrimaryButton}" Padding="12,8"
                                 Margin="0,0,8,8" Click="CheckTransfer_Click"/>
+                        <Button x:Name="BtnTransferCopy" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                Margin="0,0,8,8" Click="CopyTransfer_Click"/>
+                        <Button x:Name="BtnProfileBundle" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="CopyProfileBundle_Click"/>
+                        <Button x:Name="BtnVerifyProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="VerifyProfile_Click"/>
+                        <Button x:Name="BtnStageProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="StageProfile_Click"/>
                         <Button x:Name="BtnAppsExport" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
-                                Margin="0,0,0,8" Click="ExportApps_Click"/>
+                                Margin="0,0,8,8" Click="ExportApps_Click"/>
+                        <Button x:Name="BtnAppsExportPortable" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                Margin="0,0,8,8" Click="ExportAppsPortable_Click"/>
+                        <Button x:Name="BtnAppsExportFolder" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                Margin="0,0,0,8" Click="ExportAppsFolder_Click"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,8">
+                        <ComboBox x:Name="ComboEditorImport" MinWidth="140" SelectedIndex="0" Margin="0,0,8,8" AutomationProperties.Name="Editor">
+                            <ComboBoxItem Content="Visual Studio Code" Tag="vscode"/>
+                            <ComboBoxItem Content="VSCodium" Tag="vscodium"/>
+                            <ComboBoxItem Content="VS Code Insiders" Tag="vscode-insiders"/>
+                            <ComboBoxItem Content="Cursor" Tag="cursor"/>
+                        </ComboBox>
+                        <Button x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
+                        <Button x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtTransferStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtAppsExportStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="TxtMigrationPlanHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,8"/>
+                    <WrapPanel>
+                        <Button x:Name="BtnExportTargetProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="ExportTargetProfile_Click"/>
+                        <Button x:Name="BtnCreateMigrationPlan" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,0,8" Click="CreateMigrationPlan_Click"/>
+                    </WrapPanel>
+                    <CheckBox x:Name="ChkCompareDestination" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtMigrationPlanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <ListBox x:Name="ListMigrationPreview" MaxHeight="220" Margin="0,8,0,0" Visibility="Collapsed"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="TxtMigrationInstallHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,10,0,6"/>
+                    <ListBox x:Name="ListMigrationInstall" MaxHeight="220" Visibility="Collapsed"
+                             SelectionMode="Multiple" DisplayMemberPath="Label" AutomationProperties.Name="{tr:Tr Recovery_MigrationPackages}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="BtnInstallMigrationSelected" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8"
+                                IsEnabled="False" Click="InstallMigrationSelected_Click"/>
+                        <Button x:Name="BtnStopMigrationInstall" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                                IsEnabled="False" Click="StopMigrationInstall_Click"/>
+                    </WrapPanel>
+                    <ListBox x:Name="ListMigrationInstallResults" MaxHeight="220" Visibility="Collapsed"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
             </Border>
     </StackPanel>

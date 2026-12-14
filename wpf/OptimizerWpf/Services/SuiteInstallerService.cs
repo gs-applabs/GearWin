@@ -39,27 +39,29 @@ namespace OptimizerWpf.Services
         public static string? ParseChecksumFile(string? text)
         {
             if (string.IsNullOrWhiteSpace(text) || text.Length > 4096) return null;
-            var m = Regex.Match(text, @"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])");
-            return m.Success ? m.Value.ToLowerInvariant() : null;
+            var matches = Regex.Matches(text, @"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])");
+            return matches.Count == 1 ? matches[0].Value.ToLowerInvariant() : null;
         }
 
         // Επιλέγει installer + αναμενόμενο hash. null αν δεν υπάρχει τρόπος επαλήθευσης (τότε η UI ανοίγει μόνο τη σελίδα του release).
         public static async Task<VerifiedInstaller?> ResolveAsync(SuiteApp app, ReleaseData release, HttpMessageHandler? handler = null, CancellationToken ct = default)
         {
             var asset = PickInstaller(app, release);
-            if (asset == null) return null;
-            if (asset.Sha256 != null) return new VerifiedInstaller(asset, asset.Sha256);
+            if (asset == null || !GitHubReleaseClient.IsRepoDownloadUrl(asset.Url, SuiteCatalogService.Owner, app.Repo)) return null;
+            if (asset.Sha256 != null) return IsSha256(asset.Sha256) ? new VerifiedInstaller(asset, asset.Sha256) : null;
             var sumName = app.ChecksumAsset ?? asset.Name + ".sha256";
             var sum = release.Assets.FirstOrDefault(a => string.Equals(a.Name, sumName, StringComparison.OrdinalIgnoreCase) && a.Size <= 4096);
-            if (sum == null) return null;
+            if (sum == null || !GitHubReleaseClient.IsRepoDownloadUrl(sum.Url, SuiteCatalogService.Owner, app.Repo)) return null;
             var text = await SuiteCatalogService.FetchSmallTextAsync(sum.Url, handler, ct);
             var hash = ParseChecksumFile(text);
             return hash == null ? null : new VerifiedInstaller(asset, hash);
         }
 
+        private static bool IsSha256(string? value) => value != null && value.Length == 64 && value.All(Uri.IsHexDigit);
+
         public static bool VerifySha256(string path, string expectedHex)
         {
-            if (string.IsNullOrEmpty(expectedHex) || expectedHex.Length != 64) return false;
+            if (!IsSha256(expectedHex)) return false;
             using var fs = File.OpenRead(path);
             var actual = Convert.ToHexString(SHA256.HashData(fs));
             return string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase);
@@ -88,13 +90,16 @@ namespace OptimizerWpf.Services
             if (!IsPlainFileName(item.Asset.Name)) throw new InvalidOperationException("bad-name");
             Directory.CreateDirectory(destinationDir);
             var finalPath = UniquePath(destinationDir, item.Asset.Name);
-            var part = finalPath + ".part";
+            if (!IsSha256(item.ExpectedSha256)) throw new InvalidOperationException("invalid-checksum");
+            var part = Path.Combine(destinationDir, ".gearwin-" + Guid.NewGuid().ToString("N") + ".part");
+            bool ownsPart = false;
             try
             {
-                using var http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
-                http.Timeout = TimeSpan.FromMinutes(15);
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("GearWin-Suite/1.0");
-                using var resp = await http.GetAsync(item.Asset.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(TimeSpan.FromMinutes(15));
+                var token = deadline.Token;
+                using var http = SuiteCatalogService.CreateDownloadClient(handler);
+                using var resp = await SuiteCatalogService.GetTrustedResponseAsync(http, item.Asset.Url, true, token);
                 resp.EnsureSuccessStatusCode();
                 // μετά από ανακατεύθυνση το τελικό URI πρέπει να είναι πάλι επιτρεπόμενο host
                 var finalUri = resp.RequestMessage?.RequestUri?.ToString();
@@ -102,18 +107,19 @@ namespace OptimizerWpf.Services
                 var total = resp.Content.Headers.ContentLength ?? item.Asset.Size;
                 if (total > 600L * 1024 * 1024) throw new InvalidOperationException("too-large");
                 using var sha = SHA256.Create();
-                await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-                await using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+                await using (var src = await resp.Content.ReadAsStreamAsync(token))
+                await using (var dst = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    ownsPart = true;
                     var buffer = new byte[81920];
                     long read = 0;
                     int n;
-                    while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                    while ((n = await src.ReadAsync(buffer, token)) > 0)
                     {
-                        await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                        if (n > 600L * 1024 * 1024 - read) throw new InvalidOperationException("too-large");
+                        await dst.WriteAsync(buffer.AsMemory(0, n), token);
                         sha.TransformBlock(buffer, 0, n, null, 0);
                         read += n;
-                        if (read > 600L * 1024 * 1024) throw new InvalidOperationException("too-large");
                         if (total > 0) progress?.Report(Math.Min(1.0, read / (double)total));
                     }
                     sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
@@ -121,12 +127,14 @@ namespace OptimizerWpf.Services
                 var actual = Convert.ToHexString(sha.Hash!);
                 if (!string.Equals(actual, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("hash-mismatch");
+                token.ThrowIfCancellationRequested();
                 File.Move(part, finalPath);
+                ownsPart = false;
                 return finalPath;
             }
             catch
             {
-                try { if (File.Exists(part)) File.Delete(part); } catch { }
+                try { if (ownsPart && File.Exists(part)) File.Delete(part); } catch { }
                 throw;
             }
         }

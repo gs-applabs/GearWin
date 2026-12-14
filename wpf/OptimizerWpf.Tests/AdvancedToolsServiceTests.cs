@@ -16,6 +16,104 @@ public class AdvancedToolsServiceTests
     private static JsonElement ParseFeature(string json) => JsonDocument.Parse(json).RootElement;
 
     [Fact]
+    public void MissingBootEventChannelIsUnknownForHomeNotFatal()
+    {
+        Assert.Null(AdvancedToolsService.ReadBootTrend(default,
+            _ => throw new System.Diagnostics.Eventing.Reader.EventLogNotFoundException()));
+        Assert.Null(AdvancedToolsService.ReadBootTrend(default,
+            _ => throw new System.UnauthorizedAccessException()));
+        Assert.Null(AdvancedToolsService.ReadBootTrend(default,
+            _ => System.Array.Empty<AdvancedToolsService.BootTimeEntry>()));
+    }
+
+    [Fact]
+    public void BootTrendUsesChronologicalSamplesAndDoesNotInventBaseline()
+    {
+        var day = new System.DateTime(2026, 12, 1);
+        AdvancedToolsService.BootTimeEntry[] entries =
+        {
+            new(day.AddDays(1), 10), new(day, 20)
+        };
+        Assert.Equal(50d, AdvancedToolsService.BootTrendPercent(entries));
+        Assert.Null(AdvancedToolsService.BootTrendPercent(new AdvancedToolsService.BootTimeEntry[] { new(day, 0), new(day.AddDays(1), 10) }));
+        Assert.Null(AdvancedToolsService.BootTrendPercent(new AdvancedToolsService.BootTimeEntry[] { new(day, 20), new(day.AddDays(1), double.NaN) }));
+    }
+
+    [Theory]
+    [InlineData("12345", 12.3)]
+    [InlineData("0", 0)]
+    public void BootDurationUsesInvariantMilliseconds(string ms, double seconds)
+    {
+        var when = new System.DateTime(2026, 12, 2);
+        var xml = "<Event xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><EventData><Data Name=\"BootTime\">" + ms + "</Data></EventData></Event>";
+        var parsed = AdvancedToolsService.ParseBootTime(xml, when);
+        Assert.NotNull(parsed);
+        Assert.Equal(when, parsed!.When);
+        Assert.Equal(seconds, parsed.Seconds);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("unavailable")]
+    public void InvalidBootDurationIsNotPresentedAsZero(string ms)
+    {
+        Assert.Null(AdvancedToolsService.ParseBootTime("<Event><Data Name=\"BootTime\">" + ms + "</Data></Event>",
+            System.DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void CancelledInventoriesNeverOpenNativeProviders()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<System.OperationCanceledException>(() => AdvancedToolsService.GetRecentBootTimes(ct: cts.Token));
+        Assert.Throws<System.OperationCanceledException>(() => UsbHistoryService.GetHistory(cts.Token));
+    }
+
+    [Fact]
+    public void ConfirmedEmptyInventoriesRequireAnExplicitArray()
+    {
+        Assert.Empty(AdvancedToolsService.ParseGhostInventory("[]"));
+        Assert.Empty(AdvancedToolsService.ParseScheduledInventory("[]"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("[")]
+    [InlineData("[{}]")]
+    public void InvalidInventoryCannotBeReportedAsEmpty(string json)
+    {
+        Assert.NotNull(Record.Exception(() => AdvancedToolsService.ParseGhostInventory(json)));
+        Assert.NotNull(Record.Exception(() => AdvancedToolsService.ParseScheduledInventory(json)));
+    }
+
+    [Fact]
+    public void InventoryParsersPreserveIdentityAndRecognizedNumericState()
+    {
+        var ghost = Assert.Single(AdvancedToolsService.ParseGhostInventory(
+            """[{"InstanceId":"fixture","FriendlyName":"Example device","Class":null}]"""));
+        Assert.Equal("fixture", ghost.InstanceId);
+        var task = Assert.Single(AdvancedToolsService.ParseScheduledInventory(
+            """[{"TaskName":"Fixture","TaskPath":"\\","State":3,"Author":null}]"""));
+        Assert.Equal("Ready", task.State);
+        Assert.Equal("Fixture", task.TaskName);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("99")]
+    [InlineData("\"Unknown\"")]
+    public void UnknownScheduledStateCannotBecomeAnEnabledToggle(string state)
+    {
+        var json = """[{"TaskName":"Fixture","TaskPath":"\\","State":""" + state + "}]";
+        Assert.Throws<System.IO.InvalidDataException>(() => AdvancedToolsService.ParseScheduledInventory(json));
+    }
+
+    [Fact]
     public void IsFeatureStateEnabled_StringEnabled_ReturnsTrue()
     {
         var el = ParseFeature("""{"FeatureName":"Foo","State":"Enabled"}""");

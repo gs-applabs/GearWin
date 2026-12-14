@@ -21,7 +21,15 @@ namespace OptimizerWpf.Services
     public static class UpdateNotificationService
     {
         private static DispatcherTimer? _timer;
+        internal static bool IsRunning => _timer != null;
         private static bool _checkInFlight;
+        private static int _generation;
+        private static System.Threading.CancellationTokenSource? _startupWait;
+        private static bool _stopped;
+        private static readonly object ScanGate = new();
+        private static Task? _activeScan;
+        private static System.Threading.CancellationTokenSource? _automaticScanCancellation;
+        private static readonly object LogGate = new();
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη, επαναλαμβανόμενο: "δεν βλέπω αυτόματο έλεγχο ενημερώσεων/
         // balloon tip") - μέχρι τώρα ΟΛΗ αυτή η ροή ήταν 100% αόρατη εκτός αν άλλαζε ο αριθμός
@@ -29,30 +37,34 @@ namespace OptimizerWpf.Services
         // από Focus Assist/ανά-εφαρμογή ρυθμίσεις ειδοποιήσεων, εκτός ελέγχου της εφαρμογής). Κάθε
         // βήμα γράφεται εδώ ΜΕ timestamp - επιτρέπει να επιβεβαιωθεί τι ΠΡΑΓΜΑΤΙΚΑ συνέβη (έτρεξε/
         // απέτυχε/βρήκε Χ) χωρίς να χρειάζεται ζωντανή παρατήρηση της οθόνης.
-        private static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "update-check.log");
+        private static readonly string LogPath = Path.Combine(OncePerVersionStore.AppDataDir(), "update-check.log");
 
         private static void Log(string message)
         {
             try
             {
+                lock (LogGate)
+                {
                 Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
                 // Όριο μεγέθους: το αρχείο διαγνωστικών δεν πρέπει να μεγαλώνει επ' αόριστον (έλεγχος ανά ώρα, μήνες χρήσης).
                 if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 256 * 1024)
-                    File.WriteAllLines(LogPath, File.ReadLines(LogPath).Skip(File.ReadLines(LogPath).Count() / 2));
+                    File.Move(LogPath, LogPath + ".previous", overwrite: true);
                 File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+                }
             }
             catch { /* η ίδια η καταγραφή δεν πρέπει ποτέ να ρίξει τον έλεγχο ενημερώσεων */ }
         }
 
         public static void Start()
         {
-            if (_timer != null) return;
+            if (_timer != null || !FeatureDemand.From(AppSettingsService.Current).UpdateTimer) return;
+            _stopped = false;
+            _generation++;
             // Ο ίδιος ο timer τρέχει συχνά (κάθε 2 λεπτά) αλλά το RunCheckIfDueAsync παρακάτω κάνει
             // πραγματική σάρωση μόνο όταν έχει περάσει το πραγματικό διάστημα (UpdateCheckIntervalHours,
             // προεπιλογή 6 ώρες) - φθηνός έλεγχος ρολογιού συχνά, ακριβή σάρωση winget/οδηγών σπάνια.
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
-            _timer.Tick += async (_, _) => await RunCheckIfDueAsync();
+            _timer.Tick += OnTick;
             _timer.Start();
         }
 
@@ -62,39 +74,62 @@ namespace OptimizerWpf.Services
         // τώρα περιμένουμε σύνδεση (έως ~3 λεπτά) και ο έλεγχος γίνεται μία φορά με announce.
         public static async Task StartupCheckAsync()
         {
-            if (_checkInFlight) { Log("StartupCheckAsync: skipped, already in flight"); return; }
-            if (!AppSettingsService.Current.UpdateNotificationsEnabled) { Log("StartupCheckAsync: skipped, UpdateNotificationsEnabled=false"); return; }
+            if (_stopped || _checkInFlight || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
             Log("StartupCheckAsync: starting, waiting 8s then for network (up to 3 min)");
             _checkInFlight = true;
+            var generation = _generation;
+            using var wait = new System.Threading.CancellationTokenSource();
+            _startupWait = wait;
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "όταν γίνεται η διαδικασία θα φαίνεται στη γραμμή
             // κατάστασης, που δεν βλέπω κάτι") - μέχρι τώρα ΟΛΟ αυτό το 8s+έως 3' στάδιο αναμονής ΚΑΙ
             // η ίδια η σάρωση ήταν αόρατα στη γραμμή κατάστασης (μόνο το χειροκίνητο "Έλεγχος Τώρα" το
             // έκανε). SetBusy εδώ, SetIdle σε finally - ΠΑΝΤΑ καθαρίζει ακόμα κι αν πεταχτεί εξαίρεση.
-            StatusService.SetBusy(LanguageService.T("UpdateNotify_AutoChecking"));
+            using var busy = StatusService.BeginScope(LanguageService.T("UpdateNotify_AutoChecking"));
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(8));
+                await Task.Delay(TimeSpan.FromSeconds(8), wait.Token);
                 var waited = 0;
-                while (waited < 18 && !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+                while (!_stopped && generation == _generation && waited < 18 && !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(10));
+                    await Task.Delay(TimeSpan.FromSeconds(10), wait.Token);
                     waited++;
                 }
+                if (_stopped || generation != _generation || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
                 Log($"StartupCheckAsync: network available={System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()} after {waited * 10}s wait - running check");
-                await RunCheckAsync(announce: true);
+                await RunCheckAsync(announce: true, background: true);
             }
+            catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
             catch (Exception ex) { Log($"StartupCheckAsync: unexpected exception - {ex}"); }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); _checkInFlight = false; }
+            finally
+            {
+                if (ReferenceEquals(_startupWait, wait)) _startupWait = null;
+                _checkInFlight = false;
+                if (wait.IsCancellationRequested && generation != _generation && IsRunning && !_stopped && AppSettingsService.Current.UpdateNotificationsEnabled)
+                    _ = StartupCheckAsync();
+            }
         }
+
+        internal static void InvalidateAutomaticScan()
+        {
+            _generation++;
+            _startupWait?.Cancel();
+            lock (ScanGate) _automaticScanCancellation?.Cancel();
+        }
+
+        private static async void OnTick(object? sender, EventArgs e) => await RunCheckIfDueAsync();
 
         public static void Stop()
         {
-            _timer?.Stop();
-            _timer = null;
+            _stopped = true;
+            InvalidateAutomaticScan();
+            InvalidateLowDiskCheck();
+            if (_timer != null) { _timer.Stop(); _timer.Tick -= OnTick; _timer = null; }
         }
 
         private static async Task RunCheckIfDueAsync()
         {
+            if (_stopped) return;
+            RequestLowDiskCheck();
             if (_checkInFlight || !AppSettingsService.Current.UpdateNotificationsEnabled) return;
             var last = AppSettingsService.Current.LastUpdateCheckAt;
             var intervalHours = Math.Max(1, AppSettingsService.Current.UpdateCheckIntervalHours);
@@ -102,25 +137,65 @@ namespace OptimizerWpf.Services
 
             _checkInFlight = true;
             Log("RunCheckIfDueAsync: interval elapsed, running periodic check");
-            StatusService.SetBusy(LanguageService.T("UpdateNotify_AutoChecking"));
-            try { await RunCheckAsync(); }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); _checkInFlight = false; }
+            using var busy = StatusService.BeginScope(LanguageService.T("UpdateNotify_AutoChecking"));
+            try { await RunCheckAsync(background: true); }
+            finally { _checkInFlight = false; }
         }
 
         // Δημόσιο - χρησιμοποιείται ΚΑΙ από το κουμπί "Έλεγχος Τώρα" (Ρυθμίσεις Εμφάνισης), ώστε ο
         // χρήστης να μπορεί να ζητήσει άμεσο έλεγχο χωρίς να περιμένει το επόμενο περιοδικό τικ.
-        public static async Task RunCheckAsync(bool announce = false)
+        public static Task RunCheckAsync(bool announce = false, bool background = false)
         {
+            // A second requester awaits the real existing scan instead of returning early.
+            lock (ScanGate)
+            {
+                if (_activeScan is { IsCompleted: false } active)
+                    return !background && _automaticScanCancellation != null
+                        ? AwaitBackgroundForManualAsync(active, _generation, _automaticScanCancellation.Token, announce) : active;
+                return _activeScan = RunCoordinatedAsync(announce, background);
+            }
+        }
+
+        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce)
+        {
+            await active;
+            // Do not complete an explicit user request with an invalidated
+            // automatic scan. Admission still goes through the shared gate.
+            if (generation != _generation || token.IsCancellationRequested)
+                await RunCheckAsync(announce, background: false);
+        }
+
+        private static async Task RunCoordinatedAsync(bool announce, bool background)
+        {
+            if (background && (_stopped || !AppSettingsService.Current.UpdateNotificationsEnabled)) return;
+            using var cancellation = background ? new System.Threading.CancellationTokenSource() : null;
+            if (background) _automaticScanCancellation = cancellation;
+            try
+            {
+                await RunCheckCoreAsync(announce, background ? CorePriority.Background : CorePriority.User, _generation,
+                    cancellation?.Token ?? System.Threading.CancellationToken.None);
+            }
+            finally
+            {
+                lock (ScanGate)
+                    if (ReferenceEquals(_automaticScanCancellation, cancellation)) _automaticScanCancellation = null;
+            }
+        }
+
+        private static async Task RunCheckCoreAsync(bool announce, CorePriority priority, int generation, System.Threading.CancellationToken ct)
+        {
+            bool Stale() => ct.IsCancellationRequested || (priority == CorePriority.Background && (_stopped || generation != _generation || !AppSettingsService.Current.UpdateNotificationsEnabled));
+            if (Stale()) return;
             Log($"RunCheckAsync: starting (announce={announce})");
-            AppSettingsService.Current.LastUpdateCheckAt = DateTime.Now;
-            AppSettingsService.Save();
 
             try
             {
-                var appUpdates = await WingetService.ScanAsync();
+                var evidence = await WingetService.ScanWithEvidenceAsync(ct, includeWindows: false, priority: priority);
+                var appUpdates = evidence.Rows;
+                if (Stale()) return;
                 Log($"RunCheckAsync: winget scan found {appUpdates.Count} app update(s)");
-                UpdatesHubService.ReportAppScan(appUpdates.Count);
-                MaybeNotify(appUpdates.Count,
+                UpdatesHubService.ReportAppScan(evidence.AppSourcesConfirmed ? appUpdates.Count : null);
+                if (evidence.AppSourcesConfirmed) MaybeNotify(appUpdates.Count,
                     () => AppSettingsService.Current.LastNotifiedAppUpdateCount,
                     v => AppSettingsService.Current.LastNotifiedAppUpdateCount = v,
                     LanguageService.T("UpdateNotify_AppsTitle"),
@@ -129,13 +204,15 @@ namespace OptimizerWpf.Services
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη, επαναλαμβανόμενο) - πριν ήταν "catch { }" - μια πραγματική
             // αποτυχία εδώ (π.χ. αν το PATH fallback του WingetService δεν αρκεί σε κάποιο μηχάνημα)
             // ήταν ΑΔΥΝΑΤΟ να εντοπιστεί χωρίς αυτό το log.
-            catch (Exception ex) { Log($"RunCheckAsync: winget scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportAppScan(null); Log($"RunCheckAsync: winget scan threw - {ex}"); }
 
             try
             {
-                var driverResult = await DriverService.ScanAsync();
+                if (Stale()) return;
+                var driverResult = await DriverService.ScanCoordinatedAsync(priority, ct);
+                if (Stale()) return;
                 Log($"RunCheckAsync: driver scan found {driverResult.Updates.Count} update(s) (PolicyBlocked={driverResult.PolicyBlocked})");
-                if (!driverResult.PolicyBlocked)
+                if (!driverResult.PolicyBlocked && driverResult.ScanSucceeded)
                 {
                     UpdatesHubService.ReportDriverScan(driverResult.Updates.Count);
                     MaybeNotify(driverResult.Updates.Count,
@@ -144,14 +221,18 @@ namespace OptimizerWpf.Services
                         LanguageService.T("UpdateNotify_DriversTitle"),
                         string.Format(LanguageService.T("UpdateNotify_DriversBody"), driverResult.Updates.Count), announce: announce);
                 }
+                else UpdatesHubService.ReportDriverScan(null);
             }
-            catch (Exception ex) { Log($"RunCheckAsync: driver scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportDriverScan(null); Log($"RunCheckAsync: driver scan threw - {ex}"); }
 
             // ΝΕΟ - roadmap ιδέα #3 (ρητό αίτημα χρήστη: "κάνε το 3 από τις ιδέες") - βλ.
             // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
             try
             {
-                var (success, allWinUpdates, winError) = await WindowsUpdateService.ScanAsync();
+                if (Stale()) return;
+                var scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
+                if (Stale()) return;
+                var (success, allWinUpdates, winError) = (scan.Success, scan.Updates, scan.Error);
                 // Οι προαιρετικές ενημερώσεις (π.χ. προεπισκοπήσεις) δεν ενοχλούν με ειδοποίηση - εμφανίζονται στη λίστα της καρτέλας.
                 var winUpdates = allWinUpdates.Where(u => !u.IsOptional).ToList();
                 Log($"RunCheckAsync: Windows Update scan success={success}, found {winUpdates.Count} update(s) (+{allWinUpdates.Count - winUpdates.Count} optional){(success ? "" : ", error: " + winError)}");
@@ -166,21 +247,24 @@ namespace OptimizerWpf.Services
                         // Οι OS ενημερώσεις δεν έχουν δική τους διαχείριση μέσα στην εφαρμογή (σε
                         // αντίθεση με τις εφαρμογές/οδηγούς - καρτέλα Βελτιστοποίηση) - το κλικ πάει
                         // κατευθείαν στις πραγματικές Ρυθμίσεις Windows Update.
-                        () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:windowsupdate") { UseShellExecute = true }); } catch { } },
+                        () => OptimizerWpf.Services.ShellLauncher.Open("ms-settings:windowsupdate"),
                         announce);
                 }
+                else UpdatesHubService.ReportWindowsUpdateScan(null);
             }
-            catch (Exception ex) { Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
+            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
 
             // 6.6.0: η ειδοποίηση νέας έκδοσης του GearWin μεταφέρθηκε στο ReleaseCheckService (δικό του timer 30 s/24 ώρες, ETag,
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.
 
+            if (Stale()) return;
+            AppSettingsService.Current.LastUpdateCheckAt = DateTime.Now;
             AppSettingsService.Save();
 
             // ΝΕΟ - roadmap ιδέα #4 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - "Ειδοποίηση χαμηλού χώρου
             // δίσκου" - ίδιο περιοδικό tick, ξεχωριστό (χρονικό, όχι αριθμητικό) dedup - βλ. σχόλιο στο
             // AppSettingsService.LastLowDiskNotifyAt.
-            try { CheckLowDiskSpace(); } catch (Exception ex) { Log($"RunCheckAsync: low disk check threw - {ex}"); }
+            RequestLowDiskCheck();
             Log("RunCheckAsync: finished");
         }
 
@@ -204,29 +288,70 @@ namespace OptimizerWpf.Services
         // είναι χαμηλοί ταυτόχρονα, οι υπόλοιποι θα ειδοποιήσουν στον ΕΠΟΜΕΝΟ κύκλο (24ωρο cooldown
         // εφαρμόζεται καθολικά, όχι ανά δίσκο - αποδεκτός συμβιβασμός για ένα "μέτριο" χαρακτηριστικό,
         // αποφεύγει σκάγιασμα πολλαπλών toast στην ίδια στιγμή).
-        private static void CheckLowDiskSpace()
+        internal static void RequestLowDiskCheck()
         {
-            if (!AppSettingsService.Current.LowDiskNotificationsEnabled) return;
+            if (_stopped || !AppSettingsService.Current.LowDiskNotificationsEnabled || _lowDiskInFlight) return;
             var last = AppSettingsService.Current.LastLowDiskNotifyAt;
             if (last.HasValue && DateTime.Now - last.Value < TimeSpan.FromHours(24)) return;
+            long now = Environment.TickCount64;
+            if (_lastLowDiskCheck != 0 && SharedTelemetryService.IsFresh(now, _lastLowDiskCheck, 300000)) return;
+            _lastLowDiskCheck = now;
+            _lowDiskInFlight = true;
+            _ = CheckLowDiskAsync(_lowDiskGeneration, Math.Clamp(AppSettingsService.Current.LowDiskThresholdPercent, 1, 50));
+        }
 
-            var thresholdPercent = Math.Clamp(AppSettingsService.Current.LowDiskThresholdPercent, 1, 50);
-            foreach (var drive in System.IO.DriveInfo.GetDrives())
+        private static long _lastLowDiskCheck;
+        private static bool _lowDiskInFlight;
+        private static int _lowDiskGeneration;
+
+        internal static void InvalidateLowDiskCheck()
+        {
+            _lowDiskGeneration++;
+            _lastLowDiskCheck = 0;
+        }
+
+        internal static bool LowDiskEligible(long free, long total, int threshold) =>
+            total > 0 && free >= 0 && free <= total && (double)free / total * 100.0 < threshold;
+
+        internal static bool CanPublishLowDisk(int requestGeneration, int currentGeneration, bool enabled, bool stopped) =>
+            requestGeneration == currentGeneration && enabled && !stopped;
+
+        private static async Task CheckLowDiskAsync(int generation, int threshold)
+        {
+            try
             {
-                if (!drive.IsReady || drive.DriveType != System.IO.DriveType.Fixed || drive.TotalSize <= 0) continue;
-                var freePercent = (double)drive.AvailableFreeSpace / drive.TotalSize * 100.0;
-                if (freePercent >= thresholdPercent) continue;
-
-                AppSettingsService.Current.LastLowDiskNotifyAt = DateTime.Now;
+                var result = await Task.Run(() =>
+                {
+                    using var lease = GearWinCore.TryEnterBackground(CoreWork.Diagnostics);
+                    if (lease == null) return ((string Name, long Free, long Total)?)null;
+                    foreach (var drive in DriveInfo.GetDrives())
+                    {
+                        try
+                        {
+                            if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                            long free = drive.AvailableFreeSpace, total = drive.TotalSize;
+                            if (LowDiskEligible(free, total, threshold))
+                                return (drive.Name.TrimEnd('\\'), free, total);
+                        }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
+                    return null;
+                });
+                var settings = AppSettingsService.Current;
+                if (!CanPublishLowDisk(generation, _lowDiskGeneration, settings.LowDiskNotificationsEnabled, _stopped) ||
+                    result == null || !LowDiskEligible(result.Value.Free, result.Value.Total,
+                        Math.Clamp(settings.LowDiskThresholdPercent, 1, 50))) return;
+                var last = settings.LastLowDiskNotifyAt;
+                if (last.HasValue && DateTime.Now - last.Value < TimeSpan.FromHours(24)) return;
+                settings.LastLowDiskNotifyAt = DateTime.Now;
                 AppSettingsService.Save();
-                var freeGb = drive.AvailableFreeSpace / 1024.0 / 1024 / 1024;
-                var driveName = drive.Name.TrimEnd('\\');
-                TrayIconService.ShowNotificationBalloon(
-                    LanguageService.T("LowDisk_Title"),
-                    string.Format(LanguageService.T("LowDisk_Body"), driveName, freeGb.ToString("0.#")),
+                TrayIconService.ShowNotificationBalloon(LanguageService.T("LowDisk_Title"),
+                    string.Format(LanguageService.T("LowDisk_Body"), result.Value.Name, (result.Value.Free / 1073741824.0).ToString("0.#")),
                     () => TrayIconService.OpenTab("Optimization#1"));
-                return;
             }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Low disk query: " + ex.Message); }
+            finally { _lowDiskInFlight = false; }
         }
     }
 }

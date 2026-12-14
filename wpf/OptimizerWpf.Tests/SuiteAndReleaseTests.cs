@@ -37,6 +37,26 @@ namespace OptimizerWpf.Tests
         public IEnumerable<UninstallEntry> UninstallEntries() => Entries;
     }
 
+    public class RegistryTraversalTests
+    {
+        [Theory]
+        [InlineData(true, false, 3)]
+        [InlineData(true, true, 3)]
+        [InlineData(false, false, 2)]
+        [InlineData(false, true, 2)]
+        public void RegistryLocationsPreserveConsumerPrecedenceWithoutDuplicateViews(bool is64Bit, bool userFirst, int count)
+        {
+            var locations = SystemInstallProbe.RegistryLocations(is64Bit, userFirst);
+            Assert.Equal(count, locations.Length);
+            Assert.Equal(count, locations.Distinct().Count());
+            Assert.Equal(userFirst ? Microsoft.Win32.RegistryHive.CurrentUser : Microsoft.Win32.RegistryHive.LocalMachine, locations[0].Hive);
+            Assert.Single(locations.Where(x => x.Hive == Microsoft.Win32.RegistryHive.CurrentUser));
+            var machine = locations.Where(x => x.Hive == Microsoft.Win32.RegistryHive.LocalMachine).Select(x => x.View).ToArray();
+            Assert.Equal(is64Bit ? new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 }
+                : new[] { Microsoft.Win32.RegistryView.Default }, machine);
+        }
+    }
+
     public class ReleaseVersionTests
     {
         [Theory]
@@ -99,6 +119,73 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void ExistingInstancesDoNotLoseOtherKeysOrRegressVersion()
+        {
+            var p = Temp();
+            var a = new OncePerVersionStore(p);
+            var b = new OncePerVersionStore(p);
+            a.MarkSeen("guide", ReleaseVersion.ParseOrNull("7.1.0")!);
+            b.SetRaw("etag", "fresh");
+            b.MarkSeen("guide", ReleaseVersion.ParseOrNull("7.0.0")!);
+            Assert.Equal("7.1.0", b.Get("guide"));
+            Assert.Equal("fresh", a.Get("etag"));
+            a.Forget("guide");
+            b.SetRaw("tag", "v7.2.0");
+            Assert.Null(a.Get("guide"));
+            Assert.Equal("fresh", b.Get("etag"));
+        }
+
+        [Fact]
+        public void BatchUpdateKeepsUnrelatedKeysAndDoesNotRewriteUnchangedValues()
+        {
+            var p = Temp();
+            var a = new OncePerVersionStore(p);
+            var b = new OncePerVersionStore(p);
+            a.SetRaw("guide", "7.1.0");
+            b.SetRawBatch(("etag", "abc"), ("tag", "v7.2.0"));
+            var oldTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(p, oldTime);
+            var recorded = File.GetLastWriteTimeUtc(p);
+            a.SetRawBatch(("etag", "abc"), ("tag", "v7.2.0"));
+            Assert.Equal(recorded, File.GetLastWriteTimeUtc(p));
+            Assert.Equal("7.1.0", b.Get("guide"));
+            Assert.Equal("v7.2.0", a.Get("tag"));
+        }
+
+        [Fact]
+        public void OversizedExistingStoreIsNotReplaced()
+        {
+            var p = Temp();
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            var original = new string('x', 65537);
+            File.WriteAllText(p, original);
+            var s = new OncePerVersionStore(p);
+            s.SetRaw("guide", "7.1.0");
+            Assert.Equal(original, File.ReadAllText(p));
+        }
+
+        [Fact]
+        public void OversizedNewValueDoesNotReplaceValidStore()
+        {
+            var p = Temp();
+            var s = new OncePerVersionStore(p);
+            s.SetRaw("guide", "7.1.0");
+            s.SetRaw("etag", new string('x', 65537));
+            Assert.Equal("7.1.0", s.Get("guide"));
+            Assert.Null(s.Get("etag"));
+        }
+
+        [Fact]
+        public void ParallelInstancesMergeIndependentWrites()
+        {
+            var p = Temp();
+            System.Threading.Tasks.Parallel.For(0, 12, i => new OncePerVersionStore(p).SetRaw("key" + i, "value" + i));
+            var state = new OncePerVersionStore(p).Snapshot();
+            Assert.Equal(12, state.Count);
+            for (int i = 0; i < 12; i++) Assert.Equal("value" + i, state["key" + i]);
+        }
+
+        [Fact]
         public void CorruptFileStartsEmpty_AndRawValuesRoundTrip()
         {
             var p = Temp();
@@ -136,9 +223,31 @@ namespace OptimizerWpf.Tests
         public void EmbeddedCatalogueIsValidAndComplete()
         {
             var c = SuiteCatalogService.LoadEmbedded();
-            Assert.Equal(7, c.Apps.Count);
+            Assert.Equal(new[] { "opsis", "newscrawler", "chronikologio", "gearwin", "kombos", "mediasuite" }, c.Apps.Select(a => a.Id));
             Assert.Contains(c.Apps, a => a.Id == "gearwin");
             Assert.All(c.Apps, a => { Assert.NotEmpty(a.Paths); Assert.NotEmpty(a.CapabilitiesFor("en")); Assert.NotEmpty(a.CapabilitiesFor("el")); });
+        }
+
+        [Fact]
+        public void EmbeddedSuiteMatchesPublishedInstallerContracts()
+        {
+            var c = SuiteCatalogService.LoadEmbedded();
+            var expected = new Dictionary<string, string>
+            {
+                ["opsis"] = "OpsisSetup.exe",
+                ["newscrawler"] = "OpsisNewsCrawler-Setup.exe",
+                ["chronikologio"] = "ChronikologioSetup.exe",
+                ["gearwin"] = "GearWin-Setup-7.0.0.exe",
+                ["kombos"] = "KombosSetup-4.9.9.exe",
+                ["mediasuite"] = "OpsisMediaSuite-Setup-2.4.2.exe"
+            };
+            foreach (var app in c.Apps)
+            {
+                var asset = expected[app.Id];
+                Assert.Matches(app.InstallerAssetPattern, asset);
+                if (app.ChecksumAsset != null) Assert.Equal(asset + ".sha256", app.ChecksumAsset);
+                Assert.DoesNotMatch(app.InstallerAssetPattern, asset + ".sha256");
+            }
         }
 
         [Theory]
@@ -180,7 +289,7 @@ namespace OptimizerWpf.Tests
         }
 
         [Theory]
-        [InlineData("https://raw.githubusercontent.com/gs-applabs/Opsis/master/suite/apps.json", true)]
+        [InlineData("https://raw.githubusercontent.com/gs-applabs/Opsis/main/suite/apps.json", true)]
         [InlineData("https://api.github.com/repos/o/r/releases/latest", true)]
         [InlineData("https://github.com/o/r/releases", true)]
         [InlineData("http://github.com/o/r", false)]
@@ -212,6 +321,7 @@ namespace OptimizerWpf.Tests
             var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(live) });
             var (cat, isLive, source) = await SuiteCatalogService.LoadAsync(dir, h);
             Assert.True(isLive);
+            Assert.Equal("https://raw.githubusercontent.com/gs-applabs/Opsis/main/suite/apps.json", h.Requests.Single().RequestUri!.AbsoluteUri);
             Assert.Equal("live", source);
             Assert.Equal("A", cat.Apps.Single().Name);
             // second call within 24 h: no new request, uses cache
@@ -223,12 +333,12 @@ namespace OptimizerWpf.Tests
             // failing network and empty cache: embedded
             var (cat3, _, src3) = await SuiteCatalogService.LoadAsync(Path.Combine(dir, "other"), new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
             Assert.Equal("embedded", src3);
-            Assert.Equal(7, cat3.Apps.Count);
+            Assert.Equal(6, cat3.Apps.Count);
             // an older live file never replaces the embedded one
             var old = Good.Replace("2026-10-23", "2020-01-01");
             var (cat4, _, src4) = await SuiteCatalogService.LoadAsync(Path.Combine(dir, "third"), new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(old) }));
             Assert.Equal("embedded", src4);
-            Assert.Equal(7, cat4.Apps.Count);
+            Assert.Equal(6, cat4.Apps.Count);
         }
     }
 
@@ -261,6 +371,68 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void OpsisIsDetectedByOpsisExeOnly()
+        {
+            var opsis = App("opsis", "Opsis - Desktop Customization", @"%ProgramFiles%\Opsis - Desktop Customization\Opsis.exe");
+            // a stale/foreign uninstall entry with the exact name but no Opsis.exe next to it is NOT an installation
+            var stale = new FakeProbe();
+            stale.Entries.Add(new UninstallEntry("Opsis - Desktop Customization", "2.6.0", @"C:\Gone\Opsis"));
+            Assert.False(InstalledAppDetector.Detect(opsis, stale).Installed);
+            // the plugin/other Opsis products never count
+            var other = new FakeProbe();
+            other.Entries.Add(new UninstallEntry("Opsis News Crawler", "0.14.3", null));
+            Assert.False(InstalledAppDetector.Detect(opsis, other).Installed);
+            // Opsis.exe at the registered install location counts, and its path is returned
+            var ok = new FakeProbe();
+            ok.Entries.Add(new UninstallEntry("Opsis - Desktop Customization", "2.6.0", @"C:\Program Files\Opsis - Desktop Customization"));
+            ok.Files.Add(@"C:\Program Files\Opsis - Desktop Customization\Opsis.exe");
+            var info = InstalledAppDetector.Detect(opsis, ok);
+            Assert.True(info.Installed);
+            Assert.EndsWith("Opsis.exe", info.ExePath);
+        }
+
+        [Fact]
+        public void LegacyWaveframeDoesNotCountAsMediaSuite()
+        {
+            var app = App("mediasuite", "Opsis Media Suite", @"%ProgramFiles%\Opsis Media Suite\Opsis Media Suite.exe",
+                @"%ProgramFiles%\Waveframe\Waveframe.exe");
+            var p = new FakeProbe();
+            p.Files.Add(@"C:\Program Files\Waveframe\Waveframe.exe");
+            p.Entries.Add(new UninstallEntry("Opsis Media Suite", "2.4.2", @"C:\Program Files\Waveframe"));
+            Assert.False(InstalledAppDetector.Detect(app, p).Installed);
+            p.Files.Add(@"C:\Program Files\Opsis Media Suite\Opsis Media Suite.exe");
+            p.Versions[@"C:\Program Files\Opsis Media Suite\Opsis Media Suite.exe"] = "2.4.2";
+            var found = InstalledAppDetector.Detect(app, p);
+            Assert.True(found.Installed);
+            Assert.EndsWith("Opsis Media Suite.exe", found.ExePath);
+            Assert.Equal(ReleaseVersion.ParseOrNull("2.4.2"), found.Version);
+        }
+
+        [Fact]
+        public void PluginPresenceDoesNotOfferDllLaunch()
+        {
+            var p = new FakeProbe();
+            p.Files.Add(@"C:\U\AppData\Roaming\Opsis\plugins\Crawler.dll");
+            var found = InstalledAppDetector.Detect(App("newscrawler", "Opsis News Crawler",
+                @"%AppData%\Opsis\plugins\Crawler.dll"), p);
+            Assert.True(found.Installed);
+            Assert.Null(found.ExePath);
+        }
+
+        [Fact]
+        public void RegisteredCustomLocationPrefersActualExecutableVersion()
+        {
+            var p = new FakeProbe();
+            p.Entries.Add(new UninstallEntry("Opsis Media Suite", "2.0.0", @"D:\Media"));
+            p.Files.Add(@"D:\Media\Opsis Media Suite.exe");
+            p.Versions[@"D:\Media\Opsis Media Suite.exe"] = "2.4.2";
+            var info = InstalledAppDetector.Detect(App("mediasuite", "Opsis Media Suite",
+                @"%ProgramFiles%\Opsis Media Suite\Opsis Media Suite.exe"), p);
+            Assert.True(info.Installed);
+            Assert.Equal(ReleaseVersion.ParseOrNull("2.4.2"), info.Version);
+        }
+
+        [Fact]
         public void NothingInstalled() => Assert.False(InstalledAppDetector.Detect(App("x", "X", @"%ProgramFiles%\X\X.exe"), new FakeProbe()).Installed);
 
         [Fact]
@@ -285,6 +457,38 @@ namespace OptimizerWpf.Tests
 
     public class ReleaseAndInstallerTests
     {
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("42")]
+        [InlineData("\"unexpected\"")]
+        public void MalformedAssetEntryDoesNotCrashReleaseParsing(string entry)
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"assets\":[" + entry + "]}";
+            var release = GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin");
+            Assert.NotNull(release);
+            Assert.Empty(release!.Assets);
+        }
+
+        [Theory]
+        [InlineData("\"false\"")]
+        [InlineData("null")]
+        [InlineData("1")]
+        public void MalformedDraftFlagDoesNotPublishRelease(string flag)
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"draft\":" + flag + "}";
+            Assert.Null(GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin"));
+        }
+
+        [Fact]
+        public void MalformedAssetSizeDoesNotThrow()
+        {
+            var json = "{\"tag_name\":\"v9.9.9\",\"assets\":[{\"name\":\"GearWin-Setup-9.9.9.exe\",\"browser_download_url\":\"https://github.com/gs-applabs/GearWin/releases/download/v9.9.9/GearWin-Setup-9.9.9.exe\",\"size\":\"unknown\"}]}";
+            var release = GitHubReleaseClient.Parse(json, "gs-applabs", "GearWin");
+            Assert.NotNull(release);
+            Assert.Equal(0L, Assert.Single(release!.Assets).Size);
+        }
+
         private const string Owner = "gs-applabs";
 
         private static string ReleaseJson(string tag, string sha = "", bool prerelease = false, string assetUrl = "", string assetName = "GearWin-Setup-9.9.9.exe")
@@ -449,6 +653,46 @@ namespace OptimizerWpf.Tests
             await Assert.ThrowsAsync<InvalidOperationException>(() => SuiteInstallerService.DownloadAsync(item, Path.GetTempPath(), new FakeHandler(_ => new HttpResponseMessage())));
             var bad = new VerifiedInstaller(new ReleaseAsset("..\\x.exe", "https://github.com/o/r/releases/download/v1/x.exe", 1, null), new string('a', 64));
             await Assert.ThrowsAsync<InvalidOperationException>(() => SuiteInstallerService.DownloadAsync(bad, Path.GetTempPath(), new FakeHandler(_ => new HttpResponseMessage())));
+        }
+
+        [Fact]
+        public async Task SuiteTextRejectsRedirectBeforeConnectingAndBoundsUnknownLengthBody()
+        {
+            int calls = 0;
+            var redirect = new FakeHandler(_ =>
+            {
+                calls++;
+                var resp = new HttpResponseMessage(HttpStatusCode.Redirect);
+                resp.Headers.Location = new Uri("https://evil.example/redirect");
+                return resp;
+            });
+            Assert.Null(await SuiteCatalogService.FetchSmallTextAsync("https://github.com/gs-applabs/GearWin/releases/download/v1/test.sha256", redirect));
+            Assert.Equal(1, calls);
+            var oversized = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new MemoryStream(new byte[4097]))
+            });
+            Assert.Null(await SuiteCatalogService.FetchSmallTextAsync("https://github.com/gs-applabs/GearWin/releases/download/v1/test.sha256", oversized));
+            Assert.Null(SuiteInstallerService.ParseChecksumFile(new string('a', 64) + "\n" + new string('b', 64)));
+        }
+
+        [Fact]
+        public async Task SuiteDownloadPreservesExistingPartFile()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_part_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var (app, rel, bytes) = Fixture();
+                var old = Path.Combine(dir, rel.Assets.Single().Name + ".part");
+                File.WriteAllText(old, "existing");
+                var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+                var item = await SuiteInstallerService.ResolveAsync(app, rel, handler);
+                Assert.NotNull(item);
+                Assert.True(File.Exists(await SuiteInstallerService.DownloadAsync(item!, dir, handler)));
+                Assert.Equal("existing", File.ReadAllText(old));
+            }
+            finally { Directory.Delete(dir, true); }
         }
     }
 }

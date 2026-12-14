@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace OptimizerWpf.Services;
+
+// Static DNS servers of one adapter. An empty family means "assigned automatically".
+internal sealed record DnsServers(string V4, string V6)
+{
+    internal static readonly DnsServers Automatic = new("", "");
+
+    internal bool IsAutomatic => V4.Length == 0 && V6.Length == 0;
+
+    internal static DnsServers? Parse(string? v4, string? v6)
+    {
+        var first = Normalize(v4, AddressFamily.InterNetwork);
+        var second = Normalize(v6, AddressFamily.InterNetworkV6);
+        return first == null || second == null ? null : new(first, second);
+    }
+
+    // Comma separated canonical addresses of one family; null when anything is unreadable.
+    private static string? Normalize(string? raw, AddressFamily family)
+    {
+        var parts = (raw ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length > 8) return null;
+        var result = new List<string>();
+        foreach (var part in parts)
+        {
+            if (!IPAddress.TryParse(part, out var address) || address.AddressFamily != family) return null;
+            result.Add(address.ToString());
+        }
+        return string.Join(",", result);
+    }
+}
+
+// Original is what the user had; Applied and Previous are the values GearWin itself may have left.
+internal sealed record DnsAdapterRecord(string Id, DnsServers Original, DnsServers Applied, DnsServers Previous);
+
+internal sealed record DnsJournal(int Version, List<DnsAdapterRecord> Adapters)
+{
+    public bool Equals(DnsJournal? other) => other != null && Version == other.Version && Adapters.SequenceEqual(other.Adapters);
+    public override int GetHashCode() => HashCode.Combine(Version, Adapters.Count);
+}
+
+internal sealed record DnsRestoreResult(int Restored, int Changed, int Failed)
+{
+    internal bool Complete => Failed == 0;
+}
+
+internal sealed record DnsHost(Func<Task<IReadOnlyList<string>?>> ActiveAdapters,
+    Func<Task<IReadOnlyList<string>?>> PresentAdapters, Func<string, DnsServers?> Read,
+    Func<string, Task<bool>> Run, Func<DnsJournal?> Load, Action<DnsJournal> Save, Action Delete);
+
+internal static class DnsRestore
+{
+    private const int MaxAdapters = 64;
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    internal static string JournalPath => ProtectedOperationJournal.PathFor("dns-restore");
+
+    internal static bool Validate(DnsJournal journal) =>
+        journal.Version == 1 && journal.Adapters != null && journal.Adapters.Count is > 0 and <= MaxAdapters &&
+        journal.Adapters.Select(a => a?.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == journal.Adapters.Count &&
+        journal.Adapters.All(a => a != null && IsAdapterId(a.Id) && Valid(a.Original) && Valid(a.Applied) && Valid(a.Previous));
+
+    private static bool Valid(DnsServers? servers) =>
+        servers != null && servers.V4 != null && servers.V6 != null && DnsServers.Parse(servers.V4, servers.V6) == servers;
+
+    internal static bool IsAdapterId(string? id) =>
+        id != null && Regex.IsMatch(id, @"\A\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}\z");
+
+    internal static IReadOnlyList<string>? ParseAdapterIds(string output)
+    {
+        var lines = (output ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        return lines.Length <= MaxAdapters && lines.All(IsAdapterId)
+            ? lines.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : null;
+    }
+
+    private static string Select(IEnumerable<string> ids) =>
+        "$ids=@(" + string.Join(",", ids.Select(id => IsAdapterId(id) ? "'" + id + "'" : throw new ArgumentException("Adapter id."))) +
+        "); $a=@(Get-NetAdapter | Where-Object { $ids -contains $_.InterfaceGuid }); if ($a.Count -ne $ids.Count) { exit 1 }; ";
+
+    private static string SetScript(IEnumerable<string> ids, DnsServers target, bool reset)
+    {
+        var script = Select(ids);
+        if (reset) script += "$a | Set-DnsClientServerAddress -ResetServerAddresses; ";
+        var addresses = (target.V4 + "," + target.V6).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (addresses.Length > 0)
+            script += "$a | Set-DnsClientServerAddress -ServerAddresses " + string.Join(",", addresses.Select(a => "'" + a + "'")) + "; ";
+        return script + "exit 0";
+    }
+
+    // Sets (or, with no addresses, resets) DNS on every active adapter. The previous static
+    // servers are recorded before the change; success requires reading the new values back.
+    internal static async Task<bool> ApplyAsync(DnsHost host, IReadOnlyList<IPAddress> servers)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            var ids = await host.ActiveAdapters();
+            if (ids == null || ids.Count == 0 || ids.Count > MaxAdapters || !ids.All(IsAdapterId)) return false;
+            var v4 = string.Join(",", servers.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Select(a => a.ToString()));
+            var v6 = string.Join(",", servers.Where(a => a.AddressFamily == AddressFamily.InterNetworkV6).Select(a => a.ToString()));
+            var journal = host.Load();
+            var records = journal?.Adapters.ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase)
+                ?? new Dictionary<string, DnsAdapterRecord>(StringComparer.OrdinalIgnoreCase);
+            var targets = new Dictionary<string, DnsServers>(StringComparer.OrdinalIgnoreCase);
+            foreach (var id in ids)
+            {
+                var current = host.Read(id);
+                if (current == null) return false;
+                var target = servers.Count == 0 ? DnsServers.Automatic
+                    : new DnsServers(v4.Length == 0 ? current.V4 : v4, v6.Length == 0 ? current.V6 : v6);
+                targets[id] = target;
+                bool ours = records.TryGetValue(id, out var record) && (current == record!.Applied || current == record.Previous);
+                records[id] = new(id, ours ? record!.Original : current, target, current);
+            }
+            var next = new DnsJournal(1, records.Values.OrderBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToList());
+            if (!Validate(next)) return false;
+            host.Save(next);
+            var script = SetScript(ids, new DnsServers(v4, v6), reset: servers.Count == 0);
+            bool ran = await host.Run(script);
+            return ran && ids.All(id => host.Read(id) == targets[id]);
+        }
+        finally { Gate.Release(); }
+    }
+
+    // Records static servers ahead of a TCP/IP stack reset, which clears them.
+    internal static async Task<bool> RememberAsync(DnsHost host)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            var ids = await host.ActiveAdapters();
+            if (ids == null || ids.Count > MaxAdapters || !ids.All(IsAdapterId)) return false;
+            var records = host.Load()?.Adapters.ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase)
+                ?? new Dictionary<string, DnsAdapterRecord>(StringComparer.OrdinalIgnoreCase);
+            bool added = false;
+            foreach (var id in ids)
+            {
+                var current = host.Read(id);
+                if (current == null) return false;
+                if (current.IsAutomatic) continue;
+                bool ours = records.TryGetValue(id, out var record) && (current == record!.Applied || current == record.Previous);
+                records[id] = new(id, ours ? record!.Original : current, DnsServers.Automatic, current);
+                added = true;
+            }
+            if (!added) return true;
+            var next = new DnsJournal(1, records.Values.OrderBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToList());
+            if (!Validate(next)) return false;
+            host.Save(next);
+            return true;
+        }
+        finally { Gate.Release(); }
+    }
+
+    // Returns each recorded adapter to the servers it had. An adapter changed by someone else
+    // since is left alone and forgotten; a missing or failing adapter stays recorded.
+    internal static async Task<DnsRestoreResult?> RestoreAsync(DnsHost host)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            var journal = host.Load();
+            if (journal == null) return new(0, 0, 0);
+            var present = await host.PresentAdapters();
+            if (present == null) return null;
+            int restored = 0, changed = 0, failed = 0;
+            var remaining = new List<DnsAdapterRecord>();
+            foreach (var record in journal.Adapters)
+            {
+                var current = present.Contains(record.Id, StringComparer.OrdinalIgnoreCase) ? host.Read(record.Id) : null;
+                if (current == null) { failed++; remaining.Add(record); continue; }
+                if (current == record.Original) { restored++; continue; }
+                if (current != record.Applied && current != record.Previous) { changed++; continue; }
+                if (await host.Run(SetScript(new[] { record.Id }, record.Original, reset: true)) && host.Read(record.Id) == record.Original)
+                    restored++;
+                else
+                {
+                    failed++;
+                    // Whatever the failed attempt left is still GearWin's doing.
+                    remaining.Add(record with { Previous = host.Read(record.Id) ?? record.Previous });
+                }
+            }
+            if (remaining.Count == 0) host.Delete();
+            else host.Save(journal with { Adapters = remaining });
+            return new(restored, changed, failed);
+        }
+        finally { Gate.Release(); }
+    }
+
+    internal static DnsServers? ReadFromRegistry(string id)
+    {
+        if (!IsAdapterId(id)) return null;
+        try
+        {
+            string? Value(string stack)
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{id}");
+                var raw = key?.GetValue("NameServer");
+                return raw == null ? "" : raw as string;
+            }
+            var v4 = Value("Tcpip");
+            var v6 = Value("Tcpip6");
+            return v4 == null || v6 == null ? null : DnsServers.Parse(v4, v6);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
+
+    private static async Task<IReadOnlyList<string>?> QueryAsync(string filter)
+    {
+        var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(
+            "$ErrorActionPreference='Stop'; Get-NetAdapter " + filter + "| ForEach-Object { $_.InterfaceGuid }");
+        return query.Success ? ParseAdapterIds(query.Output) : null;
+    }
+
+    internal static DnsHost WindowsHost() => new(
+        () => QueryAsync("| Where-Object Status -eq 'Up' "),
+        () => QueryAsync(""),
+        ReadFromRegistry,
+        script => BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; " + script)),
+        () => ProtectedOperationJournal.Read<DnsJournal>(JournalPath, Validate),
+        journal => ProtectedOperationJournal.Save(JournalPath, journal, Validate, replace: File.Exists(JournalPath)),
+        () => File.Delete(JournalPath));
+}

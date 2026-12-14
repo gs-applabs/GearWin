@@ -19,19 +19,19 @@ namespace OptimizerWpf.Services
 
         public static event Action? Changed;
 
-        public static void ReportDriverScan(int count)
+        public static void ReportDriverScan(int? count)
         {
             DriverUpdatesAvailable = count;
             Changed?.Invoke();
         }
 
-        public static void ReportAppScan(int count)
+        public static void ReportAppScan(int? count)
         {
             AppUpdatesAvailable = count;
             Changed?.Invoke();
         }
 
-        public static void ReportWindowsUpdateScan(int count)
+        public static void ReportWindowsUpdateScan(int? count)
         {
             WindowsUpdatesAvailable = count;
             Changed?.Invoke();

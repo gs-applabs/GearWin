@@ -18,6 +18,14 @@ namespace OptimizerWpf.Tests
             return dir!.FullName;
         }
 
+        private static string ProjectVersion()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var version = Assert.Single(project.Descendants("Version")).Value;
+            Assert.True(ReleaseVersion.TryParse(version, out _), "Invalid project version metadata.");
+            return version;
+        }
+
         [Fact]
         public void HelpVersionHistoryIsNewestFirstWithoutDuplicates()
         {
@@ -28,20 +36,87 @@ namespace OptimizerWpf.Tests
             Version V(string k) => new(int.Parse(k[..1]), int.Parse(k[1..2]), int.Parse(k[2..]));
             var versions = keys.Select(V).ToList();
             Assert.Equal(versions.OrderByDescending(v => v).ToList(), versions);
-            Assert.Equal("700", keys[0]);
+            var current = ProjectVersion();
+            var parsed = ReleaseVersion.ParseOrNull(current)!;
+            Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
+            if (parsed.IsPrerelease)
+            {
+                // Prereleases are displayed separately, not falsely recorded as published history.
+                Assert.Contains("x:Name=\"CurrentCandidateVersion\"", tab);
+                Assert.Equal(parsed.ToString(), OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
+                Assert.Equal(current, typeof(OptimizerWpf.Views.HelpWindow).Assembly
+                    .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                    .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion);
+                var stable = Regex.Matches(File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")),
+                    @"^## v(\d+\.\d+\.\d+)\s", RegexOptions.Multiline)
+                    .Select(m => Version.Parse(m.Groups[1].Value)).Max();
+                Assert.NotNull(stable);
+                Assert.Equal(stable, versions[0]);
+                Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
+            }
+            else
+            {
+                // A published build is never presented as a candidate. A fourth number is a
+                // maintenance build, recorded under its three-number history entry.
+                Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
+                Assert.Equal(string.Concat(current.Split('.').Take(3)), keys[0]);
+                var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
+                Assert.Contains("## " + current + " ", changelog);
+                Assert.DoesNotContain("## Unreleased — " + current, changelog);
+            }
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }
 
         [Fact]
+        public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
+        {
+            Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
+            foreach (var language in VersionHistory7102.Languages)
+            {
+                var notes = VersionHistory7102.ForLanguage(language);
+                Assert.Contains("7.1.0.2", notes);
+                Assert.Contains(ProjectVersion(), notes.Split('\n')[0]);
+                Assert.Contains("ViVeTool", notes);
+                Assert.Contains("SHA256", notes);
+                Assert.Equal(5, notes.Count(c => c == '•'));
+            }
+            var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
+            var old = xaml.IndexOf("VerHist_v710Desc", StringComparison.Ordinal);
+            var patch = xaml.IndexOf("Version710PatchNotes", StringComparison.Ordinal);
+            var next = xaml.IndexOf("VerHist_v700Title", StringComparison.Ordinal);
+            Assert.True(old >= 0 && patch > old && next > patch);
+        }
+
+        [Theory]
+        [InlineData("700")]
+        [InlineData("6912")]
+        public void RecoveredHistoryHasExactlyFourteenLanguageEntries(string version)
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Services", "LanguageService.cs"));
+            foreach (var suffix in new[] { "Title", "Desc" })
+            {
+                var key = $"VerHist_v{version}{suffix}";
+                Assert.Equal(14, Regex.Matches(source, Regex.Escape("[\"" + key + "\"]")).Count);
+            }
+        }
+
+        [Theory]
+        [InlineData("v7.1.0", "7.1.0-rc.1", true)]
+        [InlineData("v7.1.0", "7.1.0", false)]
+        [InlineData("v7.0.0", "7.1.0-rc.1", false)]
+        [InlineData("v7.2.0-rc.1", "7.1.0", false)]
+        public void PublishedUpdateComparisonPreservesPrereleaseIdentity(string tag, string current, bool expected) =>
+            Assert.Equal(expected, SelfUpdateService.IsPublishedUpdateNewer(tag, ReleaseVersion.ParseOrNull(current)!));
+
+        [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()
         {
-            var csproj = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
-            var ver = Regex.Match(csproj, @"<Version>([\d.]+)</Version>").Groups[1].Value;
+            var ver = ProjectVersion();
             var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
             var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
             Assert.Contains($"#define MyAppVersion \"{ver}\"", installer);
-            Assert.True(changelog.Contains($"## v{ver} ") || changelog.Contains("## Unreleased "));
+            Assert.True(changelog.Contains($"## v{ver} ") || (ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ") && changelog.Contains(ver)) || (!ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ")));
         }
 
         [Fact]

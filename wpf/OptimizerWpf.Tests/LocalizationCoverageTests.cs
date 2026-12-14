@@ -25,19 +25,148 @@ namespace OptimizerWpf.Tests
                     keys.Add(m.Groups[1].Value);
             Assert.True(keys.Count > 200, "XAML scan found too few keys: " + keys.Count);
 
-            var original = LanguageService.Current;
             var missing = new List<string>();
-            try
-            {
-                foreach (var code in new[] { "el", "en", "de", "fr", "es", "ko", "zh", "it", "ru", "ja", "pt", "tr", "ar", "hi" })
-                {
-                    LanguageService.SetLanguage(code);
-                    foreach (var key in keys)
-                        if (LanguageService.T(key) == key && !(code == "en" && !key.Contains('_'))) missing.Add($"{code}:{key}");
-                }
-            }
-            finally { LanguageService.SetLanguage(original); }
+            var sharedLegal = new HashSet<string> { "License_Gpl3Text", "License_MitText" };
+            foreach (var (code, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    if (!sharedLegal.Contains(key) &&
+                        (!dictionary.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value)))
+                        missing.Add($"{code}:{key}");
             Assert.True(missing.Count == 0, "Missing translations: " + string.Join(", ", missing.Take(40)));
+        }
+
+
+        [Fact]
+        public void HelpInstructionsFollowTheLiveSevenTabLayout()
+        {
+            var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var help = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "Views", "HelpWindow.xaml"));
+            var main = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "MainWindow.xaml"));
+            var instructions = help.Descendants(ns + "TabItem").Single(e => (string?)e.Attribute("Header") == "{tr:Tr Help_InstructionsTab}");
+            var headings = instructions.Descendants(ns + "Grid").SelectMany(e => e.Elements(ns + "TextBlock"))
+                .Where(e => (string?)e.Attribute("Style") == "{StaticResource CardTitleStyle}")
+                .Select(e => (string?)e.Attribute("Text")).ToArray();
+            var tabTags = main.Descendants(ns + "RadioButton")
+                .Where(e => (string?)e.Attribute("Style") == "{StaticResource TabPillStyle}")
+                .Select(e => (string?)e.Attribute("Tag")).Where(tag => tag != null).ToArray();
+            var expected = tabTags.Select(tag => "{tr:Tr Tab" + tag + "}").ToArray();
+            Assert.Equal(7, expected.Length);
+            Assert.Equal(expected, headings.Where(x => expected.Contains(x)).ToArray());
+            Assert.DoesNotContain("{tr:Tr TabOptimization}", headings);
+            Assert.DoesNotContain("{tr:Tr TabAdvanced}", headings);
+            var chips = instructions.Descendants(ns + "TextBlock")
+                .Where(e => (string?)e.Attribute("FontWeight") == "SemiBold")
+                .Select(e => (string?)e.Attribute("Text")).ToArray();
+            foreach (var tag in TabLayout.CompositeTags)
+                foreach (var page in TabLayout.SubPages(tag)!.Where(_ => TabLayout.SubPages(tag)!.Count > 1))
+                    Assert.Contains("{tr:Tr " + page.TitleKey + "}", chips);
+            Assert.DoesNotContain("{tr:Tr Sub_Drivers}", chips);
+        }
+
+        [Fact]
+        public void RecommendationRowsExposeProductAndActionToAutomation()
+        {
+            var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var document = System.Xml.Linq.XDocument.Load(Path.Combine(ViewsDir(), "Views", "BloatwareView.xaml"));
+            var button = document.Descendants(ns + "Button").Single(e => (string?)e.Attribute("Click") == "BtnRecommendedToggle_Click");
+            Assert.Equal("{Binding AccessibleActionName}", (string?)button.Attribute("AutomationProperties.Name"));
+            var toggle = document.Descendants(ns + "ToggleButton").Single(e => (string?)e.Attribute("Click") == "ToggleAllFeature_Click");
+            Assert.Equal("{Binding DisplayName}", (string?)toggle.Attribute("AutomationProperties.Name"));
+            var row = new OptimizerWpf.Views.RecommendedAppRow(new RecommendedApp("Browsers", "Fixture product", "Fixture.Product"));
+            var changes = new List<string?>();
+            row.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            Assert.Contains("Fixture product", row.AccessibleActionName);
+            Assert.StartsWith(LanguageService.T("Bloatware_VerifyState"), row.AccessibleActionName);
+            row.InstalledState = true;
+            Assert.StartsWith(LanguageService.T("Bloatware_Uninstall"), row.AccessibleActionName);
+            Assert.Contains(nameof(row.AccessibleActionName), changes);
+            row.InstalledState = false;
+            Assert.StartsWith(LanguageService.T("Bloatware_Install"), row.AccessibleActionName);
+        }
+
+        // G08: user-visible text comes from the 14-language catalog. A new Greek literal, or a new
+        // "Greek else English" branch, silently leaves the other twelve languages in English.
+        // The pinned counts are the reviewed non-catalog literals: a self-contained 14-language
+        // table, native language names, theme identity names, Store/shell input matching,
+        // hosts-file markers, PowerShell script comments and the installer-language skip label.
+        [Fact]
+        public void CodeHasNoNewGreekLiteralsOrTwoLanguageBranches()
+        {
+            var reviewed = new Dictionary<string, int>
+            {
+                ["MainWindow.xaml.cs"] = 6, ["Services/StoreGuiUpdateService.cs"] = 5, ["ThemeCatalog.cs"] = 3,
+                ["Services/DriverService.cs"] = 2, ["Services/NetworkService.cs"] = 2, ["ClassicMenuModel.cs"] = 1,
+                ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
+            };
+            var root = ViewsDir();
+            var problems = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (relative.StartsWith("bin/") || relative.StartsWith("obj/") || relative == "Services/LanguageService.cs") continue;
+                var source = File.ReadAllText(file);
+                if (Regex.IsMatch(source, @"LanguageService\.Current\s*[!=]=\s*""(el|en)"""))
+                    problems.Add(relative + ": branches on a language code");
+                var greek = StringLiterals(source).Count(text => Regex.IsMatch(text, @"[\u0391-\u03C9\u03AC-\u03CE]{2,}"));
+                reviewed.TryGetValue(relative, out var allowed);
+                if (greek > allowed) problems.Add($"{relative}: {greek} Greek literals, reviewed {allowed}");
+            }
+            Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        }
+
+        // Comments and character literals are consumed so that quotes inside them do not open a string.
+        private static IEnumerable<string> StringLiterals(string source) =>
+            Regex.Matches(source,
+                    @"//[^\n]*|/\*[\s\S]*?\*/|'(?:\\[^']+|[^'\\])'|(?<raw>""""""[\s\S]*?"""""")|(?<verbatim>(?:\$@|@\$|@)""(?:""""|[^""])*"")|(?<plain>""(?:\\.|[^""\\\n])*"")")
+                .Where(m => m.Groups["raw"].Success || m.Groups["verbatim"].Success || m.Groups["plain"].Success)
+                .Select(m => m.Value);
+
+        // Product names and the brand tagline stay as written. The offline-kit button is
+        // translated from code when its card loads.
+        [Fact]
+        public void XamlHasNoNewUntranslatedPhrases()
+        {
+            var allowed = new HashSet<string>
+            {
+                "Snipping Tool", "Windows RE", "Clonezilla Live", "Visual Studio Code", "Complete PC Care",
+                "Microsoft Sysinternals Autologon", // official product name, not a translatable action label
+                "Offline clone / restore kit (expert)",
+                "Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk.",
+                "PC Performance &amp; Maintenance Suite", "Cloudflare (1.1.1.1)", "Google (8.8.8.8)",
+            };
+            var found = new List<string>();
+            foreach (var file in Directory.EnumerateFiles(ViewsDir(), "*.xaml", SearchOption.AllDirectories)
+                         .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+                foreach (Match m in Regex.Matches(Regex.Replace(File.ReadAllText(file), @"<!--[\s\S]*?-->", ""),
+                             @"\s(?:Text|Content|Header|ToolTip|Title|PlaceholderText|AutomationProperties\.Name)=""([A-Z][a-z]+(?: [^""{]+)+)"""))
+                    if (!allowed.Contains(m.Groups[1].Value)) found.Add(Path.GetFileName(file) + ": " + m.Groups[1].Value);
+            Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
+        }
+
+        [Fact]
+        public void EveryCodeTranslationKeyExistsInTheCatalog()
+        {
+            var missing = new SortedSet<string>();
+            foreach (var file in Directory.EnumerateFiles(ViewsDir(), "*.cs", SearchOption.AllDirectories)
+                         .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+                foreach (Match m in Regex.Matches(File.ReadAllText(file), @"(?:LanguageService\.T|\bUnknown)\(""([A-Za-z0-9]+_[A-Za-z0-9_]+)""\)"))
+                    if (!LanguageService.AllTranslations["el"].ContainsKey(m.Groups[1].Value)) missing.Add(m.Groups[1].Value);
+            Assert.True(missing.Count == 0, "Unknown translation keys: " + string.Join(", ", missing));
+        }
+
+        [Fact]
+        public void FormattedMessagesKeepTheirArgumentsInEveryLanguage()
+        {
+            var greek = LanguageService.AllTranslations["el"];
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var (key, value) in dictionary)
+                {
+                    if (!Regex.IsMatch(key, "^(Core|HealthData|Mem|Clean|Check|Health|Home|Opt|Game|Vault|Tweak|Drill|Mig|Xfer|Apps|Dash|Placeholder)_")) continue;
+                    if (!greek.TryGetValue(key, out var reference)) continue;
+                    string Slots(string text) => string.Join(",", Regex.Matches(text, @"\{(\d+)[^}]*\}")
+                        .Select(m => m.Groups[1].Value).Distinct().OrderBy(x => x));
+                    Assert.True(Slots(reference) == Slots(value), $"{language}: {key}");
+                }
         }
 
         [Fact]

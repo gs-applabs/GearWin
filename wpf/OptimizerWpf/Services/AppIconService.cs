@@ -1,11 +1,12 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
@@ -56,32 +57,65 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        // Γενική αναζήτηση εγκατεστημένου exe/icon βάσει τίτλου - ψάχνει τα Uninstall κλειδιά μητρώου
-        // (ΟΧΙ σκληροκωδικοποιημένες διαδρομές ανά εφαρμογή, που θα έσπαγαν εύκολα σε διαφορετικές
-        // εκδόσεις/τοποθεσίες εγκατάστασης) για DisplayName που περιέχει τον τίτλο, διαβάζει DisplayIcon.
-        public static string? FindInstalledIconPath(string appTitle)
+        // Exact product identity first; only known version/architecture suffixes are accepted.
+        // In particular Chrome Remote Desktop, Opera GX and Firefox ESR are different products.
+        internal static bool MatchesInstalledTitle(string displayName, string title)
         {
-            foreach (var (hive, subPath) in new[]
-                     {
-                         (Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-                         (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
-                         (Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-                     })
+            var names = title switch
             {
-                using var key = hive.OpenSubKey(subPath);
-                if (key == null) continue;
-                foreach (var name in key.GetSubKeyNames())
-                {
-                    using var sub = key.OpenSubKey(name);
-                    var displayName = sub?.GetValue("DisplayName") as string;
-                    if (displayName == null || !displayName.Contains(appTitle, StringComparison.OrdinalIgnoreCase)) continue;
-                    var icon = sub?.GetValue("DisplayIcon") as string;
-                    if (string.IsNullOrWhiteSpace(icon)) continue;
-                    var path = icon.Split(',')[0].Trim('"');
-                    if (File.Exists(path)) return path;
-                }
+                "VLC" => new[] { "VLC", "VLC media player" },
+                "PowerToys" => new[] { "PowerToys", "Microsoft PowerToys" },
+                "Zoom" => new[] { "Zoom", "Zoom Workplace" },
+                "LibreOffice" => new[] { "LibreOffice" },
+                _ => new[] { title }
+            };
+            foreach (var name in names)
+            {
+                if (displayName.Equals(name, StringComparison.OrdinalIgnoreCase)) return true;
+                if (!displayName.StartsWith(name + " ", StringComparison.OrdinalIgnoreCase)) continue;
+                var suffix = displayName[(name.Length + 1)..];
+                if (System.Text.RegularExpressions.Regex.IsMatch(suffix,
+                    @"^(?:v?\d+(?:\.\d+)*(?:\s*\((?:x64|x86|64-bit|32-bit)[^)]*\))?|\((?:x64|x86|64-bit|32-bit)[^)]*\))$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
             }
-            return null;
+            return false;
         }
+
+        // Shared read-only display-icon evidence. Unlike AppUsageReview this
+        // accepts non-executable icon resources and expanded environment variables.
+        internal static string? ParseInstalledIconPath(string? icon)
+        {
+            if (string.IsNullOrWhiteSpace(icon) || icon.Length > 4096) return null;
+            try
+            {
+                string path = Environment.ExpandEnvironmentVariables(
+                    System.Text.RegularExpressions.Regex.Replace(icon.Trim(), @",\s*-?\d+$", "").Trim('"'));
+                // Never probe a network share or device path from registry metadata.
+                if (!System.Text.RegularExpressions.Regex.IsMatch(path, @"^[A-Za-z]:\\") ||
+                    !Path.IsPathFullyQualified(path) || path.Skip(2).Contains(':') ||
+                    path.Any(char.IsControl) || path.Contains('"') || path.Contains('*') || path.Contains('?')) return null;
+                return path;
+            }
+            catch { return null; }
+        }
+
+        private sealed record IconEvidence(string Title, string Path);
+
+        internal static IReadOnlyList<(string Title, string Path)> ReadInstalledIconEntries(string? appTitle = null)
+        {
+            var entries = SystemInstallProbe.ReadInstalledRecords().Select(row =>
+            {
+                if (appTitle != null && !MatchesInstalledTitle(row.Title, appTitle)) return null;
+                var path = ParseInstalledIconPath(row.DisplayIcon);
+                if (path == null || !MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true) ||
+                    !File.Exists(path)) return null;
+                return new IconEvidence(row.Title, path);
+            }).OfType<IconEvidence>();
+            if (appTitle != null) entries = entries.Take(1);
+            return entries.Select(row => (row.Title, row.Path)).ToArray();
+        }
+
+        public static string? FindInstalledIconPath(string appTitle) =>
+            ReadInstalledIconEntries(appTitle).FirstOrDefault().Path;
     }
 }

@@ -33,19 +33,46 @@ namespace OptimizerWpf.Views
             InitializeComponent();
             ListProcesses.ItemsSource = _processes;
             ListStorageResults.ItemsSource = _storage;
+            BtnCopyDuplicatePaths.Content = LanguageService.T("Sys_DupCopyPaths");
+            TxtKeepDuplicate.Text = LanguageService.T("Sys_DupKeep");
+            TxtReviewDuplicate.Text = LanguageService.T("Sys_DupRenameCopy");
+            BtnReviewDuplicate.Content = LanguageService.T("Sys_DupReviewAction");
+            TxtReviewHelp.Text = LanguageService.T("Sys_DupReviewHelp");
+            TxtDuplicateStatus.Text = LanguageService.T("Sys_DupReadOnly");
 
             if (s_storageStatusCache != null) TxtStorageStatus.Text = s_storageStatusCache;
-            _ = LoadProcessesAsync();
+
 
             // ΝΕΟ v3.2.0 - τα κουμπιά Google Drive/Dropbox εμφανίζονται ΜΟΝΟ αν εντοπιστεί πραγματικά
             // εγκατεστημένος ο αντίστοιχος client (βλ. SystemService.FindGoogleDriveFolder/
             // FindDropboxFolder) - άσκοπο να δείχνει κουμπί για κάτι που ο χρήστης δεν έχει καν.
-            if (SystemService.FindGoogleDriveFolder() != null) BtnGoogleDrive.Visibility = Visibility.Visible;
-            if (SystemService.FindDropboxFolder() != null) BtnDropbox.Visibility = Visibility.Visible;
-
-            _ = LoadMyDeviceAsync();
-
-            InitFontsSection();
+            Loaded += (_, _) =>
+            {
+                if (_viewLifetime != null) return;
+                _viewLifetime = new System.Threading.CancellationTokenSource();
+                // CompositeTabView removes unselected cards before Loaded.
+                if (ListProcesses.IsVisible) _ = LoadProcessesAsync();
+                if (ListMotherboard.IsVisible) _ = LoadMyDeviceAsync();
+                if (ListInstalledFonts.IsVisible) InitFontsSection();
+                if (BtnFindLarge.IsVisible)
+                {
+                    if (SystemService.FindGoogleDriveFolder() != null) BtnGoogleDrive.Visibility = Visibility.Visible;
+                    if (SystemService.FindDropboxFolder() != null) BtnDropbox.Visibility = Visibility.Visible;
+                }
+            };
+            Unloaded += (_, _) =>
+            {
+                var lifetime = _viewLifetime;
+                _viewLifetime = null;
+                if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
+                // Never carry an old destructive preview into a new view lifetime.
+                _diagnosticPreview = null;
+                ListDiagnosticDumps.ItemsSource = null;
+                BtnCleanDiagnosticDumps.IsEnabled = false;
+                ListDuplicateGroups.ItemsSource = null;
+                BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
+                ForgetReviewedCopy();
+            };
         }
 
         // REQ-580-02 follow-up: μεταφέρθηκε εδώ από το Views/AppearanceSettingsWindow.xaml(.cs) -
@@ -69,7 +96,7 @@ namespace OptimizerWpf.Views
         private void BtnPreviewDownloadFont_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: SuggestedFont font })
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(font.Url) { UseShellExecute = true });
+                OptimizerWpf.Services.ShellLauncher.Open(font.Url);
         }
 
         // ΝΕΟ v3.3.0 - βλ. σχόλιο στο SystemView.xaml/MyDeviceService.cs. Μία φορά στην εκκίνηση -
@@ -77,18 +104,25 @@ namespace OptimizerWpf.Views
         // 6.5.3: το SetIdle είναι πλέον σε finally - αν η σάρωση WMI πετούσε εξαίρεση, ο "κύκλος" της γραμμής κατάστασης έμενε αιώνια.
         private async System.Threading.Tasks.Task LoadMyDeviceAsync()
         {
-            StatusService.SetBusy(LanguageService.T("Sys_ScanningDevice"));
-            try { await LoadMyDeviceCoreAsync(); }
-            finally { StatusService.SetIdle(LanguageService.T("Ready")); }
+            if (_viewLifetime == null || _deviceLoading) return;
+            _deviceLoading = true;
+            var token = _viewLifetime.Token;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_ScanningDevice"));
+            try { await LoadMyDeviceCoreAsync(token); }
+            catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            finally { _deviceLoading = false; }
         }
 
-        private async System.Threading.Tasks.Task LoadMyDeviceCoreAsync()
+        private bool _deviceLoading;
+        private async System.Threading.Tasks.Task LoadMyDeviceCoreAsync(System.Threading.CancellationToken token)
         {
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "όταν σαρώνει η εφαρμογή... η γραμμή κατάστασης δεν
             // εμφανίζει το κυκλάκι") - αυτή η μέθοδος κάνει πραγματικές, όχι-στιγμιαίες κλήσεις WMI
             // (Motherboard/CPU/OS/Drives/κ.λπ. - βλ. MyDeviceService.GetSummaryAsync) χωρίς να αγγίζει
             // καθόλου το StatusService, ασυνεπές με κάθε άλλη σάρωση της εφαρμογής.
-            var d = await MyDeviceService.GetSummaryAsync();
+            var d = await MyDeviceService.GetSummaryAsync(token);
+            token.ThrowIfCancellationRequested();
             var na = LanguageService.T("Sys_NotAvailable");
             string S(string? v) => string.IsNullOrWhiteSpace(v) ? na : v;
 
@@ -119,6 +153,7 @@ namespace OptimizerWpf.Views
             ListDrivesInfo.ItemsSource = d.Drives.Select(dr => new DriveRow(
                 $"{dr.Letter}: {(dr.Label == "(No label)" ? "" : dr.Label)}".Trim(), HealthText(dr.Health), HealthColor(dr.Health),
                 $"{S(dr.Model)} | {dr.BusType} | {dr.FileSystem}",
+                FormatReliability(dr.Reliability, LanguageService.T, na),
                 $"{dr.FreeGb:0.#} GB {LanguageService.T("Sys_DrivesFreeOf")} {dr.TotalGb:0.#} GB",
                 dr.TotalGb > 0 ? (dr.TotalGb - dr.FreeGb) / dr.TotalGb * 100 : 0)).ToList();
 
@@ -188,9 +223,20 @@ namespace OptimizerWpf.Views
             var ram = d.Ram;
             ListRamInfo.ItemsSource = new[]
             {
-                new InfoRow(LanguageService.T("Sys_RamTotal"), $"{ram.TotalGb} GB"),
-                new InfoRow(LanguageService.T("Sys_RamModules"), ram.Modules.Count.ToString()),
-            }.Concat(ram.Modules.Select(m => new InfoRow(m.Location, $"{m.CapacityGb} GB, {S(m.Type)}, {m.SpeedMhz:0} MHz{(m.Manufacturer != null ? $", {m.Manufacturer}" : "")}"))).ToList();
+                new InfoRow(LanguageService.T("Sys_RamTotal"), ram.InventoryComplete ? $"{ram.TotalGb} GB" : na),
+                new InfoRow(LanguageService.T("Sys_RamModules"), ram.InventoryComplete ? ram.Modules.Count.ToString() : na),
+            }.Concat(ram.Modules.Select(m => new InfoRow(m.Location,
+                $"{(m.CapacityBytes.HasValue ? $"{m.CapacityGb} GB" : na)}, {S(m.Type)}" +
+                $" | {(LanguageService.T("Sys_RamRatedSpeed"))}: {(m.SpeedMhz > 0 ? $"{m.SpeedMhz:0} MHz" : na)}" +
+                $" | {(LanguageService.T("Sys_RamConfiguredSpeed"))}: {(m.ConfiguredSpeed.HasValue ? $"{m.ConfiguredSpeed:0} MHz" : na)}" +
+                (m.Manufacturer != null ? $" | {m.Manufacturer}" : "") +
+                (m.Bank != null && m.Bank != m.Location ? $" | {m.Bank}" : "") +
+                (m.PartNumber != null ? $" | {m.PartNumber}" : ""))))
+                .Concat(new[] { new InfoRow(LanguageService.T("Sys_RamSensorSnapshot"),
+                    ram.ThermalReadings.Count == 0 ? na : ram.ThermalReadings.Count.ToString()) })
+                .Concat(ram.ThermalReadings.Select(sensor => new InfoRow(
+                    $"{sensor.HardwareName} · {sensor.SensorName} [{sensor.HardwareId}]", $"{sensor.Celsius} °C")))
+                .ToList();
 
             // ΝΕΟ - roadmap "Σήμανση ξεπερασμένων drivers" - απλή ηλικία-βασισμένη σημείωση (>18 μήνες
             // από το DriverDate) απευθείας στην κάρτα υλικού, όχι αυστηρή σύγκριση με "τελευταία
@@ -205,6 +251,7 @@ namespace OptimizerWpf.Views
                         $"{S(g.Vendor)} | VRAM: {(g.VramGb.HasValue ? $"{g.VramGb} GB" : na)} | {LanguageService.T("Sys_GpuDriver")}: {S(g.DriverVersion)} ({S(g.DriverDate)}) | {S(g.Status)}{(g.Resolution != null ? $" | {g.Resolution}" : "")}",
                         outdated, outdated ? LanguageService.T("Sys_GpuDriverOutdatedHint") : "");
                 }).ToList();
+            if (d.Gpus.Count > 0) _ = ShowLiveGpuAsync(d.Gpus, (List<GpuRow>)ListGpuInfo.ItemsSource, na, token);
 
             // ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - το ίδιο κείμενο που δείχνουν οι κάρτες παραπάνω,
             // μαζεμένο σε ένα απλό .txt (βλ. BtnExportDevice_Click) - καμία επανάληψη WMI queries.
@@ -216,9 +263,32 @@ namespace OptimizerWpf.Views
                 BuildExportSection(LanguageService.T("Sys_NetTitle"), (IReadOnlyList<InfoRow>)ListNetInfo.ItemsSource) +
                 BuildExportSection(LanguageService.T("Sys_BatteryTitle"), (IReadOnlyList<InfoRow>)ListBatteryInfo.ItemsSource) +
                 $"=== {LanguageService.T("Sys_DrivesTitle")} ===\n" +
-                string.Join("\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB")) + "\n\n" +
+                string.Join("\n\n", d.Drives.Select(dr => $"{dr.Letter}: {dr.Label} - {dr.Model} | {dr.BusType} | {dr.FileSystem} | {dr.FreeGb:0.#}/{dr.TotalGb:0.#} GB | {HealthText(dr.Health)}\n" + FormatReliability(dr.Reliability, LanguageService.T, na))) + "\n\n" +
                 $"=== {LanguageService.T("Sys_GpuTitle")} ===\n" +
                 string.Join("\n", d.Gpus.Select(g => $"{g.Name} - {S(g.Vendor)}, {LanguageService.T("Sys_GpuDriver")} {S(g.DriverVersion)}"));
+        }
+
+        // Added after the inventory is on screen: it needs two counter samples one second apart.
+        private async System.Threading.Tasks.Task ShowLiveGpuAsync(IReadOnlyList<GpuFullInfo> gpus,
+            List<GpuRow> rows, string na, System.Threading.CancellationToken token)
+        {
+            try
+            {
+                var live = await GpuAdapterService.ReadAsync(gpus.Select(g => (g.Name, g.PnpDeviceId)).ToArray(), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(ListGpuInfo.ItemsSource, rows)) return;
+                ListGpuInfo.ItemsSource = rows.Select((row, i) => row with
+                {
+                    Details = row.Details + "\n" + (!live[i].Matched && live[i].TemperatureCelsius == null && live[i].Volts == null
+                        ? LanguageService.T("Gpu_LiveUnmatched")
+                        : string.Format(LanguageService.T("Gpu_Live"),
+                            live[i].UsagePercent is int usage ? usage + "%" : na,
+                            live[i].DedicatedUsedBytes is long used ? $"{used / 1073741824.0:0.0} GB" : na,
+                            live[i].TemperatureCelsius is int celsius ? celsius + " °C" : na,
+                            live[i].Volts is double volts ? $"{volts:0.000} V" : na)),
+                }).ToList();
+            }
+            catch (System.OperationCanceledException) { }
+            catch (System.Exception ex) { System.Diagnostics.Trace.TraceWarning("Live GPU readings: " + ex.Message); }
         }
 
         private static string BuildExportSection(string title, IReadOnlyList<InfoRow> rows) =>
@@ -229,10 +299,12 @@ namespace OptimizerWpf.Views
         // ΝΕΟ - βλ. σχόλιο στο MyDeviceService.ClearCache() και στο κουμπί στο SystemView.xaml -
         // ρητή διέξοδος για πραγματικά φρέσκια σάρωση, αφού η cache δεν ανιχνεύει μόνη της αλλαγές
         // υλικού που έγιναν εκτός εφαρμογής μέσα στο ίδιο session.
-        private void BtnRefreshDevice_Click(object sender, RoutedEventArgs e)
+        private async void BtnRefreshDevice_Click(object sender, RoutedEventArgs e)
         {
-            MyDeviceService.ClearCache();
-            _ = LoadMyDeviceAsync();
+            if (_deviceLoading || _viewLifetime == null) return;
+            if (sender is Button button) button.IsEnabled = false;
+            try { MyDeviceService.ClearCache(); await LoadMyDeviceAsync(); }
+            finally { if (sender is Button b) b.IsEnabled = true; }
         }
 
         // ΔΙΟΡΘΩΣΗ - ρητό αίτημα χρήστη: "η εξαγωγή των πληροφοριών συστήματος να γίνεται σε αρχείο
@@ -244,29 +316,71 @@ namespace OptimizerWpf.Views
             try
             {
                 PdfExportService.ExportTextReport(path, LanguageService.T("Sys_DeviceExportTitle"), _deviceExportText);
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                OptimizerWpf.Services.ShellLauncher.Open(path);
             }
             catch (System.Exception ex)
             {
-                ThemedMessageBox.Show($"{LanguageService.T("Sys_ExportFailedPrefix")}{ex.Message}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show($"{LanguageService.T("Sys_ExportFailedPrefix")}{UserError.Text(ex)}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private record InfoRow(string Label, string Value);
-        private record DriveRow(string Header, string Health, string HealthColor, string Details, string SpaceLine, double UsedPercent);
+        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, bool greek, string unavailable) =>
+            FormatReliability(reading, key => LanguageService.AllTranslations[greek ? "el" : "en"][key], unavailable);
+
+        internal static string FormatReliability(StorageTemperatureService.ReliabilityReading? reading, System.Func<string, string> translate, string unavailable)
+        {
+            if (reading == null) return translate("Sys_ReliabilityCounters") + ": " + unavailable;
+            string Number(ulong? value) => value?.ToString("N0") ?? unavailable;
+            string Temperature(int? value) => value.HasValue ? $"{value.Value} °C" : unavailable;
+            string Wear(int? value) => value.HasValue ? $"{value.Value}%" : unavailable;
+            if (reading.IsNvmeLog)
+                return "NVMe SMART / Health Log\n" +
+                    translate("Sys_ReliabilityTemperature") + ": " + Temperature(reading.Temperature) + " · " +
+                    translate("Sys_ReliabilityEnduranceUsed") + ": " +
+                    (reading.WearPercent == 255 ? "≥255%" : Wear(reading.WearPercent)) + "\n" +
+                    translate("Sys_ReliabilityPowerOnHours") + ": " + Number(reading.PowerOnHours) + " · " +
+                    translate("Sys_ReliabilityAvailableSpare") + ": " + Wear(reading.AvailableSpare) + "\n" +
+                    translate("Sys_ReliabilityMediaErrors") + ": " + Number(reading.MediaErrors) + " · " +
+                    translate("Sys_ReliabilityUnsafeShutdowns") + ": " + Number(reading.UnsafeShutdowns) + "\n" +
+                    translate("Sys_ReliabilityCriticalWarnings") + ": " +
+                    (reading.CriticalWarning is byte warning ? $"0x{warning:X2}" : unavailable);
+            return translate("Sys_ReliabilityWindowsCounters") + "\n" +
+                translate("Sys_ReliabilityTemperature") + ": " + Temperature(reading.Temperature) + " · " +
+                translate("Sys_ReliabilityWear") + ": " + Wear(reading.WearPercent) + "\n" +
+                translate("Sys_ReliabilityPowerOnHours") + ": " + Number(reading.PowerOnHours) + "\n" +
+                translate("Sys_ReliabilityUncorrectedErrors") + ": " +
+                Number(reading.ReadErrorsUncorrected) + " / " + Number(reading.WriteErrorsUncorrected);
+        }
+
+        private record DriveRow(string Header, string Health, string HealthColor, string Details, string ReliabilityDetails, string SpaceLine, double UsedPercent);
         private record GpuRow(string Name, string Details, bool IsOutdated = false, string OutdatedHint = "");
 
         // ΝΕΟ - roadmap "Ιστορικό χρήσης πόρων" - κάθε ανανέωση καταγράφει ένα δείγμα μνήμης ανά
         // διεργασία (βλ. ProcessHistoryService), ώστε το sparkline να χτίζεται σταδιακά όσο ο χρήστης
         // ξαναεπισκέπτεται/ανανεώνει την καρτέλα, χωρίς φόντο-timer (ίδιο πνεύμα "ελαφρύτερη εφαρμογή").
+        private bool _processLoading;
+        private System.Threading.CancellationTokenSource? _viewLifetime;
+
         private async System.Threading.Tasks.Task LoadProcessesAsync()
         {
-            _processes.Clear();
-            foreach (var p in await SystemService.LoadProcessesAsync())
+            if (_processLoading || _viewLifetime == null) return;
+            _processLoading = true;
+            var token = _viewLifetime.Token;
+            try
             {
-                ProcessHistoryService.RecordSample(p.Name, p.WorkingSetMb);
-                _processes.Add(new ProcessRowVm(p));
+                var snapshot = await SystemService.LoadProcessesAsync().WaitAsync(token);
+                if (token.IsCancellationRequested) return;
+                _processes.Clear();
+                foreach (var p in snapshot)
+                {
+                    ProcessHistoryService.RecordSample(p.Name, p.WorkingSetMb);
+                    _processes.Add(new ProcessRowVm(p));
+                }
             }
+            catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (System.Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            finally { _processLoading = false; }
         }
 
         private async void BtnRefreshProcesses_Click(object sender, RoutedEventArgs e) => await LoadProcessesAsync();
@@ -274,11 +388,10 @@ namespace OptimizerWpf.Views
         private async void BtnFreeMemory_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_FreeMemoryConfirm"), LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-            StatusService.SetBusy(LanguageService.T("Sys_FreeingMemory"));
-            var (count, freedMb) = await SystemService.FreeBackgroundMemoryAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_FreeingMemory"));
+            var result = await MemoryCleanerService.CleanAsync();
             await LoadProcessesAsync();
-            ThemedMessageBox.Show($"{LanguageService.T("Sys_FreeMemoryDonePrefix")}{count}{LanguageService.T("Sys_FreeMemoryDoneMid")}{freedMb} MB{LanguageService.T("Sys_FreeMemoryDoneSuffix")}",
+            ThemedMessageBox.Show(MemoryCleanerService.Describe(result),
                 LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
@@ -292,13 +405,309 @@ namespace OptimizerWpf.Views
             else ThemedMessageBox.Show($"{LanguageService.T("Sys_KillFailedPrefix")}{row.Row.Name}{LanguageService.T("Sys_KillConfirmMid")}{row.Row.Pid}{LanguageService.T("Sys_KillFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
+        private System.Threading.CancellationTokenSource? _duplicateScan;
+        private bool _duplicateReviewBusy;
+
+        private void BtnCancelDuplicates_Click(object sender, RoutedEventArgs e) => _duplicateScan?.Cancel();
+
+        private async void BtnFindDuplicates_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateScan != null || _duplicateReviewBusy || _viewLifetime == null || !IsLoaded) return;
+            var picker = new Microsoft.Win32.OpenFolderDialog { Multiselect = false,
+                Title = LanguageService.T("Advanced_ChooseFolder") };
+            var lifetime = _viewLifetime;
+            if (picker.ShowDialog() != true || !IsLoaded ||
+                !ReferenceEquals(_viewLifetime, lifetime) || _duplicateScan != null || _duplicateReviewBusy) return;
+            using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            _duplicateScan = cancel;
+            ListDuplicateGroups.ItemsSource = null;
+            BtnCopyDuplicatePaths.IsEnabled = false;
+            BtnReviewDuplicate.IsEnabled = false;
+            ForgetReviewedCopy();
+            BtnFindDuplicates.IsEnabled = false;
+            BtnCancelDuplicates.IsEnabled = true;
+            TxtDuplicateStatus.Text = LanguageService.T("Sys_SearchingDuplicates");
+            using var busy = StatusService.BeginScope(TxtDuplicateStatus.Text);
+            try
+            {
+                var progress = new Progress<int>(count =>
+                {
+                    if (!cancel.IsCancellationRequested && ReferenceEquals(_duplicateScan, cancel) && ReferenceEquals(_viewLifetime, lifetime) && IsLoaded)
+                        TxtDuplicateStatus.Text = string.Format(LanguageService.T("Sys_DupProgress"), count);
+                });
+                var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                if (cancel.IsCancellationRequested)
+                {
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
+                    return;
+                }
+                // Keep the visual tree bounded; retain no hidden duplicate
+                // list across navigation. Nothing is selected for deletion.
+                var groups = result.Groups.Take(200).Select(group => new DuplicateGroupVm(group)).ToArray();
+                ListDuplicateGroups.ItemsSource = groups;
+                BtnCopyDuplicatePaths.IsEnabled = groups.Length > 0;
+                BtnReviewDuplicate.IsEnabled = groups.Length > 0;
+                TxtDuplicateStatus.Text = string.Format(LanguageService.T("Sys_DupSummary"), result.Groups.Count, result.ObservedFiles);
+                if (result.Incomplete)
+                    TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupPartial");
+                if (result.LimitReached)
+                    TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupLimit");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                _duplicateScan = null;
+                BtnFindDuplicates.IsEnabled = true;
+                BtnCancelDuplicates.IsEnabled = false;
+            }
+        }
+
+        private void BtnCopyDuplicatePaths_Click(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _viewLifetime == null || _duplicateReviewBusy || _duplicateScan != null ||
+                ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group) return;
+            try
+            {
+                Clipboard.SetText(string.Join(Environment.NewLine, group.Files.Select(f => f.Path)));
+                TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCopied");
+            }
+            catch (Exception ex) { TxtDuplicateStatus.Text = UserError.Text(ex); }
+        }
+
+        private (DuplicateGroup Group, string Keep, string Original, string Reviewed)? _reviewedCopy;
+
+        private void ForgetReviewedCopy()
+        {
+            _reviewedCopy = null;
+            BtnRecycleReviewed.IsEnabled = false;
+        }
+
+        private async void BtnRecycleReviewed_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateReviewBusy || _duplicateScan != null || _viewLifetime == null || _reviewedCopy is not { } copy) return;
+            var lifetime = _viewLifetime;
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DupKeepPath"), copy.Keep) + "\n\n" +
+                string.Format(LanguageService.T("Sys_DupRecycleConfirm"), copy.Reviewed),
+                LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy || _reviewedCopy != copy) return;
+            _duplicateReviewBusy = true;
+            ForgetReviewedCopy();
+            BtnFindDuplicates.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
+            try
+            {
+                bool done = await DuplicateFileService.RecycleReviewedAsync(copy.Group, copy.Keep, copy.Original, copy.Reviewed, lifetime.Token);
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = string.Format(LanguageService.T(done ? "Sys_DupRecycled" : "Sys_DupRecycleFailed"), copy.Reviewed);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                _duplicateReviewBusy = false;
+                BtnFindDuplicates.IsEnabled = true;
+            }
+        }
+
+        private async void BtnReviewDuplicate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_duplicateReviewBusy || _duplicateScan != null || _viewLifetime == null ||
+                ListDuplicateGroups.SelectedItem is not DuplicateGroupVm group ||
+                CmbKeepDuplicate.SelectedItem is not DuplicateFileRow keep ||
+                CmbReviewDuplicate.SelectedItem is not DuplicateFileRow target) return;
+            if (string.Equals(keep.Path, target.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                TxtDuplicateStatus.Text = LanguageService.T("Sys_DupDifferent");
+                return;
+            }
+            var lifetime = _viewLifetime;
+            string destination = DuplicateFileService.ReviewDestination(target.Path);
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DupKeepPath"), keep.Path) +
+                "\n" + string.Format(LanguageService.T("Sys_DupRenamePath"), target.Path) + "\n→ " + destination +
+                "\n\n" + LanguageService.T("Sys_DuplicateRenameWarning"),
+                LanguageService.T("Advanced_DuplicateFinder"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || _duplicateReviewBusy ||
+                _duplicateScan != null || !ReferenceEquals(ListDuplicateGroups.SelectedItem, group) ||
+                !ReferenceEquals(CmbKeepDuplicate.SelectedItem, keep) ||
+                !ReferenceEquals(CmbReviewDuplicate.SelectedItem, target)) return;
+            _duplicateReviewBusy = true;
+            var token = lifetime.Token;
+            BtnFindDuplicates.IsEnabled = BtnReviewDuplicate.IsEnabled = BtnCopyDuplicatePaths.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DupVerifying"));
+            try
+            {
+                var outcome = await DuplicateFileService.MoveForReviewAsync(group.Group, keep.Path, target.Path, destination, token);
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                TxtDuplicateStatus.Text = outcome switch
+                {
+                    DuplicateFileService.ReviewOutcome.Renamed => string.Format(LanguageService.T("Sys_DupRenamed"), destination),
+                    DuplicateFileService.ReviewOutcome.RenameUnconfirmed => string.Format(LanguageService.T("Sys_DupUnconfirmed"), destination),
+                    _ => LanguageService.T("Sys_DupRejected")
+                };
+                if (outcome == DuplicateFileService.ReviewOutcome.Renamed)
+                {
+                    _reviewedCopy = (group.Group, keep.Path, target.Path, destination);
+                    BtnRecycleReviewed.IsEnabled = true;
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDuplicateStatus.Text = LanguageService.T("Sys_DupReviewCanceled");
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                // Invalidate all old group evidence after an attempted action.
+                ListDuplicateGroups.ItemsSource = null;
+                BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
+                _duplicateReviewBusy = false;
+                BtnFindDuplicates.IsEnabled = true;
+            }
+        }
+
+        private QuickCleanService.DiagnosticPreview? _diagnosticPreview;
+        private bool _diagnosticBusy;
+
+        private async void BtnScanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
+        {
+            if (_diagnosticBusy || _viewLifetime == null || !IsLoaded) return;
+            _diagnosticBusy = true;
+            _diagnosticPreview = null;
+            ListDiagnosticDumps.ItemsSource = null;
+            BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
+            var lifetime = _viewLifetime;
+            var ct = lifetime.Token;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
+            try
+            {
+                var preview = await QuickCleanService.ScanDiagnosticDumpsAsync(ct);
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) || ct.IsCancellationRequested) return;
+                _diagnosticPreview = preview;
+                ListDiagnosticDumps.ItemsSource = preview.Files;
+                TxtDiagnosticStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticPreviewSummary"),
+                    preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
+                if (preview.Incomplete)
+                    TxtDiagnosticStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
+                BtnCleanDiagnosticDumps.IsEnabled = !preview.Incomplete && preview.Files.Count > 0;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = UserError.Text(ex);
+            }
+            finally { _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
+        }
+
+        private async void BtnCleanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
+        {
+            if (_diagnosticBusy || !IsLoaded || _viewLifetime == null ||
+                _diagnosticPreview is not { Incomplete: false } preview || preview.Files.Count == 0) return;
+            var lifetime = _viewLifetime;
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DiagnosticDeleteConfirm"),
+                preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes)), LanguageService.T("Sys_DiagnosticCleanupTitle"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            // A modal dialog can pump WPF messages; consent is only valid for this live preview.
+            if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime) ||
+                !ReferenceEquals(_diagnosticPreview, preview) || _diagnosticBusy) return;
+            _diagnosticPreview = null;
+            _diagnosticBusy = true;
+            BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticCleaning"));
+            try
+            {
+                var removed = await QuickCleanService.CleanDiagnosticDumpsAsync(preview);
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
+                    TxtDiagnosticStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"),
+                        QuickCleanService.FormatSize(removed));
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                ListDiagnosticDumps.ItemsSource = null;
+                _diagnosticBusy = false;
+                BtnScanDiagnosticDumps.IsEnabled = true;
+            }
+        }
+
+        private bool _extraCleanBusy;
+
+        // A user-picked rule file: preview, show the folders, then delete exactly the reviewed files.
+        private async void BtnRuleFile_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Winapp2 (*.ini)|*.ini" };
+            if (dialog.ShowDialog() != true) return;
+            await RunExtraCleanAsync(async ct =>
+            {
+                var rules = await Task.Run(() => ExternalCleanupRules.Load(dialog.FileName), ct);
+                var preview = await QuickCleanService.ScanExternalAsync(rules.Rules, ct);
+                TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_RulePreview"),
+                    rules.Rules.Count, rules.Rejected, preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
+                if (preview.Incomplete) TxtExtraCleanStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
+                if (preview.Incomplete || preview.Files.Count == 0) return;
+                var folders = string.Join("\n", preview.Parts.Select(p => p.Rule.Root + "  [" + p.Rule.Pattern + "]").Distinct().Take(15));
+                if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_RuleConfirm"), preview.Files.Count,
+                        QuickCleanService.FormatSize(preview.Bytes)) + "\n\n" + folders,
+                        LanguageService.T("Sys_RuleFile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                var removed = await QuickCleanService.CleanExternalAsync(preview);
+                TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"), QuickCleanService.FormatSize(removed));
+            });
+        }
+
+        private async void BtnCompactDatabases_Click(object sender, RoutedEventArgs e) => await RunExtraCleanAsync(async ct =>
+        {
+            var databases = await BrowserDatabaseService.ScanAsync(ct);
+            if (databases.Count == 0) { TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbNone"); return; }
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DbConfirm"), databases.Count,
+                    string.Join(", ", databases.Select(d => d.Browser).Distinct()), QuickCleanService.FormatSize(databases.Sum(d => d.Bytes))),
+                    LanguageService.T("Sys_DbCompact"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var result = await BrowserDatabaseService.CompactAllAsync(databases);
+            TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DbDone"), result.Compacted,
+                QuickCleanService.FormatSize(result.Saved), result.InUse, result.Unsupported);
+        });
+
+        private async Task RunExtraCleanAsync(System.Func<System.Threading.CancellationToken, Task> run)
+        {
+            if (_extraCleanBusy || _viewLifetime == null || !IsLoaded) return;
+            _extraCleanBusy = true;
+            BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = false;
+            var ct = _viewLifetime.Token;
+            using var busy = StatusService.BeginScope(LanguageService.T("Sys_DiagnosticScanning"));
+            try { await run(ct); }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex) { TxtExtraCleanStatus.Text = UserError.Text(ex); }
+            finally
+            {
+                _extraCleanBusy = false;
+                BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = true;
+            }
+        }
+
         private async void BtnFindLarge_Click(object sender, RoutedEventArgs e)
         {
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -311,9 +720,9 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_OneDriveConfirm"),
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
-            StatusService.SetBusy(LanguageService.T("Sys_OneDriveFreeing"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_OneDriveFreeing"));
             var ok = await SystemService.OneDriveFreeUpSpaceAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             TxtStorageStatus.Text = ok ? LanguageService.T("Sys_Completed") : LanguageService.T("Sys_OneDriveNotFound");
             s_storageStatusCache = TxtStorageStatus.Text;
         }
@@ -326,10 +735,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindGoogleDriveFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -340,10 +749,10 @@ namespace OptimizerWpf.Views
             var folder = SystemService.FindDropboxFolder();
             if (folder == null) { TxtStorageStatus.Text = LanguageService.T("Sys_CloudNotFound"); return; }
             TxtStorageStatus.Text = LanguageService.T("Sys_SearchingLargeFiles");
-            StatusService.SetBusy(LanguageService.T("Sys_SearchingLargeFiles"));
+            using var activity = StatusService.BeginScope(LanguageService.T("Sys_SearchingLargeFiles"));
             _storage.Clear();
             var results = await SystemService.FindLargeFilesInFolderAsync(folder);
-            StatusService.SetIdle(LanguageService.T("Ready"));
+            activity.End(LanguageService.T("Ready"));
             foreach (var r in results) _storage.Add(new StorageResultRow(r.Path, r.SizeMb, r.LastWriteTime));
             TxtStorageStatus.Text = $"{LanguageService.T("Sys_FoundPrefix")}{results.Count}{LanguageService.T("Sys_LargeFilesSuffix")}";
             s_storageStatusCache = TxtStorageStatus.Text;
@@ -366,26 +775,35 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             button.IsEnabled = false;
-            StatusService.SetBusy($"{LanguageService.T("Sys_Shredding")}{row.Path}...");
-            var ok = await FileShredderService.ShredFileAsync(row.Path);
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            if (ok) _storage.Remove(row);
-            else
+            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_Shredding")}{row.Path}...");
+            try
             {
-                button.IsEnabled = true;
-                ThemedMessageBox.Show(LanguageService.T("Sys_ShredFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                var outcome = await FileShredderService.ShredDetailedAsync(row.Path);
+                if (outcome == FileShredderService.ShredOutcome.Removed) { _storage.Remove(row); return; }
+                string message = outcome switch
+                {
+                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => LanguageService.T("Sys_ShredContentsChanged"),
+                    FileShredderService.ShredOutcome.RemovalUnconfirmed => LanguageService.T("Sys_ShredRemovalUnconfirmed"),
+                    _ => LanguageService.T("Sys_ShredFailed")
+                };
+                if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);
+                ThemedMessageBox.Show(message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            catch (Exception ex) { StatusService.Report(UserError.Text(ex)); }
+            finally { button.IsEnabled = true; }
         }
 
         // ΝΕΟ - roadmap "κατανάλωση ενέργειας ανά εφαρμογή" - βλ. σχόλιο στο XAML: παραπομπή στην
         // επίσημη οθόνη ρυθμίσεων των Windows αντί για κατασκευασμένα/αναξιόπιστα νούμερα.
         private void BtnOpenBatteryUsage_Click(object sender, RoutedEventArgs e) =>
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:batterysaver-usagedetails") { UseShellExecute = true });
+            OptimizerWpf.Services.ShellLauncher.Open("ms-settings:batterysaver-usagedetails");
     }
 
     public class StartupRow : INotifyPropertyChanged
     {
         public StartupItem Item { get; private set; }
+        public string AccessibleName => string.IsNullOrWhiteSpace(Item.Name)
+            ? LanguageService.T("Center_TabStartup") : Item.Name;
         private bool _isEnabled;
         public bool IsEnabled { get => _isEnabled; set { _isEnabled = value; PropertyChanged?.Invoke(this, new(nameof(IsEnabled))); } }
 
@@ -466,14 +884,16 @@ namespace OptimizerWpf.Views
     public class DuplicateGroupVm
     {
         public string Header { get; }
+        internal DuplicateGroup Group { get; }
         public ObservableCollection<DuplicateFileRow> Files { get; }
 
-        // ΠΡΟ-επιλεγμένα όλα ΕΚΤΟΣ από το πρώτο - βλ. σχόλιο στο XAML.
+        // Read-only review: no file is preselected for removal.
         public DuplicateGroupVm(DuplicateGroup group)
         {
+            Group = group;
             Header = $"{QuickCleanService.FormatSize(group.SizeBytes)} × {group.Paths.Count}";
             Files = new ObservableCollection<DuplicateFileRow>(
-                group.Paths.Select((p, i) => new DuplicateFileRow(p, i > 0)));
+                group.Paths.Select(p => new DuplicateFileRow(p, false)));
         }
     }
 

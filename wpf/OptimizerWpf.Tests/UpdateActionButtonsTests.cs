@@ -72,13 +72,19 @@ namespace OptimizerWpf.Tests
                     {
                         LanguageService.SetLanguage(lang);
                         w.SelectTab("Bloatware"); Pump();
-                        var view = Descendants<OptimizationView>(w).FirstOrDefault();
-                        var gear = view == null ? null : (FrameworkElement?)view.FindName("BtnScanDrivers");
-                        var update = view == null ? null : (FrameworkElement?)view.FindName("BtnScanWinget");
-                        if (gear == null || update == null) { problems.Add($"{lang}: buttons not found"); continue; }
+                        // A pending language refresh may replace the page at dispatcher idle.
+                        // Assert against the currently mounted controls, never an unloaded instance.
                         void Check(string state, bool scanVisible, bool updateVisible, bool? scanEnabled = null, bool? updateEnabled = null)
                         {
                             Pump();
+                            var view = Descendants<OptimizationView>(w).FirstOrDefault(v => v.IsLoaded);
+                            var gear = view?.FindName("BtnScanDrivers") as FrameworkElement;
+                            var update = view?.FindName("BtnScanWinget") as FrameworkElement;
+                            if (gear == null || update == null)
+                            {
+                                problems.Add($"{lang}/{state}: mounted buttons not found");
+                                return;
+                            }
                             var sv = gear.Visibility == Visibility.Visible; var uv = update.Visibility == Visibility.Visible;
                             if (sv != scanVisible || uv != updateVisible) problems.Add($"{lang}/{state}: scan visible={sv} (want {scanVisible}), update visible={uv} (want {updateVisible})");
                             if (scanEnabled.HasValue && Enabled(gear) != scanEnabled.Value) problems.Add($"{lang}/{state}: scan enabled={Enabled(gear)} (want {scanEnabled})");

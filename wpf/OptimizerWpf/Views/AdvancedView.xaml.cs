@@ -18,11 +18,21 @@ namespace OptimizerWpf.Views
         // κάθε αλλαγή καρτέλας δημιουργεί ΝΕΟ AdvancedView (βλ. MainWindow.ShowTabContent).
         private static readonly ObservableCollection<GhostDeviceInfo> _ghostDevices = new();
         private static readonly ObservableCollection<ScheduledTaskRow> _scheduledTasks = new();
-        private static string? s_ghostStatusCache;
-        private static string? s_scheduledTasksStatusCache;
+        private static readonly ScanState GhostScan = new();
+        private static readonly ScanState ScheduledScan = new();
+
+        private void RefreshInventoryStatus()
+        {
+            if (GhostScan.Status != null) TxtGhostStatus.Text = GhostScan.Status;
+            if (ScheduledScan.Status != null) TxtScheduledTasksStatus.Text = ScheduledScan.Status;
+            ListGhostDevices.IsEnabled = !GhostScan.Busy;
+            ListScheduledTasks.IsEnabled = !ScheduledScan.Busy;
+        }
         // Instance (ΟΧΙ static) - φορτώνεται αυτόματα ξανά κάθε φορά (LoadWslAsync παρακάτω), ο
         // χρήστης θέλει τη φρέσκια κατάσταση των διανομών WSL, όχι παλιό στιγμιότυπο.
         private readonly ObservableCollection<WslDistroRow> _wslDistros = new();
+        private System.Threading.CancellationTokenSource? _inventoryLifetime;
+        private bool _bootReading, _usbReading;
 
         public AdvancedView()
         {
@@ -30,12 +40,43 @@ namespace OptimizerWpf.Views
             ListGhostDevices.ItemsSource = _ghostDevices;
             ListScheduledTasks.ItemsSource = _scheduledTasks;
             ListWslDistros.ItemsSource = _wslDistros;
-            if (s_ghostStatusCache != null) TxtGhostStatus.Text = s_ghostStatusCache;
-            if (s_scheduledTasksStatusCache != null) TxtScheduledTasksStatus.Text = s_scheduledTasksStatusCache;
-            LoadBootTimeline();
-            RefreshUsbHistory();
-            RefreshAutologonStatus();
-            _ = LoadWslAsync();
+            RefreshInventoryStatus();
+            Loaded += (_, _) =>
+            {
+                GhostScan.Changed -= RefreshInventoryStatus;
+                ScheduledScan.Changed -= RefreshInventoryStatus;
+                GhostScan.Changed += RefreshInventoryStatus;
+                ScheduledScan.Changed += RefreshInventoryStatus;
+                _inventoryLifetime ??= new System.Threading.CancellationTokenSource();
+                RefreshInventoryStatus();
+            };
+            Unloaded += (_, _) =>
+            {
+                GhostScan.Changed -= RefreshInventoryStatus;
+                ScheduledScan.Changed -= RefreshInventoryStatus;
+                var lifetime = _inventoryLifetime;
+                _inventoryLifetime = null;
+                lifetime?.Cancel();
+                lifetime?.Dispose();
+                _bootReading = _usbReading = false;
+                BtnRefreshBootTimeline.IsEnabled = BtnRefreshUsbHistory.IsEnabled = true;
+            };
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    var lifetime = _inventoryLifetime;
+                    if (ListBootTimeline.IsVisible) await LoadBootTimelineAsync();
+                    if (!IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                    if (ListUsbHistory.IsVisible) await RefreshUsbHistoryAsync();
+                    if (!IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                    if (TxtAutologonStatus.IsVisible) RefreshAutologonStatus();
+                    // WSL starts collapsed intentionally. Parent membership,
+                    // not visibility, distinguishes a selected WSL card.
+                    if (BorderWsl.Parent != null) await LoadWslAsync();
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Advanced view inventory: " + ex.GetType().Name); }
+            };
         }
 
         // ΝΕΟ - roadmap "WSL2 manager" - βλ. σχόλιο στο XAML/WslService.cs. Η κάρτα μένει Collapsed
@@ -43,67 +84,94 @@ namespace OptimizerWpf.Views
         // κενή κάρτα "καμία διανομή" σε ένα σύστημα χωρίς WSL καθόλου.
         private async System.Threading.Tasks.Task LoadWslAsync()
         {
-            if (!await WslService.IsAvailableAsync()) return;
+            if (!await WslService.IsAvailableAsync() || !IsLoaded || BorderWsl.Parent == null) return;
             BorderWsl.Visibility = Visibility.Visible;
             await RefreshWslAsync();
         }
 
+        private bool _wslBusy;
         private async System.Threading.Tasks.Task RefreshWslAsync()
         {
+            if (_wslBusy || !IsLoaded) return;
+            _wslBusy = true;
+            BorderWsl.IsEnabled = false;
+            try
+            {
+                TxtWslStatus.Text = LanguageService.T("Wsl_Working");
+                var ok = await RefreshWslCoreAsync();
+                if (IsLoaded) TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
+            }
+            finally { _wslBusy = false; BorderWsl.IsEnabled = true; }
+        }
+
+        private async System.Threading.Tasks.Task<bool> RefreshWslCoreAsync()
+        {
             var distros = await WslService.ListDistrosAsync();
+            if (!IsLoaded) return false;
             _wslDistros.Clear();
+            if (distros == null) return false;
             foreach (var d in distros) _wslDistros.Add(new WslDistroRow(d));
+            return true;
+        }
+
+        private async System.Threading.Tasks.Task RunWslActionAsync(
+            Func<System.Threading.Tasks.Task<bool>> action, bool refresh = true,
+            string progress = "Wsl_Working", string? success = null)
+        {
+            if (_wslBusy || !IsLoaded) return;
+            _wslBusy = true;
+            BorderWsl.IsEnabled = false;
+            try
+            {
+                TxtWslStatus.Text = LanguageService.T(progress);
+                var ok = await action();
+                if (!IsLoaded) return;
+                if (refresh) ok = await RefreshWslCoreAsync() && ok;
+                if (IsLoaded) TxtWslStatus.Text = ok
+                    ? (success == null ? "" : LanguageService.T(success))
+                    : LanguageService.T("Wsl_ActionFailed");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("WSL action failed: " + ex.GetType().Name);
+                if (IsLoaded) TxtWslStatus.Text = LanguageService.T("Wsl_ActionFailed");
+            }
+            finally { _wslBusy = false; BorderWsl.IsEnabled = true; }
         }
 
         private async void BtnRefreshWsl_Click(object sender, RoutedEventArgs e) => await RefreshWslAsync();
 
         private void BtnWslOpenShell_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WslDistroRow row }) return;
-            WslService.OpenShell(row.Distro.Name);
+            if (_wslBusy || sender is not Button { Tag: WslDistroRow row }) return;
+            if (!WslService.OpenShell(row.Distro.Name)) TxtWslStatus.Text = LanguageService.T("Wsl_ActionFailed");
         }
 
         private async void BtnWslSetDefault_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: WslDistroRow row }) return;
-            await WslService.SetDefaultAsync(row.Distro.Name);
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.SetDefaultAsync(row.Distro.Name));
         }
 
         private async void BtnWslTerminate_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: WslDistroRow row }) return;
-            await WslService.TerminateAsync(row.Distro.Name);
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.TerminateAsync(row.Distro.Name));
         }
 
-        // ΚΑΤΑΣΤΡΟΦΙΚΟ - διαγράφει ΟΛΑ τα δεδομένα της διανομής, βλ. σχόλιο στο WslService.UnregisterAsync.
         private async void BtnWslUnregister_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WslDistroRow row }) return;
+            if (_wslBusy || sender is not Button { Tag: WslDistroRow row }) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Wsl_UnregisterConfirmPrefix")}{row.Distro.Name}{LanguageService.T("Wsl_UnregisterConfirmSuffix")}",
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-
-            TxtWslStatus.Text = LanguageService.T("Wsl_Working");
-            var ok = await WslService.UnregisterAsync(row.Distro.Name);
-            TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
-            await RefreshWslAsync();
+            await RunWslActionAsync(() => WslService.UnregisterAsync(row.Distro.Name));
         }
 
-        private async void BtnWslShutdownAll_Click(object sender, RoutedEventArgs e)
-        {
-            TxtWslStatus.Text = LanguageService.T("Wsl_Working");
-            var ok = await WslService.ShutdownAllAsync();
-            TxtWslStatus.Text = ok ? "" : LanguageService.T("Wsl_ActionFailed");
-            await RefreshWslAsync();
-        }
+        private async void BtnWslShutdownAll_Click(object sender, RoutedEventArgs e) =>
+            await RunWslActionAsync(WslService.ShutdownAllAsync);
 
-        private async void BtnWslUpdate_Click(object sender, RoutedEventArgs e)
-        {
-            TxtWslStatus.Text = LanguageService.T("Wsl_Updating");
-            var ok = await WslService.UpdateAsync();
-            TxtWslStatus.Text = LanguageService.T(ok ? "Wsl_UpdateDone" : "Wsl_ActionFailed");
-        }
+        private async void BtnWslUpdate_Click(object sender, RoutedEventArgs e) =>
+            await RunWslActionAsync(WslService.UpdateAsync, refresh: false, progress: "Wsl_Updating", success: "Wsl_UpdateDone");
 
         // ΝΕΟ - roadmap "RGB conflict detector" - βλ. σχόλιο στο XAML/RgbConflictService.cs.
         private void BtnCheckRgbConflicts_Click(object sender, RoutedEventArgs e)
@@ -130,24 +198,7 @@ namespace OptimizerWpf.Views
                 : LanguageService.T("Advanced_AutologonStatusOff");
 
         private void BtnEnableAutologon_Click(object sender, RoutedEventArgs e)
-        {
-            var username = TxtAutologonUsername.Text.Trim();
-            var password = PwdAutologon.Password;
-            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
-            {
-                ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonMissingFields"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (ThemedMessageBox.Show(LanguageService.T("Advanced_AutologonConfirm"), LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                return;
-
-            var domain = Environment.UserDomainName != Environment.MachineName ? Environment.UserDomainName : null;
-            var ok = AdvancedToolsService.EnableAutologon(username, password, domain);
-            PwdAutologon.Clear();
-            ThemedMessageBox.Show(LanguageService.T(ok ? "Advanced_AutologonEnableDone" : "Advanced_AutologonEnableFailed"),
-                LanguageService.T("Advanced_Autologon"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-            RefreshAutologonStatus();
-        }
+            => ShellLauncher.Open("https://learn.microsoft.com/en-us/sysinternals/downloads/autologon");
 
         private void BtnDisableAutologon_Click(object sender, RoutedEventArgs e)
         {
@@ -167,24 +218,95 @@ namespace OptimizerWpf.Views
         // κάθε chip. Το AccentButtonStyle (συμπαγές accent χρώμα) είναι ΠΑΝΤΑ ορατά διαφορετικό από
         // το φόντο κάθε κάρτας σε κάθε θέμα, εξ ορισμού - ίδια λύση με τα δύο παραπάνω κουμπιά.
         // ΝΕΟ - roadmap "Χρονοδιάγραμμα εκκίνησης".
-        private void LoadBootTimeline()
+        private async System.Threading.Tasks.Task LoadBootTimelineAsync()
         {
-            var entries = AdvancedToolsService.GetRecentBootTimes()
-                .Select(b => new BootTimelineRow($"{b.When:yyyy-MM-dd HH:mm}", $"{b.Seconds:0.#}s"))
-                .ToList();
-            ListBootTimeline.ItemsSource = entries;
-            TxtNoBootTimeline.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_bootReading || _inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                !ListBootTimeline.IsVisible) return;
+            var ct = lifetime.Token;
+            _bootReading = true;
+            BtnRefreshBootTimeline.IsEnabled = false;
+            TxtNoBootTimeline.Text = LanguageService.T("Adv_Scanning");
+            TxtNoBootTimeline.Visibility = Visibility.Visible;
+            ListBootTimeline.ItemsSource = null;
+            try
+            {
+                var entries = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => AdvancedToolsService.GetRecentBootTimes(ct: ct), ct), ct: ct);
+                if (ct.IsCancellationRequested || !IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                ListBootTimeline.ItemsSource = entries.Select(b => new BootTimelineRow(
+                    $"{b.When:yyyy-MM-dd HH:mm}", $"{b.Seconds:0.#}s")).ToList();
+                TxtNoBootTimeline.Text = LanguageService.T("Advanced_BootTimelineEmpty");
+                TxtNoBootTimeline.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                    TxtNoBootTimeline.Text = LanguageService.T("Adv_Failed");
+                System.Diagnostics.Trace.TraceWarning("Boot timeline: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                {
+                    _bootReading = false;
+                    BtnRefreshBootTimeline.IsEnabled = true;
+                }
+            }
         }
 
-        private void BtnRefreshBootTimeline_Click(object sender, RoutedEventArgs e) => LoadBootTimeline();
+        private async void BtnRefreshBootTimeline_Click(object sender, RoutedEventArgs e) => await LoadBootTimelineAsync();
 
         private record BootTimelineRow(string When, string Seconds);
 
         // ===== Συντήρηση & Διάγνωση =====
 
-        private void BtnFullMaintenance_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.FullMaintenance(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_MaintenanceStarted"); }
+        private async void BtnFullMaintenance_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Adv_FullMaintenanceConfirm"),
+                    LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (sender is Button button) button.IsEnabled = false;
+            using var busy = StatusService.BeginScope(LanguageService.T("Adv_MaintenanceStarted"));
+            TxtMaintenanceStatus.Text = LanguageService.T("Adv_MaintenanceStarted");
+            try
+            {
+                var guard = await RestoreGuardService.EnsureRecentAsync();
+                if (guard == RestoreGuardResult.Failed)
+                {
+                    TxtMaintenanceStatus.Text = LanguageService.T("Health_DeletePartialFailed");
+                    return;
+                }
+                var result = await AdvancedToolsService.FullMaintenanceAsync();
+                TxtMaintenanceStatus.Text = LanguageService.T(result.Success ? "Adv_Enabled" : "Adv_Failed");
+                ThemedMessageBox.Show(result.Output, LanguageService.T("Adv_MaintenanceStarted"),
+                    MessageBoxButton.OK, result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            }
+            catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
+            finally { if (sender is Button b) b.IsEnabled = true; }
+        }
         private void BtnEnablePrivileges_Click(object sender, RoutedEventArgs e) { var ok = AdvancedToolsService.EnablePrivilege("SeDebugPrivilege"); TxtMaintenanceStatus.Text = ok ? LanguageService.T("Adv_Enabled") : LanguageService.T("Adv_Failed"); }
-        private void BtnNetworkReset_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.NetworkReset(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_NetworkResetStarted"); }
+        private async void BtnNetworkReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_NetworkReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            await RunObservedMaintenanceAsync(sender, "Adv_NetworkResetStarted", AdvancedToolsService.NetworkResetAsync);
+        }
+
+        // The button stays disabled until the real exit; only a confirmed exit reads as completed.
+        private async System.Threading.Tasks.Task RunObservedMaintenanceAsync(object sender, string startedKey,
+            System.Func<System.Threading.Tasks.Task<bool>> run)
+        {
+            if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+            button.IsEnabled = false;
+            try
+            {
+                TxtMaintenanceStatus.Text = LanguageService.T(startedKey);
+                var confirmed = await run();
+                TxtMaintenanceStatus.Text = LanguageService.T(confirmed ? "Adv_Completed" : "Adv_OpNotConfirmed");
+            }
+            catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
+            finally { button.IsEnabled = true; }
+        }
 
         private void BtnClearEventLogs_Click(object sender, RoutedEventArgs e)
         {
@@ -196,9 +318,33 @@ namespace OptimizerWpf.Views
         private void BtnGc_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.CollectGarbage(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed"); }
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
-        private void BtnResetWuServices_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.ResetWindowsUpdateServices(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_WuResetStarted"); }
-        private void BtnCleanXbox_Click(object sender, RoutedEventArgs e) { var count = AdvancedToolsService.CleanXboxCredentials(); TxtMaintenanceStatus.Text = $"{LanguageService.T("Adv_XboxClearedPrefix")}{count}{LanguageService.T("Adv_XboxClearedSuffix")}"; }
-        private void BtnInstallGpedit_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.InstallGroupPolicyEditor(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_InstallStarted"); }
+        private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_WindowsUpdateReset"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            await RunObservedMaintenanceAsync(sender, "Adv_WuResetStarted", AdvancedToolsService.ResetWindowsUpdateServicesAsync);
+        }
+        private async void BtnCleanXbox_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_XboxCredentials"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            button.IsEnabled = false;
+            try
+            {
+                var result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                TxtMaintenanceStatus.Text = !result.Listed ? LanguageService.T("Adv_XboxListFailed")
+                    : result.Failed > 0 ? string.Format(LanguageService.T("Adv_XboxPartial"), result.Removed, result.Failed)
+                    : $"{LanguageService.T("Adv_XboxClearedPrefix")}{result.Removed}{LanguageService.T("Adv_XboxClearedSuffix")}";
+            }
+            finally { button.IsEnabled = true; }
+        }
+        private async void BtnInstallGpedit_Click(object sender, RoutedEventArgs e)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Confirm_GroupPolicyInstall"), LanguageService.T("Adv_WarningTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            await RunObservedMaintenanceAsync(sender, "Adv_InstallStarted", AdvancedToolsService.InstallGroupPolicyEditorAsync);
+        }
 
         // ===== Εργαλειοθήκη =====
 
@@ -219,19 +365,63 @@ namespace OptimizerWpf.Views
         // ===== Συσκευές-Φαντάσματα =====
 
         // ΝΕΟ - roadmap "ιστορικό συσκευών USB" - βλ. UsbHistoryService, καθαρά ενημερωτικό.
-        private void RefreshUsbHistory() => ListUsbHistory.ItemsSource = Services.UsbHistoryService.GetHistory();
-        private void BtnRefreshUsbHistory_Click(object sender, RoutedEventArgs e) => RefreshUsbHistory();
+        private async System.Threading.Tasks.Task RefreshUsbHistoryAsync()
+        {
+            if (_usbReading || _inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
+                !ListUsbHistory.IsVisible) return;
+            var ct = lifetime.Token;
+            _usbReading = true;
+            BtnRefreshUsbHistory.IsEnabled = false;
+            TxtUsbHistoryStatus.Text = LanguageService.T("Adv_Scanning");
+            TxtUsbHistoryStatus.Visibility = Visibility.Visible;
+            ListUsbHistory.ItemsSource = null;
+            try
+            {
+                var entries = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => UsbHistoryService.GetHistory(ct), ct), ct: ct);
+                if (ct.IsCancellationRequested || !IsLoaded || !ReferenceEquals(lifetime, _inventoryLifetime)) return;
+                ListUsbHistory.ItemsSource = entries;
+                TxtUsbHistoryStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{entries.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                    TxtUsbHistoryStatus.Text = LanguageService.T("Adv_Failed");
+                System.Diagnostics.Trace.TraceWarning("USB inventory: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(lifetime, _inventoryLifetime))
+                {
+                    _usbReading = false;
+                    BtnRefreshUsbHistory.IsEnabled = true;
+                }
+            }
+        }
+        private async void BtnRefreshUsbHistory_Click(object sender, RoutedEventArgs e) => await RefreshUsbHistoryAsync();
 
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
-            TxtGhostStatus.Text = LanguageService.T("Adv_Scanning");
-            StatusService.SetBusy(LanguageService.T("Adv_ScanningGhostDevices"));
-            _ghostDevices.Clear();
-            var results = await AdvancedToolsService.ScanGhostDevicesAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            foreach (var d in results) _ghostDevices.Add(d);
-            TxtGhostStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
-            s_ghostStatusCache = TxtGhostStatus.Text;
+            if (!GhostScan.TryBegin()) return;
+            using var status = StatusService.BeginScope(LanguageService.T("Adv_ScanningGhostDevices"));
+            try
+            {
+                GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                _ghostDevices.Clear();
+                var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
+                foreach (var device in results) _ghostDevices.Add(device);
+                GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
+                status.End(LanguageService.T("Ready"));
+            }
+            catch (Exception ex)
+            {
+                _ghostDevices.Clear();
+                GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
+                status.End(LanguageService.T("Adv_Failed"));
+                System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
+            }
+            finally { GhostScan.End(); }
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα από deep review §0.4ιβ - ο ps1 original δεν είχε confirm dialog εδώ):
@@ -250,14 +440,25 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanScheduledTasks_Click(object sender, RoutedEventArgs e)
         {
-            TxtScheduledTasksStatus.Text = LanguageService.T("Adv_Scanning");
-            StatusService.SetBusy(LanguageService.T("Adv_Scanning"));
-            _scheduledTasks.Clear();
-            var results = await AdvancedToolsService.ScanScheduledTasksAsync();
-            StatusService.SetIdle(LanguageService.T("Ready"));
-            foreach (var t in results) _scheduledTasks.Add(new ScheduledTaskRow(t));
-            TxtScheduledTasksStatus.Text = $"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}";
-            s_scheduledTasksStatusCache = TxtScheduledTasksStatus.Text;
+            if (!ScheduledScan.TryBegin()) return;
+            using var status = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            try
+            {
+                ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                _scheduledTasks.Clear();
+                var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
+                foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
+                ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
+                status.End(LanguageService.T("Ready"));
+            }
+            catch (Exception ex)
+            {
+                _scheduledTasks.Clear();
+                ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
+                status.End(LanguageService.T("Adv_Failed"));
+                System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
+            }
+            finally { ScheduledScan.End(); }
         }
 
         private async void ToggleScheduledTask_Click(object sender, RoutedEventArgs e)

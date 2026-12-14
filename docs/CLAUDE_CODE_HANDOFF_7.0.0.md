@@ -18,7 +18,7 @@
 
 ## Implementation status / Υφιστάμενη κατάσταση
 
-- Windows GUI: WPF, `.NET 11`, Windows 11 x64; installed as `GearWin.exe` with administrative privileges.
+- Windows GUI: WPF, `.NET 10`, Windows 11 x64; installed as `GearWin.exe` with administrative privileges.
 - Setup: Inno Setup 7, `installer/OptimizerWpf.iss`; self-contained `win-x64` publish, including migration CLI in a `migration` subdirectory.
 - GUI placement: **Σύστημα & Εργαλεία → Εργαλεία**, immediately below **Αντίγραφο ασφαλείας συστήματος**. The recovery section contains restore points, Windows image backup, and the new pre-transfer/inventory card. Section mapping maintained in `TabLayout.cs`.
 - Windows image backup: `wbadmin start backup -allCritical` with selected target volume; preflight rejects a destination volume on the same physical disk as critical boot/system partitions. Version listing uses `wbadmin get versions`.
@@ -59,7 +59,7 @@ Required success criteria for this commit's own workflow run:
 
 ## Build instructions / Αναπαραγωγή
 
-From repo root (Windows 11 x64, .NET 11 SDK, Inno Setup 7 installed):
+From repo root (Windows 11 x64, .NET 10 SDK, Inno Setup 7 installed):
 
 ```powershell
 dotnet test wpf/OptimizerWpf.Tests -c Release
@@ -102,18 +102,3 @@ Real device clone, system-image recovery from WinRE, UEFI replacement-disk
 boot, BitLocker/Storage Spaces and hardware SSD-write measurement are
 **still unsupported as test claims**. Do not label the feature production
 validated until separately tested on an isolated disposable UEFI VM/hardware.
-
-## Follow-up integration: hardened clone / Partclone (2026-11-23)
-
-`tools/recovery/gearwin_clone.py` now requires geometry and kernel holders
-inspection for destructive raw disk operations. `tools/recovery/partclone_adapter.py`
-adds optional **used-block partition image creation** via installed Partclone
-executables only (GPL binaries are not distributed by GearWin). The Partclone
-output is NOT a bootable complete disk clone and no partition restore is
-provided. The WPF Export Offline Kit ZIP now contains both Python modules
-and the manual. The installer CI verifies both are published and installed.
-
-Windows `BackupService.cs` verifies backup catalog changes rather than
-nonempty prior output, bounds process log capture and applies a 90-second
-metadata query timeout. Raw physical device cloning, actual Partclone images,
-and a cold UEFI recovery boot are still not proven by CI.

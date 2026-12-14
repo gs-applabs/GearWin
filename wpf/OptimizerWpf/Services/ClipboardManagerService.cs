@@ -15,11 +15,9 @@ namespace OptimizerWpf.Services
     // AddClipboardFormatListener (ειδοποίηση WM_CLIPBOARDUPDATE σε κάθε αλλαγή clipboard, system-wide -
     // ΔΕΝ χρειάζεται polling).
     //
-    // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ (ίδιο πνεύμα με το Advanced_AutologonWarning's plaintext password note): το
-    // ιστορικό αποθηκεύεται ΤΟΠΙΚΑ σε απλό JSON αρχείο, ΧΩΡΙΣ κρυπτογράφηση - ό,τι αντιγράφετε
-    // (συμπεριλαμβανομένων τυχόν κωδικών) μπορεί να παραμείνει εκεί μεταξύ επανεκκινήσεων μέχρι να το
-    // καθαρίσετε. Ίδια συμπεριφορά με το εγγενές Win+V clipboard history των Windows - όχι ασυνήθιστο,
-    // αλλά αναφέρεται ρητά στο UI. Μόνο ΚΕΙΜΕΝΟ παρακολουθείται (όχι εικόνες/αρχεία) για απλότητα.
+    // History is stored locally with current-user DPAPI; older plaintext files
+    // may still exist until replaced or cleared. Unmarked sensitive text can
+    // still enter history. Capture is opt-in and limited to text.
     public static class ClipboardManagerService
     {
         private const int WM_HOTKEY = 0x0312;
@@ -28,14 +26,19 @@ namespace OptimizerWpf.Services
         private const uint MOD_WIN = 0x0008, MOD_SHIFT = 0x0004;
         private const uint VK_V = 0x56;
         private const int MaxHistory = 50;
+        private const int MaxTextLength = 65536;
+        private const int MaxHistoryFileBytes = 16 * 1024 * 1024;
+        private static System.Threading.Timer? _saveTimer;
+        private static bool _dirty;
+        private static bool _hotkeyRegistered;
 
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] private static extern bool AddClipboardFormatListener(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+        [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
 
-        private static readonly string StorePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "ClipboardHistory.json");
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "ClipboardHistory.json");
 
         private static HwndSource? _source;
         private static IntPtr _hwnd;
@@ -46,42 +49,92 @@ namespace OptimizerWpf.Services
         public static event Action? HotkeyPressed;
         public static event Action? HistoryChanged;
         public static bool IsRunning { get; private set; }
+        internal static bool IsHotkeyRegistered => IsRunning && _hotkeyRegistered;
 
-        public static IReadOnlyList<string> History { get { lock (Lock) return _history.ToList(); } }
+        public static IReadOnlyList<string> History
+        {
+            get { lock (Lock) { if (!IsRunning && !_dirty) LoadPersisted(); return _history.ToList(); } }
+        }
+
+        internal static void ReleaseInactiveHistory()
+        {
+            lock (Lock) if (!IsRunning && !_dirty) { _history.Clear(); _lastSeen = null; }
+        }
 
         public static void Start(Window mainWindow)
         {
-            if (IsRunning) return;
-            LoadPersisted();
+            if (IsRunning || !AppSettingsService.Current.ClipboardHistoryEnabled) return;
+            lock (Lock) if (!_dirty) LoadPersisted(migrateLegacy: true);
 
             var helper = new WindowInteropHelper(mainWindow);
             _hwnd = helper.Handle != IntPtr.Zero ? helper.Handle : helper.EnsureHandle();
             _source = HwndSource.FromHwnd(_hwnd);
-            _source?.AddHook(WndProc);
-            // 6.9.8 (κανόνας συντομεύσεων): αν η καταχώριση αποτύχει (άλλο πρόγραμμα κρατά τη συντόμευση) ενημερώνεται ο χρήστης, όχι σιωπηλή αποτυχία
-            if (!RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT, VK_V)) StatusService.SetIdle(LanguageService.T("Clip_HotkeyInUse"));
-            AddClipboardFormatListener(_hwnd);
-            IsRunning = true;
+            if (_source == null)
+            {
+                _hwnd = IntPtr.Zero;
+                ReleaseInactiveHistory();
+                StatusService.Report("Clipboard window handle unavailable.");
+                return;
+            }
+            bool listener = false, hooked = false;
+            try
+            {
+                _source.AddHook(WndProc);
+                hooked = true;
+                _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT | 0x4000, VK_V);
+                if (!_hotkeyRegistered) StatusService.Report(LanguageService.T("Clip_HotkeyInUse"));
+                listener = AddClipboardFormatListener(_hwnd);
+                if (!listener) throw new InvalidOperationException("Clipboard listener unavailable.");
+                lock (Lock)
+                {
+                    _saveTimer = new System.Threading.Timer(_ => FlushPending(), null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                    if (_dirty) _saveTimer.Change(1500, System.Threading.Timeout.Infinite);
+                }
+                IsRunning = true;
+            }
+            catch (Exception ex)
+            {
+                if (listener) try { RemoveClipboardFormatListener(_hwnd); } catch { }
+                if (_hotkeyRegistered) try { UnregisterHotKey(_hwnd, HotkeyId); } catch { }
+                _hotkeyRegistered = false;
+                if (hooked) try { _source.RemoveHook(WndProc); } catch { }
+                _source = null;
+                _hwnd = IntPtr.Zero;
+                lock (Lock) { _saveTimer?.Dispose(); _saveTimer = null; }
+                ReleaseInactiveHistory();
+                StatusService.Report(ex.Message);
+            }
         }
 
         public static void Stop()
         {
             if (!IsRunning) return;
-            try { UnregisterHotKey(_hwnd, HotkeyId); } catch { }
+            try { if (_hotkeyRegistered) UnregisterHotKey(_hwnd, HotkeyId); } catch { }
+            _hotkeyRegistered = false;
             try { RemoveClipboardFormatListener(_hwnd); } catch { }
-            _source?.RemoveHook(WndProc);
+            try { _source?.RemoveHook(WndProc); } catch { }
             _source = null;
+            _hwnd = IntPtr.Zero;
+            lock (Lock)
+            {
+                _saveTimer?.Dispose();
+                _saveTimer = null;
+                FlushPending();
+                _lastSeen = null;
+            }
             IsRunning = false;
+            ReleaseInactiveHistory();
         }
 
         private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+            if (!IsRunning || !AppSettingsService.Current.ClipboardHistoryEnabled) return IntPtr.Zero;
+            if (msg == WM_HOTKEY && _hotkeyRegistered && hwnd == _hwnd && wParam.ToInt32() == HotkeyId)
             {
                 HotkeyPressed?.Invoke();
                 handled = true;
             }
-            else if (msg == WM_CLIPBOARDUPDATE)
+            else if (msg == WM_CLIPBOARDUPDATE && hwnd == _hwnd)
             {
                 TryCaptureClipboard();
             }
@@ -92,14 +145,16 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                if (!Clipboard.ContainsText()) return;
-                // ΙΔΙΩΤΙΚΟΤΗΤΑ: οι password managers (και το δικό μας Password Manager/Wi-Fi viewer) σημαίνουν ό,τι
-                // αντιγράφουν με τα επίσημα formats "ExcludeClipboardContentFromMonitorProcessing" /
-                // "CanIncludeInClipboardHistory"=0 ώστε να ΜΗΝ καταγράφεται. Το ιστορικό μας τα αγνοούσε και έγραφε
-                // κωδικούς σε απλό κείμενο στο δίσκο (ClipboardHistory.json). Τώρα τα σέβεται.
-                if (IsMarkedSensitive()) return;
-                var text = Clipboard.GetText();
-                if (string.IsNullOrWhiteSpace(text) || text == _lastSeen) return;
+                // Read marker and text from the same clipboard object and reject
+                // changes while reading. Unknown/failed privacy metadata is not
+                // permission to retain a copy.
+                uint sequence = GetClipboardSequenceNumber();
+                if (sequence == 0) return;
+                var data = Clipboard.GetDataObject();
+                if (data == null || !MayCapture(data)) return;
+                var text = data.GetData(DataFormats.UnicodeText) as string;
+                if (GetClipboardSequenceNumber() != sequence ||
+                    string.IsNullOrWhiteSpace(text) || text.Length > MaxTextLength || text == _lastSeen) return;
                 _lastSeen = text;
 
                 lock (Lock)
@@ -107,78 +162,143 @@ namespace OptimizerWpf.Services
                     _history.RemoveAll(x => x == text);
                     _history.Insert(0, text);
                     if (_history.Count > MaxHistory) _history.RemoveRange(MaxHistory, _history.Count - MaxHistory);
+                    _dirty = true;
+                    _saveTimer?.Change(1500, System.Threading.Timeout.Infinite);
                 }
-                SavePersisted();
                 HistoryChanged?.Invoke();
             }
             catch { }
         }
 
-        private static bool IsMarkedSensitive()
+        internal static bool MayCapture(IDataObject data)
         {
             try
             {
-                if (Clipboard.ContainsData("ExcludeClipboardContentFromMonitorProcessing")) return true;
-                if (Clipboard.GetData("CanIncludeInClipboardHistory") is System.IO.MemoryStream ms && ms.Length >= 4)
-                    return BitConverter.ToInt32(ms.ToArray(), 0) == 0;
+                if (data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing", false)) return false;
+                foreach (string marker in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+                {
+                    if (!data.GetDataPresent(marker, false)) continue;
+                    var value = data.GetData(marker, false);
+                    byte[]? bytes = value switch
+                    {
+                        MemoryStream stream when stream.Length == sizeof(int) => stream.ToArray(),
+                        byte[] raw when raw.Length == sizeof(int) => raw,
+                        _ => null
+                    };
+                    if (bytes == null || BitConverter.ToInt32(bytes, 0) != 1) return false;
+                }
+                return data.GetDataPresent(DataFormats.UnicodeText);
             }
-            catch { }
-            return false;
+            catch { return false; }
         }
 
         public static void CopyToClipboard(string text)
         {
-            try { _lastSeen = text; Clipboard.SetText(text); }
+            try { if (IsRunning) _lastSeen = text; Clipboard.SetText(text); }
             catch { }
         }
 
         public static void RemoveItem(string text)
         {
-            lock (Lock) _history.Remove(text);
-            SavePersisted();
+            lock (Lock)
+            {
+                if (_history.Remove(text)) _dirty = true;
+                FlushPending();
+            }
             HistoryChanged?.Invoke();
         }
 
         public static void ClearHistory()
         {
-            lock (Lock) _history.Clear();
-            SavePersisted();
+            lock (Lock)
+            {
+                _history.Clear();
+                _lastSeen = null;
+                _dirty = true;
+                FlushPending();
+            }
             HistoryChanged?.Invoke();
         }
 
-        private static void LoadPersisted()
+        private static void LoadPersisted(bool migrateLegacy = false)
         {
             try
             {
-                if (!File.Exists(StorePath)) return;
-                var bytes = File.ReadAllBytes(StorePath);
-                string json;
-                try { json = System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser)); }
-                catch (System.Security.Cryptography.CryptographicException) { json = System.Text.Encoding.UTF8.GetString(bytes); } // παλιό (μη κρυπτογραφημένο) αρχείο
-                var items = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+                if (!File.Exists(StorePath) || new FileInfo(StorePath).Length > MaxHistoryFileBytes) return;
+                var items = DecodeStore(File.ReadAllBytes(StorePath), out bool legacy);
                 if (items == null) return;
-                lock (Lock) { _history.Clear(); _history.AddRange(items.Take(MaxHistory)); }
+                lock (Lock)
+                {
+                    _history.Clear();
+                    _history.AddRange(items);
+                    // Migrate only after explicit feature activation, not on a disabled read-only viewer.
+                    if (legacy && migrateLegacy) _dirty = true;
+                }
             }
             catch { }
         }
 
-        private static void SavePersisted()
+        // Current stores are DPAPI protected for this user. A plain JSON list is the legacy
+        // form and is reported so that it can be re-written encrypted. Anything else is null.
+        internal static IReadOnlyList<string>? DecodeStore(byte[] bytes, out bool legacy)
         {
+            legacy = false;
+            string json;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
-                List<string> snapshot;
-                lock (Lock) snapshot = _history.ToList();
-                // Κρυπτογράφηση DPAPI (μόνο ο τρέχων χρήστης Windows) + ατομική εγγραφή — το ιστορικό μπορεί να περιέχει
-                // ευαίσθητο κείμενο και πριν αποθηκευόταν σε καθαρό JSON.
-                var protectedBytes = System.Security.Cryptography.ProtectedData.Protect(
-                    System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(snapshot)), null,
-                    System.Security.Cryptography.DataProtectionScope.CurrentUser);
-                var tmp = StorePath + ".tmp";
-                File.WriteAllBytes(tmp, protectedBytes);
-                File.Move(tmp, StorePath, overwrite: true);
+                var plain = System.Security.Cryptography.ProtectedData.Unprotect(bytes, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                try { json = System.Text.Encoding.UTF8.GetString(plain); }
+                finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
             }
-            catch { }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                json = System.Text.Encoding.UTF8.GetString(bytes);
+                legacy = true;
+            }
+            try
+            {
+                var items = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json.TrimStart('\uFEFF'));
+                return items?.Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= MaxTextLength)
+                    .Distinct(StringComparer.Ordinal).Take(MaxHistory).ToList();
+            }
+            catch (System.Text.Json.JsonException) { legacy = false; return null; }
+        }
+
+        internal static byte[] EncodeStore(IReadOnlyList<string> history)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(history));
+            try
+            {
+                return System.Security.Cryptography.ProtectedData.Protect(bytes, null,
+                    System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        }
+
+        private static void FlushPending()
+        {
+            lock (Lock)
+            {
+                if (!_dirty) return;
+                string? tmp = null;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
+                    if (_history.Count == 0)
+                    {
+                        if (File.Exists(StorePath)) File.Delete(StorePath);
+                        _dirty = false;
+                        return;
+                    }
+                    var encrypted = EncodeStore(_history);
+                    tmp = StorePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    File.WriteAllBytes(tmp, encrypted);
+                    File.Move(tmp, StorePath, overwrite: true);
+                    _dirty = false;
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceError("Clipboard persistence failed: " + ex.Message); }
+                finally { if (tmp != null && File.Exists(tmp)) try { File.Delete(tmp); } catch { } }
+            }
         }
     }
 }

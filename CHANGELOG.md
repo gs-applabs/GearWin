@@ -6,15 +6,94 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
-- Optional, skippable OPSIS family introduction offered after installation (`--installer-intro`, WebView2): per-app video (Spectrum V2 Footer R5, Greek captions baked in, nothing drawn over it); skipped in silent installs, closes by itself after 22 s, a missing WebView2 never blocks setup. NOT VERIFIED on real Windows (playback not watched).
+## 7.1.0.3 — 2026-12-11
+- Help > Version History: this release is no longer described as a development candidate under certification (14 languages).
+- Password manager: a wrong password no longer freezes the window during the retry pause.
 
-## v7.0.0 — Windows system backup, offline cloning and migration (.NET 11)
-- **Hardened offline cloning**: physical disk `major:minor`, Linux sysfs holders, logical sector and geometry checks; block LVM/RAID/device-mapper; exclusive device handles, no source device aliases; extended Python safety tests.
-- **Partclone used-block imaging adapter**: own `partclone_adapter.py` wrapper for separately installed Partclone on offline Linux Live; supports read-only plan, unmounted-NTFS/ext*/FAT/exFAT/XFS/Btrfs/F2FS partition backup, `partclone.chkimg` verification, SHA-256 manifest, non-overwriting export. **Not a disk restore/boot implementation.**
-- **Windows backup feedback**: compare catalog before/after instead of accepting an old catalog, bound log memory, 90-second metadata query deadline without killing ongoing actual backups.
+## 7.1.0.2 — 2026-12-10 (7.1.0 maintenance history)
+- Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
+- Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).
+- Setup: starting GearWin from the last page no longer fails with "requires elevation" (error 740).
+- Intro: the Skip button has its approved look again.
+- Intro: the owner's R6 video, ending with the current three-gear icon.
+- Status bar: a finished operation no longer leaves "Ready" in the previous language after a language switch.
+- Status surface: horizontal scrolling including the mouse wheel; expandable, selectable, wrapped active-task details, task count and bounded recent results. The toggle follows the active OpsisUI palette and skin. Core work labels render in the current language.
+- Corrected startup card text overlap and tray window reentrant close; added a source-wide XAML grid-overlap regression and skin/menu/RTL layout coverage.
+- Health: one generation-aware snapshot feeds attention markers in menus, tabs, sidebars and exact Restart, Storage, Startup, Restore Point and Defender destinations. Stale or incomplete scans do not report false health; shared consented Fix All preview and results across Home skins.
+- Registry Cleaner and rollback history share the Health/Cleanup destination. Registry reads and backup manifests reject ambiguous or damaged data.
+- ViVeTool: verify installation integrity, validate IDs, coordinate mutations, read boot/runtime overrides, resolve known priorities and named headers, disclose shared IDs, auto-refresh on open and after changes. Twenty new research entries are read-only and not certified for activation.
+- Unified backup-first network reset with explicit per-step/partial outcomes, protected driver import staging and atomic backup verification; improved WSL inventory and mutation ownership, clipboard contention, memory-trim eligibility, process handle disposal, lifecycle cleanup and servicing output resilience.
+- Auto sign-in: no new plaintext Winlogon password storage or collection in GearWin. Malformed release metadata is rejected, update checks are cancellable, stale offers are rejected, and installer launch is blocked during conflicting maintenance.
+- Installer: the approved intro starts automatically without a checkbox after copying files, before relaunch; silent updates skip it. Added publish-time SHA256 verification and foreground playback handling. Full version 7.1.0.2 is used by application, installer and updater.
+- In-app version history supplements the existing 7.1.0 entry in all 14 supported languages. Native video/audio, physical hardware and final candidate certification remain pending.
 
-- Offline Linux Live expert raw disk cloner `tools/recovery/gearwin_clone.py`: whole-disk identity/space/mount/swap checks, two typed destructive confirmations, full SHA-256 clone verification. GUI exports the recovery kit ZIP and installer includes the script/manual. **Not run on physical devices; virtual disk-file tests only.**
+## 7.1.0 refresh (build 7.1.0.2)
+- New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
+- The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
+- New application icon, filled vector glyphs and transparent hardware icons.
+
+## Unreleased — 7.1.0
+- Optional GearWin introduction at the end of interactive setup: original Spectrum R5 master, local native player, skip and reduced-motion behavior; silent setup never plays it. Real WebM/audio playback remains pending.
+
+## Unreleased — GearWin 7.1.0 integration candidate
+
+- Migration tool (Linux): saves from a recovered Windows archive can be added to the Proton prefix of the same Steam game, one named game folder at a time, without replacing files.
+- The network reset also records manual IPv4 addresses and gateways, and a button puts them back on adapters that became automatic.
+- The version number is 7.1.0. Upgrading from a release candidate replaces every changed program file.
+- Reports of folder transfer, profile bundles, editor preferences and archive recovery are shown in the selected language.
+- Security: reports that administrator tools write (battery report, system report, diagnostics collection, SDI logs) now go to a folder only administrators can change, and the Dell scan no longer deletes a folder in your temporary files recursively.
+- The offline recovery kit includes a read-only script that records the layout of a whole disk (EFI, Windows and recovery partitions, BitLocker), checks whether another disk can receive it without shrinking, and compares a restored disk with the record.
+- Package updates: Scoop notices are no longer shown as updates, the current pnpm report format is read, the Windows Store placeholder for Python no longer makes the scan incomplete, and packages GearWin does not update itself show the command to run. A new button lists the update commands for a project folder you pick, without running them.
+- Drivers: a failed installation shows why, a successful Catalog installation says whether the new version is already active, devices without a driver version are counted, and a new scan keeps the drivers you had ticked.
+- Game saves: after recovering an archive into a new folder, GearWin can copy back the files that are missing from your save folders. Existing files are never replaced.
+- Help and FAQ describe what can be undone and what cannot.
+- DNS changes, DNS reset and the network reset now record the previous static DNS servers, and a button puts them back. Servers you changed yourself afterwards are kept.
+- Importing or resetting the firewall policy saves a copy of the current policy first, in a folder only administrators can change, and a button restores it. Without that copy nothing is changed.
+- Removing the classic Photo Viewer no longer deletes the file associations Windows itself lists; only the entry GearWin adds is touched. Automatic sign-in changes are read back and undone if incomplete.
+- An elevated GearWin also asks about files that a batch wrapper or Scoop shim names and that can be modified without administrator rights.
+- Optional cleanup from a rule file you choose (a restricted Winapp2.ini subset: cache, log, temporary and crash folders in your profile), with preview and confirmation. No rules are bundled or downloaded.
+- Browser databases can be compacted without deleting any record. Xbox games show the title from their game configuration.
+- Error messages shown on screen start with an explanation in the selected language, followed by the technical detail.
+- Fixed the list of Store and packaged applications failing, and some successful system changes being reported as failed, because of progress messages from Windows PowerShell.
+- My Device shows live values for each graphics card separately: usage, video memory in use, temperature and voltage. A value that cannot be attributed to a card with certainty is shown as unavailable.
+- One button restores the power settings from before Office mode, Gaming mode or Ultimate Performance, including an interrupted activation. A plan you chose afterwards is kept.
+- The application list can include provisioned and other-account packages (as administrator) and the program names found in a folder of portable applications. No account names or paths are exported.
+- Disk readings are discarded when another device answers for the same drive letter or disk number, for example after unplugging or resume.
+- Git repositories are updated as administrator only when none of their settings can start a program. Your personal Git and SSH settings are not read in that case; use your own Git for repositories that need them.
+- Update manager: retry the updates that did not finish, and save a selection to tick it again later.
+- Windows settings: ready-made groups (privacy, no AI features, Explorer and menus, gaming). Each switch can be undone on its own.
+- Editor preferences can be merged into an existing settings file, with a backup and an undo. VS Code Insiders and Cursor are supported.
+- Before checking or updating PowerShell Gallery modules as administrator, GearWin shows any package provider registered in your user profile and runs only if you agree.
+- The PowerShell commands GearWin runs as administrator no longer load modules from folders in your user profile.
+- Before running a package manager or SDI from a folder that other programs can modify, GearWin shows its full path and asks. Without a visible window it does not run it.
+- Games, web pages, documents and other apps now open with your normal rights, not with GearWin's administrator rights.
+- New virtual memory card: shows the current page file setting and opens the Windows dialog.
+- If one value of a grouped setting fails, the values changed by that attempt return to their earlier state.
+- A settings switch whose Windows state cannot be read now says "unknown" instead of looking off.
+- After cancelling an update run, the summary names the interrupted update and those that never started.
+- The migration tool files no longer contain folder paths of the machine that built them.
+- File transfer keeps file and folder dates; driver backups are verified before restore and one failing driver no longer stops the others.
+- Disk analysis shows space used on disk, counts hard-linked files once and reports folders it could not read.
+- A duplicate renamed for review can be sent to the Recycle Bin; the ViVeTool download is used only when its hash is verified.
+- Fixed the public Wi-Fi warning never appearing with a single public network, garbled ipconfig output on non-English Windows, and page text that stayed in the previous language.
+- GPU memory of 4 GB or more is shown correctly; SFC/DISM output and progress are readable.
+- Sending a file to the Recycle Bin warns before permanent removal; disruptive network and system actions ask for confirmation.
+- Fixed the firewall rule list showing no rules on machines with many rules, and the Group Policy editor install that searched an invalid folder.
+- Network reset, Windows Update reset, Group Policy install and Defender quick scan report their observed outcome.
+- Reads started by a screen are cancelled when it is left; resume from sleep refreshes stale readings, and sign-out waits for an active repair or backup.
+- Windows tools are started by full path. Xbox credential cleanup reports only confirmed removals, and a drive whose BitLocker query fails is shown as unknown.
+- The status bar spinner no longer stays busy after a failed operation, and the update summary stays visible.
+- Remaining Greek/English-only interface messages are now available in all 14 languages.
+- Shared Opsis.UI WPF card contract and common immutable palette brush aliases preserve all existing themes and skins; selected-card inventory avoids unnecessary queries in unselected subpages. CI 46880056392 passed source regressions, not final visual acceptance.
+- Current multimedia/help catalogue refers to Opsis Media Suite; registry and duplicate-review guidance now reflects conservative deletion and unknown-state policies in all 14 app languages. Historical released entries are preserved.
+
+- Demand-driven feature lifecycle, bounded work coordination, registry/service/power recovery journals, driver signer checks, and recovery safeguards. See ROADMAP.md and the cumulative pass log for exact scope and limitations.
+- .NET 11 candidate validated on Windows Server 2022/2025; Partclone and raw copy fixtures on disposable loops, six Linux userlands, and installer smoke/upgrade scenarios passed at 7960011c. No physical bare-metal restore or final 7.1.0 publication.
+- Restored version history 7.0.0 and 6.9.12 in 14 languages. Current development metadata is 7.1.0-rc.1; Help displays the actual prerelease and a localized candidate summary separately from released history. No final 7.1.0 publication until acceptance.
+- Appearance: 20 standalone themes and five skins, each with light/dark palettes; explicit startup selection and session-only preview are kept separate. The 14 installer language entries include Turkish; packaging validation remains pending.
+
+## v7.0.0 — Windows system backup and migration
+- Offline Linux Live expert raw disk cloner `tools/recovery/gearwin_clone.py`: whole-disk identity/space/mount/swap checks, two typed destructive confirmations, full SHA-256 clone verification. GUI exports the recovery kit ZIP and installer includes the script/manual. **Physical disk/boot restore unverified.**
 - Read-only Windows RE status (`reagentc /info`) available in the backup card.
 - Windows system image backup uses `-vssCopy` and queries the selected backup catalog on completion; successful catalog access is not proof of restored system boot.
 - Linux runner safety tests and Windows installer smoke tests verify source and packaged recovery assets. Full SSD host-write and cloned-Windows boot tests still require disposable physical/UEFI VM hardware.
@@ -24,20 +103,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - The recovery card links to Windows system image recovery and Clonezilla Live disk-to-disk guides.
 - The source includes the Windows/Linux migration CLI for read-only application inventory and package planning.
 - Folder preflight and installed app export now appear immediately below System Image Backup in System > Tools. The folder preflight uses a bounded read-only metadata scan; the JSON app list uses the shared migration core.
-- Installer tests pass on GitHub Windows 2022/2025 VMs, but system image recovery, disk cloning/boot, SSD write benchmarks and real hardware remain unverified; disk-to-disk cloning and file transfer are not performed by GearWin.
-- Includes everything from v6.9.12 (.NET 11 migration, see below).
-- `partclone_adapter.py verify`: read-only integrity check of an image against its manifest (SHA-256 + `partclone.chkimg`). Partition restore remains unimplemented by design.
-- **Real-kernel CI validation** (`recovery-vm` workflow, free GitHub-hosted VMs): on ubuntu-22.04/24.04 the clone tool is exercised against real loop devices (exclusive open, mounted-target refusal, sector-size mismatch, smaller target, LVM holder, same device) plus a Partclone round trip with tamper detection; on windows-2022/2025 the full WPF suite (392) and migration suite (42) pass.
-- **Fix (found in CI)**: the startup-impact brush in System > Tools was created after an `await` on a pool thread and not frozen, which could fail on a non-UI thread; it is now frozen.
-- **Fix (security review)**: the folder-transfer preflight did not detect overlap when the source or destination was a drive root such as `C:\`; now refused, with a regression test. The installed-apps export no longer risks an unhandled exception in an async event handler.
-- **Security (driver install)**: the Microsoft Catalog download may use plain http, and the Authenticode check accepted a valid signature from any publisher; it now requires a valid signature whose signer is Microsoft Corporation (unit-tested).
-- Security review of the recovery tools, wbadmin wrapper, package verifier (no shell, cleared environment, DTD prohibited, bounded output) and CI workflows (read-only permissions) found no further issues. Known limits: verification reads the destination through the page cache (no O_DIRECT); the wbadmin "new version" check cannot tell an unreadable earlier catalog from an empty one.
+- Installer tests pass on GitHub Windows 2022/2025 VMs, but system image recovery, disk cloning/boot, SSD write benchmarks and real hardware remain unverified; Windows GUI does not directly perform raw disk-to-disk copying or file transfer; the offline expert kit is separate.
 
 ## v6.9.12 — Migration to .NET 11
 
-- Target framework is now `net11.0-windows` (SDK pinned via `global.json`, CI `dotnet-version: 11.0.x`); `System.Management` and `Microsoft.Data.Sqlite` 11.0.0. The installer stays self-contained, so no runtime install is needed. WinForms analyzers WFO2000/WFO0003 (not applicable to this WPF app) suppressed.
-- Help → Version History entry in all 14 languages.
-- NOT VERIFIED on a real Windows PC: running the .NET 11 self-contained build/installer.
+- Updated desktop and migration framework/SDK, self-contained packaging and aligned dependencies. Physical Windows client acceptance is separate from hosted VM tests.
 
 ## v6.9.11 — GitHub account rename (giorstergiopoulos-design to gs-applabs)
 

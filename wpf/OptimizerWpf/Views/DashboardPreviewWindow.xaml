@@ -5,6 +5,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:views="clr-namespace:OptimizerWpf.Views"
+        xmlns:tr="clr-namespace:OptimizerWpf"
         mc:Ignorable="d"
         Title="PC Performance &amp; Maintenance Suite"
         Height="840" Width="1360" MinHeight="620" MinWidth="1100"
@@ -119,14 +120,14 @@
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="8,0,8,8">
-                            <TextBlock x:Name="TxtTabsGroupLabel" Text="ΚΑΡΤΕΛΕΣ" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SubTextBrush}" Margin="12,8,0,6"/>
+                            <TextBlock x:Name="TxtTabsGroupLabel" Text="{tr:Tr Dash_TabsGroup}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SubTextBrush}" Margin="12,8,0,6"/>
                             <ItemsControl x:Name="ListTabs" ItemTemplate="{StaticResource NavRowTabsTemplate}"/>
-                            <TextBlock x:Name="TxtShortcutsGroupLabel" Text="ΣΥΝΤΟΜΕΥΣΕΙΣ" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SubTextBrush}" Margin="12,16,0,6"/>
+                            <TextBlock x:Name="TxtShortcutsGroupLabel" Text="{tr:Tr Dash_ShortcutsGroup}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SubTextBrush}" Margin="12,16,0,6"/>
                             <ItemsControl x:Name="ListShortcuts" ItemTemplate="{StaticResource NavRowShortcutsTemplate}"/>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <ui:Button Grid.Row="2" x:Name="BtnCollapseSidebar" Content="Σύμπτυξη μενού" Appearance="Transparent"
+                    <ui:Button Grid.Row="2" x:Name="BtnCollapseSidebar" Content="{tr:Tr Dash_CollapseMenu}" Appearance="Transparent"
                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="8" Click="BtnCollapseSidebar_Click"/>
                 </Grid>
             </Border>
@@ -151,16 +152,16 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Πίνακας Ελέγχου" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="Καρτέλες" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
+                        <TextBlock Text="{tr:Tr Dash_Title}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{tr:Tr Dash_Tabs}" FontSize="12" Foreground="{DynamicResource SubTextBrush}"/>
                     </StackPanel>
                     <ui:Button Grid.Column="2" x:Name="BtnUpdatesPill" Appearance="Secondary" Margin="0,0,10,0" VerticalAlignment="Center" Click="BtnUpdatesPill_Click">
                         <StackPanel Orientation="Horizontal">
                             <views:HeaderGlyphIcon Kind="Bolt" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="TxtUpdatesPill" Text="Έλεγχος ενημερώσεων" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtUpdatesPill" Text="{tr:Tr Dash_CheckUpdates}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ui:Button>
-                    <ui:TextBox Grid.Column="3" x:Name="TxtSearch" Width="220" PlaceholderText="Γρήγορη εντολή... Ctrl K" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <ui:TextBox Grid.Column="3" x:Name="TxtSearch" Width="220" PlaceholderText="{tr:Tr Dash_QuickCommand}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                     <ui:Button Grid.Column="4" x:Name="BtnThemeToggle" Appearance="Transparent" Width="34" Height="34" Padding="0" VerticalAlignment="Center" Click="BtnThemeToggle_Click">
                         <views:HeaderGlyphIcon x:Name="IconThemeToggle" Kind="Palette" Width="16" Height="16"/>
                     </ui:Button>
@@ -193,7 +194,7 @@
                                 </StackPanel>
                             </Grid>
                             <StackPanel Grid.Column="1">
-                                <TextBlock Text="Βαθμολογία Υγείας" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
+                                <TextBlock Text="{tr:Tr Dash_HealthScore}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                                 <ItemsControl x:Name="ListHealthRows">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -219,28 +220,28 @@
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Ενημερώσεις Λογισμικού &amp; Οδηγών" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{tr:Tr Dash_UpdatesTitle}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/>
                             </Grid>
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Border Grid.Column="0" Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="10">
                                     <StackPanel>
-                                        <TextBlock Text="Λογισμικό (winget)" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
+                                        <TextBlock Text="{tr:Tr Dash_SoftwareWinget}" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
                                         <TextBlock x:Name="TxtAppUpdateCount" Text="—" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock x:Name="TxtAppUpdateNames" Text="" FontSize="11" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Grid.Column="2" Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="10">
                                     <StackPanel>
-                                        <TextBlock Text="Οδηγοί Συσκευών" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
+                                        <TextBlock Text="{tr:Tr Dash_DeviceDrivers}" FontSize="11" Foreground="{DynamicResource SubTextBrush}"/>
                                         <TextBlock x:Name="TxtDriverUpdateCount" Text="—" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock x:Name="TxtDriverUpdateNames" Text="" FontSize="11" Foreground="{DynamicResource SubTextBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
                             </Grid>
                             <StackPanel Orientation="Horizontal">
-                                <ui:Button x:Name="BtnReviewUpgrade" Content="Ανασκόπηση &amp; Αναβάθμιση" Appearance="Primary" Margin="0,0,8,0" Click="BtnReviewUpgrade_Click"/>
-                                <ui:Button x:Name="BtnIgnoreOnce" Content="Αγνόησε αυτή τη φορά" Appearance="Secondary" Click="BtnIgnoreOnce_Click"/>
+                                <ui:Button x:Name="BtnReviewUpgrade" Content="{tr:Tr Dash_ReviewUpgrade}" Appearance="Primary" Margin="0,0,8,0" Click="BtnReviewUpgrade_Click"/>
+                                <ui:Button x:Name="BtnIgnoreOnce" Content="{tr:Tr Dash_IgnoreOnce}" Appearance="Secondary" Click="BtnIgnoreOnce_Click"/>
                             </StackPanel>
                             <TextBlock x:Name="TxtUpdatesStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                         </StackPanel>
@@ -252,9 +253,9 @@
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="Καρφιτσωμένες Συντομεύσεις" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock Text="{tr:Tr Dash_Pinned}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"/>
                         </Grid>
-                        <TextBlock x:Name="TxtNoPinned" Text="Δεν έχετε καρφιτσωμένες συντομεύσεις ακόμα - καρφιτσώστε από τις Επιπλέον Ρυθμίσεις." Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <TextBlock x:Name="TxtNoPinned" Text="{tr:Tr Dash_NoPinned}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"/>
                         <ItemsControl x:Name="ListPinnedShortcuts">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>

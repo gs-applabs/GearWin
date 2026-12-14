@@ -9,57 +9,15 @@
          ασημί "die" πλάκα, λαμπερή ετικέτα με το ίδιο effet glow όπως στα δείγματα εικόνων που έστειλε
          ο χρήστης) - ΕΝΑ επαναχρησιμοποιήσιμο control, παραμετροποιείται με Label/Accent ανά χρήση
          (CPU/GPU τετράγωνο, RAM/SSD/HDD/USB/NVMe επιμήκες - το ίδιο μοτίβο, βλ. HomeView.xaml). -->
-    <Viewbox Stretch="Fill">
+    <Viewbox Stretch="Uniform">
         <Canvas Width="120" Height="80">
-            <!-- Σώμα PCB - σκούρο πράσινο/accent διαγώνιο gradient -->
-            <Rectangle Width="120" Height="80" RadiusX="14" RadiusY="14">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FF0B2E1C" Offset="0"/>
-                        <GradientStop Color="#FF124A2A" Offset="1"/>
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <!-- Χρυσές γωνιακές ακίδες (όπως στα δείγματα) -->
-            <Path Data="M 4,4 L 18,4 L 4,18 Z" Fill="#FFD9A441"/>
-            <Path Data="M 116,4 L 102,4 L 116,18 Z" Fill="#FFD9A441"/>
-            <Path Data="M 4,76 L 18,76 L 4,62 Z" Fill="#FFD9A441"/>
-            <Path Data="M 116,76 L 102,76 L 116,62 Z" Fill="#FFD9A441"/>
-
-            <!-- Ακίδες πάνω/κάτω άκρου -->
-            <Rectangle Canvas.Left="26" Canvas.Top="-3" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="40" Canvas.Top="-3" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="54" Canvas.Top="-3" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="68" Canvas.Top="-3" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="82" Canvas.Top="-3" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="26" Canvas.Top="76" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="40" Canvas.Top="76" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="54" Canvas.Top="76" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="68" Canvas.Top="76" Width="4" Height="7" Fill="#FFD9A441"/>
-            <Rectangle Canvas.Left="82" Canvas.Top="76" Width="4" Height="7" Fill="#FFD9A441"/>
-
-            <!-- Ασημί "die" πλάκα στο κέντρο -->
-            <Rectangle Canvas.Left="16" Canvas.Top="14" Width="88" Height="52" RadiusX="8" RadiusY="8">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#FFE8EDF2" Offset="0"/>
-                        <GradientStop Color="#FFB9C2CC" Offset="0.5"/>
-                        <GradientStop Color="#FF8B95A0" Offset="1"/>
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-            <!-- Γυάλινη ανταύγεια πάνω στο die -->
-            <Path Data="M 20,16 L 60,16 L 40,30 L 20,30 Z" Fill="#33FFFFFF"/>
-
-            <!-- Λαμπερή ετικέτα (glow effect ίδιο πνεύμα με τα δείγματα εικόνων) -->
-            <TextBlock x:Name="TxtLabel" Canvas.Left="0" Canvas.Top="26" Width="120" Text="{Binding Label, ElementName=Root}"
-                       FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center"
-                       Foreground="{Binding Accent, ElementName=Root}">
-                <TextBlock.Effect>
-                    <DropShadowEffect ShadowDepth="0" BlurRadius="10" Opacity="0.95" Color="{Binding Accent.Color, ElementName=Root}"/>
-                </TextBlock.Effect>
-            </TextBlock>
+            <!-- The chip itself is the silhouette; no surrounding tile or frame. -->
+            <Path Fill="#FF3286BC" Data="M25,12 H95 V68 H25 Z"/>
+            <Path Fill="#FF1E638F" Data="M35,21 H85 V59 H35 Z"/>
+            <Path Fill="#FFD8AD54" Data="M12,18 H25 V23 H12 Z M12,30 H25 V35 H12 Z M12,42 H25 V47 H12 Z M12,54 H25 V59 H12 Z M95,18 H108 V23 H95 Z M95,30 H108 V35 H95 Z M95,42 H108 V47 H95 Z M95,54 H108 V59 H95 Z M32,4 H37 V12 H32 Z M47,4 H52 V12 H47 Z M68,4 H73 V12 H68 Z M83,4 H88 V12 H83 Z M32,68 H37 V76 H32 Z M47,68 H52 V76 H47 Z M68,68 H73 V76 H68 Z M83,68 H88 V76 H83 Z"/>
+            <TextBlock x:Name="TxtLabel" Canvas.Left="25" Canvas.Top="28" Width="70" FontSize="20" FontWeight="SemiBold"
+                       Text="{Binding Label, ElementName=Root}" TextAlignment="Center"
+                       Foreground="{Binding Accent, ElementName=Root}"/>
         </Canvas>
     </Viewbox>
 </UserControl>

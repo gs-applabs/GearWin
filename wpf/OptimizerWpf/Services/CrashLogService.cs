@@ -10,8 +10,7 @@ namespace OptimizerWpf.Services
     // %LocalAppData%\OptimizerWpf\crash.log. Η καταγραφή δεν αλλάζει τη συμπεριφορά (δεν "καταπίνει" crash).
     public static class CrashLogService
     {
-        private static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "crash.log");
+        private static readonly string LogPath = Path.Combine(OncePerVersionStore.AppDataDir(), "crash.log");
         private static readonly object Lock = new();
 
         public static void Install()

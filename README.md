@@ -1,4 +1,58 @@
-<p align="center"><img src="docs/img/icon.png" width="96" alt="GearWin"/></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/projects/gearwin-light.svg" alt="GearWin — Complete PC Care" width="100%"/></picture></p>
+
+<p align="center"><a href="https://github.com/gs-applabs/GearWin/releases/latest"><img alt="Latest published release" src="https://img.shields.io/github/v/release/gs-applabs/GearWin?label=release"/></a> <a href="https://github.com/gs-applabs/GearWin/releases"><img alt="All release asset downloads, not unique users" src="https://img.shields.io/github/downloads/gs-applabs/GearWin/total?label=asset%20downloads"/></a> <a href="https://github.com/gs-applabs/GearWin/actions/workflows/installer-e2e.yml"><img alt="CI workflow status" src="https://github.com/gs-applabs/GearWin/actions/workflows/installer-e2e.yml/badge.svg"/></a> <a href="https://github.com/gs-applabs/GearWin/actions/workflows/product-snapshots.yml"><img alt="Screenshot workflow status" src="https://github.com/gs-applabs/GearWin/actions/workflows/product-snapshots.yml/badge.svg"/></a></p>
+
+<p align="center"><a href="docs/GS-APP-LABS-FAQ.md">FAQ / Συχνές ερωτήσεις</a> · <a href="https://github.com/gs-applabs/GearWin/issues/new/choose">Feedback / Προτάσεις</a></p>
+
+<p align="center"><strong>One Windows workspace for maintenance, security, diagnostics and recovery.</strong><br/>Ο υπολογιστής σου. Υπό τον έλεγχό σου.</p>
+
+<p align="center"><a href="https://github.com/gs-applabs/GearWin/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/download-light.svg" alt="Download latest published release" width="170"/></picture></a> <a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg"/><img src="https://raw.githubusercontent.com/gs-applabs/gs-applabs/main/assets/buttons/explore-light.svg" alt="Explore screenshots" width="170"/></picture></a></p>
+
+<p align="center"><a href="#at-a-glance--με-μια-ματιά">Overview / Επισκόπηση</a> · <a href="#full-documentation--αναλυτική-τεκμηρίωση">Full documentation / Τεκμηρίωση</a> · <a href="https://github.com/gs-applabs/GearWin/issues">Support / Υποστήριξη</a> · <a href="https://github.com/gs-applabs">GS App Labs</a></p>
+
+<p align="center"><a href="docs/PRODUCT-EL.md">Ελληνικά</a> · <a href="docs/PRODUCT-EN.md">English</a> · <a href="https://github.com/gs-applabs/GearWin/releases">Release history / Ιστορικό εκδόσεων</a></p>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/features-light.svg"/><img src="docs/features-light.svg" alt="System care, Diagnostics &amp; security, Backup &amp; migration" width="100%"/></picture>
+
+## Visual showcase / Οπτική παρουσίαση
+
+<sub>Adaptive artwork follows the GitHub theme; real screenshots are preserved. / Τα γραφικά προσαρμόζονται στο θέμα GitHub χωρίς αλλοίωση των στιγμιοτύπων.</sub>
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/0-Home-0.webp"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/1-Home-0.webp"/><img src="docs/product-snapshots/1-Home-0.webp" alt="GearWin — original theme-matched preview" width="100%"/></picture></a><br/><sub>Dashboard / Πίνακας</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/1-System-1.webp" alt="System workspace / Εργαλεία συστήματος" width="100%"/></a><br/><sub>System workspace / Εργαλεία συστήματος</sub></td>
+</tr>
+</table>
+
+**[Explore 26 screenshots / Εξερεύνηση στιγμιοτύπων](docs/SHOWCASE.md)** · [Original capture index](docs/product-snapshots/README.md) · [Media kit](https://github.com/gs-applabs/gs-applabs/tree/main/assets/showcase)
+
+<sub>Actual UI previews from development commit `0cc58e5d34cf`; may differ from the latest published installer. / Πραγματικές εικόνες συγκεκριμένου build ανάπτυξης, ενδέχεται να διαφέρουν από τη δημοσιευμένη έκδοση.</sub>
+
+## At a glance / Με μια ματιά
+
+| | What you can do / Τι μπορείς να κάνεις |
+|---|---|
+| **Maintain / Συντήρηση** | Updates, cleanup and repair / Ενημερώσεις, καθαρισμός και επισκευή |
+| **Protect / Προστασία** | Defender, firewall and privacy controls / Ασφάλεια και απόρρητο |
+| **Recover / Ανάκτηση** | System image, migration planner and offline cloning kit / Backup, μεταφορά και κλωνοποίηση |
+
+### Get started / Ξεκίνημα
+
+For the newest installer always use [latest published release](https://github.com/gs-applabs/GearWin/releases/latest). Version-specific links below are retained as reference. / Για τη νεότερη έκδοση χρησιμοποίησε τον σύνδεσμο τελευταίας δημοσιευμένης έκδοσης.
+
+- **Installer:** [GearWin-Setup-7.0.0.exe](https://github.com/gs-applabs/GearWin/releases/download/v7.0.0/GearWin-Setup-7.0.0.exe) · [SHA-256](https://github.com/gs-applabs/GearWin/releases/download/v7.0.0/GearWin-Setup-7.0.0.exe.sha256)
+- **Requirements / Απαιτήσεις:** Windows 11 x64 · self-contained .NET 11 installer.
+- **What's new / Νέα έκδοση:** System backup, migration tools and offline Linux Live imaging. / Αντίγραφα συστήματος, εργαλεία μεταφοράς και offline απεικόνιση.
+- **Known limits / Όρια:** Physical hardware, cloned Windows boot and full restore have not been verified. / Δεν έχει επαληθευτεί πλήρης επαναφορά ή εκκίνηση κλωνοποιημένων Windows σε πραγματικό υλικό.
+
+See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v7.0.0) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
+
+---
+
+## Full documentation / Αναλυτική τεκμηρίωση
+
+<p align="center"><img src="docs/img/icon.webp" width="96" alt="GearWin"/></p>
 
 # GearWin — Complete PC Care
 
@@ -8,6 +62,10 @@
 μητρώου των Windows.
 
 *A free, open-source maintenance and optimization tool for Windows 11 — see the [English section](#english) below.*
+
+**[Latest published release / Τελευταία δημοσιευμένη έκδοση](https://github.com/gs-applabs/GearWin/releases/latest)** · [Visual showcase / Οπτική παρουσίαση](docs/SHOWCASE.md) · [FAQ / Συχνές ερωτήσεις](docs/GS-APP-LABS-FAQ.md) · [Report an issue](https://github.com/gs-applabs/GearWin/issues/new/choose)
+
+Releases are built on .NET 11; what was and was not verified is listed in each release's notes. / Οι εκδόσεις βασίζονται στο .NET 11· τι ελέγχθηκε και τι όχι αναφέρεται στις σημειώσεις κάθε έκδοσης.
 
 ## Περιεχόμενα / Contents
 
@@ -31,7 +89,7 @@
 | 🔧 Ρυθμίσεις Windows | Δεκάδες tweaks διεπαφής/απόδοσης/απορρήτου, με ασφαλή επαναφορά στην αρχική τιμή και ονομασμένα προφίλ |
 | 🖥 Σύστημα & Εργαλεία | Πληροφορίες (υλικό/λειτουργικό, οθόνες, ήχος, κάμερα/μικρόφωνο, κωδικοποιητές) · Εργαλεία (αναφορές, αντίγραφα και σημεία επαναφοράς, Εργαλειοθήκη Windows, UWP εφαρμογές, WSL, ιστορικό USB, γραμματοσειρές) |
 
-Η μετατροπή αρχείων δεν υπάρχει πια στο GearWin: γίνεται στο Opsis Media Player Pro (βίντεο/εικόνα) και στο Waveframe (ήχος) — δείτε το παράθυρο «Η οικογένεια Opsis».
+Η μετατροπή αρχείων δεν αποτελεί λειτουργία του GearWin. Για εργαλεία πολυμέσων δείτε το Opsis Media Suite στο παράθυρο «Η οικογένεια Opsis».
 
 Επίσης: πλήρης υποστήριξη 14 γλωσσών (Ελληνικά, Αγγλικά, Γερμανικά, Γαλλικά, Ισπανικά, Ιταλικά,
 Ρωσικά, Κινέζικα, Ιαπωνικά, Πορτογαλικά, Κορεατικά, Τουρκικά, Αραβικά, Χίντι), θέματα εμφάνισης
@@ -44,27 +102,27 @@
 
 ### Στιγμιότυπα οθόνης / Screenshots
 
-_Η τρέχουσα διάταξη (7 καρτέλες, 6.9.x), φωτεινό θέμα / The current layout (7 tabs, 6.9.x), light theme._
+_Ιστορικά στιγμιότυπα 6.9.x (7 καρτέλες), όχι πιστοποίηση 7.1.0 / Historical 6.9.x screenshots (7 tabs), not 7.1.0 certification. See also [Windows CI gallery](docs/product-snapshots/README.md)._
 
 <table>
 <tr>
-<td><img src="docs/img/en_Home.png" width="400"/><br/><sub>Αρχική / Home</sub></td>
+<td><img src="docs/img/en_Home.webp" width="400"/><br/><sub>Αρχική / Home</sub></td>
 <td><img src="docs/img/el_Bloatware_0.png" width="400"/><br/><sub>Ενημερώσεις & Εφαρμογές / Updates & Apps (Ελληνικά / Greek UI)</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Health_0.png" width="400"/><br/><sub>Υγεία & Επισκευή › Επισκευή / Health & Repair › Repair</sub></td>
-<td><img src="docs/img/en_Health_1.png" width="400"/><br/><sub>Υγεία & Επισκευή › Απόδοση / Health & Repair › Performance</sub></td>
+<td><img src="docs/img/en_Health_0.webp" width="400"/><br/><sub>Υγεία & Επισκευή › Επισκευή / Health & Repair › Repair</sub></td>
+<td><img src="docs/img/en_Health_1.webp" width="400"/><br/><sub>Υγεία & Επισκευή › Απόδοση / Health & Repair › Performance</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Network_0.png" width="400"/><br/><sub>Ασφάλεια & Απόρρητο / Security & Privacy</sub></td>
-<td><img src="docs/img/en_GamesMedia_0.png" width="400"/><br/><sub>Παιχνίδια & Πολυμέσα / Games & Multimedia</sub></td>
+<td><img src="docs/img/en_Network_0.webp" width="400"/><br/><sub>Ασφάλεια & Απόρρητο / Security & Privacy</sub></td>
+<td><img src="docs/img/en_GamesMedia_0.webp" width="400"/><br/><sub>Παιχνίδια & Πολυμέσα / Games & Multimedia</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_Tweaks_0.png" width="400"/><br/><sub>Ρυθμίσεις Windows / Windows Tweaks</sub></td>
-<td><img src="docs/img/en_System_1.png" width="400"/><br/><sub>Σύστημα › Εργαλεία / System › Tools</sub></td>
+<td><img src="docs/img/en_Tweaks_0.webp" width="400"/><br/><sub>Ρυθμίσεις Windows / Windows Tweaks</sub></td>
+<td><img src="docs/img/en_System_1.webp" width="400"/><br/><sub>Σύστημα › Εργαλεία / System › Tools</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/en_dark_Updates.png" width="400"/><br/><sub>Ενημερώσεις (σκούρο θέμα) / Updates (dark theme)</sub></td>
+<td><img src="docs/img/en_dark_Updates.webp" width="400"/><br/><sub>Ενημερώσεις (σκούρο θέμα) / Updates (dark theme)</sub></td>
 <td></td>
 </tr>
 </table>
@@ -138,7 +196,7 @@ The app is organized into 7 tabs (with sub-pages):
 | 🔧 Windows Tweaks | Dozens of interface/performance/privacy tweaks, safely restorable to their original value, with named profiles |
 | 🖥 System & Tools | Information (hardware/OS, displays, audio, camera/microphone, codecs) · Tools (reports, [system image backups and disk recovery](docs/disk-backup-and-recovery.md), restore points, Windows toolbox, UWP apps, WSL, USB history, fonts) |
 
-File conversion is no longer part of GearWin: it lives in Opsis Media Player Pro (video/image) and Waveframe (audio) — see "The Opsis family" window.
+File conversion is not part of GearWin. For multimedia tools, see Opsis Media Suite in "The Opsis family" window.
 
 Also: full support for 14 languages (Greek, English, German, French, Spanish, Italian, Russian,
 Chinese, Japanese, Portuguese, Korean, Turkish, Arabic, Hindi), Light/Dark appearance themes with
@@ -199,7 +257,7 @@ The final `GearWin-Setup-<version>.exe` lands in `installer/Output/`.
 
 ## Η οικογένεια Opsis / The Opsis family
 
-Άλλες εφαρμογές του ίδιου δημιουργού (Opsis, Opsis News Crawler, Opsis Appearance, Opsis Media Player Pro, Kombos, Waveframe) — ανοίξτε το «Η οικογένεια Opsis» από τη Βοήθεια ή το εικονίδιο στην περιοχή ειδοποιήσεων. / Other apps by the same author (Opsis, Opsis News Crawler, Opsis Appearance, Opsis Media Player Pro, Kombos, Waveframe) — open "The Opsis family" from Help or the tray icon.
+Άλλες εφαρμογές του ίδιου δημιουργού (Opsis, Opsis News Crawler, Χρονολόγιο, Kombos, Opsis Media Suite) — ανοίξτε το «Η οικογένεια Opsis» από τη Βοήθεια ή το εικονίδιο στην περιοχή ειδοποιήσεων. / Other apps by the same author (Opsis, Opsis News Crawler, Chronikologio, Kombos, Opsis Media Suite) — open "The Opsis family" from Help or the tray icon.
 
 ## Άδεια / License
 

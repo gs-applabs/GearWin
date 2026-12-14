@@ -256,7 +256,10 @@
                          ηψία στον ΙΔΙΟ γρήγορο 1s timer με CPU/RAM/GPU (χρειάζεται συχνά δείγματα για
                          να δείχνει ζωντανό, σε αντίθεση με τον αραιό ping-έλεγχο σύνδεσης). -->
                     <Border Grid.Column="1" Height="32" Margin="10,0" Background="{DynamicResource MainBgBrush}" CornerRadius="4" ClipToBounds="True">
-                        <Canvas x:Name="CanvasNetworkGraph"/>
+                        <Canvas x:Name="CanvasNetworkGraph">
+                            <Polygon x:Name="NetworkGraphFill" Fill="#324CAF50" IsHitTestVisible="False"/>
+                            <Polyline x:Name="NetworkGraphLine" Stroke="#FF4CAF50" StrokeThickness="1.5" IsHitTestVisible="False"/>
+                        </Canvas>
                     </Border>
                     <Button Grid.Column="2" Content="{tr:Tr Home_NetworkOpenTab}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="32" Click="BtnOpenNetworkTab_Click"/>
                 </Grid>

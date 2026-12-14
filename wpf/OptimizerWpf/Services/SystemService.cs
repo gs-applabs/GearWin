@@ -24,7 +24,10 @@ namespace OptimizerWpf.Services
         // ===== Εφαρμογές Εκκίνησης - ΠΑΝΤΑ αναστρέψιμο (rename τιμής, ΠΟΤΕ διαγραφή δεδομένων) =====
 
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string DisabledPrefix = "OptimizerDisabled_";
+        // Disabled entries must be OUTSIDE the Windows Run key. A renamed Run value
+        // is still executable at logon. Legacy prefixed values are shown as active
+        // under their real name; no silent migration of user startup selections.
+        internal const string DisabledStartupKeyPath = @"Software\OptimizerWpf\DisabledStartup";
 
         public static Task<IReadOnlyList<StartupItem>> LoadStartupItemsAsync() => Task.Run(LoadStartupItems);
 
@@ -33,57 +36,66 @@ namespace OptimizerWpf.Services
             var items = new List<StartupItem>();
             foreach (var (hive, label) in new[] { (Registry.CurrentUser, "HKCU"), (Registry.LocalMachine, "HKLM") })
             {
-                using var key = hive.OpenSubKey(RunKeyPath);
-                if (key == null) continue;
-                foreach (var valueName in key.GetValueNames())
+                foreach (var (path, disabled) in new[] { (RunKeyPath, false), (DisabledStartupKeyPath, true) })
                 {
-                    var command = key.GetValue(valueName) as string ?? "";
-                    if (valueName.StartsWith(DisabledPrefix, StringComparison.Ordinal))
+                    using var key = hive.OpenSubKey(path);
+                    if (key == null) continue;
+                    foreach (var name in key.GetValueNames())
                     {
-                        var realName = valueName[DisabledPrefix.Length..];
-                        if (items.Any(i => i.Name == realName)) continue;
-                        items.Add(new StartupItem(realName, command, label, true));
-                    }
-                    else
-                    {
-                        items.Add(new StartupItem(valueName, command, label, false));
+                        if (string.IsNullOrEmpty(name) || key.GetValue(name) is not string command ||
+                            key.GetValueKind(name) is not (RegistryValueKind.String or RegistryValueKind.ExpandString)) continue;
+                        if (disabled && items.Any(i => i.Location == label && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))) continue;
+                        items.Add(new StartupItem(name, command, label, disabled));
                     }
                 }
             }
             return items;
         }
 
-        // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): void, χωρίς try/catch - ένα κλειδωμένο/απαγορευμένο
-        // HKLM κλειδί (π.χ. χωρίς αρκετά δικαιώματα σε ασυνήθιστη διαμόρφωση) θα πετούσε αδιαχείριστη
-        // εξαίρεση. Επιστρέφει τώρα bool ώστε το UI να μπορεί να ενημερώσει/επαναφέρει τον διακόπτη.
+        internal static Task<bool> SetStartupItemEnabledAsync(StartupItem item, bool enabled) =>
+            GearWinCore.RunAsync(CoreWork.StartupChange, () => Task.Run(() => SetStartupItemEnabled(item, enabled)));
+
+        internal static (string Source, string Destination) StartupMovePaths(bool enabled) =>
+            enabled ? (DisabledStartupKeyPath, RunKeyPath) : (RunKeyPath, DisabledStartupKeyPath);
+
+        internal static bool CanResumeStartupMove(string raw, RegistryValueKind kind, object? staged, RegistryValueKind stagedKind) =>
+            staged is string value && string.Equals(raw, value, StringComparison.Ordinal) && kind == stagedKind;
+
         public static bool SetStartupItemEnabled(StartupItem item, bool enabled)
         {
+            if (item.Location is not ("HKCU" or "HKLM") || string.IsNullOrEmpty(item.Name)) return false;
             try
             {
                 var hive = item.Location == "HKCU" ? Registry.CurrentUser : Registry.LocalMachine;
-                using var key = hive.OpenSubKey(RunKeyPath, writable: true);
-                if (key == null) return false;
-                if (enabled)
+                var (sourcePath, destinationPath) = StartupMovePaths(enabled);
+                using var source = hive.OpenSubKey(sourcePath, writable: true);
+                if (source == null) return false;
+                var raw = source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (raw is not string command || !string.Equals(source.GetValue(item.Name) as string, item.Command, StringComparison.Ordinal)) return false;
+                var kind = source.GetValueKind(item.Name);
+                if (kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString)) return false;
+                using var destination = hive.CreateSubKey(destinationPath);
+                if (destination == null) return false;
+                var staged = destination.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (staged == null)
                 {
-                    var disabledName = DisabledPrefix + item.Name;
-                    var value = key.GetValue(disabledName) as string;
-                    if (value == null) return false;
-                    key.SetValue(item.Name, value);
-                    key.DeleteValue(disabledName, throwOnMissingValue: false);
+                    destination.SetValue(item.Name, command, kind);
+                    destination.Flush();
                 }
-                else
-                {
-                    var value = key.GetValue(item.Name) as string;
-                    if (value == null) return false;
-                    key.SetValue(DisabledPrefix + item.Name, value);
-                    key.DeleteValue(item.Name, throwOnMissingValue: false);
-                }
-                return true;
+                else if (!CanResumeStartupMove(command, kind, staged, destination.GetValueKind(item.Name))) return false;
+                // An explicit retry may finish an interrupted move only when both
+                // registrations still contain exactly the same raw value and type.
+                if (!Equals(destination.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), raw) ||
+                    destination.GetValueKind(item.Name) != kind) return false;
+                // Do not remove a changed source. Retain the staged value on uncertain failure
+                // for manual recovery; never overwrite another startup registration.
+                if (!Equals(source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), raw) ||
+                    source.GetValueKind(item.Name) != kind) return false;
+                source.DeleteValue(item.Name, throwOnMissingValue: true);
+                source.Flush();
+                return source.GetValue(item.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) == null;
             }
-            catch
-            {
-                return false;
-            }
+            catch { return false; }
         }
 
         // ΝΕΟ - ROADMAP.md REQ-570-02/12 (ρητό αίτημα χρήστη: "εκκίνηση εφαρμογής με τα windows στο
@@ -105,7 +117,7 @@ namespace OptimizerWpf.Services
         public static bool IsAutostartLocationSafe()
         {
             var exePath = Environment.ProcessPath ?? System.Reflection.Assembly.GetExecutingAssembly().Location;
-            return SecureStorage.IsDirectoryAdminOnlyWritable(System.IO.Path.GetDirectoryName(exePath));
+            return SecureStorage.IsProtectedExecutable(exePath);
         }
 
         public static async System.Threading.Tasks.Task<bool> SetLaunchWithWindowsToTrayAsync(bool enabled)
@@ -158,35 +170,41 @@ namespace OptimizerWpf.Services
         {
             var result = new Dictionary<string, TimeSpan?>();
             DateTime? explorerStart = null;
-            // 6.9.8: ΕΝΑ στιγμιότυπο διεργασιών αντί για GetProcessesByName ανά στοιχείο εκκίνησης· τα Process αποδεσμεύονται
-            var snapshot = new Dictionary<string, Process>(StringComparer.OrdinalIgnoreCase);
+            var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            using var self = Process.GetCurrentProcess();
+            int session = self.SessionId;
+            var processes = Process.GetProcesses();
             try
             {
-                foreach (var p in Process.GetProcesses())
+                foreach (var p in processes)
                 {
-                    if (!snapshot.TryAdd(p.ProcessName, p)) p.Dispose();
+                    try
+                    {
+                        if (p.SessionId != session) continue;
+                        string name = p.ProcessName;
+                        DateTime start = p.StartTime;
+                        if (!snapshot.TryGetValue(name, out var previous) || start < previous)
+                            snapshot[name] = start;
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* process unavailable; continue observing other processes */ }
                 }
-                if (snapshot.TryGetValue("explorer", out var ex)) explorerStart = ex.StartTime;
+                if (snapshot.TryGetValue("explorer", out var explorer)) explorerStart = explorer;
             }
-            catch { explorerStart = null; }
+            finally
+            {
+                foreach (var p in processes) p.Dispose();
+            }
 
             foreach (var item in items)
             {
                 result[item.Name] = null;
                 if (explorerStart == null) continue;
-
                 var exeName = ExtractExeName(item.Command);
-                if (exeName == null) continue;
-
-                try
-                {
-                    if (!snapshot.TryGetValue(exeName, out var proc)) continue;
-                    var delta = proc.StartTime - explorerStart.Value;
-                    if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
-                }
-                catch { /* access-denied σε process ιδιοκτησίας άλλου χρήστη, ή η διεργασία μόλις τερμάτισε */ }
+                if (exeName == null || !snapshot.TryGetValue(exeName, out var started)) continue;
+                var delta = started - explorerStart.Value;
+                if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
             }
-            foreach (var p in snapshot.Values) p.Dispose();
             return result;
         }
 
@@ -216,20 +234,43 @@ namespace OptimizerWpf.Services
             "explorer", "dwm", "fontdrvhost", "sihost", "WUDFHost", "Memory Compression",
         };
 
-        public static Task<IReadOnlyList<ProcessRow>> LoadProcessesAsync() => Task.Run(() =>
+        private static readonly object ProcessScanGate = new();
+        private static Task<IReadOnlyList<ProcessRow>>? _processScan;
+
+        public static Task<IReadOnlyList<ProcessRow>> LoadProcessesAsync()
+        {
+            lock (ProcessScanGate)
+            {
+                if (_processScan is { IsCompleted: false }) return _processScan;
+                return _processScan = GearWinCore.RunAsync(CoreWork.ProcessSnapshot, () => Task.Run(ReadProcesses));
+            }
+        }
+
+        private static IReadOnlyList<ProcessRow> ReadProcesses()
         {
             var rows = new List<ProcessRow>();
-            // Ένα snapshot της μνήμης ανά διεργασία (πριν: SafeWorkingSet καλούνταν πολλές φορές ανά διεργασία μέσα στο
-            // sort) και ΟΛΑ τα Process objects γίνονται Dispose (πριν διέρρεαν εκατοντάδες handles σε κάθε ανανέωση).
             var all = Process.GetProcesses();
-            var ranked = all.Select(p => (Proc: p, Ws: SafeWorkingSet(p))).OrderByDescending(x => x.Ws).Take(25).ToList();
-            foreach (var (p, _) in ranked)
+            try
             {
-                rows.Add(new ProcessRow(p.Id, p.ProcessName, Math.Round(SafeWorkingSet(p) / 1024.0 / 1024.0, 1), CriticalProcessNames.Contains(p.ProcessName)));
+                var ranked = all.Select(p => (Proc: p, Ws: SafeWorkingSet(p)))
+                    .OrderByDescending(x => x.Ws).Take(25);
+                foreach (var (p, ws) in ranked)
+                {
+                    try
+                    {
+                        var name = p.ProcessName;
+                        rows.Add(new ProcessRow(p.Id, name, Math.Round(ws / 1024.0 / 1024.0, 1), CriticalProcessNames.Contains(name)));
+                    }
+                    catch (InvalidOperationException) { /* process exited during snapshot */ }
+                    catch (System.ComponentModel.Win32Exception) { /* process inaccessible */ }
+                }
+                return rows;
             }
-            foreach (var p in all) { try { p.Dispose(); } catch { } }
-            return (IReadOnlyList<ProcessRow>)rows;
-        });
+            finally
+            {
+                foreach (var p in all) { try { p.Dispose(); } catch { } }
+            }
+        }
 
         private static long SafeWorkingSet(Process p) { try { return p.WorkingSet64; } catch { return 0; } }
 
@@ -260,26 +301,45 @@ namespace OptimizerWpf.Services
         public static Task<(int ProcessCount, double FreedMb)> FreeBackgroundMemoryAsync() => Task.Run(() =>
         {
             var currentPid = Environment.ProcessId;
-            // Η εφαρμογή/παιχνίδι που βρίσκεται μπροστά δεν κλαδεύεται - θα έπαιζε "κόλλημα" μέχρι να ξαναφορτώσει τη μνήμη της.
-            var foregroundPid = NativeMethods.ForegroundPid();
+            using var self = Process.GetCurrentProcess();
+            var session = self.SessionId;
             var count = 0;
             long freedBytes = 0;
-            foreach (var p in Process.GetProcesses())
+            var processes = Process.GetProcesses();
+            try
             {
-                try
+                foreach (var p in processes)
                 {
-                    if (p.Id == currentPid || p.Id == foregroundPid || CriticalProcessNames.Contains(p.ProcessName)) continue;
-                    var before = SafeWorkingSet(p);
-                    if (before <= 0) continue;
-                    if (!NativeMethods.EmptyWorkingSet(p.Handle)) continue;
-                    p.Refresh();
-                    var after = SafeWorkingSet(p);
-                    if (after < before) { freedBytes += before - after; count++; }
+                    try
+                    {
+                        // Fail closed on inaccessible or system/session-0 processes.
+                        if (p.Id == currentPid || p.SessionId != session ||
+                            CriticalProcessNames.Contains(p.ProcessName)) continue;
+                        var before = p.WorkingSet64;
+                        if (before <= 0) continue;
+                        var handle = p.Handle;
+                        // Foreground may change during enumeration; recheck immediately before the trim.
+                        var foregroundPid = NativeMethods.ForegroundPid();
+                        if (!CanTrimProcess(p.Id, currentPid, p.SessionId, session, foregroundPid)) continue;
+                        if (!NativeMethods.EmptyWorkingSet(handle)) continue;
+                        p.Refresh();
+                        var after = p.WorkingSet64;
+                        if (after >= 0 && after < before) { freedBytes += before - after; count++; }
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    { /* inaccessible or exited process; never count a failed read as freed RAM */ }
                 }
-                catch { /* διεργασία σε άλλο επίπεδο δικαιωμάτων/ήδη τερματισμένη - αγνοείται, συνεχίζει με τις υπόλοιπες */ }
+            }
+            finally
+            {
+                foreach (var process in processes) process.Dispose();
             }
             return (count, Math.Round(freedBytes / 1024.0 / 1024.0, 1));
         });
+
+        internal static bool CanTrimProcess(int pid, int currentPid, int processSession, int ownSession, int foregroundPid) =>
+            pid > 0 && pid != currentPid && ownSession > 0 && processSession == ownSession &&
+            foregroundPid > 0 && pid != foregroundPid;
 
         private static class NativeMethods
         {
@@ -327,36 +387,29 @@ namespace OptimizerWpf.Services
         // που δεν υπάρχει, επαναχρησιμοποιούνται τα ΗΔΗ υπάρχοντα εργαλεία εύρεσης διπλότυπων/μεγάλων
         // αρχείων, με πεδίο σάρωσης τον τοπικό φάκελο συγχρονισμού του καθενός - ο χρήστης βλέπει τι
         // πιάνει χώρο και το διαγράφει ο ίδιος (η διαγραφή συγχρονίζεται φυσιολογικά στο cloud μετά).
-        private static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInAsync(IEnumerable<string> roots) => Task.Run(() =>
+        private static async Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInAsync(IEnumerable<string> roots)
         {
-            var files = roots.SelectMany(SafeEnumerateFiles)
-                .Select(f => new FileInfo(f))
-                .Where(fi => { try { return fi.Length is > 0 and < 500L * 1024 * 1024; } catch { return false; } })
-                .ToList();
-
-            var byLength = files.GroupBy(f => f.Length).Where(g => g.Count() > 1);
+            var groups = await DuplicateFileService.ScanRootsAsync(roots, 500L * 1024 * 1024 - 1).ConfigureAwait(false);
             var results = new List<(string, double, DateTime)>();
-            foreach (var group in byLength)
-            {
-                // 6.9.8: πρώτα φθηνός έλεγχος (hash των πρώτων 64 KB), πλήρες SHA-256 μόνο για όσα ταιριάζουν
-                var byPartial = group.GroupBy(f => ComputeHash(f.FullName, 64 * 1024)).Where(g => g.Key != null && g.Count() > 1);
-                foreach (var partialGroup in byPartial)
+            foreach (var group in groups)
+                foreach (var path in group.Paths)
                 {
-                    var byHash = partialGroup.GroupBy(f => ComputeHash(f.FullName)).Where(g => g.Key != null && g.Count() > 1);
-                    foreach (var hashGroup in byHash)
+                    try
                     {
-                        foreach (var f in hashGroup) results.Add((f.FullName, Math.Round(f.Length / 1024.0 / 1024.0, 2), f.LastWriteTime));
+                        var info = new FileInfo(path);
+                        if (info.Exists && info.Length == group.SizeBytes)
+                            results.Add((path, Math.Round(group.SizeBytes / 1024.0 / 1024.0, 2), info.LastWriteTime));
                     }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
-            }
-            return (IReadOnlyList<(string, double, DateTime)>)results;
-        });
+            return results;
+        }
 
-        private static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindLargeFilesInAsync(IEnumerable<string> roots) => Task.Run(() =>
+        private static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindLargeFilesInAsync(IEnumerable<string> roots) => GearWinCore.RunAsync(CoreWork.Diagnostics, () => Task.Run(() =>
         {
             // 6.9.8: streaming - κρατά μόνο τα 50 μεγαλύτερα (όχι λίστα όλων των διαδρομών/FileInfo + πλήρης ταξινόμηση)
             var top = new List<FileInfo>(51);
-            foreach (var f in roots.SelectMany(SafeEnumerateFiles))
+            foreach (var f in roots.SelectMany(root => SafeEnumerateFiles(root)))
             {
                 FileInfo fi; long len;
                 try { fi = new FileInfo(f); len = fi.Length; } catch { continue; }
@@ -367,7 +420,7 @@ namespace OptimizerWpf.Services
             }
             var results = top.Select(fi => (fi.FullName, Math.Round(fi.Length / 1024.0 / 1024.0, 2), fi.LastWriteTime)).ToList();
             return (IReadOnlyList<(string, double, DateTime)>)results;
-        });
+        }));
 
         // Επίσημα τεκμηριωμένος τρόπος εντοπισμού του τοπικού φακέλου Dropbox - το ίδιο το Dropbox
         // γράφει info.json με το πραγματικό μονοπάτι (μπορεί να έχει μετακινηθεί από τον χρήστη).
@@ -420,23 +473,6 @@ namespace OptimizerWpf.Services
         public static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindDuplicatesInFolderAsync(string root) => FindDuplicatesInAsync(new[] { root });
         public static Task<IReadOnlyList<(string Path, double SizeMb, DateTime LastWriteTime)>> FindLargeFilesInFolderAsync(string root) => FindLargeFilesInAsync(new[] { root });
 
-        private static string? ComputeHash(string path, int maxBytes = 0)
-        {
-            try
-            {
-                using var stream = File.OpenRead(path);
-                using var sha = System.Security.Cryptography.SHA256.Create();
-                if (maxBytes > 0)
-                {
-                    var buf = new byte[maxBytes];
-                    var n = stream.Read(buf, 0, buf.Length);
-                    return Convert.ToBase64String(sha.ComputeHash(buf, 0, n));
-                }
-                return Convert.ToBase64String(sha.ComputeHash(stream));
-            }
-            catch { return null; }
-        }
-
         // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε κατά τη δοκιμή του "AI"-στυλ scoring σε πραγματικό
         // σύστημα): Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories) είναι ΤΕΜΠΕΛΗΣ
         // (lazy) - ένα UnauthorizedAccessException από απαγορευμένο/junction υποφάκελο (π.χ. "Η
@@ -446,83 +482,105 @@ namespace OptimizerWpf.Services
         // Εύρεση Διπλότυπων/Μεγάλων Αρχείων έτρεχε. ΙΔΙΟ μοτίβο διόρθωσης με το QuickCleanService's
         // DirSize αλλού στην εφαρμογή - αναδρομικός, ΑΝΑ-ΦΑΚΕΛΟ προστατευμένος περίπατος αντί για
         // αυτό, ώστε ένας απρόσβατος υποφάκελος να παραλείπεται αντί να ρίχνει όλη τη σάρωση.
-        private static IEnumerable<string> SafeEnumerateFiles(string root)
+        internal static IEnumerable<string> SafeEnumerateFiles(string root, Action? incomplete = null)
         {
-            // 6.9.8: τεμπέλικη απαρίθμηση με στοίβα φακέλων (δεν κρατά λίστα όλων των διαδρομών στη μνήμη)· ίδια προστασία ανά φάκελο
+            // Do not traverse junctions, symbolic links or cloud reparse files.
+            // Keep the existing per-directory error boundary.
             var pending = new Stack<string>();
             pending.Push(root);
+            var options = new System.IO.EnumerationOptions
+            {
+                IgnoreInaccessible = incomplete == null,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                RecurseSubdirectories = false
+            };
             while (pending.Count > 0)
             {
                 var dir = pending.Pop();
                 string[] files;
-                try { files = Directory.GetFiles(dir); } catch { continue; }
-                foreach (var f in files) yield return f;
                 string[] subdirs;
-                try { subdirs = Directory.GetDirectories(dir); } catch { continue; }
+                try
+                {
+                    if ((File.GetAttributes(dir) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                        { incomplete?.Invoke(); continue; }
+                    files = Directory.GetFiles(dir, "*", options);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete?.Invoke(); continue; }
+                foreach (var f in files) yield return f;
+                try { subdirs = Directory.GetDirectories(dir, "*", options); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete?.Invoke(); continue; }
                 foreach (var sub in subdirs) pending.Push(sub);
             }
         }
 
         // Κάδος Ανακύκλωσης, ΠΟΤΕ μόνιμη διαγραφή.
-        public static bool SendToRecycleBin(string path)
-        {
-            try
-            {
-                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
-                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                return true;
-            }
-            catch { return false; }
-        }
+        public static bool SendToRecycleBin(string path) => RecycleBinSender.Send(path);
 
-        public static Task<bool> OneDriveFreeUpSpaceAsync() => Task.Run(() =>
+        public static async Task<bool> OneDriveFreeUpSpaceAsync()
         {
             var oneDrive = Environment.GetEnvironmentVariable("OneDrive");
             if (string.IsNullOrEmpty(oneDrive) || !Directory.Exists(oneDrive)) return false;
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo("attrib.exe", $"+U -P /s /d \"{oneDrive}\\*.*\"")
-                { UseShellExecute = false, CreateNoWindow = true });
-                process?.WaitForExit();
-                return process?.ExitCode == 0;
-            }
-            catch { return false; }
-        });
+            return await BoundedProcessOutput.SucceedsAsync(
+                BoundedProcessOutput.Hidden(SystemExecutables.System32("attrib.exe"), $"+U -P /s /d \"{oneDrive}\\*.*\""));
+        }
 
         // ===== Σημεία Επαναφοράς Συστήματος =====
         // Checkpoint-Computer/Get-ComputerRestorePoint/Restore-Computer δεν έχουν άμεσο .NET API
         // equivalent χωρίς WMI method-signature ρίσκο - shell out σε σύντομο PowerShell script, ίδιο
         // μοτίβο με το DriverService/WingetService.
 
-        public static async Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync()
+        public static Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync() =>
+            ListRestorePointsAsync(System.Threading.CancellationToken.None);
+
+        internal static Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync(System.Threading.CancellationToken ct) =>
+            ListRestorePointsAsync(ct, RecoveryMetadataProbe.RestorePointsAsync);
+
+        // A core lease must never depend on the caller's WPF dispatcher pumping.
+        // Keep this service continuation independent of the UI synchronization context.
+        internal static async Task<IReadOnlyList<RestorePointInfo>> ListRestorePointsAsync(
+            System.Threading.CancellationToken ct,
+            Func<System.Threading.CancellationToken, Task<(bool Success, string Output)>> query)
         {
-            const string script = "Get-ComputerRestorePoint | Sort-Object SequenceNumber -Descending | " +
-                                   "Select-Object SequenceNumber, Description, @{N='CreationTime';E={$_.ConvertToDateTime($_.CreationTime).ToString('o')}} | " +
-                                   "ConvertTo-Json -Compress";
-            var output = await RunPowerShellAsync(script);
-            if (string.IsNullOrWhiteSpace(output)) return Array.Empty<RestorePointInfo>();
-            try
+            var result = await query(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!result.Success) throw new IOException(result.Output);
+            return ParseRestorePoints(result.Output);
+        }
+
+        internal static IReadOnlyList<RestorePointInfo> ParseRestorePoints(string output)
+        {
+            if (string.IsNullOrWhiteSpace(output)) throw new JsonException("Missing restore point inventory.");
+            using var document = JsonDocument.Parse(output);
+            var root = document.RootElement;
+            if (root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object))
+                throw new JsonException("Invalid restore point inventory.");
+            var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
+            var points = new List<RestorePointInfo>();
+            var seen = new HashSet<int>();
+            foreach (var e in elements)
             {
-                var root = JsonDocument.Parse(output).RootElement;
-                var elements = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root }.AsEnumerable();
-                return elements.Select(e => new RestorePointInfo(
-                    e.GetProperty("SequenceNumber").GetInt32(),
-                    e.TryGetProperty("Description", out var d) ? d.GetString() ?? "" : "",
-                    DateTime.TryParse(e.GetProperty("CreationTime").GetString(), out var dt) ? dt : DateTime.MinValue)).ToList();
+                if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("SequenceNumber", out var id) ||
+                    id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out int sequence) || sequence <= 0 || !seen.Add(sequence) ||
+                    !e.TryGetProperty("CreationTime", out var time) || time.ValueKind != JsonValueKind.String ||
+                    !DateTime.TryParse(time.GetString(), out var dt))
+                    throw new JsonException("Incomplete or ambiguous restore point inventory.");
+                string description = e.TryGetProperty("Description", out var d) && d.ValueKind == JsonValueKind.String
+                    ? d.GetString() ?? "" : "";
+                points.Add(new(sequence, description, dt));
             }
-            catch (JsonException) { return Array.Empty<RestorePointInfo>(); }
+            return points;
         }
 
         public static Task<bool> CreateRestorePointAsync() =>
-            RunPowerShellForSuccessAsync($"Checkpoint-Computer -Description \"Windows Optimizer - {DateTime.Now:yyyy-MM-dd HH:mm}\" -RestorePointType MODIFY_SETTINGS");
+            RunPowerShellForSuccessAsync($"Checkpoint-Computer -Description \"Windows Optimizer - {DateTime.Now:yyyy-MM-dd HH:mm}\" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop");
 
         // ΣΚΟΠΙΜΑ ΔΕΝ υλοποιείται delete-by-sequence - τεκμηριωμένος περιορισμός στο ps1 original: το
         // WMI SystemRestore δεν έχει Delete method, το vssadmin έχει ασύμβατο ID scheme (ρίσκο λάθος
         // διαγραφής). Η επιλογή "Άνοιγμα Ρυθμίσεων Προστασίας" (SystemPropertiesProtection.exe) είναι
         // η ίδια "διέξοδος" που χρησιμοποιεί και το ps1 original - βλ. SystemView.xaml.cs.
         public static Task<bool> RestoreToPointAsync(int sequenceNumber) =>
-            RunPowerShellForSuccessAsync($"Restore-Computer -RestorePoint {sequenceNumber}");
+            sequenceNumber <= 0 ? Task.FromResult(false) :
+            RunPowerShellForSuccessAsync($"Restore-Computer -RestorePoint {sequenceNumber} -ErrorAction Stop");
 
         // ===== Βελτιστοποίηση Υπηρεσιών - curated λίστα, μόνο υπηρεσίες που ήταν ήδη Automatic =====
 
@@ -582,126 +640,79 @@ namespace OptimizerWpf.Services
             return (IReadOnlyList<ServiceRow>)rows;
         });
 
-        // Μόνο υπηρεσίες που ήταν ΗΔΗ Automatic αγγίζονται ποτέ - backup μέσω μοιρασμένου TweakBackupService.
-        public static Task<bool> SetServiceManualAsync(string serviceName) => Task.Run(() =>
-        {
-            try
-            {
-                using var searcher = new ManagementObjectSearcher($"SELECT * FROM Win32_Service WHERE Name='{serviceName.Replace("'", "''")}'");
-                var svc = searcher.Get().Cast<ManagementObject>().FirstOrDefault();
-                if (svc == null) return false;
-                TweakBackupService.BackupIfNeeded($"SVC_{serviceName}", svc["StartMode"]?.ToString() ?? "Auto");
-                var result = svc.InvokeMethod("ChangeStartMode", new object[] { "Manual" });
-                return Convert.ToInt32(result) == 0;
-            }
-            catch { return false; }
-        });
+        public static Task<bool> SetServiceManualAsync(string serviceName) => ChangeServiceStartAsync(serviceName, false);
 
-        public static Task<bool> RestoreServiceStartModeAsync(string serviceName) => Task.Run(() =>
+        public static Task<bool> RestoreServiceStartModeAsync(string serviceName) => ChangeServiceStartAsync(serviceName, true);
+
+        private static Task<bool> ChangeServiceStartAsync(string serviceName, bool restore) => GearWinCore.RunAsync(CoreWork.StartupChange, () => Task.Run(() =>
         {
-            try
-            {
-                var original = TweakBackupService.GetBackup($"SVC_{serviceName}") ?? "Auto";
-                // Το Win32_Service.StartMode επιστρέφει "Auto", αλλά η μέθοδος ChangeStartMode δέχεται "Automatic" —
-                // με "Auto" επέστρεφε κωδικό σφάλματος (21) και η υπηρεσία ΠΟΤΕ δεν επανερχόταν σε αυτόματη εκκίνηση.
-                if (original.Equals("Auto", StringComparison.OrdinalIgnoreCase)) original = "Automatic";
-                using var searcher = new ManagementObjectSearcher($"SELECT * FROM Win32_Service WHERE Name='{serviceName.Replace("'", "''")}'");
-                var svc = searcher.Get().Cast<ManagementObject>().FirstOrDefault();
-                if (svc == null) return false;
-                var result = svc.InvokeMethod("ChangeStartMode", new object[] { original });
-                var ok = Convert.ToInt32(result) == 0;
-                if (ok) TweakBackupService.Remove($"SVC_{serviceName}");
-                return ok;
-            }
-            catch { return false; }
-        });
+            if (!SafeServicesToOptimize.ContainsKey(serviceName)) return false;
+            try { return ServiceStartJournal.Change(serviceName, restore); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError("Service startup transaction: " + ex.Message); return false; }
+        }));
 
         // ===== Δοκιμή Ταχύτητας Δίσκου =====
 
-        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) => Task.Run(() =>
+        internal static string BenchmarkRoot(string driveLetter)
         {
-            var testFile = Path.Combine(driveLetter.TrimEnd('\\') + "\\", "OptimizerWpfBenchTest_TEMP.bin");
+            if (string.IsNullOrEmpty(driveLetter) || driveLetter.Length > 3 ||
+                !((driveLetter[0] >= 'A' && driveLetter[0] <= 'Z') || (driveLetter[0] >= 'a' && driveLetter[0] <= 'z')) ||
+                (driveLetter.Length >= 2 && driveLetter[1] != ':') ||
+                (driveLetter.Length == 3 && driveLetter[2] != '\\'))
+                throw new ArgumentException("Select a local drive letter.");
+            return char.ToUpperInvariant(driveLetter[0]) + @":\";
+        }
+
+        // Keep one exclusive handle from creation to readback and deletion.
+        // Never truncate an existing path or delete by name in a finally block.
+        internal static FileStream OpenBenchmarkFile(string path, int bufferSize) =>
+            new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize,
+                FileOptions.WriteThrough | FileOptions.DeleteOnClose);
+
+        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) => GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
+        {
             try
             {
-                var drive = new DriveInfo(driveLetter.TrimEnd('\\') + "\\");
+                var root = BenchmarkRoot(driveLetter);
+                if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
+                    throw new IOException("Benchmark requires a ready ordinary local drive.");
+                var drive = new DriveInfo(root);
                 if (drive.AvailableFreeSpace < 1024L * 1024 * 1024) return new BenchmarkResult(0, 0, LanguageService.T("SysSvc_InsufficientSpace"));
 
-                // 6.9.8: ίδιος όγκος δεδομένων (256 MiB) αλλά γραμμένος σε κομμάτια των 4 MiB από ΕΝΑ επαναχρησιμοποιούμενο buffer (όχι δέσμευση 256 MiB στη RAM)
                 const int size = 256 * 1024 * 1024;
                 const int chunk = 4 * 1024 * 1024;
                 var buffer = new byte[chunk];
                 new Random().NextBytes(buffer);
+                var testFile = Path.Combine(root, "GearWin-benchmark-" + Guid.NewGuid().ToString("N") + ".bin");
 
+                using var fs = OpenBenchmarkFile(testFile, chunk);
                 var sw = Stopwatch.StartNew();
-                using (var fs = new FileStream(testFile, FileMode.Create, FileAccess.Write, FileShare.None, chunk, FileOptions.WriteThrough))
-                {
-                    for (var written = 0; written < size; written += chunk) fs.Write(buffer, 0, chunk);
-                    fs.Flush(true);
-                }
+                for (var written = 0; written < size; written += chunk) fs.Write(buffer, 0, chunk);
+                fs.Flush(true);
                 sw.Stop();
-                var writeMbps = size / 1024.0 / 1024.0 / sw.Elapsed.TotalSeconds;
+                var writeMbps = size / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
 
+                // Reuse the buffer and the owned handle. Readback can benefit from
+                // the OS cache; it is not a certified raw physical-device benchmark.
+                fs.Position = 0;
+                long readTotal = 0;
                 sw.Restart();
-                using (var fs = new FileStream(testFile, FileMode.Open, FileAccess.Read, FileShare.None, 4 * 1024 * 1024, FileOptions.SequentialScan))
-                {
-                    var readBuf = new byte[4 * 1024 * 1024];
-                    while (fs.Read(readBuf, 0, readBuf.Length) > 0) { }
-                }
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0) readTotal += read;
                 sw.Stop();
-                var readMbps = size / 1024.0 / 1024.0 / sw.Elapsed.TotalSeconds;
-
+                if (readTotal != size) throw new IOException("Incomplete benchmark readback.");
+                var readMbps = readTotal / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
                 return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null);
             }
             catch (Exception ex)
             {
                 return new BenchmarkResult(0, 0, ex.Message);
             }
-            finally
-            {
-                try { File.Delete(testFile); } catch { }
-            }
-        });
+        }));
 
         // ===== κοινά PowerShell helpers =====
 
-        private static async Task<string> RunPowerShellAsync(string command)
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = PowerShellArgs.Command(command),
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            };
-            using var process = Process.Start(psi);
-            if (process == null) return "";
-            _ = process.StandardError.ReadToEndAsync(); // drain — redirected αλλά δεν διαβαζόταν (block σε μεγάλη έξοδο σφάλματος)
-            var output = await process.StandardOutput.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return output;
-        }
-
-        private static async Task<bool> RunPowerShellForSuccessAsync(string command)
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = PowerShellArgs.Command(command),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            using var process = Process.Start(psi);
-            if (process == null) return false;
-            // Και τα δύο pipes redirected χωρίς ανάγνωση → το PowerShell μπλοκάρει όταν γεμίσει το buffer (~4KB).
-            _ = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
+        private static Task<bool> RunPowerShellForSuccessAsync(string command) =>
+            BoundedProcessOutput.RunPowerShellMutationAsync(command);
     }
 }

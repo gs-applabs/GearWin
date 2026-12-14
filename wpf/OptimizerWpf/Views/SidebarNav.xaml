@@ -22,7 +22,7 @@
                     <DataTemplate>
                         <!-- Λίγο πιο συμπαγές μέγεθος (84x84 από 92x96, ρητό αίτημα χρήστη: "να χωράει
                              ακριβώς χωρίς scrollbar") - πιο κοντά στο 86x90 του ps1 original ούτως ή άλλως. -->
-                        <Button Click="Shortcut_Click" Tag="{Binding}" Style="{StaticResource FlatButtonStyle}"
+                        <Button Click="Shortcut_Click" Tag="{Binding}" Style="{StaticResource FlatButtonStyle}" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}"
                                 Width="88" Height="84" Margin="0,0,0,4" Padding="0">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="24" Height="24" HorizontalAlignment="Center" Margin="0,0,0,6"/>

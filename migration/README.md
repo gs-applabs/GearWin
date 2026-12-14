@@ -20,11 +20,21 @@ dotnet run --project migration/GearWin.Migration.Cli -- plan migration/example-m
 
 `--verify` uses local package indexes for APT, Pacman, DNF/DNF5, Zypper, APK and XBPS. It reports an exact match with its version and architecture, an unconfirmed result, or an unsupported verifier. Flatpak checks installed applications and the selected origin, reported separately as `installedOnDestination`. Local indexes can be stale. Flatpak remote availability requires a separate check. Verification uses the existing local package data without downloading packages or executing installation previews.
 
+## Windows graphical planning
+
+In System & Tools → Tools below System Image Backup, export the installed-app inventory and the computer profile as JSON. Choose Create application plan, select the mapping manifest, source inventory and destination profile, then save the report. These use the same strict document contract and planner as the CLI. The report preserves unresolved/manual entries and inventory warnings; a bounded on-screen preview shows the first 200 entries and the complete report is saved as JSON. No command is executed. Windows GUI inventory supplements uninstall registrations with the shared current-user non-framework, non-resource packaged-app scan (Store and non-Store family identity and version). This broader read-only scan is separate from removable Store app eligibility for the UWP manager. Other users, provisioning, optional package types and automatic portable discovery remain incomplete. The CLI registry inventory alone does not include this supplement. For Linux, export the profile/inventory with the CLI. The Windows planning card also offers an explicit local installed-package check: it uses the current PC profile rather than importing a remote target, queries WinGet inventory once without accepting new source agreements, and matches exact IDs and explicit sources. It reports installed/not confirmed/unsupported separately, without checking remote package availability, compatibility or running installation commands. Windows CLI live WinGet verification remains unsupported; Linux metadata verification remains a destination CLI operation.
+
+### Destination inventory comparison and selected executables
+
+Select "Compare with destination inventory" in the Windows planning card or pass `--destination-inventory destination.json` to the CLI. This compares explicit catalog identities against an imported destination inventory of the same OS, preserving multiple matches and uncertainty. It does not prove installation, exact package availability or compatibility; `--verify` remains a separate local package metadata check.
+
+"Export with selected EXEs" adds up to 100 user-selected executable names as advisory entries. Full paths and file contents are not exported or executed. These entries always require manual review, even if a catalog identity matches; no automatic portable discovery or authenticity claim is made.
+
 ## Scope
 
 - `inspect` reads local OS and executable metadata. Windows can detect WinGet. Linux can detect APT, DNF/DNF5, Pacman, Zypper, APK, XBPS, Portage, Eopkg, Urpmi, Slackpkg, Flatpak, Snap, rpm-ostree and transactional-update. PackageKit is a fallback when `pkcon` is present and there is no selected native manager. NixOS and Guix use manual configuration plans. Unknown variants use detected capabilities. Each preview still needs repository and installation validation on the destination.
 - `inventory` reads Windows uninstall registrations or Linux desktop entries, including known Flatpak, Snap, Nix and Guix export directories. It captures app identities and available version and publisher metadata. Store/MSIX apps without uninstall registrations, command-line packages without desktop entries, and standalone apps without registrations require other discovery methods.
-- `plan` accepts schema version 1. `sources` contains explicit source identities by `kind` (`linuxDesktop` or `windowsRegistry`), app `id` or `name`, and optional `publisher`. An unrecognized or ambiguous source stays in the report as `unresolved`. The first candidate supported by a detected backend and matching the destination is used. A candidate may specify a `target` with exact `distributionId`, `version`, `variantId` or `architecture` requirements.
+- `plan` accepts schema version 1. `sources` contains explicit source identities by `kind` (`linuxDesktop`, `windowsRegistry`, `windowsStorePackage` or `windowsPackagedApp`), app `id` or `name`, and optional `publisher`. An unrecognized or ambiguous source stays in the report as `unresolved`. The first candidate supported by a detected backend and matching the destination is used. A candidate may specify a `target` with exact `distributionId`, `version`, `variantId` or `architecture` requirements.
 - A `commandPreview` is a proposed action for review. APT identifiers with trailing action suffixes are reported for manual review. JSON exports are limited to 16 MiB and desktop entries to 64 KiB. File, disk, settings, game and driver migration belong to later stages.
 
 Run the focused tests with:
@@ -32,3 +42,14 @@ Run the focused tests with:
 ```sh
 dotnet test migration/GearWin.Migration.Tests
 ```
+
+## File transfer: what travels and what does not
+
+- File contents are copied into a new folder and verified by SHA-256. Nothing is moved or overwritten.
+- Creation and last-write times of files and folders are preserved on Windows (write times only on Linux).
+  FAT-family destinations store write times in two-second steps. Entries whose time could not be set are counted.
+- Permissions and ownership are not copied: account identifiers do not carry to another installation.
+- Alternate data streams are not copied; the result states how many files have them.
+- Linked files and folders (reparse points, symbolic links) are refused, and source and destination
+  ancestors are re-checked during the copy. Encrypted and offline files require a manual transfer.
+- Supported: Windows, and Linux x64 with `statx`. Application settings and boot state are not migrated.

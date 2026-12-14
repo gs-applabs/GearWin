@@ -33,9 +33,10 @@ namespace OptimizerWpf.Services
                 string path;
                 try { path = probe.Expand(raw); } catch { continue; }
                 if (string.IsNullOrWhiteSpace(path) || path.Contains('%')) continue;
+                if (!MatchesRequiredExecutable(app, path)) continue;
                 if (!probe.FileExists(path)) continue;
                 var v = ReleaseVersion.ParseOrNull(probe.FileVersion(path));
-                return new InstalledInfo(true, v ?? UninstallVersion(app, probe), path);
+                return new InstalledInfo(true, v ?? UninstallVersion(app, probe), LaunchablePath(path));
             }
             // 2) μητρώο Uninstall (ακριβές όνομα· ΟΧΙ προθεματικό ταίριασμα - το "Opsis" δεν πρέπει να ταιριάζει με το "Opsis News Crawler")
             var entry = FindEntry(app, probe);
@@ -47,14 +48,33 @@ namespace OptimizerWpf.Services
                     foreach (var p in app.Paths)
                     {
                         var file = Path.GetFileName(p);
+                        if (!MatchesRequiredExecutable(app, file)) continue;
                         var candidate = Path.Combine(entry.InstallLocation.Trim('"'), file);
                         if (probe.FileExists(candidate)) { exe = candidate; break; }
                     }
                 }
-                return new InstalledInfo(true, ReleaseVersion.ParseOrNull(entry.DisplayVersion), exe);
+                if (RequiredExecutable(app) != null && exe == null) return new InstalledInfo(false, null, null);
+                return new InstalledInfo(true, (exe == null ? null : ReleaseVersion.ParseOrNull(probe.FileVersion(exe)))
+                    ?? ReleaseVersion.ParseOrNull(entry.DisplayVersion), LaunchablePath(exe));
             }
             return new InstalledInfo(false, null, null);
         }
+
+        // A legacy Waveframe executable is not evidence that Media Suite is installed.
+        private static string? RequiredExecutable(SuiteApp app) => app.Id.ToLowerInvariant() switch
+        {
+            "opsis" => "Opsis.exe",
+            "mediasuite" => "Opsis Media Suite.exe",
+            _ => null
+        };
+
+        private static bool MatchesRequiredExecutable(SuiteApp app, string path) =>
+            RequiredExecutable(app) is not string required ||
+            string.Equals(Path.GetFileName(path), required, StringComparison.OrdinalIgnoreCase);
+
+        // A plugin DLL can establish presence, but must never become an Open target.
+        private static string? LaunchablePath(string? path) =>
+            path != null && string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
 
         private static UninstallEntry? FindEntry(SuiteApp app, IInstallProbe probe) =>
             probe.UninstallEntries().FirstOrDefault(e => string.Equals(e.DisplayName?.Trim(), app.UninstallDisplayName, StringComparison.OrdinalIgnoreCase));
@@ -86,38 +106,29 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        public IEnumerable<UninstallEntry> UninstallEntries()
-        {
-            const string sub = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-            var views = new (RegistryHive Hive, RegistryView View)[]
-            {
-                (RegistryHive.CurrentUser, RegistryView.Default),
-                (RegistryHive.LocalMachine, RegistryView.Registry64),
-                (RegistryHive.LocalMachine, RegistryView.Registry32),
-            };
-            foreach (var (hive, view) in views)
-            {
-                RegistryKey? baseKey = null, root = null;
-                try
-                {
-                    baseKey = RegistryKey.OpenBaseKey(hive, view);
-                    root = baseKey.OpenSubKey(sub, writable: false);
-                    if (root == null) continue;
-                    foreach (var name in root.GetSubKeyNames())
-                    {
-                        UninstallEntry? e = null;
-                        try
-                        {
-                            using var k = root.OpenSubKey(name, writable: false);
-                            if (k?.GetValue("DisplayName") is string dn && dn.Length > 0)
-                                e = new UninstallEntry(dn, k.GetValue("DisplayVersion") as string, k.GetValue("InstallLocation") as string);
-                        }
-                        catch { }
-                        if (e != null) yield return e;
-                    }
-                }
-                finally { root?.Dispose(); baseKey?.Dispose(); }
-            }
-        }
+        public IEnumerable<UninstallEntry> UninstallEntries() =>
+            ReadInstalledRecords(userFirst: true).Select(row =>
+                new UninstallEntry(row.Title, row.Version, row.Location));
+
+        // Metadata only: a registration never authorizes execution or removal.
+        internal sealed record InstalledRecord(RegistryHive Hive, string KeyName, string Title,
+            string? Version, string? Location, string? Publisher, string? Uninstall,
+            string? DisplayIcon, bool SystemComponent, bool WindowsInstaller);
+
+        internal static IEnumerable<InstalledRecord> ReadInstalledRecords(bool userFirst = false, bool strict = false) =>
+            GearWin.Migration.WindowsRegistrationInventory.Read(userFirst, strict)
+                .Select(row => new InstalledRecord(row.Hive, row.KeyName, row.Title, row.Version,
+                    row.Location, row.Publisher, row.Uninstall, row.DisplayIcon,
+                    row.SystemComponentPresent, row.WindowsInstaller));
+
+        internal static (RegistryHive Hive, RegistryView View)[] RegistryLocations(bool is64Bit, bool userFirst) =>
+            GearWin.Migration.WindowsRegistrationInventory.Locations(is64Bit, userFirst);
+
+        // Compatibility adapter for other desktop projections; all traversal
+        // and handle lifetime are owned by the shared core.
+        internal static IEnumerable<T> ReadRegistrations<T>(Func<RegistryHive, string, RegistryKey, T?> project,
+            bool userFirst = false, bool strict = false) where T : class =>
+            GearWin.Migration.WindowsRegistrationInventory.ReadProjected(
+                (hive, view, name, key) => project(hive, name, key), userFirst, strict);
     }
 }

@@ -13,8 +13,7 @@ namespace OptimizerWpf.Services
     // αποφασίζει αν και σε ποιον θα το δώσει.
     public static class ProblemReportService
     {
-        private static readonly string DataDir = Environment.GetEnvironmentVariable("GEARWIN_DATA_DIR") is { Length: > 0 } c
-            ? c : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf");
+        private static readonly string DataDir = OncePerVersionStore.AppDataDir();
 
         // Αρχεία δεδομένων που ΕΠΙΤΡΕΠΕΤΑΙ να μπουν στο zip (whitelist - ό,τι δεν αναφέρεται εδώ δεν συμπεριλαμβάνεται ποτέ).
         public static readonly string[] AllowedFiles = { "crash.log", "update-check.log", "AppSettings.json" };

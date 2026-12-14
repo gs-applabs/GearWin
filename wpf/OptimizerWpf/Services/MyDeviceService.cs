@@ -19,7 +19,10 @@ namespace OptimizerWpf.Services
 
     public record StorageDriveInfo(
         string Letter, string Label, string Model, string Health, string BusType, string FileSystem,
-        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb);
+        string PartitionStyle, string Serial, string OperationalStatus, double FreeGb, double TotalGb)
+    {
+        internal StorageTemperatureService.ReliabilityReading? Reliability { get; init; }
+    }
 
     public record OsInfo(
         string? Caption, string? Version, string? Build, string? Edition, string? Architecture,
@@ -37,10 +40,21 @@ namespace OptimizerWpf.Services
 
     public record BatteryInfo(bool Present, int? ChargePercent, string? Status, string? PowerPlan);
 
-    public record MemoryModuleInfo(string Location, double CapacityGb, string? Type, double SpeedMhz, string? Manufacturer);
-    public record RamInfo(double TotalGb, IReadOnlyList<MemoryModuleInfo> Modules);
+    public record MemoryModuleInfo(string Location, double CapacityGb, string? Type, double SpeedMhz, string? Manufacturer)
+    {
+        public double? ConfiguredSpeed { get; init; }
+        public string? Bank { get; init; }
+        public string? PartNumber { get; init; }
+        internal ulong? CapacityBytes { get; init; }
+    }
+    public record RamInfo(double TotalGb, IReadOnlyList<MemoryModuleInfo> Modules)
+    {
+        public bool InventoryComplete { get; init; }
+        internal IReadOnlyList<SensorService.MemoryThermalReading> ThermalReadings { get; init; } =
+            Array.Empty<SensorService.MemoryThermalReading>();
+    }
 
-    public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution);
+    public record GpuFullInfo(string Name, string? Vendor, double? VramGb, string? DriverVersion, string? DriverDate, string? Status, string? Resolution, string? PnpDeviceId = null);
 
     public record DeviceSummary(
         MotherboardInfo Motherboard, IReadOnlyList<StorageDriveInfo> Drives, OsInfo Os,
@@ -63,42 +77,83 @@ namespace OptimizerWpf.Services
         // τρόπο να ανιχνεύσει αλλαγές υλικού που έγιναν ΕΞΩ από την εφαρμογή (π.χ. σύνδεση νέου
         // δίσκου) όσο τρέχει το ίδιο session, οπότε προσφέρεται ρητό χειροκίνητο "Ανανέωση" κουμπί στο
         // SystemView (βλ. BtnRefreshDevice_Click) αντί για σιωπηλά stale δεδομένα χωρίς καμία διέξοδο.
-        public static void ClearCache() => _cachedSummary = null;
-
-        // 6.5.3: μία σάρωση τη φορά. Από το 6.5.0 κάθε επίσκεψη στην καρτέλα δημιουργεί νέο SystemView· αν ο χρήστης άλλαζε καρτέλες πριν
-        // τελειώσει η πρώτη σάρωση (αργές κλήσεις WMI), κάθε νέο View ξεκινούσε δική του - πολλαπλές ίδιες σαρώσεις και διπλά μηνύματα στη γραμμή κατάστασης.
         private static readonly object _gate = new();
         private static Task<DeviceSummary>? _inflight;
+        private static int _generation;
+        private static string? _cachedLanguage;
+        private static long _cachedAt;
 
-        public static Task<DeviceSummary> GetSummaryAsync()
+        public static void ClearCache()
         {
-            lock (_gate)
+            lock (_gate) { _generation++; _cachedSummary = null; }
+        }
+
+        private static int _inflightGeneration;
+        private static string? _inflightLanguage;
+
+        public static async Task<DeviceSummary> GetSummaryAsync(System.Threading.CancellationToken ct = default)
+        {
+            while (true)
             {
-                if (_cachedSummary != null) return Task.FromResult(_cachedSummary);
-                return _inflight ??= RunSharedAsync();
+                ct.ThrowIfCancellationRequested();
+                Task<DeviceSummary> request;
+                int generation;
+                string language;
+                lock (_gate)
+                {
+                    generation = _generation;
+                    language = LanguageService.Current;
+                    if (_cachedSummary != null && _cachedLanguage == language &&
+                        SharedTelemetryService.IsFresh(Environment.TickCount64, _cachedAt, 120000))
+                        return _cachedSummary;
+                    if (_inflight is { IsCompleted: false }) request = _inflight;
+                    else
+                    {
+                        _inflightGeneration = generation;
+                        _inflightLanguage = language;
+                        request = _inflight = RunSharedAsync(generation, language);
+                    }
+                    generation = _inflightGeneration;
+                    language = _inflightLanguage!;
+                }
+                var result = await request.WaitAsync(ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                lock (_gate)
+                    if (generation == _generation && LanguageService.Current == language)
+                        return result;
+                // Invalidated while reading: wait for the same worker to finish,
+                // then share a new observation, never publish its stale result.
             }
         }
 
-        private static async Task<DeviceSummary> RunSharedAsync()
+        private static async Task<DeviceSummary> RunSharedAsync(int generation, string language)
         {
-            try { return await ComputeSummaryAsync(); }
-            finally { lock (_gate) _inflight = null; }
+            var result = await GearWinCore.RunAsync(CoreWork.SystemSnapshot,
+                () => Task.Run(ComputeSummary), CorePriority.User).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (generation == _generation && LanguageService.Current == language)
+                {
+                    _cachedSummary = result;
+                    _cachedLanguage = language;
+                    _cachedAt = Environment.TickCount64;
+                }
+            }
+            return result;
         }
 
-        private static Task<DeviceSummary> ComputeSummaryAsync() => Task.Run(() =>
+        private static DeviceSummary ComputeSummary()
         {
-            if (_cachedSummary != null) return _cachedSummary;
             var mb = GetMotherboard();
             var drives = GetDrives();
             var os = GetOs();
             var net = GetNetworkAdapters();
             var cpu = GetCpu();
             var battery = GetBattery();
-            var ram = GetRam();
+            var ram = GetRam() with { ThermalReadings = SensorService.ReadMemoryTemperatures() };
             var gpus = GetGpus();
-            _cachedSummary = new DeviceSummary(mb, drives, os, net, cpu, battery, ram, gpus);
-            return _cachedSummary;
-        });
+            return new DeviceSummary(mb, drives, os, net, cpu, battery, ram, gpus);
+        }
 
         private static MotherboardInfo GetMotherboard()
         {
@@ -112,7 +167,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
-                var cs = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var cs = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 sysM = cs?["Manufacturer"]?.ToString()?.Trim();
                 sysMod = cs?["Model"]?.ToString()?.Trim();
             }
@@ -120,7 +176,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, Product FROM Win32_BaseBoard");
-                var b = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var b = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 boardM = b?["Manufacturer"]?.ToString()?.Trim();
                 boardMod = b?["Product"]?.ToString()?.Trim();
             }
@@ -128,13 +185,16 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct");
-                uuid = s.Get().Cast<ManagementBaseObject>().FirstOrDefault()?["UUID"]?.ToString();
+                using var rows = s.Get();
+                using var row = rows.Cast<ManagementBaseObject>().FirstOrDefault();
+                uuid = row?["UUID"]?.ToString();
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate, SMBIOSMajorVersion, SMBIOSMinorVersion FROM Win32_BIOS");
-                var bios = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var bios = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 biosVendor = bios?["Manufacturer"]?.ToString()?.Trim();
                 biosVer = bios?["SMBIOSBIOSVersion"]?.ToString()?.Trim();
                 if (bios?["ReleaseDate"] is string wmiDate && wmiDate.Length >= 8)
@@ -152,16 +212,19 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Capacity FROM Win32_PhysicalMemory");
-                slotsUsed = s.Get().Count;
+                using var rows = s.Get();
+                slotsUsed = rows.Count;
                 using var s2 = new ManagementObjectSearcher("SELECT MemoryDevices FROM Win32_PhysicalMemoryArray");
-                var arr = s2.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var s2Rows = s2.Get();
+                using var arr = s2Rows.Cast<ManagementBaseObject>().FirstOrDefault();
                 slotsTotal = arr?["MemoryDevices"] is { } md ? Convert.ToInt32(md) : slotsUsed;
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftTpm", "SELECT IsEnabled_InitialValue, SpecVersion FROM Win32_Tpm");
-                var t = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var t = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 if (t != null)
                 {
                     var enabled = t["IsEnabled_InitialValue"] is bool en && en;
@@ -173,8 +236,10 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name FROM Win32_PnPEntity WHERE PNPClass='SCSIAdapter' OR (PNPClass='System' AND (Name LIKE '%PCI Express Root%' OR Name LIKE '%Chipset%' OR Name LIKE '%SMBUS%' OR Name LIKE '%GPIO%'))");
-                foreach (var d in s.Get().Cast<ManagementBaseObject>())
+                using var rows = s.Get();
+                foreach (ManagementBaseObject d in rows)
                 {
+                    using var ownedRow = d;
                     var name = d["Name"]?.ToString();
                     if (!string.IsNullOrWhiteSpace(name) && chipset.Count < 8) chipset.Add(name);
                 }
@@ -187,27 +252,23 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<StorageDriveInfo> GetDrives()
         {
             var result = new List<StorageDriveInfo>();
+            var physical = new Dictionary<(uint Number, string Pnp), DriveTypeService.PhysicalObservation>();
             foreach (var drive in System.IO.DriveInfo.GetDrives().Where(d => d.IsReady && (d.DriveType == System.IO.DriveType.Fixed || d.DriveType == System.IO.DriveType.Removable)))
             {
                 try
                 {
                     var letter = drive.Name.TrimEnd('\\').TrimEnd(':');
-                    var model = DriveTypeService.GetDiskModel(drive.Name) ?? "?";
-                    // ΝΕΟ v3.3.0 - το πραγματικό BusType (SATA/USB/NVMe/...) από τη Storage Management
-                    // WMI API απευθείας, όχι το χονδρικό 4-τιμών PhysicalDriveKind enum που
-                    // χρησιμοποιείται αλλού στην εφαρμογή για το εικονίδιο του πλακιδίου.
-                    var busType = DriveTypeService.GetBusTypeName(drive.Name) ?? "?";
-                    // ΔΙΟΡΘΩΣΗ (roadmap "Τάση υγείας δίσκου") - το Health ήταν hardcoded "Healthy",
-                    // ΠΟΤΕ δεν άλλαζε - τώρα πραγματικό SMART predictive-failure query (root\WMI), με
-                    // ρητή "Άγνωστη" τιμή όταν δεν μπορεί να επιβεβαιωθεί (π.χ. συχνά σε NVMe) αντί για
-                    // ψευδές "Healthy".
-                    var smartHealthy = DriveTypeService.GetSmartHealthy(drive.Name);
+                    var observation = DriveTypeService.ReadPhysicalObservation(drive.Name, physical);
+                    var model = observation.Model ?? "?";
+                    var busType = observation.Bus ?? "?";
+                    var smartHealthy = observation.Healthy;
                     var health = smartHealthy switch { true => "Healthy", false => "Warning", null => "Unknown" };
                     result.Add(new StorageDriveInfo(
                         letter, string.IsNullOrWhiteSpace(drive.VolumeLabel) ? "(No label)" : drive.VolumeLabel,
                         model, health, busType, drive.DriveFormat, "?", "?", "Online",
                         Math.Round(drive.AvailableFreeSpace / 1024.0 / 1024.0 / 1024.0, 1),
-                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1)));
+                        Math.Round(drive.TotalSize / 1024.0 / 1024.0 / 1024.0, 1))
+                    { Reliability = observation.Reliability });
                 }
                 catch { }
             }
@@ -225,7 +286,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Caption, Version, BuildNumber, OSArchitecture, InstallDate, LastBootUpTime FROM Win32_OperatingSystem");
-                var os = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var os = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 caption = os?["Caption"]?.ToString()?.Trim();
                 version = os?["Version"]?.ToString();
                 build = os?["BuildNumber"]?.ToString();
@@ -238,15 +300,24 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Workgroup, PartOfDomain FROM Win32_ComputerSystem");
-                workgroup = s.Get().Cast<ManagementBaseObject>().FirstOrDefault()?["Workgroup"]?.ToString();
+                using var rows = s.Get();
+                using var row = rows.Cast<ManagementBaseObject>().FirstOrDefault();
+                workgroup = row?["Workgroup"]?.ToString();
             }
             catch { }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Disabled FROM Win32_UserAccount WHERE LocalAccount=True");
-                var users = s.Get().Cast<ManagementBaseObject>().ToList();
-                usersTotal = users.Count;
-                usersEnabled = users.Count(u => u["Disabled"] is bool dis && !dis);
+                using var rows = s.Get();
+                int total = 0, enabled = 0;
+                foreach (ManagementBaseObject user in rows)
+                {
+                    using var ownedRow = user;
+                    total++;
+                    if (user["Disabled"] is bool disabled && !disabled) enabled++;
+                }
+                usersTotal = total;
+                usersEnabled = enabled;
             }
             catch { }
             try
@@ -258,24 +329,34 @@ namespace OptimizerWpf.Services
                 // είναι ΕΝΑ μέλος. SID S-1-5-32-544 = ενσωματωμένη τοπική ομάδα Administrators.
                 using var s = new ManagementObjectSearcher(
                     "ASSOCIATORS OF {Win32_Group.Domain='" + Environment.MachineName + "',Name='Administrators'} WHERE AssocClass=Win32_GroupUser");
-                admins = s.Get().Count;
+                using var rows = s.Get();
+                admins = rows.Count;
             }
             catch { admins = -1; }
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT HotFixID, InstalledOn FROM Win32_QuickFixEngineering");
-                var hf = s.Get().Cast<ManagementBaseObject>().OrderByDescending(h => h["InstalledOn"]?.ToString()).FirstOrDefault();
-                hotfix = hf?["HotFixID"]?.ToString();
+                using var rows = s.Get();
+                string? newest = null, newestId = null;
+                bool found = false;
+                foreach (ManagementBaseObject hf in rows)
+                {
+                    using var ownedRow = hf;
+                    var installedOn = hf["InstalledOn"]?.ToString();
+                    if (!found || System.Collections.Generic.Comparer<string?>.Default.Compare(installedOn, newest) > 0)
+                    {
+                        newest = installedOn;
+                        newestId = hf["HotFixID"]?.ToString();
+                        found = true;
+                    }
+                }
+                hotfix = newestId;
             }
             catch { }
             try
             {
-                using var proc = Process.Start(new ProcessStartInfo("cscript.exe", "//nologo \"" + Environment.SystemDirectory + "\\slmgr.vbs\" /xpr")
-                { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = proc?.StandardOutput.ReadToEnd();
-                proc?.WaitForExit(3000);
-                var activated = output != null && (output.Contains("permanent", StringComparison.OrdinalIgnoreCase) ||
-                                                     output.Contains("licensed", StringComparison.OrdinalIgnoreCase));
+                var (success, output) = RecoveryMetadataProbe.ActivationAsync().GetAwaiter().GetResult();
+                var activated = IsConfirmedActivation(success, output);
                 activation = activated ? LanguageService.T("Sys_Activated") : LanguageService.T("Sys_NotAvailable");
             }
             catch { activation = LanguageService.T("Sys_NotAvailable"); }
@@ -288,7 +369,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='C:'");
-                var vol = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var vol = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var status = vol?["ProtectionStatus"] is { } ps ? Convert.ToInt32(ps) : -1;
                 // ΔΙΟΡΘΩΣΗ (γνωστό κενό #03) - το ίδιο το WMI query εδώ ήταν ήδη σωστό (επίσημο,
                 // τεκμηριωμένο BitLocker provider - ίδιο μοτίβο elevation-gating με το ήδη επιβεβαιωμένο
@@ -316,7 +398,8 @@ namespace OptimizerWpf.Services
                 var defenderScope = new ManagementScope(@"root\Microsoft\Windows\Defender");
                 defenderScope.Connect();
                 using var s = new ManagementObjectSearcher(defenderScope, new ObjectQuery("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"));
-                var status = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var status = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var realTimeOn = status != null && (bool)(status["RealTimeProtectionEnabled"] ?? true);
 
                 if (realTimeOn)
@@ -331,8 +414,10 @@ namespace OptimizerWpf.Services
                         var scScope = new ManagementScope(@"root\SecurityCenter2");
                         scScope.Connect();
                         using var scSearcher = new ManagementObjectSearcher(scScope, new ObjectQuery("SELECT displayName, productState FROM AntiVirusProduct"));
-                        foreach (ManagementBaseObject av in scSearcher.Get())
+                        using var rows = scSearcher.Get();
+                        foreach (ManagementBaseObject av in rows)
                         {
+                            using var ownedRow = av;
                             var name = av["displayName"]?.ToString() ?? "";
                             if (name.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) ||
                                 name.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase))
@@ -401,7 +486,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT Name, Manufacturer, SocketDesignation, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, CurrentClockSpeed, L2CacheSize, L3CacheSize, VirtualizationFirmwareEnabled FROM Win32_Processor");
-                var cpu = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var cpu = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 name = cpu?["Name"]?.ToString()?.Trim();
                 vendor = cpu?["Manufacturer"]?.ToString()?.Trim();
                 socket = cpu?["SocketDesignation"]?.ToString()?.Trim();
@@ -422,7 +508,8 @@ namespace OptimizerWpf.Services
             try
             {
                 using var s = new ManagementObjectSearcher("SELECT EstimatedChargeRemaining, BatteryStatus FROM Win32_Battery");
-                var b = s.Get().Cast<ManagementBaseObject>().FirstOrDefault();
+                using var sRows = s.Get();
+                using var b = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 if (b == null) return new BatteryInfo(false, null, "No Battery Detected (Desktop System)", GetPowerPlanName());
                 var pct = b["EstimatedChargeRemaining"] is { } p ? Convert.ToInt32(p) : (int?)null;
                 var statusCode = b["BatteryStatus"] is { } bs ? Convert.ToInt32(bs) : 0;
@@ -436,38 +523,88 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                using var proc = Process.Start(new ProcessStartInfo("powercfg.exe", "/getactivescheme") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true });
-                var output = proc?.StandardOutput.ReadToEnd();
-                proc?.WaitForExit(3000);
-                if (output == null) return null;
-                var idx = output.IndexOf('(');
-                var idx2 = output.IndexOf(')');
-                return idx >= 0 && idx2 > idx ? output.Substring(idx + 1, idx2 - idx - 1) : null;
+                var (success, output) = RecoveryMetadataProbe.ActivePowerPlanAsync().GetAwaiter().GetResult();
+                return ParseActivePowerPlan(success, output);
             }
             catch { return null; }
         }
 
+        internal static bool IsConfirmedActivation(bool success, string output) =>
+            success && output.Split('\n').Any(line =>
+                line.Trim().Equals("The machine is permanently activated.", StringComparison.OrdinalIgnoreCase));
+
+        internal static string? ParseActivePowerPlan(bool success, string output)
+        {
+            if (!success || string.IsNullOrWhiteSpace(output)) return null;
+            var open = output.IndexOf('(');
+            var close = output.LastIndexOf(')');
+            return open >= 0 && close > open && !string.IsNullOrWhiteSpace(output[(open + 1)..close])
+                ? output[(open + 1)..close] : null;
+        }
+
+        internal static string? MemoryType(int code) => code switch
+        {
+            20 => "DDR", 21 => "DDR2", 22 => "DDR2 FB-DIMM", 24 => "DDR3",
+            26 => "DDR4", 27 => "LPDDR", 28 => "LPDDR2", 29 => "LPDDR3",
+            30 => "LPDDR4", 34 => "DDR5", 35 => "LPDDR5", _ => null
+        };
+
+        internal static MemoryModuleInfo ParseMemoryModule(object? capacity, object? speed,
+            object? configuredSpeed, object? type, string? manufacturer, string? location,
+            string? bank, string? partNumber)
+        {
+            static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ||
+                value.Trim() is "Unknown" or "Not Specified" or "To Be Filled By O.E.M." ? null : value.Trim();
+            var bytes = StorageTemperatureService.ReadUnsignedCounter(capacity);
+            if (bytes == 0) bytes = null;
+            var nominal = StorageTemperatureService.ReadUnsignedCounter(speed);
+            var configured = StorageTemperatureService.ReadUnsignedCounter(configuredSpeed);
+            var code = StorageTemperatureService.ReadUnsignedCounter(type);
+            return new MemoryModuleInfo(Clean(location) ?? Clean(bank) ?? "?",
+                bytes.HasValue ? Math.Round(bytes.Value / 1073741824.0, 2) : 0,
+                code is > 0 and <= int.MaxValue ? MemoryType((int)code.Value) : null,
+                nominal is > 0 and <= 100000 ? nominal.Value : 0, Clean(manufacturer))
+            {
+                CapacityBytes = bytes,
+                ConfiguredSpeed = configured is > 0 and <= 100000 ? configured.Value : null,
+                Bank = Clean(bank),
+                PartNumber = Clean(partNumber)
+            };
+        }
+
+        internal static RamInfo SummarizeMemory(IReadOnlyList<MemoryModuleInfo> modules, bool completed)
+        {
+            var known = modules.Count > 0 && modules.All(m => m.CapacityBytes.HasValue);
+            // Sum raw bytes before rounding; a partially read inventory must
+            // not look like the machine's total installed memory.
+            return new RamInfo(Math.Round(modules.Sum(m => (double)(m.CapacityBytes ?? 0)) / 1073741824.0, 2), modules)
+                { InventoryComplete = completed && known };
+        }
+
         private static RamInfo GetRam()
         {
-            double total = 0;
             var modules = new List<MemoryModuleInfo>();
+            bool completed = false;
             try
             {
-                using var s = new ManagementObjectSearcher("SELECT Capacity, Speed, SMBIOSMemoryType, Manufacturer, DeviceLocator FROM Win32_PhysicalMemory");
-                foreach (var m in s.Get().Cast<ManagementBaseObject>())
+                using var s = new ManagementObjectSearcher(
+                    new ManagementScope(@"root\CIMV2"),
+                    new ObjectQuery("SELECT Capacity, Speed, ConfiguredClockSpeed, SMBIOSMemoryType, Manufacturer, DeviceLocator, BankLabel, PartNumber FROM Win32_PhysicalMemory"),
+                    new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
+                using var rows = s.Get();
+                foreach (ManagementBaseObject m in rows)
                 {
-                    var capGb = m["Capacity"] is { } cap ? Math.Round(Convert.ToDouble(cap) / 1024.0 / 1024.0 / 1024.0, 1) : 0;
-                    total += capGb;
-                    var typeCode = m["SMBIOSMemoryType"] is { } tc ? Convert.ToInt32(tc) : 0;
-                    var type = typeCode switch { 26 => "DDR4", 34 => "DDR5", 24 => "DDR3", 21 => "DDR2", 20 => "DDR", _ => null };
-                    var speed = m["Speed"] is { } sp ? Convert.ToDouble(sp) : 0;
-                    var mfr = m["Manufacturer"]?.ToString()?.Trim();
-                    var loc = m["DeviceLocator"]?.ToString() ?? "?";
-                    modules.Add(new MemoryModuleInfo(loc, capGb, type, speed, mfr));
+                    using (m)
+                    {
+                        if (modules.Count >= 256) return SummarizeMemory(modules, false);
+                        modules.Add(ParseMemoryModule(m["Capacity"], m["Speed"], m["ConfiguredClockSpeed"], m["SMBIOSMemoryType"],
+                            m["Manufacturer"] as string, m["DeviceLocator"] as string, m["BankLabel"] as string, m["PartNumber"] as string));
+                    }
                 }
+                completed = true;
             }
             catch { }
-            return new RamInfo(Math.Round(total, 1), modules);
+            return SummarizeMemory(modules, completed);
         }
 
         private static IReadOnlyList<GpuFullInfo> GetGpus()
@@ -475,23 +612,23 @@ namespace OptimizerWpf.Services
             var result = new List<GpuFullInfo>();
             try
             {
-                using var s = new ManagementObjectSearcher("SELECT Name, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, Status, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController");
-                foreach (var g in s.Get().Cast<ManagementBaseObject>())
+                using var s = new ManagementObjectSearcher("SELECT Name, PNPDeviceID, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, Status, CurrentHorizontalResolution, CurrentVerticalResolution FROM Win32_VideoController");
+                using var rows = s.Get();
+                foreach (ManagementBaseObject g in rows)
                 {
+                    using var ownedRow = g;
                     var name = g["Name"]?.ToString()?.Trim();
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     var vendor = g["AdapterCompatibility"]?.ToString()?.Trim();
-                    // AdapterRAM is a 32-bit field, historically overflows/wraps for VRAM >= 4GB on
-                    // many recent GPUs - a well-known WMI limitation, not something to "fix" here.
-                    var vramRaw = g["AdapterRAM"] is { } ram ? Convert.ToInt64(Convert.ToUInt32(ram)) : 0;
-                    double? vramGb = vramRaw > 0 ? Math.Round(vramRaw / 1024.0 / 1024.0 / 1024.0, 1) : null;
+                    uint? adapterRam = g["AdapterRAM"] is { } ram ? Convert.ToUInt32(ram) : null;
+                    var vramGb = GpuMemoryProbe.ResolveGb(GpuMemoryProbe.ReadDriverBytes(g["PNPDeviceID"] as string), adapterRam);
                     var driverVer = g["DriverVersion"]?.ToString();
                     var driverDate = g["DriverDate"] is string dd ? ManagementDateTimeConverter.ToDateTime(dd).ToString("yyyy-MM-dd") : null;
                     var status = g["Status"]?.ToString();
                     var hRes = g["CurrentHorizontalResolution"];
                     var vRes = g["CurrentVerticalResolution"];
                     var resolution = hRes != null && vRes != null ? $"{hRes} x {vRes}" : null;
-                    result.Add(new GpuFullInfo(name, vendor, vramGb, driverVer, driverDate, status, resolution));
+                    result.Add(new GpuFullInfo(name, vendor, vramGb, driverVer, driverDate, status, resolution, g["PNPDeviceID"] as string));
                 }
             }
             catch { }

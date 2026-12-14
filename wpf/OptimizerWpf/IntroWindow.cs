@@ -1,105 +1,192 @@
 using System;
-using System.Threading.Tasks;
 using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
+using OptimizerWpf.Services;
+
 namespace OptimizerWpf;
 
-/// Optional post-install introduction ("--installer-intro <language>"), the WPF port of the Opsis InstallerIntro.cs.
-/// Skippable (button / Esc), closes by itself after 22 s at the latest, and any error (e.g. no WebView2) simply closes it.
-/// Loads no user data or settings and has no network access.
-public sealed class IntroWindow : Window
+// Automatic interactive installer-only window: no browser, network, main window, tray,
+// user settings, or persistent player profile. Windows media support varies.
+internal sealed class IntroWindow : Window
 {
-    const string Host = "opsis-intro.local";
-    readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
-    readonly WebView2 _view = new() { Visibility = Visibility.Hidden };
-    readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
-    bool _closed;
-    readonly string _language;
-    string? _userData; // admin-only folder: this process is elevated, so the browser profile must not be user-writable
-    static readonly string[] Languages = { "greek", "english", "german", "french", "spanish", "korean", "chinese", "italian", "russian", "japanese", "portuguese", "turkish", "arabic", "hindi" };
+    // Process exit codes, so setup tests can tell real playback from a fallback.
+    internal const int Played = 0, PosterFallback = 3, Rejected = 4;
+    internal const string VideoSha256 = "982a11f4764321173e97d0e78ecb9ec6da309ceeb545d004786555e034f798f6";
+    private readonly DispatcherTimer _deadline = new() { Interval = TimeSpan.FromSeconds(22) };
+    private readonly DispatcherTimer _fallback = new() { Interval = TimeSpan.FromSeconds(3) };
+    // Created only after the poster is on screen: without Windows Media Player (N editions, Server, Sandbox) a
+    // MediaElement fails as soon as it exists, and the poster must still be shown.
+    private MediaElement? _media;
+    private readonly Grid _root;
+    private readonly Image _poster = new() { Stretch = Stretch.Uniform };
+    private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
+    private bool _closed, _started, _posterOnly;
+    private FileStream? _videoLock;
 
-    public IntroWindow(string? language)
+    // While the intro plays the program does not open: a normal start waits for this lock, then shows its splash.
+    internal const string RunningMutexName = @"Local\GearWin.InstallerIntro";
+
+    internal static bool WaitWhilePlaying(TimeSpan limit, string name = RunningMutexName)
     {
-        _language = Array.Find(Languages, l => string.Equals(l, language, StringComparison.OrdinalIgnoreCase)) ?? "english";
+        if (!System.Threading.Mutex.TryOpenExisting(name, out var playing)) return true;
+        using (playing)
+        {
+            try { if (!playing.WaitOne(limit)) return false; }
+            catch (System.Threading.AbandonedMutexException) { } // the intro process ended: that is the normal case
+            playing.ReleaseMutex();
+            return true;
+        }
+    }
+
+    internal static string SkipLabel(string? language) => language?.ToLowerInvariant() switch
+    {
+        "greek" => "Παράλειψη", "german" => "Überspringen", "french" => "Passer",
+        "spanish" => "Omitir", "italian" => "Salta", "russian" => "Пропустить",
+        "chinese" => "跳过", "japanese" => "スキップ", "portuguese" => "Ignorar",
+        "korean" => "건너뛰기", "turkish" => "Atla", "arabic" => "تخطٍّ",
+        "hindi" => "छोड़ें", _ => "Skip"
+    };
+
+    // The approved look of the family intro (intro.css of the other apps), not the classic Windows button.
+    private const string SkipTemplate = """
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+          <Grid>
+            <Border x:Name="Focus" Margin="-3" CornerRadius="9" BorderThickness="2" BorderBrush="#79DDFF" Visibility="Collapsed"/>
+            <Border x:Name="Face" CornerRadius="6" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                    Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#79DDFF"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+        """;
+
+    internal static Button SkipButton(string? language, double width, double height) => new()
+    {
+        Content = SkipLabel(language) + " ⏵",
+        Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(SkipTemplate),
+        Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x10, 0x1B, 0x30)),
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0x79, 0x96, 0xB6)),
+        Foreground = new SolidColorBrush(Color.FromRgb(0xEE, 0xF6, 0xFF)),
+        FontFamily = new FontFamily("Segoe UI"), FontSize = 14, FontWeight = FontWeights.Medium,
+        Padding = new Thickness(14, 7, 14, 7), Cursor = Cursors.Hand, FocusVisualStyle = null,
+        FlowDirection = string.Equals(language, "arabic", StringComparison.OrdinalIgnoreCase) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, height * 0.03, width * 0.02, 0)
+    };
+
+    internal IntroWindow(string? language)
+    {
         Title = "GearWin · GS App Labs";
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = true;
+        ShowActivated = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
         Background = new SolidColorBrush(Color.FromRgb(5, 8, 19));
         var area = SystemParameters.WorkArea;
-        double width = Math.Max(320, Math.Min(1280, Math.Min(area.Width - 48, (area.Height - 80) * 16 / 9)));
+        double width = Math.Max(240, Math.Min(1280, Math.Min(area.Width - 48, (area.Height - 80) * 16 / 9)));
         var root = new Grid { Width = width, Height = width * 9 / 16 };
-        try
-        {
-            var poster = new BitmapImage();
-            poster.BeginInit(); poster.CacheOption = BitmapCacheOption.OnLoad; poster.UriSource = new Uri(Path.Combine(_folder, "poster-clean.png")); poster.EndInit();
-            root.Children.Add(new Image { Source = poster, Stretch = Stretch.Uniform });
-        }
-        catch { }
-        root.Children.Add(_view);
+        root.Children.Add(_poster);
+        _root = root;
+        var skip = SkipButton(language, root.Width, root.Height);
+        skip.Click += (_, _) => Finish();
+        root.Children.Add(skip);
         Content = root;
-        _deadline.Tick += (_, _) => Finish();
-        ContentRendered += async (_, _) => await StartAsync();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Finish(); } };
-        Closed += (_, _) => { _closed = true; _deadline.Stop(); _view.Dispose(); try { if (_userData != null) Directory.Delete(_userData, true); } catch { } };
+        _deadline.Tick += (_, _) => Finish();
+        _fallback.Tick += (_, _) =>
+        {
+            _fallback.Stop();
+            if (_posterOnly) Finish();
+            else { System.Diagnostics.Trace.TraceWarning("Installer intro: decoder startup timeout."); ShowPosterOnly(); }
+        };
+        ContentRendered += async (_, _) => { Activate(); await StartAsync(); };
+        Closed += (_, _) =>
+        {
+            _closed = true; _deadline.Stop(); _fallback.Stop();
+            try { _media?.Close(); } catch { }
+            _videoLock?.Dispose(); _videoLock = null;
+        };
     }
 
-    void Finish()
+    private void Finish()
     {
         if (_closed) return;
         _closed = true;
-        // εκτός του χειριστή συμβάντος του WebView2 (το Dispose μέσα του δεν επιτρέπεται)
-        Dispatcher.BeginInvoke(Close);
+        Dispatcher.BeginInvoke(new Action(Close));
     }
 
-    async Task StartAsync()
+    private void ShowPosterOnly()
     {
+        if (_closed || _posterOnly) return;
+        _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
+        Environment.ExitCode = PosterFallback;
+        _fallback.Stop();
+        try { _media?.Close(); } catch { }
+        if (_media != null) _media.Visibility = Visibility.Collapsed;
+        if (_poster.Source == null) { Finish(); return; }
+        _fallback.Interval = TimeSpan.FromSeconds(3);
+        _fallback.Start();
+    }
+
+    private async Task StartAsync()
+    {
+        if (_started || _closed) return;
+        _started = true;
         _deadline.Start();
         try
         {
-            if (!File.Exists(Path.Combine(_folder, "intro.webm"))) { Finish(); return; }
-            var data = _userData = Services.SecureStorage.NewPrivateTempDir("IntroWebView2");
-            var env = await CoreWebView2Environment.CreateAsync(null, data);
-            if (_closed) return;
-            await _view.EnsureCoreWebView2Async(env);
-            if (_closed) return;
-            var core = _view.CoreWebView2;
-            var url = $"https://{Host}/index.html?lang={_language}";
-            core.SetVirtualHostNameToFolderMapping(Host, _folder, CoreWebView2HostResourceAccessKind.DenyCors);
-            core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.IsStatusBarEnabled = false;
-            core.Settings.IsZoomControlEnabled = false;
-            core.Settings.AreHostObjectsAllowed = false;
-            core.NavigationStarting += (_, e) => e.Cancel = !string.Equals(e.Uri, url, StringComparison.Ordinal);
-            core.FrameNavigationStarting += (_, e) => e.Cancel = true;
-            core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
-            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested += (_, e) =>
+            var video = Path.Combine(_folder, "intro.mp4");
+            var poster = Path.Combine(_folder, "poster-clean.png");
+            // Do not decode content from writable install locations or links.
+            if (!SecureStorage.IsDirectoryAdminOnlyWritable(AppContext.BaseDirectory) ||
+                !SecureStorage.IsDirectoryAdminOnlyWritable(_folder) ||
+                !SecureStorage.IsProtectedFile(video) || !SecureStorage.IsProtectedFile(poster))
+            { System.Diagnostics.Trace.TraceWarning("Installer intro: media path or permissions rejected."); Environment.ExitCode = Rejected; Finish(); return; }
+
+            using (var stream = new FileStream(poster, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u) || u.Scheme != "https" || u.Host != Host)
-                    e.Response = core.Environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
-            };
-            core.WebMessageReceived += (_, e) =>
-            {
-                if (e.Source != url) return;
-                try { if (e.TryGetWebMessageAsString() is "ended" or "skip" or "error") Finish(); } catch { }
-            };
-            core.ProcessFailed += (_, _) => Finish();
-            core.NavigationCompleted += (_, e) => { if (!e.IsSuccess) Finish(); };
-            _view.Source = new Uri(url);
-            _view.Visibility = Visibility.Visible;
-            _view.Focus();
+                if (stream.Length > 2 * 1024 * 1024) { Finish(); return; }
+                var image = new BitmapImage();
+                image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = stream; image.DecodePixelWidth = 1280; image.EndInit(); image.Freeze();
+                _poster.Source = image;
+            }
+
+            // Hold a read-only handle denying replacement during verification
+            // and playback. The media source is always our fixed local path.
+            var file = new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length <= 0 || file.Length > 16 * 1024 * 1024) { file.Dispose(); Finish(); return; }
+            _videoLock = file;
+            string actual = await Task.Run(() => Convert.ToHexString(SHA256.HashData(file)));
+            if (_closed) return;
+            if (!string.Equals(actual, VideoSha256, StringComparison.OrdinalIgnoreCase)) { System.Diagnostics.Trace.TraceWarning("Installer intro: master hash mismatch."); ShowPosterOnly(); return; }
+            if (!SystemParameters.ClientAreaAnimation) { ShowPosterOnly(); return; }
+            _fallback.Interval = TimeSpan.FromSeconds(5);
+            _fallback.Start(); // Bound decoder startup, not normal playback.
+            var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
+                Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0 };
+            _media = media;
+            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { Environment.ExitCode = Played; _fallback.Stop(); media.Opacity = 1; } };
+            media.MediaEnded += (_, _) => { if (!_posterOnly) Finish(); };
+            media.MediaFailed += (_, e) => { System.Diagnostics.Trace.TraceWarning("Installer intro: media failure " + e.ErrorException?.GetType().Name); ShowPosterOnly(); };
+            if (_posterOnly) return;
+            _root.Children.Insert(1, media); // under the Skip button
+            media.Source = new Uri(video, UriKind.Absolute);
+            media.Play();
         }
-        catch { Finish(); } // η απουσία του WebView2 δεν πρέπει ποτέ να εμποδίζει την εγκατάσταση
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro: " + ex.GetType().Name); ShowPosterOnly(); }
     }
 }

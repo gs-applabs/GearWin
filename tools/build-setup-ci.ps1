@@ -3,12 +3,31 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
+    # Release builds require the pinned application icon assets; never fetch them in the running app.
+    & "$PSScriptRoot/prepare-recommended-icons.ps1"
+    # The ordinary offline regression pass may precede asset preparation.
+    # Rebuild the test project against the prepared embedded resources, and
+    # require every icon to decode before publishing the installer.
+    $previousIconRequirement = $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS
+    try {
+        $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS = '1'
+        dotnet test wpf/OptimizerWpf.Tests -c Release --filter 'FullyQualifiedName=OptimizerWpf.Tests.RecommendedIconTests.RequiredBuildContainsAllDecodableProductIcons' --logger 'console;verbosity=normal' --blame-hang-timeout 4m --blame-hang-dump-type none
+        if ($LASTEXITCODE -ne 0) { throw 'Required embedded recommendation icons failed validation' }
+    } finally {
+        $env:GEARWIN_REQUIRE_RECOMMENDED_ICONS = $previousIconRequirement
+    }
     dotnet publish wpf/OptimizerWpf/OptimizerWpf.csproj -c Release -r win-x64 --self-contained true -o wpf/OptimizerWpf/publish/win-x64
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
     dotnet publish migration/GearWin.Migration.Cli -c Release -r win-x64 --self-contained true -o wpf/OptimizerWpf/publish/win-x64/migration
     if ($LASTEXITCODE -ne 0) { throw 'Migration CLI publish failed' }
+    $shellHelper = Join-Path $root 'wpf/OptimizerWpf/publish/win-x64/Shell/ShellContextHelper.ps1'
+    if (!(Test-Path -LiteralPath $shellHelper)) { throw 'Shell context helper missing from publish output' }
+    $shellTokens = $null
+    $shellErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($shellHelper, [ref]$shellTokens, [ref]$shellErrors)
+    if ($shellErrors.Count -gt 0) { throw ('Shell helper syntax invalid: ' + ($shellErrors -join '; ')) }
     $recoveryRoot = Join-Path $root 'wpf/OptimizerWpf/publish/win-x64/Recovery'
-    foreach ($name in @('gearwin_clone.py', 'partclone_adapter.py', 'README.md')) {
+    foreach ($name in @('gearwin_clone.py', 'partclone_adapter.py', 'disk_layout.py', 'README.md')) {
         if (-not (Test-Path (Join-Path $recoveryRoot $name))) {
             throw "Recovery kit missing from publish output: $name"
         }

@@ -1,3 +1,4 @@
+using static OptimizerWpf.Tests.CoreWaitEvidence;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -54,11 +55,12 @@ namespace OptimizerWpf.Tests
         {
             Assert.True(LogoCacheService.HasLogoSource("Microsoft.Edge"));
             Assert.True(LogoCacheService.HasLogoSource("Microsoft.Teams"));
-            var f = typeof(LogoCacheService).GetField("DomainByKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-            var map = (Dictionary<string, string>)f.GetValue(null)!;
-            Assert.NotEqual("microsoft.com", map["Microsoft.Edge"]);
-            Assert.NotEqual("microsoft.com", map["Microsoft.Teams"]);
-            Assert.NotEqual(map["Microsoft.Edge"], map["Microsoft.Teams"]);
+            var edge = LogoCacheService.SourceFor("Microsoft.Edge")!;
+            var teams = LogoCacheService.SourceFor("Microsoft.Teams")!;
+            Assert.NotEqual(edge.Url, teams.Url);
+            Assert.NotEqual(edge.Sha256, teams.Sha256);
+            Assert.Contains("microsoft.microsoftedge.stable.png", edge.Url);
+            Assert.Contains("msteams.png", teams.Url);
         }
 
         [Fact]
@@ -69,7 +71,7 @@ namespace OptimizerWpf.Tests
             try
             {
                 for (var i = 1; i <= 60; i++) File.WriteAllBytes(Path.Combine(dir, i % 2 == 0 ? "sub" : "", $"f{i}.bin"), new byte[i * 1024]);
-                var top = await SystemService.FindLargeFilesInFolderAsync(dir);
+                var top = await AwaitWithCoreEvidence(SystemService.FindLargeFilesInFolderAsync(dir));
                 Assert.Equal(50, top.Count);
                 Assert.Equal(60 * 1024 / 1024.0 / 1024.0, top[0].SizeMb, 2);
                 Assert.True(top.Zip(top.Skip(1), (a, b) => a.SizeMb >= b.SizeMb).All(x => x));
@@ -90,9 +92,60 @@ namespace OptimizerWpf.Tests
                 File.WriteAllBytes(Path.Combine(dir, "a1.bin"), a);
                 File.WriteAllBytes(Path.Combine(dir, "a2.bin"), a);
                 File.WriteAllBytes(Path.Combine(dir, "b.bin"), b);
-                var dups = await SystemService.FindDuplicatesInFolderAsync(dir);
+                var dups = await AwaitWithCoreEvidence(SystemService.FindDuplicatesInFolderAsync(dir));
                 Assert.Equal(2, dups.Count);
                 Assert.DoesNotContain(dups, d => d.Path.EndsWith("b.bin"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task SharedDuplicateScanPreservesGroupsAndDeduplicatesOverlappingRoots()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_dup_shared_" + Guid.NewGuid().ToString("N"));
+            var child = Path.Combine(dir, "child");
+            Directory.CreateDirectory(child);
+            try
+            {
+                var a = new byte[128 * 1024]; new Random(2).NextBytes(a);
+                var b = (byte[])a.Clone(); b[^1] ^= 1;
+                File.WriteAllBytes(Path.Combine(dir, "a.bin"), a);
+                File.WriteAllBytes(Path.Combine(child, "a2.bin"), a);
+                File.WriteAllBytes(Path.Combine(child, "b.bin"), b);
+                var group = Assert.Single(await AwaitWithCoreEvidence(
+                    DuplicateFileService.ScanRootsAsync(new[] { dir, child, dir }, a.Length)));
+                Assert.Equal(2, group.Paths.Count);
+                Assert.Equal(a.Length, group.SizeBytes);
+                Assert.DoesNotContain(group.Paths, p => p.EndsWith("b.bin"));
+                Assert.Empty(await AwaitWithCoreEvidence(
+                    DuplicateFileService.ScanRootsAsync(new[] { dir }, a.Length - 1)));
+                var cancelled = new System.Threading.CancellationToken(true);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    DuplicateFileService.ScanAsync(dir, ct: cancelled));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task DuplicateDetailedScanReportsLimitAndReviewNeverPreselectsDeletion()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gw_dup_limit_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                foreach (var name in new[] { "a.bin", "b.bin", "c.bin" })
+                    File.WriteAllText(Path.Combine(dir, name), "identical");
+                var limited = await AwaitWithCoreEvidence(DuplicateFileService.ScanDetailedAsync(
+                    new[] { dir }, 100, maxObserved: 2));
+                Assert.True(limited.LimitReached);
+                Assert.True(limited.Incomplete);
+                Assert.Equal(2, limited.ObservedFiles);
+                var group = Assert.Single(limited.Groups);
+                var vm = new OptimizerWpf.Views.DuplicateGroupVm(group);
+                Assert.All(vm.Files, row => Assert.False(row.IsSelected));
+                var full = await AwaitWithCoreEvidence(DuplicateFileService.ScanDetailedAsync(new[] { dir }, 100));
+                Assert.False(full.Incomplete);
+                Assert.Equal(3, Assert.Single(full.Groups).Paths.Count);
             }
             finally { Directory.Delete(dir, true); }
         }

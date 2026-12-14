@@ -11,7 +11,18 @@ namespace OptimizerWpf.Services
     public record RegistryFinding(string Category, string Display, string RegPath, string? ValueName);
     public record BrowserCacheEntry(string Name, string Label, IReadOnlyList<string> Paths);
     public record WinREStatus(bool Success, bool Enabled);
-    public record RegistryBackupEntry(string FileName, string FullPath, DateTime CreatedAt, long SizeBytes);
+    public enum ServicingOutcome { Completed, RestartRequired, Failed, Unconfirmed }
+    public sealed record ServicingResult(ServicingOutcome Outcome, string Output)
+    {
+        public bool Success => Outcome == ServicingOutcome.Completed;
+        public void Deconstruct(out bool success, out string output) { success = Success; output = Output; }
+    }
+    public enum RegistryBackupState { Unverified, Ready, AlreadyRestored, Conflict, Legacy, Invalid }
+    public record RegistryBackupEntry(string FileName, string FullPath, DateTime CreatedAt, long SizeBytes)
+    {
+        public RegistryBackupState State { get; init; }
+        public string? TargetName { get; init; }
+    }
 
     // Port του Optimizer.ps1's Υγεία & Συντήρηση καρτέλα (~13300-13792): Registry Cleaner (ΣΚΟΠΙΜΑ
     // στενός/ασφαλής - μόνο 2 κατηγορίες), Καθαρισμός Cache Περιηγητών, WinRE.
@@ -23,10 +34,13 @@ namespace OptimizerWpf.Services
             "System32", "SysWOW64", "Sysnative", "WinSxS", "servicing", "SystemApps", "Microsoft.NET", "Fonts",
         };
 
-        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync() => Task.Run(ScanRegistry);
+        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync() => ScanRegistryAsync(default);
+        public static Task<IReadOnlyList<RegistryFinding>> ScanRegistryAsync(System.Threading.CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(() => ScanRegistry(ct), ct), ct: ct);
 
-        private static IReadOnlyList<RegistryFinding> ScanRegistry()
+        private static IReadOnlyList<RegistryFinding> ScanRegistry(System.Threading.CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             var findings = new List<RegistryFinding>();
             var systemRoot = Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
             var protectedPaths = ProtectedFolders.Select(f => Path.Combine(systemRoot, f)).ToArray();
@@ -42,6 +56,7 @@ namespace OptimizerWpf.Services
                 if (uninstallKey == null) continue;
                 foreach (var name in uninstallKey.GetSubKeyNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     using var sub = uninstallKey.OpenSubKey(name);
                     if (sub == null) continue;
                     var displayName = sub.GetValue("DisplayName") as string;
@@ -50,7 +65,7 @@ namespace OptimizerWpf.Services
                     if (sub.GetValue("SystemComponent") != null || sub.GetValue("WindowsInstaller") != null || sub.GetValue("NoRemove") != null) continue;
 
                     var exePath = GetExePath(uninstallString);
-                    if (exePath == null || IsProtected(exePath, protectedPaths) || Exists(exePath)) continue;
+                    if (exePath == null || IsProtected(exePath, protectedPaths) || !IsConfirmedMissingLocalPath(exePath)) continue;
 
                     var fullRegPath = $"{HiveName(hive)}\\{subPath}\\{name}";
                     findings.Add(new RegistryFinding("MissingUninstaller", displayName, fullRegPath, null));
@@ -63,10 +78,11 @@ namespace OptimizerWpf.Services
             {
                 foreach (var valueName in mui.GetValueNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (valueName.StartsWith("PS", StringComparison.Ordinal)) continue;
                     var cleanPath = System.Text.RegularExpressions.Regex.Replace(valueName, @"\.(FriendlyAppName|ApplicationCompany)$", "");
                     if (!System.Text.RegularExpressions.Regex.IsMatch(cleanPath, @"^[a-zA-Z]:\\")) continue;
-                    if (Exists(cleanPath)) continue;
+                    if (IsProtected(cleanPath, protectedPaths) || !IsConfirmedMissingLocalPath(cleanPath)) continue;
                     findings.Add(new RegistryFinding("ObsoleteMuiCache", cleanPath, $"HKCU\\{muiKey}", valueName));
                 }
             }
@@ -87,9 +103,10 @@ namespace OptimizerWpf.Services
                 if (appPathsKey == null) continue;
                 foreach (var name in appPathsKey.GetSubKeyNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     using var sub = appPathsKey.OpenSubKey(name);
                     var exePath = sub?.GetValue(null) as string;
-                    if (string.IsNullOrWhiteSpace(exePath) || IsProtected(exePath, protectedPaths) || Exists(exePath)) continue;
+                    if (string.IsNullOrWhiteSpace(exePath) || IsProtected(exePath, protectedPaths) || !IsConfirmedMissingLocalPath(exePath)) continue;
                     findings.Add(new RegistryFinding("OrphanedAppPath", exePath, $"{HiveName(hive)}\\{subPath}\\{name}", null));
                 }
             }
@@ -107,10 +124,11 @@ namespace OptimizerWpf.Services
                 if (runKey == null) continue;
                 foreach (var valueName in runKey.GetValueNames())
                 {
+                    ct.ThrowIfCancellationRequested();
                     var command = runKey.GetValue(valueName) as string;
                     if (string.IsNullOrWhiteSpace(command)) continue;
                     var exePath = GetExePath(command);
-                    if (exePath == null || IsProtected(exePath, protectedPaths) || Exists(exePath)) continue;
+                    if (exePath == null || IsProtected(exePath, protectedPaths) || !IsConfirmedMissingLocalPath(exePath)) continue;
                     findings.Add(new RegistryFinding("OrphanedStartupEntry", valueName, $"{HiveName(hive)}\\{subPath}", valueName));
                 }
             }
@@ -126,86 +144,234 @@ namespace OptimizerWpf.Services
                 {
                     foreach (var valueName in sharedDlls.GetValueNames())
                     {
-                        if (string.IsNullOrWhiteSpace(valueName) || IsProtected(valueName, protectedPaths) || Exists(valueName)) continue;
+                    ct.ThrowIfCancellationRequested();
+                        if (string.IsNullOrWhiteSpace(valueName) || IsProtected(valueName, protectedPaths) || !IsConfirmedMissingLocalPath(valueName)) continue;
                         findings.Add(new RegistryFinding("OrphanedSharedDll", valueName,
                             @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\SharedDLLs", valueName));
                     }
                 }
             }
 
+            ct.ThrowIfCancellationRequested();
             return findings;
         }
 
-        // Αυτόματο .reg backup ΠΡΙΝ από κάθε διαγραφή (μέσω reg.exe export), ίδιο με το ps1 original.
-        public static Task<bool> DeleteFindingsAsync(IReadOnlyList<RegistryFinding> findings, string backupPath) =>
-            Task.Run(() => DeleteFindings(findings, backupPath));
+        // Only low-risk display-name cache values are eligible for automatic deletion.
+        // Uninstall trees, App Paths, startup and SharedDLL entries remain visible for review.
+        private const string MuiPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache";
+        private static readonly object RegistryGate = new();
+        internal sealed record MuiBackup(string Name, string Value);
+        private const int MaxRegistryBackupBytes = ProtectedOperationJournal.MaxJournalBytes;
 
-        // ΝΕΟ - roadmap "Backup registry - καμία διεπαφή επαναφοράς": τα .reg backups (βλ. DeleteFindings
-        // παραπάνω) υπήρχαν ήδη στο δίσκο αλλά καμία οθόνη δεν επέτρεπε να τα δεις/επαναφέρεις μέσα από
-        // την εφαρμογή - μόνο χειροκίνητο διπλό-κλικ έξω από αυτήν. Καθαρή ανάγνωση/επαναφορά, καμία
-        // αλλαγή στο ΠΩΣ παίρνονται τα backups.
-        public static string RegistryBackupsDir => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptimizerWpf", "RegistryBackups");
-
-        public static Task<IReadOnlyList<RegistryBackupEntry>> ListRegistryBackupsAsync() => Task.Run(() =>
+        internal static MuiBackup ParseMuiBackup(Stream stream)
         {
-            if (!Directory.Exists(RegistryBackupsDir)) return (IReadOnlyList<RegistryBackupEntry>)Array.Empty<RegistryBackupEntry>();
-            return (IReadOnlyList<RegistryBackupEntry>)Directory.EnumerateFiles(RegistryBackupsDir, "*.reg")
-                .Select(f => new FileInfo(f))
-                .OrderByDescending(f => f.LastWriteTime)
-                .Select(f => new RegistryBackupEntry(f.Name, f.FullName, f.LastWriteTime, f.Length))
-                .ToList();
-        });
+            // Share the strict journal parser: reject duplicate/unknown fields,
+            // null values and malformed records before touching the registry.
+            using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            var bytes = reader.ReadBytes(MaxRegistryBackupBytes + 1);
+            if (bytes.Length > MaxRegistryBackupBytes)
+                throw new InvalidDataException("Oversized registry backup.");
+            using var copy = new MemoryStream(bytes, writable: false);
+            return ProtectedOperationJournal.Parse<MuiBackup>(copy, record =>
+                record.Value != null &&
+                CanDeleteFinding(new RegistryFinding("ObsoleteMuiCache", "", "HKCU\\" + MuiPath, record.Name)));
+        }
 
-        // reg.exe import εφαρμόζει το backup ΩΣ ΕΧΕΙ (επαναφέρει τις καταχωρήσεις όπως ήταν πριν τη
-        // διαγραφή) - exit code 0 = επιτυχία, ίδιο μοτίβο ελέγχου με RunAndWait αλλού στο αρχείο.
-        public static Task<bool> RestoreRegistryBackupAsync(string filePath) =>
-            Task.Run(() => RunAndWait("reg.exe", $"import \"{filePath}\"") == 0);
-
-        private static bool DeleteFindings(IReadOnlyList<RegistryFinding> findings, string backupPath)
+        private static MuiBackup ReadTrustedMuiBackup(string path)
         {
+            if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted registry backup.");
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return ParseMuiBackup(stream);
+        }
+
+        private static void WriteTrustedMuiBackup(string dir, MuiBackup record)
+        {
+            var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(record);
+            if (bytes.Length > MaxRegistryBackupBytes) throw new InvalidDataException("Oversized registry backup.");
+            var final = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json");
+            var staging = final + ".tmp";
+            bool owned = false;
             try
             {
-                // ΑΣΦΑΛΕΙΑ ΔΕΔΟΜΕΝΩΝ: (1) το όνομα του backup περιλαμβάνει μοναδικό αύξοντα αριθμό — πριν, δύο ευρήματα
-                // με ίδιο Display έγραφαν στο ίδιο .reg με /y και το πρώτο backup χανόταν· (2) αν το export ΑΠΟΤΥΧΕΙ δεν
-                // διαγράφουμε ΤΙΠΟΤΑ (πριν το αποτέλεσμα του export αγνοούνταν και η διαγραφή προχωρούσε χωρίς backup).
-                Directory.CreateDirectory(backupPath); // το reg export αποτυγχάνει αν ο φάκελος δεν υπάρχει — τώρα αυτό ακυρώνει τη διαγραφή
-                int exportIndex = 0;
-                foreach (var finding in findings)
+                using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    var backupFile = Path.Combine(backupPath, $"{++exportIndex:D4}_{SafeFileName(finding.Display)}.reg");
-                    var exportArgs = $"export \"{finding.RegPath}\" \"{backupFile}\" /y";
-                    if (RunAndWait("reg.exe", exportArgs) != 0) return false;
+                    owned = true;
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
                 }
-
-                foreach (var finding in findings)
-                {
-                    var (hive, subKey) = SplitRegPath(finding.RegPath);
-                    if (hive == null) continue;
-                    if (finding.ValueName != null)
-                    {
-                        using var key = hive.OpenSubKey(subKey, writable: true);
-                        key?.DeleteValue(finding.ValueName, throwOnMissingValue: false);
-                    }
-                    else
-                    {
-                        var parent = Path.GetDirectoryName(subKey)?.Replace('/', '\\') ?? "";
-                        var leaf = Path.GetFileName(subKey);
-                        using var parentKey = hive.OpenSubKey(parent, writable: true);
-                        parentKey?.DeleteSubKeyTree(leaf, throwOnMissingSubKey: false);
-                    }
-                }
-                return true;
+                ProtectedOperationJournal.SetTrustedOwner(staging);
+                if (ReadTrustedMuiBackup(staging) != record) throw new IOException("Registry backup readback failed.");
+                File.Move(staging, final, overwrite: false);
+                owned = false;
+                if (ReadTrustedMuiBackup(final) != record) throw new IOException("Registry backup readback failed.");
             }
-            catch
+            finally { if (owned) File.Delete(staging); }
+        }
+
+        internal static bool CanDeleteFinding(RegistryFinding f) =>
+            f.Category == "ObsoleteMuiCache" &&
+            string.Equals(f.RegPath, "HKCU\\" + MuiPath, StringComparison.OrdinalIgnoreCase) &&
+            f.ValueName is string name && name.Length > 0 && name.Length <= 16383 &&
+            !MaintenancePaths.IsProtectedMaintenancePath(name) &&
+            System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z]:\\.+\.(FriendlyAppName|ApplicationCompany)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        public static string RegistryBackupsDir
+        {
+            get
             {
-                return false;
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                var sid = identity.User?.Value ?? throw new IOException("Cannot identify user.");
+                return Path.Combine(SecureStorage.RootDir, "RegistryBackups", sid);
             }
         }
 
+        private static string EnsureBackupDirectory()
+        {
+            var root = SecureStorage.RootDir;
+            if (Directory.Exists(root) && !MaintenancePaths.IsOrdinaryLocalPath(root)) throw new IOException("Unsafe backup root.");
+            SecureStorage.EnsureRoot();
+            var dir = RegistryBackupsDir;
+            foreach (var item in new[] { Path.GetDirectoryName(dir)!, dir })
+            {
+                if (Directory.Exists(item) && !MaintenancePaths.IsOrdinaryLocalPath(item)) throw new IOException("Unsafe backup directory.");
+                SecureStorage.SecureDirectory(item);
+                if (!SecureStorage.IsDirectoryAdminOnlyWritable(item)) throw new IOException("Backup directory is not protected.");
+            }
+            return dir;
+        }
+
+        internal static RegistryBackupState ClassifyMuiValue(string expected, object? current, RegistryValueKind? kind)
+        {
+            if (current == null) return kind == null ? RegistryBackupState.Ready : RegistryBackupState.Conflict;
+            return current is string text && kind == RegistryValueKind.String && text == expected
+                ? RegistryBackupState.AlreadyRestored : RegistryBackupState.Conflict;
+        }
+
+        private static RegistryBackupState ReadMuiState(RegistryKey? key, MuiBackup record)
+        {
+            if (key == null) return RegistryBackupState.Ready;
+            var value = key.GetValue(record.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            // GetValue can return null for an unsupported value. Verify actual absence
+            // rather than overwriting a registry entry that cannot be decoded.
+            if (value == null)
+                return key.GetValueNames().Any(name => string.Equals(name, record.Name, StringComparison.OrdinalIgnoreCase))
+                    ? RegistryBackupState.Conflict : RegistryBackupState.Ready;
+            return ClassifyMuiValue(record.Value, value, key.GetValueKind(record.Name));
+        }
+
+        private static RegistryBackupEntry InspectRegistryBackup(RegistryBackupEntry entry, RegistryKey? key)
+        {
+            if (!CanRestoreBackup(entry.FullPath)) return entry with { State = RegistryBackupState.Legacy };
+            try
+            {
+                var record = ReadTrustedMuiBackup(entry.FullPath);
+                return entry with { State = ReadMuiState(key, record), TargetName = record.Name };
+            }
+            catch { return entry with { State = RegistryBackupState.Invalid }; }
+        }
+
+        internal static string OpenableRegistryBackupDirectory() => EnsureBackupDirectory();
+
+        public static Task<IReadOnlyList<RegistryBackupEntry>> ListRegistryBackupsAsync() => Task.Run(() =>
+        {
+            var dir = RegistryBackupsDir;
+            var legacy = Path.Combine(OncePerVersionStore.AppDataDir(), "RegistryBackups");
+            var list = new List<RegistryBackupEntry>();
+            using var key = Registry.CurrentUser.OpenSubKey(MuiPath);
+            foreach (var (folder, pattern) in new[] { (dir, "*.json"), (legacy, "*.reg") })
+            {
+                var folderStatus = MaintenancePaths.ClassifyLocalPath(folder);
+                if (folderStatus == MaintenancePaths.PathStatus.Missing) continue;
+                if (folderStatus != MaintenancePaths.PathStatus.Ordinary || !Directory.Exists(folder))
+                    throw new IOException("Registry backup directory is unavailable.");
+                foreach (var path in Directory.EnumerateFiles(folder, pattern))
+                {
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(path)) continue;
+                    var f = new FileInfo(path);
+                    list.Add(InspectRegistryBackup(new RegistryBackupEntry(f.Name, f.FullName, f.LastWriteTime, f.Length), key));
+                }
+            }
+            return (IReadOnlyList<RegistryBackupEntry>)list.OrderByDescending(f => f.CreatedAt).ToList();
+        });
+
+        internal static bool CanRestoreBackup(string path) =>
+            string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase);
+
+        public static Task<bool> RestoreRegistryBackupAsync(string filePath) => GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(() =>
+        {
+            lock (RegistryGate)
+            {
+                try
+                {
+                    var dir = EnsureBackupDirectory();
+                    var full = Path.GetFullPath(filePath);
+                    if (!CanRestoreBackup(full) || !string.Equals(Path.GetDirectoryName(full), dir, StringComparison.OrdinalIgnoreCase) ||
+                        !SecureStorage.IsProtectedFile(full)) return false;
+                    var record = ReadTrustedMuiBackup(full);
+                    using var key = Registry.CurrentUser.CreateSubKey(MuiPath);
+                    if (key == null) return false;
+                    // Never overwrite a value recreated by Windows or another application.
+                    var state = ReadMuiState(key, record);
+                    if (state == RegistryBackupState.AlreadyRestored) return true;
+                    if (state != RegistryBackupState.Ready) return false;
+                    if (ReadMuiState(key, record) != RegistryBackupState.Ready) return false;
+                    key.SetValue(record.Name, record.Value, RegistryValueKind.String);
+                    key.Flush();
+                    return ReadMuiState(key, record) == RegistryBackupState.AlreadyRestored;
+                }
+                catch { return false; }
+            }
+        }));
+
+        public static Task<bool> DeleteFindingsAsync(IReadOnlyList<RegistryFinding> findings, string backupPath) =>
+            GearWinCore.RunAsync(CoreWork.Registry, () => Task.Run(() =>
+            {
+                lock (RegistryGate)
+                {
+                    try
+                    {
+                        if (findings.Count == 0 || findings.Any(f => !CanDeleteFinding(f))) return false;
+                        if (findings.Select(f => f.ValueName!).Distinct(StringComparer.OrdinalIgnoreCase).Count() != findings.Count) return false;
+                        var dir = EnsureBackupDirectory();
+                        var current = ScanRegistry().ToHashSet();
+                        if (findings.Any(f => !current.Contains(f))) return false;
+                        using var key = Registry.CurrentUser.OpenSubKey(MuiPath, writable: true);
+                        if (key == null) return false;
+                        var staged = new List<MuiBackup>();
+                        foreach (var f in findings.Distinct())
+                        {
+                            if (key.GetValue(f.ValueName!, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string value ||
+                                key.GetValueKind(f.ValueName!) != RegistryValueKind.String) return false;
+                            var record = new MuiBackup(f.ValueName!, value);
+                            WriteTrustedMuiBackup(dir, record);
+                            staged.Add(record);
+                        }
+                        // Recheck identity immediately before each deletion. A partial failure is
+                        // reported as such, with every affected value backed up independently.
+                        foreach (var record in staged)
+                        {
+                            var target = System.Text.RegularExpressions.Regex.Replace(record.Name, @"\.(FriendlyAppName|ApplicationCompany)$", "",
+                                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            if (!IsConfirmedMissingLocalPath(target) || key.GetValue(record.Name, null) is not string value ||
+                                value != record.Value || key.GetValueKind(record.Name) != RegistryValueKind.String) return false;
+                            key.DeleteValue(record.Name, throwOnMissingValue: true);
+                            key.Flush();
+                            if (ReadMuiState(key, record) != RegistryBackupState.Ready)
+                                return false;
+                        }
+                        return staged.All(record => ReadMuiState(key, record) == RegistryBackupState.Ready);
+                    }
+                    catch { return false; }
+                    finally { HealthScoreService.Invalidate(); }
+                }
+            }));
+
         // Μόνο browsers που πραγματικά ανιχνεύτηκαν στο σύστημα (ο φάκελος User Data/Profiles τους
         // υπάρχει) εμφανίζονται - ίδια συμπεριφορά με το ps1's δυναμικό $browserCacheCatalog.
-        public static IReadOnlyList<BrowserCacheEntry> DetectBrowsers()
+        public static IReadOnlyList<BrowserCacheEntry> DetectBrowsers() => DetectBrowsers(null);
+
+        internal static IReadOnlyList<BrowserCacheEntry> DetectBrowsers(Action? incomplete)
         {
             var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -230,97 +396,115 @@ namespace OptimizerWpf.Services
             var result = new List<BrowserCacheEntry>();
             foreach (var c in candidates)
             {
-                if (!Directory.Exists(c.BaseDir)) continue;
+                var status = MaintenancePaths.ClassifyLocalPath(c.BaseDir);
+                if (status == MaintenancePaths.PathStatus.Unavailable) incomplete?.Invoke();
+                if (status != MaintenancePaths.PathStatus.Ordinary) continue;
+                if (!Directory.Exists(c.BaseDir)) { incomplete?.Invoke(); continue; }
                 // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): το Firefox χωρίζει τα δεδομένα προφίλ - το
                 // ΙΔΙΟ το προφίλ (bookmarks/prefs) είναι στο Roaming (%APPDATA%), αλλά το ΙΔΙΟ το cache2
                 // είναι ΠΑΝΤΑ στο Local (%LOCALAPPDATA%) με το ΙΔΙΟ όνομα υποφακέλου προφίλ - πριν, ο
                 // κώδικας έψαχνε cache2 ΜΕΣΑ στο Roaming path (όπου δεν υπάρχει ποτέ), άρα ο καθαρισμός
                 // "πετύχαινε" σιωπηλά χωρίς να διαγράφει ποτέ τίποτα πραγματικό.
                 var paths = c.Name == "Firefox"
-                    ? SafeEnumerateDirectories(c.BaseDir).Select(p => Path.Combine(localAppData, "Mozilla", "Firefox", "Profiles", Path.GetFileName(p), c.CachePattern)).ToList()
+                    ? SafeEnumerateDirectories(c.BaseDir, incomplete).Select(p => Path.Combine(localAppData, "Mozilla", "Firefox", "Profiles", Path.GetFileName(p), c.CachePattern)).ToList()
                     : new List<string> { c.BaseDir }; // Chrome/Edge/Brave/Vivaldi: κάθε προφίλ υποφάκελος μέσα εδώ, το caller σαρώνει *\Cache
                 result.Add(new BrowserCacheEntry(c.Name, c.Label, paths));
             }
             return result;
         }
 
-        // ΝΕΟ - ρητό αίτημα χρήστη: το μέγεθος cache περιηγητών να συνυπολογίζεται στον Πλήρη Έλεγχο
-        // Υγείας (HealthCheckWindow's στάδιο "Καθαρισμός Χώρου"), ΧΩΡΙΣ να αγγίξει καθόλου την ήδη
-        // υπάρχουσα, ξεχωριστή ανά-περιηγητή λίστα/κουμπιά στην καρτέλα Υγεία & Συντήρηση (ρητή
-        // οδηγία χρήστη: "άσε τα as they are") - μόνο ανάγνωση μεγέθους εδώ, επαναχρησιμοποιεί το ίδιο
-        // DetectBrowsers() ώστε να μετρά ΑΚΡΙΒΩΣ τους ίδιους φακέλους που θα καθάριζε το υπάρχον κουμπί.
-        public static Task<long> ScanBrowserCacheSizeAsync() => Task.Run(() =>
+        // Same normalized root plan for aggregate estimate and aggregate cleaning.
+        internal static IReadOnlyList<string> UniqueCacheRoots(IEnumerable<string> paths)
         {
-            long total = 0;
-            foreach (var browser in DetectBrowsers())
+            var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in paths)
             {
-                foreach (var basePath in browser.Paths)
+                try
                 {
-                    if (browser.Name is "Chrome" or "Edge" or "Brave" or "Vivaldi")
-                    {
-                        foreach (var profileDir in SafeEnumerateDirectories(basePath))
-                            foreach (var cacheSub in new[] { "Cache", "Code Cache", "GPUCache" })
-                                total += GetDirectorySize(Path.Combine(profileDir, cacheSub));
-                    }
-                    else
-                    {
-                        total += GetDirectorySize(basePath);
-                    }
+                    if (Path.IsPathFullyQualified(path))
+                        normalized.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)));
                 }
+                catch { }
             }
-            return total;
-        });
-
-        private static long GetDirectorySize(string dir)
-        {
-            if (!Directory.Exists(dir)) return 0;
-            long size = 0;
-            foreach (var f in SafeEnumerateFilesTopDown(dir))
-            {
-                try { size += new FileInfo(f).Length; } catch { }
-            }
-            foreach (var d in SafeEnumerateDirectories(dir)) size += GetDirectorySize(d);
-            return size;
+            var roots = new List<string>();
+            foreach (var path in normalized.OrderBy(x => x.Length).ThenBy(x => x, StringComparer.OrdinalIgnoreCase))
+                if (!roots.Any(root => MaintenancePaths.IsWithin(root, path))) roots.Add(path);
+            return roots;
         }
 
-        public static Task ClearBrowserCacheAsync(BrowserCacheEntry browser) => Task.Run(() =>
+        internal static IReadOnlyList<string> AllBrowserCacheDirectories(IEnumerable<BrowserCacheEntry> browsers) =>
+            UniqueCacheRoots(browsers.SelectMany(BrowserCacheDirectories));
+
+        internal static IReadOnlyList<string> AllBrowserCacheDirectories(IEnumerable<BrowserCacheEntry> browsers, Action? incomplete) =>
+            UniqueCacheRoots(browsers.SelectMany(browser => BrowserCacheDirectories(browser, incomplete)));
+
+        internal static IEnumerable<string> BrowserCacheDirectories(BrowserCacheEntry browser) => BrowserCacheDirectories(browser, null);
+
+        private static IEnumerable<string> BrowserCacheDirectories(BrowserCacheEntry browser, Action? incomplete)
         {
-            foreach (var basePath in browser.Paths)
+            foreach (var basePath in browser.Paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
+                var status = MaintenancePaths.ClassifyLocalPath(basePath);
+                if (status == MaintenancePaths.PathStatus.Unavailable) incomplete?.Invoke();
+                if (status != MaintenancePaths.PathStatus.Ordinary) continue;
                 if (browser.Name is "Chrome" or "Edge" or "Brave" or "Vivaldi")
                 {
-                    // Κάθε προφίλ (Default, Profile 1, ...) έχει δικό του Cache/Code Cache/GPUCache υποφάκελο.
-                    foreach (var profileDir in SafeEnumerateDirectories(basePath))
-                    {
+                    foreach (var profileDir in SafeEnumerateDirectories(basePath, incomplete))
                         foreach (var cacheSub in new[] { "Cache", "Code Cache", "GPUCache" })
-                        {
-                            DeleteDirectoryContents(Path.Combine(profileDir, cacheSub));
-                        }
-                    }
+                            yield return Path.Combine(profileDir, cacheSub);
                 }
-                else
+                else if (browser.Name is "Opera" or "OperaGX")
                 {
-                    DeleteDirectoryContents(basePath);
+                    // Opera paths are profile roots, NEVER cache roots. Only named cache
+                    // subdirectories can be touched; bookmarks, cookies, logins stay intact.
+                    foreach (var cacheSub in new[] { "Cache", "Code Cache", "GPUCache" })
+                        yield return Path.Combine(basePath, cacheSub);
                 }
+                else if (browser.Name == "Firefox" &&
+                    string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(basePath)), "cache2", StringComparison.OrdinalIgnoreCase))
+                    yield return basePath;
+                // Unknown browsers: fail closed.
             }
-        });
+        }
 
-        public static Task<WinREStatus> GetWinREStatusAsync() => Task.Run(() =>
+        public static Task<long> ClearBrowserCacheAsync(BrowserCacheEntry browser) =>
+            QuickCleanService.RunExclusiveAsync(() => ClearBrowserCacheCore(browser));
+
+        internal static long ClearBrowserCacheCore(BrowserCacheEntry browser)
         {
-            try
-            {
-                var output = RunAndCapture("reagentc.exe", "/info");
-                var statusLine = output.Split('\n').FirstOrDefault(l => l.Contains("Windows RE status"));
-                var enabled = statusLine != null && statusLine.Contains("Enabled") && !statusLine.Contains("Disabled");
-                return new WinREStatus(true, enabled);
-            }
-            catch
-            {
-                return new WinREStatus(false, false);
-            }
-        });
+            bool incomplete = false;
+            void MarkIncomplete() => incomplete = true;
+            var roots = UniqueCacheRoots(BrowserCacheDirectories(browser, MarkIncomplete));
+            if (incomplete) throw new PartialCleanupException(0);
+            long removed = roots.Sum(path => MaintenancePaths.CleanFiles(path, TimeSpan.FromDays(2), incomplete: MarkIncomplete));
+            if (incomplete) throw new PartialCleanupException(removed);
+            return removed;
+        }
 
-        public static Task<bool> EnableWinREAsync() => Task.Run(() => RunAndWait("reagentc.exe", "/enable") == 0);
+        public static async Task<WinREStatus> GetWinREStatusAsync(System.Threading.CancellationToken ct = default)
+        {
+            var result = await RecoveryMetadataProbe.WinReAsync(ct).ConfigureAwait(false);
+            return ParseWinREStatus(result.Success, result.Output);
+        }
+
+        // reagentc output is localized; only a recognized, unambiguous status
+        // is evidence. Unknown language/format is not evidence of Disabled.
+        internal static WinREStatus ParseWinREStatus(bool success, string output)
+        {
+            if (!success) return new(false, false);
+            var values = output.Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("Windows RE status:", StringComparison.OrdinalIgnoreCase))
+                .Select(line => line[(line.IndexOf(':') + 1)..].Trim())
+                .ToArray();
+            if (values.Length != 1) return new(false, false);
+            if (values[0].Equals("Enabled", StringComparison.OrdinalIgnoreCase)) return new(true, true);
+            if (values[0].Equals("Disabled", StringComparison.OrdinalIgnoreCase)) return new(true, false);
+            return new(false, false);
+        }
+
+        public static Task<bool> EnableWinREAsync() =>
+            BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.Hidden(SystemExecutables.System32("reagentc.exe"), "/enable"));
 
         // ===== Εργαλεία Υγείας & Συντήρησης Συστήματος (ρητό αίτημα χρήστη: "τα εργαλεία υγείας
         // συντήρησης συστήματος δεν φαίνονται πουθενά" - ολόκληρη αυτή η ενότητα, port του ps1's
@@ -329,11 +513,17 @@ namespace OptimizerWpf.Services
         // ~63), εδώ η έξοδος καταγράφεται και εμφανίζεται σε MessageBox μέσα στην ίδια την εφαρμογή -
         // πιο καθαρό WPF-native αποτέλεσμα, καμία λειτουργική διαφορά.
 
-        public static Task<(bool Success, string Output)> RunSfcScanAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct);
-        public static Task<(bool Success, string Output)> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct);
-        public static Task<(bool Success, string Output)> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct);
-        public static Task<(bool Success, string Output)> RunChkdskAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("chkdsk.exe", "C: /f", stdin: "Y\r\n", ct: ct);
-        public static Task<(bool Success, string Output)> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct);
+        public static Task<ServicingResult> RunSfcScanAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("sfc.exe", "/scannow", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunDismCheckHealthAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /CheckHealth", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunDismRestoreHealthAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/Online /Cleanup-Image /RestoreHealth", ct: ct, progress: progress);
+        public static Task<ServicingResult> RunChkdskAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null)
+        {
+            var drive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd(Path.DirectorySeparatorChar);
+            if (drive == null || drive.Length != 2 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':')
+                return Task.FromResult(new ServicingResult(ServicingOutcome.Failed, LanguageService.T("PcmHome_Unknown")));
+            return RunCommandCaptureAsync("chkdsk.exe", drive + " /f", stdin: "Y\r\n", ct: ct, progress: progress);
+        }
+        public static Task<ServicingResult> RunWinSxsCleanupAsync(System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) => RunCommandCaptureAsync("Dism.exe", "/online /Cleanup-Image /StartComponentCleanup", ct: ct, progress: progress);
 
         // ΝΕΟ - roadmap "Διαγνωστική αναφορά με ένα κλικ" - συμπίεση βασικών logs/πληροφοριών σε ένα
         // .zip, έτοιμο να μοιραστεί όταν κάποιος ζητά βοήθεια. Μαζεύει systeminfo (ίδια πηγή με το ήδη
@@ -341,13 +531,13 @@ namespace OptimizerWpf.Services
         // System Event Log (Error/Warning μόνο - όχι θόρυβος) + το ίδιο το in-app Ιστορικό Ενεργειών.
         public static async Task<string?> GenerateDiagnosticsZipAsync()
         {
-            var tempDir = Path.Combine(Path.GetTempPath(), $"OptimizerWpf_Diag_{Guid.NewGuid():N}");
-            Directory.CreateDirectory(tempDir);
+            string? tempDir = null;
             try
             {
+                tempDir = SecureStorage.NewPrivateTempDir("Diagnostics");
                 var sysInfoPath = Path.Combine(tempDir, "systeminfo.txt");
-                using (var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c systeminfo > \"{sysInfoPath}\"") { UseShellExecute = false, CreateNoWindow = true }))
-                    if (p != null) await p.WaitForExitAsync();
+                if (!await AdvancedToolsService.WriteSystemInfoAsync(sysInfoPath))
+                    File.WriteAllText(sysInfoPath, "systeminfo was not captured.");
 
                 File.WriteAllText(Path.Combine(tempDir, "action_log.txt"), string.Join("\n", ActionLogService.Entries));
 
@@ -357,11 +547,11 @@ namespace OptimizerWpf.Services
                 var zipPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"OptimizerWpf_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 System.IO.Compression.ZipFile.CreateFromDirectory(tempDir, zipPath);
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zipPath}\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(SystemExecutables.Explorer, $"/select,\"{zipPath}\"") { UseShellExecute = true });
                 return zipPath;
             }
             catch { return null; }
-            finally { try { Directory.Delete(tempDir, true); } catch { } }
+            finally { if (tempDir != null) try { Directory.Delete(tempDir, true); } catch { } }
         }
 
         private static string CaptureRecentEventErrors()
@@ -374,7 +564,7 @@ namespace OptimizerWpf.Services
                     var session = new System.Diagnostics.Eventing.Reader.EventLogQuery(logName, System.Diagnostics.Eventing.Reader.PathType.LogName,
                         "*[System[(Level=1 or Level=2)]]");
                     using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(session);
-                    sb.AppendLine($"=== {logName} (τελευταία 25 Error/Warning) ===");
+                    sb.AppendLine(string.Format(LanguageService.T("Health_EventLogHeader"), logName));
                     var count = 0;
                     for (var e = reader.ReadEvent(); e != null && count < 25; e = reader.ReadEvent())
                     {
@@ -395,39 +585,49 @@ namespace OptimizerWpf.Services
         // επιστρέφει μη-μηδενικό κωδικό εξόδου - honest failure, καμία ψεύτικη αναφορά.
         public static async Task<bool> GenerateBatteryReportAsync()
         {
-            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"OptimizerWpf_BatteryReport_{Guid.NewGuid():N}.html");
-            var exit = await Task.Run(() => RunAndWait("powercfg.exe", $"/batteryreport /output \"{path}\""));
+            string path;
+            try { path = SecureStorage.NewReportPath("Battery", ".html"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+            var exit = await BoundedProcessOutput.RunForExitAsync(
+                BoundedProcessOutput.Hidden(SystemExecutables.System32("powercfg.exe"), $"/batteryreport /output \"{path}\""));
             if (exit != 0 || !System.IO.File.Exists(path)) return false;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-            return true;
+            return ShellLauncher.Open(path);
         }
 
-        public static Task<bool> OptimizeSsdRetrimAsync() => Task.Run(() =>
-            RunAndWait("powershell.exe", "-NoProfile -Command \"Optimize-Volume -DriveLetter C -ReTrim -ErrorAction SilentlyContinue\"") == 0);
+        public static Task<bool> OptimizeSsdRetrimAsync() => BoundedProcessOutput.SucceedsAsync(
+            BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; Optimize-Volume -DriveLetter C -ReTrim"));
 
-        // Port του ps1's inline broken-shortcut scan (~13374) - COM WScript.Shell δεν έχει καθαρό .NET
-        // ισοδύναμο χωρίς πρόσθετη COM αναφορά, οπότε τρέχει μέσω σύντομου PowerShell script (ίδιο
-        // μοτίβο με το DriverService.cs's RunPowerShellScriptAsync).
-        public static async Task<int> FixBrokenShortcutsAsync()
+        // Read-only fixed-drive shortcut scan. An inaccessible root or
+        // failed COM/target query makes the count unknown, not zero.
+        public static async Task<int?> FixBrokenShortcutsAsync()
         {
             const string script = @"
 $shellCom = New-Object -ComObject WScript.Shell
-$searchPaths = @(""$env:USERPROFILE\Desktop"", ""$env:APPDATA\Microsoft\Windows\Start Menu"") | Where-Object { Test-Path $_ }
+$searchPaths = @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('StartMenu')) | Select-Object -Unique
 $brokenCount = 0
-Get-ChildItem -Path $searchPaths -Recurse -Include *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
-    try {
-        $target = $shellCom.CreateShortcut($_.FullName).TargetPath
-        if ($target -and -not (Test-Path $target)) {
-            Remove-Item -Path $_.FullName -Force -ErrorAction SilentlyContinue
-            $brokenCount++
-        }
-    } catch {}
+foreach ($root in $searchPaths) {
+    if ([string]::IsNullOrWhiteSpace($root)) { throw 'Shortcut root unavailable' }
+    if (-not (Test-Path -LiteralPath $root -ErrorAction Stop)) { continue }
+    foreach ($item in (Get-ChildItem -LiteralPath $root -Recurse -Filter *.lnk -File -ErrorAction Stop)) {
+        $shortcut = $shellCom.CreateShortcut($item.FullName)
+        if ($shortcut.Hotkey) { continue }
+        $target = $shortcut.TargetPath
+        if ($target -notmatch '^[A-Za-z]:\\' -or ($target -match '%')) { continue }
+        $drive = [IO.DriveInfo]::new($target.Substring(0,3))
+        if (-not $drive.IsReady -or $drive.DriveType -ne [IO.DriveType]::Fixed) { continue }
+        if (-not (Test-Path -LiteralPath $target -ErrorAction Stop)) { $brokenCount++ }
+    }
 }
 Write-Output $brokenCount
 ";
-            var output = await RunPowerShellScriptAsync(script);
-            return int.TryParse(output.Trim(), out var count) ? count : 0;
+            var result = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(script, TimeSpan.FromSeconds(45), 128)
+                .ConfigureAwait(false);
+            return ParseShortcutCount(result.Success, result.Output);
         }
+
+        internal static int? ParseShortcutCount(bool success, string output) =>
+            success && int.TryParse(output.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var count) ? count : null;
 
         // Απευθείας ανάγνωση μητρώου (ΟΧΙ shell-out σε PowerShell, πιο απλό/γρήγορο για μια απλή τιμή) -
         // port του ps1's .NET Framework version check (~13398).
@@ -446,23 +646,55 @@ Write-Output $brokenCount
 
         // ===== helpers =====
 
-        private static string? GetExePath(string uninstallString)
+        internal static string? GetExePath(string uninstallString)
         {
-            var s = uninstallString.Trim();
+            var s = Environment.ExpandEnvironmentVariables(uninstallString.Trim());
             if (s.StartsWith('"'))
             {
                 var endQuote = s.IndexOf('"', 1);
-                if (endQuote > 0) return s[1..endQuote];
+                if (endQuote <= 1) return null;
+                s = s[1..endQuote];
             }
-            return s.Split(' ', 2)[0];
+            else
+            {
+                // An unquoted command with spaces is ambiguous: do not infer a missing executable.
+                var match = System.Text.RegularExpressions.Regex.Match(s, @"^([A-Za-z]:\\[^\s""]+\.exe)(?:\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!match.Success) return null;
+                s = match.Groups[1].Value;
+            }
+            return s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s : null;
         }
 
-        private static bool IsProtected(string path, string[] protectedPaths) =>
-            protectedPaths.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
-
-        private static bool Exists(string path)
+        private static bool IsProtected(string path, string[] protectedPaths)
         {
-            try { return File.Exists(Environment.ExpandEnvironmentVariables(path)) || Directory.Exists(Environment.ExpandEnvironmentVariables(path)); }
+            if (MaintenancePaths.IsProtectedMaintenancePath(path)) return true;
+            try
+            {
+                var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+                return protectedPaths.Any(p => string.Equals(Path.GetFullPath(p), full, StringComparison.OrdinalIgnoreCase) ||
+                    MaintenancePaths.IsWithin(p, full));
+            }
+            catch { return true; }
+        }
+
+        internal static bool IsConfirmedMissingLocalPath(string path)
+        {
+            try
+            {
+                var expanded = Environment.ExpandEnvironmentVariables(path);
+                if (!System.Text.RegularExpressions.Regex.IsMatch(expanded, @"^[A-Za-z]:\\") || expanded.Contains('%')) return false;
+                var full = Path.GetFullPath(expanded);
+                var root = Path.GetPathRoot(full);
+                if (root == null || root.Equals(full, StringComparison.OrdinalIgnoreCase)) return false;
+                var drive = new DriveInfo(root);
+                if (!drive.IsReady || drive.DriveType != DriveType.Fixed) return false;
+                // Validate every component before probing: a missing ancestor must
+                // not make an alternate stream, wildcard or ambiguous name eligible.
+                var relative = full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+                if (relative.Any(part => part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    part.EndsWith('.') || part.EndsWith(' '))) return false;
+                return MaintenancePaths.ClassifyLocalPath(full) == MaintenancePaths.PathStatus.Missing;
+            }
             catch { return false; }
         }
 
@@ -478,22 +710,16 @@ Write-Output $brokenCount
         private static string SafeFileName(string name) =>
             string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
-        private static IEnumerable<string> SafeEnumerateDirectories(string root)
+        private static IEnumerable<string> SafeEnumerateDirectories(string root, Action? incomplete = null)
         {
-            try { return Directory.EnumerateDirectories(root); } catch { return Array.Empty<string>(); }
-        }
-
-        private static void DeleteDirectoryContents(string dir)
-        {
-            if (!Directory.Exists(dir)) return;
-            foreach (var f in SafeEnumerateFilesTopDown(dir))
+            try
             {
-                try { File.Delete(f); } catch { }
+                var status = MaintenancePaths.ClassifyLocalPath(root);
+                if (status is MaintenancePaths.PathStatus.Unavailable or MaintenancePaths.PathStatus.Missing)
+                    incomplete?.Invoke();
+                return status == MaintenancePaths.PathStatus.Ordinary ? Directory.GetDirectories(root) : Array.Empty<string>();
             }
-            foreach (var d in SafeEnumerateDirectories(dir))
-            {
-                try { Directory.Delete(d, true); } catch { }
-            }
+            catch { incomplete?.Invoke(); return Array.Empty<string>(); }
         }
 
         private static IEnumerable<string> SafeEnumerateFilesTopDown(string dir)
@@ -501,90 +727,87 @@ Write-Output $brokenCount
             try { return Directory.EnumerateFiles(dir); } catch { return Array.Empty<string>(); }
         }
 
-        private static int RunAndWait(string fileName, string arguments)
-        {
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true });
-            process?.WaitForExit();
-            return process?.ExitCode ?? -1;
-        }
-
-        private static string RunAndCapture(string fileName, string arguments)
-        {
-            using var process = Process.Start(new ProcessStartInfo(fileName, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            });
-            var output = process?.StandardOutput.ReadToEnd() ?? "";
-            process?.WaitForExit();
-            return output;
-        }
-
         // Χρησιμοποιείται από τα εργαλεία υγείας (SFC/DISM/CHKDSK/WinSxS) - μπορεί να πάρει αρκετά
         // λεπτά (ειδικά DISM RestoreHealth), γι' αυτό Task.Run + καμία timeout εδώ (ο καλών code-behind
         // δείχνει StatusService.SetBusy όσο περιμένει).
-        private static Task<(bool Success, string Output)> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null, System.Threading.CancellationToken ct = default) =>
-            Task.Run(() =>
+        private static Task<ServicingResult> RunCommandCaptureAsync(string fileName, string arguments, string? stdin = null,
+            System.Threading.CancellationToken ct = default, IProgress<int>? progress = null) =>
+            GearWinCore.RunAsync(CoreWork.Repair, async () =>
             {
+                // Cancellation is an admission decision, not a forced termination of servicing.
+                ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var psi = new ProcessStartInfo(fileName, arguments)
+                    var psi = new ProcessStartInfo(NativeServicingPath(fileName, Environment.SystemDirectory,
+                        Environment.Is64BitOperatingSystem, Environment.Is64BitProcess), arguments)
                     {
                         UseShellExecute = false,
                         CreateNoWindow = true,
                         RedirectStandardOutput = true,
+                        RedirectStandardError = true,
                         RedirectStandardInput = stdin != null,
-                        StandardOutputEncoding = System.Text.Encoding.UTF8,
+                        StandardOutputEncoding = ServicingOutput.EncodingFor(fileName),
+                        StandardErrorEncoding = ServicingOutput.EncodingFor(fileName),
                     };
                     using var process = Process.Start(psi);
-                    if (process == null) return (false, LanguageService.T("HealthSvc_ProcessStartFailed"));
+                    if (process == null) return new ServicingResult(ServicingOutcome.Failed, LanguageService.T("HealthSvc_ProcessStartFailed"));
+                    var stdout = ReadBoundedOutputAsync(progress == null ? process.StandardOutput
+                        : new ServicingOutput.ProgressReader(process.StandardOutput, progress));
+                    var stderr = ReadBoundedOutputAsync(process.StandardError);
                     if (stdin != null)
                     {
-                        process.StandardInput.Write(stdin);
-                        process.StandardInput.Close();
+                        try { await process.StandardInput.WriteAsync(stdin); }
+                        catch (IOException) { /* child already closed its input */ }
+                        finally { try { process.StandardInput.Close(); } catch (IOException) { } }
                     }
-                    // Ακύρωση χρήστη: τερματίζει ΟΛΟ το δέντρο διεργασιών (sfc/DISM ξεκινούν παιδιά) - το
-                    // ReadToEnd επιστρέφει μόλις κλείσει το pipe.
-                    using var cancelReg = ct.Register(() => { try { process.Kill(entireProcessTree: true); } catch { } });
-                    var output = process.StandardOutput.ReadToEnd();
-                    process.WaitForExit();
-                    if (ct.IsCancellationRequested) return (false, LanguageService.T("Health_ToolCancelled"));
-                    return (process.ExitCode == 0, output);
+                    // Keep the repair lease until the actual transaction process exits.
+                    await process.WaitForExitAsync();
+                    await Task.WhenAll(stdout, stderr);
+                    var output = await stdout;
+                    var error = await stderr;
+                    if (!string.IsNullOrWhiteSpace(error)) output += Environment.NewLine + error;
+                    return DescribeServicingExit(fileName, process.ExitCode, output);
                 }
                 catch (Exception ex)
                 {
-                    return (false, $"{LanguageService.T("HealthSvc_ErrorPrefix")}{ex.Message}");
+                    return new ServicingResult(ServicingOutcome.Failed, $"{LanguageService.T("HealthSvc_ErrorPrefix")}{ex.Message}");
                 }
-            });
+            }, ct: ct);
 
-        private static async Task<string> RunPowerShellScriptAsync(string script)
+        internal static string NativeServicingPath(string fileName, string systemDirectory, bool is64BitOs, bool is64BitProcess)
         {
-            // ΑΣΦΑΛΕΙΑ: -EncodedCommand αντί για script στο %TEMP% (βλ. PowerShellArgs).
-            var scriptFile = PowerShellArgs.Fits(script) ? null : SecureStorage.NewPrivateTempFile("pshealth", ".ps1");
-            if (scriptFile != null) File.WriteAllText(scriptFile, script);
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = scriptFile == null ? PowerShellArgs.Command(script) : $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptFile}\"",
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    StandardOutputEncoding = System.Text.Encoding.UTF8,
-                };
-                using var process = Process.Start(psi);
-                if (process == null) return "";
-                var output = await process.StandardOutput.ReadToEndAsync();
-                await process.WaitForExitAsync();
-                return output;
-            }
-            finally
-            {
-                if (scriptFile != null) { try { File.Delete(scriptFile); } catch { } }
-            }
+            if (fileName is not ("sfc.exe" or "Dism.exe" or "chkdsk.exe")) throw new ArgumentException("Unknown servicing executable.", nameof(fileName));
+            var directory = is64BitOs && !is64BitProcess
+                ? Path.Combine(Path.GetDirectoryName(systemDirectory)!, "Sysnative")
+                : systemDirectory;
+            return Path.Combine(directory, fileName);
         }
+
+        internal static ServicingResult DescribeServicingExit(string fileName, int exitCode, string output)
+        {
+            // A successful DISM transaction requiring restart must not chain SFC.
+            // CHKDSK can schedule an offline check rather than complete it now;
+            // the command exit alone does not verify the disk or a scheduled run.
+            var outcome = exitCode == 3010 && string.Equals(fileName, "Dism.exe", StringComparison.OrdinalIgnoreCase)
+                ? ServicingOutcome.RestartRequired
+                : string.Equals(fileName, "chkdsk.exe", StringComparison.OrdinalIgnoreCase) && exitCode is 0 or 1
+                    ? ServicingOutcome.Unconfirmed
+                    : exitCode == 0 ? ServicingOutcome.Completed : ServicingOutcome.Failed;
+            var detail = outcome == ServicingOutcome.RestartRequired ? " [ERROR_SUCCESS_REBOOT_REQUIRED]" : "";
+            // Put exit evidence first so the existing bounded message box never
+            // truncates it away behind lengthy servicing output.
+            return new ServicingResult(outcome, "Exit code: " + exitCode + detail + Environment.NewLine + output);
+        }
+
+        internal static async Task<string> ReadBoundedOutputAsync(TextReader reader, int limit = 32768)
+        {
+            if (limit < 1 || limit > 65536) throw new ArgumentOutOfRangeException(nameof(limit));
+            // Mutation clients retain the bounded display prefix, but never
+            // cancel or terminate a running servicing transaction.
+            var result = await BoundedProcessOutput.ReadAsync(reader, limit, System.Threading.CancellationToken.None)
+                .ConfigureAwait(false);
+            return result.Exceeded ? result.Text + "\n[Output truncated]" : result.Text;
+        }
+
     }
 }

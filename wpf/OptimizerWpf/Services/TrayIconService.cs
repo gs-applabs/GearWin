@@ -16,6 +16,8 @@ namespace OptimizerWpf.Services
     public static class TrayIconService
     {
         private static NotifyIcon? _icon;
+        private static System.Drawing.Icon? _ownedIcon;
+        private static ContextMenuStrip? _menu;
         private static TrayPopupWindow? _popup;
         private static DateTime _popupClosedAt = DateTime.MinValue;
         private static Window? _mainWindow;
@@ -33,8 +35,23 @@ namespace OptimizerWpf.Services
         public static bool IsExiting { get; private set; }
 
         // Πραγματική έξοδος (το X του παραθύρου απλώς κρύβει στο tray) - tray μενού ΚΑΙ κλασικό μενού.
+        internal static bool TryExitForUpdate(Action launch)
+        {
+            if (IsExiting || !GearWinCore.TryLaunchAndStop(launch)) return false;
+            IsExiting = true;
+            System.Windows.Application.Current.Shutdown();
+            return true;
+        }
+
         public static void ExitApplication()
         {
+            if (!GearWinCore.TryStopWhenSafe())
+            {
+                var message = LanguageService.T("Tray_ExitBusy");
+                StatusService.Report(message);
+                ShowNotificationBalloon("GearWin", message);
+                return;
+            }
             IsExiting = true;
             System.Windows.Application.Current.Shutdown();
         }
@@ -50,10 +67,13 @@ namespace OptimizerWpf.Services
         // κουμπί ✕ ή από τις Ρυθμίσεις Εμφάνισης.
         public static void Start(Window mainWindow)
         {
+            mainWindow.Dispatcher.VerifyAccess();
+            if (_icon != null) return;
+            IsExiting = false;
             _mainWindow = mainWindow;
-            var appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+            _ownedIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 
-            var menu = new ContextMenuStrip();
+            var menu = _menu = new ContextMenuStrip();
             _openMainItem = new ToolStripMenuItem(LanguageService.T("Tray_OpenMain"), null, (_, _) => RestoreMainWindow());
             menu.Items.Add(_openMainItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -64,7 +84,7 @@ namespace OptimizerWpf.Services
             // ΝΕΟ - ρητό αίτημα χρήστη: "θα είναι χρηστικό εκεί ή να έχει δικό του ξεχωριστό μενού" -
             // και τα δύο: κύρια πρόσβαση μέσω global hotkey (Win+Shift+V, βλ. App.xaml.cs), ΚΑΙ εδώ ως
             // εναλλακτική για όποιον προτιμά το ποντίκι.
-            _clipboardHistoryItem = new ToolStripMenuItem(LanguageService.T("Clipboard_Title"), null, (_, _) => mainWindow.Dispatcher.Invoke(() => new Views.ClipboardHistoryWindow().Show()));
+            _clipboardHistoryItem = new ToolStripMenuItem(LanguageService.T("Clipboard_Title"), null, (_, _) => mainWindow.Dispatcher.Invoke(() => Views.ClipboardHistoryWindow.ShowFor()));
             menu.Items.Add(_clipboardHistoryItem);
             _guideItem = new ToolStripMenuItem(LanguageService.T("Guide_MenuItem"), null, (_, _) => ShowFromTray(m => Views.StartupGuideCoordinator.ShowWelcome(m)));
             menu.Items.Add(_guideItem);
@@ -79,7 +99,7 @@ namespace OptimizerWpf.Services
 
             _icon = new NotifyIcon
             {
-                Icon = appIcon,
+                Icon = _ownedIcon,
                 Text = "GearWin - Complete PC Care",
                 Visible = true,
                 ContextMenuStrip = menu,
@@ -90,7 +110,13 @@ namespace OptimizerWpf.Services
             // παρακάτω) εκτελεί ό,τι ενέργεια όρισε ο καλών (π.χ. άνοιγμα της καρτέλας Βελτιστοποίηση
             // για ενημερώσεις εφαρμογών/οδηγών, ή απευθείας οι Ρυθμίσεις Windows Update για τις OS
             // ενημερώσεις - βλ. UpdateNotificationService.RunCheckAsync).
-            _icon.BalloonTipClicked += (_, _) => _balloonClickAction?.Invoke();
+            _icon.BalloonTipClicked += (_, _) =>
+            {
+                var action = _balloonClickAction;
+                _balloonClickAction = null;
+                action?.Invoke();
+            };
+            _icon.BalloonTipClosed += (_, _) => _balloonClickAction = null;
 
             // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "κάποια elements μένουν στην προηγούμενη γλώσσα μέχρι το
             // κλείσιμο και άνοιγμα ξανά") - το ContextMenuStrip είναι WinForms, εντελώς έξω από τον
@@ -127,31 +153,38 @@ namespace OptimizerWpf.Services
 
         private static void ToggleWidget()
         {
-            if (DesktopWidgetService.IsRunning) { DesktopWidgetService.Stop(persistDisabled: true); return; }
-            DesktopWidgetService.Start();
-            AppSettingsService.Current.DesktopWidgetEnabled = true;
+            AppSettingsService.Current.DesktopWidgetEnabled = !DesktopWidgetService.IsRunning;
             AppSettingsService.Save();
+            CoreFeatureLifecycle.Apply();
         }
 
         private static async System.Threading.Tasks.Task RunQuickCleanAsync()
         {
-            if (_quickCleanMenuItem == null || _icon == null) return;
-            _quickCleanMenuItem.Enabled = false;
-            _icon.Text = LanguageService.T("Tray_QuickCleanRunning");
+            var item = _quickCleanMenuItem;
+            var icon = _icon;
+            if (item == null || icon == null || !item.Enabled) return;
+            item.Enabled = false;
+            icon.Text = SafeTooltip(LanguageService.T("Tray_QuickCleanRunning"));
             try
             {
-                var items = await QuickCleanService.ScanAsync();
-                var keys = items.Where(i => i.Recommended).Select(i => i.Key).ToList();
-                var freed = await QuickCleanService.CleanAsync(keys);
-                ImpactTrackingService.RecordBytesFreed(freed);
-                _icon.ShowBalloonTip(4000, "GearWin - Complete PC Care",
+                var freed = await SystemMaintenanceService.QuickCleanAsync();
+                if (!ReferenceEquals(icon, _icon)) return;
+                icon.ShowBalloonTip(4000, "GearWin - Complete PC Care",
                     $"{LanguageService.T("Tray_QuickCleanDonePrefix")}{QuickCleanService.FormatSize(freed)}", ToolTipIcon.Info);
             }
-            catch { /* ένα exception εδώ (handler WinForms μενού, εκτός WPF Dispatcher) θα τερμάτιζε την εφαρμογή */ }
+            catch (Exception ex)
+            {
+                if (ReferenceEquals(icon, _icon))
+                    icon.ShowBalloonTip(4000, "GearWin - Complete PC Care",
+                        ex.Message, ToolTipIcon.Warning);
+            }
             finally
             {
-                _icon.Text = "GearWin - Complete PC Care";
-                _quickCleanMenuItem.Enabled = true;
+                if (ReferenceEquals(icon, _icon) && ReferenceEquals(item, _quickCleanMenuItem))
+                {
+                    icon.Text = "GearWin - Complete PC Care";
+                    item.Enabled = true;
+                }
             }
         }
 
@@ -165,6 +198,9 @@ namespace OptimizerWpf.Services
         // onClick=null πέφτει πίσω στο άνοιγμα της καρτέλας Βελτιστοποίηση (προεπιλογή αρχικά για
         // εφαρμογές/οδηγούς, το όνομα της μεθόδου έμεινε γενικό μόλις προστέθηκε η ειδοποίηση δίσκου).
         private static Action? _balloonClickAction;
+
+        internal static string SafeTooltip(string value) => value.Length <= 63 ? value :
+            value[..(char.IsHighSurrogate(value[62]) ? 62 : 63)];
 
         public static void ShowNotificationBalloon(string title, string text, Action? onClick = null)
         {
@@ -191,10 +227,13 @@ namespace OptimizerWpf.Services
 
         private static void TogglePopup()
         {
-            if (_popup is { IsVisible: true })
+            if (IsExiting || _icon is null || _mainWindow is null) return;
+
+            // WPF can dispatch Closed synchronously during Show/Close/activation.
+            // Keep a stable local reference and let only its own Closed handler clear ownership.
+            if (_popup is { } existing)
             {
-                _popup.Close();
-                _popup = null;
+                if (existing.IsVisible) existing.Close();
                 return;
             }
 
@@ -202,10 +241,19 @@ namespace OptimizerWpf.Services
             // οπότε το ίδιο κλικ το ξανάνοιγε αμέσως (άνοιγε/έκλεινε σε βρόχο αντί να κλείνει). Αγνοούμε κλικ αμέσως μετά το κλείσιμο.
             if ((DateTime.UtcNow - _popupClosedAt).TotalMilliseconds < 400) return;
 
-            _popup = new TrayPopupWindow();
-            _popup.Closed += (_, _) => { _popup = null; _popupClosedAt = DateTime.UtcNow; };
-            _popup.Show();
-            _popup.Activate();
+            var popup = new TrayPopupWindow();
+            _popup = popup;
+            popup.Closed += (_, _) =>
+            {
+                if (!ReferenceEquals(_popup, popup)) return;
+                _popup = null;
+                _popupClosedAt = DateTime.UtcNow;
+            };
+            popup.Show();
+            // Show may synchronously trigger Deactivated -> Close -> Closed.
+            // Do not activate a closed window or one no longer owned by this service.
+            if (ReferenceEquals(_popup, popup) && popup.IsVisible)
+                popup.Activate();
         }
 
         private static void RestoreMainWindow()
@@ -219,8 +267,32 @@ namespace OptimizerWpf.Services
         public static void Stop()
         {
             LanguageService.Changed -= ApplyLanguage;
-            _popup?.Close();
-            if (_icon != null) { _icon.Visible = false; _icon.Dispose(); _icon = null; }
+            var popup = _popup;
+            var icon = _icon;
+            var menu = _menu;
+            var image = _ownedIcon;
+            _popup = null;
+            _icon = null;
+            _menu = null;
+            _ownedIcon = null;
+            _mainWindow = null;
+            _balloonClickAction = null;
+            _widgetMenuItem = _quickCleanMenuItem = _openMainItem = _healthCheckItem =
+                _clipboardHistoryItem = _exitItem = _guideItem = _suiteItem = null;
+            try { popup?.Close(); }
+            catch (InvalidOperationException) { }
+            finally
+            {
+                try
+                {
+                    if (icon != null) { icon.Visible = false; icon.ContextMenuStrip = null; icon.Dispose(); }
+                }
+                finally
+                {
+                    try { menu?.Dispose(); }
+                    finally { image?.Dispose(); }
+                }
+            }
         }
     }
 }
