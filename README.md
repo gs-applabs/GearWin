@@ -41,12 +41,12 @@
 
 For the newest installer always use [latest published release](https://github.com/gs-applabs/GearWin/releases/latest). Version-specific links below are retained as reference. / Για τη νεότερη έκδοση χρησιμοποίησε τον σύνδεσμο τελευταίας δημοσιευμένης έκδοσης.
 
-- **Installer:** [GearWin-Setup-7.0.0.exe](https://github.com/gs-applabs/GearWin/releases/download/v7.0.0/GearWin-Setup-7.0.0.exe) · [SHA-256](https://github.com/gs-applabs/GearWin/releases/download/v7.0.0/GearWin-Setup-7.0.0.exe.sha256)
+- **Installer:** [GearWin-Setup-7.1.0.3.exe](https://github.com/gs-applabs/GearWin/releases/download/v7.1.0.3/GearWin-Setup-7.1.0.3.exe) · [SHA-256](https://github.com/gs-applabs/GearWin/releases/download/v7.1.0.3/GearWin-Setup-7.1.0.3.exe.sha256)
 - **Requirements / Απαιτήσεις:** Windows 11 x64 · self-contained .NET 11 installer.
-- **What's new / Νέα έκδοση:** System backup, migration tools and offline Linux Live imaging. / Αντίγραφα συστήματος, εργαλεία μεταφοράς και offline απεικόνιση.
+- **What's new / Νέα έκδοση:** Shared maintenance status, safe Fix All, verified update admission, recovery and migration, per-feature ViVeTool readback, responsive password retry and approved installer intro. / Ενιαία κατάσταση εργασιών, ασφαλές Fix All, επαληθευμένες ενημερώσεις, ανάκτηση και μεταφορά, ViVeTool, απόκριση διαλόγου κωδικού και εγκεκριμένο intro.
 - **Known limits / Όρια:** Physical hardware, cloned Windows boot and full restore have not been verified. / Δεν έχει επαληθευτεί πλήρης επαναφορά ή εκκίνηση κλωνοποιημένων Windows σε πραγματικό υλικό.
 
-See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v7.0.0) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
+See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.0.3) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
 
 ---
 
@@ -65,7 +65,7 @@ See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v
 
 **[Latest published release / Τελευταία δημοσιευμένη έκδοση](https://github.com/gs-applabs/GearWin/releases/latest)** · [Visual showcase / Οπτική παρουσίαση](docs/SHOWCASE.md) · [FAQ / Συχνές ερωτήσεις](docs/GS-APP-LABS-FAQ.md) · [Report an issue](https://github.com/gs-applabs/GearWin/issues/new/choose)
 
-Development branch 7.1.0: .NET 11 and recovery validation are in progress. Published release and development snapshots are distinct. / Η υπό ανάπτυξη έκδοση 7.1.0 δεν αποτελεί ακόμη τελική έκδοση.
+Published 7.1.0.3 uses .NET 11; the 7.5.0 development lane now targets .NET 10 LTS. No new release or migration acceptance is claimed. / Η δημοσιευμένη 7.1.0.3 χρησιμοποιεί .NET 11· η υπό ανάπτυξη 7.5.0 στοχεύει πλέον .NET 10 LTS, χωρίς νέα δημοσίευση.
 
 ## Περιεχόμενα / Contents
 

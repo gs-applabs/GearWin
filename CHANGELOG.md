@@ -7,6 +7,7 @@ available inside the app itself, via Help/Instructions → the "Version History"
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased — 7.5.0-dev.1
+- Retarget development to .NET 10 LTS; retain reviewed 7.1.0.3 functionality. Runtime-major upgrade replaces incoming packaged files rather than retaining newer .NET 11 DLLs. Native verification pending.
 - Target version advanced from 7.3.0 to 7.5.0; development only, not a published or fully certified release.
 - Skin-specific shortcuts support persisted hide/restore and ordering; disk drilldown supports keyboard Enter. Native acceptance remains pending.
 - Security overview distinguishes unavailable antivirus observations from confirmed active or disabled protection.
