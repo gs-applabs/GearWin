@@ -42,7 +42,21 @@ namespace OptimizerWpf.Views
             _activity?.EndParts(parts);
         }
 
-        private void Toast(string text) => (Window.GetWindow(this) as MainWindow)?.ShowToast(text);
+        private void Toast(string text)
+        {
+            try { (Window.GetWindow(this) as MainWindow)?.ShowToast(text); }
+            catch (Exception ex) { Trace.TraceWarning("Report notification: " + ex.GetType().Name); }
+        }
+
+        // Opening Explorer is optional presentation, not part of the save.
+        private static void RevealSavedFile(string path)
+        {
+            try
+            {
+                using var explorer = Process.Start(new ProcessStartInfo(SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex) { Trace.TraceWarning("Report reveal: " + ex.GetType().Name); }
+        }
 
         private async void BtnSummaryTxt_Click(object sender, RoutedEventArgs e) => await ExportSummaryAsync("txt");
         private async void BtnSummaryPdf_Click(object sender, RoutedEventArgs e) => await ExportSummaryAsync("pdf");
@@ -59,8 +73,8 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await Task.Run(() => SystemReportService.Save(path, content));
-                using var explorer = Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 Complete("Center_ReportSaved", path);
+                RevealSavedFile(path);
             }
             catch (Exception ex) { Fail("Center_ReportFailed", ex); }
             finally { SetBusy(false); }
@@ -104,8 +118,8 @@ namespace OptimizerWpf.Views
                 var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"GearWin_ProblemReport_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 await ProblemReportService.CreateAsync(path, version);
-                using var explorer = Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 Complete("Reports_ProblemBundleDone", path);
+                RevealSavedFile(path);
             }
             catch (Exception ex) { Fail(ex); }
             finally { SetBusy(false); }

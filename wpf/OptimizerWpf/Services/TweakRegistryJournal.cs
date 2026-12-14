@@ -236,7 +236,13 @@ internal static class TweakRegistryJournal
         }
         if (snapshot.Applied != target || !snapshot.CanRestore(current))
             throw new InvalidOperationException("Registry value or tweak definition changed externally; journal retained.");
-        if (Current(tweak) != current) throw new IOException("Registry changed during backup.");
+        if (Current(tweak) != current)
+        {
+            // Confirmed conflict before the first write: never claim ownership
+            // of the new external value through a fresh, unwritten journal.
+            if (created) File.Delete(path);
+            throw new IOException("Registry changed during backup.");
+        }
         if (current != target)
             ApplyWithRecovery(current, target, () => Current(tweak), value => Write(tweak, value),
                 () => { if (created) File.Delete(path); });

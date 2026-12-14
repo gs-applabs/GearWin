@@ -49,6 +49,31 @@ public class PowerIndexJournalTests
         else Assert.Same(original, failure);
     }
 
+    [Theory]
+    [InlineData(0, 1u, 2u, true)]
+    [InlineData(0, 0u, 2u, false)]
+    [InlineData(1, 0u, 2u, true)]
+    [InlineData(1, 0u, 0u, false)]
+    [InlineData(2, 0u, 0u, true)]
+    public void UnwrittenPowerMembersCannotBeClaimedByRecovery(int prefix, uint ac, uint dc, bool expected)
+    {
+        var spec = PowerIndexSpec.Pcie;
+        var state = new PowerIndexSnapshot(spec.Id, Scheme, 1u, 2u, prefix);
+        Assert.Equal(expected, state.CanChange(spec, Scheme, new PowerIndices(ac, dc)));
+        Assert.False((state with { Attempted = 3 }).IsValid(spec, Scheme));
+        Assert.False((state with { Attempted = -1 }).IsValid(spec, Scheme));
+    }
+
+    [Fact]
+    public void SingleDcMemberRequiresItsOwnAdmission()
+    {
+        var spec = PowerIndexSpec.Threshold;
+        var state = new PowerIndexSnapshot(spec.Id, Scheme, null, 20, 0);
+        Assert.False(state.CanChange(spec, Scheme, new PowerIndices(null, 0)));
+        Assert.True((state with { Attempted = 1 }).CanChange(spec, Scheme, new PowerIndices(null, 0)));
+        Assert.False((state with { Attempted = 2 }).IsValid(spec, Scheme));
+    }
+
     [Fact]
     public void SnapshotCannotRestoreIntoAnotherPlanOrSetting()
     {

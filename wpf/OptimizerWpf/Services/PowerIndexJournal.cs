@@ -20,17 +20,20 @@ internal sealed record PowerIndexSpec(string Id, Guid Subgroup, Guid Setting, bo
 
 internal sealed record PowerIndices(uint? Ac, uint Dc);
 
-internal sealed record PowerIndexSnapshot(string Id, Guid Scheme, uint? OriginalAc, uint OriginalDc)
+internal sealed record PowerIndexSnapshot(string Id, Guid Scheme, uint? OriginalAc, uint OriginalDc, int? Attempted = null)
 {
     internal PowerIndices Original => new(OriginalAc, OriginalDc);
     internal bool IsValid(PowerIndexSpec spec, Guid scheme) => scheme != Guid.Empty &&
-        Scheme == scheme && Id == spec.Id && spec.Accepts(Original) && Original != spec.Target;
+        Scheme == scheme && Id == spec.Id && spec.Accepts(Original) && Original != spec.Target &&
+        (Attempted == null || Attempted >= 0 && Attempted <= (spec.Both ? 2 : 1));
+
+    internal int Admitted(PowerIndexSpec spec) => Attempted ?? (spec.Both ? 2 : 1);
 
     // Partial application/rollback is recoverable, but external values are not overwritten.
     internal bool CanChange(PowerIndexSpec spec, Guid scheme, PowerIndices current) =>
         IsValid(spec, scheme) && spec.Accepts(current) &&
-        (current.Ac == OriginalAc || current.Ac == spec.Target.Ac) &&
-        (current.Dc == OriginalDc || current.Dc == spec.Target.Dc);
+        (current.Ac == OriginalAc || (spec.Both && Admitted(spec) >= 1 && current.Ac == spec.Target.Ac)) &&
+        (current.Dc == OriginalDc || (Admitted(spec) >= (spec.Both ? 2 : 1) && current.Dc == spec.Target.Dc));
 }
 
 internal static class PowerIndexJournal
@@ -76,9 +79,15 @@ internal static class PowerIndexJournal
             throw new IOException("Power setting write not verified; journal retained.");
     }
 
-    private static void Write(PowerIndexSpec spec, Guid scheme, PowerIndices current, PowerIndices target)
+    private static void Write(PowerIndexSpec spec, Guid scheme, PowerIndices current, PowerIndices target,
+        Action<int, bool, uint>? admit = null)
     {
-        if (spec.Both) WriteOne(spec, scheme, true, current.Ac!.Value, target.Ac!.Value);
+        if (spec.Both)
+        {
+            admit?.Invoke(1, true, current.Ac!.Value);
+            WriteOne(spec, scheme, true, current.Ac!.Value, target.Ac!.Value);
+        }
+        admit?.Invoke(spec.Both ? 2 : 1, false, current.Dc);
         WriteOne(spec, scheme, false, current.Dc, target.Dc);
         AssertActive(scheme);
         // PowerModeService.SetPlan short-circuits on same plan; these changes
@@ -109,11 +118,12 @@ internal static class PowerIndexJournal
         bool Validate(PowerIndexSnapshot state) => state.IsValid(spec, scheme);
         var snapshot = ProtectedOperationJournal.Read<PowerIndexSnapshot>(path, Validate);
         var current = Read(spec, scheme);
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             if (!enable) throw new IOException("No verified original power setting on this plan.");
             if (current == spec.Target) return;
-            snapshot = new PowerIndexSnapshot(spec.Id, scheme, current.Ac, current.Dc);
+            snapshot = new PowerIndexSnapshot(spec.Id, scheme, current.Ac, current.Dc, Attempted: 0);
             ProtectedOperationJournal.Save(path, snapshot, Validate);
         }
         if (!snapshot.CanChange(spec, scheme, current))
@@ -124,16 +134,48 @@ internal static class PowerIndexJournal
             File.Delete(path);
             return;
         }
-        // A failed activation must attempt to restore the admitted pre-call
-        // state. Never overwrite external values or change another scheme.
-        ApplyWithRollback(() => Write(spec, scheme, current, spec.Target), () =>
+        // Recheck the full observation after creating the snapshot. No native
+        // write has happened yet; only a newly created journal may be removed.
+        AssertActive(scheme);
+        if (Read(spec, scheme) != current)
         {
+            if (created) File.Delete(path);
+            throw new IOException("Power setting changed during backup.");
+        }
+        var state = snapshot;
+        var beforeCall = snapshot;
+        bool checkpointUncertain = false;
+        void Admit(int prefix, bool ac, uint expected)
+        {
+            if (state.Admitted(spec) >= prefix) return;
+            AssertActive(scheme);
+            if (ReadOne(spec, scheme, ac) != expected)
+                throw new IOException("Power setting changed before admission.");
+            checkpointUncertain = true;
+            bool accepted = PowerModeService.TryAdmitStep(prefix, count =>
+            {
+                state = state with { Attempted = count };
+                ProtectedOperationJournal.Save(path, state, Validate, replace: true);
+            }, () =>
+            {
+                AssertActive(scheme);
+                return ReadOne(spec, scheme, ac) == expected;
+            });
+            checkpointUncertain = false;
+            if (!accepted) throw new IOException("Power setting changed after checkpoint; unwritten member excluded.");
+        }
+        ApplyWithRollback(() => Write(spec, scheme, current, spec.Target, Admit), () =>
+        {
+            if (checkpointUncertain)
+                throw new IOException("Power index checkpoint uncertain; journal retained.");
             AssertActive(scheme);
             var observed = Read(spec, scheme);
-            if (!snapshot.CanChange(spec, scheme, observed))
+            if (!state.CanChange(spec, scheme, observed))
                 throw new IOException("Power setting changed externally; journal retained.");
             Write(spec, scheme, observed, current);
-            if (current == snapshot.Original) File.Delete(path);
+            if (created && current == state.Original) File.Delete(path);
+            else if (state != beforeCall)
+                ProtectedOperationJournal.Save(path, beforeCall, Validate, replace: true);
         });
     }
 
