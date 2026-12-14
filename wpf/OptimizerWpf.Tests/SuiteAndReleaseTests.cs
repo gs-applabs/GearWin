@@ -264,6 +264,38 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void RejectsAmbiguousOrNonCanonicalCatalogueIdentity()
+        {
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"schema\": 1", "\"schema\": 1, \"schema\": 1"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"id\": \"a\"", "\"id\": \"a\", \"id\": \"b\""), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"owner\": \"gs-applabs\"", "\"owner\": 1"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("2026-10-23", "not-a-date"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"Aapp\"", "\"Aapp\\n\""), out _));
+        }
+
+        [Fact]
+        public async Task DelayedCatalogueCannotReplaceNewerCache()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gwcat_race_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var path = Path.Combine(dir, "suite-apps.cache.json");
+                var newer = Good.Replace("2026-10-23", "2099-01-02");
+                var older = Good.Replace("2026-10-23", "2099-01-01");
+                var handler = new FakeHandler(_ =>
+                {
+                    File.WriteAllText(path, newer);
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(older) };
+                });
+                var result = await SuiteCatalogService.LoadAsync(dir, handler);
+                Assert.Equal("2099-01-02", result.Catalog.Updated);
+                Assert.Equal(newer, File.ReadAllText(path));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
         public void RejectsOversize()
         {
             var big = Good.Replace("\"t\"", "\"" + new string('x', SuiteCatalogService.MaxBytes + 10) + "\"");
@@ -887,6 +919,8 @@ namespace OptimizerWpf.Tests
         [InlineData("newscrawler", "v0.31.0", "OpsisNewsCrawler-Setup.exe", 13527888L, "4718cb73af484d9728e9dfe63a2d240fa1745858cad998c85fdcf660d3cf71e3")]
         [InlineData("chronikologio", "v1.2.1", "ChronikologioSetup.exe", 416112442L, "5eb58e0e668388b20cf31b7776dd55410583c207df3126b86c0001ebdc52f178")]
         [InlineData("gearwin", "v7.1.0.2", "GearWin-Setup-7.1.0.2.exe", 101403953L, "56119d1091e9d5fc43cf5615dda2c717fc23ed7ce16972e8ac0988b9e4cb007a")]
+        [InlineData("gearwin", "v7.1.0.3", "GearWin-Setup-7.1.0.3.exe", 101424041L, "f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b")]
+        [InlineData("chronikologio", "v2.0.0", "ChronikologioSetup.exe", 226745720L, "21df61f7e16f0e27e1576b36d2da36116171c944a8ee4d3f2dc0ae7a56ab90c6")]
         [InlineData("kombos", "v4.9.9", "KombosSetup-4.9.9.exe", 3304703L, "2fac2d8132c5115a6475d5ce2fde598142a57cf6f2380113505ec75b1009f39c")]
         [InlineData("mediasuite", "v2.4.2", "OpsisMediaSuite-Setup-2.4.2.exe", 83905997L, "2e82a1b3bcf5bdc2e80c88bff29b691fda03a6d2f288ba1cde3bc419cbe5ad6c")]
         public async Task PublishedSuiteAssetContractsResolveThroughExistingCatalogue(

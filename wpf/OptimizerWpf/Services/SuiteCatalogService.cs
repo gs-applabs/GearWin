@@ -44,9 +44,10 @@ namespace OptimizerWpf.Services
         // τα GitHub release assets ανακατευθύνονται εδώ (ο έλεγχος SHA-256 ισχύει ούτως ή άλλως)
         private static readonly string[] RedirectHosts = { "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
 
-        private static readonly Regex IdRegex = new("^[a-z0-9][a-z0-9_-]{0,31}$", RegexOptions.Compiled);
-        private static readonly Regex RepoRegex = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", RegexOptions.Compiled);
-        private static readonly Regex AssetNameRegex = new(@"^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$", RegexOptions.Compiled);
+        private static readonly Regex IdRegex = new(@"\A[a-z0-9][a-z0-9_-]{0,31}\z", RegexOptions.Compiled);
+        private static readonly Regex RepoRegex = new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z", RegexOptions.Compiled);
+        private static readonly Regex AssetNameRegex = new(@"\A[A-Za-z0-9][A-Za-z0-9._ -]{0,119}\z", RegexOptions.Compiled);
+        private static readonly object CacheGate = new();
 
         public static bool IsAllowedUrl(string? url, bool allowRedirectHosts = false)
         {
@@ -68,10 +69,16 @@ namespace OptimizerWpf.Services
                 using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16, AllowTrailingCommas = true });
                 var root = doc.RootElement;
                 if (root.ValueKind != JsonValueKind.Object) { error = "not-object"; return null; }
+                if (!UniqueFields(root)) { error = "duplicate-field"; return null; }
                 if (!root.TryGetProperty("schema", out var sch) || sch.ValueKind != JsonValueKind.Number || !sch.TryGetInt32(out var schema) || schema != 1)
                 { error = "schema"; return null; }
                 var owner = Str(root, "owner");
-                if (owner != null && !IsKnownOwner(owner)) { error = "owner"; return null; }
+                if (root.TryGetProperty("owner", out _) && !IsKnownOwner(owner)) { error = "owner"; return null; }
+                var updated = Str(root, "updated");
+                if (root.TryGetProperty("updated", out _) &&
+                    !DateOnly.TryParseExact(updated, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out _))
+                { error = "updated"; return null; }
                 if (!root.TryGetProperty("apps", out var apps) || apps.ValueKind != JsonValueKind.Array) { error = "apps"; return null; }
                 var list = new List<SuiteApp>();
                 var ids = new HashSet<string>();
@@ -79,12 +86,22 @@ namespace OptimizerWpf.Services
                 {
                     if (list.Count >= MaxApps) break;
                     var app = ParseApp(a);
-                    if (app != null && ids.Add(app.Id)) list.Add(app);
+                    if (app == null) continue;
+                    if (!ids.Add(app.Id)) { error = "duplicate-app"; return null; }
+                    list.Add(app);
                 }
                 if (list.Count == 0) { error = "no-valid-apps"; return null; }
-                return new SuiteCatalog(schema, Str(root, "updated") ?? "", list);
+                return new SuiteCatalog(schema, updated ?? "", list);
             }
             catch (JsonException) { error = "malformed"; return null; }
+        }
+
+        private static bool UniqueFields(JsonElement e)
+        {
+            if (e.ValueKind == JsonValueKind.Array) return e.EnumerateArray().All(UniqueFields);
+            if (e.ValueKind != JsonValueKind.Object) return true;
+            var fields = new HashSet<string>(StringComparer.Ordinal);
+            return e.EnumerateObject().All(p => fields.Add(p.Name) && UniqueFields(p.Value));
         }
 
         private static string? Str(JsonElement e, string name) =>
@@ -101,7 +118,7 @@ namespace OptimizerWpf.Services
             if (pattern == null || pattern.Length > 120) return null;
             try { _ = new Regex(pattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(50)); } catch (ArgumentException) { return null; }
             var checksum = Str(a, "checksumAsset");
-            if (checksum != null && !AssetNameRegex.IsMatch(checksum)) return null;
+            if (checksum != null && (!AssetNameRegex.IsMatch(checksum) || !SuiteInstallerService.IsPlainFileName(checksum))) return null;
             var paths = new List<string>();
             if (a.TryGetProperty("paths", out var pa) && pa.ValueKind == JsonValueKind.Array)
                 foreach (var p in pa.EnumerateArray())
@@ -143,6 +160,21 @@ namespace OptimizerWpf.Services
 
         private static string CachePath(string dir) => Path.Combine(dir, "suite-apps.cache.json");
 
+        private static SuiteCatalog? ReadCache(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (stream.Length > MaxBytes) return null;
+                using var reader = new BinaryReader(stream);
+                var bytes = reader.ReadBytes(MaxBytes + 1);
+                if (bytes.Length > MaxBytes) return null;
+                int offset = bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
+                return Parse(new UTF8Encoding(false, true).GetString(bytes, offset, bytes.Length - offset), out _);
+            }
+            catch { return null; }
+        }
+
         // Επιστρέφει τον πιο πρόσφατο έγκυρο κατάλογο (ενσωματωμένος / cache / ζωντανός, με βάση το πεδίο "updated"· σε ισοπαλία κερδίζει ο
         // ενσωματωμένος που έχει ελεγχθεί κατά το build). `fetched` = true αν έγινε πραγματική λήψη τώρα.
         public static async Task<(SuiteCatalog Catalog, bool Live, string Source)> LoadAsync(
@@ -154,14 +186,8 @@ namespace OptimizerWpf.Services
             var best = LoadEmbedded();
             var source = "embedded";
 
-            SuiteCatalog? cached = null;
             var cachePath = CachePath(cacheDir);
-            try
-            {
-                if (File.Exists(cachePath) && new FileInfo(cachePath).Length <= MaxBytes)
-                    cached = Parse(File.ReadAllText(cachePath), out _);
-            }
-            catch { }
+            var cached = ReadCache(cachePath);
             if (cached != null && string.CompareOrdinal(cached.Updated, best.Updated) > 0) { best = cached; source = "cache"; }
 
             var fresh = false;
@@ -182,9 +208,17 @@ namespace OptimizerWpf.Services
                 {
                     // Keep the last known good catalogue if a stale server response arrives.
                     // Atomic replacement prevents a retired reader from seeing partial JSON.
-                    if (cached == null || string.CompareOrdinal(live.Updated, cached.Updated) >= 0)
+                    lock (CacheGate)
                     {
-                        try { Directory.CreateDirectory(cacheDir); AppSettingsService.WriteIfChanged(cachePath, json, null); } catch { }
+                        // Re-read after the network wait; another request may
+                        // have published a newer catalogue in the meantime.
+                        var latestCache = ReadCache(cachePath);
+                        if (latestCache != null && string.CompareOrdinal(latestCache.Updated, best.Updated) > 0)
+                        { best = latestCache; source = "cache"; }
+                        if (latestCache == null || string.CompareOrdinal(live.Updated, latestCache.Updated) > 0)
+                        {
+                            try { Directory.CreateDirectory(cacheDir); AppSettingsService.WriteIfChanged(cachePath, json, null); } catch { }
+                        }
                     }
                     if (string.CompareOrdinal(live.Updated, best.Updated) > 0) { best = live; source = "live"; }
                     return (best, true, source);

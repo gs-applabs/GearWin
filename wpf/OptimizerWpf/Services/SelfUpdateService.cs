@@ -94,12 +94,18 @@ namespace OptimizerWpf.Services
 
         public static async Task<(SelfUpdateInfo? Info, string? Error)> CheckAsync(CancellationToken ct = default)
         {
+            var (info, key) = await CheckWithStatusAsync(ct);
+            return (info, key == null ? null : LanguageService.T(key));
+        }
+
+        internal static async Task<(SelfUpdateInfo? Info, string? ErrorKey)> CheckWithStatusAsync(CancellationToken ct = default)
+        {
             var result = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
-                return (null, LanguageService.T("Upd_MetaUnavailable"));
+                return (null, "Upd_MetaUnavailable");
             var info = ParseRelease(result.Release.Json);
-            if (info == null) return (null, LanguageService.T("Upd_NoInstaller"));
+            if (info == null) return (null, "Upd_NoInstaller");
             return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
 

@@ -207,27 +207,39 @@ namespace OptimizerWpf.Views
             BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
             BtnSelfUpdateNotes.Visibility = Visibility.Collapsed;
             TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
+            using var activity = StatusService.BeginKeyScope("SelfUpdate_Checking");
             try
             {
-                var (info, error) = await SelfUpdateService.CheckAsync(cancellation.Token);
+                var (info, error) = await SelfUpdateService.CheckWithStatusAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 _selfUpdate = info;
-                if (error != null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), error);
-                else if (info == null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
+                if (error != null)
+                {
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), LanguageService.T(error));
+                    activity.EndKey(error);
+                }
+                else if (info == null)
+                {
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
+                    activity.EndFormat("SelfUpdate_UpToDate", SelfUpdateService.Current.ToString());
+                }
                 else
                 {
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Available"), info.Version, SelfUpdateService.Current);
+                    activity.EndFormat("SelfUpdate_Available", info.Version.ToString(), SelfUpdateService.Current.ToString());
                     BtnSelfUpdateInstall.Visibility = Visibility.Visible;
                     BtnSelfUpdateNotes.Visibility = Visibility.Visible;
                 }
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                activity.EndKey("Err_Cancelled");
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (Exception ex)
             {
                 _selfUpdate = null;
+                activity.EndParts(UserError.StatusParts(ex));
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
             }
             finally
@@ -253,6 +265,7 @@ namespace OptimizerWpf.Views
             if (info.Sha256 == null || !AdminService.IsElevated)
             {
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_NoDigest");
+                StatusService.ReportKey("SelfUpdate_NoDigest");
                 BtnSelfUpdateNotes_Click(sender, e);
                 return;
             }
@@ -268,6 +281,7 @@ namespace OptimizerWpf.Views
             BtnSelfUpdateCheck.IsEnabled = false;
             BarSelfUpdate.Value = 0;
             BarSelfUpdate.Visibility = Visibility.Visible;
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Format("SelfUpdate_Downloading", "0"));
             try
             {
                 var progress = new Progress<double>(p =>
@@ -275,25 +289,37 @@ namespace OptimizerWpf.Views
                     if (_selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
                     BarSelfUpdate.Value = p;
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Downloading"), (int)Math.Round(p * 100));
+                    activity.UpdateParts(StatusService.Part.Format("SelfUpdate_Downloading", ((int)Math.Round(p * 100)).ToString()));
                 });
                 var path = await SelfUpdateService.DownloadAsync(info, progress, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
-                if (!TrayIconService.TryExitForUpdate(() => SelfUpdateService.LaunchInstallerAfterExit(path, info)))
+                if (!TrayIconService.TryExitForUpdate(() =>
+                {
+                    SelfUpdateService.LaunchInstallerAfterExit(path, info);
+                    // Process launch is verified; installation success is not.
+                    activity.EndKey("SelfUpdate_Installing");
+                }))
+                {
                     TxtSelfUpdateStatus.Text = LanguageService.T("Tray_ExitBusy");
+                    activity.EndKey("Tray_ExitBusy");
+                }
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                activity.EndKey("Err_Cancelled");
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (System.IO.InvalidDataException)
             {
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_HashMismatch");
+                activity.EndKey("SelfUpdate_HashMismatch");
             }
             catch (Exception ex)
             {
                 TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+                activity.EndParts(UserError.StatusParts(ex));
             }
             finally
             {
