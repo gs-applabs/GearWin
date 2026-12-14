@@ -259,6 +259,7 @@ namespace OptimizerWpf.Services
             units.Add(("AutoGameProfile", () => AutoGameProfileJournal.HasPending, AutoGameProfileJournal.Restore));
             units.Add(("PowerIndices", PowerIndexJournal.HasAnyJournal, PowerIndexJournal.RestoreAllOwned));
             units.Add(("PowerProfiles", PowerRestore.HasPendingTracked, PowerRestore.RestoreTrackedStrict));
+            units.Add(("ManualGaming", () => ManualGamingJournal.HasPending, ManualGamingJournal.RestoreAll));
             foreach (var name in SystemService.SafeServicesToOptimize.Keys)
             {
                 // Both SysMain modes use the dedicated schema-dispatch unit.

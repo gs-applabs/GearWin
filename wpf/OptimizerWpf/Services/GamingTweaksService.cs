@@ -52,23 +52,6 @@ namespace OptimizerWpf.Services
             return result.EndsWith(";") ? result : result + ";";
         }
 
-        private static string? ReadString(RegistryKey key, string name)
-        {
-            var raw = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            if (raw == null && !key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
-            if (raw is not string text || key.GetValueKind(name) != RegistryValueKind.String)
-                throw new InvalidOperationException("Unsupported gaming registry value type.");
-            return text;
-        }
-
-        private static void WriteString(RegistryKey key, string name, string? value)
-        {
-            if (ReadString(key, name) == value) return;
-            if (value == null) key.DeleteValue(name, false);
-            else key.SetValue(name, value, RegistryValueKind.String);
-            if (ReadString(key, name) != value) throw new InvalidOperationException("Gaming setting readback failed.");
-        }
-
         public static GpuPreference? ParseGpuPreference(string? value)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
@@ -107,12 +90,10 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                using var k = Registry.CurrentUser.CreateSubKey(GpuKey);
-                if (k == null) return false;
-                _ = GameProfileService.CanonicalExe(exePath);
                 if (pref.HasValue && !Enum.IsDefined(pref.Value)) return false;
-                WriteString(k, exePath, ReplaceOption(ReadString(k, exePath), "GpuPreference",
-                    pref == null || pref == GpuPreference.Auto ? null : ((int)pref.Value).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                ManualGamingJournal.Change(ManualGamingTarget.Gpu, exePath, current =>
+                    ManualGamingJournal.Text(ReplaceOption(current.Data, "GpuPreference",
+                        pref == null || pref == GpuPreference.Auto ? null : ((int)pref.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))));
                 return true;
             }
             catch { return false; }
@@ -128,12 +109,9 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                using var k = Registry.CurrentUser.CreateSubKey(LayersKey);
-                if (k == null) return false;
-                _ = GameProfileService.CanonicalExe(exePath);
-                var current = ReadString(k, exePath);
-                if (HasLayerFlag(current, DisableFso) == disabled) return true;
-                WriteString(k, exePath, SetLayerFlag(current, DisableFso, disabled));
+                ManualGamingJournal.Change(ManualGamingTarget.Fullscreen, exePath, current =>
+                    HasLayerFlag(current.Data, DisableFso) == disabled ? current :
+                        ManualGamingJournal.Text(SetLayerFlag(current.Data, DisableFso, disabled)));
                 return true;
             }
             catch { return false; }
@@ -147,31 +125,20 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static void WriteDword(RegistryKey hive, string path, string name, int value)
-        {
-            using var lease = UltimatePlanJournal.PowerLease();
-            if (name == "AutoGameModeEnabled") AutoGameProfileJournal.YieldToManualOwnerUnderPowerLease();
-            using var k = hive.CreateSubKey(path) ?? throw new InvalidOperationException(path);
-            var current = k.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            if (current != null && (current is not int || k.GetValueKind(name) != RegistryValueKind.DWord))
-                throw new InvalidOperationException("Unsupported gaming registry value type.");
-            if (current is int n && n == value) return;
-            k.SetValue(name, value, RegistryValueKind.DWord);
-            if (k.GetValue(name) is not int actual || actual != value)
-                throw new InvalidOperationException("Gaming setting readback failed.");
-        }
+        private static void WriteDword(ManualGamingTarget target, string name, int value) =>
+            ManualGamingJournal.Change(target, name, _ => ManualGamingJournal.Dword(value));
 
         public static IReadOnlyList<SimpleTweak> GlobalTweaks() => new[]
         {
             // Λειτουργία Παιχνιδιού: ο scheduler δίνει προτεραιότητα στο παιχνίδι και περιορίζει background εργασίες.
             new SimpleTweak(LanguageService.T("Gaming_GameModeLabel"), LanguageService.T("Gaming_GameModeDesc"),
-                () => WriteDword(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1),
-                () => WriteDword(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 0),
+                () => WriteDword(ManualGamingTarget.GameMode, "AutoGameModeEnabled", 1),
+                () => WriteDword(ManualGamingTarget.GameMode, "AutoGameModeEnabled", 0),
                 () => ReadDword(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1) ?? true, "GameMode"),
             // HAGS: Hardware-accelerated GPU scheduling (HwSchMode 2 = ON, 1 = OFF) - απαιτεί επανεκκίνηση, HKLM.
             new SimpleTweak(LanguageService.T("Gaming_HagsLabel"), LanguageService.T("Gaming_HagsDesc"),
-                () => WriteDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2),
-                () => WriteDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1),
+                () => WriteDword(ManualGamingTarget.Hags, "HwSchMode", 2),
+                () => WriteDword(ManualGamingTarget.Hags, "HwSchMode", 1),
                 () => ReadDword(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2), "Hags", RequiresAdmin: true),
             // Βελτιστοποιήσεις για παιχνίδια σε παράθυρο + VRR (DirectX user global settings).
             new SimpleTweak(LanguageService.T("Gaming_WindowedOptLabel"), LanguageService.T("Gaming_WindowedOptDesc"),
@@ -213,10 +180,8 @@ namespace OptimizerWpf.Services
 
         private static void SetGlobalDx(string setting, bool on)
         {
-            using var lease = UltimatePlanJournal.PowerLease();
-            AutoGameProfileJournal.YieldToManualOwnerUnderPowerLease();
-            using var k = Registry.CurrentUser.CreateSubKey(GpuKey) ?? throw new InvalidOperationException(GpuKey);
-            WriteString(k, DxGlobalName, ReplaceOption(ReadString(k, DxGlobalName), setting, on ? "1" : "0"));
+            ManualGamingJournal.Change(ManualGamingTarget.DirectX, DxGlobalName, current =>
+                ManualGamingJournal.Text(ReplaceOption(current.Data, setting, on ? "1" : "0")));
         }
     }
 }

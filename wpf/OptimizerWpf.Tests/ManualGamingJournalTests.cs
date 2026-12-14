@@ -1,0 +1,44 @@
+using System;
+using System.IO;
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+public class ManualGamingJournalTests
+{
+    [Fact]
+    public void RepeatedExplicitChangesPreserveFirstOriginal()
+    {
+        var first = ManualGamingJournal.Next(ManualGamingTarget.GameMode, "AutoGameModeEnabled", null,
+            TweakValue.Missing, ManualGamingJournal.Dword(1));
+        var second = ManualGamingJournal.Next(first.Target, first.Name, first,
+            first.Applied, ManualGamingJournal.Dword(0));
+        Assert.Equal(TweakValue.Missing, second.Original);
+        Assert.Equal(first.Applied, second.Previous);
+        Assert.True(second.Owns(first.Applied));
+        Assert.True(second.Owns(second.Applied));
+        Assert.Throws<IOException>(() => ManualGamingJournal.Next(first.Target, first.Name, first,
+            ManualGamingJournal.Dword(7), ManualGamingJournal.Dword(0)));
+    }
+
+    [Fact]
+    public void MissingAppliedValueIsAnExplicitRecoverableState()
+    {
+        var target = ManualGamingTarget.Gpu;
+        var name = @"C:\Games\Demo.exe";
+        var first = ManualGamingJournal.Next(target, name, null,
+            ManualGamingJournal.Text("GpuPreference=2;"), TweakValue.Missing);
+        Assert.True(first.IsValid);
+        Assert.True(first.Owns(TweakValue.Missing));
+        Assert.False(first.Owns(ManualGamingJournal.Text("GpuPreference=1;")));
+    }
+
+    [Fact]
+    public void JournalCannotAddressArbitraryRegistryTargets()
+    {
+        Assert.Throws<ArgumentException>(() => ManualGamingJournal.CanonicalName(ManualGamingTarget.Hags, "Other"));
+        Assert.Throws<ArgumentException>(() => ManualGamingJournal.CanonicalName(ManualGamingTarget.Gpu, @"..\tool.exe"));
+        Assert.False(new ManualGamingSnapshot(ManualGamingTarget.Hags, "HwSchMode", TweakValue.Missing,
+            TweakValue.Missing, ManualGamingJournal.Text("1")).IsValid);
+    }
+}
