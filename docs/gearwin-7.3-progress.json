@@ -2017,6 +2017,50 @@
       "GW73-04-06": "Same build-bound read-only policy retained; no functional activation/rollback evidence added.",
       "GW73-06-06": "Existing vendored .NET 11 WPF candidate and manifest Git blob IDs match public delivery exactly. Added provenance/identity/hash regression, not executed. No production approval.",
       "GW73-06-08": "Added loaded .NET 11 framework assertion; native current-candidate integration and production pin still pending."
+    },
+    "uiViveClosure": {
+      "target": ".NET 11",
+      "scope": [
+        "OPSIS.UI",
+        "ViVeTool"
+      ],
+      "targetSessions": 6,
+      "source": "926ce1b7e2a102c4319b80fc6d33cd29a0770772",
+      "session": 1,
+      "plan": [
+        {
+          "session": 1,
+          "scope": "Runtime WPF identity admission, ViVe user-priority observation and localized absence",
+          "state": "source committed; tests authored not executed"
+        },
+        {
+          "session": 2,
+          "scope": "OPSIS.UI resource and mode contract, ViVe compatibility catalog and fail-closed build admission",
+          "state": "open"
+        },
+        {
+          "session": 3,
+          "scope": "OPSIS.UI integration lifecycle and production-ready reference, ViVe dependency group and transaction integrity",
+          "state": "open"
+        },
+        {
+          "session": 4,
+          "scope": "OPSIS.UI installer packaging/pin readiness and ViVe exact recovery, fault and stale consent handling",
+          "state": "open"
+        },
+        {
+          "session": 5,
+          "scope": "Consolidate both packages, reconcile current parallel source, audit all remaining software residuals",
+          "state": "open"
+        },
+        {
+          "session": 6,
+          "scope": "Freeze exact .NET 11 candidate, run available acceptance gates; record separate physical and approval evidence",
+          "state": "open"
+        }
+      ],
+      "productionApproved": false,
+      "nativeTestsExecuted": false
     }
   }
 }
