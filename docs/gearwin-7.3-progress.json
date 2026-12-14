@@ -1767,7 +1767,7 @@
     }
   },
   "finalCoreSourceTriage": {
-    "candidate": "129806af5798cf16b384b76086e6bc8d09dc5cb2",
+    "candidate": "a90505c685b25417519bce094a94e0142b98aaf3",
     "method": "Separate pure external evidence gates from incomplete source/integration work, without changing original acceptance denominator.",
     "evidenceOnly": [
       "GW73-01-08",
@@ -2025,8 +2025,8 @@
         "ViVeTool"
       ],
       "targetSessions": 6,
-      "source": "926ce1b7e2a102c4319b80fc6d33cd29a0770772",
-      "session": 1,
+      "source": "a90505c685b25417519bce094a94e0142b98aaf3",
+      "session": 2,
       "plan": [
         {
           "session": 1,
@@ -2036,7 +2036,7 @@
         {
           "session": 2,
           "scope": "OPSIS.UI resource and mode contract, ViVe compatibility catalog and fail-closed build admission",
-          "state": "open"
+          "state": "source committed; static public/local key parity verified; native tests not executed"
         },
         {
           "session": 3,
@@ -2060,7 +2060,23 @@
         }
       ],
       "productionApproved": false,
-      "nativeTestsExecuted": false
+      "nativeTestsExecuted": false,
+      "session02": {
+        "commits": [
+          "d07c2a7ce70e2c85b4def6d55d4498203c6e1f75",
+          "5262def243eeea13c32046675eb6e560eee7ed10",
+          "a90505c685b25417519bce094a94e0142b98aaf3"
+        ],
+        "resourceContract": {
+          "publicPalette": 22,
+          "sharedControls": 37,
+          "publicTotal": 59,
+          "localPalette": 19,
+          "sourceContractExact": true
+        },
+        "compatibility": "Exact build+UBR+lab mutation preflight; reject unavailable/unknown/mixed effective or unrestorable user state; research never authorizes mutations; view labels and batches bound to exact fingerprint.",
+        "nativeTestsExecuted": false
+      }
     }
   }
 }

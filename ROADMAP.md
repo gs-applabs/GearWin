@@ -1065,3 +1065,7 @@ Owner changes target from 7.3.0 to 7.5.0. Existing 98 criterion IDs and evidence
 ### OPSIS.UI / ViVeTool exclusive closure — session 01/06 (2026-12-14)
 - Owner target: six sessions, .NET 11 only, no unrelated implementation. [Six-session plan](docs/gearwin-7.5-opsis-vive-six-session-closure.md).
 - Source [b8b8e0cc](https://github.com/gs-applabs/GearWin/commit/b8b8e0cc5b2dedc6bb3dfefe23dbec22825bd073), [926ce1b7](https://github.com/gs-applabs/GearWin/commit/926ce1b7e2a102c4319b80fc6d33cd29a0770772): runtime shared WPF identity/hash check and distinct absent user override semantics; existing localized label used. Tests authored, not executed. No new CI or publication; no acceptance credit. Native acceptance and production approval separate.
+
+### OPSIS.UI / ViVeTool exclusive closure — session 02/06 (2026-12-14)
+- Source [d07c2a7c](https://github.com/gs-applabs/GearWin/commit/d07c2a7ce70e2c85b4def6d55d4498203c6e1f75), [5262def2](https://github.com/gs-applabs/GearWin/commit/5262def243eeea13c32046675eb6e560eee7ed10), [a90505c6](https://github.com/gs-applabs/GearWin/commit/a90505c685b25417519bce094a94e0142b98aaf3). [Six-session matrix](docs/gearwin-7.5-opsis-vive-six-session-closure.md).
+- Runtime typed resource validation (59 public entries, 19 local), exact build mutation admission and user-state restorability, build-bound display refresh. Static source parity 59/59 and 19/19; .NET 11 retained. 8 source/test files +352/-23; regression code not executed. No new CI, branch, release or criterion credit. Historical core 43/56, expanded 43/98 unchanged.
