@@ -33,6 +33,43 @@ public class ViveMutationTransactionTests
     }
 
     [Fact]
+    public async Task TransactionCannotBypassGroupDependencyAdmission()
+    {
+        Assert.Equal(ViveMutationOutcome.Refused, await ViveMutationTransaction.ExecuteAsync(new[] { "57048231" }, true,
+            _ => throw new InvalidOperationException("must not query"), (_, _, _) => throw new InvalidOperationException("must not write"),
+            _ => throw new InvalidOperationException("must not save"), () => throw new InvalidOperationException("must not clear")));
+        var group = ViveFeatureDependencies.IdsFor(2);
+        group[0] = "1234";
+        Assert.Equal("57048231", ViveFeatureDependencies.IdsFor(2)[0]);
+    }
+
+    [Fact]
+    public async Task ReviewedUserStoreDriftRefusesBeforeAnyJournalOrMutation()
+    {
+        var before = new Dictionary<string, ViveFeatureState>();
+        var reviewed = new Dictionary<string, IReadOnlyDictionary<string, ViveFeatureState>>
+        { ["runtime"] = before, ["boot"] = before };
+        var current = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Disabled };
+        Assert.Equal(ViveMutationOutcome.Refused, await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(current),
+            (_, _, _) => throw new InvalidOperationException("must not write"),
+            _ => throw new InvalidOperationException("must not save"), () => throw new InvalidOperationException("must not clear"),
+            reviewedStores: reviewed));
+    }
+
+    [Fact]
+    public async Task NoOpCannotClaimSuccessAfterConfigurationDrift()
+    {
+        var calls = 0;
+        var enabled = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Enabled };
+        var disabled = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Disabled };
+        Assert.Equal(ViveMutationOutcome.Refused, await ViveMutationTransaction.ExecuteAsync(new[] { "1234" }, true,
+            _ => Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(++calls <= 2 ? enabled : disabled),
+            (_, _, _) => throw new InvalidOperationException("must not write"),
+            _ => throw new InvalidOperationException("must not save"), () => throw new InvalidOperationException("must not clear")));
+    }
+
+    [Fact]
     public async Task PartialFailureRestoresOnlyAttemptedStoresIncludingAbsentOverride()
     {
         var runtime = new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Disabled };

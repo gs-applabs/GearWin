@@ -149,10 +149,10 @@ internal static class ViveMutationTransaction
     internal static async Task<ViveMutationOutcome> ExecuteAsync(string[] ids, bool enable,
         Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> query,
         Func<string, string, ViveFeatureState, Task<bool>> write,
-        Action<ViveMutationJournal> save, Action clear, Action<ViveMutationJournal>? checkpoint = null, Func<string?>? readFingerprint = null)
+        Action<ViveMutationJournal> save, Action clear, Action<ViveMutationJournal>? checkpoint = null, Func<string?>? readFingerprint = null,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, ViveFeatureState>>? reviewedStores = null)
     {
-        if (ids.Length is < 1 or > 64 || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
-            ids.Any(id => !ViveToolService.ValidId(id) || ViveCandidateCatalog.IsUncertified(id)))
+        if (!ViveFeatureDependencies.Allows(ids, enable))
             return ViveMutationOutcome.Refused;
         int build = Environment.OSVersion.Version.Build;
         string? fingerprint = readFingerprint?.Invoke();
@@ -161,6 +161,7 @@ internal static class ViveMutationTransaction
         if (!Current() || (readFingerprint != null && checkpoint == null)) return ViveMutationOutcome.Refused;
         var target = enable ? ViveFeatureState.Enabled : ViveFeatureState.Disabled;
         var steps = new List<Step>();
+        var expected = new Dictionary<(string Store, string Id), ViveFeatureState>();
         foreach (var store in new[] { "runtime", "boot" })
         {
             if (!Current()) return ViveMutationOutcome.Refused;
@@ -169,12 +170,25 @@ internal static class ViveMutationTransaction
             foreach (var id in ids)
             {
                 var original = Read(snapshot, id);
-                if (!Simple(original)) return ViveMutationOutcome.Refused;
+                if (!Simple(original) || (reviewedStores != null &&
+                    (!reviewedStores.TryGetValue(store, out var reviewed) || Read(reviewed, id) != original)))
+                    return ViveMutationOutcome.Refused;
+                expected.Add((store, id), original);
                 if (original != target) steps.Add(new(store, id, original));
             }
         }
         if (!Current()) return ViveMutationOutcome.Refused;
-        if (steps.Count == 0) return ViveMutationOutcome.Applied;
+        // Even a no-op must verify both stores again before claiming success.
+        async Task<bool> MatchesExpectedAsync(string store)
+        {
+            if (!Current()) return false;
+            var snapshot = await query(store).ConfigureAwait(false);
+            return Current() && ids.All(id => Read(snapshot, id) == expected[(store, id)]);
+        }
+        if (steps.Count == 0)
+            return await MatchesExpectedAsync("runtime").ConfigureAwait(false) &&
+                await MatchesExpectedAsync("boot").ConfigureAwait(false) && Current()
+                ? ViveMutationOutcome.Applied : ViveMutationOutcome.Refused;
         var journal = new ViveMutationJournal(build,
             string.Join("\n", steps.Select(s => $"{s.Store}:{s.Id}:{s.Original}")), target, CheckpointVersion: 1, BuildFingerprint: fingerprint);
         // A save can fail after a durable rename but before readback.
@@ -190,8 +204,8 @@ internal static class ViveMutationTransaction
         {
             foreach (var step in steps)
             {
-                if (!Current() || Read(await query(step.Store).ConfigureAwait(false), step.Id) != step.Original || !Current())
-                    throw new InvalidOperationException("External configuration or Windows build change.");
+                if (!await MatchesExpectedAsync(step.Store).ConfigureAwait(false))
+                    throw new InvalidOperationException("External group configuration or Windows build change.");
                 // Persist the admitted prefix BEFORE invoking the external writer.
                 // A crash cannot make an unattempted member eligible for recovery.
                 // Save may have durably replaced the record before throwing.
@@ -206,11 +220,11 @@ internal static class ViveMutationTransaction
                 // The checkpoint can take time. Re-read the exact member before
                 // calling the writer; an external value must not be overwritten
                 // or treated as our own attempted mutation during rollback.
-                ViveFeatureState afterCheckpoint;
-                try { afterCheckpoint = Read(await query(step.Store).ConfigureAwait(false), step.Id); }
+                bool afterCheckpoint;
+                try { afterCheckpoint = await MatchesExpectedAsync(step.Store).ConfigureAwait(false); }
                 catch { return ViveMutationOutcome.RecoveryRequired; }
                 if (!Current()) return ViveMutationOutcome.RecoveryRequired;
-                if (afterCheckpoint != step.Original)
+                if (!afterCheckpoint)
                 {
                     // We know this step was not written. Durably remove it from
                     // the admitted prefix before rolling back earlier members.
@@ -220,15 +234,16 @@ internal static class ViveMutationTransaction
                 }
                 attempted.Add(step);
                 if (!Current()) return ViveMutationOutcome.RecoveryRequired;
-                if (!await write(step.Store, step.Id, target).ConfigureAwait(false) ||
-                    Read(await query(step.Store).ConfigureAwait(false), step.Id) != target)
+                if (!await write(step.Store, step.Id, target).ConfigureAwait(false))
                     throw new InvalidOperationException("Mutation not verified.");
+                expected[(step.Store, step.Id)] = target;
+                if (!await MatchesExpectedAsync(step.Store).ConfigureAwait(false))
+                    throw new InvalidOperationException("Group mutation readback not verified.");
             }
             foreach (var store in new[] { "runtime", "boot" })
             {
-                var snapshot = await query(store).ConfigureAwait(false);
-                if (ids.Any(id => Read(snapshot, id) != target))
-                    throw new InvalidOperationException("Final readback differs.");
+                if (!await MatchesExpectedAsync(store).ConfigureAwait(false))
+                    throw new InvalidOperationException("Final group readback differs.");
             }
         }
         catch (Exception ex)

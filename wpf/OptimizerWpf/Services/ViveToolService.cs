@@ -39,26 +39,26 @@ namespace OptimizerWpf.Services
         // ViveToolWindow (ρητό αίτημα χρήστη: "μετάφρασε τα όλα" - συμπεριλαμβανομένου αυτού).
         public static IReadOnlyList<ViveFeature> CuratedFeatures => new[]
         {
-            new ViveFeature(LanguageService.T("Vive_F1Title"), new[] { "57645315" }, LanguageService.T("Vive_F1Tip")) { TitleKey = "Vive_F1Title" },
-            new ViveFeature(LanguageService.T("Vive_F2Title"), new[] { "57048231", "47205210", "56328729", "48433719" }, LanguageService.T("Vive_F2Tip")) { TitleKey = "Vive_F2Title" },
-            new ViveFeature(LanguageService.T("Vive_F3Title"), new[] { "48433719" }, LanguageService.T("Vive_F3Tip")) { TitleKey = "Vive_F3Title" },
-            new ViveFeature(LanguageService.T("Vive_F4Title"), new[] { "41356296", "48433719" }, LanguageService.T("Vive_F4Tip")) { TitleKey = "Vive_F4Title" },
-            new ViveFeature(LanguageService.T("Vive_F5Title"), new[] { "57703775" }, LanguageService.T("Vive_F5Tip")) { TitleKey = "Vive_F5Title" },
-            new ViveFeature(LanguageService.T("Vive_F6Title"), new[] { "55994763", "59162732" }, LanguageService.T("Vive_F6Tip")) { TitleKey = "Vive_F6Title" },
-            new ViveFeature(LanguageService.T("Vive_F7Title"), new[] { "57857165", "57994323", "48433719", "49453572", "58383338", "59270880", "59203365" }, LanguageService.T("Vive_F7Tip")) { TitleKey = "Vive_F7Title" },
-            new ViveFeature(LanguageService.T("Vive_F8Title"), new[] { "45172197", "51406324" }, LanguageService.T("Vive_F8Tip")) { TitleKey = "Vive_F8Title" },
-            new ViveFeature(LanguageService.T("Vive_F9Title"), new[] { "57741219" }, LanguageService.T("Vive_F9Tip")) { TitleKey = "Vive_F9Title" },
-            new ViveFeature(LanguageService.T("Vive_F10Title"), new[] { "54792954", "55345819" }, LanguageService.T("Vive_F10Tip")) { TitleKey = "Vive_F10Title" },
+            new ViveFeature(LanguageService.T("Vive_F1Title"), ViveFeatureDependencies.IdsFor(1), LanguageService.T("Vive_F1Tip")) { TitleKey = "Vive_F1Title" },
+            new ViveFeature(LanguageService.T("Vive_F2Title"), ViveFeatureDependencies.IdsFor(2), LanguageService.T("Vive_F2Tip")) { TitleKey = "Vive_F2Title" },
+            new ViveFeature(LanguageService.T("Vive_F3Title"), ViveFeatureDependencies.IdsFor(3), LanguageService.T("Vive_F3Tip")) { TitleKey = "Vive_F3Title" },
+            new ViveFeature(LanguageService.T("Vive_F4Title"), ViveFeatureDependencies.IdsFor(4), LanguageService.T("Vive_F4Tip")) { TitleKey = "Vive_F4Title" },
+            new ViveFeature(LanguageService.T("Vive_F5Title"), ViveFeatureDependencies.IdsFor(5), LanguageService.T("Vive_F5Tip")) { TitleKey = "Vive_F5Title" },
+            new ViveFeature(LanguageService.T("Vive_F6Title"), ViveFeatureDependencies.IdsFor(6), LanguageService.T("Vive_F6Tip")) { TitleKey = "Vive_F6Title" },
+            new ViveFeature(LanguageService.T("Vive_F7Title"), ViveFeatureDependencies.IdsFor(7), LanguageService.T("Vive_F7Tip")) { TitleKey = "Vive_F7Title" },
+            new ViveFeature(LanguageService.T("Vive_F8Title"), ViveFeatureDependencies.IdsFor(8), LanguageService.T("Vive_F8Tip")) { TitleKey = "Vive_F8Title" },
+            new ViveFeature(LanguageService.T("Vive_F9Title"), ViveFeatureDependencies.IdsFor(9), LanguageService.T("Vive_F9Tip")) { TitleKey = "Vive_F9Title" },
+            new ViveFeature(LanguageService.T("Vive_F10Title"), ViveFeatureDependencies.IdsFor(10), LanguageService.T("Vive_F10Tip")) { TitleKey = "Vive_F10Title" },
             // REQ-570-10: δεν υπάρχει επίσημο feed για ViVeTool IDs (κανένα δεν υπάρχει, δημόσια
             // τεκμηρίωση/κοινότητα είναι η μόνη πηγή παντού) - "sync" σημαίνει περιοδική ενημέρωση
             // αυτής της curated λίστας από αξιόπιστη δημόσια πηγή (pureinfotech.com/vivetool-codes,
             // ενημερώθηκε 2026-09-29), ΟΧΙ αυτόματο live feed. Επιλέχθηκαν GA-track (όχι μόνο
             // Insider-only) χαρακτηριστικά, μεγαλύτερης εφαρμοσιμότητας.
-            new ViveFeature(LanguageService.T("Vive_F11Title"), new[] { "59213768" }, LanguageService.T("Vive_F11Tip")) { TitleKey = "Vive_F11Title" },
-            new ViveFeature(LanguageService.T("Vive_F12Title"), new[] { "61090762" }, LanguageService.T("Vive_F12Tip")) { TitleKey = "Vive_F12Title" },
-            new ViveFeature(LanguageService.T("Vive_F13Title"), new[] { "60813048" }, LanguageService.T("Vive_F13Tip")) { TitleKey = "Vive_F13Title" },
-            new ViveFeature(LanguageService.T("Vive_F14Title"), new[] { "58989092", "60716524", "48433719", "61391826" }, LanguageService.T("Vive_F14Tip")) { TitleKey = "Vive_F14Title" },
-            new ViveFeature(LanguageService.T("Vive_F15Title"), new[] { "59728252" }, LanguageService.T("Vive_F15Tip")) { TitleKey = "Vive_F15Title" },
+            new ViveFeature(LanguageService.T("Vive_F11Title"), ViveFeatureDependencies.IdsFor(11), LanguageService.T("Vive_F11Tip")) { TitleKey = "Vive_F11Title" },
+            new ViveFeature(LanguageService.T("Vive_F12Title"), ViveFeatureDependencies.IdsFor(12), LanguageService.T("Vive_F12Tip")) { TitleKey = "Vive_F12Title" },
+            new ViveFeature(LanguageService.T("Vive_F13Title"), ViveFeatureDependencies.IdsFor(13), LanguageService.T("Vive_F13Tip")) { TitleKey = "Vive_F13Title" },
+            new ViveFeature(LanguageService.T("Vive_F14Title"), ViveFeatureDependencies.IdsFor(14), LanguageService.T("Vive_F14Tip")) { TitleKey = "Vive_F14Title" },
+            new ViveFeature(LanguageService.T("Vive_F15Title"), ViveFeatureDependencies.IdsFor(15), LanguageService.T("Vive_F15Tip")) { TitleKey = "Vive_F15Title" },
         };
 
         // ΔΙΟΡΘΩΣΗ: το ViVeTool κατεβαίνει πλέον σε δικό του φάκελο χρήστη (%LocalAppData%\OptimizerWpf\tools\vivetool).
@@ -587,19 +587,8 @@ namespace OptimizerWpf.Services
             });
 
         // Curated groups are documented units, not proof of OS compatibility.
-        internal static bool HasCompleteCuratedGroups(IReadOnlyCollection<string> ids, bool enable)
-        {
-            var requested = ids.ToHashSet(StringComparer.Ordinal);
-            var groups = CuratedFeatures.Select(f => f.Ids).ToArray();
-            foreach (var id in requested)
-            {
-                var containing = groups.Where(group => group.Contains(id, StringComparer.Ordinal)).ToArray();
-                if (containing.Length == 0) continue;
-                if (!enable && containing.Length > 1) return false;
-                if (!containing.Any(group => group.All(requested.Contains))) return false;
-            }
-            return true;
-        }
+        internal static bool HasCompleteCuratedGroups(IReadOnlyCollection<string> ids, bool enable) =>
+            ViveFeatureDependencies.Allows(ids, enable);
 
         internal static Task<ViveMutationOutcome> ChangeWithResultAsync(IEnumerable<string> ids, bool enable)
         {
@@ -619,16 +608,33 @@ namespace OptimizerWpf.Services
                     if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
                         return ViveMutationOutcome.RecoveryRequired;
                     var admittedFingerprint = ReadBuildFingerprint();
-                    if (!NoRunningViveTool() || !await ViveCompatibilityEngine.ReviewMutationAsync(values,
+                    if (!ViveCompatibilityEngine.IsKnownWindows11Build(admittedFingerprint, Environment.OSVersion.Version.Build) ||
+                        !NoRunningViveTool()) return ViveMutationOutcome.Refused;
+                    // ID-specific queries may expose only the highest priority.
+                    // Capture complete user stores and use those authoritative values
+                    // for both preflight and the subsequent transaction snapshot.
+                    var reviewedStores = new Dictionary<string, IReadOnlyDictionary<string, ViveFeatureState>>(StringComparer.Ordinal);
+                    foreach (var store in new[] { "runtime", "boot" })
+                    {
+                        if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
+                        var snapshot = await ReadUserStoreAsync(store).ConfigureAwait(false);
+                        if (snapshot == null || ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
+                        reviewedStores.Add(store, snapshot);
+                    }
+                    ViveFeatureState User(string store, string id) =>
+                        reviewedStores[store].TryGetValue(id, out var state) ? state : ViveFeatureState.NotFound;
+                    if (!await ViveCompatibilityEngine.ReviewMutationAsync(values,
                         Environment.OSVersion.Version.Build, admittedFingerprint, ReadBuildFingerprint,
-                        id => QueryConfigurationAsync(id, CancellationToken.None)).ConfigureAwait(false))
+                        async id => (await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false)) with
+                        { RuntimeUser = User("runtime", id), BootUser = User("boot", id) }).ConfigureAwait(false))
                         return ViveMutationOutcome.Refused;
                     if (ReadBuildFingerprint() != admittedFingerprint || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
                     return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
                         () => File.Delete(path),
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid(), replace: true),
-                        () => ReadBuildFingerprint() == admittedFingerprint ? admittedFingerprint : null).ConfigureAwait(false);
+                        () => ReadBuildFingerprint() == admittedFingerprint ? admittedFingerprint : null,
+                        reviewedStores).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
                 {
