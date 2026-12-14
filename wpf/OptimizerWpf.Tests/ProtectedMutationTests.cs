@@ -172,11 +172,20 @@ public class ProtectedMutationTests
         // Read only.
         var ids = await DnsRestore.WindowsHost().ActiveAdapters();
         Assert.NotNull(ids);
-        Assert.All(ids!, id =>
+        var unreadable = ids!.Where(id => DnsRestore.ObserveRegistry(id).Servers == null).ToArray();
+        if (unreadable.Length == 0) return;
+        // Name the link and its bindings, so a runner-only failure says what it is.
+        var details = new List<string>();
+        foreach (var id in unreadable.Where(DnsRestore.IsAdapterId))
         {
             var observation = DnsRestore.ObserveRegistry(id);
-            Assert.True(observation.Servers != null, $"Static DNS evidence unavailable: IPv4={observation.V4State}; IPv6={observation.V6State}. Mutation remains blocked.");
-        });
+            var link = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(
+                "$ErrorActionPreference='Stop'; $a=Get-NetAdapter | Where-Object InterfaceGuid -eq '" + id + "'; " +
+                "\"$($a.InterfaceDescription); virtual=$($a.Virtual); \" + " +
+                "((Get-NetAdapterBinding -Name $a.Name -AllBindings | ForEach-Object { \"$($_.ComponentID)=$($_.Enabled)\" }) -join ',')");
+            details.Add($"IPv4={observation.V4State}; IPv6={observation.V6State}; {link.Output.Trim()}");
+        }
+        Assert.Fail("Static DNS evidence unavailable, mutation remains blocked: " + string.Join(" | ", details));
     }
 
     [Fact]
