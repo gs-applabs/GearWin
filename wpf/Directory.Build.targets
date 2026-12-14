@@ -8,6 +8,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
     <OpsisWpfCandidateRevision Condition="'$(OpsisWpfCandidateRevision)' == ''">unified-0.7.0</OpsisWpfCandidateRevision>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == '' And '$(OpsisWpfCandidate)' == 'true' And '$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0'">$(MSBuildThisFileDirectory)OptimizerWpf/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
     <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0'">7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB</_OpsisWpfAdmittedHash>
     <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'legacy'">12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70</_OpsisWpfAdmittedHash>
     <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' == 'true'">$(OpsisWpfExpectedSha256)</_OpsisWpfAdmittedHash>

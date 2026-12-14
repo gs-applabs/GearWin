@@ -147,6 +147,28 @@ jobs:
             ./tools/ci-install-inno.ps1
             ./tools/build-setup-ci.ps1
           }
+      - name: Verify actual unified OPSIS.UI 0.7.0 GearWin candidate
+        if: ${{ success() && github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = (Resolve-Path wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll).Path
+          $expected = '7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB'
+          if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne $expected) { throw 'Wrong shared UI bytes' }
+          # Separate build trees keep the ordinary installer lane and QA candidate isolated.
+          $qa = Join-Path $env:RUNNER_TEMP 'gearwin-unified-ui-qa'
+          if (Test-Path $qa) { throw 'QA directory must start clean' }
+          git worktree add --detach $qa HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare exact QA worktree' }
+          try {
+            Push-Location $qa
+            try {
+              dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true --filter 'FullyQualifiedName~OpsisResourceAdoptionTests|FullyQualifiedName~SkinCatalogTests|FullyQualifiedName~VisualAndHibernateTests' --logger 'trx;LogFileName=unified-ui.trx' --results-directory (Join-Path $env:RUNNER_TEMP 'gearwin-focused')
+              if ($LASTEXITCODE -ne 0) { throw 'Exact shared UI consumer regression failed' }
+            } finally { Pop-Location }
+          } finally {
+            git worktree remove --force $qa
+          }
       - name: Measure exact responsiveness candidate navigation and process resources
         if: ${{ success() && (github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' || (github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' && github.event_name == 'workflow_dispatch')) }}
         shell: pwsh
