@@ -14,7 +14,7 @@ namespace OptimizerWpf.Services;
 internal enum ManualGamingTarget { GameMode, Hags, DirectX, Gpu, Fullscreen }
 
 internal sealed record ManualGamingSnapshot(ManualGamingTarget Target, string Name,
-    TweakValue Original, TweakValue Previous, TweakValue Applied, bool Committed = false)
+    TweakValue Original, TweakValue Previous, TweakValue Applied, bool Committed = false, Guid? Revision = null)
 {
     internal bool IsValid => ManualGamingJournal.Valid(this);
     // Previous is eligible only while the last write is unconfirmed.
@@ -23,8 +23,12 @@ internal sealed record ManualGamingSnapshot(ManualGamingTarget Target, string Na
     internal bool Owns(TweakValue current) => current == Original || current == Applied || (!Committed && current == Previous);
 }
 
+internal sealed record ManualGamingReceipt(string Path, ManualGamingSnapshot? Prior, ManualGamingSnapshot Applied);
+internal sealed record ManualGamingChange(bool Changed, ManualGamingReceipt? Receipt);
+
 internal static class ManualGamingJournal
 {
+    internal static bool IsManualTweak(string? id) => id is "GameMode" or "Hags" or "WindowedOpt" or "VrrOptimize";
     private const string GameBar = @"Software\Microsoft\GameBar";
     private const string Graphics = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
     private const string Gpu = @"Software\Microsoft\DirectX\UserGpuPreferences";
@@ -112,7 +116,7 @@ internal static class ManualGamingJournal
         name = CanonicalName(target, name);
         if (prior != null && (!prior.IsValid || prior.Target != target || prior.Name != name || !prior.Owns(current)))
             throw new IOException("Gaming setting changed externally; journal retained.");
-        var next = new ManualGamingSnapshot(target, name, prior?.Original ?? current, current, desired);
+        var next = new ManualGamingSnapshot(target, name, prior?.Original ?? current, current, desired, Revision: Guid.NewGuid());
         return next.IsValid ? next : throw new InvalidDataException("Invalid gaming checkpoint.");
     }
 
@@ -121,7 +125,7 @@ internal static class ManualGamingJournal
 
     // Every manual writer uses the existing power lease. The automatic overlay
     // must unwind first; an active Office/Gaming snapshot owns GameMode.
-    internal static void Change(ManualGamingTarget target, string name, Func<TweakValue, TweakValue> desired)
+    internal static ManualGamingChange Change(ManualGamingTarget target, string name, Func<TweakValue, TweakValue> desired)
     {
         name = CanonicalName(target, name);
         using var lease = UltimatePlanJournal.PowerLease();
@@ -144,7 +148,7 @@ internal static class ManualGamingJournal
         if (current == nextValue)
         {
             if (prior != null && current == prior.Original) File.Delete(path);
-            return;
+            return new(false, null);
         }
         var state = Next(target, name, prior, current, nextValue);
         ProtectedOperationJournal.Save(path, state, s => s.IsValid, replace: prior != null);
@@ -156,8 +160,46 @@ internal static class ManualGamingJournal
             throw new IOException("Gaming setting changed before write.");
         }
         Write(target, name, current, nextValue);
-        if (nextValue == state.Original) File.Delete(path);
-        else ProtectedOperationJournal.Save(path, state with { Committed = true }, s => s.IsValid, replace: true);
+        if (nextValue == state.Original)
+        {
+            File.Delete(path);
+            return new(true, null); // no surviving revision to authorize session undo
+        }
+        var committed = state with { Committed = true };
+        ProtectedOperationJournal.Save(path, committed, s => s.IsValid, replace: true);
+        return new(true, new ManualGamingReceipt(path, prior, committed));
+    }
+
+    internal static bool MatchesReceipt(ManualGamingSnapshot? actual, ManualGamingSnapshot expected, TweakValue current) =>
+        expected.Committed && expected.Revision.HasValue && expected.Revision != Guid.Empty &&
+        actual == expected && current == expected.Applied;
+
+    // Exact raw values and revision, never an inferred GPU enum or boolean.
+    // Preflight every receipt before any write. Native failure retains recovery.
+    internal static void UndoPerGame(IReadOnlyList<ManualGamingReceipt> receipts)
+    {
+        if (receipts.Count is < 1 or > 2 || receipts.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != receipts.Count)
+            throw new IOException("Invalid per-game undo receipt.");
+        using var lease = UltimatePlanJournal.PowerLease();
+        foreach (var receipt in receipts)
+        {
+            var s = receipt.Applied;
+            if (s.Target is not (ManualGamingTarget.Gpu or ManualGamingTarget.Fullscreen) ||
+                !string.Equals(PathFor(s.Target, s.Name), receipt.Path, StringComparison.OrdinalIgnoreCase) ||
+                !MatchesReceipt(Read(receipt.Path, s.Target, s.Name), s, Current(s.Target, s.Name)))
+                throw new IOException("Gaming setting changed after this journal entry.");
+        }
+        foreach (var receipt in receipts.Reverse())
+        {
+            var s = receipt.Applied;
+            if (!MatchesReceipt(Read(receipt.Path, s.Target, s.Name), s, Current(s.Target, s.Name)))
+                throw new IOException("Gaming setting changed before undo.");
+            var undo = Next(s.Target, s.Name, s, s.Applied, s.Previous);
+            ProtectedOperationJournal.Save(receipt.Path, undo, x => x.IsValid, replace: true);
+            Write(s.Target, s.Name, s.Applied, s.Previous);
+            if (receipt.Prior == null || s.Previous == s.Original) File.Delete(receipt.Path);
+            else ProtectedOperationJournal.Save(receipt.Path, receipt.Prior, x => x.IsValid, replace: true);
+        }
     }
 
     private static string[] Files(bool machine)

@@ -90,10 +90,7 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                if (pref.HasValue && !Enum.IsDefined(pref.Value)) return false;
-                ManualGamingJournal.Change(ManualGamingTarget.Gpu, exePath, current =>
-                    ManualGamingJournal.Text(ReplaceOption(current.Data, "GpuPreference",
-                        pref == null || pref == GpuPreference.Auto ? null : ((int)pref.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                _ = ChangeGpu(exePath, pref);
                 return true;
             }
             catch { return false; }
@@ -109,15 +106,48 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                ManualGamingJournal.Change(ManualGamingTarget.Fullscreen, exePath, current =>
-                    HasLayerFlag(current.Data, DisableFso) == disabled ? current :
-                        ManualGamingJournal.Text(SetLayerFlag(current.Data, DisableFso, disabled)));
+                _ = ChangeFullscreen(exePath, disabled);
                 return true;
             }
             catch { return false; }
         }
 
         // ── Καθολικά tweaks ──────────────────────────────────────────────────────────────────
+
+        private static ManualGamingChange ChangeGpu(string exePath, GpuPreference? pref)
+        {
+            if (pref.HasValue && !Enum.IsDefined(pref.Value)) throw new ArgumentException("Invalid GPU preference.");
+            return ManualGamingJournal.Change(ManualGamingTarget.Gpu, exePath, current =>
+                ManualGamingJournal.Text(ReplaceOption(current.Data, "GpuPreference",
+                    pref == null || pref == GpuPreference.Auto ? null : ((int)pref.Value).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        private static ManualGamingChange ChangeFullscreen(string exePath, bool disabled) =>
+            ManualGamingJournal.Change(ManualGamingTarget.Fullscreen, exePath, current =>
+                HasLayerFlag(current.Data, DisableFso) == disabled ? current :
+                    ManualGamingJournal.Text(SetLayerFlag(current.Data, DisableFso, disabled)));
+
+        internal sealed record PerGameResult(int Failed, int Changed, IReadOnlyList<ManualGamingReceipt> Receipts)
+        {
+            internal bool CanUndo => Failed == 0 && Changed > 0 && Changed == Receipts.Count;
+        }
+
+        internal static PerGameResult ApplyPerGame(string exePath, GpuPreference pref, bool disabled)
+        {
+            var receipts = new List<ManualGamingReceipt>();
+            int failed = 0, changed = 0;
+            foreach (var apply in new Func<ManualGamingChange>[] { () => ChangeGpu(exePath, pref), () => ChangeFullscreen(exePath, disabled) })
+            {
+                try
+                {
+                    var result = apply();
+                    if (result.Changed) changed++;
+                    if (result.Receipt != null) receipts.Add(result.Receipt);
+                }
+                catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Per-game settings: " + ex.GetType().Name); }
+            }
+            return new(failed, changed, receipts.ToArray());
+        }
 
         private static bool? ReadDword(RegistryKey hive, string path, string name, int onValue)
         {

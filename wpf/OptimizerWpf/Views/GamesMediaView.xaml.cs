@@ -666,21 +666,36 @@ namespace OptimizerWpf.Views
             finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
-        private void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
+        private async void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
         {
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) { TxtGameSettingsStatus.Text = LanguageService.T("Games_SelectGameFirst"); return; }
+            if (sender is not Button button) return;
             var pref = (GpuPreference)CmbGpuPref.SelectedIndex;
-            var before = (GamingTweaksService.GetGpuPreference(exe) ?? GpuPreference.Auto, GamingTweaksService.GetFullscreenOptimizationsDisabled(exe));
-            var ok = GamingTweaksService.SetGpuPreference(exe, pref)
-                     & GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, ChkDisableFso.IsChecked == true);
-            TxtGameSettingsStatus.Text = LanguageService.T(ok ? "Games_Applied" : "Autostart_Failed");
-            if (ok)
-                ChangeJournalService.Record($"{Path.GetFileName(exe)}: GPU/FSO", () =>
+            bool disabled = ChkDisableFso.IsChecked == true;
+            button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Core_TweakChange");
+            try
+            {
+                var result = await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                    GamingTweaksService.ApplyPerGame(exe, pref, disabled)));
+                string key = result.CanUndo ? "Games_Applied" : "Adv_Completed";
+                if (result.Failed == 0) activity.EndKey(key);
+                else activity.EndFormat("Game_ProfilePartial", result.Failed.ToString());
+                if (IsLoaded) TxtGameSettingsStatus.Text = result.Failed == 0 ? LanguageService.T(key) :
+                    string.Format(LanguageService.T("Game_ProfilePartial"), result.Failed);
+                if (result.Changed > 0)
                 {
-                    GamingTweaksService.SetGpuPreference(exe, before.Item1);
-                    GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, before.Item2);
-                });
+                    string label = $"{Path.GetFileName(exe)}: GPU/FSO";
+                    if (result.CanUndo)
+                        ChangeJournalService.Record(label, (Func<System.Threading.Tasks.Task>)(() =>
+                            GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                                ManualGamingJournal.UndoPerGame(result.Receipts)))));
+                    else ChangeJournalService.Record(label, (Action?)null);
+                }
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtGameSettingsStatus.Text = UserError.Text(ex); }
+            finally { button.IsEnabled = true; }
         }
 
         // ── Παιχνίδια: Καθολικά tweaks / shader cache ───────────────────────────────────

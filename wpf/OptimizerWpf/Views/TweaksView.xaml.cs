@@ -745,6 +745,13 @@ namespace OptimizerWpf.Views
         {
             // Journal retains the model and weak view reference, not the detached row/view.
             var tweak = Tweak;
+            // Manual gaming's protected journal owns the exact original.
+            // A boolean inverse is not a valid session undo receipt.
+            if (ManualGamingJournal.IsManualTweak(tweak.Id))
+            {
+                ChangeJournalService.Record($"{tweak.Label}: {LanguageService.T(turnedOn ? "Journal_On" : "Journal_Off")}", (Action?)null);
+                return;
+            }
             var row = new WeakReference<TweakRowVm>(this);
             ChangeJournalService.Record(
                 $"{tweak.Label}: {LanguageService.T(turnedOn ? "Journal_On" : "Journal_Off")}",

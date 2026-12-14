@@ -36,6 +36,17 @@ public class ManualGamingJournalTests
     }
 
     [Fact]
+    public void SessionUndoRequiresExactCommittedRevisionAndRawReadback()
+    {
+        var state = ManualGamingJournal.Next(ManualGamingTarget.Gpu, @"C:\Games\Demo.exe", null,
+            ManualGamingJournal.Text("GpuPreference=1;Other=7;"), ManualGamingJournal.Text("GpuPreference=2;Other=7;")) with { Committed = true };
+        Assert.True(ManualGamingJournal.MatchesReceipt(state, state, state.Applied));
+        Assert.False(ManualGamingJournal.MatchesReceipt(state with { Revision = Guid.NewGuid() }, state, state.Applied));
+        Assert.False(ManualGamingJournal.MatchesReceipt(state, state, ManualGamingJournal.Text("GpuPreference=2;Other=9;")));
+        Assert.False(ManualGamingJournal.MatchesReceipt(null, state, state.Applied));
+    }
+
+    [Fact]
     public void JournalCannotAddressArbitraryRegistryTargets()
     {
         Assert.Throws<ArgumentException>(() => ManualGamingJournal.CanonicalName(ManualGamingTarget.Hags, "Other"));
