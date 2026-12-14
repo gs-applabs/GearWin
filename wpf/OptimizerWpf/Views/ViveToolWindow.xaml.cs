@@ -187,6 +187,10 @@ namespace OptimizerWpf.Views
             _manualRefresh?.Cancel();
         }
 
+        // The user store can have no override even when Windows configures the feature.
+        private static string UserStateLabel(ViveFeatureState state) =>
+            state == ViveFeatureState.NotFound ? LanguageService.T("Report_None") : StateLabel(state);
+
         private static string StateLabel(ViveFeatureState state) => state switch
         {
             ViveFeatureState.Enabled => LanguageService.T("Health_WinREStatusEnabled"),
@@ -234,8 +238,8 @@ namespace OptimizerWpf.Views
                 var value = observations.TryGetValue(id, out var item) ? item : ViveConfigurationObservation.Unknown;
                 return id + " · Runtime: " + StateLabel(value.Runtime) +
                     " · Boot: " + StateLabel(value.Boot) +
-                    System.Environment.NewLine + "User / Runtime: " + StateLabel(value.RuntimeUser) +
-                    " · User / Boot: " + StateLabel(value.BootUser) +
+                    System.Environment.NewLine + "User / Runtime: " + UserStateLabel(value.RuntimeUser) +
+                    " · User / Boot: " + UserStateLabel(value.BootUser) +
                     (value.StoreMismatch ? " · Runtime ≠ Boot" : "");
             }));
 
