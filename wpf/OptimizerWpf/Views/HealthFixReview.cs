@@ -17,6 +17,21 @@ internal static class HealthFixReview
         .Where(i => i.FixType is "Storage" or "RestorePoint")
         .Select(i => i.FixType).Distinct(StringComparer.Ordinal).ToArray();
 
+    internal static StatusService.Part[] ManualStatusParts(IEnumerable<HealthIssue> issues)
+    {
+        // All existing catalog translations place the list placeholder last.
+        // Retain the localized heading and each issue's immutable catalog parts.
+        var parts = new List<StatusService.Part> { StatusService.Part.Format("Home_FixAllManual", "") };
+        bool first = true;
+        foreach (var issue in issues)
+        {
+            if (!first) parts.Add(StatusService.Part.Literal(" / "));
+            first = false;
+            parts.AddRange(issue.TitleStatusParts());
+        }
+        return parts.ToArray();
+    }
+
     internal static async Task RunAsync(Func<bool> stillVisible)
     {
         if (!await Gate.WaitAsync(0)) return;
@@ -97,7 +112,7 @@ internal static class HealthFixReview
             var report = string.Join(Environment.NewLine, results);
             if (plan.Length == 0) AddStatus(StatusService.Part.Key("Home_FixAllNothing"));
             if (after.Issues.Count > 0)
-                AddStatus(StatusService.Part.Format("Home_FixAllManual", string.Join(" / ", after.Issues.Select(i => i.TitleFor(LanguageService.Current)))));
+                AddStatus(ManualStatusParts(after.Issues));
             if (!after.IsComplete) AddStatus(StatusService.Part.Key("Sys_DiagnosticIncomplete"));
             status.Insert(0, StatusService.Part.Literal(before.DisplayScore + " → " + after.DisplayScore + Environment.NewLine));
             activity.EndParts(status);

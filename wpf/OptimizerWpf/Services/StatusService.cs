@@ -47,19 +47,21 @@ namespace OptimizerWpf.Services
         // Store only catalog keys or bounded literal results, never UI closures.
         private static string Bound(string value) => value.Length > 4096 ? value[..4096] + "…" : value;
         // Catalog and literal fragments stay immutable in the existing result store.
-        internal readonly record struct Part(string Value, bool IsKey = false, string? LiteralArgument = null)
+        internal readonly record struct Part(string Value, bool IsKey = false, string? LiteralArgument = null, bool ArgumentIsKey = false)
         {
             internal static Part Key(string key) => new(key, true);
             internal static Part Literal(string value) => new(value);
             internal static Part Format(string key, string literalArgument) => new(key, true, literalArgument);
+            internal static Part FormatKey(string key, string argumentKey) => new(key, true, argumentKey, true);
             internal string Display
             {
                 get
                 {
                     var text = IsKey ? LanguageService.T(Value) : Value;
                     if (LiteralArgument == null) return text;
-                    try { return string.Format(text, LiteralArgument); }
-                    catch (FormatException) { return text + " " + LiteralArgument; }
+                    var argument = ArgumentIsKey ? LanguageService.T(LiteralArgument) : LiteralArgument;
+                    try { return string.Format(text, argument); }
+                    catch (FormatException) { return text + " " + argument; }
                 }
             }
         }
@@ -81,7 +83,7 @@ namespace OptimizerWpf.Services
                     if (remaining > 0) result.Add(Part.Literal("…"));
                     break;
                 }
-                result.Add(new Part(value, part.IsKey, argument));
+                result.Add(new Part(value, part.IsKey, argument, part.ArgumentIsKey));
                 remaining -= cost;
                 if (remaining == 0) break;
             }

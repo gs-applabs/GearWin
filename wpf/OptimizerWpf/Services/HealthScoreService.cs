@@ -24,6 +24,26 @@ namespace OptimizerWpf.Services
             return issue with { Title = issue.TitleFor(LanguageService.Current) };
         }
 
+        internal IEnumerable<StatusService.Part> TitleStatusParts()
+        {
+            if (TitleKey == null)
+            {
+                yield return StatusService.Part.Literal(Title);
+                yield break;
+            }
+            if (FixType == "Unknown" && SubjectKey != null)
+            {
+                yield return StatusService.Part.FormatKey(TitleKey, SubjectKey);
+                yield break;
+            }
+            yield return StatusService.Part.Key(TitleKey);
+            if (TitleSuffixKey != null)
+            {
+                yield return StatusService.Part.Literal(TitleArgument ?? "");
+                yield return StatusService.Part.Key(TitleSuffixKey);
+            }
+        }
+
         internal string TitleFor(string language)
         {
             if (TitleKey == null) return Title;

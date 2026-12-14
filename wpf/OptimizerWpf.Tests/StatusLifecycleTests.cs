@@ -7,6 +7,32 @@ namespace OptimizerWpf.Tests;
 public class StatusLifecycleTests
 {
     [Fact]
+    public void HealthManualResultsRetainIssueTitlesAndLocalizeAfterLanguageSwitch()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        try
+        {
+            LanguageService.SetLanguage("en");
+            var issues = new[]
+            {
+                HealthIssue.Localized("Storage", "HealthScore_DiskLowSpace"),
+                HealthIssue.Localized("Unknown", "HealthData_Insufficient", subjectKey: "Home_UpdatesWindows")
+            };
+            using (var scope = state.BeginScope("health"))
+                scope.EndParts(OptimizerWpf.Views.HealthFixReview.ManualStatusParts(issues));
+            foreach (var language in new[] { "el", "de", "ar", "en" })
+            {
+                LanguageService.SetLanguage(language);
+                var expected = string.Format(LanguageService.T("Home_FixAllManual"),
+                    string.Join(" / ", System.Linq.Enumerable.Select(issues, issue => issue.TitleFor(language))));
+                Assert.Equal(expected, state.Capture().Completion);
+            }
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void NetworkInventoryCountAndFailureRemainLocalizedAfterNavigation()
     {
         var original = LanguageService.Current;
