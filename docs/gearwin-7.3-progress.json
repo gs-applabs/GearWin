@@ -1767,7 +1767,7 @@
     }
   },
   "finalCoreSourceTriage": {
-    "candidate": "5fbdbcac6506f11de1afe2a03f7fa89c9eb70743",
+    "candidate": "129806af5798cf16b384b76086e6bc8d09dc5cb2",
     "method": "Separate pure external evidence gates from incomplete source/integration work, without changing original acceptance denominator.",
     "evidenceOnly": [
       "GW73-01-08",
@@ -2011,6 +2011,12 @@
       "publishedBaseline": "7.1.0.3",
       "status": "source-restored-not-tested",
       "note": "Final owner instruction supersedes temporary .NET 10 retarget. 22 source/workflow/installer files restored; parallel visual commits preserved; README and changelog updated. Current .NET 11 OPSIS.UI QA package retained. No CI or release acceptance."
+    },
+    "pass30Disposition": {
+      "GW73-02-07": "ViVe refresh completion now reports incomplete for any unknown store/priority read; cancellation respected before results are displayed. Regression authored, not run; other owner coverage remains open.",
+      "GW73-04-06": "Same build-bound read-only policy retained; no functional activation/rollback evidence added.",
+      "GW73-06-06": "Existing vendored .NET 11 WPF candidate and manifest Git blob IDs match public delivery exactly. Added provenance/identity/hash regression, not executed. No production approval.",
+      "GW73-06-08": "Added loaded .NET 11 framework assertion; native current-candidate integration and production pin still pending."
     }
   }
 }
