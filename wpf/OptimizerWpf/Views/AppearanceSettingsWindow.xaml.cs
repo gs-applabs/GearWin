@@ -326,9 +326,14 @@ namespace OptimizerWpf.Views
         {
             TxtUpdateCheckStatus.Text = LanguageService.T("Appr_UpdateChecking");
             using var activity = StatusService.BeginKeyScope("Appr_UpdateChecking");
-            try { await UpdateNotificationService.RunCheckAsync(); }
-            catch { /* δίκτυο/API - η κατάσταση ανανεώνεται παρακάτω με ό,τι είναι γνωστό */ }
-            finally { activity.EndKey("Ready"); }
+            try
+            {
+                await UpdateNotificationService.RunCheckAsync();
+                activity.EndKey(UpdatesHubService.AppUpdatesAvailable.HasValue &&
+                    UpdatesHubService.DriverUpdatesAvailable.HasValue && UpdatesHubService.WindowsUpdatesAvailable.HasValue
+                    ? "Sys_Completed" : "Sys_DiagnosticIncomplete");
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
             RefreshUpdateCheckStatus();
         }
 

@@ -522,10 +522,12 @@ namespace OptimizerWpf.Views
                 }
                 var curatedNames = AdvancedToolsService.CuratedFeatures.ToDictionary(item => item.FeatureName, item => item.DisplayName);
                 _allFeatures = scanned.Select(item => new AllFeatureRow(item.FeatureName,
-                        curatedNames.TryGetValue(item.FeatureName, out var friendly) ? friendly : item.FeatureName) { IsEnabled = item.Enabled })
+                        curatedNames.TryGetValue(item.FeatureName, out var friendly) ? friendly : item.FeatureName)
+                        { IsEnabled = item.StateKnown ? item.Enabled : null, CanChange = item.StateKnown })
                     .OrderBy(item => item.DisplayName).ToList();
                 UpdateAllFeaturesDisplay();
-                if (!silent) busy.EndLabeledKey("Adv_ScanningFeatures", true, ": ", "Sys_Completed");
+                if (!silent) busy.EndLabeledKey("Adv_ScanningFeatures", true, ": ",
+                    scanned.All(item => item.StateKnown) ? "Sys_Completed" : "Sys_DiagnosticIncomplete");
             }
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { if (!silent) busy.EndKey("Err_Cancelled"); }
             catch (System.Exception ex)
@@ -571,14 +573,14 @@ namespace OptimizerWpf.Views
         private async void ToggleAllFeature_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: AllFeatureRow row }) return;
-            if (s_featureMutationBusy || !row.CanChange) { row.IsEnabled = !row.IsEnabled; return; }
-            if (ThemedMessageBox.Show($"{(row.IsEnabled ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Adv_FeatureConfirmMid")}{row.DisplayName}{LanguageService.T("Adv_FeatureConfirmSuffix")}",
+            if (row.IsEnabled is not bool targetState) return;
+            if (s_featureMutationBusy || !row.CanChange) { row.IsEnabled = !targetState; return; }
+            if (ThemedMessageBox.Show($"{(targetState ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Adv_FeatureConfirmMid")}{row.DisplayName}{LanguageService.T("Adv_FeatureConfirmSuffix")}",
                     LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
-                row.IsEnabled = !row.IsEnabled;
+                row.IsEnabled = !targetState;
                 return;
             }
-            var targetState = row.IsEnabled;
             s_featureMutationBusy = true;
             row.CanChange = false;
             ListAllFeatures.IsEnabled = false;
@@ -602,7 +604,7 @@ namespace OptimizerWpf.Views
             }
             if (!success)
             {
-                row.IsEnabled = !targetState; // last observed state, not a verified rollback
+                row.IsEnabled = null; // a failed readback cannot establish either state
                 if (!IsLoaded) return;
                 var msg = LanguageService.T("Adv_FeatureToggleFailed") + " " + LanguageService.T("Sys_DiagnosticIncomplete");
                 if (row.FeatureName == "NetFx3") msg += LanguageService.T("Adv_FeatureNetFx3Hint");
@@ -617,8 +619,8 @@ namespace OptimizerWpf.Views
         // Φιλικό όνομα για τις γνωστές λειτουργίες (πρώην ξεχωριστή "curated" λίστα, τώρα ενοποιημένη
         // εδώ) - αλλιώς το ίδιο το τεχνικό FeatureName (π.χ. "TelnetClient").
         public string DisplayName { get; }
-        private bool _isEnabled;
-        public bool IsEnabled { get => _isEnabled; set { _isEnabled = value; PropertyChanged?.Invoke(this, new(nameof(IsEnabled))); } }
+        private bool? _isEnabled;
+        public bool? IsEnabled { get => _isEnabled; set { _isEnabled = value; PropertyChanged?.Invoke(this, new(nameof(IsEnabled))); } }
         private bool _canChange = true;
         public bool CanChange { get => _canChange; set { _canChange = value; PropertyChanged?.Invoke(this, new(nameof(CanChange))); } }
         public AllFeatureRow(string featureName, string displayName) { FeatureName = featureName; DisplayName = displayName; }

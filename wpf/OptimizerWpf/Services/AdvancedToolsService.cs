@@ -12,7 +12,10 @@ using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    public record WindowsFeatureInfo(string FeatureName, string DisplayName, bool Enabled);
+    public record WindowsFeatureInfo(string FeatureName, string DisplayName, bool Enabled)
+    {
+        public bool StateKnown { get; init; } = true;
+    }
     public record GhostDeviceInfo(string InstanceId, string FriendlyName, string Class);
     public record ScheduledTaskInfo(string TaskName, string TaskPath, string State, string Author);
 
@@ -326,7 +329,7 @@ namespace OptimizerWpf.Services
                 // Εξαιρεί ΜΟΝΟ το MediaPlayback/WindowsMediaPlayer - έχει τη δική του, ειδική λογική
                 // στο Bloatware tab (πραγματική διαφορετική καρτέλα, όχι εσωτερικός διπλότυπος κατάλογος).
                 var excluded = new[] { "MediaPlayback", "WindowsMediaPlayer" }.ToHashSet();
-                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State)";
+                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, @{Name='State';Expression={$_.State.ToString()}})";
                 var (output, error) = await RunPsCaptureWithErrorAsync(script).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(output) || !string.IsNullOrWhiteSpace(error))
                     return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
@@ -334,12 +337,18 @@ namespace OptimizerWpf.Services
                 using var document = JsonDocument.Parse(output);
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Array) return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
-                var elements = root.EnumerateArray();
-                var list = elements
-                    .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))
-                    .Where(x => x.Name != "" && !excluded.Contains(x.Name))
-                    .Select(x => new WindowsFeatureInfo(x.Name, x.Name, x.Enabled))
-                    .ToList();
+                var list = new System.Collections.Generic.List<WindowsFeatureInfo>();
+                var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in root.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("FeatureName", out var nameElement) ||
+                        nameElement.ValueKind != JsonValueKind.String || nameElement.GetString() is not string name ||
+                        string.IsNullOrWhiteSpace(name) || !names.Add(name))
+                        return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
+                    if (excluded.Contains(name)) continue;
+                    bool? state = ObservedFeatureState(entry);
+                    list.Add(new WindowsFeatureInfo(name, name, state == true) { StateKnown = state.HasValue });
+                }
                 return (list, null);
             }
             catch (Exception ex)
@@ -363,6 +372,19 @@ namespace OptimizerWpf.Services
         // λάθος προς τα "ασφαλέστερα" (ένα ήδη ενεργό feature που δείχνεται λάθος ως off οδηγεί ΤΟ ΠΟΛΥ
         // σε ένα αχρείαστο extra κλικ "ενεργοποίηση", ενώ το αντίστροφο θα μπορούσε να οδηγήσει τον
         // χρήστη να απενεργοποιήσει κάτι που δεν σκόπευε).
+        internal static bool? ObservedFeatureState(JsonElement entry)
+        {
+            if (!entry.TryGetProperty("State", out var state) || state.ValueKind != JsonValueKind.String) return null;
+            return state.GetString() switch
+            {
+                "Enabled" => true,
+                "Disabled" or "DisabledWithPayloadRemoved" => false,
+                _ => null
+            };
+        }
+
+        // Legacy parser contract for previously captured enum-valued fixtures.
+        // Live inventory uses explicit named states and never equates unknown with disabled.
         internal static bool IsFeatureStateEnabled(JsonElement featureElement)
         {
             if (!featureElement.TryGetProperty("State", out var s)) return false;

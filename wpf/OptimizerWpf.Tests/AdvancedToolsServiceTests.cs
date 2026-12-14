@@ -16,6 +16,19 @@ public class AdvancedToolsServiceTests
     private static JsonElement ParseFeature(string json) => JsonDocument.Parse(json).RootElement;
 
     [Theory]
+    [InlineData("Enabled", true)]
+    [InlineData("Disabled", false)]
+    [InlineData("DisabledWithPayloadRemoved", false)]
+    [InlineData("EnablePending", null)]
+    [InlineData("DisablePending", null)]
+    [InlineData("Unknown", null)]
+    public void LiveOptionalFeatureStateIsNeverGuessed(string state, bool? expected)
+    {
+        Assert.Equal(expected, AdvancedToolsService.ObservedFeatureState(ParseFeature("{\"State\":\"" + state + "\"}")));
+        Assert.Null(AdvancedToolsService.ObservedFeatureState(ParseFeature("{\"State\":1}")));
+    }
+
+    [Theory]
     [InlineData(true, "Enabled")]
     [InlineData(false, "Disabled")]
     public void OptionalFeatureMutationRequiresExactReadback(bool enabled, string expected)

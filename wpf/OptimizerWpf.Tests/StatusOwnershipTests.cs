@@ -72,10 +72,11 @@ public class StatusOwnershipTests
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
-        foreach (var view in new[] { "OptimizationView", "SystemView", "BloatwareView", "HomeView", "TweaksView", "PowerToolsCards", "WifiPasswordWindow", "PasswordManagerWindow", "ReportsCard" })
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(dir!.FullName, "OptimizerWpf", "Views"), "*.cs", SearchOption.AllDirectories))
         {
-            var source = File.ReadAllText(Path.Combine(dir!.FullName, "OptimizerWpf", "Views", view + ".xaml.cs"));
-            Assert.DoesNotContain(".EndKey(\"Ready\")", source);
+            var source = File.ReadAllText(file);
+            Assert.True(!source.Contains(".EndKey(\"Ready\")"), Path.GetFileName(file));
+            Assert.True(!source.Contains("StatusService.ReportKey(\"Ready\")"), Path.GetFileName(file));
         }
     }
 
