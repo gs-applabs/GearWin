@@ -160,10 +160,32 @@ public class ProtectedMutationTests
         Assert.Contains("Get-NetAdapterBinding", script);
         Assert.Contains("ms_tcpip'", script);
         Assert.Contains("ms_tcpip6'", script);
-        Assert.Contains("$v4.Count -eq 1 -and $v6.Count -eq 1", script);
-        Assert.Contains("$v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false", script);
-        Assert.Contains("-and -not $k4 -and -not $k6", script);
+        Assert.Contains("$own.Count -gt 0 -and $ip.Count -eq 0 -and -not $k4 -and -not $k6", script);
         Assert.Contains("$ErrorActionPreference='Stop'", script);
+    }
+
+    // The adapter filter itself, run against synthetic links in place of the Windows cmdlets.
+    [Theory]
+    [InlineData("ms_tcpip=True;ms_tcpip6=True", false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=False", false, false)]
+    [InlineData("vms_pp=True", false, false)]                    // no TCP/IP binding at all
+    [InlineData("vms_pp=True", true, true)]                      // saved DNS keys keep it in scope
+    [InlineData("ms_tcpip=True", false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=True", false, true)]
+    [InlineData("", false, true)]                                // unknown bindings stay fail-closed
+    public async Task OnlyPositivelyNonIpLinksLeaveTheDnsScope(string bindings, bool hasKeys, bool listed)
+    {
+        const string id = "{11111111-2222-3333-4444-555555555555}";
+        var rows = string.Join(",", bindings.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
+            .Select(b => $"[pscustomobject]@{{Name='test';ComponentID='{b[0]}';Enabled=${b[1].ToLowerInvariant()}}}"));
+        var mocks = $"function Get-NetAdapter {{ [pscustomobject]@{{Name='test';Status='Up';InterfaceGuid='{id}'}} }}; " +
+            $"function Get-NetAdapterBinding {{ param($Name, [switch]$AllBindings) @({rows}) }}; " +
+            $"function Test-Path {{ param($LiteralPath) ${(hasKeys ? "true" : "false")} }}; ";
+
+        var run = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(mocks + DnsRestore.ActiveDnsAdapterScript);
+
+        Assert.True(run.Success, run.Output);
+        Assert.Equal(listed ? new[] { id } : Array.Empty<string>(), DnsRestore.ParseAdapterIds(run.Output));
     }
 
     [Fact]
