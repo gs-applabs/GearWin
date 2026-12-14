@@ -21,8 +21,11 @@
                         <DataTemplate>
                             <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="12,8">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding When}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
-                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{Binding Brush}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="{Binding When}" Style="{StaticResource SubTextStyle}"/>
+                                        <TextBlock Text="!" Visibility="{Binding ProblemVisibility}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding Suspect}" Visibility="{Binding SuspectVisibility}" TextWrapping="Wrap" Margin="0,4,0,0" Style="{StaticResource SubTextStyle}"/>
                                 </StackPanel>
                             </Border>

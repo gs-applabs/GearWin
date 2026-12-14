@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Windows;
-using System.Windows.Media;
 using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views
@@ -44,7 +43,7 @@ namespace OptimizerWpf.Views
         {
             When = e.Time.ToString("g"),
             Label = Label(e),
-            Brush = e.IsProblem ? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)) : (Brush)Application.Current.FindResource("TextBrush"),
+            ProblemVisibility = e.IsProblem ? Visibility.Visible : Visibility.Collapsed,
             Suspect = e.Suspect == null ? "" : string.Format(LanguageService.T("Timeline_Suspect"), Label(e.Suspect), e.Suspect.Time.ToString("g")),
             SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
         };

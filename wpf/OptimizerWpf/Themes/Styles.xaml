@@ -8,6 +8,7 @@
              is supplied by OpsisThemeBridge, retaining every skin. -->
         <local:OpsisSharedResources/>
     </ResourceDictionary.MergedDictionaries>
+    <PopupAnimation x:Key="GearWinPopupAnimation">None</PopupAnimation>
 
     <!-- Κλασικό μενού - ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε με screenshot: άσπρο/ανοιχτόχρωμο φόντο στο dark
          mode): το native Menu/MenuItem submenu Popup στο WPF κρατάει ΠΑΝΤΑ το δικό του προεπιλεγμένο
@@ -34,7 +35,7 @@
                                     <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                                 </Border>
                                 <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsSubmenuOpen}"
-                                       AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                       AllowsTransparency="True" Focusable="False" PopupAnimation="{DynamicResource GearWinPopupAnimation}">
                                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                                             BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="3">
                                         <StackPanel IsItemsHost="True"/>
@@ -44,6 +45,7 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsHighlighted" Value="True">
                                     <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -69,6 +71,7 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsHighlighted" Value="True">
                                     <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource HoverSurfaceTextBrush}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -639,7 +642,7 @@
                         <Path Data="M0,0 L4,4 L8,0 Z" Fill="{DynamicResource SubTextBrush}" HorizontalAlignment="Right"
                               VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
                         <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
-                               AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="{DynamicResource GearWinPopupAnimation}">
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                                     BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="3"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"

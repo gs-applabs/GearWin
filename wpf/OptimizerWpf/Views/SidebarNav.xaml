@@ -27,7 +27,7 @@
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="24" Height="24" HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center"
-                                           FontSize="11" Foreground="{DynamicResource TextBrush}" Width="76"/>
+                                           FontSize="11" Width="76"/>
                             </StackPanel>
                         </Button>
                     </DataTemplate>

@@ -22,7 +22,9 @@ public static class VisualMotion
         {
             if (app.Dispatcher.HasShutdownStarted || app.Dispatcher.HasShutdownFinished) return;
             if (!app.Dispatcher.CheckAccess()) { app.Dispatcher.BeginInvoke(new Action(Apply)); return; }
-            app.Resources["GearWinMotionEnabled"] = IsAllowed;
+            var allowed = IsAllowed;
+            app.Resources["GearWinMotionEnabled"] = allowed;
+            app.Resources["GearWinPopupAnimation"] = allowed ? System.Windows.Controls.Primitives.PopupAnimation.Fade : System.Windows.Controls.Primitives.PopupAnimation.None;
         }
 
         void OnSystemChanged(object? sender, PropertyChangedEventArgs e)

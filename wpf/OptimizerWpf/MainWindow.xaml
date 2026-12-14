@@ -192,7 +192,7 @@
                                                 Click="HorizModernItem_Click" Tag="{Binding}" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                                             <StackPanel Orientation="Horizontal">
                                                 <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                                <TextBlock Text="{Binding Label, Converter={StaticResource NewlineToSpace}}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                                <TextBlock Text="{Binding Label, Converter={StaticResource NewlineToSpace}}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
                                         <!-- Λεπτός κάθετος διαχωριστής ανάμεσα στα στοιχεία (ρητό αίτημα χρήστη: "έχεις
@@ -666,7 +666,7 @@
                                 Margin="8,2" Padding="16,9" Click="RailSettings_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="18" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
-                                <TextBlock x:Name="RailSettingsLabel" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock x:Name="RailSettingsLabel" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="RailCollapseToggle" Style="{StaticResource FlatButtonStyle}" Background="Transparent" Margin="8,2" Padding="16,9" Click="RailCollapseToggle_Click">
