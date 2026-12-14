@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 # Builds GearWin-Setup-<version>.exe on a CI runner: self-contained publish + Inno Setup (see ci-install-inno.ps1). Output: installer\Output\.
 param([switch]$LocalCandidate, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'

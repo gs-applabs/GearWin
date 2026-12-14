@@ -54,6 +54,23 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void LocalInstallerUsesSharedPayloadBuildWithoutKillingTheApplication()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var root = dir!.FullName;
+            var local = File.ReadAllText(Path.Combine(root, "installer", "build-installer.ps1"));
+            var shared = File.ReadAllText(Path.Combine(root, "tools", "build-setup-ci.ps1"));
+            Assert.Contains("build-setup-ci.ps1", local);
+            Assert.Contains("-LocalCandidate", local);
+            Assert.DoesNotContain("Stop-Process", local);
+            Assert.DoesNotContain("Stop-Process", shared);
+            Assert.Contains("migration/GearWin.Migration.Cli", shared);
+            Assert.Contains("New-GearWinReleaseManifest $output $version $commit $run -LocalCandidate", shared);
+        }
+
+        [Fact]
         public void RequestedResetMustSucceedBeforeUninstallContinues()
         {
             var iss = Iss();
