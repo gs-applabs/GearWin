@@ -269,8 +269,9 @@ namespace OptimizerWpf.Views
                 if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (fetch.Release == null)
                 {
-                    activity.EndKey("Suite_NoRelease");
-                    ThemedMessageBox.Show(LanguageService.T("Suite_NoRelease"), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                    string key = fetch.Status == ReleaseFetchStatus.NoStableRelease ? "Suite_NoRelease" : "Upd_MetaUnavailable";
+                    activity.EndKey(key);
+                    ThemedMessageBox.Show(LanguageService.T(key), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                     ReleaseCheckService.OpenReleasePage(app.ReleasesUrl);
                     return;
                 }
@@ -300,6 +301,17 @@ namespace OptimizerWpf.Views
                 try
                 {
                     using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: token);
+                    if (_closing) { activity.EndKey("Err_Cancelled"); return; }
+                    // Installed version and release identity may change while
+                    // consent or the core maintenance queue is pending.
+                    var current = await Task.Run(() => InstalledAppDetector.Detect(app, _probe), token);
+                    if (current.Installed && current.Version != null && !(rel.Version > current.Version))
+                    {
+                        activity.EndFormat("Suite_Installed", current.Version.ToString());
+                        return;
+                    }
+                    await SuiteInstallerService.RevalidateConfirmedAsync(app, rel, item, token);
+                    token.ThrowIfCancellationRequested();
                     if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                     path = await SuiteInstallerService.DownloadAsync(item, SuiteInstallerService.DownloadsFolder(), progress: progress, ct: token);
                 }

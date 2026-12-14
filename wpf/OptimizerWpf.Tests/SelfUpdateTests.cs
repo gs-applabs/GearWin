@@ -100,6 +100,26 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void ConfirmedSelfUpdateBindsExactAssetIdentity()
+        {
+            var info = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;
+            Assert.True(SelfUpdateService.SameConfirmedUpdate(info, info with { Notes = "new notes" }));
+            Assert.False(SelfUpdateService.SameConfirmedUpdate(info, info with { Size = info.Size + 1 }));
+            Assert.False(SelfUpdateService.SameConfirmedUpdate(info, info with { Sha256 = new string('a', 64) }));
+            Assert.False(SelfUpdateService.SameConfirmedUpdate(info, info with { AssetUrl = info.AssetUrl + "?changed" }));
+            Assert.False(SelfUpdateService.SameConfirmedUpdate(info, info with { Tag = "v99.0.1" }));
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task RevokedSelfUpdateCannotProceedAfterConfirmation()
+        {
+            var info = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;
+            var handler = new FakeHandler(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                SelfUpdateService.RevalidateConfirmedAsync(info, System.Threading.CancellationToken.None, handler));
+        }
+
+        [Fact]
         public void DownloadRequiresNewerReleaseAndValidDigest()
         {
             var valid = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;

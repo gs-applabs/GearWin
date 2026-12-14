@@ -122,6 +122,28 @@ namespace OptimizerWpf.Services
             return hash == null ? null : new VerifiedInstaller(asset, hash);
         }
 
+        // A confirmed download is bound to the exact asset, not just its
+        // display version. A replaced release requires fresh confirmation.
+        internal static bool SameConfirmedInstaller(VerifiedInstaller expected, VerifiedInstaller actual) =>
+            string.Equals(expected.Asset.Name, actual.Asset.Name, StringComparison.Ordinal) &&
+            string.Equals(expected.Asset.Url, actual.Asset.Url, StringComparison.Ordinal) &&
+            expected.Asset.Size == actual.Asset.Size &&
+            IsSha256(expected.ExpectedSha256) && IsSha256(actual.ExpectedSha256) &&
+            string.Equals(expected.ExpectedSha256, actual.ExpectedSha256, StringComparison.OrdinalIgnoreCase);
+
+        internal static async Task RevalidateConfirmedAsync(SuiteApp app, ReleaseData release,
+            VerifiedInstaller confirmed, CancellationToken ct, HttpMessageHandler? handler = null)
+        {
+            var fetch = await GitHubReleaseClient.GetLatestAsync(SuiteCatalogService.Owner, app.Repo,
+                handler: handler, ct: ct).ConfigureAwait(false);
+            if (fetch.Status != ReleaseFetchStatus.Ok || fetch.Release == null ||
+                !string.Equals(fetch.Release.Tag, release.Tag, StringComparison.Ordinal))
+                throw new InvalidOperationException("Confirmed release is no longer available; check again.");
+            var fresh = await ResolveAsync(app, fetch.Release, handler, ct).ConfigureAwait(false);
+            if (fresh == null || !SameConfirmedInstaller(confirmed, fresh))
+                throw new InvalidOperationException("Confirmed installer changed; check again.");
+        }
+
         private static bool IsSha256(string? value) => value != null && value.Length == 64 && value.All(Uri.IsHexDigit);
 
         public static bool VerifySha256(string path, string expectedHex)

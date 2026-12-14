@@ -82,7 +82,12 @@ namespace OptimizerWpf.Services
         public static SelfUpdateInfo? ParseRelease(string json)
         {
             var release = GitHubReleaseClient.Parse(json, Owner, Repo);
-            if (release == null || !TryParseTag(release.Tag, out var version)) return null;
+            return release == null ? null : SelectRelease(release);
+        }
+
+        internal static SelfUpdateInfo? SelectRelease(ReleaseData release)
+        {
+            if (!TryParseTag(release.Tag, out var version)) return null;
             var candidates = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(release.Assets,
                 asset => MatchesAsset(release.Tag, asset.Name, asset.Url)));
             if (candidates.Length != 1 || !SuiteInstallerService.ValidInstallerSize(candidates[0].Size)) return null;
@@ -103,7 +108,7 @@ namespace OptimizerWpf.Services
             ct.ThrowIfCancellationRequested();
             if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
                 return (null, "Upd_MetaUnavailable");
-            var info = ParseRelease(result.Release.Json);
+            var info = SelectRelease(result.Release);
             if (info == null) return (null, "Upd_NoInstaller");
             return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
@@ -115,6 +120,9 @@ namespace OptimizerWpf.Services
         {
             if (!CanDownload(info)) throw new InvalidOperationException("untrusted-update");
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct).ConfigureAwait(false);
+            // Revalidate after queue admission, not merely when the settings
+            // page was opened. Revoked/replaced assets are not downloaded.
+            await RevalidateConfirmedAsync(info, ct).ConfigureAwait(false);
             SecureStorage.SecureDirectory(UpdateDir);
             var dir = Path.Combine(UpdateDir, "release-" + Guid.NewGuid().ToString("N"));
             SecureStorage.SecureDirectory(dir);
@@ -132,6 +140,22 @@ namespace OptimizerWpf.Services
                 throw;
             }
         }
+
+        internal static async Task RevalidateConfirmedAsync(SelfUpdateInfo confirmed, CancellationToken ct,
+            HttpMessageHandler? handler = null)
+        {
+            var fetch = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, handler: handler, ct: ct).ConfigureAwait(false);
+            var fresh = fetch.Status == ReleaseFetchStatus.Ok && fetch.Release != null ? SelectRelease(fetch.Release) : null;
+            if (fresh == null || !CanDownload(fresh) || !SameConfirmedUpdate(confirmed, fresh))
+                throw new InvalidOperationException("Confirmed update changed or is no longer available; check again.");
+        }
+
+        internal static bool SameConfirmedUpdate(SelfUpdateInfo expected, SelfUpdateInfo actual) =>
+            expected.Version == actual.Version && string.Equals(expected.Tag, actual.Tag, StringComparison.Ordinal) &&
+            expected.Sha256 != null && actual.Sha256 != null &&
+            SuiteInstallerService.SameConfirmedInstaller(
+                new VerifiedInstaller(new ReleaseAsset(expected.AssetName, expected.AssetUrl, expected.Size, expected.Sha256), expected.Sha256),
+                new VerifiedInstaller(new ReleaseAsset(actual.AssetName, actual.AssetUrl, actual.Size, actual.Sha256), actual.Sha256));
 
         internal static bool CanDownload(SelfUpdateInfo info) =>
             info.Sha256 != null && info.Sha256.Length == 64 &&

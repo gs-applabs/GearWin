@@ -519,6 +519,19 @@ namespace OptimizerWpf.Tests
     public class ReleaseAndInstallerTests
     {
 
+        [Fact]
+        public void ConfirmedSuiteInstallerRejectsChangedBytesNameOrUrl()
+        {
+            var asset = new ReleaseAsset("Setup.exe", "https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/Setup.exe", 100, new string('a', 64));
+            var confirmed = new VerifiedInstaller(asset, new string('a', 64));
+            Assert.True(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Size = 101 } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Name = "Other.exe" } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Url = asset.Url + "?changed" } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { ExpectedSha256 = new string('b', 64) }));
+        }
+
+
         [Theory]
         [InlineData("null")]
         [InlineData("42")]

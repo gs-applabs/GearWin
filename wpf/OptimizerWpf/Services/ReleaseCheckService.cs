@@ -54,7 +54,7 @@ namespace OptimizerWpf.Services
                 case ReleaseFetchStatus.Ok when res.Release != null:
                     tag = res.Release.Tag;
                     page = res.Release.PageUrl;
-                    var info = SelfUpdateService.ParseRelease(res.Release.Json);
+                    var info = SelfUpdateService.SelectRelease(res.Release);
                     can = info?.Sha256 != null;   // χωρίς digest το SelfUpdateService δεν θα εγκαταστήσει τίποτα
                     if (!store.TrySetRawBatchIf(now => CacheMatchesRequest(cached, now),
                         (KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0")))
