@@ -245,8 +245,28 @@ internal static class DnsRestore
         return query.Success ? ParseAdapterIds(query.Output) : null;
     }
 
+    // Exclude only positively identified non-IP links with no saved DNS keys.
+    // Unknown bindings remain in the fail-closed verification scope.
+    internal const string ActiveDnsAdapterScript =
+        "$ErrorActionPreference='Stop'; $adapters=@(Get-NetAdapter | Where-Object Status -eq 'Up'); " +
+        "$bindings=@(Get-NetAdapterBinding -Name '*' -AllBindings); " +
+        "foreach ($a in $adapters) { " +
+        "$v4=@($bindings | Where-Object { $_.Name -eq $a.Name -and $_.ComponentID -eq 'ms_tcpip' }); " +
+        "$v6=@($bindings | Where-Object { $_.Name -eq $a.Name -and $_.ComponentID -eq 'ms_tcpip6' }); " +
+        "$id=[string]$a.InterfaceGuid; " +
+        @"$k4=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $id); " +
+        @"$k6=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $id); " +
+        "if ($v4.Count -eq 1 -and $v6.Count -eq 1 -and $v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false -and -not $k4 -and -not $k6) { continue }; " +
+        "$id }";
+
+    private static async Task<IReadOnlyList<string>?> QueryActiveAsync()
+    {
+        var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(ActiveDnsAdapterScript);
+        return query.Success ? ParseAdapterIds(query.Output) : null;
+    }
+
     internal static DnsHost WindowsHost() => new(
-        () => QueryAsync("| Where-Object Status -eq 'Up' "),
+        QueryActiveAsync,
         () => QueryAsync(""),
         ReadFromRegistry,
         script => BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; " + script)),

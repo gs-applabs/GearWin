@@ -249,6 +249,8 @@ jobs:
         env:
           GEARWIN_TEST_HOST: '1'
           GEARWIN_UI_SWEEP: ${{ runner.temp }}/ui-sweep
+          # Only verified empty-state coverage on 2022; populated evidence remains mandatory on 2025.
+          GEARWIN_UWP_ALLOW_VERIFIED_EMPTY: ${{ matrix.os == 'windows-2022' && '1' || '0' }}
         run: dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiSweepTests --logger 'console;verbosity=detailed' --blame-hang-timeout 30m --blame-hang-dump-type none
       - name: Existing native secondary window click-through
         if: always()

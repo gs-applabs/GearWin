@@ -38,6 +38,7 @@ namespace OptimizerWpf.Tests
             var greek = new SortedSet<string>(StringComparer.Ordinal);
             var bindings = new BindingListener();
             int pages = 0, pictures = 0, statusLayouts = 0;
+            string uwpCoverage = "not executed";
             Exception? error = null;
 
             var thread = new Thread(() =>
@@ -411,7 +412,7 @@ namespace OptimizerWpf.Tests
                     Console.WriteLine($"Native dashboard density checks={densityChecks}");
                     if (densityChecks < SkinCatalog.All.Count * 2 * 2) failures.Add("Incomplete native dashboard density coverage");
                     where = "UWP read-only inventory and selection";
-                    UwpNativeAudit.Run(window, failures, Pump);
+                    uwpCoverage = UwpNativeAudit.Run(window, failures, Pump);
 
                     where = "status completion language switch";
                     LanguageService.SetLanguage("en");
@@ -447,6 +448,7 @@ namespace OptimizerWpf.Tests
             var report = new StringBuilder()
                 .AppendLine($"pages visited: {pages}").AppendLine($"screenshots: {pictures}").AppendLine($"status layouts: {statusLayouts}")
                 .AppendLine($"failures: {failures.Count}");
+            report.AppendLine($"UWP coverage: {uwpCoverage}");
             foreach (var line in failures) report.AppendLine("  " + line);
             report.AppendLine($"binding errors (distinct): {bindings.Messages.Count}");
             foreach (var line in bindings.Messages.Take(200)) report.AppendLine("  " + line);

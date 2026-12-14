@@ -11,7 +11,7 @@ namespace OptimizerWpf.Tests;
 // Real current-user inventory, no uninstall, no restore-point creation.
 internal static class UwpNativeAudit
 {
-    internal static void Run(Window owner, List<string> failures, Action<int> pump)
+    internal static string Run(Window owner, List<string> failures, Action<int> pump)
     {
         // Deterministic populated native regression runs even on Store-less Server images.
         var fixture = new UwpAppManagerWindow(autoScan: false) { Owner = owner, ShowInTaskbar = false };
@@ -43,12 +43,12 @@ internal static class UwpNativeAudit
             var stop = (Button)host.FindName("BtnStop");
             var elapsed = Stopwatch.StartNew();
             while (!scan.IsEnabled && elapsed.Elapsed < TimeSpan.FromSeconds(90)) pump(100);
-            if (!scan.IsEnabled) { failures.Add("UWP inventory timed out"); return; }
+            if (!scan.IsEnabled) { failures.Add("UWP inventory timed out"); return "failed: timeout"; }
             var rows = list.Items.Cast<UwpAppManagerWindow.AppRow>().ToArray();
             if (rows.Length == 0)
             {
                 // A Server image can legitimately have no eligible Store packages.
-                // Keep the gate failed; record the actual status for diagnosis.
+                // Distinguish a verified empty environment from populated inventory acceptance.
                 var status = (TextBlock)host.FindName("TxtStatus");
                 // An independent read-only native count distinguishes a genuinely
                 // empty Store-less image from a UI/inventory projection failure.
@@ -59,8 +59,19 @@ internal static class UwpNativeAudit
                 var watch = Stopwatch.StartNew();
                 while (!probe.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(30)) pump(100);
                 string evidence = probe.IsCompletedSuccessfully && probe.Result.Success ? probe.Result.Output.Trim() : "native count unavailable";
+                var match = System.Text.RegularExpressions.Regex.Match(evidence, @"\Atotal=([0-9]+); eligible=([0-9]+)\z");
+                var expectedStatus = OptimizerWpf.Services.LanguageService.T("Uwp_FoundPrefix") + "0" +
+                    OptimizerWpf.Services.LanguageService.T("Uwp_FoundSuffix");
+                bool verifiedEmpty = match.Success && int.TryParse(match.Groups[1].Value, out var total) && total >= 0 &&
+                    match.Groups[2].Value == "0" && status.Text == expectedStatus && !review.IsEnabled && !stop.IsEnabled;
+                if (verifiedEmpty && Environment.GetEnvironmentVariable("GEARWIN_UWP_ALLOW_VERIFIED_EMPTY") == "1")
+                {
+                    var limitation = "verified empty; populated real inventory NOT certified; " + evidence;
+                    Console.WriteLine("UWP native coverage: " + limitation);
+                    return limitation;
+                }
                 failures.Add("UWP inventory yielded no rows; real inventory not certified; native count=" + evidence + "; status=" + status.Text);
-                return;
+                return "failed: " + evidence;
             }
             if (review.IsEnabled || stop.IsEnabled || rows.Any(r => r.Selected))
                 failures.Add("UWP unsafe initial selection or stop state");
@@ -86,6 +97,7 @@ internal static class UwpNativeAudit
                 search.Text = "";
             }
             Console.WriteLine($"UWP real inventory rows={rows.Length}, localIcons={rows.Count(r => r.Icon != null)}, selectable={rows.Count(r => r.CanSelect)}; no mutation");
+            return $"populated real inventory: {rows.Length} rows; selection and protection checks executed";
         }
         finally { host.Close(); owner.Activate(); }
     }

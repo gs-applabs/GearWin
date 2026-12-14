@@ -154,6 +154,19 @@ public class ProtectedMutationTests
     }
 
     [Fact]
+    public void DnsAdapterSelectionRequiresPositiveDisabledBindingsAndAbsentKeys()
+    {
+        var script = DnsRestore.ActiveDnsAdapterScript;
+        Assert.Contains("Get-NetAdapterBinding", script);
+        Assert.Contains("ms_tcpip'", script);
+        Assert.Contains("ms_tcpip6'", script);
+        Assert.Contains("$v4.Count -eq 1 -and $v6.Count -eq 1", script);
+        Assert.Contains("$v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false", script);
+        Assert.Contains("-and -not $k4 -and -not $k6", script);
+        Assert.Contains("$ErrorActionPreference='Stop'", script);
+    }
+
+    [Fact]
     public async Task WindowsListsActiveAdaptersAndTheirStaticServers()
     {
         // Read only.
