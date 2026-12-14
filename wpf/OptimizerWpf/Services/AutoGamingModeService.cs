@@ -70,7 +70,7 @@ public static class AutoGamingModeService
         if (_reportedFailure) return;
         _reportedFailure = true;
         Trace.TraceWarning("Automatic gaming: " + ex.Message);
-        StatusService.Report(ex.Message);
+        StatusService.ReportBackgroundParts(UserError.StatusParts(ex));
     }
 
     internal static int NextStableTicks(string? previous, string? current, int ticks) =>

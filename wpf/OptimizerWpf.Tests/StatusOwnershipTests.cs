@@ -80,6 +80,30 @@ public class StatusOwnershipTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(true, true, true, true, false)]
+    [InlineData(false, true, true, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, true, false, false, false)]
+    public void UpdateCompletionUsesTheActualScanNotCachedCounts(bool apps, bool drivers, bool windows, bool blocked, bool complete)
+    {
+        Assert.Equal(complete ? OptimizerWpf.Services.UpdateCheckOutcome.Completed : OptimizerWpf.Services.UpdateCheckOutcome.Incomplete,
+            OptimizerWpf.Services.UpdateNotificationService.ClassifyOutcome(apps, drivers, windows, blocked));
+    }
+
+    [Fact]
+    public void IndirectStatusProducersDoNotPublishRawExceptions()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Services"))) dir = dir.Parent;
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(dir!.FullName, "OptimizerWpf", "Services"), "*.cs"))
+        {
+            if (Path.GetFileName(file) == "StatusService.cs") continue;
+            Assert.DoesNotContain("StatusService.Report(ex.Message)", File.ReadAllText(file));
+        }
+    }
+
     [Fact]
     public void DirectCatalogResultsDoNotEnterLiteralStatusApis()
     {

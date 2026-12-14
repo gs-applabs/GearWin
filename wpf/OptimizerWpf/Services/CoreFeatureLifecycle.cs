@@ -60,7 +60,7 @@ internal static class CoreFeatureLifecycle
     private static void ApplyChange(bool running, bool wanted, Action start, Action stop)
     {
         try { Reconcile(running, wanted, start, stop); }
-        catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); StatusService.Report(ex.Message); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); StatusService.ReportBackgroundParts(UserError.StatusParts(ex)); }
     }
 
     internal static void Stop()

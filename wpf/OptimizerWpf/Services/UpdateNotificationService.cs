@@ -18,6 +18,8 @@ namespace OptimizerWpf.Services
     // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ σχεδιασμού: ΔΕΝ ειδοποιεί σε ΚΑΘΕ περιοδικό έλεγχο - μόνο όταν ο αριθμός
     // διαθέσιμων ενημερώσεων άλλαξε από την τελευταία φορά που πράγματι ειδοποιήθηκε ο χρήστης
     // (AppSettingsService.LastNotified*), ώστε να μην ξαναδείχνει το ΙΔΙΟ μήνυμα σε κάθε τικ του timer.
+    public enum UpdateCheckOutcome { Completed, Incomplete, Cancelled }
+
     public static class UpdateNotificationService
     {
         private static DispatcherTimer? _timer;
@@ -32,7 +34,7 @@ namespace OptimizerWpf.Services
         private static System.Threading.CancellationTokenSource? _startupWait;
         private static bool _stopped;
         private static readonly object ScanGate = new();
-        private static Task? _activeScan;
+        private static Task<UpdateCheckOutcome>? _activeScan;
         private static System.Threading.CancellationTokenSource? _automaticScanCancellation;
         private static readonly object LogGate = new();
 
@@ -178,7 +180,7 @@ namespace OptimizerWpf.Services
 
         // Δημόσιο - χρησιμοποιείται ΚΑΙ από το κουμπί "Έλεγχος Τώρα" (Ρυθμίσεις Εμφάνισης), ώστε ο
         // χρήστης να μπορεί να ζητήσει άμεσο έλεγχο χωρίς να περιμένει το επόμενο περιοδικό τικ.
-        public static Task RunCheckAsync(bool announce = false, bool background = false)
+        public static Task<UpdateCheckOutcome> RunCheckAsync(bool announce = false, bool background = false)
         {
             // A second requester awaits the real existing scan instead of returning early.
             lock (ScanGate)
@@ -190,24 +192,25 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static async Task AwaitBackgroundForManualAsync(Task active, int generation, System.Threading.CancellationToken token, bool announce, bool retryOnly)
+        private static async Task<UpdateCheckOutcome> AwaitBackgroundForManualAsync(Task<UpdateCheckOutcome> active, int generation, System.Threading.CancellationToken token, bool announce, bool retryOnly)
         {
-            await active;
+            var outcome = await active;
             // Do not complete an explicit user request with an invalidated
             // automatic scan. Admission still goes through the shared gate.
-            if (retryOnly || generation != _generation || token.IsCancellationRequested)
-                await RunCheckAsync(announce, background: false);
+            if (retryOnly || generation != _generation || token.IsCancellationRequested || outcome == UpdateCheckOutcome.Cancelled)
+                return await RunCheckAsync(announce, background: false);
+            return outcome;
         }
 
-        private static async Task RunCoordinatedAsync(bool announce, bool background)
+        private static async Task<UpdateCheckOutcome> RunCoordinatedAsync(bool announce, bool background)
         {
-            if (background && (_stopped || !AppSettingsService.Current.UpdateNotificationsEnabled)) return;
+            if (background && (_stopped || !AppSettingsService.Current.UpdateNotificationsEnabled)) return UpdateCheckOutcome.Cancelled;
             using var cancellation = background ? new System.Threading.CancellationTokenSource() : null;
             if (background) _automaticScanCancellation = cancellation;
             _activeAutomaticRetryOnly = background && _retryIncomplete && !announce;
             try
             {
-                await RunCheckCoreAsync(announce, background ? CorePriority.Background : CorePriority.User, _generation,
+                return await RunCheckCoreAsync(announce, background ? CorePriority.Background : CorePriority.User, _generation,
                     cancellation?.Token ?? System.Threading.CancellationToken.None);
             }
             finally
@@ -217,10 +220,10 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static async Task RunCheckCoreAsync(bool announce, CorePriority priority, int generation, System.Threading.CancellationToken ct)
+        private static async Task<UpdateCheckOutcome> RunCheckCoreAsync(bool announce, CorePriority priority, int generation, System.Threading.CancellationToken ct)
         {
             bool Stale() => ct.IsCancellationRequested || (priority == CorePriority.Background && (_stopped || generation != _generation || !AppSettingsService.Current.UpdateNotificationsEnabled));
-            if (Stale()) return;
+            if (Stale()) return UpdateCheckOutcome.Cancelled;
             Log($"RunCheckAsync: starting (announce={announce})");
             _lastAttempt = Environment.TickCount64;
             bool retryOnly = priority == CorePriority.Background && _retryIncomplete && !announce;
@@ -237,7 +240,7 @@ namespace OptimizerWpf.Services
             // Services/WindowsUpdateService.cs. Ίδιο μοτίβο best-effort/MaybeNotify με τα δύο παραπάνω.
             if (!windowsOk) try
             {
-                if (Stale()) return;
+                if (Stale()) return UpdateCheckOutcome.Cancelled;
                 WindowsUpdateScanResult scan;
                 if (!driversOk)
                 {
@@ -246,7 +249,7 @@ namespace OptimizerWpf.Services
                     combinedDrivers = combined.Drivers;
                 }
                 else scan = await WindowsUpdateService.ScanCoordinatedAsync(priority, ct);
-                if (Stale()) return;
+                if (Stale()) return UpdateCheckOutcome.Cancelled;
                 var (success, allWinUpdates, winError) = (scan.Success, scan.Updates, scan.Error);
                 // Οι προαιρετικές ενημερώσεις (π.χ. προεπισκοπήσεις) δεν ενοχλούν με ειδοποίηση - εμφανίζονται στη λίστα της καρτέλας.
                 var winUpdates = allWinUpdates.Where(u => !u.IsOptional).ToList();
@@ -274,7 +277,7 @@ namespace OptimizerWpf.Services
             {
                 var evidence = await WingetService.ScanWithEvidenceAsync(ct, includeWindows: false, priority: priority);
                 var appUpdates = evidence.Rows;
-                if (Stale()) return;
+                if (Stale()) return UpdateCheckOutcome.Cancelled;
                 Log($"RunCheckAsync: winget scan found {appUpdates.Count} app update(s)");
                 appsOk = evidence.AppSourcesConfirmed;
                 UpdatesHubService.ReportAppScan(appsOk ? appUpdates.Count : null);
@@ -291,9 +294,9 @@ namespace OptimizerWpf.Services
 
             if (!driversOk) try
             {
-                if (Stale()) return;
+                if (Stale()) return UpdateCheckOutcome.Cancelled;
                 var driverResult = combinedDrivers ?? await DriverService.ScanCoordinatedAsync(priority, ct);
-                if (Stale()) return;
+                if (Stale()) return UpdateCheckOutcome.Cancelled;
                 Log($"RunCheckAsync: driver scan found {driverResult.Updates.Count} update(s) (PolicyBlocked={driverResult.PolicyBlocked})");
                 _driverPolicyBlocked = driverResult.PolicyBlocked;
                 if (driverResult.PolicyBlocked)
@@ -318,7 +321,7 @@ namespace OptimizerWpf.Services
             // 6.6.0: η ειδοποίηση νέας έκδοσης του GearWin μεταφέρθηκε στο ReleaseCheckService (δικό του timer 30 s/24 ώρες, ETag,
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.
 
-            if (Stale()) return;
+            if (Stale()) return UpdateCheckOutcome.Cancelled;
             _appsRetry = !appsOk; _driversRetry = !driversOk; _windowsRetry = !windowsOk;
             _retryIncomplete = _appsRetry || _driversRetry || _windowsRetry;
             _lastAttempt = Environment.TickCount64;
@@ -330,7 +333,11 @@ namespace OptimizerWpf.Services
             // AppSettingsService.LastLowDiskNotifyAt.
             RequestLowDiskCheck();
             Log("RunCheckAsync: finished");
+            return ClassifyOutcome(appsOk, driversOk, windowsOk, _driverPolicyBlocked);
         }
+
+        internal static UpdateCheckOutcome ClassifyOutcome(bool appsOk, bool driversOk, bool windowsOk, bool driversBlocked) =>
+            appsOk && driversOk && windowsOk && !driversBlocked ? UpdateCheckOutcome.Completed : UpdateCheckOutcome.Incomplete;
 
         private static void MaybeNotify(int count, Func<int?> getLastNotified, Action<int?> setLastNotified, string title, string body, Action? onClick = null, bool announce = false)
         {

@@ -187,6 +187,7 @@ namespace OptimizerWpf.Services
         internal static void ReportKey(string key) => Shared.ReportKey(key);
         internal static void ReportFormat(string key, params string[] arguments) => Shared.ReportFormat(key, arguments);
         internal static void ReportParts(params Part[] parts) => Shared.ReportParts(parts);
+        internal static void ReportBackgroundParts(params Part[] parts) => Shared.ReportBackgroundParts(parts);
         internal static void ReportFormatParts(string key, params Part[] arguments) => Shared.ReportFormatParts(key, arguments);
         public static int ActiveCount => Shared.ActiveCount;
         internal static int ForegroundCount => Shared.ForegroundCount;
@@ -362,6 +363,23 @@ namespace OptimizerWpf.Services
 
             internal void ReportParts(IEnumerable<Part> parts) => ReportResult(ResultText.Composite(parts));
             internal void ReportFormatParts(string key, IEnumerable<Part> arguments) => ReportResult(ResultText.FormatParts(key, arguments));
+            // Background diagnostics must not displace a foreground operation or
+            // its retained completion. Keep the bounded history even when busy.
+            internal void ReportBackgroundParts(IEnumerable<Part> parts)
+            {
+                var result = ResultText.Composite(parts);
+                if (!result.HasValue) return;
+                lock (_lock)
+                {
+                    Prune();
+                    _recent.Enqueue(result);
+                    while (_recent.Count > 20) _recent.Dequeue();
+                    if (!_active.Any(e => !e.Background) && !_completion.HasValue)
+                        _idleMessage = result;
+                }
+                Publish();
+            }
+
             private void ReportResult(ResultText result)
             {
                 lock (_lock)

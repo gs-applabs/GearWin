@@ -328,10 +328,13 @@ namespace OptimizerWpf.Views
             using var activity = StatusService.BeginKeyScope("Appr_UpdateChecking");
             try
             {
-                await UpdateNotificationService.RunCheckAsync();
-                activity.EndKey(UpdatesHubService.AppUpdatesAvailable.HasValue &&
-                    UpdatesHubService.DriverUpdatesAvailable.HasValue && UpdatesHubService.WindowsUpdatesAvailable.HasValue
-                    ? "Sys_Completed" : "Sys_DiagnosticIncomplete");
+                var outcome = await UpdateNotificationService.RunCheckAsync();
+                activity.EndKey(outcome switch
+                {
+                    UpdateCheckOutcome.Completed => "Sys_Completed",
+                    UpdateCheckOutcome.Cancelled => "Err_Cancelled",
+                    _ => "Sys_DiagnosticIncomplete"
+                });
             }
             catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
             RefreshUpdateCheckStatus();
