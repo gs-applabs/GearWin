@@ -26,3 +26,15 @@ Reconciled the exact QA lane e6b9c3b9283a0dd3da6078336b8dff4cc40a0e00 without re
 PASS18: resolved reference and copied output must each match the independently pinned SHA256, not merely the mutable source file. Explicit reference-required mode also refuses publish. No production binary admission or new QA execution.
 
 PASS19: explicit QA mode cannot be overridden into an ordinary build; production publish fails if a previously copied QA DLL is still present in build or publish output. Clean the QA output before production packaging. Independent production approval and native acceptance remain required.
+
+## GearWin 7.5.0 — CORE PASS28 exact Unified candidate admission
+Existing OPSIS.UI-public Unified 0.7.0 source `86e34e326175d818b8e9de756c2bc2a84fe741b6`, WPF run `49213215909`, artifact `16716909385`: outer SHA-256 `96b0c25755cf5659c062092a1e33f2c341167ae5afde2db5ee0dfbbe550ddc96`, inner SHA-256 `0f8445a9d2038a1624bea73cf06ec4ed3649fb0537621efb5acb58d5de8fb271`, DLL (43,520 bytes) SHA-256 `7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab`. Downloaded archive bytes and both manifests/checksums agreed. Assembly identity from producer manifest is Opsis.UI.Wpf 0.6.1.0/net11.0-windows; native MSBuild identity and consumer tests remain pending on current core. This is not a production release.
+
+Offline preparation (no publish): download existing [artifact](https://github.com/gs-applabs/Opsis.UI-public/actions/runs/49213215909/artifacts/16716909385), then run:
+
+```text
+python tools/verify-opsis-wpf-candidate.py <downloaded-artifact.zip> --extract-to <new-qa-directory>
+dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true -p:OpsisWpfDll=<absolute-path-to-extracted-dll>
+```
+
+Explicit local QA defaults to the verified Unified candidate. Use `-p:OpsisWpfCandidateRevision=legacy` only for the former frozen QA reference. Producer certification mode remains distinct. All candidate modes refuse publish. Keep DLL outside the production source tree. No approved production pin or release authorization exists in this pass; after independent approval freeze the exact accepted DLL, repeat assembly/hash/resolved/copied checks and native consumer/installer tests on the final source, then separately authorize publication.

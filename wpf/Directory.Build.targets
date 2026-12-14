@@ -7,7 +7,9 @@
     <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
-    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true'">12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70</_OpsisWpfAdmittedHash>
+    <OpsisWpfCandidateRevision Condition="'$(OpsisWpfCandidateRevision)' == ''">unified-0.7.0</OpsisWpfCandidateRevision>
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0'">7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB</_OpsisWpfAdmittedHash>
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'legacy'">12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70</_OpsisWpfAdmittedHash>
     <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' == 'true'">$(OpsisWpfExpectedSha256)</_OpsisWpfAdmittedHash>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
@@ -33,7 +35,9 @@
     <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Producer certification requires GitHub Actions." />
     <Error Condition="'$(OpsisWpfCertification)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64}$'))" Text="Producer certification requires a valid expected SHA256." />
     <Error Condition="'$(OpsisWpfDll)' == '' Or !Exists('$(OpsisWpfDll)')" Text="Supply the frozen Opsis.UI.Wpf 0.6.1 .NET 11 candidate using -p:OpsisWpfDll=absolute-path." />
-    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(_OpsisWpfAdmittedHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Local QA hash cannot override the frozen reference." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' != 'unified-0.7.0' And '$(OpsisWpfCandidateRevision)' != 'legacy'" Text="Unknown local QA candidate revision." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0' And '$(_OpsisWpfAdmittedHash)' != '7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB'" Text="Unified QA hash cannot override the verified candidate." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'legacy' And '$(_OpsisWpfAdmittedHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Legacy QA hash cannot override the frozen reference." />
     <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfAdmittedHash)' != '$(OpsisWpfExpectedSha256)'" Text="Certification hash override mismatch." />
     <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash" /></GetFileHash>
     <Error Condition="'$(_OpsisWpfActualHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Opsis.UI.Wpf candidate SHA256 mismatch." />
