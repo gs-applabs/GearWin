@@ -116,11 +116,16 @@ public class ViveToolHostTests
         string? build = original;
         int queried = 0;
         var ids = new[] { "1234", "1235", "1236" };
+        var known = new ViveConfigurationObservation(ViveFeatureState.Enabled, ViveFeatureState.Enabled,
+            ViveFeatureState.Enabled, ViveFeatureState.Enabled);
+        var stable = await ViveToolService.ObserveBuildBoundAsync(ids, _ =>
+            System.Threading.Tasks.Task.FromResult(known), () => build, System.Threading.CancellationToken.None);
+        Assert.All(stable.Values, value => Assert.Equal(known, value));
         var results = await ViveToolService.ObserveBuildBoundAsync(ids, id =>
         {
             queried++;
             if (id == "1235") build = "26340:9751:lab";
-            return System.Threading.Tasks.Task.FromResult(ViveConfigurationObservation.Unknown);
+            return System.Threading.Tasks.Task.FromResult(known);
         }, () => build, System.Threading.CancellationToken.None);
         Assert.Equal(2, queried);
         Assert.Equal(3, results.Count);
