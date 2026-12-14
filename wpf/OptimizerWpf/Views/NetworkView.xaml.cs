@@ -354,6 +354,41 @@ namespace OptimizerWpf.Views
             }
         }
 
+        // Explicit local, read-only inspection; never modifies adapters or sends a probe.
+        private async void BtnDnsInspect_Click(object sender, RoutedEventArgs e)
+        {
+            var token = _lifetime.Token;
+            BtnDnsInspect.IsEnabled = false;
+            TxtDnsInspection.Text = LanguageService.T("Adv_Scanning");
+            try
+            {
+                var observations = await Task.Run(async () =>
+                {
+                    var ids = await DnsRestore.WindowsHost().ActiveAdapters();
+                    if (ids == null) return null;
+                    var rows = new List<(string Name, DnsRestore.RegistryObservation Evidence)>();
+                    var interfaces = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces();
+                    foreach (var id in ids)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var adapter = interfaces.FirstOrDefault(n => Guid.TryParse(n.Id, out var a) && Guid.TryParse(id, out var b) && a == b);
+                        rows.Add((adapter?.Name ?? id, DnsRestore.ObserveRegistry(id)));
+                    }
+                    return rows;
+                }, token);
+                if (token.IsCancellationRequested || !IsLoaded) return;
+                string Family(string state, string? value) => state == "automatic" ? LanguageService.T("Network_DnsReset")
+                    : state == "static" && value != null ? value : LanguageService.T("Dash_Unknown");
+                TxtDnsInspection.Text = observations == null ? LanguageService.T("Dash_Unknown")
+                    : observations.Count == 0 ? LanguageService.T("Net_NoResults")
+                    : string.Join(Environment.NewLine, observations.Select(row =>
+                        $"{row.Name} | IPv4: {Family(row.Evidence.V4State, row.Evidence.Servers?.V4)} | IPv6: {Family(row.Evidence.V6State, row.Evidence.Servers?.V6)}"));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (!token.IsCancellationRequested && IsLoaded) TxtDnsInspection.Text = UserError.Text(ex); }
+            finally { if (!token.IsCancellationRequested && IsLoaded) BtnDnsInspect.IsEnabled = true; }
+        }
+
         private void RefreshRestoreButtons()
         {
             BtnFirewallRestore.Visibility = NetworkService.HasFirewallBackup() ? Visibility.Visible : Visibility.Collapsed;

@@ -133,7 +133,23 @@ public class ProtectedMutationTests
         // Read only.
         var ids = await DnsRestore.WindowsHost().ActiveAdapters();
         Assert.NotNull(ids);
-        Assert.All(ids!, id => Assert.NotNull(DnsRestore.ReadFromRegistry(id)));
+        Assert.All(ids!, id =>
+        {
+            var observation = DnsRestore.ObserveRegistry(id);
+            Assert.True(observation.Servers != null, $"Static DNS evidence unavailable: IPv4={observation.V4State}; IPv6={observation.V6State}. Mutation remains blocked.");
+        });
+    }
+
+    [Fact]
+    public async Task UnreadableDnsEvidenceNeverAllowsMutationOrJournal()
+    {
+        var net = new FakeNetwork();
+        var host = net.Host with { Read = _ => null };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+        Assert.Null(DnsRestore.ObserveRegistry("invalid-id").Servers);
     }
 
     [Fact]

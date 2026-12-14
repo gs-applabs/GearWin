@@ -203,23 +203,35 @@ internal static class DnsRestore
         finally { Gate.Release(); }
     }
 
-    internal static DnsServers? ReadFromRegistry(string id)
+    internal sealed record RegistryObservation(DnsServers? Servers, string V4State, string V6State);
+
+    internal static DnsServers? ReadFromRegistry(string id) => ObserveRegistry(id).Servers;
+
+    // Diagnostic states carry no server values in logs. Missing and malformed
+    // registry evidence must not be interpreted as automatic DNS.
+    internal static RegistryObservation ObserveRegistry(string id)
     {
-        if (!IsAdapterId(id)) return null;
-        try
+        if (!IsAdapterId(id)) return new(null, "invalid-id", "invalid-id");
+        static (string? Value, string State) ReadFamily(string stack, string id, AddressFamily family)
         {
-            string? Value(string stack)
+            try
             {
                 using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{id}");
-                if (key == null) return null;
+                if (key == null) return (null, "missing-key");
                 var raw = key.GetValue("NameServer");
-                return raw == null ? "" : raw as string;
+                if (raw == null) return ("", "automatic");
+                if (raw is not string value) return (null, "unexpected-value-type");
+                var normalized = family == AddressFamily.InterNetwork ? DnsServers.Parse(value, "") : DnsServers.Parse("", value);
+                if (normalized == null) return (null, "invalid-address");
+                var result = family == AddressFamily.InterNetwork ? normalized.V4 : normalized.V6;
+                return (result, result.Length == 0 ? "automatic" : "static");
             }
-            var v4 = Value("Tcpip");
-            var v6 = Value("Tcpip6");
-            return v4 == null || v6 == null ? null : DnsServers.Parse(v4, v6);
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            { return (null, "unreadable"); }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+        var v4 = ReadFamily("Tcpip", id, AddressFamily.InterNetwork);
+        var v6 = ReadFamily("Tcpip6", id, AddressFamily.InterNetworkV6);
+        return new(v4.Value == null || v6.Value == null ? null : new DnsServers(v4.Value, v6.Value), v4.State, v6.State);
     }
 
     private static async Task<IReadOnlyList<string>?> QueryAsync(string filter)

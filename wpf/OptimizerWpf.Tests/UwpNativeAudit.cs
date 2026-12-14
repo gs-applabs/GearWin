@@ -50,7 +50,16 @@ internal static class UwpNativeAudit
                 // A Server image can legitimately have no eligible Store packages.
                 // Keep the gate failed; record the actual status for diagnosis.
                 var status = (TextBlock)host.FindName("TxtStatus");
-                failures.Add("UWP inventory yielded no rows; real inventory not certified; status=" + status.Text);
+                // An independent read-only native count distinguishes a genuinely
+                // empty Store-less image from a UI/inventory projection failure.
+                var probe = OptimizerWpf.Services.RecoveryMetadataProbe.ReadPowerShellInventoryAsync(
+                    "$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage); " +
+                    "$eligible=@($p | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage -and -not $_.NonRemovable -and $_.SignatureKind -eq 'Store' }); " +
+                    "Write-Output ('total=' + $p.Count + '; eligible=' + $eligible.Count)");
+                var watch = Stopwatch.StartNew();
+                while (!probe.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(30)) pump(100);
+                string evidence = probe.IsCompletedSuccessfully && probe.Result.Success ? probe.Result.Output.Trim() : "native count unavailable";
+                failures.Add("UWP inventory yielded no rows; real inventory not certified; native count=" + evidence + "; status=" + status.Text);
                 return;
             }
             if (review.IsEnabled || stop.IsEnabled || rows.Any(r => r.Selected))
