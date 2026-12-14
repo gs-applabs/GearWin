@@ -52,7 +52,7 @@
         <DataTemplate x:Key="RailItemWide">
             <!-- 6.5.3: το κείμενο ΤΥΛΙΓΕΤΑΙ σε δύο γραμμές όταν δεν χωράει (πριν η ρωσική "Очистка и производительность" και η
                  "Безопасность и конфиденциальность" ξεπερνούσαν το πλάτος της μπάρας των 216px και κόβονταν)· το πλήρες όνομα είναι και tooltip. -->
-            <RadioButton GroupName="Rail" Tag="{Binding}" Style="{StaticResource RailPillStyle}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Label}" Click="PcManagerRailRadio_Click" Loaded="RailRadio_Loaded">
+            <RadioButton GroupName="Rail" Tag="{Binding}" Style="{StaticResource RailPillStyle}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}" Click="PcManagerRailRadio_Click" Loaded="RailRadio_Loaded">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center"/>
@@ -148,7 +148,7 @@
                      τίτλο") - 44->56 / 32->38 (ίδια αναλογία badge:γρανάζι κρατημένη), FontSize του
                      "GearWin" 20->26 και της έκδοσης 11->13. Πάλι καμία εξάρτηση στο SplashWindow -
                      διαβάζει δυναμικά το νέο ActualWidth. -->
-                <Border x:Name="TitleGearBorder" Width="56" Height="56" CornerRadius="10" Background="{DynamicResource AccentBrush}" Margin="0,0,14,0">
+                <Border x:Name="TitleGearBorder" Width="56" Height="56" CornerRadius="{DynamicResource AppCornerRadius}" Background="{DynamicResource AccentBrush}" Margin="0,0,14,0">
                     <views:ThreeGearIcon x:Name="TitleGear" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel x:Name="TitleTextPanel" VerticalAlignment="Center">

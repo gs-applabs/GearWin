@@ -28,7 +28,7 @@
                         <TextBlock Text="{Binding Entry.Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
                         <WrapPanel>
                             <CheckBox Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
-                                      AutomationProperties.Name="{Binding Entry.Name}" Tag="{Binding}" Click="GameFavorite_Click" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                      AutomationProperties.Name="{Binding Entry.Name}" AutomationProperties.HelpText="{tr:Tr Home_Pinned}" Tag="{Binding}" Click="GameFavorite_Click" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Border Background="{DynamicResource TabSelectBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Entry.Launcher}" FontSize="10" Foreground="{DynamicResource SelectedSurfaceTextBrush}"/>
                             </Border>
@@ -101,7 +101,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanGames" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
                         <ComboBox x:Name="CmbLauncher" Grid.Column="1" Width="140" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
                         <TextBox x:Name="TxtGameSearch" Grid.Column="2" Height="32" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
-                                 ToolTip="{tr:Tr Games_SearchHint}"/>
+                                 ToolTip="{tr:Tr Games_SearchHint}" AutomationProperties.Name="{tr:Tr Games_SearchHint}"/>
                     </Grid>
                     <TextBlock x:Name="TxtGamesSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <!-- Πρόταση χρήστη: "GPU driver freshness banner" - διαβάζει το ΗΔΗ υπάρχον cache
@@ -115,7 +115,7 @@
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>
-                        <TextBlock x:Name="TxtGamePage" VerticalAlignment="Center" Margin="12,0"/>
+                        <TextBlock x:Name="TxtGamePage" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0"/>
                         <Button x:Name="BtnGameNext" Content="›" AutomationProperties.Name="{tr:Tr Guide_Next}" Style="{StaticResource FlatButtonStyle}" Click="GameNext_Click"/>
                     </StackPanel>
                 </StackPanel>

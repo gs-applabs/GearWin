@@ -25,9 +25,9 @@
             <TabItem Header="{tr:Tr Center_TabSecurity}">
                 <Grid Margin="12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshSecurity" Content="{tr:Tr Center_Refresh}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Click="BtnRefreshSecurity_Click"/>
-                        <TextBlock x:Name="TxtSecurityStatus" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <StackPanel Margin="0,0,0,10">
+                        <Button HorizontalAlignment="Left" views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshSecurity" Content="{tr:Tr Center_Refresh}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Click="BtnRefreshSecurity_Click"/>
+                        <TextBlock x:Name="TxtSecurityStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                         <ItemsControl x:Name="ListSecurity">
@@ -53,7 +53,7 @@
                 <Grid Margin="12">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{tr:Tr Center_ChangesDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <ListBox Grid.Row="1" x:Name="ListChanges" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}"
+                    <ListBox Grid.Row="1" x:Name="ListChanges" AutomationProperties.Name="{tr:Tr Center_TabChanges}" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}"
                              BorderBrush="{DynamicResource CardBorderBrush}" SelectionChanged="ListChanges_SelectionChanged"/>
                     <StackPanel Grid.Row="2" Margin="0,10,0,0">
                         <StackPanel Orientation="Horizontal">
@@ -75,7 +75,7 @@
                         <CheckBox x:Name="ChkTempAlerts" Content="{tr:Tr Center_TempAlerts}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6" Click="Setting_Changed"/>
                         <StackPanel Orientation="Horizontal" Margin="22,0,0,14">
                             <TextBlock Text="{tr:Tr Center_TempThreshold}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBox x:Name="TxtTempThreshold" Width="60" LostFocus="Setting_Changed"/>
+                            <TextBox x:Name="TxtTempThreshold" AutomationProperties.Name="{tr:Tr Center_TempThreshold}" Width="60" LostFocus="Setting_Changed"/>
                             <TextBlock Text="°C" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                         </StackPanel>
 
@@ -98,7 +98,7 @@
                     <Grid Grid.Row="1" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <ComboBox x:Name="CmbStartupItems" DisplayMemberPath="Name" Margin="0,0,10,0"/>
-                        <TextBox x:Name="TxtDelaySeconds" Grid.Column="1" Width="60" Text="30" VerticalAlignment="Center"/>
+                        <TextBox x:Name="TxtDelaySeconds" AutomationProperties.Name="{tr:Tr Center_Seconds}" Grid.Column="1" Width="60" Text="30" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Text="{tr:Tr Center_Seconds}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="6,0,10,0"/>
                         <StackPanel Grid.Column="3" Orientation="Horizontal">
                             <Button views:HeaderGlyphIcon.ActionKind="Clock" x:Name="BtnApplyDelay" Content="{tr:Tr Center_ApplyDelay}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnApplyDelay_Click"/>
