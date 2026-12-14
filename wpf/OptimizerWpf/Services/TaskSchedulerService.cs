@@ -149,6 +149,73 @@ namespace OptimizerWpf.Services
             catch { return false; }
         }
 
+        internal static async Task<bool> VerifyDelayedRegistrationAsync(string taskName, string expected)
+        {
+            try
+            {
+                var (success, actual) = await RecoveryMetadataProbe.TaskQueryAsync(taskName, xml: true).ConfigureAwait(false);
+                return success && DelayedRegistrationMatches(expected, actual);
+            }
+            catch { return false; }
+        }
+
+        internal static bool DelayedRegistrationMatches(string expected, string actual)
+        {
+            try
+            {
+                if (!ActionsMatch(expected, actual)) return false;
+                System.Xml.Linq.XNamespace ns = Ns;
+                var e = ReadTask(expected);
+                var a = ReadTask(actual);
+                if (e?.Name != ns + "Task" || a?.Name != ns + "Task") return false;
+                System.Xml.Linq.XElement? One(System.Xml.Linq.XElement? root, string name)
+                {
+                    var nodes = root?.Elements(ns + name).ToArray();
+                    return nodes?.Length == 1 ? nodes[0] : null;
+                }
+                System.Xml.Linq.XElement? SingleChild(System.Xml.Linq.XElement? root, string parent, string child)
+                {
+                    var p = One(root, parent);
+                    return p?.Elements().Count() == 1 ? One(p, child) : null;
+                }
+                string? Value(System.Xml.Linq.XElement? root, string key) => One(root, key)?.Value;
+                string? Sid(string? value)
+                {
+                    if (string.IsNullOrWhiteSpace(value)) return null;
+                    try { return new SecurityIdentifier(value).Value; } catch { }
+                    try { return ((SecurityIdentifier)new NTAccount(value).Translate(typeof(SecurityIdentifier))).Value; } catch { return null; }
+                }
+                var et = SingleChild(e, "Triggers", "LogonTrigger");
+                var at = SingleChild(a, "Triggers", "LogonTrigger");
+                var ep = SingleChild(e, "Principals", "Principal");
+                var ap = SingleChild(a, "Principals", "Principal");
+                if (et == null || at == null || ep == null || ap == null) return false;
+                if (at.Elements().Any(x => x.Name != ns + "Enabled" && x.Name != ns + "UserId" && x.Name != ns + "Delay") ||
+                    Value(at, "Enabled") != "true" || Value(et, "Enabled") != "true") return false;
+                var expectedSid = Sid(Value(ep, "UserId"));
+                if (expectedSid == null || expectedSid != Sid(Value(ap, "UserId")) ||
+                    expectedSid != Sid(Value(et, "UserId")) || expectedSid != Sid(Value(at, "UserId"))) return false;
+                var expectedDelay = System.Xml.XmlConvert.ToTimeSpan(Value(et, "Delay") ?? "");
+                if (expectedDelay.TotalSeconds is < 5 or > 3600 ||
+                    expectedDelay != System.Xml.XmlConvert.ToTimeSpan(Value(at, "Delay") ?? "")) return false;
+                if (Value(ep, "RunLevel") != "LeastPrivilege" || Value(ap, "RunLevel") != "LeastPrivilege" ||
+                    Value(ap, "LogonType") != "InteractiveToken" || Value(ep, "LogonType") != "InteractiveToken" ||
+                    (string?)One(a, "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
+                var description = Value(One(e, "RegistrationInfo"), "Description");
+                if (description == null || !description.StartsWith("GearWin - delayed startup: ", StringComparison.Ordinal) ||
+                    description != Value(One(a, "RegistrationInfo"), "Description")) return false;
+                foreach (var key in new[] { "MultipleInstancesPolicy", "DisallowStartIfOnBatteries",
+                    "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
+                    "Enabled", "WakeToRun", "ExecutionTimeLimit" })
+                {
+                    var wanted = Value(One(e, "Settings"), key);
+                    if (wanted == null || wanted != Value(One(a, "Settings"), key)) return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
         internal static bool RegistrationMatches(string expected, string actual) =>
             ActionsMatch(expected, actual) &&
             (!IsWeeklyTask(expected) || WeeklyPolicyMatches(expected, actual));

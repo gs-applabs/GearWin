@@ -260,6 +260,8 @@ namespace OptimizerWpf.Services
             units.Add(("PowerIndices", PowerIndexJournal.HasAnyJournal, PowerIndexJournal.RestoreAllOwned));
             units.Add(("PowerProfiles", PowerRestore.HasPendingTracked, PowerRestore.RestoreTrackedStrict));
             units.Add(("ManualGaming", () => ManualGamingJournal.HasPending, ManualGamingJournal.RestoreAll));
+            units.Add(("StartupDelays", () => StartupDelayService.HasTrackedOrLegacy, () =>
+                System.Threading.Tasks.Task.Run(StartupDelayService.RestoreTrackedUnderCoreAsync).GetAwaiter().GetResult()));
             units.Add(("ViVeReviewedRecovery", () => ViveToolService.ReadPendingRecovery() != null, () =>
                 throw new System.IO.IOException("Pending build-bound ViVe recovery requires its existing explicit reviewed recovery flow.")));
             foreach (var name in SystemService.SafeServicesToOptimize.Keys)

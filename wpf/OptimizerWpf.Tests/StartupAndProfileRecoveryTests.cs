@@ -70,6 +70,31 @@ public class StartupAndProfileRecoveryTests
     }
 
     [Fact]
+    public void DelayedTaskRecoveryRequiresExactLeastPrivilegeAndLogonPolicy()
+    {
+        const string sid = "S-1-5-21-1-2-3-1001";
+        var xml = TaskSchedulerService.BuildLogonTaskXml(@"C:\Apps\example.exe", "--test", 15, sid,
+            "GearWin - delayed startup: Example", elevated: false);
+        Assert.True(TaskSchedulerService.DelayedRegistrationMatches(xml, xml));
+        Assert.False(TaskSchedulerService.DelayedRegistrationMatches(xml, xml.Replace("LeastPrivilege", "HighestAvailable")));
+        Assert.False(TaskSchedulerService.DelayedRegistrationMatches(xml, xml.Replace("PT15S", "PT30S")));
+        Assert.False(TaskSchedulerService.DelayedRegistrationMatches(xml, xml.Replace(sid, "S-1-5-21-1-2-3-1002")));
+        Assert.False(TaskSchedulerService.DelayedRegistrationMatches(xml, xml.Replace("--test", "--different")));
+        Assert.False(TaskSchedulerService.DelayedRegistrationMatches(xml, xml.Replace("GearWin - delayed startup: Example", "Other")));
+    }
+
+    [Fact]
+    public void DelayedStartupRecoveryNeverGuessesMissingOrChangedOriginal()
+    {
+        var original = new StartupDelayService.StartupValue("raw", (int)Microsoft.Win32.RegistryValueKind.ExpandString, "expanded");
+        Assert.True(StartupDelayService.CanRestore(original, null, original));
+        Assert.True(StartupDelayService.CanRestore(original, original, original));
+        Assert.True(StartupDelayService.CanRestore(original, original, null));
+        Assert.False(StartupDelayService.CanRestore(original, null, null));
+        Assert.False(StartupDelayService.CanRestore(original, original with { Raw = "different" }, original));
+    }
+
+    [Fact]
     public void ScopedTaskIdentityDoesNotCollideAcrossUsersOrSanitizedNames()
     {
         var a = StartupDelayService.BuildScopedTaskName("Example/A", "S-1-5-21-1");
