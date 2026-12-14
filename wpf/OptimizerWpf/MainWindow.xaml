@@ -241,22 +241,22 @@
             </Border>
             <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=TxtSearch}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
                 <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
-                    <ListBox x:Name="ListSearchResults" BorderThickness="0" Background="Transparent" Width="320" MaxHeight="380"
+                    <ListBox x:Name="ListSearchResults" BorderThickness="0" Background="Transparent" Width="354" MaxHeight="400" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{local:Tr Main_SearchPlaceholder}"
                              ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              PreviewKeyDown="Search_PreviewKeyDown" PreviewMouseLeftButtonUp="ListSearchResults_PreviewMouseLeftButtonUp">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="4" TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                                <Grid Margin="6,7" TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"
-                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+                                    <Border Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0" VerticalAlignment="Center" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"><views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/></Border>
                                     <StackPanel Grid.Column="1">
-                                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding GroupHeader}" FontSize="10" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding StateText}" FontSize="11" TextWrapping="Wrap">
+                                        <TextBlock Text="{Binding Label}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding GroupHeader}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding StateText}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
