@@ -243,6 +243,7 @@ public partial class App : Application
         // every DynamicResource binding in its XAML already has a real value on the very first
         // frame instead of resolving to nothing until the first theme change.
         ThemeManager.LoadPersisted();
+        Services.VisualMotion.Attach(this);
         Services.LanguageService.LoadPersisted();
         Services.ActionLogService.EnsureStarted();
 

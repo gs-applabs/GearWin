@@ -95,7 +95,7 @@ namespace OptimizerWpf
             bool attached = false;
             void UpdateAnimation()
             {
-                if (attached && AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled && control.IsLoaded && control.IsVisible &&
+                if (attached && AnimatedBackgrounds && VisualMotion.IsAllowed && control.IsLoaded && control.IsVisible &&
                     owner is { IsActive: true, WindowState: not WindowState.Minimized })
                     control.Resume();
                 else control.Pause();
@@ -111,10 +111,14 @@ namespace OptimizerWpf
                 if (flat) { control.Pause(); return; }
                 var overrideStyle = AppSettingsService.Current.AnimationStyleOverride;
                 var style = overrideStyle == "Theme" ? ThemeBackgroundStyles.For(CurrentPair.DisplayName) : overrideStyle;
-                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled);
+                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds && VisualMotion.IsAllowed);
                 UpdateAnimation();
             }
             void OnThemeChanged() => OnWindowThread(control, Apply);
+            void OnSystemMotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) OnThemeChanged();
+            }
             void Bind()
             {
                 if (attached) return;
@@ -131,6 +135,7 @@ namespace OptimizerWpf
                 control.IsVisibleChanged += OnVisibility;
                 Changed += OnThemeChanged;
                 PerformanceProfileService.Changed += OnThemeChanged;
+                SystemParameters.StaticPropertyChanged += OnSystemMotionChanged;
                 Apply();
             }
             void Unbind()
@@ -139,6 +144,7 @@ namespace OptimizerWpf
                 attached = false;
                 Changed -= OnThemeChanged;
                 PerformanceProfileService.Changed -= OnThemeChanged;
+                SystemParameters.StaticPropertyChanged -= OnSystemMotionChanged;
                 control.IsVisibleChanged -= OnVisibility;
                 if (owner != null)
                 {

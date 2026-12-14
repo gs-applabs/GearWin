@@ -71,8 +71,8 @@
                          δεν εκθέτει πρόοδο σε ποσοστό) - εμφανίζεται/κρύβεται στο ToggleAllFeature_Click. -->
                     <ProgressBar x:Name="ProgressOptionalFeature" Height="6" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,10"/>
                     <WrapPanel x:Name="PanelPopularFeatures" Margin="0,0,0,10"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
-                        <ListBox x:Name="ListAllFeatures" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
+                        <ListBox x:Name="ListAllFeatures" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="6,4">
@@ -189,8 +189,8 @@
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
-                        <ListBox x:Name="ListInstalledApps" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
+                        <ListBox x:Name="ListInstalledApps" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="6,4">

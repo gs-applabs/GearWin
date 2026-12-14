@@ -150,9 +150,15 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) => RefreshMotion();
         Action profileChanged = () => Dispatcher.BeginInvoke(new Action(RefreshMotion));
         PerformanceProfileService.Changed += profileChanged;
+        System.ComponentModel.PropertyChangedEventHandler systemMotionChanged = (_, e) =>
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) profileChanged();
+        };
+        SystemParameters.StaticPropertyChanged += systemMotionChanged;
         Closed += (_, _) =>
         {
             PerformanceProfileService.Changed -= profileChanged;
+            SystemParameters.StaticPropertyChanged -= systemMotionChanged;
             _toastTimer?.Stop();
             TitleGear.StopSpin();
             _spinnerStoryboard.Stop(this);
@@ -672,7 +678,7 @@ public partial class MainWindow : Window
     private bool _spinnerRunning;
     private bool _healthPulseRunning;
 
-    private bool CanAnimateChrome() => IsVisible && IsActive && WindowState != WindowState.Minimized && PerformanceProfileService.Current.AnimationsEnabled;
+    private bool CanAnimateChrome() => IsVisible && IsActive && WindowState != WindowState.Minimized && VisualMotion.IsAllowed;
 
     private void RefreshStatusMotion()
     {

@@ -16,8 +16,8 @@
                     <TextBlock Text="{Binding Tweak.Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                 </StackPanel>
                 <!-- ΝΕΟ - roadmap "Καρφιτσωμένες συντομεύσεις" - καρφίτσωμα για γρήγορη πρόσβαση από την Αρχική. -->
-                <TextBlock Grid.Column="1" Text="🛡" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.75"
-                           Visibility="{Binding AdminBadgeVisibility}" ToolTip="{Binding AdminBadgeTip}"/>
+                <views:HeaderGlyphIcon Grid.Column="1" Kind="Shield" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"
+                           Visibility="{Binding AdminBadgeVisibility}" ToolTip="{Binding AdminBadgeTip}" AutomationProperties.Name="{Binding AdminBadgeTip}"/>
                 <Button Grid.Column="2" Content="{Binding PinGlyph}" Style="{StaticResource FlatButtonStyle}" Width="32" Padding="0" FontSize="15"
                         Click="BtnPinTweak_Click" Tag="{Binding}" Margin="0,0,8,0"
                         AutomationProperties.Name="{tr:Tr Home_PinTweakAuto}"/>
@@ -41,15 +41,14 @@
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Tweaks_NamedProfilesTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
                     <TextBlock Text="{tr:Tr Tweaks_NamedProfilesDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="ListNamedProfiles" Grid.Column="0" Margin="0,0,8,0"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Save" Grid.Column="1" Content="{tr:Tr Tweaks_NamedProfileSaveAs}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Margin="0,0,8,0" Click="BtnSaveNamedProfile_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="2" Content="{tr:Tr Tweaks_NamedProfileLoad}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="120" Margin="0,0,8,0" Click="BtnLoadNamedProfile_Click"/>
-                        <Button Grid.Column="3" Content="🗑" Style="{StaticResource FlatButtonStyle}" Width="36" Padding="0" Click="BtnDeleteNamedProfile_Click" AutomationProperties.Name="{tr:Tr Tweaks_NamedProfileDelete}"/>
-                    </Grid>
+                    <StackPanel Margin="0,0,0,10">
+                        <ComboBox x:Name="ListNamedProfiles" MinHeight="34" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Tweaks_NamedProfilesTitle}"/>
+                        <WrapPanel>
+                            <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr Tweaks_NamedProfileSaveAs}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="170" Margin="0,0,8,6" Click="BtnSaveNamedProfile_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Tweaks_NamedProfileLoad}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="120" Margin="0,0,8,6" Click="BtnLoadNamedProfile_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Tweaks_NamedProfileDelete}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,6" Click="BtnDeleteNamedProfile_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
                     <Separator Margin="0,0,0,10"/>
                     <TextBlock Text="{tr:Tr Preset_Title}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <WrapPanel x:Name="PanelTweakPresets" Margin="0,0,0,4">
@@ -74,7 +73,7 @@
                  TxtTweaksSearch_TextChanged στο code-behind. -->
             <TextBox x:Name="TxtTweaksSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,12"
                      Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
-                     TextChanged="TxtTweaksSearch_TextChanged" ToolTip="{tr:Tr Tweaks_SearchTooltip}"/>
+                     TextChanged="TxtTweaksSearch_TextChanged" ToolTip="{tr:Tr Tweaks_SearchTooltip}" AutomationProperties.Name="{tr:Tr Tweaks_SearchTooltip}"/>
 
             <Border x:Name="CardMainTweaks" Style="{StaticResource CardStyle}">
                 <StackPanel>
@@ -153,7 +152,7 @@
                     <ItemsControl x:Name="ListBitLockerDrives" Margin="0,4,0,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" Padding="10" Margin="0,4,0,0">
+                                <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10" Margin="0,4,0,0">
                                     <StackPanel>
                                         <TextBlock Text="{Binding MountPoint}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                                         <TextBlock Text="{Binding ProtectionStatus}" Style="{StaticResource SubTextStyle}"/>

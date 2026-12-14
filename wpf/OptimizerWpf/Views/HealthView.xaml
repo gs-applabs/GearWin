@@ -113,7 +113,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRegCleanDelete" Content="{tr:Tr Health_DeleteSelected}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnRegCleanDelete_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtRegCleanStatus" Text="{tr:Tr Health_RegCleanPrompt}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="60" MaxHeight="240" Padding="4">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MinHeight="60" MaxHeight="240" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListRegFindings">
                                 <ItemsControl.ItemTemplate>
@@ -155,7 +155,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnOpenRegBackupFolder" Content="{tr:Tr Health_OpenBackupFolder}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Click="BtnOpenRegBackupFolder_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtRegBackupStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="60" MaxHeight="240" Padding="4">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MinHeight="60" MaxHeight="240" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListRegBackups">
                                 <ItemsControl.ItemTemplate>

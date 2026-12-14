@@ -44,7 +44,7 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Network_TrafficDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtTrafficStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="280" Padding="4" x:Name="PanelTrafficList" Visibility="Collapsed">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="280" Padding="4" x:Name="PanelTrafficList" Visibility="Collapsed">
                         <ListBox x:Name="ListNetworkTraffic" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -165,7 +165,7 @@
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtFirewallSearch" Grid.Column="0" Margin="0,0,10,0" VerticalContentAlignment="Center"
-                                 Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" TextChanged="TxtFirewallSearch_TextChanged"/>
+                                 Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" TextChanged="TxtFirewallSearch_TextChanged" AutomationProperties.Name="{tr:Tr Network_FirewallRules}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" Click="BtnLoadFirewallRules_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtFirewallStatus" Text="{tr:Tr Network_SearchHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
@@ -173,8 +173,8 @@
                          Πριν ήταν ΧΩΡΙΣ όριο ύψους - πλήρης λίστα κανόνων firewall (συχνά 200+ σε
                          φορτωμένο σύστημα) γέμιζε ολόκληρη τη σελίδα ΚΑΙ δημιουργούσε ΟΛΑ τα στοιχεία
                          ταυτόχρονα χωρίς virtualization. -->
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="360" Padding="4">
-                        <ListBox x:Name="ListFirewallRules" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="360" Padding="4">
+                        <ListBox x:Name="ListFirewallRules" AutomationProperties.Name="{tr:Tr Network_FirewallRules}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="6,4">
@@ -206,8 +206,8 @@
                     <TextBlock Text="{tr:Tr Network_OpenPortsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnLoadOpenPorts" Content="{tr:Tr Network_LoadRules}" Style="{StaticResource AccentButtonStyle}" Width="180" HorizontalAlignment="Left" Margin="0,0,0,8" Click="BtnLoadOpenPorts_Click"/>
                     <TextBlock x:Name="TxtOpenPortsStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="240" Padding="4">
-                        <ListBox x:Name="ListOpenPorts" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="240" Padding="4">
+                        <ListBox x:Name="ListOpenPorts" AutomationProperties.Name="{tr:Tr Network_OpenPorts}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Margin="6,4" Foreground="{DynamicResource TextBrush}">

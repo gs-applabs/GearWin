@@ -1,0 +1,43 @@
+using System;
+using System.ComponentModel;
+using System.Windows;
+
+namespace OptimizerWpf.Services;
+
+/// <summary>Presentation-only motion policy; no timer, task or new settings store.</summary>
+public static class VisualMotion
+{
+    public static readonly DependencyProperty EnabledProperty = DependencyProperty.RegisterAttached(
+        "Enabled", typeof(bool), typeof(VisualMotion), new FrameworkPropertyMetadata(false));
+
+    public static bool GetEnabled(DependencyObject target) => (bool)target.GetValue(EnabledProperty);
+    public static void SetEnabled(DependencyObject target, bool value) => target.SetValue(EnabledProperty, value);
+
+    internal static bool IsAllowed => SystemParameters.ClientAreaAnimation &&
+        PerformanceProfileService.Current.AnimationsEnabled;
+
+    internal static void Attach(Application app)
+    {
+        void Apply()
+        {
+            if (app.Dispatcher.HasShutdownStarted || app.Dispatcher.HasShutdownFinished) return;
+            if (!app.Dispatcher.CheckAccess()) { app.Dispatcher.BeginInvoke(new Action(Apply)); return; }
+            app.Resources["GearWinMotionEnabled"] = IsAllowed;
+        }
+
+        void OnSystemChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+                Apply();
+        }
+
+        PerformanceProfileService.Changed += Apply;
+        SystemParameters.StaticPropertyChanged += OnSystemChanged;
+        app.Exit += (_, _) =>
+        {
+            PerformanceProfileService.Changed -= Apply;
+            SystemParameters.StaticPropertyChanged -= OnSystemChanged;
+        };
+        Apply();
+    }
+}
