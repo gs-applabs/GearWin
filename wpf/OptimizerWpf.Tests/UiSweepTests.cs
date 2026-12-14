@@ -118,7 +118,7 @@ namespace OptimizerWpf.Tests
                     var oldPosition = settings.SidebarPosition;
                     var oldSidebar = settings.SidebarEnabled;
                     var oldPair = ThemeManager.CurrentPair;
-                    int contrastChecks = 0, compactCaptures = 0, compactPageCaptures = 0, surfaceContrastChecks = 0;
+                    int contrastChecks = 0, compactCaptures = 0, compactPageCaptures = 0, surfaceContrastChecks = 0, densityChecks = 0;
                     try
                     {
                         var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("StatusDetailsToggle");
@@ -171,9 +171,34 @@ namespace OptimizerWpf.Tests
                                         {
                                             var actions = homePage.FindName("SkinActions") as SkinQuickActions;
                                             var expected = SkinCatalog.QuickActions(SkinCatalog.For(pair.DisplayName)?.ThemeName).Count;
+                                            var skinName = SkinCatalog.For(pair.DisplayName)?.ThemeName;
                                             if (actions == null || actions.ActionCount != expected ||
-                                                (expected > 0 && (!actions.IsVisible || actions.Columns != SkinQuickActions.ColumnsFor(actions.ActualWidth, SkinCatalog.For(pair.DisplayName)?.ThemeName))))
+                                                (expected > 0 && (!actions.IsVisible || actions.Columns != SkinQuickActions.ColumnsForDensity(actions.ActualWidth, skinName,
+                                                    skinName != null && settings.SkinQuickActionCompact is { } savedDensity && savedDensity.TryGetValue(skinName, out var savedCompact) && savedCompact))))
                                                 failures.Add($"{where}: skin-specific quick action layout mismatch");
+                                            if (actions != null && skinName != null && expected > 0)
+                                            {
+                                                var originalDensity = settings.SkinQuickActionCompact;
+                                                try
+                                                {
+                                                    foreach (bool compact in new[] { false, true })
+                                                    {
+                                                        settings.SkinQuickActionCompact = new Dictionary<string, bool>(StringComparer.Ordinal) { [skinName] = compact };
+                                                        actions.Refresh();
+                                                        Pump(20);
+                                                        window.UpdateLayout();
+                                                        densityChecks++;
+                                                        if (actions.ActionCount != expected || actions.Columns != SkinQuickActions.ColumnsForDensity(actions.ActualWidth, skinName, compact))
+                                                            failures.Add($"{where}: native dashboard density mismatch ({compact})");
+                                                    }
+                                                }
+                                                finally
+                                                {
+                                                    settings.SkinQuickActionCompact = originalDensity;
+                                                    actions.Refresh();
+                                                    window.UpdateLayout();
+                                                }
+                                            }
                                             if (homePage is PcManagerHomeView hero &&
                                                 hero.FindName("HeroLayout") is Grid heroLayout &&
                                                 hero.IsCompactHero != PcManagerHomeView.UseCompactHero(heroLayout.ActualWidth))
@@ -383,6 +408,8 @@ namespace OptimizerWpf.Tests
 
                     where = "MOBO artwork and semantic action native matrix";
                     BoardVisualNativeAudit.Run(window, output, failures, Pump);
+                    Console.WriteLine($"Native dashboard density checks={densityChecks}");
+                    if (densityChecks < SkinCatalog.All.Count * 2 * 2) failures.Add("Incomplete native dashboard density coverage");
                     where = "UWP read-only inventory and selection";
                     UwpNativeAudit.Run(window, failures, Pump);
 

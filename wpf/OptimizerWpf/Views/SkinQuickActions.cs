@@ -44,7 +44,7 @@ public sealed class SkinQuickActions : Border
     internal int Columns => _actions.Columns;
     internal static int ColumnsFor(double width, string? theme = null)
     {
-        if (width < 360) return 1;
+        if (!double.IsFinite(width) || width < 360) return 1;
         if (theme == "Office Ribbon" && width >= 1120) return 6;
         if (theme is "Windows Classic" or "Windows 11 Settings") return 2;
         return width < 680 ? 2 : 3;
@@ -53,7 +53,7 @@ public sealed class SkinQuickActions : Border
     internal static int ColumnsForDensity(double width, string? theme, bool compact)
     {
         int columns = ColumnsFor(width, theme);
-        return compact && width >= 480 ? Math.Min(6, Math.Max(columns, (int)(width / 175))) : columns;
+        return compact && double.IsFinite(width) && width >= 480 ? Math.Min(6, Math.Max(columns, (int)(Math.Min(width, 1050) / 175))) : columns;
     }
 
     private void UpdateColumns(double width)
