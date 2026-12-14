@@ -163,9 +163,24 @@ internal static class ServiceStartJournal
             ProtectedOperationJournal.PathFor("service-" + name.ToUpperInvariant()), s => s.IsValid(name)) != null;
     }
 
-    internal static bool HasSysMainJournal() =>
+    // SysMain appears in both the general curated service list and the
+    // dedicated disable toggle. They share the same journal path/lease,
+    // but their recorded applied modes differ. Route exactly once by schema.
+    internal static bool ValidSysMainTracked(ServiceStartSnapshot snapshot) =>
+        snapshot.IsValid("SysMain") || snapshot.IsValidDisable();
+
+    private static ServiceStartSnapshot? ReadSysMainTracked() =>
         ProtectedOperationJournal.Read<ServiceStartSnapshot>(
-            ProtectedOperationJournal.PathFor("service-SYSMAIN"), s => s.IsValidDisable()) != null;
+            ProtectedOperationJournal.PathFor("service-SYSMAIN"), ValidSysMainTracked);
+
+    internal static bool HasSysMainJournal() => ReadSysMainTracked() != null;
+
+    internal static bool RestoreSysMainTracked()
+    {
+        var state = ReadSysMainTracked();
+        if (state == null) return false;
+        return state.IsValidDisable() ? ChangeSysMain(true) : Change("SysMain", true);
+    }
 
     internal static bool CanRestoreSysMain()
     {

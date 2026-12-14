@@ -261,6 +261,8 @@ namespace OptimizerWpf.Services
             units.Add(("PowerProfiles", PowerRestore.HasPendingTracked, PowerRestore.RestoreTrackedStrict));
             foreach (var name in SystemService.SafeServicesToOptimize.Keys)
             {
+                // Both SysMain modes use the dedicated schema-dispatch unit.
+                if (string.Equals(name, "SysMain", StringComparison.OrdinalIgnoreCase)) continue;
                 var service = name;
                 units.Add(("Service:" + service, () => ServiceStartJournal.HasJournal(service), () =>
                 {
@@ -292,7 +294,7 @@ namespace OptimizerWpf.Services
             units.Add(("BackgroundApps", BackgroundAppJournal.HasJournal, () => BackgroundAppJournal.Change(true)));
             units.Add(("SysMain", ServiceStartJournal.HasSysMainJournal, () =>
             {
-                if (!ServiceStartJournal.ChangeSysMain(true))
+                if (!ServiceStartJournal.RestoreSysMainTracked())
                     throw new System.IO.IOException("SysMain restoration not verified.");
             }));
             units.Add(("VisualEffects", VisualEffectsJournal.HasJournal, VisualEffectsJournal.Restore));

@@ -4,6 +4,19 @@ namespace OptimizerWpf.Tests;
 
 public class ServiceStartJournalTests
 {
+
+    [Theory]
+    [InlineData(2u, 3u, true)]
+    [InlineData(2u, 4u, true)]
+    [InlineData(3u, 4u, true)]
+    [InlineData(3u, 2u, false)]
+    [InlineData(4u, 3u, false)]
+    public void SharedSysMainJournalDispatchAcceptsOnlyOwnedSchemas(uint original, uint applied, bool valid)
+    {
+        Assert.Equal(valid, ServiceStartJournal.ValidSysMainTracked(new ServiceStartSnapshot("SysMain", original, applied)));
+        Assert.False(ServiceStartJournal.ValidSysMainTracked(new ServiceStartSnapshot("WSearch", original, applied)));
+    }
+
     [Theory]
     [InlineData(2u, false, true)]
     [InlineData(2u, true, false)]
