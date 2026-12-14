@@ -102,19 +102,24 @@ namespace OptimizerWpf.Views
             if (sender is not ToggleButton { Tag: StartupRow row } button) return;
             button.IsEnabled = false;
             bool ok = false;
-            try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, row.IsEnabled); }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
+            bool requested = row.IsEnabled;
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Core_StartupChange"), StatusService.Part.Literal(": " + row.Item.Name));
+            StatusService.Part[]? error = null;
+            try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, requested); }
+            catch (Exception ex) { error = UserError.StatusParts(ex).ToArray(); System.Diagnostics.Trace.TraceError(ex.Message); }
             finally { button.IsEnabled = true; }
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη επιτυχίας/αποτυχίας - σε αποτυχία
             // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
             if (ok)
             {
-                StatusService.ReportParts(StatusService.Part.Literal(row.Item.Name),
-                    StatusService.Part.Key(row.IsEnabled ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix"));
+                activity.EndParts(new[] { StatusService.Part.Literal(row.Item.Name),
+                    StatusService.Part.Key(requested ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix") });
             }
             else
             {
-                row.IsEnabled = !row.IsEnabled;
+                activity.EndParts(error ?? new[] { StatusService.Part.Literal(row.Item.Name), StatusService.Part.Key("Sys_ChangeFailedSuffix") });
+                row.IsEnabled = !requested;
+                if (!IsLoaded) return;
                 ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

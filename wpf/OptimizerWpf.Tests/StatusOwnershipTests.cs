@@ -100,6 +100,22 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void StartupSecurityAndGamingActionsPublishOwnedResults()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        var center = File.ReadAllText(Path.Combine(root, "MaintenanceCenterWindow.xaml.cs"));
+        Assert.Contains("activity.EndKey(key)", center);
+        Assert.Contains("busy.EndParts(UserError.StatusParts(ex))", center);
+        var startup = File.ReadAllText(Path.Combine(root, "PowerToolsCards.xaml.cs"));
+        Assert.Contains("activity.EndParts(error ??", startup);
+        var gaming = File.ReadAllText(Path.Combine(root, "GamesMediaView.xaml.cs"));
+        Assert.Contains("activity.EndFormat(\"Game_ProfilePartial\"", gaming);
+        Assert.Contains("activity.EndFormat(\"Games_SaveBackupDone\"", gaming);
+    }
+
+    [Fact]
     public void CoreOperationResultsDoNotReplaceFailuresWithReady()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -489,8 +489,11 @@ namespace OptimizerWpf.Views
                 DisableFullscreenOptimizations = ChkDisableFso.IsChecked == true,
                 GlobalTweaks = _gameTweakRows.Where(r => r.Tweak.Id != null && r.HasKnownState).ToDictionary(r => r.Tweak.Id!, r => r.IsOn),
             };
+            using var activity = StatusService.BeginKeyScope("Games_ProfileSave");
             var ok = GameProfileService.Save(exe, data);
-            TxtGameSettingsStatus.Text = LanguageService.T(ok ? "Games_ProfileSaved" : "Autostart_Failed");
+            var resultKey = ok ? "Games_ProfileSaved" : "Autostart_Failed";
+            activity.EndKey(resultKey);
+            TxtGameSettingsStatus.Text = LanguageService.T(resultKey);
             if (ok)
             {
                 BtnLoadGameProfile.IsEnabled = true;
@@ -503,8 +506,9 @@ namespace OptimizerWpf.Views
             if (_gameDetectionPending) return;
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
+            using var activity = StatusService.BeginKeyScope("Games_ProfileLoad");
             var data = GameProfileService.Load(exe);
-            if (data == null) { TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
+            if (data == null) { activity.EndKey("Games_ProfileNotFound"); TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
 
             if (data.GpuPreference is { } gpu) CmbGpuPref.SelectedIndex = (int)gpu;
             if (data.DisableFullscreenOptimizations is { } fso) ChkDisableFso.IsChecked = fso;
@@ -529,7 +533,9 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
             finally { BtnLoadGameProfile.IsEnabled = true; }
-            TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
+            if (failed == 0) activity.EndKey("Games_ProfileApplied");
+            else activity.EndFormat("Game_ProfilePartial", failed.ToString());
+            if (IsLoaded) TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
                 string.Format(LanguageService.T("Game_ProfilePartial"), failed);
         }
 
@@ -555,13 +561,16 @@ namespace OptimizerWpf.Views
         private async void BtnCleanLauncherCache_Click(object sender, RoutedEventArgs e)
         {
             BtnCleanLauncherCache.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Games_LauncherCacheClean");
             try
             {
                 var freed = await QuickCleanService.CleanAsync(new[] { "LauncherCache" });
                 ImpactTrackingService.RecordBytesFreed(freed);
-                TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), QuickCleanService.FormatSize(freed));
+                var size = QuickCleanService.FormatSize(freed);
+                activity.EndFormat("Games_LauncherCacheDone", size);
+                if (IsLoaded) TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), size);
             }
-            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanLauncherCache.IsEnabled = true; }
         }
 
@@ -645,12 +654,15 @@ namespace OptimizerWpf.Views
             BtnBackupSaves.IsEnabled = false;
             BtnRecoverSaves.IsEnabled = false;
             TxtSaveBackupStatus.Text = LanguageService.T("Games_SaveBackupRunning");
+            using var activity = StatusService.BeginKeyScope("Games_SaveBackupRunning");
             try
             {
                 var ok = await GameSaveBackupService.BackupAsync(dlg.FileName);
-                TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
+                if (ok) activity.EndFormat("Games_SaveBackupDone", dlg.FileName);
+                else activity.EndKey("Games_SaveBackupFailed");
+                if (IsLoaded) TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
             }
-            catch (Exception ex) { TxtSaveBackupStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtSaveBackupStatus.Text = UserError.Text(ex); }
             finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
@@ -677,9 +689,11 @@ namespace OptimizerWpf.Views
         {
             if (sender is not ToggleButton { Tag: TweakRowVm row } button) return;
             button.IsEnabled = false;
-            try { await row.ApplyRequestedAsync(row.IsOn); }
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Core_TweakChange"), StatusService.Part.Literal(": " + row.Tweak.Label));
+            try { await row.ApplyRequestedAsync(row.IsOn); activity.EndKey("Adv_Completed"); }
             catch (Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 try { row.IsOn = await System.Threading.Tasks.Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
                 catch { row.IsOn = !row.IsOn; }
                 ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -690,13 +704,16 @@ namespace OptimizerWpf.Views
         private async void BtnCleanShader_Click(object sender, RoutedEventArgs e)
         {
             BtnCleanShader.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Games_ShaderClean");
             try
             {
                 var freed = await QuickCleanService.CleanAsync(new[] { "ShaderCache" });
                 ImpactTrackingService.RecordBytesFreed(freed);
-                TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), QuickCleanService.FormatSize(freed));
+                var size = QuickCleanService.FormatSize(freed);
+                activity.EndFormat("Games_ShaderDone", size);
+                if (IsLoaded) TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), size);
             }
-            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanShader.IsEnabled = true; }
         }
 
