@@ -44,3 +44,6 @@ The exact inner package is also available in the existing public delivery tree a
 
 ## CLOSURE20 — current 7.5 development branch actual shared DLL
 The exact immutable public WPF binary and manifest/license are now retained in the current GearWin 7.5 development source. Explicit `-p:OpsisWpfCandidate=true` selects the local pinned DLL by default; the existing shared resource loader, build and copied hash guards remain in force. Existing focused workflow runs isolated candidate theme tests on exact source, and the ordinary installer lane still rejects QA-mode publishing. No stable release or production-mode promotion; native acceptance pending. Public delivery 55271412f29883642949f5391263da029aaf33c5; WPF assembly ABI remains 0.6.1.0 within Unified 0.7.0.
+
+## CORE PASS30 — exact vendored identity
+The current GearWin DLL and manifest match the public delivery Git blobs byte-for-byte (DLL 98dffb9006d9075bab9b2983c9d951feae027ab4, manifest ca241acea72270b7e85ddcaf5ea490495dace4ad). Added source regression for manifest provenance, pinned SHA256, file size, assembly identity, and loaded framework in candidate mode. Native test execution and production promotion remain separate.
