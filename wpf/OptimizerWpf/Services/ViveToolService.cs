@@ -345,7 +345,6 @@ namespace OptimizerWpf.Services
                     continue;
                 }
                 if (!line.StartsWith("State", StringComparison.Ordinal)) continue;
-                if (userOnly && priority != 8) continue;
                 var state = System.Text.RegularExpressions.Regex.Match(line, @"^State\s*:\s*(Default|Disabled|Enabled)\s*\(([012])\)$");
                 states.Add((priority, state.Success ? (state.Groups[1].Value, state.Groups[2].Value) switch
                 {
@@ -360,6 +359,13 @@ namespace OptimizerWpf.Services
                     ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
             if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
                 return ViveFeatureState.Unknown;
+            // A well-formed response with other priorities but no User entry
+            // proves absence of a user override, not absence of the feature.
+            if (userOnly)
+            {
+                states = states.Where(x => x.Priority == 8).ToList();
+                if (states.Count == 0) return ViveFeatureState.NotFound;
+            }
             // Default is not an explicit enable/disable override. Resolve the highest
             // known explicit priority, preserving conflicts at the same priority.
             var explicitStates = states.Where(x => x.State != ViveFeatureState.Default).ToArray();

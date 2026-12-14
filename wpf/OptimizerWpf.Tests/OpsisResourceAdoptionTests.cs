@@ -49,6 +49,19 @@ public class OpsisResourceAdoptionTests
     }
 
     [Fact]
+    public void RuntimeSharedIdentityRejectsWrongFrameworkAbiAndDigest()
+    {
+        const string hash = "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab";
+        var abi = new Version(0, 6, 1, 0);
+        const string framework = ".NETCoreApp,Version=v11.0";
+        Assert.True(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, hash, hash.ToUpperInvariant()));
+        Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, ".NETCoreApp,Version=v10.0", hash, hash));
+        Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", new Version(0, 7, 0, 0), framework, hash, hash));
+        Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, hash, new string('0', 64)));
+        Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, null, hash));
+    }
+
+    [Fact]
     public void ActualSharedCandidateUsesPinnedResourceAssembly()
     {
         if (!OptimizerWpf.OpsisSharedResources.UsesSharedCandidate) return;
@@ -57,6 +70,7 @@ public class OpsisResourceAdoptionTests
             .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(x => x.Key == "OpsisWpfAdmittedHash").Value;
         Assert.False(string.IsNullOrWhiteSpace(expected));
         var assembly = System.Reflection.Assembly.Load("Opsis.UI.Wpf");
+        OptimizerWpf.OpsisSharedResources.ValidateSharedAssembly(assembly, appAssembly);
         Assert.Equal(new Version(0, 6, 1, 0), assembly.GetName().Version);
         var framework = assembly.GetCustomAttributes(typeof(System.Runtime.Versioning.TargetFrameworkAttribute), false)
             .Cast<System.Runtime.Versioning.TargetFrameworkAttribute>().Single().FrameworkName;

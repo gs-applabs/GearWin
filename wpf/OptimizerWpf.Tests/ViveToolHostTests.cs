@@ -141,6 +141,18 @@ public class ViveToolHostTests
     }
 
     [Fact]
+    public void UserOverrideAbsenceIsDistinctFromUnknownOrMalformedPriority()
+    {
+        const string configured = "[1234]\nPriority : ImageDefault (0)\nState : Enabled (2)\n";
+        Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(configured, "1234"));
+        Assert.Equal(ViveFeatureState.NotFound, ViveToolService.ParseQueryState(configured, "1234", true));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(configured.Replace("ImageDefault (0)", "Future (99)"), "1234", true));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(configured.Replace("Enabled (2)", "Enabled (1)"), "1234", true));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState("[1234]\n", "1234", true));
+        Assert.Equal(ViveFeatureState.Disabled, ViveToolService.ParseQueryState(configured + "Priority : User (8)\nState : Disabled (1)\n", "1234", true));
+    }
+
+    [Fact]
     public void ReadCompletionRequiresEveryStoreAndPriorityObservation()
     {
         var complete = new ViveConfigurationObservation(ViveFeatureState.Enabled, ViveFeatureState.Mixed,
