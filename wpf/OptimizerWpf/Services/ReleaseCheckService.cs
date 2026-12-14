@@ -68,6 +68,14 @@ namespace OptimizerWpf.Services
                     page = GitHubReleaseClient.ExactReleasePage(SelfUpdateService.Owner, SelfUpdateService.Repo, tag, cachedPage);
                     can = SelfUpdateService.TryParseTag(tag, out _) && cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
                     break;
+                case ReleaseFetchStatus.NoStableRelease:
+                    // Only an actual no-release response can invalidate old
+                    // conditional metadata. Keep unrelated user notification
+                    // and skip preferences, and never overwrite a newer check.
+                    if (!store.TrySetRawBatchIf(now => CacheMatchesRequest(cached, now),
+                        (KeyEtag, null), (KeyTag, null), (KeyPage, null), (KeyCan, null)))
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
+                    return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);
                 default:
                     return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);
             }

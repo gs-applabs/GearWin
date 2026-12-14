@@ -102,6 +102,9 @@ namespace OptimizerWpf.Services
         public static async Task<ReleaseFetchResult> GetLatestAsync(string owner, string repo, string? etag = null,
             HttpMessageHandler? handler = null, TimeSpan? timeout = null, CancellationToken ct = default)
         {
+            // Never send a wildcard or malformed cache validator.
+            etag = System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var requestedTag) && requestedTag.Tag != "*"
+                ? requestedTag.ToString() : null;
             try
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);

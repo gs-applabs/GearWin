@@ -613,6 +613,67 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async Task RedirectedUnconditional304CannotValidatePreviousMetadata()
+        {
+            int calls = 0;
+            var handler = new FakeHandler(req =>
+            {
+                if (++calls == 1)
+                {
+                    Assert.True(req.Headers.Contains("If-None-Match"));
+                    var redirect = new HttpResponseMessage(HttpStatusCode.Redirect);
+                    redirect.Headers.Location = new Uri("https://api.github.com/repos/gs-applabs/GearWin/releases/latest");
+                    return redirect;
+                }
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", "\"known\"", handler);
+            Assert.Equal(2, calls);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+        }
+
+        [Fact]
+        public async Task MissingStableReleaseRetiresConditionalStateButKeepsNotificationPreference()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            var current = ReleaseVersion.ParseOrNull("6.6.0")!;
+            var first = new FakeHandler(_ =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('c', 64))) };
+                response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"known\"");
+                return response;
+            });
+            Assert.Equal(ReleaseFetchStatus.Ok, (await ReleaseCheckService.CheckAsync(store, current, first)).Status);
+            store.SetRaw("gearwin.balloon", "9.9.9");
+            var gone = await ReleaseCheckService.CheckAsync(store, current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            Assert.Equal(ReleaseFetchStatus.NoStableRelease, gone.Status);
+            Assert.False(gone.CanInstallInApp);
+            Assert.Null(store.Get("gearwin.etag"));
+            Assert.Null(store.Get("gearwin.latest"));
+            Assert.Equal("9.9.9", store.Get("gearwin.balloon"));
+            var stale = await ReleaseCheckService.CheckAsync(store, current, new FakeHandler(req =>
+            {
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            }));
+            Assert.Equal(ReleaseFetchStatus.Failed, stale.Status);
+        }
+
+        [Fact]
+        public async Task InvalidUtf8CannotBecomeReleaseMetadata()
+        {
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(new byte[] { 0x7b, 0x22, 0xff, 0x22, 0x3a, 0x30, 0x7d })
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", handler: handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+        }
+
+        [Fact]
         public async Task EtagIsSentAndNotModifiedIsHandled()
         {
             var h = new FakeHandler(req =>

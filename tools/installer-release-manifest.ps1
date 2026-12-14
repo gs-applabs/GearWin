@@ -112,7 +112,7 @@ function Write-GearWinCandidateSidecar([string]$Path, [string]$Text) {
             if ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
                 throw 'Unsafe candidate sidecar'
             }
-            [IO.File]::Replace($stage, $Path, $null)
+            [IO.File]::Replace($stage, $Path, [NullString]::Value)
         } else {
             [IO.File]::Move($stage, $Path)
         }

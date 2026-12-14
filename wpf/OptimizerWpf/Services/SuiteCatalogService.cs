@@ -269,6 +269,13 @@ namespace OptimizerWpf.Services
                 var responseUri = resp.RequestMessage?.RequestUri;
                 if (responseUri != null && !IsAllowedUrl(responseUri.AbsoluteUri, assetRedirects))
                 { resp.Dispose(); throw new InvalidOperationException("untrusted-redirect"); }
+                // The conditional header is intentionally not forwarded across
+                // redirects. A 304 from an unconditional hop cannot validate the
+                // previous repository response.
+                if (resp.StatusCode == System.Net.HttpStatusCode.NotModified &&
+                    (hop != 0 || !req.Headers.Contains("If-None-Match") ||
+                        (responseUri != null && responseUri != uri)))
+                { resp.Dispose(); throw new InvalidOperationException("unsolicited-not-modified"); }
                 if ((int)resp.StatusCode is not (301 or 302 or 303 or 307 or 308)) return resp;
                 using (resp)
                 {
@@ -293,7 +300,10 @@ namespace OptimizerWpf.Services
                 if (read > maxBytes - ms.Length) return null;
                 ms.Write(buffer, 0, read);
             }
-            return Encoding.UTF8.GetString(ms.ToArray());
+            // Malformed byte sequences must not be silently normalized into
+            // otherwise valid catalogue or release identities.
+            try { return new UTF8Encoding(false, true).GetString(ms.ToArray()); }
+            catch (DecoderFallbackException) { return null; }
         }
 
         private static async Task<string?> FetchTextAsync(string url, HttpMessageHandler? handler,
