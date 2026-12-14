@@ -9,6 +9,7 @@ namespace OptimizerWpf.Views
     public partial class HealthTimelineWindow : Window
     {
         private readonly ViewLifetime _lifetime;
+        private TimelineSnapshot? _snapshot;
 
         public HealthTimelineWindow()
         {
@@ -22,12 +23,35 @@ namespace OptimizerWpf.Views
         {
             TxtStatus.Text = LanguageService.T("Timeline_Scanning");
             var token = _lifetime.Token;
-            List<TimelineEntry> entries;
-            try { entries = await HealthTimelineService.ScanAsync(ct: token); }
+            TimelineSnapshot snapshot;
+            try { snapshot = await HealthTimelineService.ScanSnapshotAsync(ct: token); }
             catch (OperationCanceledException) { return; }
             if (token.IsCancellationRequested) return;
-            TxtStatus.Text = entries.Count == 0 ? LanguageService.T("Timeline_None") : "";
-            ListTimeline.ItemsSource = entries.Select(Row).ToList();
+            _snapshot = snapshot;
+            Render();
+        }
+
+        private void FilterChanged(object sender, RoutedEventArgs e) => Render();
+
+        internal static IReadOnlyList<TimelineEntry> FilterEntries(IEnumerable<TimelineEntry> entries, bool problemsOnly, string query)
+        {
+            query = query.Trim();
+            return entries.Where(e => (!problemsOnly || e.IsProblem) &&
+                (query.Length == 0 || Label(e).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                e.Time.ToString("g").Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToArray();
+        }
+
+        private void Render()
+        {
+            if (_snapshot == null || TxtFilter == null || ChkProblems == null) return;
+            var missing = new List<string>();
+            if (!_snapshot.SystemAvailable) missing.Add("System");
+            if (!_snapshot.ApplicationAvailable) missing.Add("Application");
+            TxtCoverage.Text = missing.Count == 0 ? "" : LanguageService.T("Timeline_Incomplete") + " " + string.Join(", ", missing);
+            var rows = FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text);
+            TxtStatus.Text = rows.Count != 0 ? "" : _snapshot.Entries.Count == 0 && missing.Count == 0
+                ? LanguageService.T("Timeline_None") : LanguageService.T("Net_NoResults");
+            ListTimeline.ItemsSource = rows.Select(Row).ToList();
         }
 
         private static string Label(TimelineEntry e) => e.Kind switch

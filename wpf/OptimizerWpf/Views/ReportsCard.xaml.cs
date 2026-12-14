@@ -12,6 +12,12 @@ namespace OptimizerWpf.Views
     {
         public ReportsCard() => InitializeComponent();
 
+        private void BtnTimeline_Click(object sender, RoutedEventArgs e) =>
+            new HealthTimelineWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
+        private void BtnActivity_Click(object sender, RoutedEventArgs e) =>
+            new ActionLogWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
         private StatusService.Scope? _activity;
 
         private void SetBusy(bool busy, string? key = null)

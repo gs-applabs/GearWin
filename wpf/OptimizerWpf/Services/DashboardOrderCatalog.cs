@@ -35,6 +35,26 @@ internal static class DashboardOrderCatalog
         AddLayout("tr", "Kompakt düzen", "Düzeni sıfırla");
         AddLayout("ar", "تخطيط مضغوط", "إعادة ضبط التخطيط");
         AddLayout("hi", "कॉम्पैक्ट लेआउट", "लेआउट रीसेट करें");
+        AddTimeline("el", "Μόνο προβλήματα", "Μερική κάλυψη αρχείων συμβάντων:");
+        AddTimeline("en", "Problems only", "Incomplete event log coverage:");
+        AddTimeline("de", "Nur Probleme", "Unvollständige Ereignisprotokolle:");
+        AddTimeline("fr", "Problèmes uniquement", "Journaux d’événements incomplets :");
+        AddTimeline("es", "Solo problemas", "Cobertura incompleta de eventos:");
+        AddTimeline("ko", "문제만 표시", "이벤트 로그 범위 불완전:");
+        AddTimeline("zh", "仅显示问题", "事件日志覆盖不完整：");
+        AddTimeline("it", "Solo problemi", "Copertura registri eventi incompleta:");
+        AddTimeline("ru", "Только проблемы", "Неполный охват журналов событий:");
+        AddTimeline("ja", "問題のみ", "イベントログの取得範囲が不完全です：");
+        AddTimeline("pt", "Apenas problemas", "Cobertura incompleta dos registos de eventos:");
+        AddTimeline("tr", "Yalnızca sorunlar", "Olay günlüğü kapsamı eksik:");
+        AddTimeline("ar", "المشكلات فقط", "تغطية سجل الأحداث غير مكتملة:");
+        AddTimeline("hi", "केवल समस्याएँ", "इवेंट लॉग कवरेज अधूरा है:");
+        void AddTimeline(string language, string problems, string incomplete)
+        {
+            var catalog = LanguageService.AllTranslations[language];
+            catalog.Add("Timeline_ProblemsOnly", problems);
+            catalog.Add("Timeline_Incomplete", incomplete);
+        }
         void AddLayout(string language, string compact, string reset)
         {
             var catalog = LanguageService.AllTranslations[language];

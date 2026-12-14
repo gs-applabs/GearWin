@@ -14,6 +14,8 @@ namespace OptimizerWpf.Services
         public TimelineEntry? Suspect { get; init; }
     }
 
+    public sealed record TimelineSnapshot(IReadOnlyList<TimelineEntry> Entries, bool SystemAvailable, bool ApplicationAvailable);
+
     // REQ-590-04 - χρονολόγιο υγείας: crashes/BSOD/απρόσμενοι τερματισμοί (Event Log) συσχετισμένα με πρόσφατες
     // εγκαταστάσεις εφαρμογών/drivers. Μόνο ανάγνωση τοπικών logs - τίποτα δεν στέλνεται και τίποτα δεν αλλάζει.
     public static class HealthTimelineService
@@ -39,17 +41,24 @@ namespace OptimizerWpf.Services
             return result;
         }
 
-        public static Task<List<TimelineEntry>> ScanAsync(int days = 30, int max = 400,
+        public static async Task<List<TimelineEntry>> ScanAsync(int days = 30, int max = 400,
+            System.Threading.CancellationToken ct = default) =>
+            (await ScanSnapshotAsync(days, max, ct).ConfigureAwait(false)).Entries.ToList();
+
+        public static Task<TimelineSnapshot> ScanSnapshotAsync(int days = 30, int max = 400,
             System.Threading.CancellationToken ct = default) => Task.Run(() =>
         {
-            var found = new List<TimelineEntry>();
-            Query("System", "(EventID=41 or EventID=6008 or EventID=1001 or EventID=20001)", days, found, max, ct);
-            Query("Application", "(EventID=1000 or EventID=11707)", days, found, max, ct);
+            days = Math.Clamp(days, 1, 90);
+            max = Math.Clamp(max, 1, 1000);
+            var system = new List<TimelineEntry>();
+            var application = new List<TimelineEntry>();
+            bool systemAvailable = Query("System", "(EventID=41 or EventID=6008 or EventID=1001 or EventID=20001)", days, system, max, ct);
+            bool applicationAvailable = Query("Application", "(EventID=1000 or EventID=11707)", days, application, max, ct);
             ct.ThrowIfCancellationRequested();
-            return Correlate(found).Take(max).ToList();
+            return new TimelineSnapshot(Correlate(system.Concat(application)).Take(max).ToList(), systemAvailable, applicationAvailable);
         }, ct);
 
-        private static void Query(string log, string idFilter, int days, List<TimelineEntry> into, int max,
+        private static bool Query(string log, string idFilter, int days, List<TimelineEntry> into, int max,
             System.Threading.CancellationToken ct)
         {
             try
@@ -58,16 +67,18 @@ namespace OptimizerWpf.Services
                 var xpath = $"*[System[{idFilter} and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
                 var q = new System.Diagnostics.Eventing.Reader.EventLogQuery(log, System.Diagnostics.Eventing.Reader.PathType.LogName, xpath) { ReverseDirection = true };
                 using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(q);
-                for (var ev = reader.ReadEvent(); ev != null && into.Count < max * 2 && !ct.IsCancellationRequested; ev = reader.ReadEvent())
+                for (int examined = 0; examined < max * 4 && into.Count < max * 2; examined++)
                 {
-                    using (ev)
-                    {
-                        var entry = Map(ev);
-                        if (entry != null) into.Add(entry);
-                    }
+                    ct.ThrowIfCancellationRequested();
+                    using var ev = reader.ReadEvent();
+                    if (ev == null) break;
+                    var entry = Map(ev);
+                    if (entry != null) into.Add(entry);
                 }
+                return true;
             }
-            catch { /* log μη προσβάσιμο (δικαιώματα/απενεργοποιημένο) - απλά δεν προστίθενται γεγονότα */ }
+            catch (OperationCanceledException) { throw; }
+            catch { return false; }
         }
 
         private static TimelineEntry? Map(System.Diagnostics.Eventing.Reader.EventRecord ev)

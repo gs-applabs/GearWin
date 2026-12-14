@@ -13,7 +13,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <TextBlock Grid.Row="0" Text="{tr:Tr Timeline_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-        <TextBlock Grid.Row="1" x:Name="TxtStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10"/>
+        <StackPanel Grid.Row="1" Margin="0,0,0,10">
+            <WrapPanel>
+                <TextBox x:Name="TxtFilter" Width="220" MinHeight="34" Margin="0,0,8,6" Padding="8,4" TextChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Drill_Filter}" ToolTip="{tr:Tr Drill_Filter}" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                <CheckBox x:Name="ChkProblems" Content="{tr:Tr Timeline_ProblemsOnly}" Click="FilterChanged" VerticalAlignment="Center" Margin="0,0,0,6" Foreground="{DynamicResource TextBrush}"/>
+            </WrapPanel>
+            <TextBlock x:Name="TxtCoverage" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <TextBlock x:Name="TxtStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+        </StackPanel>
         <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="ListTimeline">
