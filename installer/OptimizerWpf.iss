@@ -124,9 +124,7 @@ Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription
 ; το ίδιο μηχανισμό - όχι απαραίτητο ακόμα, μπορεί να προστεθεί όποτε χρειαστεί.
 [Files]
 ; replacesameversion: a file with an unchanged version number but other contents is replaced too.
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion; Check: UseIncrementalPayload
-; A runtime-major transition must replace the exact incoming payload, even when its DLL file version is lower.
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: UseFullRuntimePayload
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.
@@ -227,7 +225,6 @@ turkish.StartWithWindows=Windows ile otomatik başlat (sistem tepsisine küçül
 [Code]
 var
   ResetTweaksOnUninstall: Boolean;
-  ReplaceRuntimePayload: Boolean;
 
 // ΝΕΟ - διαβάζει το DisplayVersion από το ΙΔΙΟ registry uninstall key που γράφει ο ίδιος ο Inno Setup
 // σε κάθε εγκατάσταση (HKLM\...\Uninstall\{AppId}_is1) - αν υπάρχει, σημαίνει ήδη εγκατεστημένη
@@ -253,39 +250,6 @@ end;
 
 // 6.9.5: σιωπηλή αναβάθμιση ενώ η εφαρμογή τρέχει: το AppMutex εμφάνιζε «κλείστε την εφαρμογή» και το /VERYSILENT setup τερμάτιζε με exit code 1
 // (βρέθηκε από το installer-e2e). Σε σιωπηλή εγκατάσταση κλείνουμε εμείς την εφαρμογή πριν τον έλεγχο του mutex· στη διαδραστική μένει ο διάλογος.
-function RuntimeNeedsReplacement(const FileName: String): Boolean;
-var
-  Major, Minor, Revision, Build: Word;
-begin
-  Result := False;
-  if FileExists(FileName) then
-  begin
-    if GetVersionComponents(FileName, Major, Minor, Revision, Build) then
-      Result := Major <> 10
-    else
-      Result := True;
-  end;
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  ReplaceRuntimePayload := RuntimeNeedsReplacement(ExpandConstant('{app}\coreclr.dll')) or
-    RuntimeNeedsReplacement(ExpandConstant('{app}\migration\coreclr.dll'));
-  if ReplaceRuntimePayload then
-    Log('Runtime-major transition: replace all incoming packaged files without version comparison.');
-  Result := '';
-end;
-
-function UseIncrementalPayload(): Boolean;
-begin
-  Result := not ReplaceRuntimePayload;
-end;
-
-function UseFullRuntimePayload(): Boolean;
-begin
-  Result := ReplaceRuntimePayload;
-end;
-
 function InitializeSetup(): Boolean;
 var
   ResultCode: Integer;

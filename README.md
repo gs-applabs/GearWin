@@ -65,7 +65,7 @@ See the [published release](https://github.com/gs-applabs/GearWin/releases/tag/v
 
 **[Latest published release / Τελευταία δημοσιευμένη έκδοση](https://github.com/gs-applabs/GearWin/releases/latest)** · [Visual showcase / Οπτική παρουσίαση](docs/SHOWCASE.md) · [FAQ / Συχνές ερωτήσεις](docs/GS-APP-LABS-FAQ.md) · [Report an issue](https://github.com/gs-applabs/GearWin/issues/new/choose)
 
-Published 7.1.0.3 uses .NET 11; the 7.5.0 development lane now targets .NET 10 LTS. No new release or migration acceptance is claimed. / Η δημοσιευμένη 7.1.0.3 χρησιμοποιεί .NET 11· η υπό ανάπτυξη 7.5.0 στοχεύει πλέον .NET 10 LTS, χωρίς νέα δημοσίευση.
+Published 7.1.0.3 and the 7.5.0 development lane both target .NET 11. The development build is not a published release. / Η δημοσιευμένη 7.1.0.3 και η υπό ανάπτυξη 7.5.0 στοχεύουν σε .NET 11. Η έκδοση ανάπτυξης δεν έχει δημοσιευθεί.
 
 ## Περιεχόμενα / Contents
 

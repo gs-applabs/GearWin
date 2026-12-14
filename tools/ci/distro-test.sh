@@ -25,7 +25,7 @@ python3 -m unittest discover -s tools/recovery/tests -v
 echo "=== real loop-device tests + Partclone round trip ==="
 python3 tools/recovery/ci_loop_device_test.py
 
-echo "=== migration CLI on this distro's real package manager (.NET 10) ==="
+echo "=== migration CLI on this distro's real package manager (.NET 11) ==="
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 HOME=/tmp/home
 mkdir -p "$HOME"
 curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh

@@ -163,13 +163,6 @@ Check (@(Exe-Copies).Count -eq 1) "exactly one GearWin.exe is installed (found $
 Check ((Test-Path $Menu) -and @(Get-ChildItem $Menu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count -ge 1) 'the all-users Start menu shortcut exists'
 Check (Test-Path (Join-Path $MachineDir 'unins000.exe')) 'the uninstaller is there'
 Check-IntroPayload
-# Check both self-contained runtime owners: a lower-major runtime must not
-# silently leave the prior .NET 11 runtime in either installed payload.
-foreach ($runtime in @('coreclr.dll', 'migration\coreclr.dll')) {
-    $runtimePath = Join-Path $MachineDir $runtime
-    $runtimeFile = Get-Item -LiteralPath $runtimePath -ErrorAction SilentlyContinue
-    Check ($null -ne $runtimeFile -and $runtimeFile.VersionInfo.FileMajorPart -eq 10) "installed $runtime uses .NET 10"
-}
 if ($Scenario -eq 'from-latest') {
     $stray = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$MachineDir*" -and $_.StartTime -lt (Get-Date).AddSeconds(-2) })
     Write-Host "still running after the upgrade: $($stray.Count)"
