@@ -1,6 +1,6 @@
 # Candidate distribution contract; never publishes.
 function Get-GearWinCandidateName([string]$Version) {
-    if ($Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid candidate version' }
+    if ($Version.Length -gt 64 -or $Version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?\z') { throw 'Invalid candidate version' }
     "GearWin-Setup-$Version.exe"
 }
 function Get-GearWinManifestInput([string]$Path, [long]$MaxBytes) {
@@ -23,8 +23,8 @@ function Get-GearWinManifestInput([string]$Path, [long]$MaxBytes) {
 function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
-    if ($Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid candidate commit' }
-    if ($RunId -cnotmatch '^[1-9][0-9]{0,19}$') { throw 'Invalid candidate run ID' }
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
+    if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
     $m = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-release-manifest.json') 65536 | ConvertFrom-Json
     if ($m -isnot [System.Management.Automation.PSCustomObject] -or
         $m.installer -isnot [System.Management.Automation.PSCustomObject] -or
@@ -43,7 +43,7 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
         $m.publishAuthorized -isnot [bool] -or $m.publishAuthorized -ne $false -or
         $m.version -cne $Version -or $m.commit -cne $Commit -or [string]$m.runId -cne $RunId -or
         $m.platform -cne 'win-x64' -or $m.installer.name -cne $name -or
-        $m.installer.checksum -cne "$name.sha256" -or $m.installer.sha256 -cnotmatch '^[0-9a-f]{64}$') {
+        $m.installer.checksum -cne "$name.sha256" -or $m.installer.sha256 -cnotmatch '\A[0-9a-f]{64}\z') {
         throw 'Candidate release manifest identity mismatch'
     }
     $file = Get-Item -LiteralPath (Join-Path $Directory $name)
@@ -58,8 +58,8 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
 function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
-    if ($Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid candidate commit' }
-    if ($RunId -cnotmatch '^[1-9][0-9]{0,19}$') { throw 'Invalid candidate run ID' }
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
+    if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
     $file = Get-Item -LiteralPath (Join-Path $Directory $name)
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -le 0) { throw 'Invalid candidate installer' }
     foreach ($sidecar in @("$name.sha256", 'GearWin-release-manifest.json')) {

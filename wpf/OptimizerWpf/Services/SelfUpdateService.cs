@@ -114,8 +114,18 @@ namespace OptimizerWpf.Services
             var dir = Path.Combine(UpdateDir, "release-" + Guid.NewGuid().ToString("N"));
             SecureStorage.SecureDirectory(dir);
             var asset = new ReleaseAsset(info.AssetName, info.AssetUrl, info.Size, info.Sha256);
-            return await SuiteInstallerService.DownloadAsync(new VerifiedInstaller(asset, info.Sha256!), dir,
-                progress: progress, ct: ct).ConfigureAwait(false);
+            try
+            {
+                return await SuiteInstallerService.DownloadAsync(new VerifiedInstaller(asset, info.Sha256!), dir,
+                    progress: progress, ct: ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Remove only this attempt's empty protected staging directory.
+                // Never recursively delete an unknown or successfully staged file.
+                try { Directory.Delete(dir, recursive: false); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
         }
 
         internal static bool CanDownload(SelfUpdateInfo info) =>

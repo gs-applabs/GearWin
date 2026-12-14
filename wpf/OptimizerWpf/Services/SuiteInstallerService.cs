@@ -64,8 +64,16 @@ namespace OptimizerWpf.Services
                 assetVersion == releaseVersion;
         }
 
-        public static bool IsPlainFileName(string name) =>
-            name.Length is > 0 and <= 120 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.Contains("..") && name == Path.GetFileName(name);
+        public static bool IsPlainFileName(string name)
+        {
+            if (name.Length is < 1 or > 120 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                name.Contains("..") || name != Path.GetFileName(name) || name.EndsWith(' ') || name.EndsWith('.'))
+                return false;
+            // Windows resolves device aliases even with an extension.
+            var stem = name.Split('.')[0].TrimEnd(' ');
+            return !Regex.IsMatch(stem, @"\A(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
 
         // "abc...  file.exe" (sha256sum) ή απλά "abc..." -> 64 hex.
         public static string? ParseChecksumFile(string? text)
@@ -166,7 +174,7 @@ namespace OptimizerWpf.Services
                 deadline.CancelAfter(TimeSpan.FromMinutes(15));
                 var token = deadline.Token;
                 using var http = SuiteCatalogService.CreateDownloadClient(handler);
-                using var resp = await SuiteCatalogService.GetTrustedResponseAsync(http, item.Asset.Url, true, token);
+                using var resp = await SuiteCatalogService.GetTrustedResponseAsync(http, item.Asset.Url, true, token).ConfigureAwait(false);
                 resp.EnsureSuccessStatusCode();
                 // μετά από ανακατεύθυνση το τελικό URI πρέπει να είναι πάλι επιτρεπόμενο host
                 var finalUri = resp.RequestMessage?.RequestUri?.ToString();
@@ -174,28 +182,31 @@ namespace OptimizerWpf.Services
                 var total = item.Asset.Size;
                 if (resp.Content.Headers.ContentLength is long declared && declared != total)
                     throw new InvalidDataException("size-mismatch");
-                using var sha = SHA256.Create();
-                await using (var src = await resp.Content.ReadAsStreamAsync(token))
-                await using (var dst = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await using (var src = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+                await using (var dst = new FileStream(part, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
                 {
                     ownsPart = true;
                     var buffer = new byte[81920];
                     long read = 0;
                     int n;
-                    while ((n = await src.ReadAsync(buffer, token)) > 0)
+                    while ((n = await src.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
                     {
                         if (n > total - read) throw new InvalidDataException("size-mismatch");
-                        await dst.WriteAsync(buffer.AsMemory(0, n), token);
-                        sha.TransformBlock(buffer, 0, n, null, 0);
+                        await dst.WriteAsync(buffer.AsMemory(0, n), token).ConfigureAwait(false);
                         read += n;
                         try { progress?.Report(Math.Min(0.99, read / (double)total)); } catch { }
                     }
                     if (read != total) throw new InvalidDataException("size-mismatch");
-                    sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                    // Verify the actual staged file, not just bytes received from
+                    // the network. The exclusive handle remains held for readback.
+                    await dst.FlushAsync(token).ConfigureAwait(false);
+                    dst.Flush(flushToDisk: true);
+                    if (dst.Length != total) throw new InvalidDataException("size-mismatch");
+                    dst.Position = 0;
+                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(dst, token).ConfigureAwait(false));
+                    if (!string.Equals(actual, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("hash-mismatch");
                 }
-                var actual = Convert.ToHexString(sha.Hash!);
-                if (!string.Equals(actual, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("hash-mismatch");
                 token.ThrowIfCancellationRequested();
                 File.Move(part, finalPath);
                 ownsPart = false;

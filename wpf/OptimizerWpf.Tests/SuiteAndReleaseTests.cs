@@ -849,6 +849,18 @@ namespace OptimizerWpf.Tests
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
 
+        [Theory]
+        [InlineData("GearWin-Setup-7.5.0.exe", true)]
+        [InlineData("ViVeTool.exe", true)]
+        [InlineData("CON.exe", false)]
+        [InlineData("COM1.exe", false)]
+        [InlineData("LPT².dll", false)]
+        [InlineData("NUL .exe", false)]
+        [InlineData("file.exe.", false)]
+        [InlineData("file.exe ", false)]
+        public void WindowsDeviceAliasesAndNormalizedNamesAreNotInstallable(string name, bool expected) =>
+            Assert.Equal(expected, SuiteInstallerService.IsPlainFileName(name));
+
         [Fact]
         public async Task CancelledAndOfflineTransferDoNotPublishExecutable()
         {

@@ -18,6 +18,9 @@ try {
     Reject { Assert-GearWinReleaseManifest $dir '7.3.1' $commit $run } 'wrong version'
     Reject { Assert-GearWinReleaseManifest $dir ($version) ('f' * 40) $run } 'wrong commit'
     Reject { Assert-GearWinReleaseManifest $dir $version $commit '999' } 'wrong run'
+    Reject { New-GearWinReleaseManifest $dir ($version + "`n") $commit $run } 'version trailing newline'
+    Reject { New-GearWinReleaseManifest $dir $version ($commit + "`n") $run } 'commit trailing newline'
+    Reject { New-GearWinReleaseManifest $dir $version $commit ($run + "`n") } 'run trailing newline'
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,5))
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'same-length tampering'
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3))
