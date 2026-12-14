@@ -442,6 +442,7 @@ namespace OptimizerWpf.Views
         private async void BtnPowerRestore_Click(object sender, RoutedEventArgs e)
         {
             BtnPowerRestore.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Pwr_Restore");
             try
             {
                 var result = await PowerRestore.RestoreAsync();
@@ -449,9 +450,10 @@ namespace OptimizerWpf.Views
                 ToggleGamingMode.IsChecked = AppSettingsService.Current.GamingModeActive;
                 TxtGamingModeStatus.Text = "";
                 if (result.Ultimate) ToggleUltimatePerformance.IsChecked = false;
-                StatusService.ReportKey(result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored");
+                activity.EndKey(!result.Profile && !result.Ultimate ? "Mig_ResultUnconfirmed" :
+                    result.KeptCurrentPlan ? "Pwr_RestoredKept" : "Pwr_Restored");
             }
-            catch (Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
             finally { BtnPowerRestore.IsEnabled = true; }
             await RefreshPowerStateAsync();
         }
@@ -1068,6 +1070,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_UninstallConfirm"), row.Update.Name), LanguageService.T("Opt_UninstallButton"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             btn.IsEnabled = false;
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_UninstallButton"), StatusService.Part.Literal(": " + row.Update.Name));
             try
             {
                 var (ok, reason) = await WingetService.UninstallAsync(row.Update.Id, row.Update.Source);
@@ -1075,15 +1078,17 @@ namespace OptimizerWpf.Views
                 {
                     _updates.Remove(row);
                     UpdatesHubService.ReportAppCountChanged(null);
-                    StatusService.ReportFormat("Opt_UninstallDone", row.Update.Name);
+                    activity.EndFormat("Opt_UninstallDone", row.Update.Name);
                 }
                 else
                 {
+                    activity.EndParts(new[] { StatusService.Part.Format("Opt_UninstallFailed", row.Update.Name),
+                        StatusService.Part.Literal(reason == null ? "" : " — " + reason) });
                     ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_UninstallFailed"), row.Update.Name) + (reason == null ? "" : "\n" + reason),
                         LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
-            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_UninstallButton"), MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { btn.IsEnabled = true; }
         }
 

@@ -68,6 +68,23 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void RecoveryAndCleanupPublishOwnedResultsRatherThanBareNotices()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        var system = File.ReadAllText(Path.Combine(root, "SystemView.xaml.cs"));
+        Assert.Contains("busy.EndKey(\"Sys_DupCanceled\")", system);
+        Assert.Contains("busy.EndParts(partial)", system);
+        Assert.Contains("busy.EndParts(parts)", system);
+        Assert.Contains("StatusService.ReportBackgroundParts(UserError.StatusParts(ex))", system);
+        var optimization = File.ReadAllText(Path.Combine(root, "OptimizationView.xaml.cs"));
+        Assert.Contains("StatusService.BeginKeyScope(\"Pwr_Restore\")", optimization);
+        Assert.Contains("activity.EndFormat(\"Opt_UninstallDone\"", optimization);
+        Assert.Contains("StatusService.Part.Format(\"Opt_UninstallFailed\"", optimization);
+    }
+
+    [Fact]
     public void CoreOperationResultsDoNotReplaceFailuresWithReady()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

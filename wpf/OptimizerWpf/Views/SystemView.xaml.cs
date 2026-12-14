@@ -129,10 +129,10 @@ namespace OptimizerWpf.Views
             if (_viewLifetime == null || _deviceLoading) return;
             _deviceLoading = true;
             var token = _viewLifetime.Token;
-            using var busy = StatusService.BeginKeyScope("Sys_ScanningDevice");
+            using var busy = StatusService.BeginKeyScope("Sys_ScanningDevice", background: true);
             try { await LoadMyDeviceCoreAsync(token); }
-            catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
+            catch (System.OperationCanceledException) when (token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally { _deviceLoading = false; }
         }
 
@@ -430,7 +430,7 @@ namespace OptimizerWpf.Views
                 ListProcesses.ItemsSource = _processes;
             }
             catch (System.OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (System.Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
+            catch (System.Exception ex) { StatusService.ReportBackgroundParts(UserError.StatusParts(ex)); }
             finally { _processLoading = false; }
         }
 
@@ -440,10 +440,16 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Sys_FreeMemoryConfirm"), LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             using var busy = StatusService.BeginKeyScope("Sys_FreeingMemory");
-            var result = await MemoryCleanerService.CleanAsync();
-            await LoadProcessesAsync();
-            ThemedMessageBox.Show(MemoryCleanerService.Describe(result),
-                LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            try
+            {
+                var result = await MemoryCleanerService.CleanAsync();
+                var parts = MemoryCleanerService.DescribeParts(result);
+                busy.EndParts(parts);
+                await LoadProcessesAsync();
+                if (IsLoaded) ThemedMessageBox.Show(StatusService.RenderParts(parts),
+                    LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         private void BtnKillProcess_Click(object sender, RoutedEventArgs e)
@@ -487,9 +493,10 @@ namespace OptimizerWpf.Views
                         TxtDuplicateStatus.Text = string.Format(LanguageService.T("Sys_DupProgress"), count);
                 });
                 var result = await DuplicateFileService.ScanFolderDetailedAsync(picker.FolderName, progress, cancel.Token);
-                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) return;
+                if (!IsLoaded || !ReferenceEquals(_viewLifetime, lifetime)) { busy.EndKey("Sys_DupCanceled"); return; }
                 if (cancel.IsCancellationRequested)
                 {
+                    busy.EndKey("Sys_DupCanceled");
                     TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
                     return;
                 }
@@ -504,14 +511,24 @@ namespace OptimizerWpf.Views
                     TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupPartial");
                 if (result.LimitReached)
                     TxtDuplicateStatus.Text += " " + LanguageService.T("Sys_DupLimit");
+                if (result.Incomplete || result.LimitReached)
+                {
+                    var partial = new List<StatusService.Part>();
+                    if (result.Incomplete) partial.Add(StatusService.Part.Key("Sys_DupPartial"));
+                    if (result.LimitReached) { partial.Add(StatusService.Part.Literal(" ")); partial.Add(StatusService.Part.Key("Sys_DupLimit")); }
+                    busy.EndParts(partial);
+                }
+                else busy.EndFormat("Sys_DupSummary", result.Groups.Count.ToString("N0"), result.ObservedFiles.ToString("N0"));
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
+                busy.EndKey("Sys_DupCanceled");
                 if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime))
                     TxtDuplicateStatus.Text = LanguageService.T("Sys_DupCanceled");
             }
             catch (Exception ex)
             {
+                busy.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDuplicateStatus.Text = UserError.Text(ex);
             }
             finally
@@ -875,17 +892,23 @@ namespace OptimizerWpf.Views
             try
             {
                 var outcome = await FileShredderService.ShredDetailedAsync(row.Path);
-                if (outcome == FileShredderService.ShredOutcome.Removed) { _storage.Remove(row); return; }
-                string message = outcome switch
+                if (outcome == FileShredderService.ShredOutcome.Removed)
                 {
-                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => LanguageService.T("Sys_ShredContentsChanged"),
-                    FileShredderService.ShredOutcome.RemovalUnconfirmed => LanguageService.T("Sys_ShredRemovalUnconfirmed"),
-                    _ => LanguageService.T("Sys_ShredFailed")
+                    _storage.Remove(row);
+                    busy.EndParts(new[] { StatusService.Part.Key("Sys_ShredButton"), StatusService.Part.Key("Health_ToolCompletedSuffix") });
+                    return;
+                }
+                string key = outcome switch
+                {
+                    FileShredderService.ShredOutcome.ContentsPossiblyChanged => "Sys_ShredContentsChanged",
+                    FileShredderService.ShredOutcome.RemovalUnconfirmed => "Sys_ShredRemovalUnconfirmed",
+                    _ => "Sys_ShredFailed"
                 };
+                busy.EndKey(key);
                 if (outcome != FileShredderService.ShredOutcome.Rejected) _storage.Remove(row);
-                ThemedMessageBox.Show(message, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(LanguageService.T(key), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
-            catch (Exception ex) { StatusService.ReportParts(UserError.StatusParts(ex)); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); }
             finally { button.IsEnabled = true; }
         }
 
