@@ -14,10 +14,13 @@ namespace OptimizerWpf.Services;
 internal enum ManualGamingTarget { GameMode, Hags, DirectX, Gpu, Fullscreen }
 
 internal sealed record ManualGamingSnapshot(ManualGamingTarget Target, string Name,
-    TweakValue Original, TweakValue Previous, TweakValue Applied)
+    TweakValue Original, TweakValue Previous, TweakValue Applied, bool Committed = false)
 {
     internal bool IsValid => ManualGamingJournal.Valid(this);
-    internal bool Owns(TweakValue current) => current == Original || current == Previous || current == Applied;
+    // Previous is eligible only while the last write is unconfirmed.
+    // Once readback commits, a third party returning to a former value
+    // must not acquire GearWin ownership by coincidence.
+    internal bool Owns(TweakValue current) => current == Original || current == Applied || (!Committed && current == Previous);
 }
 
 internal static class ManualGamingJournal
@@ -56,7 +59,13 @@ internal static class ManualGamingJournal
         {
             return snapshot != null && snapshot.Name == CanonicalName(snapshot.Target, snapshot.Name) &&
                 ValidValue(snapshot.Target, snapshot.Original) && ValidValue(snapshot.Target, snapshot.Previous) &&
-                ValidValue(snapshot.Target, snapshot.Applied) && snapshot.Previous != snapshot.Applied;
+                ValidValue(snapshot.Target, snapshot.Applied) && snapshot.Previous != snapshot.Applied &&
+                (snapshot.Target switch
+                {
+                    ManualGamingTarget.GameMode => snapshot.Applied is { Kind: "dword", Data: "0" or "1" },
+                    ManualGamingTarget.Hags => snapshot.Applied is { Kind: "dword", Data: "1" or "2" },
+                    _ => true
+                });
         }
         catch { return false; }
     }
@@ -148,6 +157,7 @@ internal static class ManualGamingJournal
         }
         Write(target, name, current, nextValue);
         if (nextValue == state.Original) File.Delete(path);
+        else ProtectedOperationJournal.Save(path, state with { Committed = true }, s => s.IsValid, replace: true);
     }
 
     private static string[] Files(bool machine)

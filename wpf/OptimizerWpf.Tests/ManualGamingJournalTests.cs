@@ -17,6 +17,8 @@ public class ManualGamingJournalTests
         Assert.Equal(first.Applied, second.Previous);
         Assert.True(second.Owns(first.Applied));
         Assert.True(second.Owns(second.Applied));
+        Assert.False((second with { Committed = true }).Owns(first.Applied));
+        Assert.True((second with { Committed = true }).Owns(second.Applied));
         Assert.Throws<IOException>(() => ManualGamingJournal.Next(first.Target, first.Name, first,
             ManualGamingJournal.Dword(7), ManualGamingJournal.Dword(0)));
     }
@@ -40,5 +42,7 @@ public class ManualGamingJournalTests
         Assert.Throws<ArgumentException>(() => ManualGamingJournal.CanonicalName(ManualGamingTarget.Gpu, @"..\tool.exe"));
         Assert.False(new ManualGamingSnapshot(ManualGamingTarget.Hags, "HwSchMode", TweakValue.Missing,
             TweakValue.Missing, ManualGamingJournal.Text("1")).IsValid);
+        Assert.False(new ManualGamingSnapshot(ManualGamingTarget.Hags, "HwSchMode", TweakValue.Missing,
+            TweakValue.Missing, ManualGamingJournal.Dword(99)).IsValid);
     }
 }
