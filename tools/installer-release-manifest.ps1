@@ -143,3 +143,86 @@ function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [strin
     Write-GearWinCandidateSidecar (Join-Path $Directory 'GearWin-release-manifest.json') $json
     Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId
 }
+
+# The same immutable alias contract is consumed by build and all existing
+# downstream certification scenarios. No separate untyped provenance reader.
+function Assert-GearWinCandidateAlias([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
+    $ErrorActionPreference = 'Stop'
+    $null = Get-GearWinCandidateName $Version
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z' -or $RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') {
+        throw 'Invalid alias provenance identity'
+    }
+    $raw = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-Setup.provenance.json') 65536
+    $expectedKeys = @('version','commit','file','sha256','bytes','runId')
+    if ($raw.Contains('\') -or $raw.TrimStart()[0] -ne '{') { throw 'Noncanonical alias provenance' }
+    $keys = [regex]::Matches($raw, '"([A-Za-z][A-Za-z0-9]*)"\s*:') | ForEach-Object { $_.Groups[1].Value }
+    if (@($keys).Count -ne $expectedKeys.Count) { throw 'Alias provenance field count mismatch' }
+    foreach ($key in $expectedKeys) {
+        if (@($keys | Where-Object { $_ -ceq $key }).Count -ne 1) { throw 'Duplicate or missing alias provenance field' }
+    }
+    $p = $raw | ConvertFrom-Json
+    if ($p -isnot [System.Management.Automation.PSCustomObject] -or @($p.PSObject.Properties.Name).Count -ne 6) {
+        throw 'Invalid alias provenance object'
+    }
+    foreach ($key in @('version','commit','file','sha256','runId')) {
+        if ($p.$key -isnot [string]) { throw 'Invalid alias provenance string field' }
+    }
+    if (($p.bytes -isnot [int] -and $p.bytes -isnot [long]) -or $p.bytes -le 0 -or
+        $p.version -cne $Version -or $p.commit -cne $Commit -or $p.runId -cne $RunId -or
+        $p.file -cne 'GearWin-Setup.exe' -or $p.sha256 -cnotmatch '\A[0-9a-f]{64}\z') {
+        throw 'Alias provenance identity mismatch'
+    }
+    $identity = Get-GearWinInstallerIdentity (Join-Path $Directory 'GearWin-Setup.exe')
+    $sum = (Get-GearWinManifestInput (Join-Path $Directory 'GearWin-Setup.exe.sha256') 4096).Trim()
+    if ($identity.bytes -ne $p.bytes -or $identity.sha256 -cne $p.sha256 -or $sum -cne "$($identity.sha256)  GearWin-Setup.exe") {
+        throw 'Alias installer identity mismatch'
+    }
+    $p
+}
+function New-GearWinCandidateAlias([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
+    $ErrorActionPreference = 'Stop'
+    # Build the alias only from the already verified distribution candidate.
+    $m = Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId
+    $source = Join-Path $Directory $m.installer.name
+    $aliasPath = Join-Path $Directory 'GearWin-Setup.exe'
+    foreach ($name in @('GearWin-Setup.exe','GearWin-Setup.exe.sha256','GearWin-Setup.provenance.json')) {
+        $existing = Get-Item -LiteralPath (Join-Path $Directory $name) -ErrorAction SilentlyContinue
+        if ($existing -and ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+            throw 'Unsafe alias output'
+        }
+    }
+    $stage = $aliasPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    $owned = $false
+    try {
+        $src = [IO.File]::Open($source, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        try {
+            $dst = [IO.File]::Open($stage, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+            $owned = $true
+            try {
+                $src.CopyTo($dst)
+                $dst.Flush($true)
+            } finally { $dst.Dispose() }
+        } finally { $src.Dispose() }
+        $identity = Get-GearWinInstallerIdentity $stage
+        if ($identity.bytes -ne $m.installer.bytes -or $identity.sha256 -cne $m.installer.sha256) {
+            throw 'Alias staging does not match distribution'
+        }
+        if ([IO.File]::Exists($aliasPath)) {
+            [IO.File]::Replace($stage, $aliasPath, [NullString]::Value)
+        } else {
+            [IO.File]::Move($stage, $aliasPath)
+        }
+        $owned = $false
+    } finally {
+        if ($owned) { Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue }
+    }
+    Write-GearWinCandidateSidecar (Join-Path $Directory 'GearWin-Setup.exe.sha256') "$($m.installer.sha256)  GearWin-Setup.exe"
+    $json = [ordered]@{
+        version = $Version; commit = $Commit; file = 'GearWin-Setup.exe'; sha256 = $m.installer.sha256
+        bytes = $m.installer.bytes; runId = $RunId
+    } | ConvertTo-Json
+    Write-GearWinCandidateSidecar (Join-Path $Directory 'GearWin-Setup.provenance.json') $json
+    $p = Assert-GearWinCandidateAlias $Directory $Version $Commit $RunId
+    if ($p.sha256 -cne $m.installer.sha256 -or $p.bytes -ne $m.installer.bytes) { throw 'Distribution differs from alias' }
+    $p
+}

@@ -136,14 +136,30 @@ namespace OptimizerWpf.Services
         // fields and the actual bytes read through the locked handle.
         internal static void VerifyInstallerIdentity(Stream stream, long expectedBytes, string expectedHex)
         {
+            PrepareInstallerReadback(stream, expectedBytes, expectedHex);
+            CompleteInstallerReadback(stream, expectedBytes, expectedHex, SHA256.HashData(stream));
+        }
+
+        internal static async Task VerifyInstallerIdentityAsync(Stream stream, long expectedBytes, string expectedHex, CancellationToken ct)
+        {
+            PrepareInstallerReadback(stream, expectedBytes, expectedHex);
+            var actual = await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
+            CompleteInstallerReadback(stream, expectedBytes, expectedHex, actual);
+        }
+
+        private static void PrepareInstallerReadback(Stream stream, long expectedBytes, string expectedHex)
+        {
             if (!ValidInstallerSize(expectedBytes) || stream.Length != expectedBytes)
                 throw new InvalidDataException("size-mismatch");
             if (!IsSha256(expectedHex)) throw new InvalidDataException("invalid-checksum");
             stream.Position = 0;
-            var actual = Convert.ToHexString(SHA256.HashData(stream));
+        }
+
+        private static void CompleteInstallerReadback(Stream stream, long expectedBytes, string expectedHex, byte[] actual)
+        {
             if (stream.Position != expectedBytes || stream.Length != expectedBytes)
                 throw new InvalidDataException("size-mismatch");
-            if (!string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Convert.ToHexString(actual), expectedHex, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("hash-mismatch");
         }
 
@@ -216,12 +232,7 @@ namespace OptimizerWpf.Services
                     // the network. The exclusive handle remains held for readback.
                     await dst.FlushAsync(token).ConfigureAwait(false);
                     dst.Flush(flushToDisk: true);
-                    if (dst.Length != total) throw new InvalidDataException("size-mismatch");
-                    dst.Position = 0;
-                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(dst, token).ConfigureAwait(false));
-                    if (dst.Position != total || dst.Length != total) throw new InvalidDataException("size-mismatch");
-                    if (!string.Equals(actual, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("hash-mismatch");
+                    await VerifyInstallerIdentityAsync(dst, total, item.ExpectedSha256, token).ConfigureAwait(false);
                 }
                 token.ThrowIfCancellationRequested();
                 File.Move(part, finalPath);

@@ -92,5 +92,25 @@ try {
     $null = New-GearWinReleaseManifest $dir $version $commit $run
     $null = Assert-GearWinReleaseManifest $dir $version $commit $run
     if (@(Get-ChildItem -LiteralPath $dir -Filter '*.tmp').Count -ne 0) { throw 'Orphan candidate sidecar staging file' }
+    $alias = New-GearWinCandidateAlias $dir $version $commit $run
+    if ($alias.sha256 -cne (Get-GearWinInstallerIdentity $file).sha256) { throw 'Alias hash mismatch' }
+    $null = Assert-GearWinCandidateAlias $dir $version $commit $run
+    $aliasFile = Join-Path $dir 'GearWin-Setup.exe'
+    $aliasMeta = Join-Path $dir 'GearWin-Setup.provenance.json'
+    Reject { Assert-GearWinCandidateAlias $dir $version $commit '999' } 'alias wrong run'
+    [IO.File]::WriteAllBytes($aliasFile, [byte[]](4,3,2,1))
+    Reject { Assert-GearWinCandidateAlias $dir $version $commit $run } 'alias tampering'
+    $null = New-GearWinCandidateAlias $dir $version $commit $run
+    $p = Get-Content -LiteralPath $aliasMeta -Raw | ConvertFrom-Json
+    $p.bytes = '4'
+    $p | ConvertTo-Json | Set-Content -LiteralPath $aliasMeta
+    Reject { Assert-GearWinCandidateAlias $dir $version $commit $run } 'alias string byte count'
+    $null = New-GearWinCandidateAlias $dir $version $commit $run
+    $raw = Get-Content -LiteralPath $aliasMeta -Raw
+    ('{"runId":"999",' + $raw.TrimStart().Substring(1)) | Set-Content -LiteralPath $aliasMeta
+    Reject { Assert-GearWinCandidateAlias $dir $version $commit $run } 'alias duplicate run ID'
+    $null = New-GearWinCandidateAlias $dir $version $commit $run
+    $null = Assert-GearWinCandidateAlias $dir $version $commit $run
+    if (@(Get-ChildItem -LiteralPath $dir -Filter '*.tmp').Count -ne 0) { throw 'Orphan alias staging file' }
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

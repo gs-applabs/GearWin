@@ -57,18 +57,13 @@ try {
     Push-Location installer
     try { & $iscc OptimizerWpf.iss; if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' } } finally { Pop-Location }
     $setup = Get-Item -LiteralPath $setupPath
-    $aliasPath = Join-Path $root 'installer/Output/GearWin-Setup.exe'
-    Copy-Item -LiteralPath $setup.FullName -Destination $aliasPath -Force
-    $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ((Get-FileHash -LiteralPath $aliasPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Installer copy hash mismatch' }
-    "$hash  GearWin-Setup.exe" | Set-Content installer/Output/GearWin-Setup.exe.sha256
     $commit = git rev-parse HEAD
-    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify installer source commit' }
-    if ($env:GITHUB_SHA -and $env:GITHUB_SHA -ne $commit) { throw 'Installer source does not match workflow commit' }
-    [ordered]@{ version = $version; commit = $commit; file = 'GearWin-Setup.exe'; sha256 = $hash; bytes = $setup.Length; runId = $env:GITHUB_RUN_ID } |
-        ConvertTo-Json | Set-Content installer/Output/GearWin-Setup.provenance.json
+    if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Cannot identify installer source commit' }
+    if ($env:GITHUB_SHA -and $env:GITHUB_SHA -cne $commit) { throw 'Installer source does not match workflow commit' }
     . "$PSScriptRoot/installer-release-manifest.ps1"
-    $manifest = New-GearWinReleaseManifest (Split-Path -Parent $setup.FullName) $version $commit ([string]$env:GITHUB_RUN_ID)
-    if ($manifest.installer.sha256 -cne $hash -or $manifest.installer.bytes -ne $setup.Length) { throw 'Distribution manifest does not match CI installer alias' }
+    $output = Split-Path -Parent $setup.FullName
+    $manifest = New-GearWinReleaseManifest $output $version $commit ([string]$env:GITHUB_RUN_ID)
+    $alias = New-GearWinCandidateAlias $output $version $commit ([string]$env:GITHUB_RUN_ID)
+    if ($manifest.installer.sha256 -cne $alias.sha256 -or $manifest.installer.bytes -ne $alias.bytes) { throw 'Distribution manifest does not match CI installer alias' }
     "Built $($setup.Name)"
 } finally { Pop-Location }
