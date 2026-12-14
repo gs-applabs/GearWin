@@ -7,6 +7,30 @@ namespace OptimizerWpf.Tests;
 public class StatusLifecycleTests
 {
     [Fact]
+    public async Task RetiredLegacyFlowAndUnmatchedIdleCannotReplaceNewerCompletion()
+    {
+        var state = new StatusService.State();
+        state.SetBusy("legacy owner");
+        var resume = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stale = Task.Run(async () =>
+        {
+            await resume.Task;
+            state.SetIdle("stale legacy completion");
+        });
+        state.SetIdle("legacy completed");
+        using (var next = state.BeginScope("new operation")) next.End("verified newer result");
+        resume.TrySetResult(true);
+        await stale;
+        state.SetIdle("unmatched idle notification");
+        var frame = state.Capture();
+        Assert.False(frame.Busy);
+        Assert.Equal("verified newer result", frame.Message);
+        Assert.Equal("verified newer result", frame.Completion);
+        Assert.DoesNotContain("stale legacy completion", frame.Recent);
+        Assert.DoesNotContain("unmatched idle notification", frame.Recent);
+    }
+
+    [Fact]
     public void HealthManualResultsRetainIssueTitlesAndLocalizeAfterLanguageSwitch()
     {
         var original = LanguageService.Current;

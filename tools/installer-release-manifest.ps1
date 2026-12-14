@@ -12,12 +12,20 @@ function Get-GearWinManifestInput([string]$Path, [long]$MaxBytes) {
     $stream = [IO.File]::Open($item.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try {
         if ($stream.Length -le 0 -or $stream.Length -gt $MaxBytes) { throw 'Invalid manifest input size' }
-        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true)
-        try {
-            $text = $reader.ReadToEnd()
-            if ($stream.Length -gt $MaxBytes) { throw 'Invalid manifest input size' }
-            $text
-        } finally { $reader.Dispose() }
+        # Read the admitted bytes, not an unbounded decoded string. Accept
+        # only strict UTF-8 (optional UTF-8 BOM for older PowerShell output).
+        if ($MaxBytes -le 0 -or $MaxBytes -gt 65536) { throw 'Invalid manifest input budget' }
+        $buffer = [byte[]]::new([int]($MaxBytes + 1))
+        $length = 0
+        while ($length -lt $buffer.Length) {
+            $read = $stream.Read($buffer, $length, $buffer.Length - $length)
+            if ($read -eq 0) { break }
+            $length += $read
+        }
+        if ($length -le 0 -or $length -gt $MaxBytes -or $stream.Length -ne $length) { throw 'Invalid manifest input size' }
+        $offset = 0
+        if ($length -ge 3 -and $buffer[0] -eq 239 -and $buffer[1] -eq 187 -and $buffer[2] -eq 191) { $offset = 3 }
+        ([Text.UTF8Encoding]::new($false, $true)).GetString($buffer, $offset, ($length - $offset))
     } finally { $stream.Dispose() }
 }
 # Length and digest are observations of the same locked file, not two paths
@@ -86,6 +94,33 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
     if ($sum -cne "$hash  $name") { throw 'Candidate checksum sidecar mismatch' }
     $m
 }
+# Write each sidecar through a same-directory staging file. The manifest is
+# published last; a mismatched pair after interruption cannot pass validation.
+function Write-GearWinCandidateSidecar([string]$Path, [string]$Text) {
+    $stage = $Path + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    $owned = $false
+    try {
+        $bytes = ([Text.UTF8Encoding]::new($false, $true)).GetBytes($Text)
+        $stream = [IO.File]::Open($stage, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $owned = $true
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush($true)
+        } finally { $stream.Dispose() }
+        $existing = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
+        if ($existing) {
+            if ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Unsafe candidate sidecar'
+            }
+            [IO.File]::Replace($stage, $Path, $null)
+        } else {
+            [IO.File]::Move($stage, $Path)
+        }
+        $owned = $false
+    } finally {
+        if ($owned) { Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue }
+    }
+}
 function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
@@ -99,11 +134,12 @@ function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [strin
         }
     }
     $hash = $identity.sha256
-    "$hash  $name" | Set-Content -LiteralPath (Join-Path $Directory "$name.sha256") -Encoding ASCII
-    [ordered]@{
+    Write-GearWinCandidateSidecar (Join-Path $Directory "$name.sha256") "$hash  $name"
+    $json = [ordered]@{
         schema = 1; product = 'GearWin'; channel = 'candidate'; publishAuthorized = $false
         version = $Version; commit = $Commit; runId = $RunId; platform = 'win-x64'
         installer = [ordered]@{ name = $name; bytes = $identity.bytes; sha256 = $hash; checksum = "$name.sha256" }
-    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Directory 'GearWin-release-manifest.json') -Encoding UTF8
+    } | ConvertTo-Json -Depth 4
+    Write-GearWinCandidateSidecar (Join-Path $Directory 'GearWin-release-manifest.json') $json
     Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId
 }

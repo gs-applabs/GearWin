@@ -109,14 +109,22 @@ namespace OptimizerWpf.Services
                 using var http = SuiteCatalogService.CreateDownloadClient(handler);
                 http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 using var resp = await SuiteCatalogService.GetTrustedResponseAsync(http, ApiUrl(owner, repo), false, deadline.Token, etag);
-                if (resp.StatusCode == HttpStatusCode.NotModified) return new ReleaseFetchResult(ReleaseFetchStatus.NotModified, null, etag);
+                if (resp.StatusCode == HttpStatusCode.NotModified)
+                {
+                    // A 304 is evidence only for a valid conditional request.
+                    if (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var conditional) || conditional.Tag == "*")
+                        return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, null);
+                    return new ReleaseFetchResult(ReleaseFetchStatus.NotModified, null, etag);
+                }
                 if (resp.StatusCode == HttpStatusCode.NotFound) return new ReleaseFetchResult(ReleaseFetchStatus.NoStableRelease, null, null);
                 if (!resp.IsSuccessStatusCode) return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
                 var json = await SuiteCatalogService.ReadBoundedTextAsync(resp, 2 * 1024 * 1024, deadline.Token);
                 if (json == null) return new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag);
                 var data = Parse(json, owner, repo);
                 var newTag = resp.Headers.ETag?.ToString();
-                return data == null ? new ReleaseFetchResult(ReleaseFetchStatus.NoStableRelease, null, newTag) : new ReleaseFetchResult(ReleaseFetchStatus.Ok, data, newTag);
+                // An invalid 200 response is not proof that no stable release
+                // exists. Never adopt its validator or replace known-good state.
+                return data == null ? new ReleaseFetchResult(ReleaseFetchStatus.Failed, null, etag) : new ReleaseFetchResult(ReleaseFetchStatus.Ok, data, newTag);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException or System.IO.IOException or UriFormatException)

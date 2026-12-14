@@ -96,11 +96,26 @@ internal static class ProtectedOperationJournal
             }
             SetTrustedOwner(tmp);
             if (!SecureStorage.IsProtectedFile(tmp)) throw new IOException("Untrusted journal staging file.");
+            // Validate the actual durable staged bytes before replacing the
+            // last known recoverable checkpoint. A serializer/readback defect
+            // must not destroy the only previously verified journal.
+            if (!Equals(value, Read<T>(tmp, validate)))
+                throw new IOException("Journal staging readback failed.");
             File.Move(tmp, path, replace);
             owned = false;
             if (!Equals(value, Read<T>(path, validate))) throw new IOException("Journal readback failed.");
         }
-        finally { if (owned) File.Delete(tmp); }
+        finally
+        {
+            if (owned)
+            {
+                try { File.Delete(tmp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Journal staging cleanup failed: " + ex.GetType().Name);
+                }
+            }
+        }
     }
 
     internal static void SetTrustedOwner(string path)

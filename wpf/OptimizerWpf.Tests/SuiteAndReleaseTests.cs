@@ -582,6 +582,36 @@ namespace OptimizerWpf.Tests
             Assert.Null(GitHubReleaseClient.Parse(root.ToJsonString(), Owner, "GearWin"));
         }
 
+        [Theory]
+        [InlineData("not json")]
+        [InlineData("{\"tag_name\":\"nightly\"}")]
+        [InlineData("{\"tag_name\":\"v9.9.9\",\"tag_name\":\"v1.0.0\"}")]
+        public async Task InvalidSuccessfulMetadataDoesNotAdoptValidator(string body)
+        {
+            var handler = new FakeHandler(_ =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+                response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"untrusted\"");
+                return response;
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", "\"known\"", handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+            Assert.Equal("\"known\"", result.ETag);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("*")]
+        public async Task UnsolicitedNotModifiedIsNotReleaseEvidence(string? etag)
+        {
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", etag, handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+            Assert.Null(result.ETag);
+        }
+
         [Fact]
         public async Task EtagIsSentAndNotModifiedIsHandled()
         {

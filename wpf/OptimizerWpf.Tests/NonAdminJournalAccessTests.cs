@@ -43,6 +43,10 @@ public class NonAdminJournalAccessTests
             // Use the actual product journal writer/ACL rather than a synthetic DACL.
             ProtectedOperationJournal.Save(path, record, j => j.IsValid());
             Assert.True(SecureStorage.IsProtectedFile(path));
+            // Exercise the existing protected replacement path, including
+            // staging readback, before the standard-user tampering attempts.
+            ProtectedOperationJournal.Save(path, record, j => j.IsValid(), replace: true);
+            Assert.Equal(record, ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()));
             var original = File.ReadAllText(path);
             bool loggedOn = LogonUser(account, ".", password!, 2, 0, out var token);
             int error = Marshal.GetLastWin32Error();

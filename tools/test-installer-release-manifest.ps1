@@ -83,5 +83,14 @@ try {
     $raw.Replace('"runId"', '"run\u0049d"') | Set-Content -LiteralPath $manifestPath
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'escaped identity field'
     $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $raw = Get-Content -LiteralPath $manifestPath -Raw
+    [IO.File]::WriteAllText($manifestPath, $raw, [Text.Encoding]::Unicode)
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'UTF-16 manifest'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    [IO.File]::WriteAllBytes($manifestPath, [byte[]](255, 254, 253))
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'invalid UTF-8 manifest'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $null = Assert-GearWinReleaseManifest $dir $version $commit $run
+    if (@(Get-ChildItem -LiteralPath $dir -Filter '*.tmp').Count -ne 0) { throw 'Orphan candidate sidecar staging file' }
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

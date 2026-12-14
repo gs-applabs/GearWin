@@ -353,8 +353,17 @@ namespace OptimizerWpf.Services
                         if (!string.IsNullOrWhiteSpace(message)) _idleMessage = ResultText.Literal(message);
                         _notice = default;
                     }
-                    else if (_active.Count == 0) _idleMessage = ResultText.Literal(message);
-                    else _notice = ResultText.Literal(message);
+                    else if (node == null)
+                    {
+                        // An unmatched idle notification is not a completion.
+                        // A flowed copy of a retired legacy node is stale and
+                        // must not replace a newer owner's result or notice.
+                        if (_active.Count == 0)
+                        {
+                            if (!_completion.HasValue) _idleMessage = ResultText.Literal(message);
+                        }
+                        else _notice = ResultText.Literal(message);
+                    }
                 }
                 Publish();
             }
