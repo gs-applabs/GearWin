@@ -36,7 +36,7 @@ internal static class SystemLifecycleService
         if (!ShouldDelaySessionEnd(GearWinCore.HasHeavyWork)) return;
         e.Cancel = true;
         var message = LanguageService.T("Tray_ExitBusy");
-        StatusService.Report(message);
+        StatusService.ReportKey("Tray_ExitBusy");
         TrayIconService.ShowNotificationBalloon("GearWin", message);
     }
 

@@ -164,6 +164,13 @@ namespace OptimizerWpf.Services
                 }
                 await RunCheckAsync(background: true);
             }
+            catch (Exception ex)
+            {
+                _appsRetry = _driversRetry = _windowsRetry = _retryIncomplete = true;
+                _lastAttempt = Environment.TickCount64;
+                Log("Periodic update check failed: " + ex.GetType().Name);
+                StatusService.ReportBackgroundParts(UserError.StatusParts(ex));
+            }
             finally { _checkInFlight = false; }
         }
 
@@ -271,7 +278,7 @@ namespace OptimizerWpf.Services
                 }
                 else UpdatesHubService.ReportWindowsUpdateScan(null);
             }
-            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
+            catch (Exception ex) { windowsOk = false; if (!Stale()) UpdatesHubService.ReportWindowsUpdateScan(null); Log($"RunCheckAsync: Windows Update scan threw - {ex}"); }
 
             if (!appsOk) try
             {
@@ -290,7 +297,7 @@ namespace OptimizerWpf.Services
             // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη, επαναλαμβανόμενο) - πριν ήταν "catch { }" - μια πραγματική
             // αποτυχία εδώ (π.χ. αν το PATH fallback του WingetService δεν αρκεί σε κάποιο μηχάνημα)
             // ήταν ΑΔΥΝΑΤΟ να εντοπιστεί χωρίς αυτό το log.
-            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportAppScan(null); Log($"RunCheckAsync: winget scan threw - {ex}"); }
+            catch (Exception ex) { appsOk = false; if (!Stale()) UpdatesHubService.ReportAppScan(null); Log($"RunCheckAsync: winget scan threw - {ex}"); }
 
             if (!driversOk) try
             {
@@ -316,7 +323,7 @@ namespace OptimizerWpf.Services
                 }
                 else UpdatesHubService.ReportDriverScan(null);
             }
-            catch (Exception ex) { if (!Stale()) UpdatesHubService.ReportDriverScan(null); Log($"RunCheckAsync: driver scan threw - {ex}"); }
+            catch (Exception ex) { driversOk = false; if (!Stale()) UpdatesHubService.ReportDriverScan(null); Log($"RunCheckAsync: driver scan threw - {ex}"); }
 
             // 6.6.0: η ειδοποίηση νέας έκδοσης του GearWin μεταφέρθηκε στο ReleaseCheckService (δικό του timer 30 s/24 ώρες, ETag,
             // μία φορά ανά έκδοση) - εδώ δεν περιμένει πια πίσω από τις σαρώσεις winget/οδηγών/Windows Update.

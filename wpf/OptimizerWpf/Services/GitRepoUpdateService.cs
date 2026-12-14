@@ -206,7 +206,7 @@ namespace OptimizerWpf.Services
                     var refusal = await ElevatedRefusalAsync(repo, elevated, ct);
                     if (refusal != null)
                     {
-                        StatusService.ReportParts(StatusService.Part.Literal(Path.GetFileName(repo) + ": "), refusal.Value);
+                        StatusService.ReportBackgroundParts(StatusService.Part.Literal(Path.GetFileName(repo) + ": "), refusal.Value);
                         incomplete?.Invoke(); continue;
                     }
                     var fetch = await GitAsync(repo, elevated, ct, "fetch", "--quiet", "--no-recurse-submodules");

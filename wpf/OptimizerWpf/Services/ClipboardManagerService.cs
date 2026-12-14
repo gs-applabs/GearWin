@@ -73,7 +73,7 @@ namespace OptimizerWpf.Services
             {
                 _hwnd = IntPtr.Zero;
                 ReleaseInactiveHistory();
-                StatusService.Report("Clipboard window handle unavailable.");
+                StatusService.ReportBackgroundParts(StatusService.Part.Key("Clip_CaptureFailed"));
                 return;
             }
             bool listener = false, hooked = false;
@@ -82,7 +82,7 @@ namespace OptimizerWpf.Services
                 _source.AddHook(WndProc);
                 hooked = true;
                 _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_WIN | MOD_SHIFT | 0x4000, VK_V);
-                if (!_hotkeyRegistered) StatusService.ReportKey("Clip_HotkeyInUse");
+                if (!_hotkeyRegistered) StatusService.ReportBackgroundParts(StatusService.Part.Key("Clip_HotkeyInUse"));
                 listener = AddClipboardFormatListener(_hwnd);
                 if (!listener) throw new InvalidOperationException("Clipboard listener unavailable.");
                 lock (Lock)
@@ -102,7 +102,7 @@ namespace OptimizerWpf.Services
                 _hwnd = IntPtr.Zero;
                 lock (Lock) { _saveTimer?.Dispose(); _saveTimer = null; }
                 ReleaseInactiveHistory();
-                StatusService.Report(ex.Message);
+                StatusService.ReportBackgroundParts(UserError.StatusParts(ex));
             }
         }
 
