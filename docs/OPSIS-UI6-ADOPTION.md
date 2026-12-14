@@ -38,3 +38,6 @@ dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true -p:Opsis
 ```
 
 Explicit local QA defaults to the verified Unified candidate. Use `-p:OpsisWpfCandidateRevision=legacy` only for the former frozen QA reference. Producer certification mode remains distinct. All candidate modes refuse publish. Keep DLL outside the production source tree. No approved production pin or release authorization exists in this pass; after independent approval freeze the exact accepted DLL, repeat assembly/hash/resolved/copied checks and native consumer/installer tests on the final source, then separately authorize publication.
+
+## CORE PASS29 — permanent public delivery admission
+The exact inner package is also available in the existing public delivery tree at [55271412](https://github.com/gs-applabs/Opsis.UI-public/tree/55271412f29883642949f5391263da029aaf33c5/delivery/unified-0.7.0-exact). The offline verifier accepts either the exact pinned outer CI archive or the exact pinned inner package; both require the same package and DLL digests and manifest identity. An expired CI artifact is no longer a prerequisite for local QA. No production publication or approval is inferred. Native compilation and physical acceptance remain required.

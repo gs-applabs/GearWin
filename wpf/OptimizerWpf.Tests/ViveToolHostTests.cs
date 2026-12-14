@@ -110,6 +110,32 @@ public class ViveToolHostTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task BuildBoundReadStopsQueriesAndInvalidatesEarlierObservations()
+    {
+        const string original = "26340:9750:lab";
+        string? build = original;
+        int queried = 0;
+        var ids = new[] { "1234", "1235", "1236" };
+        var results = await ViveToolService.ObserveBuildBoundAsync(ids, id =>
+        {
+            queried++;
+            if (id == "1235") build = "26340:9751:lab";
+            return System.Threading.Tasks.Task.FromResult(ViveConfigurationObservation.Unknown);
+        }, () => build, System.Threading.CancellationToken.None);
+        Assert.Equal(2, queried);
+        Assert.Equal(3, results.Count);
+        Assert.All(results.Values, value => Assert.Equal(ViveConfigurationObservation.Unknown, value));
+        build = null;
+        queried = 0;
+        await ViveToolService.ObserveBuildBoundAsync(ids, _ =>
+        {
+            queried++;
+            return System.Threading.Tasks.Task.FromResult(ViveConfigurationObservation.Unknown);
+        }, () => build, System.Threading.CancellationToken.None);
+        Assert.Equal(0, queried);
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task ResearchIdsRemainReadOnlyEvenThroughCustomMutation()
     {
         foreach (var item in ViveCandidateCatalog.All)

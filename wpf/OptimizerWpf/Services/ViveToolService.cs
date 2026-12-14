@@ -424,9 +424,35 @@ namespace OptimizerWpf.Services
             CancellationToken cancellationToken = default, IProgress<(int Completed, int Total)>? progress = null) =>
             ObserveDistinctAsync(ids, query, ViveFeatureState.Unknown, cancellationToken, progress);
 
+        // Bind a read-only observation batch to one exact Windows build + UBR + lab.
+        // Never display a mixed or unidentified batch as configuration evidence.
+        internal static async Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveBuildBoundAsync(
+            IEnumerable<string> ids, Func<string, Task<ViveConfigurationObservation>> query,
+            Func<string?> fingerprint, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null)
+        {
+            token.ThrowIfCancellationRequested();
+            var values = ids.Distinct(StringComparer.Ordinal).ToArray();
+            var admitted = fingerprint();
+            bool lost = admitted == null;
+            bool SameBuild()
+            {
+                if (!lost && !string.Equals(admitted, fingerprint(), StringComparison.Ordinal)) lost = true;
+                return !lost;
+            }
+            var results = await ObserveDistinctAsync(values, async id =>
+            {
+                if (!SameBuild()) return ViveConfigurationObservation.Unknown;
+                var observed = await query(id).ConfigureAwait(false);
+                return SameBuild() ? observed : ViveConfigurationObservation.Unknown;
+            }, ViveConfigurationObservation.Unknown, token, progress).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return SameBuild() ? results : values.ToDictionary(id => id,
+                _ => ViveConfigurationObservation.Unknown, StringComparer.Ordinal);
+        }
+
         internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsAsync(
             IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
-            ObserveDistinctAsync(ids, id => QueryConfigurationAsync(id, token), ViveConfigurationObservation.Unknown, token, progress);
+            ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token), ReadBuildFingerprint, token, progress);
 
         internal static ViveFeatureState GroupObservation(IEnumerable<string> ids,
             IReadOnlyDictionary<string, ViveFeatureState> observations) =>

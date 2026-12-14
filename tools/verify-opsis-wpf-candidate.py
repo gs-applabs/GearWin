@@ -48,19 +48,27 @@ def exact_members(archive, names):
 def verify(path):
     with path.open("rb") as stream:
         raw = stream.read(MAX + 1)
-    require(len(raw) <= MAX and digest(raw) == OUTER, "artifact SHA-256 mismatch")
-    with zipfile.ZipFile(io.BytesIO(raw)) as outer:
-        exact_members(outer, [PACKAGE, PACKAGE + ".sha256", "candidate/manifest.json"])
-        package = outer.read(PACKAGE)
-        require(digest(package) == INNER, "inner package SHA-256 mismatch")
-        require(outer.read(PACKAGE + ".sha256").decode("ascii").split() == [INNER, PACKAGE],
-                "package checksum mismatch")
-        outer_manifest = outer.read("candidate/manifest.json")
+    require(len(raw) <= MAX, "oversized artifact")
+    raw_hash = digest(raw)
+    outer_manifest = None
+    if raw_hash == INNER:
+        # Exact immutable package in the public delivery tree; survives CI artifact expiry.
+        package = raw
+    else:
+        require(raw_hash == OUTER, "artifact SHA-256 mismatch")
+        with zipfile.ZipFile(io.BytesIO(raw)) as outer:
+            exact_members(outer, [PACKAGE, PACKAGE + ".sha256", "candidate/manifest.json"])
+            package = outer.read(PACKAGE)
+            require(digest(package) == INNER, "inner package SHA-256 mismatch")
+            require(outer.read(PACKAGE + ".sha256").decode("ascii").split() == [INNER, PACKAGE],
+                    "package checksum mismatch")
+            outer_manifest = outer.read("candidate/manifest.json")
     with zipfile.ZipFile(io.BytesIO(package)) as inner:
         exact_members(inner, ["LICENSE", "manifest.json", DLL_NAME, DLL_NAME + ".sha256",
                               "resource-audit.json", "smoke.txt"])
         manifest_bytes = inner.read("manifest.json")
-        require(manifest_bytes == outer_manifest, "manifest copies differ")
+        if outer_manifest is not None:
+            require(manifest_bytes == outer_manifest, "manifest copies differ")
         manifest = json.loads(manifest_bytes.decode("utf-8-sig"), object_pairs_hook=strict_object)
         require(type(manifest) is dict and type(manifest.get("schema")) is int and manifest["schema"] == 1,
                 "unsupported manifest schema")
@@ -77,7 +85,8 @@ def verify(path):
         payload = {name: inner.read(name) for name in
                    (DLL_NAME, DLL_NAME + ".sha256", "manifest.json", "LICENSE")}
     report = {"status": "verified-development-candidate-only", "productionApproved": False,
-              "artifactId": 16716909385, "artifactSha256": OUTER, "packageSha256": INNER,
+              "artifactId": 16716909385, "artifactSha256": OUTER if outer_manifest is not None else None,
+              "inputSha256": raw_hash, "packageSha256": INNER,
               "dllSha256": DLL, "dllBytes": len(data), "source": SOURCE, "run": RUN,
               "assemblyIdentityFromManifest": expected["assemblyName"] + " " + expected["assemblyVersion"]}
     return report, payload
