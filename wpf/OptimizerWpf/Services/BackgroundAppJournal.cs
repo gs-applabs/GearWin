@@ -89,6 +89,8 @@ internal static class BackgroundAppJournal
         catch { return null; }
     }
 
+    internal static bool HasJournal() => Read() != null;
+
     internal static bool CanRestore()
     {
         try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan.Packages)); }

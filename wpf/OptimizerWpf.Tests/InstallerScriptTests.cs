@@ -54,6 +54,22 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void RequestedResetMustSucceedBeforeUninstallContinues()
+        {
+            var iss = Iss();
+            var start = iss.IndexOf("function InitializeUninstall", StringComparison.Ordinal);
+            var end = iss.IndexOf("function WantsRelaunch", start, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var reset = iss[start..end];
+            Assert.Contains("if ResetTweaksOnUninstall then", reset);
+            Assert.Contains("'--reset-tweaks'", reset);
+            Assert.Contains("ewWaitUntilTerminated", reset);
+            Assert.Contains("ResetExitCode <> 0", reset);
+            Assert.Contains("Result := False", reset);
+            Assert.DoesNotContain("RunOnceId: \"ResetTweaks\"", iss);
+        }
+
+        [Fact]
         public void SilentUninstallNeverShowsAMessageBox()
         {
             var iss = Iss();

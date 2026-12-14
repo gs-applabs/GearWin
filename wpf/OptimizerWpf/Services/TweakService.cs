@@ -222,44 +222,59 @@ namespace OptimizerWpf.Services
         // Bulk reset/uninstall restores only verified originals. Presence of an
         // old CLSID, shell verb, hosts block or policy is NOT ownership evidence.
         // Legacy unjournaled settings remain for manual review.
-        public static int RestoreAllTrackedTweaks()
+        internal sealed record BulkRestoreOutcome(int Restored, int Unresolved)
         {
-            int reverted = 0;
-            foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
-            {
-                if (!TweakRegistryJournal.CanRestore(t)) continue;
-                try { ApplyOff(t); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Tweak restore: " + ex.Message); }
-            }
-            foreach (var group in GroupedRegistryTweaks.Groups())
-            {
-                if (!GroupedRegistryTweaks.CanRestore(group.Values)) continue;
-                try { GroupedRegistryTweaks.Change(group.Values, group.Id, true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Grouped tweak restore: " + ex.Message); }
-            }
-            if (BackgroundAppJournal.CanRestore())
-            {
-                try { BackgroundAppJournal.Change(true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Background app restore: " + ex.Message); }
-            }
-            if (ServiceStartJournal.CanRestoreSysMain())
-            {
-                try { if (ServiceStartJournal.ChangeSysMain(true)) reverted++; }
-                catch (Exception ex) { Trace.TraceError("SysMain restore: " + ex.Message); }
-            }
-            if (VisualEffectsJournal.CanRestore())
-            {
-                try { VisualEffectsJournal.Restore(); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Visual preset restore: " + ex.Message); }
-            }
-            foreach (var kind in new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open })
-            {
-                if (!BuiltInShellJournal.CanRestore(kind)) continue;
-                try { BuiltInShellJournal.Change(kind, "", true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Shell action restore: " + ex.Message); }
-            }
-            return reverted;
+            internal bool Complete => Unresolved == 0;
         }
+
+        // All independent owned units are attempted. A rejected ownership
+        // probe, failed native readback or retained journal is unresolved,
+        // never silently counted as an absent change.
+        internal static BulkRestoreOutcome RestoreUnits(
+            IEnumerable<(string Id, Func<bool> Pending, Action Restore)> units)
+        {
+            int restored = 0, unresolved = 0;
+            foreach (var unit in units)
+            {
+                try
+                {
+                    if (!unit.Pending()) continue;
+                    unit.Restore();
+                    if (unit.Pending()) throw new System.IO.IOException("Recovery journal retained.");
+                    restored++;
+                }
+                catch (Exception ex)
+                {
+                    unresolved++;
+                    Trace.TraceWarning("Tracked recovery incomplete: " + unit.Id + " (" + ex.GetType().Name + ")");
+                }
+            }
+            return new(restored, unresolved);
+        }
+
+        internal static BulkRestoreOutcome RestoreAllTrackedTweaksWithEvidence()
+        {
+            var units = new List<(string Id, Func<bool> Pending, Action Restore)>();
+            foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
+                units.Add((t.BackupKey, () => TweakRegistryJournal.HasJournal(t), () => ApplyOff(t)));
+            foreach (var group in GroupedRegistryTweaks.Groups())
+                units.Add((group.Id, () => group.Values.Any(TweakRegistryJournal.HasJournal),
+                    () => GroupedRegistryTweaks.Change(group.Values, group.Id, true)));
+            units.Add(("BackgroundApps", BackgroundAppJournal.HasJournal, () => BackgroundAppJournal.Change(true)));
+            units.Add(("SysMain", ServiceStartJournal.HasSysMainJournal, () =>
+            {
+                if (!ServiceStartJournal.ChangeSysMain(true))
+                    throw new System.IO.IOException("SysMain restoration not verified.");
+            }));
+            units.Add(("VisualEffects", VisualEffectsJournal.HasJournal, VisualEffectsJournal.Restore));
+            foreach (var kind in new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open })
+                units.Add((kind, () => BuiltInShellJournal.HasJournal(kind),
+                    () => BuiltInShellJournal.Change(kind, "", true)));
+            return RestoreUnits(units);
+        }
+
+        // Compatibility count is not evidence that every attempted restore completed.
+        public static int RestoreAllTrackedTweaks() => RestoreAllTrackedTweaksWithEvidence().Restored;
 
         public static int CountRestorableTweaks() =>
             MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks).Count(TweakRegistryJournal.CanRestore)

@@ -59,6 +59,27 @@ public class SafePersistenceAndRepairTests
     }
 
     [Fact]
+    public void BulkTrackedRecoveryDistinguishesAbsentFailedAndVerifiedUnits()
+    {
+        bool a = true, b = true;
+        int absentWrites = 0;
+        var units = new (string Id, System.Func<bool> Pending, System.Action Restore)[]
+        {
+            ("absent", () => false, () => absentWrites++),
+            ("unreadable", () => throw new System.IO.IOException("fixture"), () => throw new System.Exception()),
+            ("retained", () => b, () => { }),
+            ("verified", () => a, () => a = false)
+        };
+        var result = OptimizerWpf.Services.TweakService.RestoreUnits(units);
+        Assert.Equal(1, result.Restored);
+        Assert.Equal(2, result.Unresolved);
+        Assert.False(result.Complete);
+        Assert.False(a);
+        Assert.True(b);
+        Assert.Equal(0, absentWrites);
+    }
+
+    [Fact]
     public void SettingsStageIsCompleteAndLeavesNoTemporaryFile()
     {
         var dir = Path.Combine(Path.GetTempPath(), "gearwin-settings-" + Guid.NewGuid().ToString("N"));

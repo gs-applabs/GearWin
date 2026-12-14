@@ -101,6 +101,8 @@ internal static class BuiltInShellJournal
         catch { return false; }
     }
 
+    internal static bool HasJournal(string kind) => Read(kind) != null;
+
     internal static bool CanRestore(string kind)
     {
         try { var plan = Read(kind); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan)); }

@@ -116,7 +116,7 @@ public partial class App : Application
         Services.PowerShellModulePath.RestrictForElevatedProcess();
         Services.CrashLogService.Install();
 
-        // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.
+        // Headless tracked recovery, invoked by the installer's InitializeUninstall (βλ.
         // installer/OptimizerWpf.iss, TweakService.RestoreAllTrackedTweaks) - ρητό αίτημα χρήστη:
         // "επαναφορά όλων των ρυθμίσεων των windows στα προεπιλεγμένα αν το θέλει ο χρήστης" κατά την
         // απεγκατάσταση. Καμία οθόνη/παράθυρο - επαναφέρει ό,τι έχει καταγεγραμμένη προηγούμενη τιμή
@@ -148,8 +148,21 @@ public partial class App : Application
 
         if (e.Args.Contains("--reset-tweaks"))
         {
-            try { Services.TweakService.RestoreAllTrackedTweaks(); } catch { }
-            Shutdown();
+            int exitCode = 1;
+            try
+            {
+                // Same cross-process maintenance exclusion as ordinary mutations.
+                using var lease = Services.CoreProcessLease.TryAcquire(Services.CoreProcessLease.Name);
+                if (lease != null)
+                {
+                    var outcome = Services.TweakService.RestoreAllTrackedTweaksWithEvidence();
+                    exitCode = outcome.Complete ? 0 : 1;
+                    System.Diagnostics.Trace.TraceInformation("Tracked recovery: restored=" + outcome.Restored +
+                        ", unresolved=" + outcome.Unresolved);
+                }
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Tracked recovery failed: " + ex.GetType().Name); }
+            Shutdown(exitCode);
             return;
         }
 

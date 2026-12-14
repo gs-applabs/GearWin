@@ -155,6 +155,10 @@ internal static class ServiceStartJournal
         return true;
     }
 
+    internal static bool HasSysMainJournal() =>
+        ProtectedOperationJournal.Read<ServiceStartSnapshot>(
+            ProtectedOperationJournal.PathFor("service-SYSMAIN"), s => s.IsValidDisable()) != null;
+
     internal static bool CanRestoreSysMain()
     {
         try

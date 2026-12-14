@@ -80,6 +80,8 @@ internal static class VisualEffectsJournal
         // Windows may cache these settings until sign-out. No Explorer kill.
     }
 
+    internal static bool HasJournal() => Read() != null;
+
     internal static bool CanRestore()
     {
         try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan)); }

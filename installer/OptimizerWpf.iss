@@ -153,17 +153,8 @@ Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
-; ΝΕΟ - ρητό αίτημα χρήστη: "έλεγξε αν υπάρχει πρόβλεψη για ορθή απεγκατάσταση/διόρθωση και επαναφορά
-; όλων των ρυθμίσεων των windows στα προεπιλεγμένα αν το θέλει ο χρήστης". Πριν αφαιρεθούν τα αρχεία,
-; ρωτάει τον χρήστη (InitializeUninstall παρακάτω) αν θέλει να επαναφερθούν όλες οι ρυθμίσεις των
-; Windows που άλλαξε η εφαρμογή (Επιπλέον Ρυθμίσεις + AI/Copilot + Απόδοση + custom δεξί-κλικ + μπλοκ
-; τηλεμετρίας) στις πραγματικές προηγούμενες τιμές τους - "GearWin.exe --reset-tweaks" τρέχει
-; ΧΩΡΙΣ UI (βλ. App.xaml.cs) και καλεί TweakService.RestoreAllTrackedTweaks(), η οποία επαναφέρει ΜΟΝΟ
-; ό,τι έχει καταγεγραμμένη πραγματική προηγούμενη τιμή - βλ. σχόλιο εκεί. Τρέχει ΠΡΙΝ την αφαίρεση
-; αρχείων (προεπιλεγμένη συμπεριφορά του [UninstallRun]), όσο το exe υπάρχει ακόμα στο {app}. Τόσο ο
-; απεγκαταστάτης (PrivilegesRequired=admin) όσο και το ίδιο το exe (app.manifest) απαιτούν ήδη admin -
-; καμία επιπλέον προτροπή UAC αφού ο γονικός απεγκαταστάτης είναι ήδη elevated.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--reset-tweaks"; Flags: runhidden waituntilterminated; Check: ShouldResetTweaks; RunOnceId: "ResetTweaks"
+; Explicit tracked recovery runs in InitializeUninstall before removing any
+; product files; its nonzero exit aborts the requested reset/uninstall.
 ; 6.1.0 - αφαίρεση των εργασιών Task Scheduler που δημιουργεί η εφαρμογή (εκκίνηση με τα Windows,
 ; εβδομαδιαία συντήρηση) - αλλιώς θα έμεναν να δείχνουν σε exe που δεν υπάρχει πια. Σφάλμα (η εργασία
 ; δεν υπάρχει) αγνοείται σιωπηλά.
@@ -284,6 +275,8 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  ResetExitCode: Integer;
 begin
   Result := True;
   // 6.9.5: ο σιωπηλός uninstall (/VERYSILENT, CI, διαχειριστές) ΔΕΝ ρωτά ποτέ (ο διάλογος έμενε ανοιχτός για πάντα στο installer-e2e).
@@ -292,6 +285,20 @@ begin
     ResetTweaksOnUninstall := (ExpandConstant('{param:RESETTWEAKS|0}') = '1')
   else
     ResetTweaksOnUninstall := (MsgBox(CustomMessage('ResetPromptText'), mbConfirmation, MB_YESNO) = IDYES);
+  if ResetTweaksOnUninstall then
+  begin
+    ResetExitCode := -1;
+    if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--reset-tweaks', '', SW_HIDE, ewWaitUntilTerminated, ResetExitCode) then
+    begin
+      Log('Tracked recovery could not start; uninstall cancelled.');
+      Result := False;
+    end
+    else if ResetExitCode <> 0 then
+    begin
+      Log('Tracked recovery incomplete; uninstall cancelled, recovery data preserved.');
+      Result := False;
+    end;
+  end;
 end;
 
 function WantsRelaunch(): Boolean;

@@ -274,6 +274,10 @@ internal static class TweakRegistryJournal
         File.Delete(path); // only after verified restoration, including interrupted retries
     }
 
+    // A corrupt or inaccessible journal is not equivalent to no ownership.
+    // Bulk recovery must report it as unresolved rather than silently skip it.
+    internal static bool HasJournal(RegTweak tweak) => Read(JournalPath(Identity(tweak))) != null;
+
     internal static bool CanRestore(RegTweak tweak)
     {
         try
