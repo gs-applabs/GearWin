@@ -54,6 +54,13 @@ internal static class HealthFixReview
             }
             foreach (var kind in plan)
             {
+                // Closing the initiating view revokes authorization for any
+                // remaining steps, but does not interrupt an admitted mutation.
+                if (!stillVisible())
+                {
+                    AddStatus(StatusService.Part.Key("Err_Cancelled"));
+                    break;
+                }
                 try
                 {
                     if (kind == "Storage")
@@ -89,7 +96,8 @@ internal static class HealthFixReview
             if (plan.Length == 0) results.Add(LanguageService.T("Home_FixAllNothing"));
             var report = string.Join(Environment.NewLine, results);
             if (plan.Length == 0) AddStatus(StatusService.Part.Key("Home_FixAllNothing"));
-            if (after.Issues.Count > 0) AddStatus(StatusService.Part.Format("Home_FixAllManual", after.Issues.Count.ToString()));
+            if (after.Issues.Count > 0)
+                AddStatus(StatusService.Part.Format("Home_FixAllManual", string.Join(" / ", after.Issues.Select(i => i.TitleFor(LanguageService.Current)))));
             if (!after.IsComplete) AddStatus(StatusService.Part.Key("Sys_DiagnosticIncomplete"));
             status.Insert(0, StatusService.Part.Literal(before.DisplayScore + " → " + after.DisplayScore + Environment.NewLine));
             activity.EndParts(status);

@@ -259,12 +259,13 @@ namespace OptimizerWpf.Views
         {
             if (_closing || _downloadActive) return;
             _downloadActive = true;
+            var token = _passiveRefresh.Token;
             var original = button.Content;
             button.IsEnabled = false;
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Suite_Install"), StatusService.Part.Literal(": " + app.Name));
             try
             {
-                var fetch = await GitHubReleaseClient.GetLatestAsync(SuiteCatalogService.Owner, app.Repo);
+                var fetch = await GitHubReleaseClient.GetLatestAsync(SuiteCatalogService.Owner, app.Repo, ct: token);
                 if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (fetch.Release == null)
                 {
@@ -274,14 +275,14 @@ namespace OptimizerWpf.Views
                     return;
                 }
                 var rel = fetch.Release;
-                var installed = await Task.Run(() => InstalledAppDetector.Detect(app, _probe));
+                var installed = await Task.Run(() => InstalledAppDetector.Detect(app, _probe), token);
                 if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (installed.Installed && installed.Version != null && !(rel.Version > installed.Version))
                 {
                     activity.EndFormat("Suite_Installed", installed.Version.ToString());
                     return;
                 }
-                var item = await SuiteInstallerService.ResolveAsync(app, rel);
+                var item = await SuiteInstallerService.ResolveAsync(app, rel, ct: token);
                 if (_closing) { activity.EndKey("Err_Cancelled"); return; }
                 if (item == null)
                 {
@@ -298,15 +299,19 @@ namespace OptimizerWpf.Views
                 string path;
                 try
                 {
-                    using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
+                    using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: token);
                     if (_closing) { activity.EndKey("Err_Cancelled"); return; }
-                    path = await SuiteInstallerService.DownloadAsync(item, SuiteInstallerService.DownloadsFolder(), progress: progress);
+                    path = await SuiteInstallerService.DownloadAsync(item, SuiteInstallerService.DownloadsFolder(), progress: progress, ct: token);
                 }
                 catch (InvalidDataException) { activity.EndKey("Suite_HashMismatch"); if (!_closing) ThemedMessageBox.Show(LanguageService.T("Suite_HashMismatch"), app.Name, MessageBoxButton.OK, MessageBoxImage.Error); return; }
                 activity.EndFormat("Suite_DownloadDone", path);
                 if (_closing) return;
                 ThemedMessageBox.Show(string.Format(LanguageService.T("Suite_DownloadDone"), path), app.Name, MessageBoxButton.OK, MessageBoxImage.Information);
                 try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true }); } catch { }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                activity.EndKey("Err_Cancelled");
             }
             catch (Exception ex)
             {

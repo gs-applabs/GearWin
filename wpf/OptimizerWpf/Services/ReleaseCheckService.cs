@@ -71,6 +71,15 @@ namespace OptimizerWpf.Services
             var latest = ReleaseVersion.ParseOrNull(tag);
             if (latest == null) return new ReleaseCheckOutcome(res.Status, tag, null, page, can, false);
             var notificationState = store.Snapshot();
+            // The final notification decision must refer to the metadata
+            // that actually remains current after the response was admitted.
+            if (!notificationState.TryGetValue(KeyTag, out var finalTag) ||
+                !string.Equals(finalTag, tag, StringComparison.Ordinal) ||
+                !notificationState.TryGetValue(KeyCan, out var finalCan) ||
+                finalCan != (can ? "1" : "0") ||
+                !notificationState.TryGetValue(KeyPage, out var finalPage) ||
+                GitHubReleaseClient.ExactReleasePage(SelfUpdateService.Owner, SelfUpdateService.Repo, tag!, finalPage) != page)
+                return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
             notificationState.TryGetValue(KeyBalloon, out var notified);
             notificationState.TryGetValue(Views.UpdateAnnounceWindow.SkippedKey, out var skipped);
             return new ReleaseCheckOutcome(res.Status, tag, latest, page, can, ShouldNotify(current, latest, notified, skipped));
