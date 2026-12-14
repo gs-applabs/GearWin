@@ -284,15 +284,28 @@ namespace OptimizerWpf.Views
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Format("SelfUpdate_Downloading", "0"));
             try
             {
+                bool downloadPhase = true;
                 var progress = new Progress<double>(p =>
                 {
-                    if (_selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
+                    if (!downloadPhase || _selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
                     BarSelfUpdate.Value = p;
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Downloading"), (int)Math.Round(p * 100));
                     activity.UpdateParts(StatusService.Part.Format("SelfUpdate_Downloading", ((int)Math.Round(p * 100)).ToString()));
                 });
                 var path = await SelfUpdateService.DownloadAsync(info, progress, cancellation.Token);
+                downloadPhase = false;
                 cancellation.Token.ThrowIfCancellationRequested();
+                // Stop late queued progress from replacing the final admission
+                // phase; keep cancel available until the final check completes.
+                activity.UpdateKey("SelfUpdate_Checking");
+                TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
+                await SelfUpdateService.RevalidateBeforeLaunchAsync(info, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (_selfUpdateClosed || !ReferenceEquals(_selfUpdateCancellation, cancellation))
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
                 if (!TrayIconService.TryExitForUpdate(() =>
@@ -318,7 +331,14 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+                // A failed final admission invalidates the displayed offer;
+                // another install attempt requires a fresh release check.
+                _selfUpdate = null;
+                if (!_selfUpdateClosed)
+                {
+                    BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+                }
                 activity.EndParts(UserError.StatusParts(ex));
             }
             finally

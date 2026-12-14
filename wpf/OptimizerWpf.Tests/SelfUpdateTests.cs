@@ -120,6 +120,29 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async System.Threading.Tasks.Task FinalAdmissionRejectsRevokedOrReplacedAsset()
+        {
+            var json = Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe");
+            var info = SelfUpdateService.ParseRelease(json)!;
+            var ct = System.Threading.CancellationToken.None;
+            var revoked = new FakeHandler(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SelfUpdateService.RevalidateBeforeLaunchAsync(info, ct, revoked));
+            var changed = new FakeHandler(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent(json.Replace(Hash, new string('a', 64)))
+            });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SelfUpdateService.RevalidateBeforeLaunchAsync(info, ct, changed));
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task FinalAdmissionHonorsCancellationBeforeNetwork()
+        {
+            var info = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;
+            var handler = new FakeHandler(_ => throw new InvalidOperationException("Unexpected network access"));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SelfUpdateService.RevalidateBeforeLaunchAsync(info, new System.Threading.CancellationToken(true), handler));
+        }
+
+        [Fact]
         public void DownloadRequiresNewerReleaseAndValidDigest()
         {
             var valid = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;

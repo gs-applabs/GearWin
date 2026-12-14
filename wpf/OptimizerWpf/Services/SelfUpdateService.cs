@@ -150,6 +150,18 @@ namespace OptimizerWpf.Services
                 throw new InvalidOperationException("Confirmed update changed or is no longer available; check again.");
         }
 
+        // A release can be revoked while a large installer is downloading.
+        // Reuse the same official release check after verified staging, before
+        // asking the application to stop. Launch still checks the locked file.
+        internal static async Task RevalidateBeforeLaunchAsync(SelfUpdateInfo confirmed, CancellationToken ct,
+            HttpMessageHandler? handler = null)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!CanDownload(confirmed)) throw new InvalidOperationException("untrusted-update");
+            await RevalidateConfirmedAsync(confirmed, ct, handler).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+        }
+
         internal static bool SameConfirmedUpdate(SelfUpdateInfo expected, SelfUpdateInfo actual) =>
             expected.Version == actual.Version && string.Equals(expected.Tag, actual.Tag, StringComparison.Ordinal) &&
             expected.Sha256 != null && actual.Sha256 != null &&
