@@ -81,7 +81,7 @@ internal static class SharedTelemetryService
                 return Task.FromResult(_lastGpu);
             int generation = _generation;
             _inFlightGeneration = generation;
-            return _inFlight = Task.Run(() => SampleGpu(generation));
+            return _inFlight = Task.Run(() => SampleGpuSafely(generation));
         }
     }
 
@@ -98,6 +98,29 @@ internal static class SharedTelemetryService
     {
         Interlocked.Exchange(ref _counterFailureAt, at);
         Volatile.Write(ref _failureGeneration, generation);
+    }
+
+    private static int? SampleGpuSafely(int generation)
+    {
+        try { return SampleGpu(generation); }
+        catch (Exception ex)
+        {
+            // Unexpected native/provider failure must not fault every consumer
+            // or immediately admit another expensive counter worker.
+            Trace.TraceWarning("GPU sampling failed: " + ex.GetType().Name);
+            lock (CounterGate)
+            {
+                DisposeCounters();
+                RecordCounterFailure(generation, Environment.TickCount64);
+                lock (Gate)
+                    if (generation == _generation)
+                    {
+                        _lastGpu = null;
+                        _lastSampleAt = Environment.TickCount64;
+                    }
+            }
+            return null;
+        }
     }
 
     private static int? SampleGpu(int generation)

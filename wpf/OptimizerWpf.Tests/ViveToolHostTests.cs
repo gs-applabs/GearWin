@@ -10,6 +10,8 @@ public class ViveToolHostTests
     [InlineData("v0.3.4", "ViVeTool-v0.3.4-IntelAmd.zip", "IntelAmd", true)]
     [InlineData("v0.3.5", "ViVeTool-v0.3.5-IntelAmd.zip", "IntelAmd", false)]
     [InlineData("v0.3.4", "ViVeTool-v0.3.4-SnapdragonArm64.zip", "IntelAmd", false)]
+    [InlineData("v0.3.4", "ViVeTool-v0.3.4-SnapdragonArm64.zip", "SnapdragonArm64", true)]
+    [InlineData("v0.3.4", "ViVeTool-v0.3.4-IntelAmd-extra.zip", "IntelAmd", false)]
     public void DownloadProtocolIsPinnedToKnownVersionAndArchitecture(string tag, string name, string architecture, bool expected)
     {
         var url = $"https://github.com/thebookisclosed/ViVe/releases/download/{tag}/{name}";

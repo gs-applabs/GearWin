@@ -39,6 +39,7 @@ namespace OptimizerWpf.Views
         // να μην ξεμείνει stale μέσα στην ίδια συνεδρία.
         private static bool _recommendedBusy;
         private static bool _builtinBusy;
+        private static bool s_featureMutationBusy;
         private System.Threading.CancellationTokenSource? _inventoryLifetime;
         private System.Threading.CancellationTokenSource? _recommendedReadLifetime;
         private System.Threading.CancellationTokenSource? _featureReadLifetime;
@@ -486,7 +487,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task RefreshAllFeaturesAsync(bool silent)
         {
             if (_inventoryLifetime is not { IsCancellationRequested: false } lifetime ||
-                _featureReadLifetime != null || !ListAllFeatures.IsVisible) return;
+                s_featureMutationBusy || _featureReadLifetime != null || !ListAllFeatures.IsVisible) return;
             var ct = lifetime.Token;
             _featureReadLifetime = lifetime;
             ListAllFeatures.IsEnabled = false;
@@ -569,7 +570,8 @@ namespace OptimizerWpf.Views
         //    ΜΟΝΟ για αυτή τη λειτουργία (Adv_FeatureNetFx3Hint).
         private async void ToggleAllFeature_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: AllFeatureRow row } button) return;
+            if (sender is not ToggleButton { Tag: AllFeatureRow row }) return;
+            if (s_featureMutationBusy || !row.CanChange) { row.IsEnabled = !row.IsEnabled; return; }
             if (ThemedMessageBox.Show($"{(row.IsEnabled ? LanguageService.T("Adv_FeatureEnable") : LanguageService.T("Adv_FeatureDisable"))}{LanguageService.T("Adv_FeatureConfirmMid")}{row.DisplayName}{LanguageService.T("Adv_FeatureConfirmSuffix")}",
                     LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
@@ -577,7 +579,9 @@ namespace OptimizerWpf.Views
                 return;
             }
             var targetState = row.IsEnabled;
-            button.IsEnabled = false;
+            s_featureMutationBusy = true;
+            row.CanChange = false;
+            ListAllFeatures.IsEnabled = false;
             ProgressOptionalFeature.Visibility = Visibility.Visible;
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(targetState ? "Adv_FeatureEnable" : "Adv_FeatureDisable"), StatusService.Part.Literal(" " + row.FeatureName));
             bool success = false;
@@ -592,7 +596,9 @@ namespace OptimizerWpf.Views
                 ProgressOptionalFeature.Visibility = Visibility.Collapsed;
                 // A failed command/readback does not establish the old state.
                 // Keep this row unavailable until a new explicit inventory read.
-                button.IsEnabled = success;
+                row.CanChange = success;
+                s_featureMutationBusy = false;
+                ListAllFeatures.IsEnabled = true;
             }
             if (!success)
             {
@@ -613,6 +619,8 @@ namespace OptimizerWpf.Views
         public string DisplayName { get; }
         private bool _isEnabled;
         public bool IsEnabled { get => _isEnabled; set { _isEnabled = value; PropertyChanged?.Invoke(this, new(nameof(IsEnabled))); } }
+        private bool _canChange = true;
+        public bool CanChange { get => _canChange; set { _canChange = value; PropertyChanged?.Invoke(this, new(nameof(CanChange))); } }
         public AllFeatureRow(string featureName, string displayName) { FeatureName = featureName; DisplayName = displayName; }
         public event PropertyChangedEventHandler? PropertyChanged;
     }

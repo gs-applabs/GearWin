@@ -100,7 +100,7 @@ namespace OptimizerWpf.Services
 
         internal static bool MatchesPinnedToolAsset(string tag, string name, string? url, string architecture) =>
             tag == PinnedToolTag && architecture is "IntelAmd" or "SnapdragonArm64" &&
-            name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Contains(architecture, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(name, $"ViVeTool-{PinnedToolTag}-{architecture}.zip", StringComparison.Ordinal) &&
             GitHubReleaseClient.IsExactAssetUrl(url, "thebookisclosed", "ViVe", tag, name);
 
         private static string RootDir => SecureStorage.RootDir;

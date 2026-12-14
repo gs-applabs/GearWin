@@ -35,6 +35,28 @@ public class PowerRestoreTests
         Assert.Equal(checkpoint == 3, PowerModeService.ValidSnapshotJson(prefix.Replace("\"Committed\":false", "\"Committed\":true", System.StringComparison.Ordinal) + ",\"Attempted\":" + checkpoint + "}"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckpointRewindsOnlyAnUnwrittenConflictingStep(bool unchanged)
+    {
+        var prefixes = new List<int>();
+        Assert.Equal(unchanged, PowerModeService.TryAdmitStep(2, prefixes.Add, () => unchanged));
+        Assert.Equal(unchanged ? new[] { 2 } : new[] { 2, 1 }, prefixes);
+    }
+
+    [Fact]
+    public void UncertainCheckpointRewindPropagatesWithoutAdmission()
+    {
+        var prefixes = new List<int>();
+        Assert.Throws<System.IO.IOException>(() => PowerModeService.TryAdmitStep(2, prefix =>
+        {
+            prefixes.Add(prefix);
+            if (prefix == 1) throw new System.IO.IOException("rewind readback failed");
+        }, () => false));
+        Assert.Equal(new[] { 2, 1 }, prefixes);
+    }
+
     [Fact]
     public void ASavedProfileIsClassifiedFromItsCommitMarkerAndTheLiveValues()
     {

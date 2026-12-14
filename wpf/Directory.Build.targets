@@ -6,6 +6,20 @@
   <ItemGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
     <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
+  <!-- Global MSBuild properties cannot silently turn a requested QA build into
+       an ordinary build, or leak a previously copied QA DLL into distribution. -->
+  <Target Name="RequireExplicitOpsisWpfMode" BeforeTargets="ResolveReferences"
+          Condition="'$(OpsisWpfCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <Error Condition="'$(OpsisWpfReferenceRequired)' != 'true'" Text="Explicit QA candidate mode requires the pinned reference." />
+  </Target>
+  <Target Name="RejectStaleOpsisWpfInProduction" BeforeTargets="PrepareForPublish"
+          Condition="'$(MSBuildProjectName)' == 'OptimizerWpf' And '$(OpsisWpfReferenceRequired)' != 'true'">
+    <Error Condition="Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="A QA-only Opsis.UI.Wpf DLL remains in the output directory. Clean the QA output before production packaging." />
+  </Target>
+  <Target Name="RejectUnapprovedPublishedOpsisWpf" AfterTargets="Publish"
+          Condition="'$(MSBuildProjectName)' == 'OptimizerWpf' And '$(OpsisWpfReferenceRequired)' != 'true'">
+    <Error Condition="Exists('$(PublishDir)Opsis.UI.Wpf.dll')" Text="Production output contains an unapproved shared WPF DLL." />
+  </Target>
   <Target Name="RequirePinnedOpsisWpfCandidate" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
     <Error Condition="'$(OpsisWpfDll)' == '' Or !Exists('$(OpsisWpfDll)')" Text="Supply the frozen Opsis.UI.Wpf 0.6.1 .NET 11 candidate using -p:OpsisWpfDll=absolute-path." />
     <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash" /></GetFileHash>

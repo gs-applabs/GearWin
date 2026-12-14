@@ -78,7 +78,7 @@
                                         <Grid Margin="6,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource TextBrush}"/>
-                                            <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleAllFeature_Click" Tag="{Binding}" AutomationProperties.Name="{Binding DisplayName}"/>
+                                            <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" IsEnabled="{Binding CanChange}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleAllFeature_Click" Tag="{Binding}" AutomationProperties.Name="{Binding DisplayName}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

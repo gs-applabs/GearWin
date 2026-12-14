@@ -26,6 +26,19 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
     if ($Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid candidate commit' }
     if ($RunId -cnotmatch '^[1-9][0-9]{0,19}$') { throw 'Invalid candidate run ID' }
     $m = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-release-manifest.json') 65536 | ConvertFrom-Json
+    if ($m -isnot [System.Management.Automation.PSCustomObject] -or
+        $m.installer -isnot [System.Management.Automation.PSCustomObject] -or
+        ($m.schema -isnot [int] -and $m.schema -isnot [long]) -or
+        $m.runId -isnot [string] -or
+        ($m.installer.bytes -isnot [int] -and $m.installer.bytes -isnot [long])) {
+        throw 'Candidate release manifest field type mismatch'
+    }
+    foreach ($key in @('product','channel','version','commit','platform')) {
+        if ($m.$key -isnot [string]) { throw 'Candidate release manifest string field mismatch' }
+    }
+    foreach ($key in @('name','checksum','sha256')) {
+        if ($m.installer.$key -isnot [string]) { throw 'Candidate installer string field mismatch' }
+    }
     if ($m.schema -ne 1 -or $m.product -cne 'GearWin' -or $m.channel -cne 'candidate' -or
         $m.publishAuthorized -isnot [bool] -or $m.publishAuthorized -ne $false -or
         $m.version -cne $Version -or $m.commit -cne $Commit -or [string]$m.runId -cne $RunId -or

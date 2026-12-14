@@ -54,5 +54,20 @@ try {
     Remove-Item -LiteralPath $sumPath
     $null = New-GearWinReleaseManifest $dir $version $commit $run
     $null = Assert-GearWinReleaseManifest $dir $version $commit $run
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $m.runId = 123
+    $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'numeric run ID field'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $m.installer.bytes = '4'
+    $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'string size field'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $m.product = @('GearWin')
+    $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'array product field'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

@@ -185,6 +185,15 @@ namespace OptimizerWpf.Services
 
         internal static int AdmittedRegistryCount(int admitted, int settingsCount) => Math.Clamp(admitted - 1, 0, settingsCount);
 
+        internal static bool TryAdmitStep(int count, Action<int> persist, Func<bool> stillOriginal)
+        {
+            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
+            persist(count);
+            if (stillOriginal()) return true;
+            persist(count - 1);
+            return false;
+        }
+
         internal static void RestoreOwnedMembers(System.Collections.Generic.IReadOnlyList<Action> members, Action restorePlan, Action complete)
         {
             // Do not restore the outer power-plan layer until all its registry
@@ -237,16 +246,13 @@ namespace OptimizerWpf.Services
                 void Admit(int count, Func<bool> stillOriginal)
                 {
                     checkpointUncertain = true;
-                    state = state with { Attempted = count };
-                    Persist(path, state, replace: true);
-                    if (!stillOriginal())
+                    bool admitted = TryAdmitStep(count, prefix =>
                     {
-                        state = state with { Attempted = count - 1 };
+                        state = state with { Attempted = prefix };
                         Persist(path, state, replace: true);
-                        checkpointUncertain = false;
-                        throw new IOException("Profile changed after checkpoint; unwritten step excluded.");
-                    }
+                    }, stillOriginal);
                     checkpointUncertain = false;
+                    if (!admitted) throw new IOException("Profile changed after checkpoint; unwritten step excluded.");
                 }
                 try
                 {
