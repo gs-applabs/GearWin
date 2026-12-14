@@ -155,6 +155,14 @@ internal static class ServiceStartJournal
         return true;
     }
 
+    internal static bool HasJournal(string name)
+    {
+        if (!SystemService.SafeServicesToOptimize.ContainsKey(name))
+            throw new ArgumentException("Unsupported service.", nameof(name));
+        return ProtectedOperationJournal.Read<ServiceStartSnapshot>(
+            ProtectedOperationJournal.PathFor("service-" + name.ToUpperInvariant()), s => s.IsValid(name)) != null;
+    }
+
     internal static bool HasSysMainJournal() =>
         ProtectedOperationJournal.Read<ServiceStartSnapshot>(
             ProtectedOperationJournal.PathFor("service-SYSMAIN"), s => s.IsValidDisable()) != null;

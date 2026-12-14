@@ -164,7 +164,7 @@ internal static class DnsRestore
 
     // Returns each recorded adapter to the servers it had. An adapter changed by someone else
     // since is left alone and forgotten; a missing or failing adapter stays recorded.
-    internal static async Task<DnsRestoreResult?> RestoreAsync(DnsHost host)
+    internal static async Task<DnsRestoreResult?> RestoreAsync(DnsHost host, bool retainConflicts = false)
     {
         await Gate.WaitAsync();
         try
@@ -180,14 +180,14 @@ internal static class DnsRestore
                 var current = present.Contains(record.Id, StringComparer.OrdinalIgnoreCase) ? host.Read(record.Id) : null;
                 if (current == null) { failed++; remaining.Add(record); continue; }
                 if (current == record.Original) { restored++; continue; }
-                if (current != record.Applied && current != record.Previous) { changed++; continue; }
+                if (current != record.Applied && current != record.Previous) { changed++; if (retainConflicts) remaining.Add(record); continue; }
                 if (await host.Run(SetScript(new[] { record.Id }, record.Original, reset: true)) && host.Read(record.Id) == record.Original)
                     restored++;
                 else
                 {
                     failed++;
                     // Whatever the failed attempt left is still GearWin's doing.
-                    remaining.Add(record with { Previous = host.Read(record.Id) ?? record.Previous });
+                    remaining.Add(retainConflicts ? record : record with { Previous = host.Read(record.Id) ?? record.Previous });
                 }
             }
             if (remaining.Count == 0) host.Delete();
@@ -205,7 +205,8 @@ internal static class DnsRestore
             string? Value(string stack)
             {
                 using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{id}");
-                var raw = key?.GetValue("NameServer");
+                if (key == null) return null;
+                var raw = key.GetValue("NameServer");
                 return raw == null ? "" : raw as string;
             }
             var v4 = Value("Tcpip");

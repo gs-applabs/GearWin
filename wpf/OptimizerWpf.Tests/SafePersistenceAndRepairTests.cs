@@ -59,6 +59,15 @@ public class SafePersistenceAndRepairTests
     }
 
     [Fact]
+    public void StaticAddressCheckpointHasStructuralReadbackEquality()
+    {
+        var record = new StaticIpRecord("{01234567-89ab-cdef-0123-456789abcdef}", new StaticIpv4("192.0.2.3/24", "192.0.2.1"));
+        var first = new StaticIpJournal(1, new System.Collections.Generic.List<StaticIpRecord> { record });
+        using var stream = new System.IO.MemoryStream(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(first));
+        Assert.Equal(first, ProtectedOperationJournal.Parse<StaticIpJournal>(stream, StaticAddressRestore.Validate));
+    }
+
+    [Fact]
     public void BulkTrackedRecoveryDistinguishesAbsentFailedAndVerifiedUnits()
     {
         bool a = true, b = true;

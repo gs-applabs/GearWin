@@ -255,6 +255,39 @@ namespace OptimizerWpf.Services
         internal static BulkRestoreOutcome RestoreAllTrackedTweaksWithEvidence()
         {
             var units = new List<(string Id, Func<bool> Pending, Action Restore)>();
+            // Recover automatic game overlays before the manual power layer.
+            units.Add(("AutoGameProfile", () => AutoGameProfileJournal.HasPending, AutoGameProfileJournal.Restore));
+            units.Add(("PowerProfilesAndIndices", () => PowerRestore.HasPendingTracked() || PowerIndexJournal.HasAnyJournal(), () =>
+            {
+                PowerIndexJournal.RestoreActiveOwned();
+                PowerRestore.RestoreTrackedStrict();
+                PowerIndexJournal.RestoreActiveOwned();
+            }));
+            foreach (var name in SystemService.SafeServicesToOptimize.Keys)
+            {
+                var service = name;
+                units.Add(("Service:" + service, () => ServiceStartJournal.HasJournal(service), () =>
+                {
+                    if (!ServiceStartJournal.Change(service, true))
+                        throw new System.IO.IOException("Service restoration not verified.");
+                }));
+            }
+            // Static address before DNS. Do not retry or overwrite an adapter
+            // that has been independently reconfigured since the journal.
+            var ip = StaticAddressRestore.WindowsHost();
+            var dns = DnsRestore.WindowsHost();
+            units.Add(("StaticIPv4", () => ip.Load() != null, () =>
+            {
+                var result = System.Threading.Tasks.Task.Run(() => StaticAddressRestore.RestoreAsync(ip, retainConflicts: true)).GetAwaiter().GetResult();
+                if (result == null || !result.Complete || result.Changed != 0)
+                    throw new System.IO.IOException("Static address recovery incomplete.");
+            }));
+            units.Add(("DNS", () => dns.Load() != null, () =>
+            {
+                var result = System.Threading.Tasks.Task.Run(() => DnsRestore.RestoreAsync(dns, retainConflicts: true)).GetAwaiter().GetResult();
+                if (result == null || !result.Complete || result.Changed != 0)
+                    throw new System.IO.IOException("DNS recovery incomplete.");
+            }));
             foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
                 units.Add((t.BackupKey, () => TweakRegistryJournal.HasJournal(t), () => ApplyOff(t)));
             foreach (var group in GroupedRegistryTweaks.Groups())

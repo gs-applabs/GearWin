@@ -147,7 +147,7 @@ namespace OptimizerWpf.Services
         private static void Persist(string path, Snapshot state, bool replace = false) =>
             ProtectedOperationJournal.Save(path, state, ValidSnapshot, replace, EquivalentSnapshot);
 
-        private static void Restore(string path, Snapshot state)
+        private static void Restore(string path, Snapshot state, bool strict = false)
         {
             var settings = Settings(state.Mode);
             int admitted = state.Attempted ?? settings.Length + 1; // legacy journal schema
@@ -156,12 +156,23 @@ namespace OptimizerWpf.Services
             var members = settings.Take(AdmittedRegistryCount(admitted, settings.Length)).Select((setting, index) => (Action)(() =>
             {
                 var current = Read(setting);
-                if (StillOwned(current.Exists, current.Value, setting.Applied) && current != state.Values[index])
+                if (current == state.Values[index]) return;
+                if (StillOwned(current.Exists, current.Value, setting.Applied))
+                {
                     Write(setting, state.Values[index]);
+                    if (Read(setting) != state.Values[index]) throw new IOException("Profile member restoration not verified.");
+                }
+                else if (strict) throw new IOException("Profile member changed externally; journal retained.");
             })).ToArray();
             RestoreOwnedMembers(members, () =>
             {
-                if (admitted > 0 && GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
+                if (admitted <= 0) return;
+                var active = GetPlan();
+                if (active == Target(state.Mode)) SetPlan(state.OriginalPlan);
+                else if (strict && active != state.OriginalPlan)
+                    throw new IOException("Power plan changed externally; journal retained.");
+                if (strict && GetPlan() != state.OriginalPlan)
+                    throw new IOException("Original power plan not verified.");
             }, () => File.Delete(path));
         }
 
@@ -277,7 +288,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static void Disable(string mode)
+        private static void Disable(string mode, bool strict = false)
         {
             lock (Gate)
             {
@@ -285,7 +296,7 @@ namespace OptimizerWpf.Services
                 var path = SnapshotPath();
                 var state = Load(path);
                 // Old releases have no trustworthy snapshot: never guess original values.
-                if (state?.Mode == mode) Restore(path, state);
+                if (state?.Mode == mode) Restore(path, state, strict);
             }
         }
 
@@ -300,6 +311,7 @@ namespace OptimizerWpf.Services
         }
 
         internal static void RestoreProfile(string mode) => Disable(mode);
+        internal static void RestoreProfileStrict(string mode) => Disable(mode, strict: true);
 
         // Read persisted ownership after a failed switch; UI must not claim the old mode survived.
         public static string? ReadActiveProfile()

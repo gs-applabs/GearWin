@@ -63,7 +63,11 @@ internal sealed record StaticIpv4(string Addresses, string Gateways)
 
 internal sealed record StaticIpRecord(string Id, StaticIpv4 Original);
 
-internal sealed record StaticIpJournal(int Version, List<StaticIpRecord> Adapters);
+internal sealed record StaticIpJournal(int Version, List<StaticIpRecord> Adapters)
+{
+    public bool Equals(StaticIpJournal? other) => other != null && Version == other.Version && Adapters.SequenceEqual(other.Adapters);
+    public override int GetHashCode() => HashCode.Combine(Version, Adapters.Count);
+}
 
 internal sealed record StaticIpHost(Func<Task<IReadOnlyList<string>?>> PresentAdapters, Func<string, StaticIpv4?> Read,
     Func<string, Task<bool>> Run, Func<StaticIpJournal?> Load, Action<StaticIpJournal> Save, Action Delete);
@@ -129,7 +133,7 @@ internal static class StaticAddressRestore
 
     // Only an adapter that is automatic again is changed. Different manual settings made since
     // are left alone and forgotten; a missing or failing adapter stays recorded.
-    internal static async Task<DnsRestoreResult?> RestoreAsync(StaticIpHost host)
+    internal static async Task<DnsRestoreResult?> RestoreAsync(StaticIpHost host, bool retainConflicts = false)
     {
         await Gate.WaitAsync();
         try
@@ -145,7 +149,7 @@ internal static class StaticAddressRestore
                 var current = present.Contains(record.Id, StringComparer.OrdinalIgnoreCase) ? host.Read(record.Id) : null;
                 if (current == null) { failed++; remaining.Add(record); continue; }
                 if (current == record.Original) { restored++; continue; }
-                if (!current.IsAutomatic) { changed++; continue; }
+                if (!current.IsAutomatic) { changed++; if (retainConflicts) remaining.Add(record); continue; }
                 if (await host.Run(RestoreScript(record.Id, record.Original)) && host.Read(record.Id) == record.Original) restored++;
                 else { failed++; remaining.Add(record); }
             }
@@ -162,7 +166,8 @@ internal static class StaticAddressRestore
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{id}");
-            if (key?.GetValue("EnableDHCP") is not int dhcp || dhcp != 0) return StaticIpv4.Automatic;
+            if (key?.GetValue("EnableDHCP") is not int dhcp || dhcp is not (0 or 1)) return null;
+            if (dhcp == 1) return StaticIpv4.Automatic;
             var addresses = key.GetValue("IPAddress") as string[] ?? Array.Empty<string>();
             var masks = key.GetValue("SubnetMask") as string[] ?? Array.Empty<string>();
             if (addresses.Length != masks.Length) return null;

@@ -44,6 +44,19 @@ internal static class PowerRestore
         return new(mode, state, UltimatePlanJournal.OwnsActivePlan());
     }
 
+    // Called only under the caller's core mutation lease. Preserve the
+    // existing layer order, but do not discard external-conflict evidence.
+    internal static void RestoreTrackedStrict()
+    {
+        if (UltimatePlanJournal.OwnsActivePlan()) UltimatePlanJournal.Disable();
+        var (mode, _) = PowerModeService.InspectProfile();
+        if (mode != null) PowerModeService.RestoreProfileStrict(mode);
+        if (UltimatePlanJournal.HasPendingRestore()) UltimatePlanJournal.Disable();
+    }
+
+    internal static bool HasPendingTracked() =>
+        PowerModeService.HasSavedProfile() || UltimatePlanJournal.HasPendingRestore();
+
     internal static async Task<PowerRestoreResult> RestoreAsync()
     {
         using var lease = await GearWinCore.EnterAsync(CoreWork.ProfileChange);

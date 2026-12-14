@@ -110,11 +110,40 @@ internal static class PowerIndexJournal
         catch { return null; }
     }
 
-    internal static void Change(PowerIndexSpec spec, bool enable)
+    private static string PathFor(PowerIndexSpec spec, Guid scheme) =>
+        ProtectedOperationJournal.PathFor("power-" + spec.Id + "-" + scheme.ToString("N"));
+
+    internal static bool HasJournal(PowerIndexSpec spec, Guid scheme) =>
+        ProtectedOperationJournal.Read<PowerIndexSnapshot>(PathFor(spec, scheme), s => s.IsValid(spec, scheme)) != null;
+
+    // Never switch plans just to recover an index. The active plan may change
+    // as the layered profile is unwound; other schemes remain for review.
+    internal static void RestoreActiveOwned()
+    {
+        foreach (var spec in new[] { PowerIndexSpec.Threshold, PowerIndexSpec.Usb, PowerIndexSpec.Pcie })
+        {
+            var scheme = PowerModeService.GetPlan();
+            if (HasJournal(spec, scheme)) Change(spec, false, scheme);
+        }
+    }
+
+    internal static bool HasAnyJournal()
+    {
+        var root = Path.GetDirectoryName(PathFor(PowerIndexSpec.Threshold, Guid.Empty))!;
+        try { _ = File.GetAttributes(root); }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        // Unrecognized power journal names must not be interpreted as native IDs.
+        return System.Linq.Enumerable.Any(Directory.EnumerateFiles(root, "power-*.json"));
+    }
+
+    internal static void Change(PowerIndexSpec spec, bool enable, Guid? expectedScheme = null)
     {
         using var lease = UltimatePlanJournal.PowerLease();
         var scheme = PowerModeService.GetPlan();
-        var path = ProtectedOperationJournal.PathFor("power-" + spec.Id + "-" + scheme.ToString("N"));
+        if (expectedScheme.HasValue && scheme != expectedScheme.Value)
+            throw new IOException("Active power plan changed before recovery.");
+        var path = PathFor(spec, scheme);
         bool Validate(PowerIndexSnapshot state) => state.IsValid(spec, scheme);
         var snapshot = ProtectedOperationJournal.Read<PowerIndexSnapshot>(path, Validate);
         var current = Read(spec, scheme);
