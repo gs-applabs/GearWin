@@ -257,12 +257,8 @@ namespace OptimizerWpf.Services
             var units = new List<(string Id, Func<bool> Pending, Action Restore)>();
             // Recover automatic game overlays before the manual power layer.
             units.Add(("AutoGameProfile", () => AutoGameProfileJournal.HasPending, AutoGameProfileJournal.Restore));
-            units.Add(("PowerProfilesAndIndices", () => PowerRestore.HasPendingTracked() || PowerIndexJournal.HasAnyJournal(), () =>
-            {
-                PowerIndexJournal.RestoreActiveOwned();
-                PowerRestore.RestoreTrackedStrict();
-                PowerIndexJournal.RestoreActiveOwned();
-            }));
+            units.Add(("PowerIndices", PowerIndexJournal.HasAnyJournal, PowerIndexJournal.RestoreAllOwned));
+            units.Add(("PowerProfiles", PowerRestore.HasPendingTracked, PowerRestore.RestoreTrackedStrict));
             foreach (var name in SystemService.SafeServicesToOptimize.Keys)
             {
                 var service = name;

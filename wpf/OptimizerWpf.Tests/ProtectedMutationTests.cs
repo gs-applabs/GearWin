@@ -80,6 +80,20 @@ public class ProtectedMutationTests
     }
 
     [Fact]
+    public async Task StrictBulkDnsRestoreRetainsConflictsWithoutWriting()
+    {
+        var net = new FakeNetwork();
+        Assert.True(await DnsRestore.ApplyAsync(net.Host, Cloudflare));
+        var prior = net.Journal;
+        int runs = net.Scripts.Count;
+        net.Current = new("8.8.8.8", "");
+        Assert.Equal(new DnsRestoreResult(0, 1, 0), await DnsRestore.RestoreAsync(net.Host, retainConflicts: true));
+        Assert.Equal(prior, net.Journal);
+        Assert.Equal(runs, net.Scripts.Count);
+        Assert.Equal(new DnsServers("8.8.8.8", ""), net.Current);
+    }
+
+    [Fact]
     public async Task DnsFailedRestoreKeepsTheRecordAndStackResetRecordsStaticServers()
     {
         var net = new FakeNetwork();

@@ -181,6 +181,12 @@ internal static class DnsRestore
                 if (current == null) { failed++; remaining.Add(record); continue; }
                 if (current == record.Original) { restored++; continue; }
                 if (current != record.Applied && current != record.Previous) { changed++; if (retainConflicts) remaining.Add(record); continue; }
+                // Recheck the admitted observation immediately before a
+                // strict bulk write. A disappearing/changed adapter is retained.
+                if (retainConflicts && host.Read(record.Id) != current)
+                {
+                    failed++; remaining.Add(record); continue;
+                }
                 if (await host.Run(SetScript(new[] { record.Id }, record.Original, reset: true)) && host.Read(record.Id) == record.Original)
                     restored++;
                 else

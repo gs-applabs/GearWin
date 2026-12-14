@@ -150,6 +150,12 @@ internal static class StaticAddressRestore
                 if (current == null) { failed++; remaining.Add(record); continue; }
                 if (current == record.Original) { restored++; continue; }
                 if (!current.IsAutomatic) { changed++; if (retainConflicts) remaining.Add(record); continue; }
+                // Recheck the admitted observation immediately before a
+                // strict bulk write. A disappearing/changed adapter is retained.
+                if (retainConflicts && host.Read(record.Id) != current)
+                {
+                    failed++; remaining.Add(record); continue;
+                }
                 if (await host.Run(RestoreScript(record.Id, record.Original)) && host.Read(record.Id) == record.Original) restored++;
                 else { failed++; remaining.Add(record); }
             }
@@ -179,7 +185,9 @@ internal static class StaticAddressRestore
                 list.Add((addresses[i], prefix));
             }
             var gateways = (key.GetValue("DefaultGateway") as string[] ?? Array.Empty<string>()).Where(g => g.Length > 0);
-            return StaticIpv4.Create(list, gateways);
+            // DHCP disabled with missing/empty address metadata is unknown,
+            // not an automatic adapter eligible for an overwrite.
+            return list.Count == 0 ? null : StaticIpv4.Create(list, gateways);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
     }

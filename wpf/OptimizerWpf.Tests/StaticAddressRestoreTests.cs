@@ -72,6 +72,22 @@ public class StaticAddressRestoreTests
     }
 
     [Fact]
+    public async Task StrictBulkRestoreRetainsExternallyChangedStaticAddress()
+    {
+        var fake = new Fake();
+        Assert.True(await StaticAddressRestore.RememberAsync(fake.Host));
+        var external = StaticIpv4.Create(new[] { ("10.0.0.5", 8) }, Array.Empty<string>())!;
+        fake.Adapters[A] = external;
+        Assert.Equal(new DnsRestoreResult(0, 1, 0), await StaticAddressRestore.RestoreAsync(fake.Host, retainConflicts: true));
+        Assert.Equal(external, fake.Adapters[A]);
+        Assert.Empty(fake.Scripts);
+        Assert.NotNull(fake.Journal);
+        fake.Adapters[A] = StaticIpv4.Automatic;
+        Assert.Equal(new DnsRestoreResult(1, 0, 0), await StaticAddressRestore.RestoreAsync(fake.Host, retainConflicts: true));
+        Assert.Null(fake.Journal);
+    }
+
+    [Fact]
     public async Task AnUnreadableAdapterBlocksTheRecord()
     {
         var fake = new Fake();

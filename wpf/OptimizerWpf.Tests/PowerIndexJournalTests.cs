@@ -74,6 +74,17 @@ public class PowerIndexJournalTests
         Assert.False((state with { Attempted = 2 }).IsValid(spec, Scheme));
     }
 
+    [Theory]
+    [InlineData("power-PowerPerfBoost-11111111222233334444555555555555.json", true)]
+    [InlineData("power-PowerPerfBoost-00000000000000000000000000000000.json", false)]
+    [InlineData("power-Other-11111111222233334444555555555555.json", false)]
+    [InlineData("power-PowerPerfBoost-11111111-2222-3333-4444-555555555555.json", false)]
+    public void BulkRecoveryAdmitsOnlyCanonicalOwnedSchemeNames(string name, bool expected)
+    {
+        Assert.Equal(expected, PowerIndexJournal.TryParseJournalName(name, out var spec, out var scheme));
+        if (expected) { Assert.Equal(PowerIndexSpec.Pcie, spec); Assert.Equal(Scheme, scheme); }
+    }
+
     [Fact]
     public void SnapshotCannotRestoreIntoAnotherPlanOrSetting()
     {
