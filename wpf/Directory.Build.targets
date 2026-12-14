@@ -1,15 +1,21 @@
 <Project>
   <!-- Opt-in QA only, same pinned public candidate as e6b9c3b9. Default builds remain unchanged until independent acceptance. -->
-  <PropertyGroup Condition="'$(OpsisWpfCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+  <PropertyGroup Condition="('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true') And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
     <OpsisWpfReferenceRequired>true</OpsisWpfReferenceRequired>
+    <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true'">12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70</_OpsisWpfAdmittedHash>
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' == 'true'">$(OpsisWpfExpectedSha256)</_OpsisWpfAdmittedHash>
   </PropertyGroup>
   <ItemGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <AssemblyMetadata Include="OpsisWpfAdmittedHash" Value="$(_OpsisWpfAdmittedHash)" />
     <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <!-- Global MSBuild properties cannot silently turn a requested QA build into
        an ordinary build, or leak a previously copied QA DLL into distribution. -->
   <Target Name="RequireExplicitOpsisWpfMode" BeforeTargets="ResolveReferences"
-          Condition="'$(OpsisWpfCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+          Condition="('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true') And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
     <Error Condition="'$(OpsisWpfReferenceRequired)' != 'true'" Text="Explicit QA candidate mode requires the pinned reference." />
   </Target>
   <Target Name="RejectStaleOpsisWpfInProduction" BeforeTargets="PrepareForPublish"
@@ -21,9 +27,51 @@
     <Error Condition="Exists('$(PublishDir)Opsis.UI.Wpf.dll')" Text="Production output contains an unapproved shared WPF DLL." />
   </Target>
   <Target Name="RequirePinnedOpsisWpfCandidate" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Condition="'$(OpsisWpfCandidate)' != 'true' And '$(OpsisWpfCertification)' != 'true'" Text="Explicit QA candidate or producer certification mode required." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="Alternate hash requires explicit producer certification mode." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Producer certification requires GitHub Actions." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64} Text="Supply the frozen Opsis.UI.Wpf 0.6.1 .NET 11 candidate using -p:OpsisWpfDll=absolute-path." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(_OpsisWpfAdmittedHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Local QA hash cannot override the frozen reference." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfAdmittedHash)' != '$(OpsisWpfExpectedSha256)'" Text="Certification hash override mismatch." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash" /></GetFileHash>
+    <Error Condition="'$(_OpsisWpfActualHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Opsis.UI.Wpf candidate SHA256 mismatch." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity" /></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF candidate identity." />
+  </Target>
+  <Target Name="RejectUnpromotedOpsisWpfCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true' Or '$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Text="Shared WPF candidate mode is QA only. Production promotion requires independent acceptance." />
+  </Target>
+  <!-- Shared fail-closed check for the app and its test host. Other projects do not opt in. -->
+  <Target Name="ValidateResolvedOpsisWpf" AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <ItemGroup>
+      <_OpsisWpfResolved Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Opsis.UI.Wpf'" />
+    </ItemGroup>
+    <Error Condition="'@(_OpsisWpfResolved->Count())' != '1'" Text="Expected exactly one resolved Opsis.UI.Wpf reference: @(_OpsisWpfResolved)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" />
+    </GetFileHash>
+    <GetFileHash Files="@(_OpsisWpfResolved)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_ResolvedWpfHash" />
+    </GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_ResolvedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
+  </Target>
+  <Target Name="ValidateCopiedOpsisWpf" AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Condition="!Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="Missing shared WPF DLL in output: $(TargetDir)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" />
+    </GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_CopiedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
+  </Target>
+</Project>
+))" Text="Producer certification requires a valid expected SHA256." />
     <Error Condition="'$(OpsisWpfDll)' == '' Or !Exists('$(OpsisWpfDll)')" Text="Supply the frozen Opsis.UI.Wpf 0.6.1 .NET 11 candidate using -p:OpsisWpfDll=absolute-path." />
     <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash" /></GetFileHash>
-    <Error Condition="'$(_OpsisWpfActualHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Opsis.UI.Wpf candidate SHA256 mismatch." />
+    <Error Condition="'$(_OpsisWpfActualHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Opsis.UI.Wpf candidate SHA256 mismatch." />
     <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity" /></GetAssemblyIdentity>
     <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF candidate identity." />
   </Target>
@@ -43,7 +91,7 @@
     <GetFileHash Files="@(_OpsisWpfResolved)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_ResolvedWpfHash" />
     </GetFileHash>
-    <Error Condition="'$(_SelectedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70' Or '$(_ResolvedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_ResolvedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
   </Target>
   <Target Name="ValidateCopiedOpsisWpf" AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
@@ -54,6 +102,6 @@
     <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" />
     </GetFileHash>
-    <Error Condition="'$(_SelectedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70' Or '$(_CopiedWpfHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_CopiedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
   </Target>
 </Project>

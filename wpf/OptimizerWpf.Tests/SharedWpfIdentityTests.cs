@@ -1,0 +1,57 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Threading;
+using Xunit;
+
+namespace OptimizerWpf.Tests;
+
+public sealed class SharedWpfIdentityTests
+{
+    [Fact]
+    public void TestHostLoadsExactSharedWpfFromItsOutput()
+    {
+#if OPSIS_WPF_CANDIDATE
+        var assembly = typeof(Opsis.UI.Wpf.ThemeScope).Assembly;
+        Assert.True(OptimizerWpf.OpsisSharedResources.UsesSharedCandidate);
+        Assert.Equal("Opsis.UI.Wpf", assembly.GetName().Name);
+        Assert.Equal(new Version(0, 6, 1, 0), assembly.GetName().Version);
+        var expected = typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(a => a.Key == "OpsisWpfAdmittedHash").Value;
+        Assert.NotNull(expected);
+        Assert.Equal(expected, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assembly.Location))), ignoreCase: true);
+        Assert.Equal(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll")), Path.GetFullPath(assembly.Location), StringComparer.OrdinalIgnoreCase);
+#else
+        Assert.False(OptimizerWpf.OpsisSharedResources.UsesSharedCandidate);
+#endif
+    }
+
+    [Fact]
+    public void ActiveResourceContractUsesTheSelectedBuildMode()
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var resources = new OptimizerWpf.OpsisSharedResources();
+                Assert.True(resources.Contains("OpsisCardStyle"));
+#if OPSIS_WPF_CANDIDATE
+                Assert.Equal(2, resources.MergedDictionaries.Count);
+                Assert.True(resources.Contains("OpsisWpfButton"));
+                Assert.All(resources.MergedDictionaries, d => Assert.Contains("/Opsis.UI.Wpf;component/", d.Source.OriginalString));
+#else
+                Assert.Single(resources.MergedDictionaries);
+                Assert.Contains("/GearWin;component/", resources.MergedDictionaries[0].Source.OriginalString);
+#endif
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(error);
+    }
+}
