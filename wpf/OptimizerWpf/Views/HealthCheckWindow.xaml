@@ -42,7 +42,7 @@
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{tr:Tr HealthCheck_InProgress}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                    <TextBlock x:Name="TxtCurrentStage" Style="{StaticResource SubTextStyle}"/>
+                    <TextBlock x:Name="TxtCurrentStage" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
                 <!-- ΝΕΟ - roadmap "Καμία επαναφορά progress bar σε exception" - πριν, μια εξαίρεση μέσα
                      σε ΟΠΟΙΟΔΗΠΟΤΕ από τα 5 στάδια σάρωσης άφηνε το παράθυρο μόνιμα "κολλημένο" στη
@@ -147,9 +147,9 @@
                     <TextBlock x:Name="TxtScoreBadge" FontSize="15" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="TxtResultHeadline" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock x:Name="TxtResultHeadline" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                     <TextBlock Text="{tr:Tr HealthCheck_ResultSubtitle}" Style="{StaticResource SubTextStyle}"/>
-                    <TextBlock x:Name="TxtScoreLine" Style="{StaticResource SubTextStyle}" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtScoreLine" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" FontWeight="SemiBold" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtThermalSnapshot" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -186,7 +186,7 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <TextBlock Grid.Row="2" x:Name="TxtOptimizeResult" Style="{StaticResource SubTextStyle}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+            <TextBlock Grid.Row="2" x:Name="TxtOptimizeResult" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" Margin="0,10,0,0" TextWrapping="Wrap"/>
         </Grid>
     </Grid>
 </Window>
