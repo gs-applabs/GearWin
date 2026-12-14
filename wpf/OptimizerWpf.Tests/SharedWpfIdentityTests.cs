@@ -13,17 +13,19 @@ public sealed class SharedWpfIdentityTests
     [Fact]
     public void TestHostLoadsExactSharedWpfFromItsOutput()
     {
+        var admitted = typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Where(a => a.Key == "OpsisWpfAdmittedHash").ToArray();
 #if OPSIS_WPF_CANDIDATE
         var assembly = typeof(Opsis.UI.Wpf.ThemeScope).Assembly;
         Assert.True(OptimizerWpf.OpsisSharedResources.UsesSharedCandidate);
         Assert.Equal("Opsis.UI.Wpf", assembly.GetName().Name);
         Assert.Equal(new Version(0, 6, 1, 0), assembly.GetName().Version);
-        var expected = typeof(SharedWpfIdentityTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(a => a.Key == "OpsisWpfAdmittedHash").Value;
+        var expected = Assert.Single(admitted).Value;
         Assert.NotNull(expected);
         Assert.Equal(expected, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assembly.Location))), ignoreCase: true);
         Assert.Equal(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Opsis.UI.Wpf.dll")), Path.GetFullPath(assembly.Location), StringComparer.OrdinalIgnoreCase);
 #else
+        Assert.Empty(admitted);
         Assert.False(OptimizerWpf.OpsisSharedResources.UsesSharedCandidate);
 #endif
     }
