@@ -13,8 +13,9 @@ public static class VisualMotion
     public static bool GetEnabled(DependencyObject target) => (bool)target.GetValue(EnabledProperty);
     public static void SetEnabled(DependencyObject target, bool value) => target.SetValue(EnabledProperty, value);
 
-    internal static bool IsAllowed => SystemParameters.ClientAreaAnimation &&
-        PerformanceProfileService.Current.AnimationsEnabled;
+    internal static bool Allows(bool systemAnimation, bool profileAnimation) => systemAnimation && profileAnimation;
+
+    internal static bool IsAllowed => Allows(SystemParameters.ClientAreaAnimation, PerformanceProfileService.Current.AnimationsEnabled);
 
     internal static void Attach(Application app)
     {

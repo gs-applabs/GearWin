@@ -17,6 +17,9 @@ namespace OptimizerWpf.Views
             ThemeManager.AttachWindow(this);
             _lifetime = new ViewLifetime(this);
             Loaded += async (_, _) => await LoadAsync();
+            void RefreshLanguage() { if (Dispatcher.CheckAccess()) Render(); else Dispatcher.BeginInvoke(new Action(Render)); }
+            LanguageService.Changed += RefreshLanguage;
+            Closed += (_, _) => { LanguageService.Changed -= RefreshLanguage; _snapshot = null; };
         }
 
         private async System.Threading.Tasks.Task LoadAsync()

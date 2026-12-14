@@ -412,6 +412,53 @@ public class SkinCatalogTests
     }
 
     [Fact]
+    public void CompactDashboardRoundTripsAndKeepsBoundedColumns()
+    {
+        var settings = new OptimizerWpf.Services.AppSettings();
+        foreach (var skin in SkinCatalog.All) settings.SkinQuickActionCompact[skin.ThemeName] = true;
+        var restored = OptimizerWpf.Services.AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+        foreach (var skin in SkinCatalog.All)
+        {
+            Assert.True(restored.SkinQuickActionCompact[skin.ThemeName]);
+            Assert.Equal(1, OptimizerWpf.Views.SkinQuickActions.ColumnsForDensity(300, skin.ThemeName, true));
+            Assert.InRange(OptimizerWpf.Views.SkinQuickActions.ColumnsForDensity(1600, skin.ThemeName, true), 2, 6);
+            Assert.Equal(OptimizerWpf.Views.SkinQuickActions.ColumnsFor(800, skin.ThemeName),
+                OptimizerWpf.Views.SkinQuickActions.ColumnsForDensity(800, skin.ThemeName, false));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void MotionRequiresBothSystemAndPerformancePermission(bool system, bool profile, bool expected)
+        => Assert.Equal(expected, OptimizerWpf.Services.VisualMotion.Allows(system, profile));
+
+    [Fact]
+    public void TimelineFilterPreservesOnlyObservedMatchingEvents()
+    {
+        var now = System.DateTime.Now;
+        var entries = new[] {
+            new OptimizerWpf.Services.TimelineEntry(now, OptimizerWpf.Services.TimelineKind.AppCrash, "fixture-notepad.exe"),
+            new OptimizerWpf.Services.TimelineEntry(now.AddHours(-1), OptimizerWpf.Services.TimelineKind.Install, "fixture-install"),
+        };
+        Assert.Equal(entries, OptimizerWpf.Views.HealthTimelineWindow.FilterEntries(entries, false, ""));
+        Assert.Single(OptimizerWpf.Views.HealthTimelineWindow.FilterEntries(entries, true, ""));
+        Assert.Equal(entries[0], Assert.Single(OptimizerWpf.Views.HealthTimelineWindow.FilterEntries(entries, false, "FIXTURE-NOTEPAD")));
+        Assert.Empty(OptimizerWpf.Views.HealthTimelineWindow.FilterEntries(entries, true, "fixture-install"));
+    }
+
+    [Fact]
+    public void VisualAdditionsHaveAllSupportedTranslations()
+    {
+        var translations = OptimizerWpf.Services.LanguageService.AllTranslations;
+        foreach (var language in new[] { "el", "en", "de", "fr", "es", "ko", "zh", "it", "ru", "ja", "pt", "tr", "ar", "hi" })
+            foreach (var key in new[] { "Home_QuickCompact", "Home_QuickResetLayout", "Timeline_ProblemsOnly", "Timeline_Incomplete" })
+                Assert.False(string.IsNullOrWhiteSpace(translations[language][key]));
+    }
+
+    [Fact]
     public void WindowsAccent_FallsBackToDefaultBlue()
     {
         var c = ThemeCatalog.AccentFromDwm(null);
