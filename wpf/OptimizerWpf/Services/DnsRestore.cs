@@ -125,7 +125,11 @@ internal static class DnsRestore
             }
             var next = new DnsJournal(1, records.Values.OrderBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToList());
             if (!Validate(next)) return false;
+            // A concurrent manual DNS change or a vanished adapter must not be overwritten.
+            // Recheck the exact pre-mutation snapshot before journaling and before writing.
+            if (ids.Any(id => host.Read(id) != records[id].Previous)) return false;
             host.Save(next);
+            if (ids.Any(id => host.Read(id) != records[id].Previous)) return false;
             var script = SetScript(ids, new DnsServers(v4, v6), reset: servers.Count == 0);
             bool ran = await host.Run(script);
             return ran && ids.All(id => host.Read(id) == targets[id]);

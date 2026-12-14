@@ -127,6 +127,32 @@ public class ProtectedMutationTests
         Assert.Equal(good, ProtectedOperationJournal.Parse<DnsJournal>(new MemoryStream(bytes), DnsRestore.Validate));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task DnsDoesNotOverwriteConcurrentManualChange(int changedAtRead)
+    {
+        var net = new FakeNetwork();
+        var reads = 0;
+        var manual = new DnsServers("8.8.8.8", "");
+        var host = net.Host with { Read = _ => ++reads >= changedAtRead ? manual : Home };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.Empty(net.Scripts);
+        if (changedAtRead == 2) Assert.Null(net.Journal);
+        else Assert.Equal(Home, Assert.Single(net.Journal!.Adapters).Original);
+    }
+
+    [Fact]
+    public async Task DnsUnreadableAdapterNeverRunsMutationOrWritesJournal()
+    {
+        var net = new FakeNetwork();
+        var host = net.Host with { Read = _ => null };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
     [Fact]
     public async Task WindowsListsActiveAdaptersAndTheirStaticServers()
     {

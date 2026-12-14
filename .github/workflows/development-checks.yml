@@ -148,7 +148,9 @@ jobs:
             ./tools/build-setup-ci.ps1
           }
       - name: Verify actual unified OPSIS.UI 0.7.0 GearWin candidate
-        if: ${{ success() && github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' }}
+        # Independent candidate evidence must run even after unrelated regression failure.
+        # The prior failed step still fails this job; no release guard is relaxed.
+        if: ${{ !cancelled() && github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
