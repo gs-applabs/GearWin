@@ -21,6 +21,26 @@ internal static class DashboardOrderCatalog
         Add("tr", "Öne taşı", "Arkaya taşı", "Kısayolu gizle", "Tüm kısayolları geri yükle");
         Add("ar", "نقل إلى الأمام", "نقل إلى الخلف", "إخفاء الاختصار", "استعادة كل الاختصارات");
         Add("hi", "पहले ले जाएँ", "बाद में ले जाएँ", "शॉर्टकट छिपाएँ", "सभी शॉर्टकट बहाल करें");
+        AddLayout("el", "Συμπαγής διάταξη", "Επαναφορά διάταξης");
+        AddLayout("en", "Compact layout", "Reset layout");
+        AddLayout("de", "Kompaktes Layout", "Layout zurücksetzen");
+        AddLayout("fr", "Disposition compacte", "Réinitialiser la disposition");
+        AddLayout("es", "Diseño compacto", "Restablecer diseño");
+        AddLayout("ko", "간결한 레이아웃", "레이아웃 초기화");
+        AddLayout("zh", "紧凑布局", "重置布局");
+        AddLayout("it", "Layout compatto", "Ripristina layout");
+        AddLayout("ru", "Компактная раскладка", "Сбросить раскладку");
+        AddLayout("ja", "コンパクト表示", "レイアウトをリセット");
+        AddLayout("pt", "Layout compacto", "Repor layout");
+        AddLayout("tr", "Kompakt düzen", "Düzeni sıfırla");
+        AddLayout("ar", "تخطيط مضغوط", "إعادة ضبط التخطيط");
+        AddLayout("hi", "कॉम्पैक्ट लेआउट", "लेआउट रीसेट करें");
+        void AddLayout(string language, string compact, string reset)
+        {
+            var catalog = LanguageService.AllTranslations[language];
+            catalog.Add("Home_QuickCompact", compact);
+            catalog.Add("Home_QuickResetLayout", reset);
+        }
         void Add(string language, string earlier, string later, string hide, string restore)
         {
             var catalog = LanguageService.AllTranslations[language];
