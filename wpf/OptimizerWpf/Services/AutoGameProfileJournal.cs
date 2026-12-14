@@ -10,8 +10,13 @@ namespace OptimizerWpf.Services;
 // Only selected live user settings. HAGS and launch-time GPU/FSO preferences
 // are manual. The automatic profile does not change the active power plan.
 internal sealed record AutoGamePlan(string Executable, TweakValue? ModeBefore, TweakValue? ModeAfter,
-    TweakValue? DxBefore, TweakValue? DxAfter, bool? Windowed, bool? Vrr)
+    TweakValue? DxBefore, TweakValue? DxAfter, bool? Windowed, bool? Vrr, int? Attempted = null)
 {
+    internal int MemberCount => (ModeBefore == null ? 0 : 1) + (DxBefore == null ? 0 : 1);
+    // Null represents the existing legacy schema; new journals use a durable prefix.
+    internal bool ModeAdmitted => ModeBefore != null && (Attempted ?? MemberCount) >= 1;
+    internal bool DxAdmitted => DxBefore != null && (Attempted ?? MemberCount) >= MemberCount;
+
     internal bool IsValid
     {
         get
@@ -21,7 +26,7 @@ internal sealed record AutoGamePlan(string Executable, TweakValue? ModeBefore, T
                 if (GameProfileService.CanonicalExe(Executable) != Executable) return false;
                 bool mode = ModeBefore != null || ModeAfter != null;
                 bool dx = DxBefore != null || DxAfter != null;
-                return (mode || dx) &&
+                return (mode || dx) && (Attempted == null || Attempted >= 0 && Attempted <= MemberCount) &&
                     (!mode || ModeBefore is { IsValid: true, Kind: "missing" or "dword" } &&
                         ModeAfter is { IsValid: true, Kind: "dword", Data: "0" or "1" } && ModeBefore != ModeAfter) &&
                     (!dx ? Windowed == null && Vrr == null :
@@ -118,8 +123,8 @@ internal static class AutoGameProfileJournal
     {
         var plan = Read();
         if (plan == null) return;
-        var mode = plan.ModeBefore == null ? null : Current(ModeKey, ModeName, RegistryValueKind.DWord);
-        var dx = plan.DxBefore == null ? null : Current(DxKey, DxName, RegistryValueKind.String);
+        var mode = !plan.ModeAdmitted ? null : Current(ModeKey, ModeName, RegistryValueKind.DWord);
+        var dx = !plan.DxAdmitted ? null : Current(DxKey, DxName, RegistryValueKind.String);
         if ((mode != null && !CanRestoreValue(mode, plan.ModeBefore!, plan.ModeAfter!)) ||
             (dx != null && !CanRestoreValue(dx, plan.DxBefore!, plan.DxAfter!)))
             throw new IOException("Automatic gaming settings changed externally. Recovery journal retained.");
@@ -172,14 +177,37 @@ internal static class AutoGameProfileJournal
             Current(DxKey, DxName, RegistryValueKind.String) : TweakValue.Missing;
         var plan = BuildPlan(executable, profile, mode, dx);
         if (plan == null) return true;
-        ProtectedOperationJournal.Save(JournalPath, plan, p => p.IsValid);
+        var state = plan with { Attempted = 0 };
+        ProtectedOperationJournal.Save(JournalPath, state, p => p.IsValid);
+        bool checkpointUncertain = false;
+        int admitted = 0;
+        void ApplyMember(string path, string name, RegistryValueKind kind, TweakValue before, TweakValue after)
+        {
+            if (Current(path, name, kind) != before)
+                throw new IOException("Automatic profile changed before admission.");
+            checkpointUncertain = true;
+            bool accepted = PowerModeService.TryAdmitStep(admitted + 1, prefix =>
+            {
+                state = state with { Attempted = prefix };
+                ProtectedOperationJournal.Save(JournalPath, state, p => p.IsValid, replace: true);
+            }, () => Current(path, name, kind) == before);
+            checkpointUncertain = false;
+            if (!accepted) throw new IOException("Automatic profile changed after checkpoint; unwritten member excluded.");
+            admitted++;
+            Write(path, name, kind, before, after);
+        }
         try
         {
-            if (plan.ModeBefore != null) Write(ModeKey, ModeName, RegistryValueKind.DWord, plan.ModeBefore, plan.ModeAfter!);
-            if (plan.DxBefore != null) Write(DxKey, DxName, RegistryValueKind.String, plan.DxBefore, plan.DxAfter!);
+            if (plan.ModeBefore != null) ApplyMember(ModeKey, ModeName, RegistryValueKind.DWord, plan.ModeBefore, plan.ModeAfter!);
+            if (plan.DxBefore != null) ApplyMember(DxKey, DxName, RegistryValueKind.String, plan.DxBefore, plan.DxAfter!);
+            if ((plan.ModeBefore != null && Current(ModeKey, ModeName, RegistryValueKind.DWord) != plan.ModeAfter) ||
+                (plan.DxBefore != null && Current(DxKey, DxName, RegistryValueKind.String) != plan.DxAfter))
+                throw new IOException("Automatic profile final readback differs.");
         }
         catch (Exception failure)
         {
+            if (checkpointUncertain)
+                throw new IOException("Automatic profile checkpoint uncertain; recovery journal retained.", failure);
             try { RestoreUnderPowerLease(); }
             catch (Exception recovery)
             {

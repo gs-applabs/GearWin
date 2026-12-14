@@ -47,6 +47,36 @@ public class AutoGameProfileJournalTests
         Assert.False((plan with { DxAfter = new("string", "Other=other;VRROptimizeEnable=1;") }).IsValid);
     }
 
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(2, true, true)]
+    public void NewJournalOnlyRestoresDurablyAdmittedMembers(int prefix, bool mode, bool dx)
+    {
+        var data = new GameProfileData();
+        data.GlobalTweaks["GameMode"] = true;
+        data.GlobalTweaks["VrrOptimize"] = true;
+        var legacy = AutoGameProfileJournal.BuildPlan(Exe, data, Missing, Missing)!;
+        Assert.True(legacy.ModeAdmitted && legacy.DxAdmitted);
+        var plan = legacy with { Attempted = prefix };
+        Assert.True(plan.IsValid);
+        Assert.Equal(mode, plan.ModeAdmitted);
+        Assert.Equal(dx, plan.DxAdmitted);
+        Assert.False((plan with { Attempted = -1 }).IsValid);
+        Assert.False((plan with { Attempted = 3 }).IsValid);
+    }
+
+    [Fact]
+    public void SingleDirectXMemberHasOneCheckpoint()
+    {
+        var data = new GameProfileData();
+        data.GlobalTweaks["VrrOptimize"] = true;
+        var plan = AutoGameProfileJournal.BuildPlan(Exe, data, Missing, Missing)!;
+        Assert.False((plan with { Attempted = 0 }).DxAdmitted);
+        Assert.True((plan with { Attempted = 1 }).DxAdmitted);
+        Assert.False((plan with { Attempted = 2 }).IsValid);
+    }
+
     [Fact]
     public void RestoreRefusesExternalChanges()
     {

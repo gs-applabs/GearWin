@@ -97,6 +97,7 @@ internal static class ServiceStartJournal
             return true;
         }
 
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             // Legacy string data is not ownership evidence; do not overwrite it.
@@ -105,7 +106,13 @@ internal static class ServiceStartJournal
             snapshot = new ServiceStartSnapshot(name, Automatic, Manual);
             ProtectedOperationJournal.Save(path, snapshot, Validate);
         }
-        if (!CanRestore(current.Mode, current.Delayed) || Read(service) != current) return false;
+        if (!CanRestore(current.Mode, current.Delayed) || Read(service) != current)
+        {
+            // This call has not written the service. A newly created journal
+            // must not later attribute an external change to GearWin.
+            if (created) File.Delete(path);
+            return false;
+        }
         if (current.Mode != Manual) Set(service, Manual);
         return Read(service) == (Manual, false);
     }
@@ -125,6 +132,7 @@ internal static class ServiceStartJournal
         if (service.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
         var current = Read(service);
 
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             if (restore || TweakBackupService.GetBackup("SVC_" + name) != null || !CanDisable(current.Mode, current.Delayed))
@@ -134,7 +142,10 @@ internal static class ServiceStartJournal
         }
 
         if (current.Delayed || (current.Mode != snapshot.Original && current.Mode != Disabled) || Read(service) != current)
+        {
+            if (created) File.Delete(path);
             return false;
+        }
         uint target = restore ? snapshot.Original : Disabled;
         if (current.Mode != target) Set(service, target);
         if (Read(service) != (target, false)) return false;

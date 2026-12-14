@@ -117,6 +117,19 @@ public class StatusLifecycleTests
     }
 
     [Fact]
+    public void BackgroundDiagnosticsKeepHistoryWithoutReplacingForegroundCompletion()
+    {
+        var state = new StatusService.State();
+        using (var user = state.BeginScope("user")) user.End("confirmed result");
+        using var next = state.BeginScope("next action");
+        state.ReportBackgroundParts(new[] { StatusService.Part.Key("Err_Disk") });
+        Assert.Equal("confirmed result", state.Capture().Completion);
+        Assert.Contains("next action", state.Capture().Message);
+        Assert.Contains(LanguageService.T("Err_Disk"), state.Capture().Recent);
+        Assert.DoesNotContain(LanguageService.T("Err_Disk"), state.Capture().Message);
+    }
+
+    [Fact]
     public void AutomaticReadCannotEraseOrHideExplicitCompletion()
     {
         var state = new StatusService.State();
