@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
       - name: Compile and run focused regression and security tests
         id: regression
         shell: pwsh
@@ -189,7 +189,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
       - name: Trace managed roots in isolated navigation host
         shell: pwsh
         run: ./tools/ci/measure-home-gc-roots.ps1
@@ -219,7 +219,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
       - name: Existing full native UI sweep and all 50 palettes
         shell: pwsh
         env:
