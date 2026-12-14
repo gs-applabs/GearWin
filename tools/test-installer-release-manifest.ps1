@@ -75,5 +75,13 @@ try {
     $m | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'array product field'
     $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $raw = Get-Content -LiteralPath $manifestPath -Raw
+    ('{"publishAuthorized":true,' + $raw.TrimStart().Substring(1)) | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'duplicate publication flag'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $raw = Get-Content -LiteralPath $manifestPath -Raw
+    $raw.Replace('"runId"', '"run\u0049d"') | Set-Content -LiteralPath $manifestPath
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'escaped identity field'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }

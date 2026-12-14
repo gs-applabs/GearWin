@@ -44,7 +44,20 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
     $name = Get-GearWinCandidateName $Version
     if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
     if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
-    $m = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-release-manifest.json') 65536 | ConvertFrom-Json
+    $raw = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-release-manifest.json') 65536
+    # Candidate schema is a closed ASCII scalar contract. No valid field
+    # contains escapes. Detect duplicates before ConvertFrom-Json can coerce them.
+    $expectedKeys = @('schema','product','channel','publishAuthorized','version','commit','runId','platform','installer','name','bytes','sha256','checksum')
+    if ($raw.Contains('\') -or $raw.TrimStart()[0] -ne '{') { throw 'Noncanonical candidate manifest' }
+    $keys = [regex]::Matches($raw, '"([A-Za-z]+)"\s*:') | ForEach-Object { $_.Groups[1].Value }
+    if (@($keys).Count -ne $expectedKeys.Count) { throw 'Candidate manifest field count mismatch' }
+    foreach ($key in $expectedKeys) {
+        if (@($keys | Where-Object { $_ -ceq $key }).Count -ne 1) { throw 'Duplicate or missing candidate manifest field' }
+    }
+    $m = $raw | ConvertFrom-Json
+    if (@($m.PSObject.Properties.Name).Count -ne 9 -or @($m.installer.PSObject.Properties.Name).Count -ne 4) {
+        throw 'Candidate manifest object shape mismatch'
+    }
     if ($m -isnot [System.Management.Automation.PSCustomObject] -or
         $m.installer -isnot [System.Management.Automation.PSCustomObject] -or
         ($m.schema -isnot [int] -and $m.schema -isnot [long]) -or

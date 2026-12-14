@@ -74,7 +74,10 @@ namespace OptimizerWpf.Services
                 {
                     foreach (var a in arr.EnumerateArray())
                     {
-                        if (a.ValueKind != JsonValueKind.Object || !UniqueFields(a)) return null;
+                        // Non-object rows carry no asset identity. Skip them as
+                        // before; ambiguous object fields remain fail-closed.
+                        if (a.ValueKind != JsonValueKind.Object) continue;
+                        if (!UniqueFields(a)) return null;
                         var name = a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
                         var url = a.TryGetProperty("browser_download_url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                         if (!IsExactAssetUrl(url, owner, repo, tag, name)) continue;

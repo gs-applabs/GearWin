@@ -98,13 +98,13 @@ namespace OptimizerWpf.Views
                 ListBackupVersions.ItemsSource = null;
                 TxtBackupStatus.Text = LanguageService.T("Backup_Running");
                 using var scope = StatusService.BeginKeyScope("Backup_Running");
-                (bool success, string output) result;
-                try { result = await BackupService.StartSystemImageBackupAsync(target); }
+                BackupService.BackupOutcome result;
+                try { result = await BackupService.StartSystemImageBackupWithEvidenceAsync(target); }
                 catch (System.Exception ex) { scope.EndParts(UserError.StatusParts(ex)); throw; }
-                var (success, output) = result;
-                scope.EndKey(success ? "Backup_Success" : "Backup_Failed");
+                var output = result.Output;
+                scope.EndKey(result.StatusKey);
                 if (!IsLoaded || generation != _viewGeneration) return;
-                TxtBackupStatus.Text = LanguageService.T(success ? "Backup_Success" : "Backup_Failed");
+                TxtBackupStatus.Text = LanguageService.T(result.StatusKey);
                 // Even success must show the catalog and its verification limitations.
                 if (!string.IsNullOrWhiteSpace(output)) ListBackupVersions.ItemsSource = new[] { output };
             }
