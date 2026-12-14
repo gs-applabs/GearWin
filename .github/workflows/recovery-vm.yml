@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
       - shell: pwsh
         run: |
           ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"

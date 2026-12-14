@@ -37,7 +37,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
 
       - name: Build the candidate files from this commit
         if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0'
