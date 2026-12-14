@@ -490,7 +490,7 @@ namespace OptimizerWpf.Views
             var ct = lifetime.Token;
             _featureReadLifetime = lifetime;
             ListAllFeatures.IsEnabled = false;
-            using var busy = StatusService.BeginKeyScope("Adv_ScanningFeatures");
+            using var busy = StatusService.BeginKeyScope("Adv_ScanningFeatures", background: silent);
             try
             {
                 // All view instances use the same actual read, including a
@@ -509,10 +509,10 @@ namespace OptimizerWpf.Views
                     else s_featureRead = GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanAllFeaturesAsync);
                 }
                 var (scanned, error) = await s_featureRead.WaitAsync(ct);
-                if (!InventoryCurrent(lifetime)) return;
+                if (!InventoryCurrent(lifetime)) { if (!silent) busy.EndKey("Err_Cancelled"); return; }
                 if (scanned == null)
                 {
-                    busy.EndKey("Adv_FeatureScanFailed");
+                    if (!silent) busy.EndKey("Adv_FeatureScanFailed");
                     if (!silent)
                         ThemedMessageBox.Show(string.IsNullOrWhiteSpace(error) ? LanguageService.T("Adv_FeatureScanFailed")
                             : $"{LanguageService.T("Adv_FeatureScanFailed")}\n\n{error}",
@@ -524,14 +524,14 @@ namespace OptimizerWpf.Views
                         curatedNames.TryGetValue(item.FeatureName, out var friendly) ? friendly : item.FeatureName) { IsEnabled = item.Enabled })
                     .OrderBy(item => item.DisplayName).ToList();
                 UpdateAllFeaturesDisplay();
-                busy.EndKey("Ready");
+                if (!silent) busy.EndLabeledKey("Adv_ScanningFeatures", true, ": ", "Sys_Completed");
             }
-            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { if (!silent) busy.EndKey("Err_Cancelled"); }
             catch (System.Exception ex)
             {
+                if (!silent) busy.EndParts(UserError.StatusParts(ex, "Adv_FeatureScanFailed"));
                 if (InventoryCurrent(lifetime))
                 {
-                    busy.EndKey("Adv_FeatureScanFailed");
                     if (!silent) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
@@ -579,16 +579,26 @@ namespace OptimizerWpf.Views
             var targetState = row.IsEnabled;
             button.IsEnabled = false;
             ProgressOptionalFeature.Visibility = Visibility.Visible;
-            using var activity = StatusService.BeginScope($"{row.DisplayName}...");
-            var success = await AdvancedToolsService.SetFeatureEnabledAsync(row.FeatureName, targetState);
-            activity.EndKey("Ready");
-            ProgressOptionalFeature.Visibility = Visibility.Collapsed;
-            button.IsEnabled = true;
-
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key(targetState ? "Adv_FeatureEnable" : "Adv_FeatureDisable"), StatusService.Part.Literal(" " + row.FeatureName));
+            bool success = false;
+            try
+            {
+                success = await AdvancedToolsService.SetFeatureEnabledAsync(row.FeatureName, targetState);
+                activity.EndLabeledKey(row.FeatureName, false, ": ", success ? "Sys_Completed" : "Adv_FeatureToggleFailed");
+            }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
+            finally
+            {
+                ProgressOptionalFeature.Visibility = Visibility.Collapsed;
+                // A failed command/readback does not establish the old state.
+                // Keep this row unavailable until a new explicit inventory read.
+                button.IsEnabled = success;
+            }
             if (!success)
             {
-                row.IsEnabled = !targetState;
-                var msg = LanguageService.T("Adv_FeatureToggleFailed");
+                row.IsEnabled = !targetState; // last observed state, not a verified rollback
+                if (!IsLoaded) return;
+                var msg = LanguageService.T("Adv_FeatureToggleFailed") + " " + LanguageService.T("Sys_DiagnosticIncomplete");
                 if (row.FeatureName == "NetFx3") msg += LanguageService.T("Adv_FeatureNetFx3Hint");
                 ThemedMessageBox.Show(msg, LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }

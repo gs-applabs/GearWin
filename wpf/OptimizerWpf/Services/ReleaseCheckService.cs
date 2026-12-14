@@ -53,7 +53,9 @@ namespace OptimizerWpf.Services
                     page = res.Release.PageUrl;
                     var info = SelfUpdateService.ParseRelease(res.Release.Json);
                     can = info?.Sha256 != null;   // χωρίς digest το SelfUpdateService δεν θα εγκαταστήσει τίποτα
-                    store.SetRawBatch((KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0"));
+                    if (!store.TrySetRawBatchIf(now => CacheMatchesRequest(cached, now),
+                        (KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0")))
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
                     break;
                 case ReleaseFetchStatus.NotModified:
                     if (etag == null || cachedTag == null || !CacheMatchesRequest(cached, store.Snapshot()))

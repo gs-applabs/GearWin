@@ -231,6 +231,23 @@ namespace OptimizerWpf.Services
                 var settings = Settings(mode);
                 var state = new Snapshot(mode, GetPlan(), settings.Select(Read).ToArray(), false, 0);
                 Persist(path, state);
+                bool checkpointUncertain = false;
+                // A checkpoint is not a write. If the readback shows an external
+                // change, durably exclude the unwritten step before rollback.
+                void Admit(int count, Func<bool> stillOriginal)
+                {
+                    checkpointUncertain = true;
+                    state = state with { Attempted = count };
+                    Persist(path, state, replace: true);
+                    if (!stillOriginal())
+                    {
+                        state = state with { Attempted = count - 1 };
+                        Persist(path, state, replace: true);
+                        checkpointUncertain = false;
+                        throw new IOException("Profile changed after checkpoint; unwritten step excluded.");
+                    }
+                    checkpointUncertain = false;
+                }
                 try
                 {
                     // Revalidate the snapshot before making any change. Never
@@ -239,18 +256,13 @@ namespace OptimizerWpf.Services
                         throw new IOException("Profile changed during snapshot creation.");
                     // Step 0 is the plan; each following member is checkpointed
                     // before its write. A crash can recover only the admitted prefix.
-                    state = state with { Attempted = 1 };
-                    Persist(path, state, replace: true);
-                    if (GetPlan() != state.OriginalPlan) throw new IOException("Power plan changed before activation.");
+                    Admit(1, () => GetPlan() == state.OriginalPlan);
                     SetPlan(Target(mode));
                     for (var i = 0; i < settings.Length; i++)
                     {
                         if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
                             throw new IOException("Profile changed during activation; review retained snapshot.");
-                        state = state with { Attempted = i + 2 };
-                        Persist(path, state, replace: true);
-                        if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
-                            throw new IOException("Profile changed after checkpoint; review retained snapshot.");
+                        Admit(i + 2, () => GetPlan() == Target(mode) && Read(settings[i]) == state.Values[i]);
                         if (state.Values[i] != new Previous(true, settings[i].Applied))
                             Write(settings[i], new Previous(true, settings[i].Applied));
                     }
@@ -259,6 +271,10 @@ namespace OptimizerWpf.Services
                 }
                 catch (Exception failure)
                 {
+                    // A failed checkpoint/read/rewind may have persisted a prefix
+                    // that cannot safely be attributed to this process.
+                    if (checkpointUncertain)
+                        throw new IOException("Power profile checkpoint uncertain; retained for explicit recovery.", failure);
                     try
                     {
                         var durable = Load(path) ?? throw new IOException("Profile checkpoint is missing; manual review required.");

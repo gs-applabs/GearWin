@@ -602,6 +602,22 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async Task DelayedReleaseResponseCannotReplaceNewerStoreState()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            var h = new FakeHandler(_ =>
+            {
+                store.SetRawBatch(("gearwin.latest", "v10.0.0"), ("gearwin.etag", "\"new\""));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('c', 64))) };
+            });
+            var outcome = await ReleaseCheckService.CheckAsync(store, ReleaseVersion.ParseOrNull("6.6.0")!, h);
+            Assert.Equal(ReleaseFetchStatus.Failed, outcome.Status);
+            Assert.False(outcome.ShouldNotify);
+            Assert.Equal("v10.0.0", store.Get("gearwin.latest"));
+            Assert.Equal("\"new\"", store.Get("gearwin.etag"));
+        }
+
+        [Fact]
         public async Task CheckAsyncRemembersEtagAndUsesStoredTagOn304()
         {
             var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));

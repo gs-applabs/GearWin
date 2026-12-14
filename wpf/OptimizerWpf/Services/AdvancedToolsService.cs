@@ -267,10 +267,28 @@ namespace OptimizerWpf.Services
                 : $"Disable-WindowsOptionalFeature -Online -FeatureName {literal} -NoRestart";
         }
 
-        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        internal static string? VerifiedFeatureMutationCommand(string featureName, bool enabled)
         {
             var command = FeatureMutationCommand(featureName, enabled);
-            return command == null ? Task.FromResult(false) : RunPsForSuccessAsync(command);
+            if (command == null) return null;
+            var literal = "'" + featureName.Replace("'", "''") + "'";
+            var target = enabled ? "Enabled" : "Disabled";
+            var targetCheck = enabled ? "$state -eq 'Enabled'" : "$state -in @('Disabled','DisabledWithPayloadRemoved')";
+            // A pending/unknown DISM state is not permission to change a feature.
+            var sourceCheck = enabled ? "$state -in @('Disabled','DisabledWithPayloadRemoved')" : "$state -eq 'Enabled'";
+            var read = $"$rows = @(Get-WindowsOptionalFeature -Online -FeatureName {literal} -ErrorAction Stop); " +
+                $"if ($rows.Count -ne 1 -or $rows[0].FeatureName -ne {literal}) {{ exit 1 }}; $state = $rows[0].State.ToString(); ";
+            return "$ErrorActionPreference='Stop'; " + read +
+                $"if ({targetCheck}) {{ exit 0 }}; if (-not ({sourceCheck})) {{ exit 1 }}; " +
+                command + " -ErrorAction Stop | Out-Null; " + read +
+                $"if ($state -eq '{target}') {{ exit 0 }}; exit 1";
+        }
+
+        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        {
+            var command = VerifiedFeatureMutationCommand(featureName, enabled);
+            return command == null ? Task.FromResult(false) :
+                GearWinCore.RunAsync(CoreWork.TweakChange, () => RunPsForSuccessAsync(command));
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η λίστα και η από κάτω λειτουργία που είναι ακριβώς το ίδιο

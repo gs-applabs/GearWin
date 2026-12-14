@@ -31,7 +31,15 @@ namespace OptimizerWpf.Views
         {
             var detail = UserError.Text(ex);
             TxtReportsStatus.Text = detail;
-            _activity?.End(detail);
+            _activity?.EndParts(UserError.StatusParts(ex));
+        }
+
+        private void Fail(string key, Exception ex)
+        {
+            TxtReportsStatus.Text = LanguageService.T(key) + " " + UserError.Text(ex);
+            var parts = new System.Collections.Generic.List<StatusService.Part> { StatusService.Part.Key(key), StatusService.Part.Literal(" ") };
+            parts.AddRange(UserError.StatusParts(ex));
+            _activity?.EndParts(parts);
         }
 
         private void Toast(string text) => (Window.GetWindow(this) as MainWindow)?.ShowToast(text);
@@ -54,7 +62,7 @@ namespace OptimizerWpf.Views
                 using var explorer = Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
                 Complete("Center_ReportSaved", path);
             }
-            catch (Exception ex) { Complete("Center_ReportFailed", UserError.Text(ex)); }
+            catch (Exception ex) { Fail("Center_ReportFailed", ex); }
             finally { SetBusy(false); }
         }
 
@@ -71,7 +79,7 @@ namespace OptimizerWpf.Views
                 }
                 else Complete("Health_DiagnosticsZipFailed");
             }
-            catch (Exception ex) { Complete("Health_DiagnosticsZipFailed", " " + UserError.Text(ex)); }
+            catch (Exception ex) { Fail("Health_DiagnosticsZipFailed", ex); }
             finally { SetBusy(false); }
         }
 
@@ -84,7 +92,7 @@ namespace OptimizerWpf.Views
                 Complete(ok ? "Health_BatteryReportOpened" : "Health_BatteryReportFailed");
                 if (ok) Toast(LanguageService.T("Health_BatteryReportOpened"));
             }
-            catch (Exception ex) { Complete("Health_BatteryReportFailed", " " + UserError.Text(ex)); }
+            catch (Exception ex) { Fail("Health_BatteryReportFailed", ex); }
             finally { SetBusy(false); }
         }
 
@@ -108,8 +116,7 @@ namespace OptimizerWpf.Views
             SetBusy(true, "Reports_SystemInfo");
             try
             {
-                if (!await AdvancedToolsService.CreateSystemReportAsync())
-                    Complete("Adv_SystemReportFailed");
+                Complete(await AdvancedToolsService.CreateSystemReportAsync() ? "Sys_Completed" : "Adv_SystemReportFailed");
             }
             catch (Exception ex) { Fail(ex); }
             finally { SetBusy(false); }
