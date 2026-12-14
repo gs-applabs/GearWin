@@ -6,7 +6,7 @@
         xmlns:views="clr-namespace:OptimizerWpf.Views"
         xmlns:tr="clr-namespace:OptimizerWpf"
         mc:Ignorable="d"
-        Title="{tr:Tr Vive_Title}" Height="700" Width="760"
+        Title="{tr:Tr Vive_Title}" Height="700" Width="760" UseLayoutRounding="True" SnapsToDevicePixels="True"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource MainBgBrush}">
     <!-- Port του Optimizer.ps1's ViVeTool integration (~17378-17709). Ρητή διόρθωση χρήστη (screenshot
@@ -41,11 +41,11 @@
                     <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Text="{tr:Tr Vive_CustomIdHeader}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                 </Grid>
-                <TextBox x:Name="TxtCustomId" Height="32" Padding="8,4" VerticalContentAlignment="Center"
+                <TextBox x:Name="TxtCustomId" AutomationProperties.Name="{tr:Tr Vive_CustomIdHeader}" MinHeight="36" Padding="8,4" VerticalContentAlignment="Center"
                          Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" Margin="0,0,0,8"/>
                 <WrapPanel>
-                    <Button views:HeaderGlyphIcon.ActionKind="Plus" x:Name="BtnCustomEnable" Content="{tr:Tr Vive_EnableId}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" Height="40" Margin="0,0,10,6" Click="BtnCustomEnable_Click"/>
-                    <Button x:Name="BtnCustomDisable" Content="{tr:Tr Vive_DisableId}" MinWidth="180" Height="40" Margin="0,0,0,6" Click="BtnCustomDisable_Click">
+                    <Button views:HeaderGlyphIcon.ActionKind="Plus" x:Name="BtnCustomEnable" Content="{tr:Tr Vive_EnableId}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" MinHeight="40" Margin="0,0,10,6" Click="BtnCustomEnable_Click"/>
+                    <Button x:Name="BtnCustomDisable" Content="{tr:Tr Vive_DisableId}" MinWidth="180" MinHeight="40" Margin="0,0,0,6" Click="BtnCustomDisable_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
                                 <Setter Property="Background" Value="#FFD32F2F"/>
@@ -66,7 +66,7 @@
         <StackPanel Grid.Row="3">
             <TextBlock Text="{tr:Tr Vive_ListNote}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
             <TextBlock x:Name="TxtRecoveryJournal" Visibility="Collapsed" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
-            <TextBlock x:Name="TxtStatus" Text="" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
+            <TextBlock x:Name="TxtStatus" AutomationProperties.LiveSetting="Polite" Text="" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
         </StackPanel>
 
         <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
