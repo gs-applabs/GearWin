@@ -178,8 +178,12 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Net_RestartWifiConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             using var activity = StatusService.BeginKeyScope("Net_RestartingWifi");
-            var ok = await NetworkService.RestartWifiAdaptersAsync();
-            activity.EndKey(ok ? "Net_WifiRestartedOk" : "Net_WifiRestartFailed");
+            try
+            {
+                var ok = await NetworkService.RestartWifiAdaptersAsync();
+                activity.EndKey(ok ? "Net_WifiRestartedOk" : "Net_WifiRestartFailed");
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
         }
 
         // ΝΕΟ - roadmap "Γρήγορη εναλλαγή DNS" - βλ. NetworkService.SetDnsAsync/ResetDnsAsync.
@@ -294,8 +298,19 @@ namespace OptimizerWpf.Views
         {
             var dlg = new SaveFileDialog { Filter = "Firewall Policy (*.wfw)|*.wfw", FileName = $"FirewallPolicy_{System.DateTime.Now:yyyy-MM-dd}.wfw" };
             if (dlg.ShowDialog() != true) return;
-            var ok = await NetworkService.ExportFirewallPolicyAsync(dlg.FileName);
-            TxtFirewallToolsStatus.Text = ok ? LanguageService.T("Net_ExportDone") : LanguageService.T("Net_ExportFailed");
+            using var activity = StatusService.BeginKeyScope("Core_NetworkChange");
+            try
+            {
+                var ok = await NetworkService.ExportFirewallPolicyAsync(dlg.FileName);
+                var key = ok ? "Net_ExportDone" : "Net_ExportFailed";
+                activity.EndKey(key);
+                if (IsLoaded) TxtFirewallToolsStatus.Text = LanguageService.T(key);
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtFirewallToolsStatus.Text = UserError.Text(ex);
+            }
         }
 
         private async void BtnImportFirewallPolicy_Click(object sender, RoutedEventArgs e)
@@ -303,26 +318,40 @@ namespace OptimizerWpf.Views
             var dlg = new OpenFileDialog { Filter = "Firewall Policy (*.wfw)|*.wfw" };
             if (dlg.ShowDialog() != true) return;
             if (ThemedMessageBox.Show(LanguageService.T("Net_ImportConfirm"), LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            ShowFirewallOutcome(await NetworkService.ImportFirewallPolicyAsync(dlg.FileName), "Net_ImportDone", "Net_ImportFailed");
+            await RunFirewallOutcomeAsync(() => NetworkService.ImportFirewallPolicyAsync(dlg.FileName), "Net_ImportDone", "Net_ImportFailed");
         }
 
         private async void BtnResetFirewall_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Net_ResetFirewallConfirm"),
                     LanguageService.T("Net_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            ShowFirewallOutcome(await NetworkService.ResetFirewallAsync(), "Net_FirewallReset", "Net_Failed");
+            await RunFirewallOutcomeAsync(() => NetworkService.ResetFirewallAsync(), "Net_FirewallReset", "Net_Failed");
         }
 
-        private void ShowFirewallOutcome(FirewallOutcome outcome, string doneKey, string failedKey)
+        internal static string FirewallOutcomeKey(FirewallOutcome outcome, string doneKey, string failedKey) => outcome switch
         {
-            TxtFirewallToolsStatus.Text = LanguageService.T(outcome switch
+            FirewallOutcome.Done => doneKey,
+            FirewallOutcome.BackupFailed => "Net_FwBackupFailed",
+            _ => failedKey,
+        };
+
+        private async Task RunFirewallOutcomeAsync(Func<Task<FirewallOutcome>> run, string doneKey, string failedKey)
+        {
+            using var activity = StatusService.BeginKeyScope("Core_NetworkChange");
+            try
             {
-                FirewallOutcome.Done => doneKey,
-                FirewallOutcome.BackupFailed => "Net_FwBackupFailed",
-                _ => failedKey,
-            });
-            _allRules.Clear();
-            RefreshRestoreButtons();
+                var key = FirewallOutcomeKey(await run(), doneKey, failedKey);
+                activity.EndKey(key);
+                if (!IsLoaded) return;
+                TxtFirewallToolsStatus.Text = LanguageService.T(key);
+                _allRules.Clear();
+                RefreshRestoreButtons();
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtFirewallToolsStatus.Text = UserError.Text(ex);
+            }
         }
 
         private void RefreshRestoreButtons()
@@ -336,7 +365,7 @@ namespace OptimizerWpf.Views
         {
             if (ThemedMessageBox.Show(LanguageService.T("Net_FwRestoreConfirm"),
                     LanguageService.T("Net_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            ShowFirewallOutcome(await NetworkService.RestoreFirewallBackupAsync(), "Net_ImportDone", "Net_ImportFailed");
+            await RunFirewallOutcomeAsync(() => NetworkService.RestoreFirewallBackupAsync(), "Net_ImportDone", "Net_ImportFailed");
         }
 
         private async void BtnDnsRestore_Click(object sender, RoutedEventArgs e)

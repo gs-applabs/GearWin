@@ -85,6 +85,21 @@ public class StatusOwnershipTests
     }
 
     [Fact]
+    public void NetworkAndMigrationPublishExplicitOwnedOutcomes()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var root = Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+        var network = File.ReadAllText(Path.Combine(root, "NetworkView.xaml.cs"));
+        Assert.Contains("RunFirewallOutcomeAsync", network);
+        Assert.Contains("activity.EndKey(key)", network);
+        var migration = File.ReadAllText(Path.Combine(root, "RecoveryCards.Migration.cs"));
+        Assert.Contains("activity.EndFormat(\"Mig_PlanSummary\"", migration);
+        Assert.Contains("confirmed == selected.Length", migration);
+        Assert.Contains("activity.EndParts(resultParts)", migration);
+    }
+
+    [Fact]
     public void CoreOperationResultsDoNotReplaceFailuresWithReady()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
