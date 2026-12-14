@@ -84,6 +84,22 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void LaunchBoundaryRequiresExactLengthAndDigestOnTheSameHandle()
+        {
+            var bytes = new byte[] { 1, 2, 3, 4 };
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            using var stream = new System.IO.MemoryStream(bytes);
+            SuiteInstallerService.VerifyInstallerIdentity(stream, bytes.Length, digest);
+            Assert.Equal((long)bytes.Length, stream.Position);
+            Assert.Throws<System.IO.InvalidDataException>(() =>
+                SuiteInstallerService.VerifyInstallerIdentity(stream, bytes.Length + 1, digest));
+            Assert.Throws<System.IO.InvalidDataException>(() =>
+                SuiteInstallerService.VerifyInstallerIdentity(stream, bytes.Length, new string('0', 64)));
+            Assert.Throws<System.IO.InvalidDataException>(() =>
+                SuiteInstallerService.VerifyInstallerIdentity(stream, bytes.Length, "invalid"));
+        }
+
+        [Fact]
         public void DownloadRequiresNewerReleaseAndValidDigest()
         {
             var valid = SelfUpdateService.ParseRelease(Release(tag: "v99.0.0", asset: "GearWin-Setup-99.0.0.exe"))!;

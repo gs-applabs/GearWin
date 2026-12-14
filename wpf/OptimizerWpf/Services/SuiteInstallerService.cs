@@ -132,6 +132,21 @@ namespace OptimizerWpf.Services
             return string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase);
         }
 
+        // Download and elevated process launch must agree on both metadata
+        // fields and the actual bytes read through the locked handle.
+        internal static void VerifyInstallerIdentity(Stream stream, long expectedBytes, string expectedHex)
+        {
+            if (!ValidInstallerSize(expectedBytes) || stream.Length != expectedBytes)
+                throw new InvalidDataException("size-mismatch");
+            if (!IsSha256(expectedHex)) throw new InvalidDataException("invalid-checksum");
+            stream.Position = 0;
+            var actual = Convert.ToHexString(SHA256.HashData(stream));
+            if (stream.Position != expectedBytes || stream.Length != expectedBytes)
+                throw new InvalidDataException("size-mismatch");
+            if (!string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("hash-mismatch");
+        }
+
         public static string DownloadsFolder()
         {
             try
@@ -204,6 +219,7 @@ namespace OptimizerWpf.Services
                     if (dst.Length != total) throw new InvalidDataException("size-mismatch");
                     dst.Position = 0;
                     var actual = Convert.ToHexString(await SHA256.HashDataAsync(dst, token).ConfigureAwait(false));
+                    if (dst.Position != total || dst.Length != total) throw new InvalidDataException("size-mismatch");
                     if (!string.Equals(actual, item.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("hash-mismatch");
                 }

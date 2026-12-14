@@ -149,7 +149,7 @@ namespace OptimizerWpf.Services
             if (!CanDownload(info) ||
                 !string.Equals(Path.GetFileName(installerPath), info.AssetName, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("untrusted-installer");
-            LaunchVerifiedInstaller(installerPath, info.Sha256!);
+            LaunchVerifiedInstaller(installerPath, info.Sha256!, info.Size);
         }
 
         // Test harness uses a locally built fixture, not a published release.
@@ -164,7 +164,7 @@ namespace OptimizerWpf.Services
             LaunchVerifiedInstaller(installerPath, expectedHash);
         }
 
-        private static void LaunchVerifiedInstaller(string installerPath, string expectedHash)
+        private static void LaunchVerifiedInstaller(string installerPath, string expectedHash, long? expectedBytes = null)
         {
             if (!MaintenancePaths.IsWithin(UpdateDir, installerPath) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(UpdateDir) ||
@@ -174,9 +174,7 @@ namespace OptimizerWpf.Services
             if (File.Exists(log) && !SecureStorage.IsProtectedFile(log))
                 throw new IOException("untrusted-update-log");
             using var file = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var actual = Convert.ToHexString(SHA256.HashData(file));
-            if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("hash-mismatch");
+            SuiteInstallerService.VerifyInstallerIdentity(file, expectedBytes ?? file.Length, expectedHash);
             var psi = new ProcessStartInfo(installerPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installerPath)! };
             foreach (var arg in new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1", "/LOG=" + log })
                 psi.ArgumentList.Add(arg);

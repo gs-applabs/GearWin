@@ -127,26 +127,10 @@ internal static class TweakRegistryJournal
     private static void SaveNew(string path, TweakRegistrySnapshot snapshot)
     {
         if (!snapshot.IsValid) throw new InvalidDataException("Invalid tweak journal.");
-        SecureStorage.SecureDirectory(DirectoryPath);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("Oversized tweak journal.");
-        var stage = Path.Combine(DirectoryPath, Guid.NewGuid().ToString("N") + ".tmp");
-        bool owned = false;
-        try
-        {
-            using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                owned = true;
-                stream.Write(bytes);
-                stream.Flush(true);
-            }
-            ProtectedOperationJournal.SetTrustedOwner(stage);
-            if (!SecureStorage.IsProtectedFile(stage)) throw new IOException("Untrusted tweak journal staging file.");
-            File.Move(stage, path, overwrite: false);
-            owned = false;
-            if (Read(path) != snapshot) throw new IOException("Tweak journal readback failed.");
-        }
-        finally { if (owned) File.Delete(stage); }
+        // Preserve the strict Original/Applied parser and its legacy byte
+        // budget while sharing the protected pre-promotion readback protocol.
+        ProtectedOperationJournal.WriteVerified(path, snapshot,
+            JsonSerializer.SerializeToUtf8Bytes(snapshot), MaxBytes, Read);
     }
 
     private static RegistryKey Hive(RegTweak tweak) => tweak.Hive switch

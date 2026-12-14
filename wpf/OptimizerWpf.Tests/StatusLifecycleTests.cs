@@ -7,6 +7,28 @@ namespace OptimizerWpf.Tests;
 public class StatusLifecycleTests
 {
     [Fact]
+    public void CatalogScopeTransitionsKeepImmutableStructuredHistory()
+    {
+        var original = LanguageService.Current;
+        var state = new StatusService.State();
+        try
+        {
+            LanguageService.SetLanguage("en");
+            using var scope = state.BeginScope("", structured: StatusService.ResultText.Key("Core_Backup"));
+            var admitted = Assert.Single(state.CaptureActivityHistory());
+            scope.UpdateCatalog("Core_RunningStatus", "Core_Backup");
+            var running = Assert.Single(state.CaptureActivityHistory());
+            Assert.NotNull(running.Structured);
+            LanguageService.SetLanguage("el");
+            Assert.Equal(LanguageService.T("Core_Backup"), admitted.Display);
+            Assert.Equal(string.Format(LanguageService.T("Core_RunningStatus"), LanguageService.T("Core_Backup")), running.Display);
+            scope.UpdateKey("Err_Cancelled");
+            Assert.Equal(LanguageService.T("Err_Cancelled"), Assert.Single(state.CaptureActivityHistory()).Display);
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public async Task RetiredLegacyFlowAndUnmatchedIdleCannotReplaceNewerCompletion()
     {
         var state = new StatusService.State();

@@ -139,31 +139,13 @@ namespace OptimizerWpf.Services
             catch (InvalidDataException) { return false; }
         }
 
-        private static void Persist(string path, Snapshot state, bool replace = false)
-        {
-            if (!ValidSnapshot(state)) throw new InvalidDataException("Invalid profile snapshot.");
-            if (replace && Load(path) == null) throw new IOException("Missing profile snapshot.");
-            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            bool owned = false;
-            try
-            {
-                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    owned = true;
-                    JsonSerializer.Serialize(stream, state);
-                    stream.Flush(flushToDisk: true);
-                }
-                ProtectedOperationJournal.SetTrustedOwner(tmp);
-                if (!SecureStorage.IsProtectedFile(tmp)) throw new IOException("Profile journal is not protected.");
-                File.Move(tmp, path, overwrite: replace);
-                owned = false;
-                var actual = Load(path);
-                if (actual == null || actual.Mode != state.Mode || actual.OriginalPlan != state.OriginalPlan ||
-                    actual.Committed != state.Committed || actual.Attempted != state.Attempted || !actual.Values.SequenceEqual(state.Values))
-                    throw new IOException("Profile journal readback failed.");
-            }
-            finally { if (owned) File.Delete(tmp); }
-        }
+        private static bool EquivalentSnapshot(Snapshot expected, Snapshot actual) =>
+            actual.Mode == expected.Mode && actual.OriginalPlan == expected.OriginalPlan &&
+            actual.Committed == expected.Committed && actual.Attempted == expected.Attempted &&
+            actual.Values.SequenceEqual(expected.Values);
+
+        private static void Persist(string path, Snapshot state, bool replace = false) =>
+            ProtectedOperationJournal.Save(path, state, ValidSnapshot, replace, EquivalentSnapshot);
 
         private static void Restore(string path, Snapshot state)
         {

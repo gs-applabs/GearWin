@@ -197,9 +197,9 @@ namespace OptimizerWpf.Services
         internal static Scope BeginLocalizedScope(Func<string> render, bool background = false) => Shared.BeginScope("", render, background);
         internal static Scope BeginPartsScope(params Part[] parts) => Shared.BeginScope("", structured: ResultText.Composite(parts));
         internal static Scope BeginKeyScope(string key, bool background = false) =>
-            Shared.BeginScope("", () => LanguageService.T(key), background, key);
+            Shared.BeginScope("", background: background, structured: ResultText.Key(key));
         internal static Scope BeginCatalogScope(string templateKey, string argumentKey, bool background = false) =>
-            Shared.BeginScope("", () => string.Format(LanguageService.T(templateKey), LanguageService.T(argumentKey)), background, templateKey, argumentKey);
+            Shared.BeginScope("", background: background, structured: ResultText.FormatParts(templateKey, new[] { Part.Key(argumentKey) }));
 
         public sealed class Scope : IDisposable
         {
@@ -211,9 +211,9 @@ namespace OptimizerWpf.Services
             internal void UpdateLocalized(Func<string> render) => _owner.Update(this, "", render);
             internal void UpdateParts(params Part[] parts) => _owner.Update(this, "", structured: ResultText.Composite(parts));
             internal void UpdateFormatParts(string key, params Part[] args) => _owner.Update(this, "", structured: ResultText.FormatParts(key, args));
-            internal void UpdateKey(string key) => _owner.Update(this, "", () => LanguageService.T(key), key);
+            internal void UpdateKey(string key) => _owner.Update(this, "", structured: ResultText.Key(key));
             internal void UpdateCatalog(string templateKey, string argumentKey) =>
-                _owner.Update(this, "", () => string.Format(LanguageService.T(templateKey), LanguageService.T(argumentKey)), templateKey, argumentKey);
+                _owner.Update(this, "", structured: ResultText.FormatParts(templateKey, new[] { Part.Key(argumentKey) }));
             public void End(string finalMessage) => _owner.End(this, finalMessage);
             internal void EndKey(string key) => _owner.EndKey(this, key);
             internal void EndFormat(string key, params string[] arguments) => _owner.EndFormat(this, key, arguments);
