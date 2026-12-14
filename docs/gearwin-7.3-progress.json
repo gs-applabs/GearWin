@@ -1767,7 +1767,7 @@
     }
   },
   "finalCoreSourceTriage": {
-    "candidate": "9660e79eed7cebb6dae8435f759bc00b6d0fbf88",
+    "candidate": "5fbdbcac6506f11de1afe2a03f7fa89c9eb70743",
     "method": "Separate pure external evidence gates from incomplete source/integration work, without changing original acceptance denominator.",
     "evidenceOnly": [
       "GW73-01-08",
@@ -1786,7 +1786,7 @@
       "GW73-06-08",
       "GW73-07-06"
     ],
-    "note": "PASS28 advances owned status paths, durable startup and exact gaming undo, final self-update admission and verified Unified WPF QA package. Actual artifact bytes verified and three offline Python checks passed, no new Windows/.NET build/test or production approval. Source-only zero residual goal not yet established. Four mixed, three external-blocked and six evidence-only gates unchanged.",
+    "note": "PASS29 parallel OPSIS.UI/ViVe: exact immutable public delivery package and all five manifest payloads independently SHA-256 matched; verifier accepts exact inner package as well as prior CI archive; ViVe observations invalidated if exact build fingerprint changes or is unknown. Source regression authored, not executed. No new native evidence, production approval or criterion credit. Four mixed, three external-blocked and six evidence-only unchanged.",
     "pass20Disposition": {
       "GW73-02-07": "targeted producer inventory complete; semantic audit and acceptance still open",
       "GW73-03-08": "evidence-only measurement; reopen source if budget fails",
@@ -1997,6 +1997,11 @@
         "source": "Stable 7.5.0 version/build/distribution only at authorized freeze; no repeated local/hosted build work.",
         "evidence": "Frozen installer, manifest/checksum/source identity, fresh/upgrade/reinstall/uninstall/repair, recovery payload and release approval."
       }
-    ]
+    ],
+    "pass29Disposition": {
+      "GW73-04-06": "Build-bound read-only observation batch implemented; unknown/changed build invalidates entire batch and stops subsequent native queries. Stable and changed build fixtures authored. Candidate research IDs remain blocked from mutation. Actual curated per-build functional evidence and compatibility data integration remain open.",
+      "GW73-06-06": "Existing public delivery 55271412 exact WPF package and all five manifest payloads independently hashed, 6/6 match. Offline verifier now accepts exact pinned inner package without temporary CI artifact. No stable producer release or physical acceptance.",
+      "GW73-06-08": "Current core still QA-only, exact package available permanently; native compilation and approved production pin remain open."
+    }
   }
 }
