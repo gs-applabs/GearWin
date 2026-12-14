@@ -25,6 +25,9 @@ try {
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'same-length tampering'
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3))
     Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'truncation'
+    [IO.File]::WriteAllBytes($file, [byte[]]@())
+    Reject { New-GearWinReleaseManifest $dir $version $commit $run } 'empty installer'
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $run } 'empty installer on validation'
     [IO.File]::WriteAllBytes($file, [byte[]](1,2,3,4))
     $null = New-GearWinReleaseManifest $dir $version $commit $run
     $sumPath = Join-Path $dir "$name.sha256"

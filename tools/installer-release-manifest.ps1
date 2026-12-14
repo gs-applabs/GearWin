@@ -20,6 +20,25 @@ function Get-GearWinManifestInput([string]$Path, [long]$MaxBytes) {
         } finally { $reader.Dispose() }
     } finally { $stream.Dispose() }
 }
+# Length and digest are observations of the same locked file, not two paths
+# that could refer to different installer contents during validation.
+function Get-GearWinInstallerIdentity([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Invalid candidate installer'
+    }
+    $stream = [IO.File]::Open($item.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        $length = $stream.Length
+        if ($length -le 0) { throw 'Invalid candidate installer size' }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+            if ($stream.Position -ne $length -or $stream.Length -ne $length) { throw 'Candidate installer changed during hashing' }
+            [pscustomobject]@{ bytes = $length; sha256 = $hash }
+        } finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+}
 function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
@@ -46,10 +65,9 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
         $m.installer.checksum -cne "$name.sha256" -or $m.installer.sha256 -cnotmatch '\A[0-9a-f]{64}\z') {
         throw 'Candidate release manifest identity mismatch'
     }
-    $file = Get-Item -LiteralPath (Join-Path $Directory $name)
-    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        $file.Length -le 0 -or $file.Length -ne $m.installer.bytes) { throw 'Candidate installer size mismatch' }
-    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $identity = Get-GearWinInstallerIdentity (Join-Path $Directory $name)
+    if ($identity.bytes -ne $m.installer.bytes) { throw 'Candidate installer size mismatch' }
+    $hash = $identity.sha256
     if ($hash -cne $m.installer.sha256) { throw 'Candidate installer hash mismatch' }
     $sum = (Get-GearWinManifestInput (Join-Path $Directory "$name.sha256") 4096).Trim()
     if ($sum -cne "$hash  $name") { throw 'Candidate checksum sidecar mismatch' }
@@ -60,20 +78,19 @@ function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [strin
     $name = Get-GearWinCandidateName $Version
     if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
     if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
-    $file = Get-Item -LiteralPath (Join-Path $Directory $name)
-    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -le 0) { throw 'Invalid candidate installer' }
+    $identity = Get-GearWinInstallerIdentity (Join-Path $Directory $name)
     foreach ($sidecar in @("$name.sha256", 'GearWin-release-manifest.json')) {
         $existing = Get-Item -LiteralPath (Join-Path $Directory $sidecar) -ErrorAction SilentlyContinue
         if ($existing -and ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
             throw 'Unsafe candidate sidecar'
         }
     }
-    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = $identity.sha256
     "$hash  $name" | Set-Content -LiteralPath (Join-Path $Directory "$name.sha256") -Encoding ASCII
     [ordered]@{
         schema = 1; product = 'GearWin'; channel = 'candidate'; publishAuthorized = $false
         version = $Version; commit = $Commit; runId = $RunId; platform = 'win-x64'
-        installer = [ordered]@{ name = $name; bytes = $file.Length; sha256 = $hash; checksum = "$name.sha256" }
+        installer = [ordered]@{ name = $name; bytes = $identity.bytes; sha256 = $hash; checksum = "$name.sha256" }
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Directory 'GearWin-release-manifest.json') -Encoding UTF8
     Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId
 }

@@ -219,6 +219,13 @@ namespace OptimizerWpf.Services
                         {
                             try { Directory.CreateDirectory(cacheDir); AppSettingsService.WriteIfChanged(cachePath, json, null); } catch { }
                         }
+                        else if (live.Updated == latestCache.Updated &&
+                            JsonSerializer.Serialize(live) == JsonSerializer.Serialize(latestCache))
+                        {
+                            // Refresh the age only for the same accepted catalogue.
+                            // Do not admit divergent content under an unchanged date.
+                            try { File.SetLastWriteTimeUtc(cachePath, clock); } catch { }
+                        }
                     }
                     if (string.CompareOrdinal(live.Updated, best.Updated) > 0) { best = live; source = "live"; }
                     return (best, true, source);
