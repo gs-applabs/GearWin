@@ -41,7 +41,10 @@ namespace OptimizerWpf.Services
             var cached = store.Snapshot();
             cached.TryGetValue(KeyEtag, out var etag);
             cached.TryGetValue(KeyTag, out var cachedTag);
-            if (ReleaseVersion.ParseOrNull(cachedTag) is not { IsPrerelease: false }) etag = null;
+            if (ReleaseVersion.ParseOrNull(cachedTag) is not { IsPrerelease: false } ||
+                !cached.ContainsKey(KeyPage) ||
+                !cached.TryGetValue(KeyCan, out var cachedInstallability) ||
+                cachedInstallability is not ("0" or "1")) etag = null;
             if (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var parsedEtag) || parsedEtag.Tag == "*") etag = null;
             var res = await GitHubReleaseClient.GetLatestAsync(SelfUpdateService.Owner, SelfUpdateService.Repo, etag, handler, ct: ct);
             ct.ThrowIfCancellationRequested();

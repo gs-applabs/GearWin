@@ -49,7 +49,7 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
     # contains escapes. Detect duplicates before ConvertFrom-Json can coerce them.
     $expectedKeys = @('schema','product','channel','publishAuthorized','version','commit','runId','platform','installer','name','bytes','sha256','checksum')
     if ($raw.Contains('\') -or $raw.TrimStart()[0] -ne '{') { throw 'Noncanonical candidate manifest' }
-    $keys = [regex]::Matches($raw, '"([A-Za-z]+)"\s*:') | ForEach-Object { $_.Groups[1].Value }
+    $keys = [regex]::Matches($raw, '"([A-Za-z][A-Za-z0-9]*)"\s*:') | ForEach-Object { $_.Groups[1].Value }
     if (@($keys).Count -ne $expectedKeys.Count) { throw 'Candidate manifest field count mismatch' }
     foreach ($key in $expectedKeys) {
         if (@($keys | Where-Object { $_ -ceq $key }).Count -ne 1) { throw 'Duplicate or missing candidate manifest field' }

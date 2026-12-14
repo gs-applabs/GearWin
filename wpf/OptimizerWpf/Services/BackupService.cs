@@ -81,6 +81,7 @@ namespace OptimizerWpf.Services
             if (!await BackupGate.WaitAsync(0))
                 return new(false, LanguageService.T("Bkp_AlreadyRunning"), "Bkp_AlreadyRunning");
 
+            bool commandSucceeded = false;
             try
             {
                 using var lease = await GearWinCore.EnterAsync(CoreWork.Backup);
@@ -97,22 +98,28 @@ namespace OptimizerWpf.Services
                 var backup = await RunBackupAsync("start", "backup", "-backupTarget:" + target.VolumeGuid,
                     "-allCritical", "-vssCopy", "-quiet");
                 if (!backup.Success) return new(false, backup.Output, "Backup_Failed");
+                commandSucceeded = true;
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
                     return new(false, LanguageService.T("Bkp_IdentityChanged"), "Bkp_IdentityChanged");
                 var catalog = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)) ||
                     !catalog.Success || string.IsNullOrWhiteSpace(catalog.Output))
                     return new(false, LanguageService.T("Bkp_CatalogUnchecked") + " " + catalog.Output, "Bkp_CatalogUnchecked");
-                if (!previous.Success || !HasNewCatalogVersion(previous.Output, catalog.Output))
-                    return new(false, LanguageService.T("Bkp_NoNewId") + "\n" + catalog.Output, "Bkp_NoNewId");
-                return new(true, LanguageService.T("Bkp_NewId") + "\n" + catalog.Output, "Bkp_NewId");
+                return ClassifyCompletedBackup(previous.Success, previous.Output, catalog.Success, catalog.Output);
             }
             catch (Exception ex) when (ex is ManagementException or IOException or UnauthorizedAccessException or
                 System.Runtime.InteropServices.COMException or ArgumentException or OperationCanceledException or TimeoutException)
             {
-                return new(false, ex.Message, "Backup_Failed");
+                return new(false, ex.Message, commandSucceeded ? "Bkp_CatalogUnchecked" : "Backup_Failed");
             }
             finally { BackupGate.Release(); }
+        }
+
+        internal static BackupOutcome ClassifyCompletedBackup(bool baselineRead, string baseline, bool catalogRead, string catalog)
+        {
+            string key = !catalogRead || string.IsNullOrWhiteSpace(catalog) ? "Bkp_CatalogUnchecked" :
+                !baselineRead || !HasNewCatalogVersion(baseline, catalog) ? "Bkp_NoNewId" : "Bkp_NewId";
+            return new(key == "Bkp_NewId", LanguageService.T(key) + "\n" + catalog, key);
         }
 
         public static async Task<(bool Success, string Output)> GetBackupVersionsAsync(string targetDrive)

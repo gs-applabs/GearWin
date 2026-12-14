@@ -689,6 +689,21 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public async Task PartialConditionalMetadataForcesFullRefresh()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            store.SetRawBatch(("gearwin.latest", "v9.9.9"), ("gearwin.etag", "\"partial\""));
+            var handler = new FakeHandler(req =>
+            {
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('a', 64))) };
+            });
+            var outcome = await ReleaseCheckService.CheckAsync(store, ReleaseVersion.ParseOrNull("6.6.0")!, handler);
+            Assert.Equal(ReleaseFetchStatus.Ok, outcome.Status);
+            Assert.True(outcome.CanInstallInApp);
+        }
+
+        [Fact]
         public async Task ReleaseWithoutDigestCannotBeInstalledInApp()
         {
             var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
