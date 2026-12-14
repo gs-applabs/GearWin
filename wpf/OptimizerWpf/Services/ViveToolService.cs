@@ -481,8 +481,7 @@ namespace OptimizerWpf.Services
         }
 
         internal static bool CanChangeObservedConfiguration(ViveConfigurationObservation observation) =>
-            (observation.Runtime is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default) &&
-            (observation.Boot is ViveFeatureState.Enabled or ViveFeatureState.Disabled or ViveFeatureState.Default);
+            ViveCompatibilityEngine.CanChange(observation);
 
         // Verified configuration readback is not proof of actual feature availability.
         internal static StatusService.Part[] MutationStatusParts(ViveMutationOutcome outcome) => outcome switch
@@ -609,15 +608,11 @@ namespace OptimizerWpf.Services
                     if (ProtectedOperationJournal.Read<ViveMutationJournal>(path, j => j.IsValid()) != null)
                         return ViveMutationOutcome.RecoveryRequired;
                     var admittedFingerprint = ReadBuildFingerprint();
-                    if (admittedFingerprint == null || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
-                    foreach (var id in values)
-                    {
-                        if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
-                        var observation = await QueryConfigurationAsync(id, CancellationToken.None).ConfigureAwait(false);
-                        if (ReadBuildFingerprint() != admittedFingerprint || !CanChangeObservedConfiguration(observation))
-                            return ViveMutationOutcome.Refused;
-                    }
-                    if (ReadBuildFingerprint() != admittedFingerprint) return ViveMutationOutcome.Refused;
+                    if (!NoRunningViveTool() || !await ViveCompatibilityEngine.ReviewMutationAsync(values,
+                        Environment.OSVersion.Version.Build, admittedFingerprint, ReadBuildFingerprint,
+                        id => QueryConfigurationAsync(id, CancellationToken.None)).ConfigureAwait(false))
+                        return ViveMutationOutcome.Refused;
+                    if (ReadBuildFingerprint() != admittedFingerprint || !NoRunningViveTool()) return ViveMutationOutcome.Refused;
                     return await ViveMutationTransaction.ExecuteAsync(values, enable, ReadUserStoreAsync, WriteUserOverrideAsync,
                         journal => ProtectedOperationJournal.Save(path, journal, j => j.IsValid()),
                         () => File.Delete(path),

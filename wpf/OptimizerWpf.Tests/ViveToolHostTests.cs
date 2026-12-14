@@ -90,7 +90,8 @@ public class ViveToolHostTests
         Assert.False(ViveToolService.CanChangeObservedConfiguration(ViveConfigurationObservation.Unknown));
         Assert.False(ViveToolService.CanChangeObservedConfiguration(new(ViveFeatureState.Enabled, ViveFeatureState.NotFound, ViveFeatureState.Unknown, ViveFeatureState.Unknown)));
         Assert.False(ViveToolService.CanChangeObservedConfiguration(new(ViveFeatureState.Mixed, ViveFeatureState.Enabled, ViveFeatureState.Unknown, ViveFeatureState.Unknown)));
-        Assert.True(ViveToolService.CanChangeObservedConfiguration(new(ViveFeatureState.Default, ViveFeatureState.Enabled, ViveFeatureState.Unknown, ViveFeatureState.Unknown)));
+        Assert.False(ViveToolService.CanChangeObservedConfiguration(new(ViveFeatureState.Default, ViveFeatureState.Enabled, ViveFeatureState.Unknown, ViveFeatureState.Unknown)));
+        Assert.True(ViveToolService.CanChangeObservedConfiguration(new(ViveFeatureState.Default, ViveFeatureState.Enabled, ViveFeatureState.NotFound, ViveFeatureState.Disabled)));
     }
 
     private sealed class InlineProgress : System.IProgress<(int Completed, int Total)>
