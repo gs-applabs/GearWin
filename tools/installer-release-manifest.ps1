@@ -47,11 +47,15 @@ function Get-GearWinInstallerIdentity([string]$Path) {
         } finally { $sha.Dispose() }
     } finally { $stream.Dispose() }
 }
-function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
+function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId, [switch]$LocalCandidate) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
     if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
-    if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
+    $channel = 'candidate'
+    if ($LocalCandidate) {
+        if ($RunId -cnotmatch '\Alocal-[0-9a-f]{32}\z') { throw 'Invalid local candidate ID' }
+        $channel = 'local-candidate'
+    } elseif ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
     $raw = Get-GearWinManifestInput (Join-Path $Directory 'GearWin-release-manifest.json') 65536
     # Candidate schema is a closed ASCII scalar contract. No valid field
     # contains escapes. Detect duplicates before ConvertFrom-Json can coerce them.
@@ -79,7 +83,7 @@ function Assert-GearWinReleaseManifest([string]$Directory, [string]$Version, [st
     foreach ($key in @('name','checksum','sha256')) {
         if ($m.installer.$key -isnot [string]) { throw 'Candidate installer string field mismatch' }
     }
-    if ($m.schema -ne 1 -or $m.product -cne 'GearWin' -or $m.channel -cne 'candidate' -or
+    if ($m.schema -ne 1 -or $m.product -cne 'GearWin' -or $m.channel -cne $channel -or
         $m.publishAuthorized -isnot [bool] -or $m.publishAuthorized -ne $false -or
         $m.version -cne $Version -or $m.commit -cne $Commit -or [string]$m.runId -cne $RunId -or
         $m.platform -cne 'win-x64' -or $m.installer.name -cne $name -or
@@ -121,11 +125,15 @@ function Write-GearWinCandidateSidecar([string]$Path, [string]$Text) {
         if ($owned) { Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue }
     }
 }
-function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId) {
+function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [string]$Commit, [string]$RunId, [switch]$LocalCandidate) {
     $ErrorActionPreference = 'Stop'
     $name = Get-GearWinCandidateName $Version
     if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Invalid candidate commit' }
-    if ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
+    $channel = 'candidate'
+    if ($LocalCandidate) {
+        if ($RunId -cnotmatch '\Alocal-[0-9a-f]{32}\z') { throw 'Invalid local candidate ID' }
+        $channel = 'local-candidate'
+    } elseif ($RunId -cnotmatch '\A[1-9][0-9]{0,19}\z') { throw 'Invalid candidate run ID' }
     $identity = Get-GearWinInstallerIdentity (Join-Path $Directory $name)
     foreach ($sidecar in @("$name.sha256", 'GearWin-release-manifest.json')) {
         $existing = Get-Item -LiteralPath (Join-Path $Directory $sidecar) -ErrorAction SilentlyContinue
@@ -136,12 +144,12 @@ function New-GearWinReleaseManifest([string]$Directory, [string]$Version, [strin
     $hash = $identity.sha256
     Write-GearWinCandidateSidecar (Join-Path $Directory "$name.sha256") "$hash  $name"
     $json = [ordered]@{
-        schema = 1; product = 'GearWin'; channel = 'candidate'; publishAuthorized = $false
+        schema = 1; product = 'GearWin'; channel = $channel; publishAuthorized = $false
         version = $Version; commit = $Commit; runId = $RunId; platform = 'win-x64'
         installer = [ordered]@{ name = $name; bytes = $identity.bytes; sha256 = $hash; checksum = "$name.sha256" }
     } | ConvertTo-Json -Depth 4
     Write-GearWinCandidateSidecar (Join-Path $Directory 'GearWin-release-manifest.json') $json
-    Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId
+    Assert-GearWinReleaseManifest $Directory $Version $Commit $RunId -LocalCandidate:$LocalCandidate
 }
 
 # The same immutable alias contract is consumed by build and all existing

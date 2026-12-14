@@ -112,5 +112,15 @@ try {
     $null = New-GearWinCandidateAlias $dir $version $commit $run
     $null = Assert-GearWinCandidateAlias $dir $version $commit $run
     if (@(Get-ChildItem -LiteralPath $dir -Filter '*.tmp').Count -ne 0) { throw 'Orphan alias staging file' }
+    # A local build has a separate channel and cannot supply CI provenance.
+    $localId = 'local-' + [Guid]::NewGuid().ToString('N')
+    $local = New-GearWinReleaseManifest $dir $version $commit $localId -LocalCandidate
+    if ($local.channel -cne 'local-candidate' -or $local.publishAuthorized) { throw 'Invalid local candidate channel' }
+    $null = Assert-GearWinReleaseManifest $dir $version $commit $localId -LocalCandidate
+    Reject { Assert-GearWinReleaseManifest $dir $version $commit $localId } 'local candidate as CI evidence'
+    Reject { New-GearWinCandidateAlias $dir $version $commit $localId } 'local candidate as CI alias'
+    Reject { New-GearWinReleaseManifest $dir $version $commit $run -LocalCandidate } 'CI run as local ID'
+    $null = New-GearWinReleaseManifest $dir $version $commit $run
+    $null = New-GearWinCandidateAlias $dir $version $commit $run
     Write-Host 'PASS candidate manifest fixture'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
