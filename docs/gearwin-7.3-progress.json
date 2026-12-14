@@ -2002,6 +2002,15 @@
       "GW73-04-06": "Build-bound read-only observation batch implemented; unknown/changed build invalidates entire batch and stops subsequent native queries. Stable and changed build fixtures authored. Candidate research IDs remain blocked from mutation. Actual curated per-build functional evidence and compatibility data integration remain open.",
       "GW73-06-06": "Existing public delivery 55271412 exact WPF package and all five manifest payloads independently hashed, 6/6 match. Offline verifier now accepts exact pinned inner package without temporary CI artifact. No stable producer release or physical acceptance.",
       "GW73-06-08": "Current core still QA-only, exact package available permanently; native compilation and approved production pin remain open."
+    },
+    "platformCorrection": {
+      "candidate": "a3d3330eecd264a9ab585669ae1fa454e858c781",
+      "targetFramework": "net11.0-windows",
+      "migrationFramework": "net11.0",
+      "sdk": "11.0.100",
+      "publishedBaseline": "7.1.0.3",
+      "status": "source-restored-not-tested",
+      "note": "Final owner instruction supersedes temporary .NET 10 retarget. 22 source/workflow/installer files restored; parallel visual commits preserved; README and changelog updated. Current .NET 11 OPSIS.UI QA package retained. No CI or release acceptance."
     }
   }
 }
