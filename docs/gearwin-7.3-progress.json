@@ -1767,7 +1767,7 @@
     }
   },
   "finalCoreSourceTriage": {
-    "candidate": "a90505c685b25417519bce094a94e0142b98aaf3",
+    "candidate": "2c392e85d7919bb64eef4055280e1f3832b04c65",
     "method": "Separate pure external evidence gates from incomplete source/integration work, without changing original acceptance denominator.",
     "evidenceOnly": [
       "GW73-01-08",
@@ -2025,8 +2025,8 @@
         "ViVeTool"
       ],
       "targetSessions": 6,
-      "source": "a90505c685b25417519bce094a94e0142b98aaf3",
-      "session": 2,
+      "source": "2c392e85d7919bb64eef4055280e1f3832b04c65",
+      "session": 3,
       "plan": [
         {
           "session": 1,
@@ -2041,7 +2041,7 @@
         {
           "session": 3,
           "scope": "OPSIS.UI integration lifecycle and production-ready reference, ViVe dependency group and transaction integrity",
-          "state": "open"
+          "state": "source committed; static dependency parity verified; production preparation build mode; native tests not executed"
         },
         {
           "session": 4,
@@ -2075,6 +2075,21 @@
           "sourceContractExact": true
         },
         "compatibility": "Exact build+UBR+lab mutation preflight; reject unavailable/unknown/mixed effective or unrestorable user state; research never authorizes mutations; view labels and batches bound to exact fingerprint.",
+        "nativeTestsExecuted": false
+      },
+      "session03": {
+        "commits": [
+          "dc56914d7fb420b92fa00231a23d2005c8d6b33b",
+          "5a0a1df3b3a4507cb528fb3f60239ddbdf6e8da2",
+          "2c392e85d7919bb64eef4055280e1f3832b04c65"
+        ],
+        "dependencyGroups": {
+          "count": 15,
+          "exactParity": true,
+          "transactionGate": true
+        },
+        "transaction": "Authoritative complete runtime/boot user snapshots reviewed before mutation and compared at transaction admission; group readback before/after checkpoints and after writes, no-op verification, external process check before writer. Shared IDs remain protected.",
+        "opsis": "Explicit production preparation build mode, exact vendored reference only, integration mode metadata, pre-resolution file SHA256 and application-local assembly location checks. Unconditional publication gate retained.",
         "nativeTestsExecuted": false
       }
     }
