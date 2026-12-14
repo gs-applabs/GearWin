@@ -171,21 +171,29 @@ namespace OptimizerWpf.Views
                 Filter = "ZIP (*.zip)|*.zip",
                 DefaultExt = ".zip", AddExtension = true, OverwritePrompt = true
             };
-            if (picker.ShowDialog() != true) return;
+            if (picker.ShowDialog() != true || !IsLoaded || _viewLifetime == null) return;
+            int generation = _viewGeneration;
+            var ct = _viewLifetime.Token;
             using var busy = StatusService.BeginKeyScope("Recovery_ExportingKit");
             try
             {
                 button.IsEnabled = false;
                 string destination = picker.FileName;
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
-                    RecoveryKitExporter.Export(folder, destination)));
+                    RecoveryKitExporter.Export(folder, destination, ct), ct), ct: ct);
                 busy.EndFormat("Recovery_KitExported", destination);
-                TxtBackupStatus.Text = string.Format(LanguageService.T("Recovery_KitExported"), destination);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtBackupStatus.Text = string.Format(LanguageService.T("Recovery_KitExported"), destination);
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                busy.EndKey("Err_Cancelled");
             }
             catch (System.Exception ex)
             {
                 busy.EndParts(UserError.StatusParts(ex));
-                ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (IsLoaded && generation == _viewGeneration)
+                    ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { button.IsEnabled = true; }
         }

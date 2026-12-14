@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 
 namespace OptimizerWpf.Services;
 
@@ -12,14 +13,16 @@ internal static class RecoveryKitExporter
     private static readonly string[] Assets = { "gearwin_clone.py", "partclone_adapter.py", "disk_layout.py", "README.md" };
     private const long MaxAssetBytes = 8 * 1024 * 1024;
 
-    internal static void Export(string sourceFolder, string destination)
+    internal static void Export(string sourceFolder, string destination, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         destination = Path.GetFullPath(destination);
         if (!string.Equals(Path.GetExtension(destination), ".zip", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose a .zip destination.");
         var sources = Assets.Select(name => Path.Combine(sourceFolder, name)).ToArray();
         foreach (var source in sources)
         {
+            ct.ThrowIfCancellationRequested();
             var info = new FileInfo(source);
             if (!info.Exists || info.Length == 0 || info.Length > MaxAssetBytes ||
                 (info.Attributes & FileAttributes.ReparsePoint) != 0 || !MaintenancePaths.IsOrdinaryLocalPath(source))
@@ -42,8 +45,9 @@ internal static class RecoveryKitExporter
                     var buffer = new byte[32768];
                     for (int i = 0; i < Assets.Length; i++)
                     {
+                        ct.ThrowIfCancellationRequested();
                         using var input = new FileStream(sources[i], FileMode.Open, FileAccess.Read, FileShare.Read);
-                        if (input.Length <= 0 || input.Length > MaxAssetBytes)
+                        if (!MaintenancePaths.IsOrdinaryLocalPath(sources[i]) || input.Length <= 0 || input.Length > MaxAssetBytes)
                             throw new IOException("Recovery asset changed: " + Assets[i]);
                         using var entry = zip.CreateEntry(Assets[i], CompressionLevel.Optimal).Open();
                         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -51,6 +55,7 @@ internal static class RecoveryKitExporter
                         int count;
                         while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
                         {
+                            ct.ThrowIfCancellationRequested();
                             total += count;
                             if (total > MaxAssetBytes) throw new IOException("Recovery asset exceeds its limit.");
                             entry.Write(buffer, 0, count);
@@ -68,6 +73,7 @@ internal static class RecoveryKitExporter
                     throw new IOException("Recovery kit ZIP validation failed.");
                 foreach (var entry in verify.Entries)
                 {
+                    ct.ThrowIfCancellationRequested();
                     using var content = entry.Open();
                     if (!hashes.TryGetValue(entry.FullName, out var expected) ||
                         !CryptographicOperations.FixedTimeEquals(expected, SHA256.HashData(content)))
@@ -78,6 +84,8 @@ internal static class RecoveryKitExporter
                 !MaintenancePaths.IsOrdinaryLocalPath(stage, allowRemovable: true) ||
                 (File.Exists(destination) && !MaintenancePaths.IsOrdinaryLocalPath(destination, allowRemovable: true)))
                 throw new IOException("Recovery kit destination changed during export.");
+            // Publication is the commit boundary; no cancellation or false failure after it.
+            ct.ThrowIfCancellationRequested();
             File.Move(stage, destination, overwrite: true);
             ownedStage = false;
         }
