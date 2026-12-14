@@ -146,11 +146,51 @@ public class ViveToolHostTests
     {
         const string configured = "[1234]\nPriority : ImageDefault (0)\nState : Enabled (2)\n";
         Assert.Equal(ViveFeatureState.Enabled, ViveToolService.ParseQueryState(configured, "1234"));
-        Assert.Equal(ViveFeatureState.NotFound, ViveToolService.ParseQueryState(configured, "1234", true));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(configured, "1234", true));
         Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(configured.Replace("ImageDefault (0)", "Future (99)"), "1234", true));
         Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState(configured.Replace("Enabled (2)", "Enabled (1)"), "1234", true));
         Assert.Equal(ViveFeatureState.Unknown, ViveToolService.ParseQueryState("[1234]\n", "1234", true));
         Assert.Equal(ViveFeatureState.Disabled, ViveToolService.ParseQueryState(configured + "Priority : User (8)\nState : Disabled (1)\n", "1234", true));
+    }
+
+    [Fact]
+    public async Task AuthoritativeUserStoreOverridesIncompleteIdPriorityRead()
+    {
+        const string fingerprint = "26340:9750:lab";
+        var stores = new List<string>();
+        var idRead = new ViveConfigurationObservation(ViveFeatureState.Enabled, ViveFeatureState.Enabled,
+            ViveFeatureState.Unknown, ViveFeatureState.Unknown);
+        var values = await ViveToolService.ObserveWithUserStoresAsync(new[] { "1234", "1235" }, fingerprint,
+            () => fingerprint, store =>
+            {
+                stores.Add(store);
+                return Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(store == "runtime"
+                    ? new Dictionary<string, ViveFeatureState> { ["1234"] = ViveFeatureState.Disabled }
+                    : new Dictionary<string, ViveFeatureState>());
+            }, _ => Task.FromResult(idRead), System.Threading.CancellationToken.None);
+        Assert.Equal(new[] { "runtime", "boot" }, stores);
+        Assert.Equal(ViveFeatureState.Disabled, values["1234"].RuntimeUser);
+        Assert.Equal(ViveFeatureState.NotFound, values["1234"].BootUser);
+        Assert.Equal(ViveFeatureState.NotFound, values["1235"].RuntimeUser);
+        Assert.Equal("Vive_StatusUpdated", ViveToolService.ObservationCompletionKey(values));
+    }
+
+    [Fact]
+    public async Task BuildChangeDuringUserStoreReadDiscardsBatchWithoutFurtherQueries()
+    {
+        const string original = "26340:9750:lab";
+        string current = original;
+        int reads = 0;
+        var values = await ViveToolService.ObserveWithUserStoresAsync(new[] { "1234" }, original,
+            () => current, _ =>
+            {
+                reads++;
+                current = "26340:9751:lab";
+                return Task.FromResult<IReadOnlyDictionary<string, ViveFeatureState>?>(new Dictionary<string, ViveFeatureState>());
+            }, _ => throw new InvalidOperationException("must not query ID"),
+            System.Threading.CancellationToken.None);
+        Assert.Equal(1, reads);
+        Assert.Equal(ViveConfigurationObservation.Unknown, values["1234"]);
     }
 
     [Fact]

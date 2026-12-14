@@ -359,12 +359,12 @@ namespace OptimizerWpf.Services
                     ? ViveFeatureState.NotFound : ViveFeatureState.Unknown;
             if (states.Any(x => x.Priority < 0 || x.State == ViveFeatureState.Unknown))
                 return ViveFeatureState.Unknown;
-            // A well-formed response with other priorities but no User entry
-            // proves absence of a user override, not absence of the feature.
+            // An ID-specific query may expose only the highest priority.
+            // No User entry here is not proof of absence from the full user store.
             if (userOnly)
             {
                 states = states.Where(x => x.Priority == 8).ToList();
-                if (states.Count == 0) return ViveFeatureState.NotFound;
+                if (states.Count == 0) return ViveFeatureState.Unknown;
             }
             // Default is not an explicit enable/disable override. Resolve the highest
             // known explicit priority, preserving conflicts at the same priority.
@@ -458,18 +458,43 @@ namespace OptimizerWpf.Services
 
         internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsAsync(
             IEnumerable<string> ids, CancellationToken token, IProgress<(int Completed, int Total)>? progress = null) =>
-            ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token), ReadBuildFingerprint, token, progress);
+            ObserveConfigurationsForBuildAsync(ids, ReadBuildFingerprint(), token, progress);
 
-        // Bind the UI's displayed build identity to the actual query batch.
-        // If that identity changes between UI capture and query admission,
-        // do not silently present new-build data under the previous label.
+        // Query each authoritative user store once per refresh, not once per ID.
+        // If a store cannot be read, its user observations remain unknown.
+        // A build change invalidates all observations, including earlier stores.
+        internal static async Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveWithUserStoresAsync(
+            IEnumerable<string> ids, string? expected, Func<string?> fingerprint,
+            Func<string, Task<IReadOnlyDictionary<string, ViveFeatureState>?>> queryStore,
+            Func<string, Task<ViveConfigurationObservation>> queryId, CancellationToken token,
+            IProgress<(int Completed, int Total)>? progress = null)
+        {
+            token.ThrowIfCancellationRequested();
+            bool lost = expected == null;
+            bool Current()
+            {
+                if (!lost && !string.Equals(expected, fingerprint(), StringComparison.Ordinal)) lost = true;
+                return !lost;
+            }
+            IReadOnlyDictionary<string, ViveFeatureState>? runtime = null, boot = null;
+            if (Current()) runtime = await queryStore("runtime").ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (Current()) boot = await queryStore("boot").ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            ViveFeatureState User(IReadOnlyDictionary<string, ViveFeatureState>? store, string id) =>
+                store == null ? ViveFeatureState.Unknown : store.TryGetValue(id, out var state) ? state : ViveFeatureState.NotFound;
+            return await ObserveBuildBoundAsync(ids, async id =>
+                (await queryId(id).ConfigureAwait(false)) with { RuntimeUser = User(runtime, id), BootUser = User(boot, id) },
+                () => Current() ? expected : null, token, progress).ConfigureAwait(false);
+        }
+
         internal static Task<IReadOnlyDictionary<string, ViveConfigurationObservation>> ObserveConfigurationsForBuildAsync(
             IEnumerable<string> ids, string? expected, CancellationToken token,
             IProgress<(int Completed, int Total)>? progress = null) =>
-            ObserveBuildBoundAsync(ids, id => QueryConfigurationAsync(id, token),
-                () => ViveCompatibilityEngine.IsKnownWindows11Build(expected, Environment.OSVersion.Version.Build) &&
-                    string.Equals(expected, ReadBuildFingerprint(), StringComparison.Ordinal) ? expected : null,
-                token, progress);
+            ObserveWithUserStoresAsync(ids,
+                ViveCompatibilityEngine.IsKnownWindows11Build(expected, Environment.OSVersion.Version.Build) ? expected : null,
+                ReadBuildFingerprint, store => ReadUserStoreAsync(store, token),
+                id => QueryConfigurationAsync(id, token), token, progress);
 
         // Unknown is not evidence of a complete read. NotFound, Default and
         // Mixed are legitimate observations, not proof of actual activation.
@@ -541,8 +566,11 @@ namespace OptimizerWpf.Services
         internal static ViveMutationJournal? ReadPendingRecovery() =>
             ProtectedOperationJournal.Read<ViveMutationJournal>(JournalPath, j => j.IsValid());
 
-        private static async Task<IReadOnlyDictionary<string, ViveFeatureState>?> ReadUserStoreAsync(string store) =>
-            ViveMutationTransaction.ParseUserStore(await RunCommandAsync($"/query /store:{store} /priority:user").ConfigureAwait(false));
+        private static Task<IReadOnlyDictionary<string, ViveFeatureState>?> ReadUserStoreAsync(string store) =>
+            ReadUserStoreAsync(store, CancellationToken.None);
+
+        private static async Task<IReadOnlyDictionary<string, ViveFeatureState>?> ReadUserStoreAsync(string store, CancellationToken token) =>
+            ViveMutationTransaction.ParseUserStore(await RunCommandAsync($"/query /store:{store} /priority:user", token: token).ConfigureAwait(false));
 
         private static async Task<bool> WriteUserOverrideAsync(string store, string id, ViveFeatureState state)
         {
@@ -553,6 +581,9 @@ namespace OptimizerWpf.Services
                 ViveFeatureState.NotFound => "/reset",
                 _ => throw new InvalidOperationException("Unrestorable user override.")
             };
+            // Refuse to race an externally started ViVeTool process at the
+            // write boundary. The transaction retains recovery on uncertainty.
+            if (!NoRunningViveTool()) return false;
             return await RunCommandAsync($"{verb} /id:{id} /priority:user /store:{store}", mutation: true).ConfigureAwait(false) != null;
         }
 
