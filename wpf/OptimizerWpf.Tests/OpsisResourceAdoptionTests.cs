@@ -49,6 +49,23 @@ public class OpsisResourceAdoptionTests
     }
 
     [Fact]
+    public void ResourceContractCoversExactProducerPaletteAndControls()
+    {
+        var local = OptimizerWpf.OpsisResourceContract.RequiredPalette(false).ToArray();
+        var shared = OptimizerWpf.OpsisResourceContract.RequiredPalette(true).ToArray();
+        var controls = OptimizerWpf.OpsisResourceContract.RequiredControls().ToArray();
+        Assert.Equal(19, local.Length);
+        Assert.Equal(22, shared.Length);
+        Assert.Equal(37, controls.Length);
+        Assert.Equal(59, shared.Concat(controls).Select(x => x.Key).Distinct().Count());
+        Assert.All(controls, entry => Assert.NotNull(entry.StyleTarget));
+        var radius = Assert.Single(local.Where(x => x.Key == "OpsisCardRadius"));
+        Assert.True(OptimizerWpf.OpsisResourceContract.Matches(radius, new System.Windows.CornerRadius(10)));
+        Assert.False(OptimizerWpf.OpsisResourceContract.Matches(radius, new System.Windows.Thickness(10)));
+        Assert.False(OptimizerWpf.OpsisResourceContract.Matches(radius, null));
+    }
+
+    [Fact]
     public void RuntimeSharedIdentityRejectsWrongFrameworkAbiAndDigest()
     {
         const string hash = "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab";

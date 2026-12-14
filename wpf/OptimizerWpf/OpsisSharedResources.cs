@@ -29,10 +29,16 @@ public sealed class OpsisSharedResources : ResourceDictionary
     {
 #if OPSIS_WPF_CANDIDATE
         ValidateSharedAssembly(typeof(Opsis.UI.Wpf.ThemeScope).Assembly, typeof(OpsisSharedResources).Assembly);
-        MergedDictionaries.Add(Load("/Opsis.UI.Wpf;component/Themes/opsis-ui6-midnight.xaml"));
-        MergedDictionaries.Add(Load("/Opsis.UI.Wpf;component/Themes/Controls.xaml"));
+        var palette = Load("/Opsis.UI.Wpf;component/Themes/opsis-ui6-midnight.xaml");
+        var controls = Load("/Opsis.UI.Wpf;component/Themes/Controls.xaml");
+        OpsisResourceContract.Validate(palette, OpsisResourceContract.RequiredPalette(true));
+        OpsisResourceContract.Validate(controls, OpsisResourceContract.RequiredControls());
+        MergedDictionaries.Add(palette);
+        MergedDictionaries.Add(controls);
 #else
-        MergedDictionaries.Add(Load("/GearWin;component/Themes/OpsisUI6Midnight.xaml"));
+        var palette = Load("/GearWin;component/Themes/OpsisUI6Midnight.xaml");
+        OpsisResourceContract.Validate(palette, OpsisResourceContract.RequiredPalette(false));
+        MergedDictionaries.Add(palette);
 #endif
     }
 
