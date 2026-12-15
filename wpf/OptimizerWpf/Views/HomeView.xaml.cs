@@ -37,22 +37,39 @@ namespace OptimizerWpf.Views
             ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
         }
 
-        private static void AnimateBar(System.Windows.Controls.ProgressBar bar, double newValue)
+        private static readonly DependencyProperty BarMotionTokenProperty = DependencyProperty.RegisterAttached(
+            "BarMotionToken", typeof(object), typeof(HomeView), new PropertyMetadata(null));
+
+        internal static bool HasBarMotion(ProgressBar bar) => bar.GetValue(BarMotionTokenProperty) != null;
+
+        internal static void StopBarMotion(ProgressBar bar)
         {
-            var property = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
+            bar.ClearValue(BarMotionTokenProperty);
+            bar.BeginAnimation(RangeBase.ValueProperty, null);
+        }
+
+        internal static void AnimateBar(ProgressBar bar, double newValue)
+        {
+            var property = RangeBase.ValueProperty;
             var target = (double)bar.GetAnimationBaseValue(property);
-            if (Math.Abs(target - newValue) < 0.01)
-            {
-                if (!bar.IsVisible || !PerformanceProfileService.Current.AnimationsEnabled)
-                    bar.BeginAnimation(property, null);
-                return;
-            }
+            bool allowed = bar.IsLoaded && bar.IsVisible && bar.IsEnabled && VisualMotion.IsAllowed;
+            if (!allowed) StopBarMotion(bar);
+            if (Math.Abs(target - newValue) < 0.01) return;
+
             var previous = bar.Value;
-            bar.BeginAnimation(property, null);
-            bar.Value = newValue;
-            if (!PerformanceProfileService.Current.AnimationsEnabled || !bar.IsVisible) return;
+            StopBarMotion(bar);
+            bar.SetCurrentValue(property, newValue);
+            if (!allowed) return;
+
+            var token = new object();
+            bar.SetValue(BarMotionTokenProperty, token);
             var anim = new System.Windows.Media.Animation.DoubleAnimation(previous, newValue, TimeSpan.FromMilliseconds(180))
             { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+            anim.Completed += (_, _) =>
+            {
+                // A superseded clock must never clear a newer value transition.
+                if (ReferenceEquals(bar.GetValue(BarMotionTokenProperty), token)) StopBarMotion(bar);
+            };
             bar.BeginAnimation(property, anim);
         }
 
@@ -164,6 +181,7 @@ namespace OptimizerWpf.Views
                 SetLiveSubscriptions(true);
                 _gpuSubscription ??= SharedTelemetryService.SubscribeGpu();
                 _sensorSubscription ??= SensorService.Subscribe();
+                if (!VisualMotion.IsAllowed) ReleaseBarAnimations();
                 _refreshTimer.Interval = TimeSpan.FromSeconds(PollSeconds(
                     PerformanceProfileService.Current.HomeRefreshSeconds, parentWindow.IsActive));
                 if (!_refreshTimer.IsEnabled) _refreshTimer.Start();
@@ -179,6 +197,11 @@ namespace OptimizerWpf.Views
                     System.Threading.Interlocked.Exchange(ref pollingRefreshQueued, 0);
                     UpdatePolling();
                 }));
+            };
+            System.ComponentModel.PropertyChangedEventHandler systemMotionChanged = (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                    e.PropertyName == nameof(SystemParameters.HighContrast)) perfChanged();
             };
             EventHandler windowChanged = (_, _) => UpdatePolling();
             DependencyPropertyChangedEventHandler visibilityChanged = (_, _) => UpdatePolling();
@@ -201,6 +224,7 @@ namespace OptimizerWpf.Views
                 }
                 IsVisibleChanged += visibilityChanged;
                 PerformanceProfileService.Changed += perfChanged;
+                SystemParameters.StaticPropertyChanged += systemMotionChanged;
                 UpdatePolling();
             };
             Unloaded += (_, _) =>
@@ -208,6 +232,7 @@ namespace OptimizerWpf.Views
                 _diskMessageSource?.RemoveHook(DiskDeviceHook);
                 _diskMessageSource = null;
                 PerformanceProfileService.Changed -= perfChanged;
+                SystemParameters.StaticPropertyChanged -= systemMotionChanged;
                 IsVisibleChanged -= visibilityChanged;
                 if (parentWindow != null)
                 {
@@ -268,7 +293,7 @@ namespace OptimizerWpf.Views
         private void ReleaseBarAnimations()
         {
             foreach (var bar in new[] { BarCpu, BarRam, BarGpu, BarDisk })
-                bar.BeginAnimation(RangeBase.ValueProperty, null);
+                StopBarMotion(bar);
         }
 
         private void InitializeVisibleView()
