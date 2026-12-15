@@ -7,6 +7,33 @@ namespace OptimizerWpf.Tests;
 
 public class StartupAndProfileRecoveryTests
 {
+    [Fact]
+    public void StartupTimingRequiresUniqueActiveRegistrationAndProcessObservation()
+    {
+        var baseline = new DateTime(2026, 1, 1, 0, 0, 0);
+        var active = new StartupItem("Example", @"C:\Apps\example.exe", "HKCU", false);
+        var observations = new[] { ("explorer", baseline), ("example", baseline.AddSeconds(3)) };
+        Assert.Equal(TimeSpan.FromSeconds(3), SystemService.MatchStartupObservations(new[] { active }, observations)["Example"]);
+        Assert.Null(SystemService.MatchStartupObservations(new[] { active with { IsDisabled = true } }, observations)["Example"]);
+        Assert.Null(SystemService.MatchStartupObservations(new[] { active, active with { Location = "HKLM", Name = "EXAMPLE" } }, observations)["Example"]);
+        Assert.Null(SystemService.MatchStartupObservations(new[] { active, active with { Name = "Other" } }, observations)["Example"]);
+        Assert.Null(SystemService.MatchStartupObservations(new[] { active }, observations.Append(("example", baseline.AddSeconds(4))))["Example"]);
+        Assert.Null(SystemService.MatchStartupObservations(new[] { active }, observations.Append(("explorer", baseline.AddSeconds(1))))["Example"]);
+    }
+
+    [Theory]
+    [InlineData("example.exe")]
+    [InlineData(@"C:\Program Files\Example\example.exe")]
+    [InlineData(@"C:\Apps\example.cmd")]
+    [InlineData(@"C:\Windows\System32\cmd.exe /c example.exe")]
+    public void AmbiguousOrNonExecutableStartupCommandsHaveNoTiming(string command)
+    {
+        var baseline = new DateTime(2026, 1, 1);
+        var item = new StartupItem("Example", command, "HKCU", false);
+        var observations = new[] { ("explorer", baseline), ("example", baseline.AddSeconds(3)), ("cmd", baseline.AddSeconds(1)) };
+        Assert.Null(SystemService.MatchStartupObservations(new[] { item }, observations)["Example"]);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
