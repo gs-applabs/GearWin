@@ -563,6 +563,63 @@ namespace OptimizerWpf.Services
             return all.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
+        internal sealed record GameInventory(long Files, long Bytes, bool Complete);
+        // Explicit read-only measurement, bounded by entries, time and cancellation.
+        // Partial measurements are lower bounds and must never be shown as exact totals.
+        internal static GameInventory MeasureGameInventory(GameEntry game, System.Threading.CancellationToken ct,
+            int entryLimit = 200000)
+        {
+            long files = 0, bytes = 0;
+            bool complete = true;
+            int visited = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                if (FavoriteKey(game) == null || string.IsNullOrWhiteSpace(game.InstallDir) ||
+                    !Path.IsPathFullyQualified(game.InstallDir)) return new(0, 0, false);
+                var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(game.InstallDir));
+                if (string.Equals(root, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(root)!),
+                    StringComparison.OrdinalIgnoreCase) || !Directory.Exists(root) ||
+                    !MaintenancePaths.IsOrdinaryLocalPath(root)) return new(0, 0, false);
+                var pending = new Stack<string>();
+                pending.Push(root);
+                while (pending.Count > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (clock.Elapsed.TotalSeconds >= 15) return new(files, bytes, false);
+                    var dir = pending.Pop();
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(dir)) { complete = false; continue; }
+                    try
+                    {
+                        foreach (var item in Directory.EnumerateFileSystemEntries(dir))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            if (++visited > entryLimit || clock.Elapsed.TotalSeconds >= 15) return new(files, bytes, false);
+                            try
+                            {
+                                if (!MaintenancePaths.IsWithin(root, item)) { complete = false; continue; }
+                                var attributes = File.GetAttributes(item);
+                                if ((attributes & FileAttributes.ReparsePoint) != 0) { complete = false; continue; }
+                                if ((attributes & FileAttributes.Directory) != 0) { pending.Push(item); continue; }
+                                if (!MaintenancePaths.IsOrdinaryLocalPath(item)) { complete = false; continue; }
+                                var length = new FileInfo(item).Length;
+                                bytes = checked(bytes + length);
+                                files++;
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OverflowException)
+                            { complete = false; }
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { complete = false; }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            { complete = false; }
+            return new(files, bytes, complete);
+        }
+
         // Μέγεθος φακέλου για launchers που δεν το δίνουν στο manifest (GOG/Ubisoft/Xbox) - υπολογίζεται ΜΟΝΟ όταν
         // το ζητήσει ο χρήστης (μπορεί να είναι αργό σε μεγάλα παιχνίδια).
         public static long FolderSize(string dir, System.Threading.CancellationToken ct = default)
