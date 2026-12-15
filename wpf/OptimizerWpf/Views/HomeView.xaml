@@ -46,156 +46,143 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- CPU -->
-                <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "μεγέθυνση εικονιδίων ώστε να χωρούν ακριβώς στα
-                     περιθώρια των πλακιδίων, με τη μπάρα λίγο πάνω από το κάτω περιθώριο, στην ίδια
-                     ευθεία σε όλα τα πλακίδια") - Grid (ΟΧΙ πλέον απλό StackPanel) με 2 σειρές: Row0="*"
-                     (όλο το μεταβλητό περιεχόμενο, στοιβαγμένο από πάνω) + Row1="Auto" (η μπάρα ΜΟΝΗ
-                     της, "καρφωμένη" στο κάτω άκρο). Αφού η εξωτερική Grid.Column="*" ΗΔΗ τεντώνει και
-                     τα 4 πλακίδια στο ίδιο ακριβώς συνολικό ύψος (το ψηλότερο, Disk, καθορίζει το
-                     ύψος όλων), το Row1="Auto" προσγειώνεται ΠΑΝΤΑ στην ίδια απόλυτη θέση Y σε όλα τα
-                     4 πλακίδια - καμία χειροκίνητη μέτρηση/μαντεψιά ύψους χρειάζεται. -->
-                <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardCpu" Grid.Column="0" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="CPU">
+                            <Binding ElementName="TxtCpuTemp" Path="Text"/>
+                            <Binding ElementName="TxtCpuPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Grid MaxWidth="200" Height="130" Margin="0,0,0,8">
-                                <Ellipse Fill="{Binding Foreground, ElementName=BarCpu}" Opacity="0.22" IsHitTestVisible="False">
-                                    <Ellipse.OpacityMask>
-                                        <RadialGradientBrush>
-                                            <GradientStop Color="White" Offset="0"/>
-                                            <GradientStop Color="Transparent" Offset="1"/>
-                                        </RadialGradientBrush>
-                                    </Ellipse.OpacityMask>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Border Grid.RowSpan="4" Margin="-4" Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertTint}"/>
+                        <TextBlock Grid.Row="0" Text="CPU" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarCpu}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
                                 </Ellipse>
-                                <Image Source="/GearWin;component/Assets/cpu-icon.png" MaxWidth="200" Height="130" Stretch="Uniform"/>
+                                <Image Source="/GearWin;component/Assets/cpu-icon.png" Stretch="Uniform"/>
                             </Grid>
-                            <TextBlock Text="CPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "το εμφανιζόμενο ποσοστό να είναι πάνω από
-                                 την μπάρα και κάτω από τη θερμοκρασία") - η θερμοκρασία μετακινήθηκε πριν
-                                 το ποσοστό σε ΟΛΑ τα πλακίδια (πρώην ήταν ποσοστό->θερμοκρασία). -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtCpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtCpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarCpu" Grid.Row="1" Height="8" MaxWidth="166" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}" Minimum="0" Maximum="100" Foreground="#FF2196F3" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><Border/></Grid>
+                        <ProgressBar x:Name="BarCpu" Grid.Row="3" Height="8" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}" Minimum="0" Maximum="100" Foreground="#FF2196F3" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
                     </Grid>
                 </Border>
 
-                <!-- RAM -->
-                <Border Grid.Column="4" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardRam" Grid.Column="4" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="RAM">
+                            <Binding ElementName="TxtRamTemp" Path="Text"/>
+                            <Binding ElementName="TxtRamPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "το εικονίδιο της RAM κόβεται") - το UniformToFill
-                                 έκοβε τις άκρες της εικόνας (πολύ διαφορετική αναλογία διαστάσεων από την
-                                 πηγή). Uniform δείχνει ΟΛΗ την εικόνα χωρίς περικοπή. -->
-                            <Grid MaxWidth="200" Height="130" Margin="0,0,0,8">
-                                <Ellipse Fill="{Binding Foreground, ElementName=BarRam}" Opacity="0.22" IsHitTestVisible="False">
-                                    <Ellipse.OpacityMask>
-                                        <RadialGradientBrush>
-                                            <GradientStop Color="White" Offset="0"/>
-                                            <GradientStop Color="Transparent" Offset="1"/>
-                                        </RadialGradientBrush>
-                                    </Ellipse.OpacityMask>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Border Grid.RowSpan="4" Margin="-4" Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertTint}"/>
+                        <TextBlock Grid.Row="0" Text="RAM" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarRam}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
                                 </Ellipse>
-                                <Border MaxWidth="200" Height="130" CornerRadius="4" ClipToBounds="True">
                                 <Image Source="/GearWin;component/Assets/ram-icon.png" Stretch="Uniform"/>
-                            </Border>
                             </Grid>
-                            <TextBlock Text="RAM" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtRamPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtRamPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtRamDetail" Text="-- / -- GB" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarRam" Grid.Row="1" Height="8" MaxWidth="166" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}" Minimum="0" Maximum="100" Foreground="#FF4CAF50" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><TextBlock x:Name="TxtRamDetail" Text="-- / -- GB" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/></Grid>
+                        <ProgressBar x:Name="BarRam" Grid.Row="3" Height="8" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}" Minimum="0" Maximum="100" Foreground="#FF4CAF50" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
                     </Grid>
                 </Border>
 
-                <!-- Disk - βελάκια αριστερά/δεξιά στα άκρα του πλακιδίου για εναλλαγή δίσκου· το
-                     εικονίδιο/χρώμα αλλάζει ανάλογα με τον τύπο (HDD/SSD/USB) μέσω του
-                     UpdateDiskIconAsync στο code-behind, το οποίο τραβάει ΚΑΙ τη μάρκα/περιγραφή
-                     (TxtDriveModel, ρητό αίτημα χρήστη) ΚΑΙ τη θερμοκρασία (αν υπάρχει). -->
-                <Border Grid.Column="6" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardDisk" Grid.Column="6" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="Disk">
+                            <Binding ElementName="TxtDiskTemp" Path="Text"/>
+                            <Binding ElementName="TxtDiskPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Grid MaxWidth="200" Height="130" Margin="0,0,0,8">
-                                <Ellipse Fill="{Binding Foreground, ElementName=BarDisk}" Opacity="0.22" IsHitTestVisible="False">
-                                    <Ellipse.OpacityMask>
-                                        <RadialGradientBrush>
-                                            <GradientStop Color="White" Offset="0"/>
-                                            <GradientStop Color="Transparent" Offset="1"/>
-                                        </RadialGradientBrush>
-                                    </Ellipse.OpacityMask>
-                                </Ellipse>
-                                <Image x:Name="ImgDiskIcon" Source="/GearWin;component/Assets/disk-icon.png" MaxWidth="200" Height="130" Stretch="Uniform"/>
-                            </Grid>
-                            <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "το όνομα και το είδος του δίσκου δίπλα από
-                                 το γράμμα του δίσκου για εξοικονόμηση γραμμών" + "στοίχισε το γράμμα με
-                                 το είδος & την περιγραφή βάλε την μετά το γράμμα δίσκου") - "C:"/"NVMe"/
-                                 περιγραφή (μοντέλο) ήταν πριν σε 3 ξεχωριστές γραμμές, τώρα όλα μαζί σε
-                                 ένα WrapPanel (τυλίγει σε 2η γραμμή αν δεν χωράει, ΔΕΝ κόβεται) - ρητό
-                                 VerticalAlignment="Center" και στα 3 ώστε να ευθυγραμμίζονται σωστά
-                                 παρά τα διαφορετικά μεγέθη γραμματοσειράς. -->
-                            <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,4">
-                                <TextBlock x:Name="TxtDriveLabel" Text="C:" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtDriveKind" Text="" Style="{StaticResource SubTextStyle}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtDriveModel" Text="" Style="{StaticResource SubTextStyle}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="10"/>
-                            </WrapPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Border Grid.RowSpan="4" Margin="-4" Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertTint}"/>
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button x:Name="BtnDrivePrev" Padding="0" Content="&#x2039;" FontSize="18" FontWeight="Bold" Width="24" Height="36" Style="{StaticResource FlatButtonStyle}" Click="BtnDrivePrev_Click" AutomationProperties.Name="{tr:Tr Home_PrevDriveAuto}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+                                <TextBlock x:Name="TxtDriveLabel" Text="C:" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="TxtDriveKind" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtDiskPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtDiskDetail" Text="-- GB ελεύθερα από -- GB" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarDisk" Grid.Row="1" Height="8" MaxWidth="166" AutomationProperties.Name="{Binding Text, ElementName=TxtDriveLabel}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}" Minimum="0" Maximum="100" Foreground="#FFFF9800" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
-                        <!-- ΝΕΟ - roadmap "Έλεγχος προσβασιμότητας" - κουμπιά-μόνο-εικονίδιο χωρίς
-                             AutomationProperties.Name δεν παράγουν προσβάσιμο όνομα για screen readers. -->
-                        <Button x:Name="BtnDrivePrev" Padding="0" Grid.RowSpan="2" Content="&#x2039;" FontSize="18" FontWeight="Bold" Width="24" Height="36"
-                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,20,0,0" Style="{StaticResource FlatButtonStyle}" Click="BtnDrivePrev_Click"
-                                AutomationProperties.Name="{tr:Tr Home_PrevDriveAuto}"/>
-                        <Button x:Name="BtnDriveNext" Padding="0" Grid.RowSpan="2" Content="&#x203A;" FontSize="18" FontWeight="Bold" Width="24" Height="36"
-                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,0,0" Style="{StaticResource FlatButtonStyle}" Click="BtnDriveNext_Click"
-                                AutomationProperties.Name="{tr:Tr Home_NextDriveAuto}"/>
+                            <Button x:Name="BtnDriveNext" Grid.Column="2" Padding="0" Content="&#x203A;" FontSize="18" FontWeight="Bold" Width="24" Height="36" Style="{StaticResource FlatButtonStyle}" Click="BtnDriveNext_Click" AutomationProperties.Name="{tr:Tr Home_NextDriveAuto}"/>
+                        </Grid>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarDisk}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
+                                </Ellipse>
+                                <Image x:Name="ImgDiskIcon" Source="/GearWin;component/Assets/disk-icon.png" Stretch="Uniform"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtDiskPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><StackPanel Margin="0,5,0,0"><TextBlock x:Name="TxtDriveModel" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="10"/><TextBlock x:Name="TxtDiskDetail" Text="—" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+                        <ProgressBar x:Name="BarDisk" Grid.Row="3" Height="8" AutomationProperties.Name="{Binding Text, ElementName=TxtDriveLabel}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}" Minimum="0" Maximum="100" Foreground="#FFFF9800" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
                     </Grid>
                 </Border>
 
-                <!-- GPU (νέο, ρητό αίτημα χρήστη) - όνομα/χρήση μέσω GpuInfoService (ενσωματωμένη
-                     κατηγορία μετρητών "GPU Engine", καμία vendor εξάρτηση), θερμοκρασία μέσω
-                     SensorService (LibreHardwareMonitorLib - βλ. HANDOFF.md) - δείχνει "—" αν το
-                     hardware/driver δεν την εκθέτει, ΠΟΤΕ ψευδή τιμή. Σειρά πλακιδίων CPU/GPU/RAM/
-                     Disk (ρητό αίτημα χρήστη) - Grid.Column="2", όχι πλέον τελευταίο. -->
-                <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardGpu" Grid.Column="2" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="GPU">
+                            <Binding ElementName="TxtGpuTemp" Path="Text"/>
+                            <Binding ElementName="TxtGpuPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Grid MaxWidth="200" Height="130" Margin="0,0,0,8">
-                                <Ellipse Fill="{Binding Foreground, ElementName=BarGpu}" Opacity="0.22" IsHitTestVisible="False">
-                                    <Ellipse.OpacityMask>
-                                        <RadialGradientBrush>
-                                            <GradientStop Color="White" Offset="0"/>
-                                            <GradientStop Color="Transparent" Offset="1"/>
-                                        </RadialGradientBrush>
-                                    </Ellipse.OpacityMask>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Border Grid.RowSpan="4" Margin="-4" Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertTint}"/>
+                        <TextBlock Grid.Row="0" Text="GPU" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarGpu}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
                                 </Ellipse>
-                                <Image Source="/GearWin;component/Assets/gpu-icon.png" MaxWidth="200" Height="130" Stretch="Uniform"/>
+                                <Image Source="/GearWin;component/Assets/gpu-icon.png" Stretch="Uniform"/>
                             </Grid>
-                            <TextBlock Text="GPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtGpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtGpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtGpuName" Text="" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" FontSize="10"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarGpu" Grid.Row="1" Height="8" MaxWidth="166" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}" Minimum="0" Maximum="100" Foreground="#FF9C27B0" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><TextBlock x:Name="TxtGpuName" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="10" Margin="0,5,0,0"/></Grid>
+                        <ProgressBar x:Name="BarGpu" Grid.Row="3" Height="8" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}" Minimum="0" Maximum="100" Foreground="#FF9C27B0" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
                     </Grid>
                 </Border>
             </Grid>
