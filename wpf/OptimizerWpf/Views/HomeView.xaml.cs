@@ -28,6 +28,14 @@ namespace OptimizerWpf.Views
             if (!string.Equals(block.Text, value, StringComparison.Ordinal)) block.Text = value;
         }
 
+        private void ClearHardwareTrends()
+        {
+            TrendCpu.Clear();
+            TrendGpu.Clear();
+            TrendRam.Clear();
+            TrendDisk.Clear();
+        }
+
         private static void AnimateBar(System.Windows.Controls.ProgressBar bar, double newValue)
         {
             var property = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
@@ -136,6 +144,7 @@ namespace OptimizerWpf.Views
                     _diskRefreshTimer.Stop();
                     ResetNetworkGraph();
                     ReleaseBarAnimations();
+                    ClearHardwareTrends();
                     DisposeCounters();
                     SetLiveSubscriptions(false);
                     return;
@@ -223,6 +232,7 @@ namespace OptimizerWpf.Views
                 _diskRefreshTimer.Tick -= DiskRefreshTick;
                 ResetNetworkGraph();
                 ReleaseBarAnimations();
+                    ClearHardwareTrends();
                 DisposeCounters();
                 SetLiveSubscriptions(false);
                 // SOS PASS14: retire the exact two immutable row presentations
@@ -580,6 +590,7 @@ namespace OptimizerWpf.Views
                 if (_unloaded || !IsVisible || !ReferenceEquals(subscription, _gpuSubscription)) return;
                 SetMetricText(TxtGpuPercent, value.HasValue ? $"{value}%" : "—");
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
+                TrendGpu.Push(value);
             }
             catch { }
             finally { _gpuReading = false; }
@@ -797,6 +808,7 @@ namespace OptimizerWpf.Views
 
         private void MarkDiskTopologyChanged()
         {
+            ClearHardwareTrends();
             HomeDiskMetadataService.InvalidateTopology();
             _diskSelectionGeneration++;
             _diskIconIncompleteRetries = 0;
@@ -852,6 +864,7 @@ namespace OptimizerWpf.Views
 
         private void ResetDiskPresentation()
         {
+            TrendDisk.Clear();
             TxtDriveModel.Text = "";
             TxtDriveKind.Text = "?";
             TxtDiskTemp.Text = "—";
@@ -1006,7 +1019,9 @@ namespace OptimizerWpf.Views
                 var value = (int)Math.Round(cpu);
                 SetMetricText(TxtCpuPercent, $"{value}%");
                 AnimateBar(BarCpu, value);
+                TrendCpu.Push(value);
             }
+            else { SetMetricText(TxtCpuPercent, "—"); TrendCpu.Push(null); }
 
             if (NativeMethods.GlobalMemoryStatusEx(out var memStatus))
             {
@@ -1015,8 +1030,10 @@ namespace OptimizerWpf.Views
                 var pct = (int)memStatus.dwMemoryLoad; // already an integer 0-100 percentage
                 SetMetricText(TxtRamPercent, $"{pct}%");
                 AnimateBar(BarRam, pct);
+                TrendRam.Push(pct);
                 SetMetricText(TxtRamDetail, $"{usedGb:0.0} / {totalGb:0.0} GB");
             }
+            else { SetMetricText(TxtRamPercent, "—"); TrendRam.Push(null); }
 
             _ = RefreshSharedGpuAsync();
         }
@@ -1057,6 +1074,7 @@ namespace OptimizerWpf.Views
                     var freeGb = sample.Free / 1073741824.0;
                     TxtDiskPercent.Text = $"{usedPct}%";
                     AnimateBar(BarDisk, usedPct);
+                    TrendDisk.Push(usedPct);
                     TxtDiskDetail.Text = $"{freeGb:0.0} GB {LanguageService.T("Sys_DrivesFreeOf")} {totalGb:0.0} GB";
                     return;
                 }
@@ -1389,6 +1407,67 @@ namespace OptimizerWpf.Views
 
     // Presentation-only severity from the readings already shown on the card.
     // These are advisory display thresholds, not device-specific safety limits.
+    // Bounded presentation history, fed by the existing metric refreshes only.
+    // Unknown samples are gaps, never zeroes; no timer, sensor or persistence.
+    public sealed class HardwareSparkline : FrameworkElement
+    {
+        internal const int Capacity = 24;
+        private readonly Queue<int?> _samples = new();
+        internal int SampleCount => _samples.Count;
+        internal static int? Normalize(int? value) => value is >= 0 and <= 100 ? value : null;
+
+        public static readonly DependencyProperty LineBrushProperty =
+            DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public Brush LineBrush
+        {
+            get => (Brush)GetValue(LineBrushProperty);
+            set => SetValue(LineBrushProperty, value);
+        }
+
+        internal void Push(int? value)
+        {
+            if (!IsVisible) return;
+            if (_samples.Count == Capacity) _samples.Dequeue();
+            _samples.Enqueue(Normalize(value));
+            InvalidateVisual();
+        }
+
+        internal void Clear()
+        {
+            if (_samples.Count == 0) return;
+            _samples.Clear();
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if (ActualWidth <= 4 || ActualHeight <= 4 || LineBrush == null) return;
+            var pen = new Pen(LineBrush, 1.7);
+            var baseline = new Pen(LineBrush, 0.6);
+            dc.PushOpacity(0.18);
+            dc.DrawLine(baseline, new Point(2, ActualHeight - 2), new Point(ActualWidth - 2, ActualHeight - 2));
+            dc.Pop();
+            Point? previous = null;
+            int index = Capacity - _samples.Count;
+            foreach (var sample in _samples)
+            {
+                if (sample is int value)
+                {
+                    var point = new Point(2 + (ActualWidth - 4) * index / (Capacity - 1),
+                        2 + (ActualHeight - 4) * (1 - value / 100.0));
+                    if (previous is Point last) dc.DrawLine(pen, last, point);
+                    else dc.DrawEllipse(LineBrush, null, point, 1.5, 1.5);
+                    previous = point;
+                }
+                else previous = null;
+                index++;
+            }
+        }
+    }
+
     public sealed class HardwareCardSeverityConverter : System.Windows.Data.IMultiValueConverter
     {
         private static int? Read(object? value, string suffix)
