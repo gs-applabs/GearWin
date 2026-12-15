@@ -263,28 +263,67 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private bool _serviceWorking;
+
+        private void SetServiceWorking(bool working)
+        {
+            _serviceWorking = working;
+            BtnRefreshServices.IsEnabled = ListServices.IsEnabled = !working;
+        }
+
+        private async System.Threading.Tasks.Task ReadServiceRowsAsync()
+        {
+            // Clear stale rows on a failed read, so no uncertain toggle remains available.
+            _services.Clear();
+            TxtServiceInventoryStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
+            try
+            {
+                var rows = await SystemService.LoadServicesAsync();
+                foreach (var item in rows) _services.Add(new ServiceRowVm(item));
+                TxtServiceInventoryStatus.Text = $"{LanguageService.T("System_Services")}: {rows.Count:N0}";
+            }
+            catch (Exception ex)
+            {
+                TxtServiceInventoryStatus.Text = UserError.Text(ex);
+                System.Diagnostics.Trace.TraceWarning("Service inventory: " + ex.GetType().Name);
+            }
+        }
+
         private async System.Threading.Tasks.Task LoadServicesAsync()
         {
-            _services.Clear();
-            foreach (var s in await SystemService.LoadServicesAsync()) _services.Add(new ServiceRowVm(s));
+            if (_serviceWorking) return;
+            SetServiceWorking(true);
+            try { await ReadServiceRowsAsync(); }
+            finally { SetServiceWorking(false); }
         }
 
         private async void BtnRefreshServices_Click(object sender, RoutedEventArgs e) => await LoadServicesAsync();
 
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
+            if (sender is not ToggleButton { Tag: ServiceRowVm row } || _serviceWorking ||
+                !row.Service.CanChangeStartMode) return;
+            bool requestedRestore = row.IsAutomatic;
+            SetServiceWorking(true);
             using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_UpdatingServicePrefix"), StatusService.Part.Literal(row.Service.DisplayName), StatusService.Part.Literal("..."));
             bool ok = false;
             try
             {
-                ok = row.IsAutomatic
+                ok = requestedRestore
                     ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
                     : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
-            finally { busy.EndKey(ok ? "Sys_Completed" : "Sys_ServiceChangeFailed"); }
-            if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            finally
+            {
+                try { await ReadServiceRowsAsync(); }
+                finally
+                {
+                    SetServiceWorking(false);
+                    busy.EndKey(ok ? "Sys_Completed" : "Sys_ServiceChangeFailed");
+                }
+            }
+            if (!ok && IsLoaded) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private System.Threading.CancellationTokenSource? _benchmarkWork;
