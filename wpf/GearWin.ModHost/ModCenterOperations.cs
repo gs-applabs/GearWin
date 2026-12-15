@@ -65,7 +65,9 @@ internal static class ModCenterOperations
             var switched = request.Action == "switch"
                 ? ModVersionSwitch.Switch(game, a[3], a[4], registry, a[6], a[7], ct)
                 : ModVersionSwitch.Recover(game, a[3], a[4], registry, a[6], a[7], ct);
-            return new(switched.State, switched.Matches, a[7]);
+            string reference = switched.State is "RecoveredOldActive" or "PreviousVersionRestored" or "PreviousVersionRetained"
+                ? a[6] : switched.State == "RecoveryRequired" ? a[6] + " / " + a[7] : a[7];
+            return new(switched.State, switched.Matches, reference);
         }
         if (request.Action == "install")
         {
