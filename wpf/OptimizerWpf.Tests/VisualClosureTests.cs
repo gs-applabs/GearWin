@@ -21,6 +21,7 @@ public class VisualClosureTests
     [InlineData("HomeView.xaml")]
     [InlineData("PcManagerHomeView.xaml")]
     [InlineData("HealthView.xaml")]
+    [InlineData("HealthCheckWindow.xaml")]
     [InlineData("RecoveryCards.xaml")]
     [InlineData("ReportsCard.xaml")]
     [InlineData("SystemView.xaml")]
@@ -72,6 +73,14 @@ public class VisualClosureTests
     [InlineData(3840, 4)]
     public void HardwareCardsChooseReadableResponsiveColumns(double width, int expected) =>
         Assert.Equal(expected, HomeView.HardwareColumnsFor(width));
+
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(899, true)]
+    [InlineData(900, false)]
+    [InlineData(1600, false)]
+    public void HealthHeadersKeepActionsBelowLongLabelsAtCompactWidths(double width, bool expected) =>
+        Assert.Equal(expected, HealthCheckWindow.CompactHeaderFor(width));
 
     [Fact]
     public void HardwareGridDeclaresAllResponsiveRowsAndColumns()
