@@ -452,14 +452,18 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
-        private void BtnKillProcess_Click(object sender, RoutedEventArgs e)
+        private async void BtnKillProcess_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: ProcessRowVm row }) return;
+            if (sender is not Button { Tag: ProcessRowVm row } button || !row.CanKill) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Sys_KillConfirmPrefix")}{row.Row.Name}{LanguageService.T("Sys_KillConfirmMid")}{row.Row.Pid}{LanguageService.T("Sys_KillConfirmSuffix")}",
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): σιωπηλό no-op σε αποτυχία.
-            if (SystemService.KillProcess(row.Row.Pid, row.Row.Name)) _processes.Remove(row);
-            else ThemedMessageBox.Show($"{LanguageService.T("Sys_KillFailedPrefix")}{row.Row.Name}{LanguageService.T("Sys_KillConfirmMid")}{row.Row.Pid}{LanguageService.T("Sys_KillFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+            button.IsEnabled = false;
+            bool terminated = false;
+            try { terminated = await System.Threading.Tasks.Task.Run(() => SystemService.TerminateObservedProcess(row.Row)); }
+            finally { button.IsEnabled = true; }
+            await LoadProcessesAsync();
+            if (!terminated && IsLoaded) ThemedMessageBox.Show($"{LanguageService.T("Sys_KillFailedPrefix")}{row.Row.Name}{LanguageService.T("Sys_KillConfirmMid")}{row.Row.Pid}{LanguageService.T("Sys_KillFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         private System.Threading.CancellationTokenSource? _duplicateScan;
@@ -944,7 +948,15 @@ namespace OptimizerWpf.Views
     {
         public string Name => Row.Name;
         public double WorkingSetMb => Row.WorkingSetMb;
-        public bool CanKill => !Row.IsCritical;
+        public bool CanKill => Row.CanTerminate && !Row.IsCritical;
+        public string IdentityEvidence => $"PID {Row.Pid} · {LanguageService.T("ProcessEvidence_Session")}: " +
+            (Row.SessionId?.ToString() ?? LanguageService.T("Opt_Unknown")) + " · " +
+            LanguageService.T("ProcessEvidence_Started") + ": " +
+            (Row.StartedUtc?.ToLocalTime().ToString("g") ?? LanguageService.T("Opt_Unknown"));
+        public string ResourceEvidence => LanguageService.T("ProcessEvidence_Private") + ": " +
+            (Row.PrivateMemoryMb is double mb ? $"{mb:N1} MiB" : LanguageService.T("Opt_Unknown")) +
+            " · " + LanguageService.T("ProcessEvidence_Cpu") + ": " +
+            (Row.CpuTime is TimeSpan cpu ? $"{cpu.TotalSeconds:N1} s" : LanguageService.T("Opt_Unknown"));
         // ΝΕΟ - roadmap "Ιστορικό χρήσης πόρων".
         public string MemoryTrend => ProcessHistoryService.GetSparkline(Row.Name);
     }
