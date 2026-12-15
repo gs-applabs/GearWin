@@ -117,7 +117,7 @@
             </DataTemplate.Triggers>
         </DataTemplate>
         <DataTemplate x:Key="GameProviderGroupTemplate">
-            <StackPanel>
+            <StackPanel x:Name="ProviderGroupRoot">
                 <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                           Visibility="{Binding ProviderVisibility}" DisplayMemberPath="ProviderChoice"
                           AutomationProperties.Name="{tr:Tr Games_FilterAll}" MinHeight="36" MaxWidth="420" Margin="4,4,4,6"
@@ -125,6 +125,11 @@
                 <ContentControl Content="{Binding Selected}" ContentTemplate="{StaticResource GameRowTemplate}"
                                 HorizontalContentAlignment="Stretch" Focusable="False"/>
             </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                    <Setter TargetName="ProviderGroupRoot" Property="Width" Value="228"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
         <ItemsPanelTemplate x:Key="GameGridPanel"><WrapPanel/></ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="GameListPanel"><StackPanel/></ItemsPanelTemplate>
