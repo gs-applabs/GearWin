@@ -26,6 +26,30 @@ public class PageFileAndGroupRollbackTests
     }
 
     [Fact]
+    public void RuntimePageFileUsageUsesObservedBytesAndSeparatePeak()
+    {
+        var row = PageFileStatus.ParseUsage(@"C:\pagefile.sys", 4096u, 1024u, 2048u, false);
+        Assert.NotNull(row);
+        Assert.Equal(25d, row!.Percent);
+        Assert.Equal(2048u, row.Peak);
+        Assert.False(row.Temporary);
+        var zero = PageFileStatus.ParseUsage(@"D:\pagefile.sys", 0u, 0u, 0u, true);
+        Assert.NotNull(zero);
+        Assert.Null(zero!.Percent);
+        Assert.True(zero.Temporary);
+    }
+
+    [Fact]
+    public void RuntimePageFileRejectsMissingOrInconsistentObservations()
+    {
+        Assert.Null(PageFileStatus.ParseUsage(null, 10u, 2u, 4u, false));
+        Assert.Null(PageFileStatus.ParseUsage("file", null, 2u, 4u, false));
+        Assert.Null(PageFileStatus.ParseUsage("file", 10u, 11u, 12u, false));
+        Assert.Null(PageFileStatus.ParseUsage("file", 10u, 4u, 3u, false));
+        Assert.Null(PageFileStatus.ParseUsage("file", 10u, 2u, 4u, null));
+    }
+
+    [Fact]
     public void AFailedMemberRollsBackOnlyWhatThisCallChanged()
     {
         var journals = new HashSet<int> { 1 }; // member 1 was already owned before the call
