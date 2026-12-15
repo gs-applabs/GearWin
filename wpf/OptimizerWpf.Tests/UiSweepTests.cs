@@ -425,6 +425,68 @@ namespace OptimizerWpf.Tests
 
                     where = "MOBO artwork and semantic action native matrix";
                     BoardVisualNativeAudit.Run(window, output, failures, Pump);
+                    where = "Native skin selection cards and password dialogs";
+                    var dialogStartDark = ThemeManager.IsDarkMode;
+                    try
+                    {
+                        for (int palette = 0; palette < 2; palette++)
+                        {
+                            if (palette == 1) ThemeManager.ToggleLightDark();
+                            var mode = ThemeManager.IsDarkMode ? "dark" : "light";
+                            var appearance = new AppearanceSettingsWindow(1) { Owner = window, Width = 560, Height = 680, ShowInTaskbar = false };
+                            try
+                            {
+                                appearance.Show();
+                                Pump(100);
+                                var names = new[] { "RadioSkinClassic", "RadioSkinPcManager", "RadioSkinWindowsClassic", "RadioSkinSettings11", "RadioSkinGamingHub", "RadioSkinOfficeRibbon" };
+                                var cards = names.Select(n => appearance.FindName(n) as RadioButton).ToArray();
+                                if (cards.Any(c => c == null) || cards.Count(c => c?.IsChecked == true) != 1)
+                                    failures.Add($"Skin cards {mode}: missing choices or invalid selected state");
+                                if (cards[0] != null)
+                                {
+                                    cards[0]!.BringIntoView();
+                                    Pump(80);
+                                }
+                                appearance.UpdateLayout();
+                                foreach (var card in cards)
+                                {
+                                    if (card == null) continue;
+                                    card.ApplyTemplate();
+                                    if (card.Template.FindName("Chrome", card) is not Border ||
+                                        card.Template.FindName("SelectedDot", card) is not System.Windows.Shapes.Ellipse dot ||
+                                        (dot.Visibility == Visibility.Visible) != (card.IsChecked == true) ||
+                                        card.ActualHeight < 42)
+                                        failures.Add($"Skin card {mode}: {card.Name} has incorrect visual state or size");
+                                }
+                                Save(appearance, Path.Combine(output, $"r4-skin-cards-{mode}.png"));
+                            }
+                            finally { appearance.Close(); }
+                            // Modeless, empty dummy fields; do not invoke validation or persistence.
+                            var password = new PasswordPromptDialog("GearWin", "Password", _ => "Fixture", "Confirm password")
+                                { Owner = window, ShowInTaskbar = false };
+                            try
+                            {
+                                password.Show();
+                                Pump(80);
+                                password.UpdateLayout();
+                                foreach (var (field, label) in new[] { ("Pwd1", "TxtPrompt"), ("Pwd2", "TxtPrompt2") })
+                                {
+                                    if (password.FindName(field) is not PasswordBox box || box.ActualHeight < 38 ||
+                                        System.Windows.Automation.AutomationProperties.GetLabeledBy(box) != password.FindName(label) ||
+                                        box.Password.Length != 0)
+                                        failures.Add($"Password dialog {mode}: invalid empty field layout or accessible label ({field})");
+                                }
+                                Save(password, Path.Combine(output, $"r4-password-dialog-{mode}.png"));
+                            }
+                            finally { password.Close(); window.Activate(); }
+                        }
+                    }
+                    finally
+                    {
+                        if (ThemeManager.IsDarkMode != dialogStartDark) ThemeManager.ToggleLightDark();
+                        window.Activate();
+                    }
+
                     Console.WriteLine($"Native dashboard density checks={densityChecks}");
                     if (densityChecks < SkinCatalog.All.Count * 2 * 2) failures.Add("Incomplete native dashboard density coverage");
                     where = "UWP read-only inventory and selection";
