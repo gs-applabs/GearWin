@@ -23,6 +23,12 @@ internal sealed class ModCenterWindow : Window
     private readonly ProgressBar _progress = new() { Height = 14, Minimum = 0, Maximum = 100 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ListBox _history = new() { MinHeight = 100, MaxHeight = 200 };
+    private readonly ModDownloadQueue _queue = new();
+    private readonly ListBox _queueList = new() { MinHeight = 60, MaxHeight = 150 };
+    private readonly TextBlock _queueSummary = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _enqueue = new();
+    private readonly Button _runQueue = new();
+    private readonly Button _clearQueue = new();
     private CancellationTokenSource? _work;
     private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore"];
     private string T(string en, string el) => _el ? el : en;
@@ -93,6 +99,25 @@ internal sealed class ModCenterWindow : Window
         root.Children.Add(_status);
         root.Children.Add(new TextBlock { Text = T("Session history", "Ιστορικό συνεδρίας"), FontWeight = FontWeights.SemiBold });
         root.Children.Add(_history);
+        root.Children.Add(new TextBlock { Text = T("Pending downloads", "Εκκρεμείς λήψεις"),
+            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
+        root.Children.Add(_queueSummary);
+        root.Children.Add(_queueList);
+        var queueButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        _enqueue.Content = T("Add current download", "Προσθήκη τρέχουσας λήψης");
+        _runQueue.Content = T("Run download queue", "Εκτέλεση ουράς λήψεων");
+        _clearQueue.Content = T("Clear pending", "Εκκαθάριση εκκρεμών");
+        foreach (var b in new[] { _enqueue, _runQueue, _clearQueue })
+        {
+            b.Padding = new Thickness(12, 6, 12, 6);
+            b.Margin = new Thickness(0, 0, 8, 4);
+            queueButtons.Children.Add(b);
+        }
+        _enqueue.Click += (_, _) => EnqueueDownload();
+        _runQueue.Click += async (_, _) => await RunQueue();
+        _clearQueue.Click += (_, _) => { if (_work == null) { _queue.Clear(); RefreshQueue(); } };
+        root.Children.Add(queueButtons);
+        RefreshQueue();
         Closing += (_, e) =>
         {
             if (_work == null) return;
@@ -110,6 +135,7 @@ internal sealed class ModCenterWindow : Window
         _inputs.Clear();
         if (_actions.SelectedIndex < 0) return;
         string action = Commands[_actions.SelectedIndex];
+        RefreshQueue();
         (string En, string El, string Kind)[] labels = action == "download"
             ? [("Approved HTTPS host", "Εγκεκριμένος HTTPS host", ""), ("HTTPS package URL", "HTTPS URL πακέτου", ""),
                ("Expected SHA-256", "Αναμενόμενο SHA-256", ""), ("Expected bytes", "Αναμενόμενα bytes", ""),
@@ -174,6 +200,7 @@ internal sealed class ModCenterWindow : Window
         _work = cts;
         _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = false;
         _cancel.IsEnabled = true;
+        RefreshQueue();
         _progress.Value = 0;
         _progress.IsIndeterminate = true;
         _status.Text = T("Working…", "Εκτέλεση…");
@@ -207,6 +234,94 @@ internal sealed class ModCenterWindow : Window
             _work = null;
             _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = true;
             _cancel.IsEnabled = false;
+            RefreshQueue();
         }
+    }
+
+    private void RefreshQueue()
+    {
+        _queueList.ItemsSource = _queue.Pending.Select(x =>
+            $"{x.Package.Id} · {x.Package.Version} · {x.Host} · {x.Package.Bytes:N0} bytes").ToArray();
+        _queueSummary.Text = $"{_queue.Pending.Count} / {ModDownloadQueue.MaxItems} · {_queue.Bytes:N0} bytes";
+        _enqueue.IsEnabled = _work == null && _actions.SelectedIndex == 1;
+        _runQueue.IsEnabled = _clearQueue.IsEnabled = _work == null && _queue.Pending.Count > 0;
+    }
+
+    private void EnqueueDownload()
+    {
+        if (_work != null || _actions.SelectedIndex != 1) return;
+        try
+        {
+            var item = ModCenterOperations.CreateDownloadItem(_inputs.Select(x => x.Text.Trim()).ToArray());
+            if (MessageBox.Show(this, T("Confirm the source, expected SHA-256 and cache for this queued download.",
+                "Επιβεβαιώστε την πηγή, το αναμενόμενο SHA-256 και τον φάκελο cache για αυτή τη λήψη.") +
+                $"\n\n{item.Host}\n{item.Package.Sha256}\n{item.Cache}", Title,
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            _queue.Enqueue(item);
+            RefreshQueue();
+        }
+        catch (Exception ex) { _status.Text = T("Queue entry rejected: ", "Απορρίφθηκε η καταχώριση: ") + ex.GetType().Name; }
+    }
+
+    private async Task RunQueue()
+    {
+        if (_work != null || _queue.Pending.Count == 0) return;
+        if (MessageBox.Show(this, T("Run pending downloads sequentially? Stop on the first failure. No automatic installation.",
+            "Εκτέλεση εκκρεμών λήψεων διαδοχικά; Διακοπή στην πρώτη αποτυχία. Χωρίς αυτόματη εγκατάσταση."),
+            Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        using var cts = new CancellationTokenSource();
+        _work = cts;
+        _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = false;
+        _cancel.IsEnabled = true;
+        RefreshQueue();
+        var total = _queue.Bytes;
+        long completed = 0;
+        try
+        {
+            while (_queue.Pending.Count > 0)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                var item = _queue.Pending[0];
+                var before = completed;
+                _progress.IsIndeterminate = true;
+                _status.Text = item.Package.Id + " · " + T("Downloading…", "Λήψη…");
+                var progress = new Progress<ModPackageDownloader.Transfer>(p =>
+                {
+                    if (!ReferenceEquals(_work, cts) || _queue.Pending.Count == 0 ||
+                        !ReferenceEquals(_queue.Pending[0], item)) return;
+                    _progress.IsIndeterminate = p.Received == p.Total;
+                    _progress.Value = Math.Clamp(100d * (before + p.Received) / total, 0, 100);
+                    _status.Text = $"{item.Package.Id} · {p.Received:N0}/{p.Total:N0} bytes · {_progress.Value:N0}%";
+                    if (p.Received == p.Total)
+                        _status.Text = item.Package.Id + " · " + T("Verifying package…", "Έλεγχος πακέτου…");
+                });
+                var result = await Task.Run(() => ModCenterOperations.DownloadAsync(item, progress, cts.Token), cts.Token);
+                if (!result.Matches || !_queue.RemoveFirst(item)) throw new IOException("Queue result mismatch.");
+                completed += item.Package.Bytes;
+                _progress.IsIndeterminate = false;
+                _progress.Value = 100d * completed / total;
+                AddHistory($"download · {item.Package.Id} · {result.State} · {result.Reference}");
+                RefreshQueue();
+            }
+            _status.Text = T("All queued packages verified in cache. Nothing installed.",
+                "Όλα τα πακέτα επαληθεύτηκαν στο cache. Δεν εγκαταστάθηκε τίποτα.");
+        }
+        catch (OperationCanceledException) { _status.Text = T("Queue cancelled; pending items retained.", "Η ουρά ακυρώθηκε· διατηρούνται οι εκκρεμότητες."); }
+        catch (Exception ex) { _status.Text = T("Queue stopped; pending items retained: ", "Η ουρά σταμάτησε· διατηρούνται οι εκκρεμότητες: ") + ex.GetType().Name; }
+        finally
+        {
+            _progress.IsIndeterminate = false;
+            AddHistory(_status.Text);
+            _work = null;
+            _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = true;
+            _cancel.IsEnabled = false;
+            RefreshQueue();
+        }
+    }
+
+    private void AddHistory(string text)
+    {
+        _history.Items.Insert(0, $"{DateTime.Now:HH:mm:ss} · {text}");
+        while (_history.Items.Count > 100) _history.Items.RemoveAt(_history.Items.Count - 1);
     }
 }
