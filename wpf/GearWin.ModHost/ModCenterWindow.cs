@@ -18,6 +18,11 @@ internal sealed class ModCenterWindow : Window
     private readonly ComboBox _actions = new();
     private readonly ComboBox _appearance = new() { MinWidth = 160 };
     private readonly StackPanel _fields = new();
+    private readonly OptimizerWpf.Views.HeaderGlyphIcon _operationGlyph = new()
+    {
+        Width = 24, Height = 24, Margin = new Thickness(0, 0, 10, 0),
+        RenderTransformOrigin = new Point(0.5, 0.5)
+    };
     private readonly List<TextBox> _inputs = new();
     private readonly Button _run = new();
     private readonly Button _cancel = new();
@@ -70,10 +75,19 @@ internal sealed class ModCenterWindow : Window
         Background = SystemColors.WindowBrush;
         Foreground = SystemColors.WindowTextBrush;
         FontSize = 14;
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/GearWin;component/Themes/OpsisUI6Midnight.xaml", UriKind.Absolute)
+        });
         var root = new StackPanel { Margin = new Thickness(24) };
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        root.Children.Add(new TextBlock { Text = T("Mod Download & Lifecycle Center", "Κέντρο λήψεων και διαχείρισης mods"),
+        var header = new DockPanel { LastChildFill = true };
+        _operationGlyph.SetResourceReference(Control.ForegroundProperty, "OpsisAccentBrush");
+        DockPanel.SetDock(_operationGlyph, Dock.Left);
+        header.Children.Add(_operationGlyph);
+        header.Children.Add(new TextBlock { Text = T("Mod Download & Lifecycle Center", "Κέντρο λήψεων και διαχείρισης mods"),
             FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(header);
         root.Children.Add(new TextBlock { Text = T("Experimental · standard-user session · isolated mods only",
             "Πειραματικό · κανονικός χρήστης · μόνο απομονωμένα mods"),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 16) });
@@ -92,7 +106,9 @@ internal sealed class ModCenterWindow : Window
         _actions.MinHeight = 34;
         _actions.SelectionChanged += (_, _) => RenderFields();
         root.Children.Add(_actions);
-        root.Children.Add(_fields);
+        var formCard = new Border { Child = _fields, Margin = new Thickness(0, 12, 0, 0) };
+        formCard.SetResourceReference(StyleProperty, "OpsisCardStyle");
+        root.Children.Add(formCard);
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) };
         _run.Content = T("Run selected operation", "Εκτέλεση επιλεγμένης ενέργειας");
         _cancel.Content = T("Cancel", "Ακύρωση");
@@ -114,7 +130,9 @@ internal sealed class ModCenterWindow : Window
         root.Children.Add(new TextBlock { Text = T("Pending downloads", "Εκκρεμείς λήψεις"),
             FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 6) });
         root.Children.Add(_queueSummary);
-        root.Children.Add(_queueList);
+        var queueCard = new Border { Child = _queueList, Margin = new Thickness(0, 6, 0, 0) };
+        queueCard.SetResourceReference(StyleProperty, "OpsisCardStyle");
+        root.Children.Add(queueCard);
         var queueButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         _enqueue.Content = T("Add current download", "Προσθήκη τρέχουσας λήψης");
         _runQueue.Content = T("Run download queue", "Εκτέλεση ουράς λήψεων");
@@ -170,6 +188,14 @@ internal sealed class ModCenterWindow : Window
             new SolidColorBrush(dark ? Color.FromRgb(239, 244, 251) : Color.FromRgb(20, 32, 49));
         Brush edge = system ? SystemColors.ActiveBorderBrush :
             new SolidColorBrush(dark ? Color.FromRgb(115, 135, 160) : Color.FromRgb(103, 120, 142));
+        var accent = system ? SystemColors.HighlightBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(112, 184, 255) : Color.FromRgb(22, 96, 188));
+        Resources["OpsisBackgroundBrush"] = surface;
+        Resources["OpsisSurfaceBrush"] = field;
+        Resources["OpsisTextBrush"] = text;
+        Resources["OpsisBorderBrush"] = edge;
+        Resources["OpsisAccentBrush"] = accent;
+        Resources["OpsisTextMutedBrush"] = text;
         Background = surface;
         Foreground = text;
         foreach (var type in new[] { typeof(TextBox), typeof(ListBox), typeof(Button), typeof(ComboBox) })
@@ -192,6 +218,15 @@ internal sealed class ModCenterWindow : Window
         _inputs.Clear();
         if (_actions.SelectedIndex < 0) return;
         string action = Commands[_actions.SelectedIndex];
+        _operationGlyph.Kind = action switch
+        {
+            "download" => OptimizerWpf.Views.GlyphKind.Download,
+            "install" => OptimizerWpf.Views.GlyphKind.Package,
+            "disable" => OptimizerWpf.Views.GlyphKind.Lock,
+            "restore" => OptimizerWpf.Views.GlyphKind.Restore,
+            _ => OptimizerWpf.Views.GlyphKind.Shield
+        };
+        AnimateOperationGlyph();
         RefreshQueue();
         (string En, string El, string Kind)[] labels = action == "download"
             ? [("Approved HTTPS host", "Εγκεκριμένος HTTPS host", ""), ("HTTPS package URL", "HTTPS URL πακέτου", ""),
@@ -231,6 +266,65 @@ internal sealed class ModCenterWindow : Window
             };
             line.Children.Add(browse); line.Children.Add(box); _fields.Children.Add(line);
         }
+        if (action == "download") AddVersionComparison();
+    }
+
+    private void AnimateOperationGlyph()
+    {
+        var scale = new ScaleTransform(1, 1);
+        _operationGlyph.RenderTransform = scale;
+        if (SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation) return;
+        var motion = new System.Windows.Media.Animation.DoubleAnimation(0.86, 1,
+            TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = new System.Windows.Media.Animation.QuadraticEase()
+            { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut },
+            FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+        };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);
+    }
+
+    private void AddVersionComparison()
+    {
+        var panel = new StackPanel();
+        var box = new Border { Child = panel, Margin = new Thickness(0, 12, 0, 0) };
+        box.SetResourceReference(StyleProperty, "OpsisCardStyle");
+        panel.Children.Add(new TextBlock { Text = T("Version comparison · manual evidence", "Σύγκριση εκδόσεων · χειροκίνητα στοιχεία"),
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = T("Compare the candidate above against an independently known installed package ID and SemVer version. This does not discover updates or change files.",
+            "Συγκρίνετε το παραπάνω πακέτο με ανεξάρτητα γνωστό εγκατεστημένο ID και έκδοση SemVer. Δεν γίνεται αναζήτηση ενημερώσεων ή αλλαγή αρχείων."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 8) });
+        var currentId = new TextBox { MaxLength = 80, MinHeight = 32 };
+        var currentVersion = new TextBox { MaxLength = 80, MinHeight = 32 };
+        foreach (var (label, input) in new[] {
+            (T("Installed package ID", "Εγκατεστημένο ID πακέτου"), currentId),
+            (T("Installed version", "Εγκατεστημένη έκδοση"), currentVersion) })
+        {
+            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 5, 0, 3) });
+            System.Windows.Automation.AutomationProperties.SetName(input, label);
+            panel.Children.Add(input);
+        }
+        var result = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var compare = new Button { Content = T("Compare versions", "Σύγκριση εκδόσεων"),
+            Margin = new Thickness(0, 8, 0, 6), Padding = new Thickness(12, 6, 12, 6), HorizontalAlignment = HorizontalAlignment.Left };
+        compare.Click += (_, _) =>
+        {
+            if (_inputs.Count != 8 || _actions.SelectedIndex != 1) return;
+            result.Text = ModVersionPolicy.Assess(currentId.Text.Trim(), currentVersion.Text.Trim(),
+                _inputs[6].Text.Trim(), _inputs[7].Text.Trim()) switch
+            {
+                ModVersionPolicy.Relation.UpdateAvailable => T("Candidate version is newer.", "Η υποψήφια έκδοση είναι νεότερη."),
+                ModVersionPolicy.Relation.OlderCandidate => T("Candidate version is older.", "Η υποψήφια έκδοση είναι παλαιότερη."),
+                ModVersionPolicy.Relation.Same => T("Equal version precedence; content may differ.", "Ίδια προτεραιότητα έκδοσης· το περιεχόμενο μπορεί να διαφέρει."),
+                _ => T("Unknown: mismatched ID or unsupported version format.", "Άγνωστο: διαφορετικό ID ή μη υποστηριζόμενη μορφή έκδοσης.")
+            };
+        };
+        foreach (var input in new[] { currentId, currentVersion, _inputs[6], _inputs[7] })
+            input.TextChanged += (_, _) => result.Text = "";
+        panel.Children.Add(compare);
+        panel.Children.Add(result);
+        _fields.Children.Add(box);
     }
 
     private async Task RunSelected()
