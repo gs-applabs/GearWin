@@ -6,6 +6,10 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 7.1.0.4 — 2026-12-15
+- Weekly maintenance can be turned on again: Windows omits default values from the exported task, and GearWin read that as a failed registration.
+- Nightly app updates write auto-updates.log to the administrator-only GearWin folder under ProgramData, no longer to a user-writable folder.
+
 ## 7.1.0.3 — 2026-12-11
 - Help > Version History: this release is no longer described as a development candidate under certification (14 languages).
 - Password manager: a wrong password no longer freezes the window during the retry pause.

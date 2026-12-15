@@ -198,6 +198,28 @@ namespace OptimizerWpf.Services
             return ReadTask(xml)?.Element(ns + "Triggers")?.Element(ns + "CalendarTrigger")?.Element(ns + "ScheduleByWeek") != null;
         }
 
+        // Windows leaves elements that hold their schema default out of an exported task, so a
+        // missing element means that default. A repeated element is never accepted.
+        private static readonly System.Collections.Generic.Dictionary<string, string> TaskDefaults = new(StringComparer.Ordinal)
+        {
+            ["Enabled"] = "true",
+            ["RunLevel"] = "LeastPrivilege",
+            ["MultipleInstancesPolicy"] = "IgnoreNew",
+            ["DisallowStartIfOnBatteries"] = "true",
+            ["StopIfGoingOnBatteries"] = "true",
+            ["StartWhenAvailable"] = "false",
+            ["RunOnlyIfNetworkAvailable"] = "false",
+            ["WakeToRun"] = "false",
+            ["ExecutionTimeLimit"] = "PT72H"
+        };
+
+        private static string? Effective(System.Xml.Linq.XElement? parent, string name)
+        {
+            var nodes = parent?.Elements((System.Xml.Linq.XNamespace)Ns + name).ToArray();
+            if (nodes == null || nodes.Length > 1) return null;
+            return nodes.Length == 1 ? nodes[0].Value : TaskDefaults.GetValueOrDefault(name);
+        }
+
         internal static bool WeeklyPolicyMatches(string expected, string actual)
         {
             try
@@ -232,7 +254,7 @@ namespace OptimizerWpf.Services
                     Value(et, "ScheduleByWeek", "WeeksInterval") != "1" ||
                     Value(at, "ScheduleByWeek", "WeeksInterval") != "1" ||
                     Value(et, "StartBoundary") != Value(at, "StartBoundary") ||
-                    Value(at, "Enabled") != "true") return false;
+                    Effective(at, "Enabled") != "true") return false;
                 var ep = e.Element(ns + "Principals")!.Element(ns + "Principal")!;
                 var ap = a.Element(ns + "Principals")!.Element(ns + "Principal")!;
                 string? NormalizeUser(string? user)
@@ -244,14 +266,15 @@ namespace OptimizerWpf.Services
                 var eu = NormalizeUser(Value(ep, "UserId"));
                 var au = NormalizeUser(Value(ap, "UserId"));
                 if (eu == null || !string.Equals(eu, au, StringComparison.OrdinalIgnoreCase) ||
-                    Value(ap, "LogonType") != "InteractiveToken" || Value(ap, "RunLevel") != "HighestAvailable" ||
+                    Value(ap, "LogonType") != "InteractiveToken" || Effective(ap, "RunLevel") != "HighestAvailable" ||
                     (string?)a.Element(ns + "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
                 foreach (var key in new[] { "MultipleInstancesPolicy", "DisallowStartIfOnBatteries",
                     "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
                     "Enabled", "WakeToRun", "ExecutionTimeLimit" })
                 {
-                    var wanted = Value(e, "Settings", key);
-                    if (wanted == null || Value(a, "Settings", key) != wanted) return false;
+                    var wanted = Effective(e.Element(ns + "Settings"), key);
+                    if (wanted == null || e.Elements(ns + "Settings").Count() != 1 || a.Elements(ns + "Settings").Count() != 1 ||
+                        Effective(a.Element(ns + "Settings"), key) != wanted) return false;
                 }
                 return true;
             }
