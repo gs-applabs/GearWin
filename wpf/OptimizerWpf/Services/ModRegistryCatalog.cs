@@ -13,7 +13,7 @@ internal static class ModRegistryCatalog
     internal const int MaxScanned = 512;
     internal const long MaxReadBytes = 32L * 1024 * 1024;
     internal sealed record Row(string ReceiptId, string Package, string ActiveRoot, string DisabledRoot,
-        int Files, long Bytes, bool Duplicate);
+        int Files, long Bytes, bool Duplicate, ModVersionPolicy.DeclaredVersion? DeclaredVersion = null);
     internal sealed record Result(IReadOnlyList<Row> Rows, int Rejected, int OtherGame, bool Partial);
 
     internal static bool MatchesGame(GameEntry game, ModLifecycleReceipt.Receipt receipt)
@@ -34,7 +34,7 @@ internal static class ModRegistryCatalog
         var rows = receipts.Select(r => new Row(r.Id, r.Receipt.PackageName,
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(r.Receipt.ActiveRoot)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(r.Receipt.DisabledRoot)),
-            r.Receipt.Files.Length, r.Receipt.Files.Sum(f => f.Bytes), false)).ToArray();
+            r.Receipt.Files.Length, r.Receipt.Files.Sum(f => f.Bytes), false, r.Receipt.DeclaredVersion)).ToArray();
         // Both active and disabled locations participate in collisions, even when
         // a different receipt names one of them as the opposite state.
         var locations = rows.SelectMany(r => new[] { Path.Combine(r.ActiveRoot, r.Package),
