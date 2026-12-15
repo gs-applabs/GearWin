@@ -85,6 +85,27 @@ namespace OptimizerWpf.Views
         private static readonly HomeNativeReadSlot<(long Topology, string Drive), (long Total, long Free)?> DiskCapacity =
             new(static key => ReadDiskCapacity(key.Drive));
 
+        // Reflow only the existing four hardware cards; sensor bindings and data sources are untouched.
+        private void HardwareCards_SizeChanged(object sender, System.Windows.SizeChangedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Grid grid || grid.Children.Count != 4 ||
+                grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 3 || e.NewSize.Width <= 0) return;
+            bool compact = e.NewSize.Width < 840;
+            var star = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star);
+            var zero = new System.Windows.GridLength(0);
+            var gap = new System.Windows.GridLength(12);
+            grid.ColumnDefinitions[4].Width = compact ? zero : star;
+            grid.ColumnDefinitions[5].Width = compact ? zero : gap;
+            grid.ColumnDefinitions[6].Width = compact ? zero : star;
+            grid.RowDefinitions[1].Height = compact ? gap : zero;
+            grid.RowDefinitions[2].Height = compact ? System.Windows.GridLength.Auto : zero;
+            // XAML order: CPU, RAM, Disk, GPU. Preserve the visible CPU/GPU/RAM/Disk sequence.
+            System.Windows.Controls.Grid.SetColumn(grid.Children[1], compact ? 0 : 4);
+            System.Windows.Controls.Grid.SetRow(grid.Children[1], compact ? 2 : 0);
+            System.Windows.Controls.Grid.SetColumn(grid.Children[2], compact ? 2 : 6);
+            System.Windows.Controls.Grid.SetRow(grid.Children[2], compact ? 2 : 0);
+        }
+
         public HomeView()
         {
             InitializeComponent();
