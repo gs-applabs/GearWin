@@ -8,6 +8,7 @@
         mc:Ignorable="d"
         Title="{tr:Tr HealthCheck_Title}" Height="700" Width="820" MinHeight="560" MinWidth="760"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize" WindowStyle="SingleBorderWindow"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource MainBgBrush}">
     <!-- ΝΕΟ - ρητό αίτημα χρήστη: "θέλω αντίστοιχο γραφικό με το Health Check του PC Manager που
          ανάλογα τι σκανάρεται εκείνη τη στιγμή να φωτίζεται" + "το 'PC status can be optimized' σε
@@ -31,8 +32,8 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="300"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="3*" MinHeight="130" MaxHeight="340"/>
+                <RowDefinition Height="2*" MinHeight="92"/>
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0" Margin="0,0,0,14">
@@ -41,7 +42,7 @@
                     <views:HeaderGlyphIcon Kind="Scan" Foreground="{DynamicResource AccentSurfaceTextBrush}" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{tr:Tr HealthCheck_InProgress}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="{tr:Tr HealthCheck_InProgress}" TextWrapping="Wrap" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                     <TextBlock x:Name="TxtCurrentStage" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}"/>
                 </StackPanel>
                 <!-- ΝΕΟ - roadmap "Καμία επαναφορά progress bar σε exception" - πριν, μια εξαίρεση μέσα
@@ -50,8 +51,8 @@
                      κουμπί "Επανάληψη" εμφανίζεται ΜΟΝΟ όταν αποτύχει κάποιο στάδιο. -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BtnRetryScan" Content="{tr:Tr HealthCheck_Retry}" Style="{StaticResource AccentButtonStyle}"
-                            Padding="16,6" Margin="0,0,10,0" Visibility="Collapsed" Click="BtnRetryScan_Click" views:HeaderGlyphIcon.ActionKind="Refresh"/>
-                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnCancel_Click"/>
+                            Padding="16,6" MinHeight="36" Margin="0,0,10,0" Visibility="Collapsed" Click="BtnRetryScan_Click" views:HeaderGlyphIcon.ActionKind="Refresh"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinHeight="36" Click="BtnCancel_Click"/>
                 </StackPanel>
             </Grid>
 
@@ -118,7 +119,7 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{DynamicResource SubTextBrush}" Margin="4,0,12,0" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding Description}" Style="{StaticResource SubTextStyle}" FontSize="13" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="2" Text="✓" FontSize="16" FontWeight="Bold" Foreground="#FF4CAF50" VerticalAlignment="Center" Visibility="{Binding DoneVisibility}"/>
