@@ -62,16 +62,16 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="TxtAllFeaturesSearch" Height="32" Padding="8,4" Margin="0,0,10,0" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" TextChanged="TxtAllFeaturesSearch_TextChanged" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}"/>
-                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Advanced_RefreshListBtn}" Style="{StaticResource AccentButtonStyle}" Width="160" Height="32" Click="BtnRefreshAllFeatures_Click"/>
+                        <Button Margin="0,0,0,6" local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Advanced_RefreshListBtn}" Style="{StaticResource AccentButtonStyle}" MinWidth="160" MinHeight="32" Click="BtnRefreshAllFeatures_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Advanced_OptionalFeaturesDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <!-- ΝΕΟ - ρητό αίτημα χρήστη: "όταν επιλέγω κάτι για προσθήκη δεν εμφανίζεται μπάρα
                          προόδου" - ίδιο μοτίβο με το OptimizationView's ProgressWinget/ProgressDriverStore
                          (indeterminate, ΟΧΙ ψεύτικη ακρίβεια αφού ένα Enable/Disable-WindowsOptionalFeature
                          δεν εκθέτει πρόοδο σε ποσοστό) - εμφανίζεται/κρύβεται στο ToggleAllFeature_Click. -->
-                    <ProgressBar x:Name="ProgressOptionalFeature" Height="6" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,10"/>
+                    <ProgressBar AutomationProperties.Name="{tr:Tr Advanced_RefreshListBtn}" SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="ProgressOptionalFeature" Height="6" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,10"/>
                     <WrapPanel x:Name="PanelPopularFeatures" Margin="0,0,0,10"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListAllFeatures" AutomationProperties.Name="{tr:Tr Bloatware_SearchAppTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -182,14 +182,14 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <views:HeaderGlyphIcon Grid.Column="0" Kind="Phone" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_DeepUninstall}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="36" Click="BtnRefreshInstalledApps_Click"/>
+                        <Button Margin="0,0,0,6" local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="36" Click="BtnRefreshInstalledApps_Click"/>
                     </Grid>
                     <Button local:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListInstalledApps" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
