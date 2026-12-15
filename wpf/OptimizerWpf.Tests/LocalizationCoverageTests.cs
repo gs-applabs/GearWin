@@ -69,6 +69,16 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void PageFileUsageLabelsExistInEveryLanguage()
+        {
+            var keys = new[] { "Page_UsageCurrent", "Page_UsageAllocated", "Page_UsagePeak", "Page_UsageTemporary", "Page_UsageTitle" };
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), language + ":" + key);
+        }
+
+        [Fact]
         public void HelpInstructionsFollowTheLiveSevenTabLayout()
         {
             var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
@@ -135,6 +145,8 @@ namespace OptimizerWpf.Tests
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
+                // Five translated page-file usage labels, registered for all supported languages.
+                ["Services/PageFileEvidenceCatalog.cs"] = 5,
                 // Reviewed eight Greek labels: four ordering, two layout and two timeline labels,
                 // each registered in the same complete 14-language catalog.
                 ["Services/DashboardOrderCatalog.cs"] = 8,
