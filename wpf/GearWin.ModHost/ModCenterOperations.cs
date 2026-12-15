@@ -95,6 +95,7 @@ internal static class ModCenterOperations
             var row = catalog.Rows.SingleOrDefault(r => r.ReceiptId.Equals(receiptId, StringComparison.OrdinalIgnoreCase));
             if (catalog.Partial || catalog.Rejected != 0 || row == null || row.Duplicate)
                 throw new IOException("Receipt catalog incomplete or ambiguous.");
+            if (request.Action == "restore") ModVersionSwitch.RequireExclusiveActivation(game, a[3], a[4], registry, receiptId, receipt, catalog, ct);
             result = ModLifecycleReceipt.SetEnabled(game, a[3], a[4], receipt, request.Action == "restore", ct);
         }
         return new(result.State.ToString(), result.Matches, receiptId);
