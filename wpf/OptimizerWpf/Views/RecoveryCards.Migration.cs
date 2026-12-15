@@ -59,6 +59,8 @@ namespace OptimizerWpf.Views
             var path = SelectMigrationOutput("gearwin-target-profile.json");
             if (path == null) return;
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
+            BarMigrationActivity.IsIndeterminate = true;
+            BarMigrationActivity.Visibility = Visibility.Visible;
             int generation = _viewGeneration;
             using var activity = StatusService.BeginKeyScope("Mig_ReadingProfile");
             try
@@ -74,7 +76,7 @@ namespace OptimizerWpf.Views
                 activity.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded && generation == _viewGeneration) TxtMigrationPlanStatus.Text = UserError.Text(ex);
             }
-            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
+            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; BarMigrationActivity.IsIndeterminate = false; BarMigrationActivity.Visibility = Visibility.Collapsed; }
         }
 
         private async void CreateMigrationPlan_Click(object sender, RoutedEventArgs e)
@@ -98,6 +100,8 @@ namespace OptimizerWpf.Views
             if (output == null) return;
 
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
+            BarMigrationActivity.IsIndeterminate = true;
+            BarMigrationActivity.Visibility = Visibility.Visible;
             ListMigrationPreview.ItemsSource = null;
             ListMigrationPreview.Visibility = Visibility.Collapsed;
             _migrationInstallGeneration = -1;
@@ -188,7 +192,7 @@ namespace OptimizerWpf.Views
                 activity.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded && planGeneration == _viewGeneration) TxtMigrationPlanStatus.Text = UserError.Text(ex);
             }
-            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
+            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; BarMigrationActivity.IsIndeterminate = false; BarMigrationActivity.Visibility = Visibility.Collapsed; }
         }
 
         private void StopMigrationInstall_Click(object sender, RoutedEventArgs e) => _migrationInstallStop?.Cancel();
@@ -209,6 +213,10 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var stop = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _migrationInstallStop = stop;
+            BarMigrationActivity.IsIndeterminate = false;
+            BarMigrationActivity.Maximum = selected.Length;
+            BarMigrationActivity.Value = 0;
+            BarMigrationActivity.Visibility = Visibility.Visible;
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
             ListMigrationInstall.IsEnabled = false;
             BtnStopMigrationInstall.IsEnabled = true;
@@ -245,6 +253,7 @@ namespace OptimizerWpf.Views
                     if (IsLoaded && generation == _viewGeneration)
                         results.Add($"{item.Label}: {LanguageService.T(lastKey)}" + (result.ExitCode.HasValue ? $" (0x{unchecked((uint)result.ExitCode.Value):X8})" : ""));
                     next++;
+                    BarMigrationActivity.Value = next;
                     // Uncertain mutation and restart stop the batch. No blind retries.
                     if (result.Outcome is not (WingetService.MigrationInstallOutcome.Installed or WingetService.MigrationInstallOutcome.AlreadyInstalled)) break;
                 }
@@ -264,6 +273,7 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && generation == _viewGeneration)
                     for (; next < selected.Length; next++)
                         results.Add($"{selected[next].Label}: " + LanguageService.T("Mig_ResultNotAttempted"));
+                BarMigrationActivity.Visibility = Visibility.Collapsed;
                 _migrationInstallStop = null;
                 _migrationInstallGeneration = -1;
                 ListMigrationInstall.ItemsSource = null;
