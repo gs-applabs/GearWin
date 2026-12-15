@@ -607,6 +607,13 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Destructive actions use the same accessible template and skin spacing.
+         The normal-state foreground is contrast-corrected for the actual button surface;
+         hover/pressed/focus still use the common template's state-specific resources. -->
+    <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource DangerButtonTextBrush}"/>
+    </Style>
+
     <!-- Accent (primary/CTA) button - solid accent fill -->
     <!-- Single shared accent action adapter: keep the existing GearWin template,
          auto-fit behavior, skin borders, keyboard focus and actual surface contrast. -->
