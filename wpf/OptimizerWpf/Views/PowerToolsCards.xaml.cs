@@ -128,9 +128,21 @@ namespace OptimizerWpf.Views
         // τον μηχανισμό (AES-256-GCM, δεν χρησιμοποιεί BitLocker λόγω περιορισμού Windows Home).
         private string? _lockFolderPath;
         private string? _unlockVaultPath;
+        private bool _vaultWorking;
+
+        private void SetVaultWorking(bool working)
+        {
+            _vaultWorking = working;
+            BtnChooseLockFolder.IsEnabled = BtnChooseVault.IsEnabled =
+                BtnLockFolder.IsEnabled = BtnUnlockFolder.IsEnabled =
+                PwdLock.IsEnabled = PwdLockConfirm.IsEnabled = PwdUnlock.IsEnabled = !working;
+            BarVaultWork.IsIndeterminate = working;
+            BarVaultWork.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         private void BtnChooseLockFolder_Click(object sender, RoutedEventArgs e)
         {
+            if (_vaultWorking) return;
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = LanguageService.T("Advanced_ChooseFolder") };
             if (dialog.ShowDialog() != true) return;
             _lockFolderPath = dialog.FolderName;
@@ -139,7 +151,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnLockFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_lockFolderPath))
+            if (_vaultWorking) return;
+            var folder = _lockFolderPath;
+            if (string.IsNullOrEmpty(folder))
             {
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_NoFolderSelected"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -154,7 +168,8 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(safetyNotice,
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
-            BtnLockFolder.IsEnabled = false;
+            SetVaultWorking(true);
+            TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Compressing");
             using var busy = StatusService.BeginKeyScope("FolderLock_Compressing");
             bool running = true;
             var progress = new Progress<string>(key =>
@@ -165,8 +180,8 @@ namespace OptimizerWpf.Views
             });
             try
             {
-                await FolderLockService.LockFolderAsync(_lockFolderPath, pwd, progress);
-                var vaultPath = _lockFolderPath + FolderLockService.VaultExtension;
+                await FolderLockService.LockFolderAsync(folder, pwd, progress);
+                var vaultPath = folder + FolderLockService.VaultExtension;
                 TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), vaultPath);
                 busy.EndFormat("Vault_CopyCreated", vaultPath);
                 TxtLockFolderPath.Text = "";
@@ -183,12 +198,13 @@ namespace OptimizerWpf.Views
             finally
             {
                 running = false;
-                BtnLockFolder.IsEnabled = true;
+                SetVaultWorking(false);
             }
         }
 
         private void BtnChooseVault_Click(object sender, RoutedEventArgs e)
         {
+            if (_vaultWorking) return;
             var dialog = new Microsoft.Win32.OpenFileDialog { Title = LanguageService.T("FolderLock_ChooseVault"), Filter = $"Vault (*{FolderLockService.VaultExtension})|*{FolderLockService.VaultExtension}" };
             if (dialog.ShowDialog() != true) return;
             _unlockVaultPath = dialog.FileName;
@@ -197,7 +213,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnUnlockFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_unlockVaultPath))
+            if (_vaultWorking) return;
+            var vault = _unlockVaultPath;
+            if (string.IsNullOrEmpty(vault))
             {
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_NoVaultSelected"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -205,10 +223,11 @@ namespace OptimizerWpf.Views
             var pwd = PwdUnlock.Password;
             if (string.IsNullOrEmpty(pwd)) return;
 
-            if (!_unlockVaultPath.EndsWith(FolderLockService.VaultExtension, System.StringComparison.OrdinalIgnoreCase)) return;
-            var destination = _unlockVaultPath[..^FolderLockService.VaultExtension.Length];
+            if (!vault.EndsWith(FolderLockService.VaultExtension, System.StringComparison.OrdinalIgnoreCase)) return;
+            var destination = vault[..^FolderLockService.VaultExtension.Length];
             if (Directory.Exists(destination) || File.Exists(destination)) destination += ".unlocked";
-            BtnUnlockFolder.IsEnabled = false;
+            SetVaultWorking(true);
+            TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Decrypting");
             using var busy = StatusService.BeginKeyScope("FolderLock_Decrypting");
             bool running = true;
             var progress = new Progress<string>(key =>
@@ -219,7 +238,7 @@ namespace OptimizerWpf.Views
             });
             try
             {
-                await FolderLockService.UnlockFolderAsync(_unlockVaultPath, pwd, destination, progress);
+                await FolderLockService.UnlockFolderAsync(vault, pwd, destination, progress);
                 TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_UnlockedDonePrefix")}{destination}";
                 busy.EndKeySuffix("FolderLock_UnlockedDonePrefix", destination);
                 TxtUnlockVaultPath.Text = "";
@@ -240,7 +259,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 running = false;
-                BtnUnlockFolder.IsEnabled = true;
+                SetVaultWorking(false);
             }
         }
 
