@@ -29,6 +29,8 @@ internal sealed class ModCenterWindow : Window
     private readonly Button _enqueue = new();
     private readonly Button _runQueue = new();
     private readonly Button _clearQueue = new();
+    private readonly Button _saveCheckpoint = new();
+    private readonly Button _loadCheckpoint = new();
     private CancellationTokenSource? _work;
     private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore"];
     private string T(string en, string el) => _el ? el : en;
@@ -117,6 +119,21 @@ internal sealed class ModCenterWindow : Window
         _runQueue.Click += async (_, _) => await RunQueue();
         _clearQueue.Click += (_, _) => { if (_work == null) { _queue.Clear(); RefreshQueue(); } };
         root.Children.Add(queueButtons);
+        var checkpointButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        _saveCheckpoint.Content = T("Save checkpoint", "Αποθήκευση κατάστασης");
+        _loadCheckpoint.Content = T("Load checkpoint", "Φόρτωση κατάστασης");
+        foreach (var b in new[] { _saveCheckpoint, _loadCheckpoint })
+        {
+            b.Padding = new Thickness(12, 6, 12, 6);
+            b.Margin = new Thickness(0, 0, 8, 4);
+            checkpointButtons.Children.Add(b);
+        }
+        _saveCheckpoint.Click += (_, _) => SaveCheckpoint();
+        _loadCheckpoint.Click += (_, _) => LoadCheckpoint();
+        root.Children.Add(checkpointButtons);
+        root.Children.Add(new TextBlock { Text = T("Checkpoints contain pending package details and local paths. Never import an untrusted file. Loading does not start downloads.",
+            "Τα αρχεία κατάστασης περιέχουν στοιχεία πακέτων και τοπικές διαδρομές. Μην εισάγετε άγνωστα αρχεία. Η φόρτωση δεν ξεκινά λήψεις."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) });
         RefreshQueue();
         Closing += (_, e) =>
         {
@@ -245,6 +262,7 @@ internal sealed class ModCenterWindow : Window
         _queueSummary.Text = $"{_queue.Pending.Count} / {ModDownloadQueue.MaxItems} · {_queue.Bytes:N0} bytes";
         _enqueue.IsEnabled = _work == null && _actions.SelectedIndex == 1;
         _runQueue.IsEnabled = _clearQueue.IsEnabled = _work == null && _queue.Pending.Count > 0;
+        _saveCheckpoint.IsEnabled = _loadCheckpoint.IsEnabled = _work == null;
     }
 
     private void EnqueueDownload()
@@ -263,12 +281,60 @@ internal sealed class ModCenterWindow : Window
         catch (Exception ex) { _status.Text = T("Queue entry rejected: ", "Απορρίφθηκε η καταχώριση: ") + ex.GetType().Name; }
     }
 
+    private void SaveCheckpoint()
+    {
+        if (_work != null) return;
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                FileName = "GearWin-ModCenter-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".json",
+                AddExtension = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            ModCenterSnapshot.SaveNew(dialog.FileName, new(1, _queue.Pending.ToArray(), _history.Items.Cast<string>().ToArray()));
+            _status.Text = T("Checkpoint saved. No files replaced.", "Αποθηκεύτηκε η κατάσταση. Δεν αντικαταστάθηκαν αρχεία.");
+        }
+        catch (Exception ex) { _status.Text = T("Checkpoint not saved: ", "Δεν αποθηκεύτηκε η κατάσταση: ") + ex.GetType().Name; }
+    }
+
+    private void LoadCheckpoint()
+    {
+        if (_work != null) return;
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json", CheckFileExists = true };
+            if (dialog.ShowDialog(this) != true) return;
+            var snapshot = ModCenterSnapshot.Read(dialog.FileName);
+            if (MessageBox.Show(this, T("Replace the current pending queue and displayed history? Imported entries are untrusted and must be reviewed before downloading. Nothing will run automatically.",
+                "Αντικατάσταση της εκκρεμούς ουράς και του εμφανιζόμενου ιστορικού; Οι εισαγόμενες εγγραφές χρειάζονται έλεγχο πριν από τη λήψη. Δεν εκτελείται τίποτα αυτόματα."),
+                Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            _queue.Clear();
+            foreach (var item in snapshot.Pending) _queue.Enqueue(item);
+            _history.Items.Clear();
+            foreach (var line in snapshot.History) _history.Items.Add(line);
+            RefreshQueue();
+            _status.Text = T("Checkpoint loaded. Review every source and checksum before running.",
+                "Φορτώθηκε η κατάσταση. Ελέγξτε κάθε πηγή και checksum πριν από την εκτέλεση.");
+        }
+        catch (Exception ex) { _status.Text = T("Checkpoint not loaded: ", "Δεν φορτώθηκε η κατάσταση: ") + ex.GetType().Name; }
+    }
+
     private async Task RunQueue()
     {
         if (_work != null || _queue.Pending.Count == 0) return;
         if (MessageBox.Show(this, T("Run pending downloads sequentially? Stop on the first failure. No automatic installation.",
             "Εκτέλεση εκκρεμών λήψεων διαδοχικά; Διακοπή στην πρώτη αποτυχία. Χωρίς αυτόματη εγκατάσταση."),
             Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        // Reconfirm all descriptors, including imported checkpoints; no saved approval.
+        foreach (var entry in _queue.Pending)
+        {
+            if (MessageBox.Show(this, T("Review the package source, SHA-256 and destination before downloading.",
+                "Ελέγξτε την πηγή, το SHA-256 και τον προορισμό πριν από τη λήψη.") +
+                $"\n\n{entry.Package.Id} · {entry.Package.Version}\n{entry.Package.Url}\n{entry.Package.Sha256}\n{entry.Cache}",
+                Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
         using var cts = new CancellationTokenSource();
         _work = cts;
         _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = false;
