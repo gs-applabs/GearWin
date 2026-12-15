@@ -5,7 +5,7 @@ now publishes it into `ModHost/` beneath the application directory, and the Game
 requests a shell handoff to that fixed companion. No automatic execution or elevated
 write is enabled. Build and installer/runtime acceptance remain pending. Run only
 from a normal, non-elevated Windows session. With no arguments (or `--gui`) the companion opens a separate WPF Mod Center
-with five operations, path pickers, progress, cancellation, session history and a
+with six operations, path pickers, progress, cancellation, session history and a
 bounded sequential download queue. `--console` retains the interactive console
 menu. The main WPF application does not send paths or mutation commands to the
 companion. The queue accepts at most 16 items and 2 GiB declared transfer size, and never
@@ -26,9 +26,17 @@ Download view includes a manual same-ID SemVer comparison. An isolated GUI
 installation may store an optional user-declared package ID and SemVer in its
 receipt; old receipts have no version claim and remain readable. Version metadata
 is not authenticated publisher evidence, and equal version precedence does not
-establish equal content. There is no automatic update discovery, version swap,
-replacement of files, or dependency-aware activation. Use the existing explicit
-install/disable/restore actions only for supported isolated layouts.
+establish equal content. The graphical Switch registered version operation takes
+an active receipt ID and an already disabled candidate receipt ID, independently
+approved roots, and direct confirmation. Both must match the same game and declared
+package identity, have distinct versions and directories, and be verified on disk.
+Exactly two tagged versions are required. The old version is retained; the same
+operation in reverse performs a rollback. A failed second move attempts restoration
+only if both versions are verified disabled; process interruption can leave both
+disabled, requiring explicit verification and manual recovery. This is not a
+crash-atomic transaction or a game-specific dependency check. No automatic update
+discovery, automatic staging of a new candidate, replacement of base files, or
+unattended activation is provided. CLI retains its original five commands.
 
 ## Commands
 
