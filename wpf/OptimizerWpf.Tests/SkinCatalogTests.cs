@@ -324,7 +324,9 @@ public class SkinCatalogTests
                 ("ButtonSurfaceTextBrush", palette.Text, palette.BtnDefault),
                 ("HoverSurfaceTextBrush", palette.Text, palette.BtnHover),
                 ("SelectedSurfaceTextBrush", palette.Text, palette.TabSelect),
-                ("AccentSurfaceTextBrush", System.Windows.Media.Colors.White, palette.Accent)
+                ("AccentSurfaceTextBrush", System.Windows.Media.Colors.White, palette.Accent),
+                ("WarningCardTextBrush", System.Windows.Media.Color.FromRgb(217, 119, 6), palette.CardBg),
+                ("DangerCardTextBrush", System.Windows.Media.Color.FromRgb(229, 57, 53), palette.CardBg)
             })
             {
                 var brush = Assert.IsType<System.Windows.Media.SolidColorBrush>(resources[key]);
