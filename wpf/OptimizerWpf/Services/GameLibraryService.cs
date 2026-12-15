@@ -83,6 +83,7 @@ namespace OptimizerWpf.Services
                     "downloads" => "steam://open/downloads",
                     "dlc" => $"https://store.steampowered.com/dlc/{appId}/",
                     "mods" => $"https://steamcommunity.com/app/{appId}/workshop/",
+                    "dlc-help" => "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84",
                     _ => null
                 };
             if (kind == "help")
@@ -95,8 +96,6 @@ namespace OptimizerWpf.Services
                     "Xbox" => "https://support.xbox.com/",
                     _ => null
                 };
-            if (kind == "dlc-help" && game.Launcher == "Steam")
-                return "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84";
             return null;
         }
 
