@@ -46,7 +46,14 @@ public class NativeStartupDelayRecoveryTests
             Write(run, raw);
             var item = new StartupItem(name, command, "HKCU", false);
 
-            Assert.True(await StartupDelayService.ApplyDelayAsync(item, 90));
+            bool applied = await StartupDelayService.ApplyDelayAsync(item, 90);
+            if (!applied)
+            {
+                // Synthetic task on a disposable runner: its registered form names the step that refused.
+                var (found, xml) = await RecoveryMetadataProbe.TaskQueryAsync(task, xml: true);
+                Assert.Fail($"Delay not applied; task={found}; run={Read(run).Raw != null}; parked={Read(parked).Raw != null}; " +
+                    $"checkpoint={StartupDelayService.HasTrackedOrLegacy}\n{xml}");
+            }
             Assert.True(await TaskSchedulerService.ExistsAsync(task));
             Assert.Null(Read(run).Raw);
             Assert.Equal((raw, RegistryValueKind.ExpandString), Read(parked));
