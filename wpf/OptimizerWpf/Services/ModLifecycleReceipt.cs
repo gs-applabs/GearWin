@@ -263,6 +263,7 @@ internal static class ModLifecycleReceipt
         // Reject ambiguous existing receipts, including incomplete catalogs.
         // This is cooperative admission, not protection against external edits.
         using var registryLock = AcquireRegistryLock(approvedRegistry, game.InstallDir);
+        ModSwitchJournal.RequireClear(approvedRegistry);
         var catalog = ModRegistryCatalog.ReadCatalog(game, approvedRegistry, ct);
         if (catalog.Partial || catalog.Rejected != 0 ||
             catalog.Rows.Any(row =>
