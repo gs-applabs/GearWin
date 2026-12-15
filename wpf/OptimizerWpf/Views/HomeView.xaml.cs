@@ -1223,6 +1223,8 @@ namespace OptimizerWpf.Views
             BtnAnalyzeDisk.Content = LanguageService.T("Cancel");
             CmbAnalysisDrive.IsEnabled = false;
             _analysisCts = new System.Threading.CancellationTokenSource();
+            BarDiskAnalysisProgress.Visibility = Visibility.Visible;
+            BarDiskAnalysisProgress.IsIndeterminate = true;
 
             DiskAnalysisResult result;
             try { result = await DiskAnalysisService.AnalyzeAsync(driveName, _analysisCts.Token); }
@@ -1242,6 +1244,8 @@ namespace OptimizerWpf.Views
             {
                 _analysisCts.Dispose();
                 _analysisCts = null;
+                BarDiskAnalysisProgress.IsIndeterminate = false;
+                BarDiskAnalysisProgress.Visibility = Visibility.Collapsed;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");
                 CmbAnalysisDrive.IsEnabled = true;
             }
