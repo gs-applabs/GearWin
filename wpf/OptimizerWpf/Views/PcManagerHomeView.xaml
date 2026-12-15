@@ -62,7 +62,11 @@
                                         <TextBlock Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                                     </StackPanel>
                                 </Grid>
-                                <ProgressBar x:Name="BarCpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF2196F3" Margin="0,8,0,0" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}"/>
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <views:HardwareSparkline x:Name="TrendCpu" Height="28" LineBrush="{Binding Foreground, ElementName=BarCpu}" ToolTip="0–100%" AutomationProperties.Name="0–100%" SnapsToDevicePixels="True"/>
+                                    <ProgressBar x:Name="BarCpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF2196F3" Margin="0,8,0,0" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}"/>
+                                </Grid>
                             </Grid>
                         </Border>
                         <Border x:Name="CardGpu" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
@@ -81,7 +85,11 @@
                                         <TextBlock Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                                     </StackPanel>
                                 </Grid>
-                                <ProgressBar x:Name="BarGpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF9C27B0" Margin="0,8,0,0" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}"/>
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <views:HardwareSparkline x:Name="TrendGpu" Height="28" LineBrush="{Binding Foreground, ElementName=BarGpu}" ToolTip="0–100%" AutomationProperties.Name="0–100%" SnapsToDevicePixels="True"/>
+                                    <ProgressBar x:Name="BarGpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF9C27B0" Margin="0,8,0,0" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}"/>
+                                </Grid>
                             </Grid>
                         </Border>
                         <Border x:Name="CardRam" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
@@ -100,7 +108,11 @@
                                         <TextBlock Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                                     </StackPanel>
                                 </Grid>
-                                <ProgressBar x:Name="BarRam" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF4CAF50" Margin="0,8,0,0" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}"/>
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <views:HardwareSparkline x:Name="TrendRam" Height="28" LineBrush="{Binding Foreground, ElementName=BarRam}" ToolTip="0–100%" AutomationProperties.Name="0–100%" SnapsToDevicePixels="True"/>
+                                    <ProgressBar x:Name="BarRam" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF4CAF50" Margin="0,8,0,0" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}"/>
+                                </Grid>
                             </Grid>
                         </Border>
                         <Border x:Name="CardDisk" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
@@ -119,7 +131,11 @@
                                         <TextBlock Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                                     </StackPanel>
                                 </Grid>
-                                <ProgressBar x:Name="BarDisk" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FFFF9800" Margin="0,8,0,0" AutomationProperties.Name="{Binding Text, ElementName=TxtThermalDrive}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}"/>
+                                <Grid Grid.Row="1" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <views:HardwareSparkline x:Name="TrendDisk" Height="28" LineBrush="{Binding Foreground, ElementName=BarDisk}" ToolTip="0–100%" AutomationProperties.Name="0–100%" SnapsToDevicePixels="True"/>
+                                    <ProgressBar x:Name="BarDisk" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FFFF9800" Margin="0,8,0,0" AutomationProperties.Name="{Binding Text, ElementName=TxtThermalDrive}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}"/>
+                                </Grid>
                             </Grid>
                         </Border>
                     </UniformGrid>
