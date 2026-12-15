@@ -1,5 +1,13 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## R4 VISUAL GIGA 13–14 — responsive dashboard and health presentation (2026-12-15)
+
+- Synchronized active UX head 4d1143c9 (parallel STA dictionary regression initialization preserved); no merge, release, version or producer WPF pin changes. The preceding visual candidate 97a65f08 completed CI [49629784031](https://github.com/gs-applabs/GearWin/actions/runs/49629784031): 2781/2782 desktop, 117/117 migration, 66/66 exact UI subset; both Windows 2022 and 2025 native visual matrices passed. Only native DNS inventory evidence failed; focused workflow remains failed. This evidence is scoped to the prior candidate.
+- GIGA 13 / UX01-01, UX12-02: 5952590c, ad377a21, eec95e71, bdb5d909 add adaptive hardware cards (4 columns >=840 DIP, 2 at 420–839, 1 below 420); keep CPU/GPU/RAM/Disk visual order, seven track geometry, original card instances and sensor bindings, no new polling; add boundary, XAML shape and native WPF reflow/identity/measurement fixtures. CI [49641739142](https://github.com/gs-applabs/GearWin/actions/runs/49641739142) queued at observation.
+- GIGA 14 / UX04, UX12-02: da5be3c0, 55dac67d, 5877717b, c554aa89 add responsive scan/result header actions (below labels at <900 DIP, inline at wider widths), dynamic skin radius for icon panels, consistent six progress bars with skin track/accent resources, live theme brush reference for scan stages, boundary and native reflow/identity fixtures. Preserve scan/review/cleanup behavior, circular score badge, real thermal and score providers. Exact changed-code head c554aa89; no successful CI claimed for this head yet.
+- Scope still partial: full per-card user resizing and persistence, visual component selection with proven topology, complete module presentation, OPSIS.UI production Composition/Glass, intro/splash and physical display acceptance remain. No criterion promotion without exact evidence; historical core 43/56 = 76.79%, expanded 43/98 = 43.88%; no recalculated whole-roadmap percentage. No master or release changes.
+
+
 ## R4 VISUAL GIGA 07–12 — scoped source improvements (2026-12-15)
 
 - Base 791966b5 on existing UX lane; no master, release, version, producer UI pin, or unrelated repository changes. These are scoped increments across the six planned passes, **not** full closure of any of the six broad work packages. Existing five skins, twenty themes, both palettes, canonical routes, and core mutation/consent behavior retained.
