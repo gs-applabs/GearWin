@@ -40,6 +40,7 @@ namespace OptimizerWpf.Views
     public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
     public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
     public sealed record RegisteredModRow(string Package, string Details, string Status);
+    public sealed record ProviderHubRow(string Provider, string Label, bool Available, string Hint);
     public sealed record DlcDepotRowVm(GameEntry Entry, string AppId, string Summary, string OpenLabel);
 
     public sealed record GameDetailRow(string Label, string Value);
@@ -371,6 +372,7 @@ namespace OptimizerWpf.Views
             foreach (var l in new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
+            RefreshProviderHub();
             ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
             ApplyLibraryLayout();
             CmbGpuPref.SelectedIndex = 0;
@@ -821,6 +823,36 @@ namespace OptimizerWpf.Views
             if (sender is Button { Tag: GameContentAction action } &&
                 GameLibraryService.ContentManagementTarget(action.Entry, action.Kind) is string target)
                 OpenUri(target);
+        }
+
+        private void RefreshProviderHub()
+        {
+            bool el = LanguageService.Current == "el";
+            TxtProviderHubTitle.Text = el ? "Πλατφόρμες παιχνιδιών" : "Gaming platforms";
+            TxtProviderHubHint.Text = el
+                ? "Ανοίγει τον launcher ή τη βιβλιοθήκη καταστήματος, ακόμη και χωρίς εγκατεστημένο παιχνίδι."
+                : "Open a launcher or store library even when no game is installed.";
+            ProviderHubItems.ItemsSource = new[] { "Steam", "Epic", "EA", "GOG", "Ubisoft", "Xbox" }.Select(provider =>
+            {
+                bool available = GameLibraryService.ProviderHubTarget(provider) != null;
+                string label = provider switch { "Epic" => "Epic Games", "EA" => "EA app",
+                    "GOG" => "GOG Galaxy", "Ubisoft" => "Ubisoft Connect", "Xbox" => "Microsoft Store / Xbox", _ => provider };
+                return new ProviderHubRow(provider, label, available, available
+                    ? (el ? "Άνοιγμα υπηρεσίας" : "Open service")
+                    : (el ? "Δεν εντοπίστηκε στην προεπιλεγμένη διαδρομή" : "Not found at default location"));
+            }).ToArray();
+        }
+
+        private void BtnProviderHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string provider }) return;
+            if (GameLibraryService.ProviderHubTarget(provider) is string target) OpenUri(target);
+            else
+            {
+                RefreshProviderHub();
+                ThemedMessageBox.Show(LanguageService.Current == "el" ? "Ο launcher δεν εντοπίστηκε." :
+                    "Launcher not found.", "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnProviderLibrary_Click(object sender, RoutedEventArgs e)
