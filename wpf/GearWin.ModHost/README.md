@@ -16,7 +16,19 @@ sources/checksums must be reconfirmed before execution. Query-bearing URLs are n
 saved; checkpoint files still contain local paths and package metadata and must be
 treated as private, untrusted input. There is no automatic replay or partial-file
 resume. The companion provides System/Light/Dark appearance options and Greek/
-English labels; it does not yet use the shared OPSIS.UI skin/motion engine.
+English labels. It reuses the already admitted GearWin OPSIS.UI 0.6.0 resource
+dictionary for card styling and existing GearWin header glyphs. The selected
+action glyph has a short scale transition respecting high contrast and system
+client-area animation settings. It does not repin the separate shared binary,
+import the full skin engine or claim native visual acceptance.
+
+Download view includes a manual same-ID SemVer comparison. An isolated GUI
+installation may store an optional user-declared package ID and SemVer in its
+receipt; old receipts have no version claim and remain readable. Version metadata
+is not authenticated publisher evidence, and equal version precedence does not
+establish equal content. There is no automatic update discovery, version swap,
+replacement of files, or dependency-aware activation. Use the existing explicit
+install/disable/restore actions only for supported isolated layouts.
 
 ## Commands
 
