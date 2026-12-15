@@ -81,6 +81,7 @@ try
         throw new InvalidDataException("Invalid receipt ID.");
     var receiptFile = Path.Combine(registry, receiptId.ToString("N") + ".json");
     using var registryLock = args[0] == "verify" ? null : ModLifecycleReceipt.AcquireRegistryLock(registry, gameRoot);
+    if (args[0] != "verify") ModSwitchJournal.RequireClear(registry);
     var receipt = ModLifecycleReceipt.Read(registry, receiptFile);
     ModLifecycleReceipt.Inspection inspection;
     if (args[0] == "verify")
