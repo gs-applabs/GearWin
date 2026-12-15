@@ -218,11 +218,12 @@ namespace OptimizerWpf.Tests
                                                 failures.Add($"{where}: hardware cards grid missing");
                                             if (homePage is HomeView or PcManagerHomeView)
                                             {
-                                                foreach (var graphName in new[] { "TrendCpu", "TrendGpu", "TrendRam", "TrendDisk" })
+                                                foreach (var graphName in new[] { "TrendCpu", "TrendGpu", "TrendRam", "TrendDisk", "ThermalCpu", "ThermalGpu", "ThermalRam", "ThermalDisk" })
                                                 {
                                                     if (homePage.FindName(graphName) is not HardwareSparkline graph ||
                                                         !graph.IsVisible || graph.ActualWidth <= 4 || graph.ActualHeight < 28 ||
-                                                        graph.SampleCount > HardwareUsageHistory.Capacity)
+                                                        graph.SampleCount > HardwareUsageHistory.Capacity ||
+                                                        graph.IsTemperature != graphName.StartsWith("Thermal", StringComparison.Ordinal))
                                                         failures.Add($"{where}: hardware history graph missing or invalid ({graphName})");
                                                 }
                                                 foreach (var name in new[] { "TxtCpuTemp", "TxtGpuTemp", "TxtRamTemp", "TxtDiskTemp" })
