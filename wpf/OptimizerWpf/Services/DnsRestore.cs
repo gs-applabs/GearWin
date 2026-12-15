@@ -249,14 +249,15 @@ internal static class DnsRestore
     // Unknown bindings remain in the fail-closed verification scope.
     internal const string ActiveDnsAdapterScript =
         "$ErrorActionPreference='Stop'; $adapters=@(Get-NetAdapter | Where-Object Status -eq 'Up'); " +
-        "$bindings=@(Get-NetAdapterBinding -Name '*' -AllBindings); " +
+        "$bindings=@(Get-NetAdapterBinding -Name '*' -AllBindings -IncludeHidden); " +
+        "$ip=@(Get-NetIPInterface -IncludeAllCompartments); " +
         "foreach ($a in $adapters) { " +
         "$v4=@($bindings | Where-Object { $_.Name -eq $a.Name -and $_.ComponentID -eq 'ms_tcpip' }); " +
         "$v6=@($bindings | Where-Object { $_.Name -eq $a.Name -and $_.ComponentID -eq 'ms_tcpip6' }); " +
-        "$id=[string]$a.InterfaceGuid; " +
+        "$id=[string]$a.InterfaceGuid; $ipRows=@($ip | Where-Object { $_.InterfaceIndex -eq $a.InterfaceIndex }); " +
         @"$k4=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $id); " +
         @"$k6=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $id); " +
-        "if ($v4.Count -eq 1 -and $v6.Count -eq 1 -and $v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false -and -not $k4 -and -not $k6) { continue }; " +
+        "if ($v4.Count -eq 1 -and $v6.Count -eq 1 -and $v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false -and -not $k4 -and -not $k6 -and $ipRows.Count -eq 0) { continue }; " +
         "$id }";
 
     private static async Task<IReadOnlyList<string>?> QueryActiveAsync()
