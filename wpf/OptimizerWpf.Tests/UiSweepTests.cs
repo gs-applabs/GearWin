@@ -216,6 +216,22 @@ namespace OptimizerWpf.Tests
                                             }
                                             else if (homePage is HomeView)
                                                 failures.Add($"{where}: hardware cards grid missing");
+                                            if (homePage is HomeView or PcManagerHomeView)
+                                            {
+                                                foreach (var name in new[] { "TxtCpuTemp", "TxtGpuTemp", "TxtRamTemp", "TxtDiskTemp" })
+                                                {
+                                                    if (homePage.FindName(name) is not TextBlock temperature || !temperature.IsVisible ||
+                                                        temperature.ActualWidth <= 0 || temperature.ActualHeight <= 0 || temperature.FontSize < 16)
+                                                    {
+                                                        failures.Add($"{where}: thermal field missing or clipped ({name})");
+                                                        continue;
+                                                    }
+                                                    var reading = temperature.Text;
+                                                    if (reading != "—" && (!reading.EndsWith("°C", StringComparison.Ordinal) ||
+                                                        !int.TryParse(reading[..^2], out var degrees) || !SensorService.IsValidTemperature(degrees)))
+                                                        failures.Add($"{where}: invalid temperature presentation ({name})");
+                                                }
+                                            }
                                             if (homePage is PcManagerHomeView hero &&
                                                 hero.FindName("HeroLayout") is Grid heroLayout &&
                                                 hero.IsCompactHero != PcManagerHomeView.UseCompactHero(heroLayout.ActualWidth))
