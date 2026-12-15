@@ -81,6 +81,7 @@ internal static class ModCenterOperations
         if (!Guid.TryParseExact(a[6], "N", out var id)) throw new InvalidDataException("Invalid receipt ID.");
         var receiptId = id.ToString("N");
         using var registryLock = request.Action == "verify" ? null : ModLifecycleReceipt.AcquireRegistryLock(registry, gameRoot);
+        if (request.Action != "verify") ModSwitchJournal.RequireClear(registry);
         var receipt = ModLifecycleReceipt.Read(registry, Path.Combine(registry, receiptId + ".json"));
         var result = ModLifecycleReceipt.Inspect(game, a[3], a[4], receipt, ct);
         if (request.Action != "verify")
