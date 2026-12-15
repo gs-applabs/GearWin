@@ -68,6 +68,34 @@ namespace OptimizerWpf.Services
         internal static string? ProviderLibraryTarget(GameEntry game) =>
             game.Launcher == "Epic" ? "com.epicgames.launcher://store/library" : null;
 
+        // Fixed provider-owned web destinations. These are navigation handoffs,
+        // never evidence of ownership, download completion, or mod installation.
+        internal static string? ContentManagementTarget(GameEntry game, string kind)
+        {
+            if (game.Launcher == "Steam" &&
+                uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+                return kind switch
+                {
+                    "downloads" => "steam://open/downloads",
+                    "dlc" => $"https://store.steampowered.com/dlc/{appId}/",
+                    "mods" => $"https://steamcommunity.com/app/{appId}/workshop/",
+                    _ => null
+                };
+            if (kind == "help")
+                return game.Launcher switch
+                {
+                    "EA" => "https://help.ea.com/en/articles/platforms/download-and-play-ea-app-games/",
+                    "Epic" => "https://www.epicgames.com/help/",
+                    "GOG" => "https://support.gog.com/",
+                    "Ubisoft" => "https://www.ubisoft.com/help",
+                    "Xbox" => "https://support.xbox.com/",
+                    _ => null
+                };
+            if (kind == "dlc-help" && game.Launcher == "Steam")
+                return "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84";
+            return null;
+        }
+
         // Explicitly selected local artwork for all providers, using the same
         // provider-scoped key as favorites. No arbitrary URL or directory scan.
         internal static bool IsCoverPath(string? path)
