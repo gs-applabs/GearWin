@@ -86,6 +86,43 @@ internal static class ModLifecycleReceipt
         return receipt;
     }
 
+    // Persist only to a caller-approved ordinary local registry directory, outside
+    // both loader-visible trees. CreateNew prevents overwriting an existing receipt.
+    // The host must protect its own registry and obtain independent root approval.
+    internal static string SaveNew(Receipt receipt, string approvedRegistry)
+    {
+        if (!ModInstallTransaction.IsNonAdminWindowsUser())
+            throw new UnauthorizedAccessException("Receipt writes require a non-administrator Windows process.");
+        var bytes = Serialize(receipt);
+        if (!MaintenancePaths.IsOrdinaryLocalPath(approvedRegistry) || !Directory.Exists(approvedRegistry) ||
+            SamePath(approvedRegistry, receipt.GameRoot) ||
+            MaintenancePaths.IsWithin(receipt.GameRoot, approvedRegistry) ||
+            MaintenancePaths.IsWithin(approvedRegistry, receipt.GameRoot))
+            throw new IOException("Registry must be separate from game directory.");
+        var file = Path.Combine(approvedRegistry, Guid.NewGuid().ToString("N") + ".json");
+        if (MaintenancePaths.ClassifyLocalPath(file) != MaintenancePaths.PathStatus.Missing)
+            throw new IOException("Receipt path unavailable.");
+        using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        output.Write(bytes);
+        output.Flush(flushToDisk: true);
+        return file;
+    }
+
+    internal static Receipt Read(string approvedRegistry, string file)
+    {
+        if (!MaintenancePaths.IsOrdinaryLocalPath(approvedRegistry) ||
+            !MaintenancePaths.IsWithin(approvedRegistry, file) ||
+            !SamePath(approvedRegistry, Path.GetDirectoryName(Path.GetFullPath(file))!) ||
+            !string.Equals(Path.GetExtension(file), ".json", StringComparison.OrdinalIgnoreCase) ||
+            !MaintenancePaths.IsOrdinaryLocalPath(file))
+            throw new IOException("Receipt path unavailable.");
+        using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (input.Length <= 0 || input.Length > MaxReceiptBytes) throw new InvalidDataException("Receipt size invalid.");
+        var bytes = new byte[checked((int)input.Length)];
+        input.ReadExactly(bytes);
+        return Parse(bytes);
+    }
+
     // Exact set of expected regular files; missing, additional or changed files
     // are a conflict. Bounded traversal without following reparse points.
     internal static bool VerifyTree(string directory, Receipt receipt, CancellationToken ct = default)
