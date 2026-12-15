@@ -84,6 +84,7 @@ namespace OptimizerWpf.Services
                 return kind switch
                 {
                     "downloads" => "steam://open/downloads",
+                    "library" => "steam://open/games",
                     "dlc" => $"https://store.steampowered.com/dlc/{appId}/",
                     "mods" => $"https://steamcommunity.com/app/{appId}/workshop/",
                     "dlc-help" => "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84",
