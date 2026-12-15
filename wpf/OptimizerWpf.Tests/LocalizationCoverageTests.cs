@@ -79,6 +79,18 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void StartupAndProcessEvidenceLabelsExistInEveryLanguage()
+        {
+            var keys = new[] { "StartupEvidence_Scope", "StartupEvidence_Run", "StartupEvidence_Parked",
+                "StartupEvidence_Timing", "StartupEvidence_Unknown", "ProcessEvidence_Session", "ProcessEvidence_Started",
+                "ProcessEvidence_Private", "ProcessEvidence_Cpu", "ProcessEvidence_Scope" };
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), language + ":" + key);
+        }
+
+        [Fact]
         public void HelpInstructionsFollowTheLiveSevenTabLayout()
         {
             var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
@@ -147,6 +159,8 @@ namespace OptimizerWpf.Tests
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
                 ["Services/PageFileEvidenceCatalog.cs"] = 5,
+                // Ten reviewed startup/process evidence labels in the complete 14-language shard.
+                ["Services/StartupEvidenceCatalog.cs"] = 10,
                 // Reviewed eight Greek labels: four ordering, two layout and two timeline labels,
                 // each registered in the same complete 14-language catalog.
                 ["Services/DashboardOrderCatalog.cs"] = 8,
