@@ -49,6 +49,26 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void GameContentCatalogHasAllSixtyTwoKeysAndMatchingFormatArguments()
+        {
+            var reference = LanguageService.AllTranslations["en"].Where(x => x.Key.StartsWith("GameExtra_", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(62, reference.Length);
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+            {
+                foreach (var (key, value) in reference)
+                {
+                    Assert.True(dictionary.TryGetValue(key, out var translated) && !string.IsNullOrWhiteSpace(translated), language + ":" + key);
+                    string Slots(string s) => string.Join(",", Regex.Matches(s, @"\{(\d+)[^}]*\}")
+                        .Select(m => m.Groups[1].Value).Distinct().OrderBy(x => x));
+                    Assert.Equal(Slots(value), Slots(translated!));
+                    // Formatting the representative slots catches malformed braces too.
+                    _ = string.Format(translated!, 1, 2, 3, 4);
+                }
+            }
+        }
+
+        [Fact]
         public void HelpInstructionsFollowTheLiveSevenTabLayout()
         {
             var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
@@ -113,6 +133,8 @@ namespace OptimizerWpf.Tests
                 ["Services/UwpReviewCatalog.cs"] = 14,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
+                // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
+                ["Services/GameContentCatalog.cs"] = 62,
                 // Reviewed eight Greek labels: four ordering, two layout and two timeline labels,
                 // each registered in the same complete 14-language catalog.
                 ["Services/DashboardOrderCatalog.cs"] = 8,
