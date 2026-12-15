@@ -5,7 +5,7 @@ now publishes it into `ModHost/` beneath the application directory, and the Game
 requests a shell handoff to that fixed companion. No automatic execution or elevated
 write is enabled. Build and installer/runtime acceptance remain pending. Run only
 from a normal, non-elevated Windows session. With no arguments (or `--gui`) the companion opens a separate WPF Mod Center
-with six operations, path pickers, progress, cancellation, session history and a
+with seven operations, path pickers, progress, cancellation, session history and a
 bounded sequential download queue. `--console` retains the interactive console
 menu. The main WPF application does not send paths or mutation commands to the
 companion. The queue accepts at most 16 items and 2 GiB declared transfer size, and never
@@ -33,10 +33,27 @@ package identity, have distinct versions and directories, and be verified on dis
 Exactly two tagged versions are required. The old version is retained; the same
 operation in reverse performs a rollback. A failed second move attempts restoration
 only if both versions are verified disabled; process interruption can leave both
-disabled, requiring explicit verification and manual recovery. This is not a
-crash-atomic transaction or a game-specific dependency check. No automatic update
-discovery, automatic staging of a new candidate, replacement of base files, or
-unattended activation is provided. CLI retains its original five commands.
+disabled. Before moving either version, the host now writes a bounded
+`.gearwin-switch.pending` intent in the approved registry and flushes it to disk.
+The record binds receipt IDs and serialized-receipt SHA-256 values. The GUI
+Recover interrupted switch operation requires independent game/root approval and
+the same receipt IDs; if both trees are verified disabled it restores the original,
+if exactly one is already verified active it retains that state, otherwise it
+refuses to mutate. Completed intents are renamed to separate closed records.
+Normal cooperating install, disable, restore and switch operations refuse a
+pending intent. A corrupt journal or changed receipt requires manual investigation;
+do not delete or edit the journal to bypass validation. No startup auto-replay,
+power-loss atomicity, cross-registry lock, or game-specific dependency check.
+
+The download form also checks a user-selected ordinary local JSON catalog
+(schema 1, Packages array of Id, Version, Url, Sha256, Bytes, Requires descriptors).
+Maximum 512 KiB and 128 packages, a separately entered approved HTTPS host,
+strict SemVer and no query-bearing URLs. It identifies the newest matching
+candidate, rejects ambiguous equal-precedence versions and flags dependencies;
+only dependency-free candidates may fill the form after explicit review.
+No live provider API, authenticated catalog, automatic candidate staging,
+replacement of base files or unattended activation is provided. CLI retains
+its original five commands.
 
 ## Commands
 
