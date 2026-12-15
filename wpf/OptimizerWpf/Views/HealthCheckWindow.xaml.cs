@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using OptimizerWpf.Services;
 
@@ -74,10 +75,29 @@ namespace OptimizerWpf.Views
             double.IsFinite(completed) && double.IsFinite(maximum) && maximum > 0
                 ? (int)Math.Clamp(Math.Floor(100 * (completed / maximum)), 0, 100) : 0;
 
+        internal static bool CompactHeaderFor(double width) => !double.IsFinite(width) || width < 900;
+
+        internal static void ReflowHeader(FrameworkElement actions, double width)
+        {
+            if (!double.IsFinite(width) || width <= 0) return;
+            bool compact = CompactHeaderFor(width);
+            Grid.SetRow(actions, compact ? 1 : 0);
+            Grid.SetColumn(actions, compact ? 0 : 2);
+            Grid.SetColumnSpan(actions, compact ? 3 : 1);
+            actions.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0);
+        }
+
+        private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged || sender is not Grid grid) return;
+            var actions = grid == ScanHeader ? ScanHeaderActions : grid == ResultHeader ? ResultHeaderActions : null;
+            if (actions != null) ReflowHeader(actions, e.NewSize.Width);
+        }
+
         private void SetPillState(FrameworkElement pill, bool active)
         {
             var border = (System.Windows.Controls.Border)pill;
-            border.BorderBrush = active ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("CardBorderBrush");
+            border.SetResourceReference(Border.BorderBrushProperty, active ? "AccentBrush" : "CardBorderBrush");
             border.BorderThickness = new Thickness(active ? 2.5 : 1.5);
         }
 
