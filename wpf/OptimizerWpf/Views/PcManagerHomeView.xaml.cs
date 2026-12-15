@@ -118,14 +118,13 @@ namespace OptimizerWpf.Views
                 var drive = HomeDiskMetadataService.NormalizeDrive(System.IO.Path.GetPathRoot(Environment.SystemDirectory));
                 TxtThermalDrive.Text = drive ?? "—";
                 var sampleTask = SensorService.ReadHomeTemperaturesAsync();
-                var diskTask = drive == null ? System.Threading.Tasks.Task.FromResult<int?>(null) : SensorService.ReadHomeDiskAsync(drive);
                 var sample = await sampleTask.WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
                 HomeView.SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
                 HomeView.SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
                 HomeView.SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
-                var disk = await diskTask.WaitAsync(ct);
+                var disk = drive == null ? null : await SensorService.ReadHomeDiskAsync(drive).WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
                 HomeView.SetTempText(TxtDiskTemp, disk, "Disk", null);
