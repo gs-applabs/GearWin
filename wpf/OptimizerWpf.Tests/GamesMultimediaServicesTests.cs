@@ -201,6 +201,34 @@ public class GameLibraryServiceTests
         Assert.Null(GameLibraryService.ParseEaGameRegistry("id", path, name, null, _ => false));
     }
 
+    [Theory]
+    [InlineData("downloads", "steam://open/downloads")]
+    [InlineData("dlc", "https://store.steampowered.com/dlc/42/")]
+    [InlineData("mods", "https://steamcommunity.com/app/42/workshop/")]
+    public void ContentActionsUseSelectedSteamAppAndFixedDestinations(string kind, string target)
+    {
+        var steam = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null);
+        Assert.Equal(target, GameLibraryService.ContentManagementTarget(steam, kind));
+        Assert.Null(GameLibraryService.ContentManagementTarget(steam with { Id = "42/evil" }, kind));
+        Assert.Null(GameLibraryService.ContentManagementTarget(steam with { Launcher = "EA" }, kind));
+        Assert.Null(GameLibraryService.ContentManagementTarget(steam, "delete"));
+    }
+
+    [Theory]
+    [InlineData("EA")]
+    [InlineData("Epic")]
+    [InlineData("GOG")]
+    [InlineData("Ubisoft")]
+    [InlineData("Xbox")]
+    public void OtherProvidersExposeHelpWithoutInventingContentManagement(string provider)
+    {
+        var game = new GameEntry(provider, "42", "Game", "", 0, null, false, null, null, null);
+        Assert.StartsWith("https://", GameLibraryService.ContentManagementTarget(game, "help")!);
+        Assert.Null(GameLibraryService.ContentManagementTarget(game, "mods"));
+        Assert.Null(GameLibraryService.ContentManagementTarget(game, "dlc"));
+        Assert.Null(GameLibraryService.ContentManagementTarget(game, "downloads"));
+    }
+
     [Fact]
     public void SteamMetadataUsesActualBuildAndReportedDownload()
     {
