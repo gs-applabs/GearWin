@@ -216,6 +216,31 @@ internal static class ModLifecycleReceipt
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
+    internal sealed record RegisteredInstall(string ReceiptPath, Inspection State);
+
+    // Record before any publication so interruption leaves a recoverable missing
+    // or active receipt. All three roots require independent host/user approval.
+    internal static RegisteredInstall InstallRegistered(GameEntry game, string approvedActive, string approvedDisabled,
+        string approvedRegistry, string name, string zipPath, CancellationToken ct = default)
+    {
+        if (!ModInstallTransaction.IsNonAdminWindowsUser())
+            throw new UnauthorizedAccessException("Mod writes require a non-administrator Windows process.");
+        if (!MaintenancePaths.IsOrdinaryLocalPath(zipPath) ||
+            !string.Equals(Path.GetExtension(zipPath), ".zip", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Select an ordinary local ZIP.");
+        ModInstallTransaction.PackageEvidence evidence;
+        using (var input = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            evidence = ModInstallTransaction.ReadPayloads(input, ct: ct);
+        var receipt = Create(game, approvedActive, approvedDisabled, name, evidence);
+        if (Inspect(game, approvedActive, approvedDisabled, receipt, ct).State != Location.Missing)
+            throw new IOException("Package destination is not available.");
+        ct.ThrowIfCancellationRequested();
+        var receiptPath = SaveNew(receipt, approvedRegistry);
+        ModInstallTransaction.InstallIsolated(game, approvedActive, name, zipPath,
+            approvedDisabled, evidence, ct);
+        return new(receiptPath, Inspect(game, approvedActive, approvedDisabled, receipt, CancellationToken.None));
+    }
+
     // Non-admin host only. Explicit game/root approval is required for every move.
     // No directory is deleted, no existing destination replaced.
     internal static Inspection SetEnabled(GameEntry game, string approvedActive, string approvedDisabled,
