@@ -96,6 +96,8 @@ public class ModVersionSwitchTests
             var nextReceipt = ModLifecycleReceipt.Read(registry, next.ReceiptPath);
             var a = Path.GetFileNameWithoutExtension(old.ReceiptPath);
             var b = Path.GetFileNameWithoutExtension(next.ReceiptPath);
+            Assert.Throws<IOException>(() => ModVersionSwitch.RequireExclusiveActivation(game, active, disabled,
+                registry, b, nextReceipt, ModRegistryCatalog.ReadCatalog(game, registry), default));
             Assert.True(ModVersionSwitch.Switch(game, active, disabled, registry, a, b).Matches);
             Assert.True(Directory.Exists(Path.Combine(active, "next")));
             Assert.True(Directory.Exists(Path.Combine(disabled, "old")));
