@@ -54,6 +54,16 @@ namespace OptimizerWpf.Services
                 .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
 
+        // Title groups are presentation candidates only, never ownership or edition
+        // matches. Preserve every provider/id/install directory and all original actions.
+        internal static IReadOnlyList<IReadOnlyList<GameEntry>> GroupProviderChoices(IEnumerable<GameEntry> entries)
+            => entries.GroupBy(g => g.Name.Trim(), StringComparer.CurrentCultureIgnoreCase)
+                .Select(g => (IReadOnlyList<GameEntry>)g.ToArray()).ToArray();
+
+        internal static string? SteamInstallTarget(GameEntry game) =>
+            game.Launcher == "Steam" && uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            && id > 0 ? $"steam://install/{id}" : null;
+
         // Explicitly selected local artwork for all providers, using the same
         // provider-scoped key as favorites. No arbitrary URL or directory scan.
         internal static bool IsCoverPath(string? path)
