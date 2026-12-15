@@ -8,7 +8,52 @@
         mc:Ignorable="d"
         Title="{tr:Tr AppearanceSettingsTitle}" Height="700" Width="720" MinWidth="480" MinHeight="420"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
-        Background="{DynamicResource MainBgBrush}">
+        Background="{DynamicResource MainBgBrush}" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <!-- Local skin selector: retain the original RadioButton state and Checked handlers. -->
+        <Style x:Key="GearWinSkinChoiceCard" TargetType="RadioButton">
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <Ellipse Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"/>
+                                    <Ellipse x:Name="SelectedDot" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+                                </Grid>
+                                <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SelectedDot" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <!-- Port του Show-AppearanceSettingsWindow (Optimizer.ps1 ~8274) - ΚΑΙ οι 4 αρχικές υπο-ενότητες,
          συμπεριλαμβανομένου του "Skins" (η "Microsoft PC Manager" εμφάνιση ήδη υπάρχει ως ΚΑΝΟΝΙΚΟ
          θέμα στο ThemeCatalog - το Skins tab είναι μια συντόμευση που την επιλέγει + αλλάζει τη διάταξη
@@ -90,9 +135,9 @@
                               Checked="ChkLowDiskNotifications_Changed" Unchecked="ChkLowDiskNotifications_Changed" Margin="0,0,0,4"/>
                     <TextBlock Text="{tr:Tr Appr_LowDiskNotificationsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{tr:Tr Appr_LowDiskThreshold}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <ComboBox Grid.Column="1" x:Name="ComboLowDiskThreshold" Width="120" HorizontalAlignment="Left" SelectionChanged="ComboLowDiskThreshold_SelectionChanged"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{tr:Tr Appr_LowDiskThreshold}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox Grid.Column="1" x:Name="ComboLowDiskThreshold" AutomationProperties.Name="{tr:Tr Appr_LowDiskThreshold}" Width="120" HorizontalAlignment="Left" SelectionChanged="ComboLowDiskThreshold_SelectionChanged"/>
                     </Grid>
 
                     <!-- ΝΕΟ - ROADMAP.md REQ-570-02/12 (ρητό αίτημα χρήστη) - βλ.
@@ -109,10 +154,10 @@
                     <Separator Margin="0,16,0,14"/>
                     <TextBlock Text="{tr:Tr Appr_BackupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
                     <TextBlock Text="{tr:Tr Appr_BackupDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Appr_BackupExportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Margin="0,0,10,0" Click="BtnExportSettings_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Upload" Content="{tr:Tr Appr_BackupImportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Click="BtnImportSettings_Click"/>
-                    </StackPanel>
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Appr_BackupExportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" MinHeight="36" Padding="16,6" Margin="0,0,10,6" Click="BtnExportSettings_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Upload" Content="{tr:Tr Appr_BackupImportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" MinHeight="36" Padding="16,6" Margin="0,0,0,6" Click="BtnImportSettings_Click"/>
+                    </WrapPanel>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -120,7 +165,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                 <StackPanel Margin="12">
                     <TextBlock Text="{tr:Tr Appr_AppTheme}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
-                    <ComboBox x:Name="ComboTheme" Width="320" AutomationProperties.Name="{tr:Tr Appr_AppTheme}" HorizontalAlignment="Left" DisplayMemberPath="DisplayName" SelectionChanged="ComboTheme_SelectionChanged"/>
+                    <ComboBox x:Name="ComboTheme" MaxWidth="420" AutomationProperties.Name="{tr:Tr Appr_AppTheme}" HorizontalAlignment="Stretch" DisplayMemberPath="DisplayName" SelectionChanged="ComboTheme_SelectionChanged"/>
                     <CheckBox x:Name="ChkSetDefaultTheme" Content="{tr:Tr Appr_SetDefaultTheme}" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0"/>
                     <Separator Margin="0,14,0,14"/>
 
@@ -146,7 +191,7 @@
                             <RadioButton x:Name="RadioAnimGridPulse" Content="{tr:Tr Appr_AnimGridPulse}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed"/>
                         </StackPanel>
                     </Grid>
-                    <Border Height="80" CornerRadius="6" Margin="0,12,0,0" ClipToBounds="True">
+                    <Border Height="100" CornerRadius="{DynamicResource AppCornerRadius}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Margin="0,12,0,0" ClipToBounds="True">
                         <views:ThemedBackgroundControl x:Name="Preview"/>
                     </Border>
 
@@ -172,18 +217,18 @@
                          λογική/handlers - Skin_Changed παραμένει ίδιο). -->
                     <Separator Margin="0,16,0,14"/>
                     <TextBlock Text="{tr:Tr Appr_AppSkin}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
-                    <RadioButton x:Name="RadioSkinClassic" Content="{tr:Tr Appr_SkinClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
-                                 ToolTip="{tr:Tr Appr_SkinClassicTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
-                    <RadioButton x:Name="RadioSkinPcManager" Content="{tr:Tr Appr_SkinPcManager}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
-                                 ToolTip="{tr:Tr Appr_SkinPcManagerTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
-                    <RadioButton x:Name="RadioSkinWindowsClassic" Content="{tr:Tr Appr_SkinWindowsClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
-                                 ToolTip="{tr:Tr Appr_SkinWindowsClassicTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioSkinClassic" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinClassicTip}" Checked="Skin_Changed"/>
+                    <RadioButton x:Name="RadioSkinPcManager" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinPcManager}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinPcManagerTip}" Checked="Skin_Changed"/>
+                    <RadioButton x:Name="RadioSkinWindowsClassic" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinWindowsClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinWindowsClassicTip}" Checked="Skin_Changed"/>
                     <!-- 6.1.0 - τρία νέα skins (βλ. SkinCatalog): Windows 11 Settings, Gaming Hub, Office Ribbon. -->
-                    <RadioButton x:Name="RadioSkinSettings11" Content="{tr:Tr Appr_SkinSettings11}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
-                                 ToolTip="{tr:Tr Appr_SkinSettings11Tip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
-                    <RadioButton x:Name="RadioSkinGamingHub" Content="{tr:Tr Appr_SkinGamingHub}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
-                                 ToolTip="{tr:Tr Appr_SkinGamingHubTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
-                    <RadioButton x:Name="RadioSkinOfficeRibbon" Content="{tr:Tr Appr_SkinOfficeRibbon}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                    <RadioButton x:Name="RadioSkinSettings11" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinSettings11}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinSettings11Tip}" Checked="Skin_Changed"/>
+                    <RadioButton x:Name="RadioSkinGamingHub" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinGamingHub}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinGamingHubTip}" Checked="Skin_Changed"/>
+                    <RadioButton x:Name="RadioSkinOfficeRibbon" Style="{StaticResource GearWinSkinChoiceCard}" Content="{tr:Tr Appr_SkinOfficeRibbon}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
                                  ToolTip="{tr:Tr Appr_SkinOfficeRibbonTip}" Checked="Skin_Changed"/>
                     <TextBlock Text="{tr:Tr Appr_SkinDesc}"
                                Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,14,0,0"/>
@@ -229,7 +274,7 @@
                          συνεδρία, ίδιο πνεύμα με το ps1 original's "χειροκίνητα σχεδιασμένες σημαίες
                          γλωσσών"). Αντικαταστάθηκαν με απλά, χειροκίνητα σχεδιασμένα διανυσματικά
                          σημαιάκια (Border+Rectangle/Path), εγγυημένα ορατά ανεξαρτήτως font fallback. -->
-                    <ComboBox x:Name="ComboLanguage" Width="220" AutomationProperties.Name="{tr:Tr Appr_AppLanguage}" HorizontalAlignment="Left" SelectionChanged="ComboLanguage_SelectionChanged">
+                    <ComboBox x:Name="ComboLanguage" MaxWidth="320" AutomationProperties.Name="{tr:Tr Appr_AppLanguage}" HorizontalAlignment="Stretch" SelectionChanged="ComboLanguage_SelectionChanged">
                         <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "διόρθωσε την ελληνική σημαία") - η προηγούμενη
                              εκδοχή ήταν απλά μπλε φόντο με λευκό σταυρό στο κέντρο (έμοιαζε με
                              σκανδιναβική σημαία), όχι η πραγματική ελληνική: 9 οριζόντιες λωρίδες
