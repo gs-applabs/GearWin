@@ -40,6 +40,8 @@ internal static class ModInstallTransaction
     internal static PackageEvidence ReadPayloads(Stream input, Func<string, Stream>? openOutput = null,
         CancellationToken ct = default)
     {
+        if (!input.CanSeek) throw new InvalidDataException("A seekable ZIP is required.");
+        input.Position = 0;
         var preview = ModPackagePreflight.Inspect(input, _ => ModPackagePreflight.TargetState.New, ct);
         var expected = preview.Files.ToDictionary(x => x.RelativePath, StringComparer.Ordinal);
         input.Position = 0;
@@ -96,6 +98,10 @@ internal static class ModInstallTransaction
             packageName.StartsWith('.') || !MaintenancePaths.IsOrdinaryLocalPath(zipPath) ||
             !string.Equals(Path.GetExtension(zipPath), ".zip", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Invalid package name or source.");
+        var gameRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(game.InstallDir));
+        if (string.Equals(gameRoot, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(gameRoot)!),
+            StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsProtectedMaintenancePath(gameRoot))
+            throw new InvalidDataException("Game root excluded.");
         var root = Path.GetFullPath(approvedModRoot);
         var destination = Path.Combine(root, packageName);
         if (MaintenancePaths.ClassifyLocalPath(destination) != MaintenancePaths.PathStatus.Missing)
