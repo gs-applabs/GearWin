@@ -182,9 +182,7 @@ namespace OptimizerWpf.Services
         // μόνο ό,τι πραγματικά καταγράφηκε τώρα. null όταν η διεργασία δεν βρέθηκε τρέχουσα.
         public static Dictionary<string, TimeSpan?> GetStartupDelayEstimates(IReadOnlyList<StartupItem> items)
         {
-            var result = new Dictionary<string, TimeSpan?>();
-            DateTime? explorerStart = null;
-            var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            var snapshot = new List<(string Name, DateTime Started)>();
             using var self = Process.GetCurrentProcess();
             int session = self.SessionId;
             var processes = Process.GetProcesses();
@@ -194,37 +192,49 @@ namespace OptimizerWpf.Services
                 {
                     try
                     {
-                        if (p.SessionId != session) continue;
-                        string name = p.ProcessName;
-                        DateTime start = p.StartTime;
-                        if (!snapshot.TryGetValue(name, out var previous) || start < previous)
-                            snapshot[name] = start;
+                        if (p.SessionId == session) snapshot.Add((p.ProcessName, p.StartTime));
                     }
                     catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-                    { /* process unavailable; continue observing other processes */ }
+                    { /* no evidence for inaccessible/exited process */ }
                 }
-                if (snapshot.TryGetValue("explorer", out var explorer)) explorerStart = explorer;
             }
             finally
             {
                 foreach (var p in processes) p.Dispose();
             }
+            return MatchStartupObservations(items, snapshot);
+        }
 
-            foreach (var item in items)
+        // A process name match is only a session observation, not proof that
+        // a Run registration launched the process or delayed sign-in.
+        internal static Dictionary<string, TimeSpan?> MatchStartupObservations(IReadOnlyList<StartupItem> items,
+            IEnumerable<(string Name, DateTime Started)> observations)
+        {
+            var result = new Dictionary<string, TimeSpan?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in items) result[item.Name] = null;
+            var processes = observations.ToLookup(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            var explorers = processes["explorer"].Take(2).ToArray();
+            if (explorers.Length != 1) return result;
+            var names = items.ToLookup(i => i.Name, StringComparer.OrdinalIgnoreCase);
+            var active = items.Where(i => !i.IsDisabled)
+                .Select(i => (Item: i, Exe: ExtractExeName(i.Command))).ToArray();
+            var targets = active.Where(i => i.Exe != null).ToLookup(i => i.Exe!, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in active)
             {
-                result[item.Name] = null;
-                if (explorerStart == null) continue;
-                var exeName = ExtractExeName(item.Command);
-                if (exeName == null || !snapshot.TryGetValue(exeName, out var started)) continue;
-                var delta = started - explorerStart.Value;
-                if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
+                if (entry.Exe == null || names[entry.Item.Name].Count() != 1 ||
+                    targets[entry.Exe].Count() != 1) continue;
+                var matches = processes[entry.Exe].Take(2).ToArray();
+                if (matches.Length != 1) continue;
+                var elapsed = matches[0].Started - explorers[0].Started;
+                if (elapsed > TimeSpan.Zero && elapsed < TimeSpan.FromMinutes(5))
+                    result[entry.Item.Name] = elapsed;
             }
             return result;
         }
 
         private static string? ExtractExeName(string command)
         {
-            if (string.IsNullOrWhiteSpace(command)) return null;
+            if (string.IsNullOrWhiteSpace(command) || command.Length > 32767) return null;
             var trimmed = command.Trim();
             string path;
             if (trimmed.StartsWith("\""))
@@ -236,7 +246,19 @@ namespace OptimizerWpf.Services
             {
                 path = trimmed.Split(' ')[0];
             }
-            try { return Path.GetFileNameWithoutExtension(path); }
+            try
+            {
+                // Refuse ambiguous unquoted paths/launch wrappers, scripts or
+                // commands without a concrete fully qualified executable.
+                if (!Path.IsPathFullyQualified(path) || !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                var name = Path.GetFileNameWithoutExtension(path);
+                return name.Equals("explorer", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("cmd", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("powershell", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("pwsh", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("rundll32", StringComparison.OrdinalIgnoreCase) ? null : name;
+            }
             catch { return null; }
         }
 
