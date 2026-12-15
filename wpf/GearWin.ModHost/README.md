@@ -4,9 +4,14 @@ This project is a development candidate. The existing candidate installer pipeli
 now publishes it into `ModHost/` beneath the application directory, and the Games UI
 requests a shell handoff to that fixed companion. No automatic execution or elevated
 write is enabled. Build and installer/runtime acceptance remain pending. Run only
-from a normal, non-elevated Windows session. With no arguments the companion offers
-an interactive console menu for the five operations; it does not receive paths or
-mutation commands from WPF.
+from a normal, non-elevated Windows session. With no arguments (or `--gui`) the companion opens a separate WPF Mod Center
+with five operations, path pickers, progress, cancellation, session history and a
+bounded sequential download queue. `--console` retains the interactive console
+menu. The main WPF application does not send paths or mutation commands to the
+companion. The queue retains failed/pending items only in the current session,
+accepts at most 16 items and 2 GiB declared transfer size, and never installs a
+download automatically. History is session-only. The GUI uses Windows system
+colors, not the GearWin theme engine, and Greek/English labels.
 
 ## Commands
 
