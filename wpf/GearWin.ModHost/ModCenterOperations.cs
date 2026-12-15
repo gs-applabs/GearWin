@@ -1,3 +1,8 @@
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Globalization;
 using OptimizerWpf.Services;
 
@@ -9,6 +14,25 @@ internal static class ModCenterOperations
 {
     internal sealed record Request(string Action, string[] Values);
     internal sealed record Result(string State, bool Matches, string Reference);
+    internal static ModDownloadQueue.Item CreateDownloadItem(string[] a)
+    {
+        if (a.Length != 8 || a.Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 2048 || v.Any(char.IsControl)) ||
+            !long.TryParse(a[3], NumberStyles.None, CultureInfo.InvariantCulture, out var bytes))
+            throw new InvalidDataException("Invalid download descriptor.");
+        var package = new ModDownloadPlan.Package(a[6], a[7], a[1], a[2], bytes, Array.Empty<ModDownloadPlan.Requirement>());
+        return ModDownloadQueue.Validate(new(package, a[0], a[4], a[5]));
+    }
+
+    internal static async Task<Result> DownloadAsync(ModDownloadQueue.Item item,
+        IProgress<ModPackageDownloader.Transfer>? progress, CancellationToken ct)
+    {
+        item = ModDownloadQueue.Validate(item);
+        var path = await ModPackageDownloader.DownloadAsync(item.Package,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { item.Host },
+            item.Cache, item.GameRoot, progress, ct);
+        return new("VerifiedCache", true, Path.GetFileName(path));
+    }
+
     internal static async Task<Result> ExecuteAsync(Request request, IProgress<ModPackageDownloader.Transfer>? progress,
         CancellationToken ct)
     {
@@ -20,12 +44,7 @@ internal static class ModCenterOperations
             throw new InvalidDataException("Invalid input.");
         if (request.Action == "download")
         {
-            if (!long.TryParse(a[3], NumberStyles.None, CultureInfo.InvariantCulture, out var bytes))
-                throw new InvalidDataException("Invalid byte count.");
-            var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { a[0] };
-            var package = new ModDownloadPlan.Package(a[6], a[7], a[1], a[2], bytes, Array.Empty<ModDownloadPlan.Requirement>());
-            var path = await ModPackageDownloader.DownloadAsync(package, hosts, a[4], a[5], progress, ct);
-            return new("VerifiedCache", true, Path.GetFileName(path));
+            return await DownloadAsync(CreateDownloadItem(a), progress, ct);
         }
         if (request.Action is not ("install" or "verify" or "disable" or "restore"))
             throw new InvalidDataException("Unknown action.");
