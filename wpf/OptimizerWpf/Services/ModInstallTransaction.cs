@@ -11,7 +11,7 @@ namespace OptimizerWpf.Services;
 
 // Narrow transaction primitive for an explicitly approved, existing game-specific
 // mod directory. Never run from the elevated GearWin UI. No overlays or overwrites.
-// Publication is a same-parent directory rename; failed staging is retained for review.
+// Publication is a same-volume directory rename; failed staging is retained for review.
 internal static class ModInstallTransaction
 {
     internal sealed record FileEvidence(string RelativePath, long Bytes, string Sha256);
@@ -84,7 +84,7 @@ internal static class ModInstallTransaction
     // Caller must obtain explicit approval of the game-specific mod directory.
     // This primitive is intentionally not exposed in the elevated WPF process.
     internal static InstallResult InstallIsolated(GameEntry game, string approvedModRoot, string packageName,
-        string zipPath, CancellationToken ct = default)
+        string zipPath, string approvedStagingRoot, PackageEvidence expectedEvidence, CancellationToken ct = default)
     {
         RequireNonAdmin();
         ct.ThrowIfCancellationRequested();
@@ -103,14 +103,22 @@ internal static class ModInstallTransaction
             StringComparison.OrdinalIgnoreCase) || MaintenancePaths.IsProtectedMaintenancePath(gameRoot))
             throw new InvalidDataException("Game root excluded.");
         var root = Path.GetFullPath(approvedModRoot);
+        var stagingRoot = Path.GetFullPath(approvedStagingRoot);
+        if (!MaintenancePaths.IsOrdinaryLocalPath(stagingRoot) || !Directory.Exists(stagingRoot) ||
+            !MaintenancePaths.IsWithin(gameRoot, stagingRoot) || MaintenancePaths.IsProtectedMaintenancePath(stagingRoot) ||
+            string.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(stagingRoot), StringComparison.OrdinalIgnoreCase) ||
+            MaintenancePaths.IsWithin(root, stagingRoot) || MaintenancePaths.IsWithin(stagingRoot, root))
+            throw new InvalidDataException("Staging must be an approved separate game subdirectory.");
         var destination = Path.Combine(root, packageName);
         if (MaintenancePaths.ClassifyLocalPath(destination) != MaintenancePaths.PathStatus.Missing)
             throw new IOException("Destination is not empty or cannot be verified.");
         using var input = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         // Full read-only validation before creating any files.
         var evidence = ReadPayloads(input, ct: ct);
+        if (evidence.Bytes != expectedEvidence.Bytes || !evidence.Files.SequenceEqual(expectedEvidence.Files))
+            throw new InvalidDataException("Package does not match the recorded preflight.");
         input.Position = 0;
-        var stage = Path.Combine(root, ".gearwin-stage-" + Guid.NewGuid().ToString("N"));
+        var stage = Path.Combine(stagingRoot, ".gearwin-stage-" + Guid.NewGuid().ToString("N"));
         if (MaintenancePaths.ClassifyLocalPath(stage) != MaintenancePaths.PathStatus.Missing)
             throw new IOException("Staging directory unavailable.");
         Directory.CreateDirectory(stage);
@@ -137,7 +145,7 @@ internal static class ModInstallTransaction
             throw new InvalidDataException("Package changed during staging.");
         ct.ThrowIfCancellationRequested();
         RequireNonAdmin();
-        if (!MaintenancePaths.IsOrdinaryLocalPath(root) || !MaintenancePaths.IsOrdinaryLocalPath(stage) ||
+        if (!MaintenancePaths.IsOrdinaryLocalPath(root) || !MaintenancePaths.IsOrdinaryLocalPath(stagingRoot) || !MaintenancePaths.IsOrdinaryLocalPath(stage) ||
             MaintenancePaths.ClassifyLocalPath(destination) != MaintenancePaths.PathStatus.Missing)
             throw new IOException("Publication target changed.");
         Directory.Move(stage, destination);
