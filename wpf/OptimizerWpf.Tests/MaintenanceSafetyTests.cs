@@ -512,4 +512,15 @@ public class MaintenanceSafetyTests
     public void CleanupReceiptComparisonClampsKnownRatios(long? bytes, long? scale, double expected)
         => Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.CleanupReceiptState.Share(bytes, scale));
 
+
+    [Theory]
+    [InlineData(250d, 500d, 50d)]
+    [InlineData(0d, 500d, 0d)]
+    [InlineData(500d, 500d, 100d)]
+    [InlineData(501d, 500d, 0d)]
+    [InlineData(-1d, 500d, 0d)]
+    [InlineData(0d, 0d, 0d)]
+    public void DiskHistoryFreeSpaceRatioUsesValidMeasurements(double free, double total, double expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HealthView.DiskFreePercent(free, total));
+
 }
