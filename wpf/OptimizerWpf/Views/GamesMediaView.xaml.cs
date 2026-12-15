@@ -39,6 +39,7 @@ namespace OptimizerWpf.Views
 
     public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
     public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
+    public sealed record RegisteredModRow(string Package, string Details, string Status);
     public sealed record DlcDepotRowVm(GameEntry Entry, string AppId, string Summary, string OpenLabel);
 
     public sealed record GameDetailRow(string Label, string Value);
@@ -85,6 +86,38 @@ namespace OptimizerWpf.Views
         public string ContentActionsHint => LanguageService.Current == "el"
             ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
             : "Opens the provider service. Complete installation or removal there.";
+        public string ModRegistryTitle => LanguageService.Current == "el" ? "Μητρώο mods" : "Mod registry";
+        public string ModRegistryButton => LanguageService.Current == "el" ? "Επιλογή φακέλου μητρώου" : "Choose receipt directory";
+        public string ModRegistryHint => LanguageService.Current == "el"
+            ? "Τοπικές καταχωρίσεις μόνο. Δεν πιστοποιούν εγκατάσταση, ιδιοκτησία ή ενεργοποίηση."
+            : "Local receipt claims only. Not proof of installation, ownership or enablement.";
+        private IReadOnlyList<RegisteredModRow> _registeredMods = Array.Empty<RegisteredModRow>();
+        private string _registrySummary = "";
+        private bool _registryBusy;
+        public IReadOnlyList<RegisteredModRow> RegisteredMods => _registeredMods;
+        public string RegistrySummary => _registrySummary;
+        public Visibility RegistryProgress => _registryBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetRegistryState(bool busy, string? summary = null, bool clear = false)
+        {
+            _registryBusy = busy;
+            if (summary != null) _registrySummary = summary;
+            if (clear) _registeredMods = Array.Empty<RegisteredModRow>();
+            PropertyChanged?.Invoke(this, new(nameof(RegistryProgress)));
+            PropertyChanged?.Invoke(this, new(nameof(RegistrySummary)));
+            PropertyChanged?.Invoke(this, new(nameof(RegisteredMods)));
+        }
+        internal void SetRegistryResult(ModRegistryCatalog.Result result)
+        {
+            bool el = LanguageService.Current == "el";
+            _registeredMods = result.Rows.Take(50).Select(x => new RegisteredModRow(x.Package,
+                $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}",
+                x.Duplicate ? (el ? "Σύγκρουση καταχωρίσεων" : "Receipt collision")
+                    : (el ? "Μη επαληθευμένη καταχώριση" : "Unverified receipt"))).ToArray();
+            string partial = result.Partial ? (el ? " · Μερική απογραφή" : " · Partial scan") : "";
+            SetRegistryState(false, (el
+                ? $"Καταχωρίσεις: {result.Rows.Count:N0} · Συγκρούσεις: {result.Rows.Count(x => x.Duplicate):N0} · Απορρίψεις: {result.Rejected:N0} · Άλλο παιχνίδι: {result.OtherGame:N0} · έως 50 γραμμές"
+                : $"Receipts: {result.Rows.Count:N0} · Conflicts: {result.Rows.Count(x => x.Duplicate):N0} · Rejected: {result.Rejected:N0} · Other game: {result.OtherGame:N0} · up to 50 rows") + partial);
+        }
         public string ModPreviewLabel => LanguageService.Current == "el" ? "Έλεγχος πακέτου mod (ZIP)" : "Inspect mod package (ZIP)";
         public string ModPreviewHint => LanguageService.Current == "el"
             ? "Μόνο ανάγνωση μεταδεδομένων ZIP. Η προεπισκόπηση υποθέτει σχετικές διαδρομές από τον φάκελο του παιχνιδιού."
@@ -705,6 +738,31 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private async void BtnModRegistry_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Multiselect = false };
+            if (dialog.ShowDialog() != true || _inventoryLoad != null || _lifetime.Token.IsCancellationRequested) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetRegistryState(true, LanguageService.T("Health_ScanInProgress"), clear: true);
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(
+                    () => ModRegistryCatalog.ReadCatalog(row.Entry, dialog.FolderName, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetRegistryResult(result);
+            }
+            catch (OperationCanceledException) { row.SetRegistryState(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetRegistryState(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetRegistryState(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
         }
 
         private async void BtnModPreview_Click(object sender, RoutedEventArgs e)
