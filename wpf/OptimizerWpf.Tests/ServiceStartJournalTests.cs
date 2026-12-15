@@ -4,6 +4,23 @@ namespace OptimizerWpf.Tests;
 
 public class ServiceStartJournalTests
 {
+    [Fact]
+    public void UnsupportedServiceNeverReceivesUiAdmission()
+        => Assert.Null(ServiceStartJournal.ObserveForUi("GearWinUnsupportedFixture"));
+
+    [Fact]
+    public void ServiceRowWithoutNativeEvidenceIsNotActionable()
+    {
+        var row = new ServiceRow("WSearch", "Windows Search", "", "Auto");
+        Assert.False(row.CanChangeStartMode);
+        Assert.Null(row.ProcessId);
+        Assert.Null(row.DelayedAutoStart);
+        var vm = new OptimizerWpf.Views.ServiceRowVm(row);
+        Assert.True(vm.IsAutomatic);
+        Assert.DoesNotContain("PID", vm.ServiceEvidence);
+        Assert.Contains(LanguageService.T("Opt_Unknown"), vm.ServiceEvidence);
+    }
+
 
     [Theory]
     [InlineData(2u, 3u, true)]
