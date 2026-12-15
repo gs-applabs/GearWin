@@ -63,6 +63,28 @@ public class VisualClosureTests
         bool systemAnimation, bool profileAnimation, bool highContrast, bool expected) =>
         Assert.Equal(expected, VisualMotion.Allows(systemAnimation, profileAnimation, highContrast));
 
+    [Theory]
+    [InlineData(320, 1)]
+    [InlineData(419, 1)]
+    [InlineData(420, 2)]
+    [InlineData(839, 2)]
+    [InlineData(840, 4)]
+    [InlineData(3840, 4)]
+    public void HardwareCardsChooseReadableResponsiveColumns(double width, int expected) =>
+        Assert.Equal(expected, HomeView.HardwareColumnsFor(width));
+
+    [Fact]
+    public void HardwareGridDeclaresAllResponsiveRowsAndColumns()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "HomeView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var grid = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "HardwareCardsGrid"));
+        Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count());
+        Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Count());
+        Assert.Equal(new[] { "CardCpu", "CardRam", "CardDisk", "CardGpu" },
+            grid.Elements().Where(e => e.Name.LocalName == "Border").Select(e => (string?)e.Attribute(x + "Name")).ToArray());
+    }
+
     [Fact]
     public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
     {
