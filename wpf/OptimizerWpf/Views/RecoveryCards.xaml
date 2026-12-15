@@ -130,8 +130,9 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Upload" x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
                     </WrapPanel>
-                    <TextBlock x:Name="TxtTransferStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TxtAppsExportStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <ProgressBar x:Name="BarTransferActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Transfer_Check}"/>
+                    <TextBlock x:Name="TxtTransferStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtAppsExportStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock x:Name="TxtMigrationPlanHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,8"/>
                     <WrapPanel>
                         <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnExportTargetProfile" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="ExportTargetProfile_Click"/>
@@ -139,7 +140,7 @@
                     </WrapPanel>
                     <CheckBox x:Name="ChkCompareDestination" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
-                    <TextBlock x:Name="TxtMigrationPlanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtMigrationPlanStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <ListBox x:Name="ListMigrationPreview" MaxHeight="220" Margin="0,8,0,0" Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling">
