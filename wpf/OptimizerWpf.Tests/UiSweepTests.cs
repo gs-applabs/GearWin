@@ -511,6 +511,53 @@ namespace OptimizerWpf.Tests
                         window.Activate();
                     }
 
+                    where = "Cleanup receipt native visual acceptance (synthetic, no scan or delete)";
+                    var cleanupStartDark = ThemeManager.IsDarkMode;
+                    try
+                    {
+                        for (int palette = 0; palette < 2; palette++)
+                        {
+                            if (palette == 1) ThemeManager.ToggleLightDark();
+                            var mode = ThemeManager.IsDarkMode ? "dark" : "light";
+                            foreach (var complete in new[] { true, false })
+                            {
+                                var receiptWindow = new HealthCheckWindow(autoScan: false)
+                                    { Owner = window, ShowInTaskbar = false, Width = 820, Height = 700 };
+                                try
+                                {
+                                    receiptWindow.Show();
+                                    ((FrameworkElement)receiptWindow.FindName("ScanPanel")).Visibility = Visibility.Collapsed;
+                                    ((FrameworkElement)receiptWindow.FindName("ResultPanel")).Visibility = Visibility.Visible;
+                                    receiptWindow.InvalidateResultReview();
+                                    var receipt = new HealthCheckWindow.CleanupReceiptState(
+                                        3200000000L, complete ? 2280000000L : 450000000L,
+                                        complete ? 920000000L : null, complete);
+                                    receiptWindow.ShowCleanupReceipt(receipt);
+                                    if (complete)
+                                        ((TextBlock)receiptWindow.FindName("TxtResultHeadline")).Text = LanguageService.T("Sys_Completed");
+                                    Pump(80);
+                                    receiptWindow.UpdateLayout();
+                                    var before = (ProgressBar)receiptWindow.FindName("BarReceiptBefore");
+                                    var after = (ProgressBar)receiptWindow.FindName("BarReceiptAfter");
+                                    if (complete ? (!before.IsVisible || !after.IsVisible || Math.Abs(after.Value - 28.75) > 0.01)
+                                                 : (before.IsVisible || after.IsVisible))
+                                        failures.Add($"Cleanup receipt {mode}/{complete}: invalid comparison rails");
+                                    if (((Button)receiptWindow.FindName("BtnOptimizeNow")).IsEnabled ||
+                                        ((TextBlock)receiptWindow.FindName("TxtReceiptStatus")).Text !=
+                                            LanguageService.T(complete ? "Sys_Completed" : "Check_Incomplete"))
+                                        failures.Add($"Cleanup receipt {mode}/{complete}: invalid action or outcome state");
+                                    Save(receiptWindow, Path.Combine(output, $"r4-cleanup-receipt-{mode}-{(complete ? "complete" : "partial")}.png"));
+                                }
+                                finally { receiptWindow.Close(); window.Activate(); }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (ThemeManager.IsDarkMode != cleanupStartDark) ThemeManager.ToggleLightDark();
+                        window.Activate();
+                    }
+
                     Console.WriteLine($"Native dashboard density checks={densityChecks}");
                     if (densityChecks < SkinCatalog.All.Count * 2 * 2) failures.Add("Incomplete native dashboard density coverage");
                     where = "UWP read-only inventory and selection";
