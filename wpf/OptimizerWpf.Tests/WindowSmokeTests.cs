@@ -72,6 +72,9 @@ namespace OptimizerWpf.Tests
 
                     if (failures.Count > 0)
                         throw new Exception("Window(s) threw on construction:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
+
+                    // Closing a window that was never shown must leave the settings writable.
+                    Assert.True(OptimizerWpf.Services.AppSettingsService.TrySave());
                 }
                 catch (Exception ex)
                 {
