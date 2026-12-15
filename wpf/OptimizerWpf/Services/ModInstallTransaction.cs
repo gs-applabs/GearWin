@@ -84,7 +84,8 @@ internal static class ModInstallTransaction
     // Caller must obtain explicit approval of the game-specific mod directory.
     // This primitive is intentionally not exposed in the elevated WPF process.
     internal static InstallResult InstallIsolated(GameEntry game, string approvedModRoot, string packageName,
-        string zipPath, string approvedStagingRoot, PackageEvidence expectedEvidence, CancellationToken ct = default)
+        string zipPath, string approvedStagingRoot, PackageEvidence expectedEvidence, CancellationToken ct = default,
+        bool publishDisabled = false)
     {
         RequireNonAdmin();
         ct.ThrowIfCancellationRequested();
@@ -109,7 +110,7 @@ internal static class ModInstallTransaction
             string.Equals(Path.TrimEndingDirectorySeparator(root), Path.TrimEndingDirectorySeparator(stagingRoot), StringComparison.OrdinalIgnoreCase) ||
             MaintenancePaths.IsWithin(root, stagingRoot) || MaintenancePaths.IsWithin(stagingRoot, root))
             throw new InvalidDataException("Staging must be an approved separate game subdirectory.");
-        var destination = Path.Combine(root, packageName);
+        var destination = Path.Combine(publishDisabled ? stagingRoot : root, packageName);
         if (MaintenancePaths.ClassifyLocalPath(destination) != MaintenancePaths.PathStatus.Missing)
             throw new IOException("Destination is not empty or cannot be verified.");
         using var input = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
