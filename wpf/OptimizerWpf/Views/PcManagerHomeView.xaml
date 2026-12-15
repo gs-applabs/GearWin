@@ -46,42 +46,82 @@
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" Margin="4,0,4,8"/>
                     <UniformGrid Columns="2">
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
-                        <StackPanel>
-                            <TextBlock Text="CPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
-                        <StackPanel>
-                            <TextBlock Text="GPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
-                        <StackPanel>
-                            <TextBlock Text="RAM" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
-                        <StackPanel>
-                            <TextBlock x:Name="TxtThermalDrive" Text="—" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                        <Border x:Name="CardCpu" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                            <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="CPU"><Binding ElementName="TxtCpuTemp" Path="Text"/><Binding ElementName="TxtCpuPercent" Path="Text"/></MultiBinding></Border.Tag>
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Grid.RowSpan="2" Margin="-3" Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertTint}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="CPU" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/></StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtCpuPercent" Text="—" Typography.NumeralAlignment="Tabular" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right"/>
+                                        <TextBlock Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar x:Name="BarCpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF2196F3" Margin="0,8,0,0" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="CardGpu" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                            <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="GPU"><Binding ElementName="TxtGpuTemp" Path="Text"/><Binding ElementName="TxtGpuPercent" Path="Text"/></MultiBinding></Border.Tag>
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Grid.RowSpan="2" Margin="-3" Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertTint}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="GPU" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/></StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtGpuPercent" Text="—" Typography.NumeralAlignment="Tabular" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right"/>
+                                        <TextBlock Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar x:Name="BarGpu" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF9C27B0" Margin="0,8,0,0" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="CardRam" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                            <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="RAM"><Binding ElementName="TxtRamTemp" Path="Text"/><Binding ElementName="TxtRamPercent" Path="Text"/></MultiBinding></Border.Tag>
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Grid.RowSpan="2" Margin="-3" Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertTint}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="RAM" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/></StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtRamPercent" Text="—" Typography.NumeralAlignment="Tabular" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right"/>
+                                        <TextBlock Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar x:Name="BarRam" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FF4CAF50" Margin="0,8,0,0" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="CardDisk" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                            <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="Disk"><Binding ElementName="TxtDiskTemp" Path="Text"/><Binding ElementName="TxtDiskPercent" Path="Text"/></MultiBinding></Border.Tag>
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Border Grid.RowSpan="2" Margin="-3" Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertTint}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtThermalDrive" Text="—" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/></StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtDiskPercent" Text="—" Typography.NumeralAlignment="Tabular" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right"/>
+                                        <TextBlock Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <ProgressBar x:Name="BarDisk" Grid.Row="1" Height="6" Minimum="0" Maximum="100" Visibility="Hidden" Foreground="#FFFF9800" Margin="0,8,0,0" AutomationProperties.Name="{Binding Text, ElementName=TxtThermalDrive}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}"/>
+                            </Grid>
+                        </Border>
                     </UniformGrid>
                 </StackPanel>
             </Border>
