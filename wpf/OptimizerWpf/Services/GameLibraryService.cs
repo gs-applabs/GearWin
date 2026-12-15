@@ -748,7 +748,8 @@ namespace OptimizerWpf.Services
                         if (Path.IsPathRooted(exe) && !Path.IsPathFullyQualified(exe))
                             throw new InvalidDataException("Ambiguous executable path.");
                         var full = Path.GetFullPath(Path.IsPathFullyQualified(exe) ? exe : Path.Combine(dir, exe));
-                        if (MaintenancePaths.IsWithin(dir, full) &&
+                        if (System.Text.RegularExpressions.Regex.IsMatch(full, @"^[A-Za-z]:[\\/]") &&
+                            !full[2..].Contains(':') && MaintenancePaths.IsWithin(dir, full) &&
                             string.Equals(Path.GetExtension(full), ".exe", StringComparison.OrdinalIgnoreCase) &&
                             ordinaryFile(full))
                             launch = full;
