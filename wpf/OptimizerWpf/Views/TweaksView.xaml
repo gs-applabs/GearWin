@@ -79,8 +79,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Dial" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_Main}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Dial" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_Main}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <ItemsControl x:Name="ListMainTweaks" ItemTemplate="{StaticResource TweakRowTemplate}"/>
                 </StackPanel>
@@ -90,8 +93,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Brain" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_AiCopilot}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Brain" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_AiCopilot}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <ItemsControl x:Name="ListAiTweaks" ItemTemplate="{StaticResource TweakRowTemplate}"/>
                 </StackPanel>
@@ -101,8 +107,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Gamepad" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_Performance}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Gamepad" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_Performance}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <ItemsControl x:Name="ListPerfTweaks" ItemTemplate="{StaticResource TweakRowTemplate}"/>
                 </StackPanel>
@@ -114,8 +123,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_LighterWindows}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Bolt" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_LighterWindows}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Tweaks_LighterWindowsDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <ItemsControl x:Name="ListLighterWindows" ItemTemplate="{StaticResource TweakRowTemplate}" Margin="0,0,0,10"/>
@@ -138,8 +150,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Lock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_Encryption}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Lock" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_Encryption}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Tweaks_EncryptionDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal">
@@ -176,8 +191,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Palette" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_VisualEffects}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Palette" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_VisualEffects}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <StackPanel Orientation="Horizontal">
                         <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Tweaks_VisualAppearance}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="40" Margin="0,0,10,0" Click="BtnVisualAppearance_Click"/>
@@ -194,8 +212,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Dial" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Tweaks_RightClick}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Dial" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Tweaks_RightClick}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

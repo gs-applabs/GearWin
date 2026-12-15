@@ -93,8 +93,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Gamepad" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Games_LibraryTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Gamepad" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_LibraryTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -130,8 +133,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Gear" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Games_PerGameTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Gear" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_PerGameTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_PerGameHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Grid Margin="0,0,0,10">
@@ -163,8 +169,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Games_TweaksTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Bolt" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_TweaksTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <ItemsControl x:Name="ListGameTweaks" ItemTemplate="{StaticResource GameTweakRowTemplate}"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Bolt" Content="{tr:Tr Games_QuickModeLink}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,6,0,0" Click="BtnOpenOptimizationTab_Click"/>
@@ -176,8 +185,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Broom" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Games_ShaderTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Broom" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_ShaderTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_ShaderDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal">
@@ -200,8 +212,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Games_SaveBackupTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Shield" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_SaveBackupTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Games_SaveBackupDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnBackupSaves" Content="{tr:Tr Games_SaveBackupButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnBackupSaves_Click"/>
@@ -220,8 +235,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Media_DisplaysTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Monitor" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Media_DisplaysTitle}" Style="{StaticResource CardTitleStyle}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Gear" Grid.Column="2" Content="{tr:Tr Media_OpenDisplaySettings}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="180" Click="BtnOpenDisplay_Click"/>
                     </Grid>
                     <ItemsControl x:Name="ListDisplays">
@@ -244,8 +262,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Dial" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Media_AudioTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Dial" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Media_AudioTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_Playback}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
                     <ItemsControl x:Name="ListPlayback"><ItemsControl.ItemTemplate><DataTemplate>
@@ -267,8 +288,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Lock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Media_PrivacyTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Lock" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Media_PrivacyTitle}" Style="{StaticResource CardTitleStyle}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Media_RefreshAccess}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="120" Click="BtnRefreshAccess_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_Camera}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
@@ -306,8 +330,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Package" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Media_CodecsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Package" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Media_CodecsTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_CodecsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <!-- Πρόταση χρήστη: "one-click codec pack install" - ανοίγει την ΕΠΙΣΗΜΗ σελίδα
@@ -343,8 +370,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Play" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Media_MovedTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                            <views:HeaderGlyphIcon Kind="Play" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Media_MovedTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Media_MovedDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Media_MovedOpen}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" HorizontalAlignment="Left" Click="BtnOpenFamily_Click"/>
