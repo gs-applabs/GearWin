@@ -38,6 +38,7 @@ namespace OptimizerWpf.Views
     }
 
     public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
+    public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
 
     public sealed record GameDetailRow(string Label, string Value);
 
@@ -82,6 +83,24 @@ namespace OptimizerWpf.Views
         public string ContentActionsHint => LanguageService.Current == "el"
             ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
             : "Opens the provider service. Complete installation or removal there.";
+        public bool ShowWorkshopInventory => Entry.Launcher == "Steam";
+        public string WorkshopTitle => LanguageService.Current == "el" ? "Steam Workshop · τοπικό manifest" : "Steam Workshop · local manifest";
+        public string WorkshopSummary
+        {
+            get
+            {
+                bool el = LanguageService.Current == "el";
+                if (Entry.WorkshopItems is not { } items)
+                    return el ? "Δεν υπάρχουν διαθέσιμα στοιχεία manifest." : "Manifest evidence unavailable.";
+                return el ? $"Καταγεγραμμένα: {items.Count:N0} · εμφανίζονται έως 50"
+                    : $"Reported: {items.Count:N0} · showing up to 50";
+            }
+        }
+        public IReadOnlyList<WorkshopRowVm> WorkshopRows => (Entry.WorkshopItems ?? Array.Empty<WorkshopItem>())
+            .Take(50).Select(item => new WorkshopRowVm(Entry, item.Id,
+                string.Join(" · ", new[] { Size(item.Bytes), item.ManifestId ?? Unknown,
+                    item.Updated?.ToString("g") ?? Unknown }),
+                LanguageService.Current == "el" ? "Σελίδα mod" : "Mod page")).ToArray();
         public string Details { get; }
         public string ToolsTitle => GameDetailLabels.T(0);
         public string MeasureLabel => GameDetailLabels.T(7);
@@ -633,6 +652,13 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private void BtnWorkshopItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: WorkshopRowVm row } &&
+                GameLibraryService.WorkshopItemTarget(row.Entry, row.Id) is string target)
+                OpenUri(target);
         }
 
         private void BtnContentManagement_Click(object sender, RoutedEventArgs e)
