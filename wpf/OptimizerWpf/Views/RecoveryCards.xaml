@@ -140,6 +140,7 @@
                     </WrapPanel>
                     <CheckBox x:Name="ChkCompareDestination" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
+                    <ProgressBar x:Name="BarMigrationActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Mig_InstallSelected}"/>
                     <TextBlock x:Name="TxtMigrationPlanStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <ListBox x:Name="ListMigrationPreview" MaxHeight="220" Margin="0,8,0,0" Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
