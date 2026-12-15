@@ -121,6 +121,56 @@ public class GameLibraryServiceTests
     }
 
     [Fact]
+    public void ProviderGroupsNeverMergeInstallationsOrEditionSpecificActions()
+    {
+        var steamC = new GameEntry("Steam", "42", "Shared Title", @"C:\\Games\\SteamOne", 100, null, false,
+            "steam://rungameid/42", "steam://uninstall/42", "steam://validate/42")
+            { Metadata = new("acf", BuildId: "100", PlaytimeMinutes: 45) };
+        var steamD = steamC with { InstallDir = @"D:\\Games\\SteamTwo", Metadata = new("acf", BuildId: "101") };
+        var epic = new GameEntry("Epic", "artifact", "Shared Title", @"E:\\Epic\\Title", 200, null, false,
+            "com.epicgames.launcher://apps/ns%3Aitem%3Aartifact?action=launch&silent=true", null, null)
+            { Metadata = new("item", Version: "2.0") };
+        var deluxe = epic with { Name = "Shared Title Deluxe", Id = "deluxe" };
+
+        var groups = GameLibraryService.GroupProviderChoices(new[] { steamC, steamD, epic, deluxe });
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(new[] { steamC, steamD, epic }, groups[0]);
+        Assert.Equal(new[] { deluxe }, groups[1]);
+        Assert.Equal(3, groups[0].Select(x => x.InstallDir).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("100", groups[0][0].Metadata?.BuildId);
+        Assert.Equal("101", groups[0][1].Metadata?.BuildId);
+        Assert.Null(groups[0][1].Metadata?.PlaytimeMinutes);
+        Assert.Equal("2.0", groups[0][2].Metadata?.Version);
+        Assert.Null(groups[0][2].UninstallTarget);
+        Assert.Null(GameLibraryService.SteamInstallTarget(epic));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(steamC));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-42")]
+    [InlineData("42/evil")]
+    [InlineData("42?query=1")]
+    [InlineData("4294967296")]
+    [InlineData("42\\n")]
+    public void SteamInstallHandoffRejectsInvalidAppIds(string id)
+    {
+        var game = new GameEntry("Steam", id, "Game", "", 0, null, false, null, null, null);
+        Assert.Null(GameLibraryService.SteamInstallTarget(game));
+    }
+
+    [Fact]
+    public void EpicLibraryHandoffDoesNotBecomeAFileOperation()
+    {
+        var epic = new GameEntry("Epic", "artifact", "Game", @"C:\\Games\\Epic",
+            0, null, false, null, null, null);
+        Assert.Equal("com.epicgames.launcher://store/library", GameLibraryService.ProviderLibraryTarget(epic));
+        Assert.Null(epic.UninstallTarget);
+        Assert.Null(epic.VerifyTarget);
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(epic with { Launcher = "GOG" }));
+    }
+
+    [Fact]
     public void SteamMetadataUsesActualBuildAndReportedDownload()
     {
         var game = GameLibraryService.ParseSteamManifest("""
