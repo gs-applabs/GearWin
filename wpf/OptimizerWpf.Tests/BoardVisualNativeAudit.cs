@@ -78,6 +78,7 @@ internal static class BoardVisualNativeAudit
             VerifyGlyphPulseLifecycle((HeaderGlyphIcon)glyphFrame.Child, failures, pump);
             VerifyProgressMotionLifecycle(meter, failures, pump);
             VerifyHardwareCardReflow(failures);
+            VerifyHealthHeaderReflow(failures);
             if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
                 failures.Add("MOBO: mandatory photo did not render in High profile");
             board.SetActive(BoardScanRegion.Gpu);
@@ -225,6 +226,37 @@ internal static class BoardVisualNativeAudit
             ThemeManager.PreviewTheme(oldPair);
             if (ThemeManager.IsDarkMode != oldDark) ThemeManager.ToggleLightDark();
             owner.Activate();
+        }
+    }
+
+    private static void VerifyHealthHeaderReflow(List<string> failures)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var label = new TextBlock { Text = new string('W', 48), TextWrapping = TextWrapping.Wrap };
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        var first = new Button { Content = "Export", Width = 150 };
+        var second = new Button { Content = "Optimize", Width = 150 };
+        actions.Children.Add(first);
+        actions.Children.Add(second);
+        grid.Children.Add(actions);
+        foreach (var (width, compact) in new[] { (1100d, false), (650d, true), (1100d, false) })
+        {
+            HealthCheckWindow.ReflowHeader(actions, width);
+            grid.Measure(new Size(width, double.PositiveInfinity));
+            grid.Arrange(new Rect(0, 0, width, grid.DesiredSize.Height));
+            grid.UpdateLayout();
+            if (Grid.GetRow(actions) != (compact ? 1 : 0) ||
+                Grid.GetColumnSpan(actions) != (compact ? 3 : 1) ||
+                first.ActualWidth < 150 || second.ActualWidth < 150 || label.ActualWidth <= 0 ||
+                !ReferenceEquals(actions.Children[0], first) || !ReferenceEquals(actions.Children[1], second))
+                failures.Add($"Health header reflow {width}: action placement, text space or identity lost");
         }
     }
 
