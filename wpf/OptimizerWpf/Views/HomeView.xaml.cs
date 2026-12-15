@@ -34,6 +34,7 @@ namespace OptimizerWpf.Views
             TrendGpu.Clear();
             TrendRam.Clear();
             TrendDisk.Clear();
+            ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
         }
 
         private static void AnimateBar(System.Windows.Controls.ProgressBar bar, double newValue)
@@ -739,7 +740,7 @@ namespace OptimizerWpf.Views
 
         private async Task RefreshTemperaturesAsync()
         {
-            if (_unloaded || !IsVisible || !IsLoaded) return;
+            if (_unloaded || !IsVisible || !IsLoaded || !_diskRefreshTimer.IsEnabled) return;
             _ = RefreshDiskTemperatureAsync();
             if (_temperatureReading) return;
             _temperatureReading = true;
@@ -747,10 +748,10 @@ namespace OptimizerWpf.Views
             try
             {
                 var sample = await SensorService.ReadHomeTemperaturesAsync().WaitAsync(ViewToken);
-                if (_unloaded || !IsVisible || topology != HomeDiskMetadataService.TopologyGeneration) return;
-                SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
-                SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
-                SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
+                if (_unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled || topology != HomeDiskMetadataService.TopologyGeneration) return;
+                SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn, ThermalCpu);
+                SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn, ThermalGpu);
+                SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn, ThermalRam);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
             finally { _temperatureReading = false; }
@@ -765,8 +766,8 @@ namespace OptimizerWpf.Views
             try
             {
                 var temperature = await SensorService.ReadHomeDiskAsync(drive).WaitAsync(ViewToken);
-                if (!_unloaded && IsVisible && generation == _diskSelectionGeneration)
-                    SetTempText(TxtDiskTemp, temperature, "Disk", null);
+                if (!_unloaded && IsVisible && _diskRefreshTimer.IsEnabled && generation == _diskSelectionGeneration)
+                    SetTempText(TxtDiskTemp, temperature, "Disk", null, ThermalDisk);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
             finally
@@ -777,10 +778,11 @@ namespace OptimizerWpf.Views
             }
         }
 
-        internal static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn)
+        internal static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn, HardwareSparkline? trend = null)
         {
             target.Text = temp.HasValue && SensorService.IsValidTemperature(temp.Value) ? $"{temp}°C" : "—";
             if (temp.HasValue && !SensorService.IsValidTemperature(temp.Value)) temp = null;
+            trend?.Push(temp);
             if (temp.HasValue)
             {
                 target.ToolTip = device == "Disk" ? "Windows Storage / SMART / WMI" : "Hardware sensor / vendor API";
@@ -868,6 +870,7 @@ namespace OptimizerWpf.Views
         private void ResetDiskPresentation()
         {
             TrendDisk.Clear();
+            ThermalDisk.Clear();
             TxtDriveModel.Text = "";
             TxtDriveKind.Text = "?";
             TxtDiskTemp.Text = "—";
@@ -1423,11 +1426,12 @@ namespace OptimizerWpf.Views
         internal int Count => _samples.Count;
         internal IEnumerable<int?> Samples => _samples;
         internal static int? Normalize(int? value) => value is >= 0 and <= 100 ? value : null;
-        internal void Push(int? value)
+        internal void Push(int? value, bool temperature = false)
         {
             if (_samples.Count == Capacity) _samples.Dequeue();
-            _samples.Enqueue(Normalize(value));
+            _samples.Enqueue(temperature ? NormalizeTemperature(value) : Normalize(value));
         }
+        internal static int? NormalizeTemperature(int? value) => value.HasValue && SensorService.IsValidTemperature(value.Value) ? value : null;
         internal void Clear() => _samples.Clear();
     }
 
@@ -1435,6 +1439,17 @@ namespace OptimizerWpf.Views
     {
         private readonly HardwareUsageHistory _history = new();
         internal int SampleCount => _history.Count;
+
+        public static readonly DependencyProperty IsTemperatureProperty =
+            DependencyProperty.Register(nameof(IsTemperature), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, _) => ((HardwareSparkline)d).Clear()));
+
+        public bool IsTemperature
+        {
+            get => (bool)GetValue(IsTemperatureProperty);
+            set => SetValue(IsTemperatureProperty, value);
+        }
 
         public static readonly DependencyProperty LineBrushProperty =
             DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
@@ -1449,7 +1464,7 @@ namespace OptimizerWpf.Views
         internal void Push(int? value)
         {
             if (!IsVisible) return;
-            _history.Push(value);
+            _history.Push(value, IsTemperature);
             InvalidateVisual();
         }
 
@@ -1476,7 +1491,7 @@ namespace OptimizerWpf.Views
                 if (sample is int value)
                 {
                     var point = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1),
-                        2 + (ActualHeight - 4) * (1 - value / 100.0));
+                        2 + (ActualHeight - 4) * (1 - value / (IsTemperature ? 150.0 : 100.0)));
                     if (previous is Point last) dc.DrawLine(pen, last, point);
                     else dc.DrawEllipse(LineBrush, null, point, 1.5, 1.5);
                     previous = point;
