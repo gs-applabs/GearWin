@@ -198,6 +198,39 @@
         </Style.Triggers>
     </Style>
 
+    <views:HardwareCardSeverityConverter x:Key="HardwareCardSeverity"/>
+    <Style x:Key="HardwareMetricCardStyle" TargetType="Border" BasedOn="{StaticResource CardStyle}">
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Warning">
+                <Setter Property="BorderBrush" Value="#FFD97706"/>
+            </Trigger>
+            <Trigger Property="Tag" Value="Critical">
+                <Setter Property="BorderBrush" Value="#FFDC2626"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <!-- Low-opacity tint behind the contents; preserves skin surface/text contrast and no perpetual animation. -->
+    <Style x:Key="HardwareAlertTint" TargetType="Border">
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadius}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Warning"><Setter Property="Background" Value="#18D97706"/></Trigger>
+            <Trigger Property="Tag" Value="Critical"><Setter Property="Background" Value="#24DC2626"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="HardwareAlertMark" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource CardTitleTextBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Warning"><Setter Property="Text" Value="▲"/><Setter Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="Tag" Value="Critical"><Setter Property="Text" Value="!"/><Setter Property="Visibility" Value="Visible"/></Trigger>
+        </Style.Triggers>
+    </Style>
+
+
     <!-- ΝΕΟ - roadmap "Virtualization σε μεγάλες λίστες" - ListProcesses/ListServices/
          ListScheduledTasks/ListFirewallRules ήταν απλά ItemsControl (StackPanel, ΚΑΘΕ στοιχείο
          δημιουργείται/measure/arrange ταυτόχρονα) - με εκατοντάδες στοιχεία (πλήρης λίστα
