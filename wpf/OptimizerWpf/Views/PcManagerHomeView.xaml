@@ -41,6 +41,51 @@
                 </Grid>
             </Border>
 
+            <!-- Shared live thermal readings; the disk label is the actual Windows volume. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" UseLayoutRounding="True">
+                <StackPanel>
+                    <TextBlock Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" Margin="4,0,4,8"/>
+                    <UniformGrid Columns="2">
+                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="CPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="GPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
+                        <StackPanel>
+                            <TextBlock Text="RAM" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10,8" Margin="4">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtThermalDrive" Text="—" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
+                                <views:ThermometerIcon Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
             <views:SkinQuickActions x:Name="SkinActions" Margin="0,16,0,0"/>
         </StackPanel>
     </ScrollViewer>
