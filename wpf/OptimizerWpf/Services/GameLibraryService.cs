@@ -64,6 +64,10 @@ namespace OptimizerWpf.Services
             game.Launcher == "Steam" && uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             && id > 0 ? $"steam://install/{id}" : null;
 
+        // Epic library navigation is a handoff, not proof of installation/removal.
+        internal static string? ProviderLibraryTarget(GameEntry game) =>
+            game.Launcher == "Epic" ? "com.epicgames.launcher://store/library" : null;
+
         // Explicitly selected local artwork for all providers, using the same
         // provider-scoped key as favorites. No arbitrary URL or directory scan.
         internal static bool IsCoverPath(string? path)
