@@ -37,6 +37,8 @@ namespace OptimizerWpf.Views
         internal static string T(int field) => (Labels.TryGetValue(LanguageService.Current, out var values) ? values : Labels["en"])[field];
     }
 
+    public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
+
     public sealed record GameDetailRow(string Label, string Value);
 
     public class GameRowVm : System.ComponentModel.INotifyPropertyChanged
@@ -58,6 +60,28 @@ namespace OptimizerWpf.Views
         public bool CanRequestInstall => GameLibraryService.SteamInstallTarget(Entry) != null;
         public string ProviderLibraryLabel => GameDetailLabels.T(16);
         public bool CanOpenProviderLibrary => GameLibraryService.ProviderLibraryTarget(Entry) != null;
+        public IReadOnlyList<GameContentAction> ContentActions
+        {
+            get
+            {
+                bool el = LanguageService.Current == "el";
+                var labels = new (string Kind, string Label)[]
+                {
+                    ("downloads", el ? "Λήψεις Steam" : "Steam downloads"),
+                    ("dlc", el ? "Κατάλογος DLC" : "DLC catalog"),
+                    ("mods", "Steam Workshop"),
+                    ("dlc-help", el ? "Διαχείριση DLC · οδηγίες" : "DLC management · help"),
+                    ("help", el ? "Υποστήριξη παρόχου" : "Provider support")
+                };
+                return labels.Where(a => GameLibraryService.ContentManagementTarget(Entry, a.Kind) != null)
+                    .Select(a => new GameContentAction(a.Kind, a.Label, Entry)).ToArray();
+            }
+        }
+        public bool HasContentActions => ContentActions.Count > 0;
+        public string ContentActionsTitle => LanguageService.Current == "el" ? "Λήψεις, DLC και mods · μέσω παρόχου" : "Downloads, DLC and mods · via provider";
+        public string ContentActionsHint => LanguageService.Current == "el"
+            ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
+            : "Opens the provider service. Complete installation or removal there.";
         public string Details { get; }
         public string ToolsTitle => GameDetailLabels.T(0);
         public string MeasureLabel => GameDetailLabels.T(7);
@@ -609,6 +633,13 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private void BtnContentManagement_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: GameContentAction action } &&
+                GameLibraryService.ContentManagementTarget(action.Entry, action.Kind) is string target)
+                OpenUri(target);
         }
 
         private void BtnProviderLibrary_Click(object sender, RoutedEventArgs e)
