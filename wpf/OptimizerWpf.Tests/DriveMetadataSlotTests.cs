@@ -276,4 +276,31 @@ public class HardwareUsageHistoryTests
     [InlineData(null, null)]
     public void UsageNormalizationNeverManufacturesZero(int? input, int? expected)
         => Assert.Equal(expected, OptimizerWpf.Views.HardwareUsageHistory.Normalize(input));
+
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(88, 88)]
+    [InlineData(125, 125)]
+    [InlineData(150, 150)]
+    [InlineData(151, null)]
+    [InlineData(1, null)]
+    [InlineData(null, null)]
+    public void ThermalHistoryRetainsDegreesAndGaps(int? input, int? expected)
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        history.Push(input, temperature: true);
+        Assert.Equal(expected, Assert.Single(history.Samples));
+    }
+
+    [Fact]
+    public void ThermalHistoryIsBoundedAndClearable()
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        for (int i = 0; i < 30; i++) history.Push(40 + i, temperature: true);
+        Assert.Equal(24, history.Count);
+        Assert.Equal((int?)46, System.Linq.Enumerable.First(history.Samples));
+        history.Clear();
+        Assert.Empty(history.Samples);
+    }
+
 }
