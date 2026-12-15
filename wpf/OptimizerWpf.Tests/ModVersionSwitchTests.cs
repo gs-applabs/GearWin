@@ -31,6 +31,32 @@ public class ModVersionSwitchTests
         Assert.False(ModVersionSwitch.IsPair(old, next with { ActiveRoot = @"C:\Games\Example\OtherMods" }));
     }
 
+    [Theory]
+    [InlineData("Active", "Disabled", true, true, "OldActive")]
+    [InlineData("Disabled", "Active", true, true, "NewActive")]
+    [InlineData("Disabled", "Disabled", true, true, "BothDisabled")]
+    [InlineData("Active", "Active", true, true, "Ambiguous")]
+    [InlineData("Missing", "Disabled", false, true, "Ambiguous")]
+    [InlineData("Disabled", "Disabled", true, false, "Ambiguous")]
+    public void RecoveryRequiresMatchingActualLocations(string old, string next, bool oldMatches, bool nextMatches, string expected)
+    {
+        var a = new ModLifecycleReceipt.Inspection(Enum.Parse<ModLifecycleReceipt.Location>(old), oldMatches, "");
+        var b = new ModLifecycleReceipt.Inspection(Enum.Parse<ModLifecycleReceipt.Location>(next), nextMatches, "");
+        Assert.Equal(expected, ModVersionSwitch.Classify(a, b).ToString());
+    }
+
+    [Fact]
+    public void JournalBindsBothReceiptsAndRejectsChangedEvidence()
+    {
+        var a = Receipt("one", "example", "1.0.0");
+        var b = Receipt("two", "example", "2.0.0");
+        var intent = ModSwitchJournal.Create(Guid.NewGuid(), Guid.NewGuid(), a, b);
+        Assert.True(ModSwitchJournal.Matches(intent, a, b));
+        Assert.False(ModSwitchJournal.Matches(intent, b, a));
+        Assert.False(ModSwitchJournal.Matches(intent, a with { PackageName = "changed" }, b));
+        Assert.False(ModSwitchJournal.Matches(intent with { Schema = 2 }, a, b));
+    }
+
     [Fact]
     public void NonAdminVersionSwitchAndRollbackRoundTrip()
     {
@@ -71,6 +97,19 @@ public class ModVersionSwitchTests
             Assert.True(ModVersionSwitch.Switch(game, active, disabled, registry, b, a).Matches);
             Assert.True(Directory.Exists(Path.Combine(active, "old")));
             Assert.True(Directory.Exists(Path.Combine(disabled, "next")));
+            // Simulate process interruption after the first move and before the second.
+            var oldReceipt = ModLifecycleReceipt.Read(registry, old.ReceiptPath);
+            using (ModLifecycleReceipt.AcquireRegistryLock(registry, game.InstallDir))
+            {
+                var intent = ModSwitchJournal.Create(Guid.ParseExact(a, "N"), Guid.ParseExact(b, "N"), oldReceipt, nextReceipt);
+                ModSwitchJournal.Write(registry, intent);
+                Assert.Equal(ModLifecycleReceipt.Location.Disabled,
+                    ModLifecycleReceipt.SetEnabled(game, active, disabled, oldReceipt, false).State);
+            }
+            Assert.Throws<IOException>(() => ModVersionSwitch.Switch(game, active, disabled, registry, a, b));
+            Assert.Equal("RecoveredOldActive", ModVersionSwitch.Recover(game, active, disabled, registry, a, b).State);
+            Assert.True(Directory.Exists(Path.Combine(active, "old")));
+            Assert.False(File.Exists(ModSwitchJournal.PendingPath(registry)));
             File.WriteAllText(Path.Combine(disabled, "next", "extra.dat"), "unexpected");
             Assert.Throws<IOException>(() => ModVersionSwitch.Switch(game, active, disabled, registry, a, b));
             Assert.True(Directory.Exists(Path.Combine(active, "old")));
