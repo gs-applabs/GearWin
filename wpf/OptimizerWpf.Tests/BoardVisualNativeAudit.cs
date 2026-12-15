@@ -77,6 +77,7 @@ internal static class BoardVisualNativeAudit
             pump(100);
             VerifyGlyphPulseLifecycle((HeaderGlyphIcon)glyphFrame.Child, failures, pump);
             VerifyProgressMotionLifecycle(meter, failures, pump);
+            VerifyHardwareCardReflow(failures);
             if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
                 failures.Add("MOBO: mandatory photo did not render in High profile");
             board.SetActive(BoardScanRegion.Gpu);
@@ -224,6 +225,37 @@ internal static class BoardVisualNativeAudit
             ThemeManager.PreviewTheme(oldPair);
             if (ThemeManager.IsDarkMode != oldDark) ThemeManager.ToggleLightDark();
             owner.Activate();
+        }
+    }
+
+    private static void VerifyHardwareCardReflow(List<string> failures)
+    {
+        var grid = new Grid();
+        for (int i = 0; i < 7; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition());
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        var cards = Enumerable.Range(0, 4).Select(_ => new Border { Height = 50 }).ToArray();
+        foreach (var card in cards) grid.Children.Add(card);
+        int[] order = { 0, 3, 1, 2 };
+        foreach (var (width, columns) in new[] { (960d, 4), (600d, 2), (360d, 1), (960d, 4) })
+        {
+            HomeView.ReflowHardwareCards(grid, width);
+            grid.Measure(new Size(width, double.PositiveInfinity));
+            grid.Arrange(new Rect(0, 0, width, grid.DesiredSize.Height));
+            grid.UpdateLayout();
+            double expectedWidth = (width - (columns - 1) * 12) / columns;
+            for (int i = 0; i < order.Length; i++)
+            {
+                var card = cards[order[i]];
+                if (!ReferenceEquals(grid.Children[order[i]], card) ||
+                    Grid.GetColumn(card) != (i % columns) * 2 || Grid.GetRow(card) != (i / columns) * 2 ||
+                    Math.Abs(card.ActualWidth - expectedWidth) > 1)
+                    failures.Add($"Hardware reflow {width}: card {i} lost identity, placement or width");
+            }
+            if (Math.Abs(grid.DesiredSize.Height - (4 / columns * 50 + (4 / columns - 1) * 12)) > 1)
+                failures.Add($"Hardware reflow {width}: incorrect row height");
         }
     }
 
