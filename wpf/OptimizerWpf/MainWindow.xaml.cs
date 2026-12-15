@@ -1624,7 +1624,7 @@ public partial class MainWindow : Window
 
     internal static bool IsSearchRowAvailable(SearchResultRow row, bool heroHome) =>
         !heroHome || row.Leaf.Action.NavigateTag != "Home" ||
-        row.SettingKey == null || row.SettingKey == "Home_HealthScore";
+        row.SettingKey == null || row.SettingKey is "Home_HealthScore" or "Home_PerfMonitoring";
 
     private void ActivateSearchResult(SearchResultRow? row)
     {
