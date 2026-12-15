@@ -440,4 +440,50 @@ public class MaintenanceSafetyTests
         Assert.Equal(new long[] { 1, 1 }, await System.Threading.Tasks.Task.WhenAll(a, b));
         Assert.Equal(1, max);
     }
+
+    [Theory]
+    [InlineData(true, false, 300L)]
+    [InlineData(false, true, 400L)]
+    [InlineData(true, true, 700L)]
+    [InlineData(false, false, 0L)]
+    public void CleanupReviewMatchesExecutionPolicy(bool space, bool browser, long selected)
+    {
+        var items = new[]
+        {
+            new QuickCleanItem("UserTemp", "Temp", 200, true),
+            new QuickCleanItem("ThumbnailCache", "Thumbnails", 100, true),
+            new QuickCleanItem("BrowserCache", "Browser", 400, false),
+            new QuickCleanItem("RecycleBin", "Recycle bin", 900, true),
+            new QuickCleanItem("WindowsUpdateCache", "Update", 800, true)
+        };
+        var review = OptimizerWpf.Views.HealthCheckWindow.BuildCleanupReview(items, space, browser, true);
+        Assert.Equal((long?)700, review.Available);
+        Assert.Equal((long?)selected, review.Selected);
+        Assert.Equal(0d, review.Rows.Single(r => r.Label == "Recycle bin").Share);
+        Assert.Equal("—", review.Rows.Single(r => r.Label == "Update").Mark);
+        Assert.Equal(100d, review.Rows.Sum(r => r.Share), 6);
+    }
+
+    [Fact]
+    public void CleanupReviewNeverReportsIncompleteInventoryAsKnown()
+    {
+        var items = new[] { new QuickCleanItem("UserTemp", "Temp", 200, true) { IsComplete = false } };
+        var review = OptimizerWpf.Views.HealthCheckWindow.BuildCleanupReview(items, true, true, false);
+        Assert.Null(review.Available);
+        Assert.Null(review.Selected);
+        Assert.Equal("—", Assert.Single(review.Rows).Size);
+        Assert.Equal("—", Assert.Single(review.Rows).Mark);
+    }
+
+    [Theory]
+    [InlineData(0, 8, 0)]
+    [InlineData(3, 8, 37)]
+    [InlineData(7, 8, 87)]
+    [InlineData(8, 8, 100)]
+    [InlineData(9, 8, 100)]
+    [InlineData(-1, 8, 0)]
+    [InlineData(0, 0, 0)]
+    public void ScanProgressUsesOnlyCompletedStages(double completed, double maximum, int expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.ScanProgressPercent(completed, maximum));
+
 }
