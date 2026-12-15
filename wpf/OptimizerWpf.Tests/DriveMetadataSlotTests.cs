@@ -247,3 +247,33 @@ public class HardwareCardSeverityTests
     public void ClassifiesOnlyValidReadings(string device, int? temperature, int? usage, string expected)
         => Assert.Equal(expected, OptimizerWpf.Views.HardwareCardSeverityConverter.Severity(device, temperature, usage));
 }
+
+
+public class HardwareUsageHistoryTests
+{
+    [Fact]
+    public void RetainsOnlyLatest24SamplesAndPreservesGaps()
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        for (int i = 0; i < 30; i++) history.Push(i);
+        Assert.Equal(24, history.Count);
+        Assert.Equal(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(6, 24), i => (int?)i), history.Samples);
+        history.Push(null);
+        history.Push(-1);
+        history.Push(101);
+        Assert.Equal(24, history.Count);
+        Assert.All(System.Linq.Enumerable.TakeLast(history.Samples, 3), sample => Assert.Null(sample));
+        history.Clear();
+        Assert.Empty(history.Samples);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(100, 100)]
+    [InlineData(56, 56)]
+    [InlineData(-1, null)]
+    [InlineData(101, null)]
+    [InlineData(null, null)]
+    public void UsageNormalizationNeverManufacturesZero(int? input, int? expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HardwareUsageHistory.Normalize(input));
+}
