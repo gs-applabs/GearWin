@@ -405,7 +405,8 @@ public class SkinCatalogTests
         var lf = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n"));
         var prefix = System.Text.Encoding.ASCII.GetBytes("blob " + lf.Length + "\0");
         var blob = System.Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(prefix.Concat(lf).ToArray())).ToLowerInvariant();
-        Assert.Equal("2007d82ff5cff51463d613e39ae17ea6cd9ff538", blob);
+        // Canonical OPSIS.UI 0.7.0 producer revision a8d5bedee2a9fd9cae7bb30525facb8d6ac95408.
+        Assert.Equal("14c8d4e6e3cd6520f5504a1e616f37a734ade90f", blob);
         var recovery = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "Views", "RecoveryCards.xaml"));
         Assert.DoesNotContain("RecoveryPrimaryButton", recovery);
         Assert.Contains("StaticResource AccentButtonStyle", recovery);
