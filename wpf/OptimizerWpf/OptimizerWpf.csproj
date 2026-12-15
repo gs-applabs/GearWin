@@ -207,4 +207,13 @@
   <Target Name="RejectUnpromotedOpsisWpf070Publish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCertification)' == 'true'">
     <Error Text="Candidate certification does not authorize distribution." />
   </Target>
+  <!-- Validate the actual product version in candidate mode; ABI and exact
+       SHA-256 admission remain separate. Existing certified production pins stay intact. -->
+  <Target Name="VerifyOpsisWpf070ProductVersion" BeforeTargets="ResolveReferences"
+          Condition="'$(OpsisWpfCertification)' == 'true'">
+    <Error Condition="'$(GITHUB_ACTIONS)' != 'true'" Text="Candidate version admission requires GitHub Actions." />
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="OPSIS.UI 0.7.0 candidate missing." />
+    <Exec EnvironmentVariables="OPSIS_WPF_CANDIDATE=$(OpsisWpfDll)"
+          Command="powershell.exe -NoProfile -NonInteractive -Command &quot;if ([Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPSIS_WPF_CANDIDATE).FileVersion -ne '0.7.0.0') { throw 'Expected OPSIS.UI.Wpf product file version 0.7.0.0' }&quot;" />
+  </Target>
 </Project>
