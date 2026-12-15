@@ -47,8 +47,12 @@ internal static class ModDownloadPlan
     internal static Plan Resolve(IEnumerable<Package> requested, IEnumerable<Package> catalog,
         IEnumerable<Installed> installed, IReadOnlySet<string> hosts)
     {
+        var roots = requested.Take(MaxPackages + 1).ToArray();
+        var descriptors = catalog.Take(MaxPackages + 1).ToArray();
+        if (roots.Length > MaxPackages || descriptors.Length > MaxPackages)
+            throw new InvalidDataException("Too many package descriptors.");
         var available = new Dictionary<(string Id, string Version), Package>();
-        foreach (var p in catalog.Concat(requested).Take(MaxPackages * 2 + 1))
+        foreach (var p in descriptors.Concat(roots))
         {
             ValidatePackage(p, hosts);
             var key = (p.Id, p.Version);
@@ -98,7 +102,7 @@ internal static class ModDownloadPlan
                 throw new InvalidDataException("Download queue exceeds byte budget.");
             queue.Add(p);
         }
-        foreach (var p in requested.Take(MaxPackages + 1))
+        foreach (var p in roots)
         {
             ValidatePackage(p, hosts);
             Visit(p.Id, p.Version);
