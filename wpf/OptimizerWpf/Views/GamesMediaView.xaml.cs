@@ -13,30 +13,6 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή λίστας παιχνιδιών (έτοιμη για binding).
-    // Dedicated small catalog avoids rewriting the multi-megabyte legacy catalog.
-    // Technical fields remain provider evidence; labels cover the same 14 UI languages.
-    internal static class GameDetailLabels
-    {
-        private static readonly Dictionary<string, string[]> Labels = new()
-        {
-            ["el"] = new[] { "Πληροφορίες και εργαλεία", "Εγκατεστημένο build", "Build ενημέρωσης", "Σύνολο λήψης ενημέρωσης", "Ληφθέντα δεδομένα", "Εγκατεστημένα depots", "Πηγή στοιχείων", "Μέτρηση αρχείων", "Λογικό μέγεθος αρχείων", "Μερική μέτρηση (κατώτερο όριο)", "Δεν αναφέρεται εκκρεμής ενημέρωση", "Δηλωμένο μέγεθος εγκατάστασης", "Κατάσταση ενημέρωσης", "Χρόνος παιχνιδιού (τοπικός λογαριασμός Steam)", "DLC App IDs στα depots", "Εγκατάσταση / επανεγκατάσταση μέσω Steam", "Βιβλιοθήκη Epic Games (εγκατάσταση / απεγκατάσταση)" },
-            ["en"] = new[] { "Information and tools", "Installed build", "Target build", "Update download total", "Downloaded data", "Installed depots", "Data source", "Measure files", "Logical file size", "Partial measurement (lower bound)", "No pending update reported", "Reported installation size", "Update status", "Playtime (local Steam account)", "DLC App IDs in depots", "Install / reinstall via Steam", "Epic Games library (install / uninstall)" },
-            ["de"] = new[] { "Informationen und Werkzeuge", "Installierter Build", "Ziel-Build", "Update-Download gesamt", "Heruntergeladene Daten", "Installierte Depots", "Datenquelle", "Dateien messen", "Logische Dateigröße", "Teilmessung (Untergrenze)", "Kein ausstehendes Update gemeldet", "Gemeldete Installationsgröße", "Update-Status", "Spielzeit (lokales Steam-Konto)", "DLC-App-IDs in Depots", "Über Steam installieren / neu installieren", "Epic Games-Bibliothek (Installieren / Deinstallieren)" },
-            ["fr"] = new[] { "Informations et outils", "Build installé", "Build cible", "Taille totale du téléchargement", "Données téléchargées", "Dépôts installés", "Source des données", "Mesurer les fichiers", "Taille logique des fichiers", "Mesure partielle (minimum)", "Aucune mise à jour en attente signalée", "Taille d’installation déclarée", "État de mise à jour", "Temps de jeu (compte Steam local)", "ID d’app DLC dans les dépôts", "Installer / réinstaller via Steam", "Bibliothèque Epic Games (installer / désinstaller)" },
-            ["es"] = new[] { "Información y herramientas", "Build instalado", "Build de destino", "Descarga total de actualización", "Datos descargados", "Depósitos instalados", "Fuente de datos", "Medir archivos", "Tamaño lógico de archivos", "Medición parcial (mínimo)", "No se informa de actualización pendiente", "Tamaño de instalación declarado", "Estado de actualización", "Tiempo de juego (cuenta local de Steam)", "ID de DLC en depósitos", "Instalar / reinstalar mediante Steam", "Biblioteca de Epic Games (instalar / desinstalar)" },
-            ["ko"] = new[] { "정보 및 도구", "설치된 빌드", "대상 빌드", "업데이트 다운로드 전체 크기", "다운로드된 데이터", "설치된 디포", "데이터 출처", "파일 측정", "논리적 파일 크기", "부분 측정 (최솟값)", "보고된 대기 중 업데이트 없음", "보고된 설치 크기", "업데이트 상태", "플레이 시간 (로컬 Steam 계정)", "디포의 DLC 앱 ID", "Steam에서 설치 / 재설치", "Epic Games 라이브러리 (설치 / 제거)" },
-            ["zh"] = new[] { "信息和工具", "已安装构建", "目标构建", "更新下载总量", "已下载数据", "已安装 depot", "数据来源", "测量文件", "逻辑文件大小", "部分测量（下限）", "未报告待处理更新", "报告的安装大小", "更新状态", "游戏时长（本地 Steam 账户）", "depot 中的 DLC App ID", "通过 Steam 安装 / 重新安装", "Epic Games 游戏库（安装 / 卸载）" },
-            ["it"] = new[] { "Informazioni e strumenti", "Build installata", "Build di destinazione", "Download totale aggiornamento", "Dati scaricati", "Depot installati", "Fonte dei dati", "Misura file", "Dimensione logica dei file", "Misurazione parziale (minimo)", "Nessun aggiornamento in sospeso segnalato", "Dimensione installazione dichiarata", "Stato aggiornamento", "Tempo di gioco (account Steam locale)", "ID DLC nei depot", "Installa / reinstalla tramite Steam", "Libreria Epic Games (installa / disinstalla)" },
-            ["ru"] = new[] { "Информация и инструменты", "Установленная сборка", "Целевая сборка", "Общий объём загрузки обновления", "Загруженные данные", "Установленные депо", "Источник данных", "Измерить файлы", "Логический размер файлов", "Частичное измерение (минимум)", "Ожидающие обновления не указаны", "Заявленный размер установки", "Статус обновления", "Время игры (локальный аккаунт Steam)", "ID DLC в депо", "Установить / переустановить через Steam", "Библиотека Epic Games (установка / удаление)" },
-            ["ja"] = new[] { "情報とツール", "インストール済みビルド", "対象ビルド", "更新ダウンロード総量", "ダウンロード済みデータ", "インストール済みデポ", "データソース", "ファイルを計測", "論理ファイルサイズ", "部分計測（下限）", "保留中の更新の報告なし", "報告されたインストールサイズ", "更新状態", "プレイ時間（ローカル Steam アカウント）", "デポ内の DLC App ID", "Steam でインストール / 再インストール", "Epic Games ライブラリ（インストール / アンインストール）" },
-            ["pt"] = new[] { "Informações e ferramentas", "Build instalada", "Build de destino", "Download total da atualização", "Dados transferidos", "Depósitos instalados", "Fonte dos dados", "Medir ficheiros", "Tamanho lógico dos ficheiros", "Medição parcial (mínimo)", "Nenhuma atualização pendente indicada", "Tamanho de instalação indicado", "Estado da atualização", "Tempo de jogo (conta Steam local)", "IDs de DLC nos depósitos", "Instalar / reinstalar pelo Steam", "Biblioteca Epic Games (instalar / desinstalar)" },
-            ["tr"] = new[] { "Bilgiler ve araçlar", "Yüklü derleme", "Hedef derleme", "Toplam güncelleme indirmesi", "İndirilen veri", "Yüklü depolar", "Veri kaynağı", "Dosyaları ölç", "Mantıksal dosya boyutu", "Kısmi ölçüm (alt sınır)", "Bekleyen güncelleme bildirilmedi", "Bildirilen kurulum boyutu", "Güncelleme durumu", "Oyun süresi (yerel Steam hesabı)", "Depolardaki DLC App ID'leri", "Steam üzerinden yükle / yeniden yükle", "Epic Games kitaplığı (yükle / kaldır)" },
-            ["ar"] = new[] { "المعلومات والأدوات", "البنية المثبتة", "البنية المستهدفة", "إجمالي تنزيل التحديث", "البيانات المنزلة", "المستودعات المثبتة", "مصدر البيانات", "قياس الملفات", "الحجم المنطقي للملفات", "قياس جزئي (حد أدنى)", "لم يُبلّغ عن تحديث معلق", "حجم التثبيت المبلغ عنه", "حالة التحديث", "وقت اللعب (حساب Steam المحلي)", "معرفات DLC في المستودعات", "التثبيت / إعادة التثبيت عبر Steam", "مكتبة Epic Games (التثبيت / إلغاء التثبيت)" },
-            ["hi"] = new[] { "जानकारी और उपकरण", "इंस्टॉल किया गया बिल्ड", "लक्ष्य बिल्ड", "कुल अपडेट डाउनलोड", "डाउनलोड किया गया डेटा", "इंस्टॉल किए गए डिपो", "डेटा स्रोत", "फ़ाइलें मापें", "फ़ाइलों का तार्किक आकार", "आंशिक माप (न्यूनतम)", "कोई लंबित अपडेट रिपोर्ट नहीं हुआ", "रिपोर्ट किया गया इंस्टॉलेशन आकार", "अपडेट स्थिति", "खेलने का समय (स्थानीय Steam खाता)", "डिपो में DLC ऐप ID", "Steam से इंस्टॉल / पुनः इंस्टॉल करें", "Epic Games लाइब्रेरी (इंस्टॉल / अनइंस्टॉल)" },
-        };
-        internal static string T(int field) => (Labels.TryGetValue(LanguageService.Current, out var values) ? values : Labels["en"])[field];
-    }
-
     public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
     public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
     public sealed record RegisteredModRow(string Package, string Details, string Status);
@@ -60,51 +36,44 @@ namespace OptimizerWpf.Views
 
         public GameEntry Entry { get; }
         public string ProviderChoice => $"{Entry.Launcher} · {Entry.Id} · {Entry.InstallDir}";
-        public string InstallLabel => GameDetailLabels.T(15);
+        public string InstallLabel => GameContentCatalog.Detail(15);
         public bool CanRequestInstall => GameLibraryService.SteamInstallTarget(Entry) != null;
         public string ProviderLibraryLabel => Entry.Launcher switch
         {
-            "Epic" => GameDetailLabels.T(16),
-            "Xbox" => LanguageService.Current == "el" ? "Βιβλιοθήκη Microsoft Store" : "Microsoft Store library",
-            _ => LanguageService.Current == "el" ? $"Άνοιγμα {Entry.Launcher} launcher" : $"Open {Entry.Launcher} launcher"
+            "Epic" => GameContentCatalog.Detail(16),
+            "Xbox" => GameContentCatalog.T("StoreLibrary"),
+            _ => GameContentCatalog.F("OpenLauncher", Entry.Launcher)
         };
         public bool CanOpenProviderLibrary => GameLibraryService.ProviderLibraryTarget(Entry) != null;
         public IReadOnlyList<GameContentAction> ContentActions
         {
             get
             {
-                bool el = LanguageService.Current == "el";
                 var labels = new (string Kind, string Label)[]
                 {
-                    ("library", el ? "Βιβλιοθήκη Steam · ιδιότητες / DLC" : "Steam library · properties / DLC"),
-                    ("downloads", el ? "Λήψεις Steam" : "Steam downloads"),
-                    ("dlc", el ? "Κατάλογος DLC" : "DLC catalog"),
+                    ("library", GameContentCatalog.T("SteamLibrary")),
+                    ("downloads", GameContentCatalog.T("SteamDownloads")),
+                    ("dlc", GameContentCatalog.T("DlcCatalog")),
                     ("mods", "Steam Workshop"),
-                    ("dlc-help", el ? "Διαχείριση DLC · οδηγίες" : "DLC management · help"),
-                    ("store-updates", el ? "Λήψεις / ενημερώσεις Microsoft Store" : "Microsoft Store downloads / updates"),
-                    ("provider-dlc-help", el ? "Πρόσθετο περιεχόμενο · οδηγίες" : "Add-ons · help"),
-                    ("provider-install-help", Entry.Launcher == "GOG" ? (el ? "Βιβλιοθήκη GOG · λήψεις" : "GOG account library · downloads") : (el ? "Εγκατάσταση · οδηγίες" : "Installation · help")),
-                    ("provider-remove-help", el ? "Απεγκατάσταση · οδηγίες" : "Removal · help"),
-                    ("help", el ? "Υποστήριξη παρόχου" : "Provider support")
+                    ("dlc-help", GameContentCatalog.T("DlcHelp")),
+                    ("store-updates", GameContentCatalog.T("StoreUpdates")),
+                    ("provider-dlc-help", GameContentCatalog.T("AddonsHelp")),
+                    ("provider-install-help", Entry.Launcher == "GOG" ? (GameContentCatalog.T("GogLibrary")) : (GameContentCatalog.T("InstallHelp"))),
+                    ("provider-remove-help", GameContentCatalog.T("RemoveHelp")),
+                    ("help", GameContentCatalog.T("ProviderHelp"))
                 };
                 return labels.Where(a => GameLibraryService.ContentManagementTarget(Entry, a.Kind) != null)
                     .Select(a => new GameContentAction(a.Kind, a.Label, Entry)).ToArray();
             }
         }
         public bool HasContentActions => ContentActions.Count > 0;
-        public string ContentActionsTitle => LanguageService.Current == "el" ? "Λήψεις, DLC και mods · μέσω παρόχου" : "Downloads, DLC and mods · via provider";
-        public string ContentActionsHint => LanguageService.Current == "el"
-            ? "Ανοίγει τον launcher, το κατάστημα ή τις επίσημες οδηγίες. Δεν εκτελείται αυτόματη εγκατάσταση ή αφαίρεση."
-            : "Opens the launcher, store or official help. No automatic installation or removal.";
-        public string ModHostLabel => LanguageService.Current == "el" ? "Άνοιγμα ModHost (πειραματικό)" : "Open ModHost (experimental)";
-        public string ModHostHint => LanguageService.Current == "el"
-            ? "Ανεξάρτητο γραφικό κέντρο: ουρά λήψεων, έλεγχος, εγκατάσταση, απενεργοποίηση και επαναφορά. Απαιτείται κανονικός χρήστης και ρητή επιβεβαίωση."
-            : "Separate graphical center: download queue, verify, install, disable and restore. Requires a non-admin user and explicit confirmation.";
-        public string ModRegistryTitle => LanguageService.Current == "el" ? "Μητρώο mods" : "Mod registry";
-        public string ModRegistryButton => LanguageService.Current == "el" ? "Επιλογή φακέλου μητρώου" : "Choose receipt directory";
-        public string ModRegistryHint => LanguageService.Current == "el"
-            ? "Τοπικές καταχωρίσεις μόνο. Δεν πιστοποιούν εγκατάσταση, ιδιοκτησία ή ενεργοποίηση."
-            : "Local receipt claims only. Not proof of installation, ownership or enablement.";
+        public string ContentActionsTitle => GameContentCatalog.T("ContentTitle");
+        public string ContentActionsHint => GameContentCatalog.T("ContentHint");
+        public string ModHostLabel => GameContentCatalog.T("ModHostLabel");
+        public string ModHostHint => GameContentCatalog.T("ModHostHint");
+        public string ModRegistryTitle => GameContentCatalog.T("RegistryTitle");
+        public string ModRegistryButton => GameContentCatalog.T("RegistryButton");
+        public string ModRegistryHint => GameContentCatalog.T("RegistryHint");
         private IReadOnlyList<RegisteredModRow> _registeredMods = Array.Empty<RegisteredModRow>();
         private string _registrySummary = "";
         private bool _registryBusy;
@@ -122,21 +91,16 @@ namespace OptimizerWpf.Views
         }
         internal void SetRegistryResult(ModRegistryCatalog.Result result)
         {
-            bool el = LanguageService.Current == "el";
             _registeredMods = result.Rows.Take(50).Select(x => new RegisteredModRow(x.Package,
                 $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}" + (x.DeclaredVersion is { } v
-                    ? $" · {(el ? "Δηλωμένη έκδοση" : "Declared version")}: {v.PackageId} {v.Version}" : ""),
-                x.Duplicate ? (el ? "Σύγκρουση καταχωρίσεων" : "Receipt collision")
-                    : (el ? "Μη επαληθευμένη καταχώριση" : "Unverified receipt"))).ToArray();
-            string partial = result.Partial ? (el ? " · Μερική απογραφή" : " · Partial scan") : "";
-            SetRegistryState(false, (el
-                ? $"Καταχωρίσεις: {result.Rows.Count:N0} · Συγκρούσεις: {result.Rows.Count(x => x.Duplicate):N0} · Απορρίψεις: {result.Rejected:N0} · Άλλο παιχνίδι: {result.OtherGame:N0} · έως 50 γραμμές"
-                : $"Receipts: {result.Rows.Count:N0} · Conflicts: {result.Rows.Count(x => x.Duplicate):N0} · Rejected: {result.Rejected:N0} · Other game: {result.OtherGame:N0} · up to 50 rows") + partial);
+                    ? $" · {(GameContentCatalog.T("DeclaredVersion"))}: {v.PackageId} {v.Version}" : ""),
+                x.Duplicate ? (GameContentCatalog.T("Collision"))
+                    : (GameContentCatalog.T("Unverified")))).ToArray();
+            string partial = result.Partial ? (" · " + GameContentCatalog.T("Partial")) : "";
+            SetRegistryState(false, GameContentCatalog.F("RegistrySummary", result.Rows.Count, result.Rows.Count(x => x.Duplicate), result.Rejected, result.OtherGame) + partial);
         }
-        public string ModPreviewLabel => LanguageService.Current == "el" ? "Έλεγχος πακέτου mod (ZIP)" : "Inspect mod package (ZIP)";
-        public string ModPreviewHint => LanguageService.Current == "el"
-            ? "Μόνο ανάγνωση μεταδεδομένων ZIP. Η προεπισκόπηση υποθέτει σχετικές διαδρομές από τον φάκελο του παιχνιδιού."
-            : "ZIP metadata only. Preview assumes paths relative to the game directory.";
+        public string ModPreviewLabel => GameContentCatalog.T("PreviewLabel");
+        public string ModPreviewHint => GameContentCatalog.T("PreviewHint");
         private string _modPreview = "";
         private bool _modPreviewBusy;
         public string ModPreview => _modPreview;
@@ -150,61 +114,54 @@ namespace OptimizerWpf.Views
         }
         internal void SetModPreviewResult(ModPackagePreflight.Result result)
         {
-            bool el = LanguageService.Current == "el";
-            var summary = el
-                ? $"Αρχεία: {result.Files.Count:N0} · Δηλωμένο μέγεθος: {Size(result.Bytes)}\nΥπάρχοντα: {result.Conflicts:N0} · Μη επιτρεπτά: {result.Blocked:N0}\nΠρώτες 15 διαδρομές · Δεν έγινε εγκατάσταση."
-                : $"Files: {result.Files.Count:N0} · Declared size: {Size(result.Bytes)}\nExisting: {result.Conflicts:N0} · Blocked: {result.Blocked:N0}\nFirst 15 paths · Nothing installed.";
+            var summary = GameContentCatalog.F("PreviewSummary", result.Files.Count, Size(result.Bytes), result.Conflicts, result.Blocked);
             var preview = result.Files.Take(15).Select(file =>
             {
                 string state = file.State switch
                 {
-                    ModPackagePreflight.TargetState.New => el ? "Νέο" : "New",
-                    ModPackagePreflight.TargetState.ExistingFile => el ? "Υπάρχει" : "Existing",
-                    _ => el ? "Μη επιτρεπτό" : "Blocked"
+                    ModPackagePreflight.TargetState.New => GameContentCatalog.T("New"),
+                    ModPackagePreflight.TargetState.ExistingFile => GameContentCatalog.T("Existing"),
+                    _ => GameContentCatalog.T("Blocked")
                 };
                 return $"[{state}] {file.RelativePath}";
             });
             SetModPreview(false, summary + "\n" + string.Join("\n", preview));
         }
         public bool ShowDlcInventory => Entry.Launcher == "Steam";
-        public string DlcTitle => LanguageService.Current == "el" ? "DLC · τοπικά depots" : "DLC · local depots";
+        public string DlcTitle => GameContentCatalog.T("DlcTitle");
         public string DlcSummary
         {
             get
             {
-                bool el = LanguageService.Current == "el";
                 if (Entry.Metadata?.DlcDepots is not { } rows)
-                    return el ? "Δεν υπάρχουν διαθέσιμα στοιχεία." : "Depot evidence unavailable.";
+                    return GameContentCatalog.T("DlcUnavailable");
                 var count = rows.Select(x => x.AppId).Distinct(StringComparer.Ordinal).Count();
-                return el ? $"{count:N0} DLC IDs · {rows.Count:N0} depots · έως 50 γραμμές. Δεν αποτελεί απόδειξη κατοχής."
-                    : $"{count:N0} DLC IDs · {rows.Count:N0} depots · up to 50 rows. Not proof of ownership.";
+                return GameContentCatalog.F("DlcSummary", count, rows.Count);
             }
         }
         public IReadOnlyList<DlcDepotRowVm> DlcRows => (Entry.Metadata?.DlcDepots ?? Array.Empty<DlcDepotEvidence>())
             .Take(50).Select(item => new DlcDepotRowVm(Entry, item.AppId,
                 $"Depot {item.DepotId} · {Size(item.Bytes)} · Manifest {item.ManifestId ?? Unknown}",
-                LanguageService.Current == "el" ? "Σελίδα DLC" : "DLC page")).ToArray();
+                GameContentCatalog.T("DlcPage"))).ToArray();
         public bool ShowWorkshopInventory => Entry.Launcher == "Steam";
-        public string WorkshopTitle => LanguageService.Current == "el" ? "Steam Workshop · τοπικό manifest" : "Steam Workshop · local manifest";
+        public string WorkshopTitle => GameContentCatalog.T("WorkshopTitle");
         public string WorkshopSummary
         {
             get
             {
-                bool el = LanguageService.Current == "el";
                 if (Entry.WorkshopItems is not { } items)
-                    return el ? "Δεν υπάρχουν διαθέσιμα στοιχεία manifest." : "Manifest evidence unavailable.";
-                return el ? $"Καταγεγραμμένα: {items.Count:N0} · εμφανίζονται έως 50"
-                    : $"Reported: {items.Count:N0} · showing up to 50";
+                    return GameContentCatalog.T("WorkshopUnavailable");
+                return GameContentCatalog.F("WorkshopSummary", items.Count);
             }
         }
         public IReadOnlyList<WorkshopRowVm> WorkshopRows => (Entry.WorkshopItems ?? Array.Empty<WorkshopItem>())
             .Take(50).Select(item => new WorkshopRowVm(Entry, item.Id,
                 string.Join(" · ", new[] { Size(item.Bytes), item.ManifestId ?? Unknown,
                     item.Updated?.ToString("g") ?? Unknown }),
-                LanguageService.Current == "el" ? "Σελίδα mod" : "Mod page")).ToArray();
+                GameContentCatalog.T("ModPage"))).ToArray();
         public string Details { get; }
-        public string ToolsTitle => GameDetailLabels.T(0);
-        public string MeasureLabel => GameDetailLabels.T(7);
+        public string ToolsTitle => GameContentCatalog.Detail(0);
+        public string MeasureLabel => GameContentCatalog.Detail(7);
         private static string Unknown => LanguageService.T("Sys_NotAvailable");
         private static string Size(long? bytes) => bytes is >= 0 ? QuickCleanService.FormatSize(bytes.Value) : Unknown;
         public IReadOnlyList<GameDetailRow> MetadataRows
@@ -214,19 +171,19 @@ namespace OptimizerWpf.Views
                 var m = Entry.Metadata;
                 var rows = new List<GameDetailRow>
                 {
-                    new(GameDetailLabels.T(11), Size(Entry.SizeBytes > 0 ? Entry.SizeBytes : null)),
+                    new(GameContentCatalog.Detail(11), Size(Entry.SizeBytes > 0 ? Entry.SizeBytes : null)),
                     new(LanguageService.T("Opt_CurrentVersion").Trim().TrimEnd(':'), m?.Version ?? Unknown),
-                    new(GameDetailLabels.T(1), m?.BuildId ?? Unknown),
-                    new(GameDetailLabels.T(2), m?.TargetBuildId ?? Unknown),
-                    new(GameDetailLabels.T(12), m?.UpdateKnown == true ? LanguageService.T("Games_UpdatePending") :
-                        m?.UpdateKnown == false ? GameDetailLabels.T(10) : Unknown),
-                    new(GameDetailLabels.T(3), Size(m?.DownloadBytes)),
-                    new(GameDetailLabels.T(4), Size(m?.DownloadedBytes)),
-                    new(GameDetailLabels.T(5), m?.InstalledDepots?.ToString("N0") ?? Unknown),
-                    new(GameDetailLabels.T(13), m?.PlaytimeMinutes is long minutes ? $"{minutes / 60.0:0.#} h" : Unknown),
-                    new(GameDetailLabels.T(14), m?.DlcDepotAppIds ?? Unknown),
+                    new(GameContentCatalog.Detail(1), m?.BuildId ?? Unknown),
+                    new(GameContentCatalog.Detail(2), m?.TargetBuildId ?? Unknown),
+                    new(GameContentCatalog.Detail(12), m?.UpdateKnown == true ? LanguageService.T("Games_UpdatePending") :
+                        m?.UpdateKnown == false ? GameContentCatalog.Detail(10) : Unknown),
+                    new(GameContentCatalog.Detail(3), Size(m?.DownloadBytes)),
+                    new(GameContentCatalog.Detail(4), Size(m?.DownloadedBytes)),
+                    new(GameContentCatalog.Detail(5), m?.InstalledDepots?.ToString("N0") ?? Unknown),
+                    new(GameContentCatalog.Detail(13), m?.PlaytimeMinutes is long minutes ? $"{minutes / 60.0:0.#} h" : Unknown),
+                    new(GameContentCatalog.Detail(14), m?.DlcDepotAppIds ?? Unknown),
                     new(LanguageService.T("Games_Folder"), string.IsNullOrWhiteSpace(Entry.InstallDir) ? Unknown : Entry.InstallDir),
-                    new(GameDetailLabels.T(6), m?.Source ?? Unknown)
+                    new(GameContentCatalog.Detail(6), m?.Source ?? Unknown)
                 };
                 if (m?.LastUpdated is DateTime updated)
                     rows.Add(new(string.Format(LanguageService.T("Home_UpdatedAt"), "").Trim().TrimEnd(':'), updated.ToString("g")));
@@ -254,8 +211,8 @@ namespace OptimizerWpf.Views
         internal void SetInventoryResult(GameLibraryService.GameInventory result)
         {
             var prefix = result.Complete ? "" : "≥ ";
-            SetInventoryState(false, $"{LanguageService.T("Drill_Files")}: {prefix}{result.Files:N0} · {GameDetailLabels.T(8)}: {prefix}{Size(result.Bytes)}" +
-                (result.Complete ? "" : " · " + GameDetailLabels.T(9)));
+            SetInventoryState(false, $"{LanguageService.T("Drill_Files")}: {prefix}{result.Files:N0} · {GameContentCatalog.Detail(8)}: {prefix}{Size(result.Bytes)}" +
+                (result.Complete ? "" : " · " + GameContentCatalog.Detail(9)));
         }
         public bool IsFavorite { get; }
         public string CoverActionLabel => LanguageService.T("Games_Cover");
@@ -727,8 +684,7 @@ namespace OptimizerWpf.Views
                     p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
                 if (verified?.LaunchTarget is not string safeTarget)
                 {
-                    ThemedMessageBox.Show(LanguageService.Current == "el" ? "Ο στόχος εκκίνησης δεν είναι διαθέσιμος ή δεν επαληθεύτηκε." :
-                        "Launch target is unavailable or could not be verified.", "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    ThemedMessageBox.Show(GameContentCatalog.T("LaunchUnavailable"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 target = safeTarget;
@@ -770,10 +726,8 @@ namespace OptimizerWpf.Views
 
         private void BtnOpenModHost_Click(object sender, RoutedEventArgs e)
         {
-            bool el = LanguageService.Current == "el";
             if (!ModHostAccess.Open())
-                ThemedMessageBox.Show(el ? "Ο εγκατεστημένος ModHost δεν βρέθηκε ή δεν άνοιξε. Απαιτείται συμβατός Installer."
-                    : "Installed ModHost was not found or could not open. A compatible installer is required.",
+                ThemedMessageBox.Show(GameContentCatalog.T("HostUnavailable"),
                     "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -853,19 +807,16 @@ namespace OptimizerWpf.Views
 
         private void RefreshProviderHub()
         {
-            bool el = LanguageService.Current == "el";
-            TxtProviderHubTitle.Text = el ? "Πλατφόρμες παιχνιδιών" : "Gaming platforms";
-            TxtProviderHubHint.Text = el
-                ? "Ανοίγει τον launcher ή τη βιβλιοθήκη καταστήματος, ακόμη και χωρίς εγκατεστημένο παιχνίδι."
-                : "Open a launcher or store library even when no game is installed.";
+            TxtProviderHubTitle.Text = GameContentCatalog.T("HubTitle");
+            TxtProviderHubHint.Text = GameContentCatalog.T("HubHint");
             ProviderHubItems.ItemsSource = new[] { "Steam", "Epic", "EA", "GOG", "Ubisoft", "Xbox" }.Select(provider =>
             {
                 bool available = GameLibraryService.ProviderHubTarget(provider) != null;
                 string label = provider switch { "Epic" => "Epic Games", "EA" => "EA app",
                     "GOG" => "GOG Galaxy", "Ubisoft" => "Ubisoft Connect", "Xbox" => "Microsoft Store / Xbox", _ => provider };
                 return new ProviderHubRow(provider, label, available, available
-                    ? (el ? "Άνοιγμα υπηρεσίας" : "Open service")
-                    : (el ? "Δεν εντοπίστηκε στην προεπιλεγμένη διαδρομή" : "Not found at default location"));
+                    ? (GameContentCatalog.T("OpenService"))
+                    : (GameContentCatalog.T("DefaultMissing")));
             }).ToArray();
         }
 
@@ -876,8 +827,7 @@ namespace OptimizerWpf.Views
             else
             {
                 RefreshProviderHub();
-                ThemedMessageBox.Show(LanguageService.Current == "el" ? "Ο launcher δεν εντοπίστηκε." :
-                    "Launcher not found.", "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(GameContentCatalog.T("LauncherMissing"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
