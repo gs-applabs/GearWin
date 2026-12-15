@@ -57,6 +57,27 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
     dotnet publish migration/GearWin.Migration.Cli -c Release -r win-x64 --self-contained true -o wpf/OptimizerWpf/publish/win-x64/migration
     if ($LASTEXITCODE -ne 0) { throw 'Migration CLI publish failed' }
+    # Separate self-contained, asInvoker companion; no auto-run or elevation.
+    $modHostRoot = Join-Path $publish 'ModHost'
+    dotnet publish wpf/GearWin.ModHost/GearWin.ModHost.csproj -c Release -r win-x64 --self-contained true -o $modHostRoot
+    if ($LASTEXITCODE -ne 0) { throw 'ModHost publish failed' }
+    foreach ($name in @('GearWin.ModHost.exe','GearWin.ModHost.dll','GearWin.ModHost.runtimeconfig.json','GearWin.dll')) {
+        $item = Get-Item -LiteralPath (Join-Path $modHostRoot $name) -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unsafe ModHost payload: $name"
+        }
+    }
+    # ProjectReference can copy the parent apphost; only the referenced DLL
+    # belongs here. Retain the main install's single GearWin.exe.
+    $extraMain = Join-Path $modHostRoot 'GearWin.exe'
+    if (Test-Path -LiteralPath $extraMain) {
+        $item = Get-Item -LiteralPath $extraMain
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe duplicate apphost' }
+        Remove-Item -LiteralPath $extraMain -Force
+    }
+    $usage = Start-Process -FilePath (Join-Path $modHostRoot 'GearWin.ModHost.exe') -ArgumentList '--help' -NoNewWindow -Wait -PassThru
+    if ($usage.ExitCode -ne 2) { throw 'ModHost usage smoke failed' }
+
     $shellHelper = Join-Path $root 'wpf/OptimizerWpf/publish/win-x64/Shell/ShellContextHelper.ps1'
     if (!(Test-Path -LiteralPath $shellHelper)) { throw 'Shell context helper missing from publish output' }
     $shellTokens = $null
