@@ -144,6 +144,7 @@ namespace OptimizerWpf.Views
             set
             {
                 if (value == null || !Choices.Contains(value) || ReferenceEquals(value, _selected)) return;
+                _selected.Cover = null;
                 _selected = value;
                 PropertyChanged?.Invoke(this, new(nameof(Selected)));
                 SelectionChanged?.Invoke(this);
@@ -151,10 +152,11 @@ namespace OptimizerWpf.Views
         }
         internal event Action<GameProviderGroupVm>? SelectionChanged;
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-        public GameProviderGroupVm(IReadOnlyList<GameRowVm> choices)
+        public GameProviderGroupVm(IReadOnlyList<GameRowVm> choices, GameEntry? preferred = null)
         {
             Choices = choices;
-            _selected = choices[0];
+            _selected = choices.FirstOrDefault(c => preferred != null && c.Entry.Launcher == preferred.Launcher &&
+                c.Entry.Id == preferred.Id && string.Equals(c.Entry.InstallDir, preferred.InstallDir, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
         }
     }
 
@@ -443,11 +445,13 @@ namespace OptimizerWpf.Views
             var groups = GameLibraryService.GroupProviderChoices(filtered);
             int pages = Math.Max(1, (groups.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
             _libraryPage = Math.Clamp(_libraryPage, 0, pages - 1);
+            var prior = _visibleGroups.Select(g => g.Selected.Entry).ToArray();
             foreach (var old in _visibleGroups) old.SelectionChanged -= ProviderSelectionChanged;
             _visibleGroups = groups.Skip(_libraryPage * GameLibraryService.LibraryPageSize)
                 .Take(GameLibraryService.LibraryPageSize)
                 .Select(g => new GameProviderGroupVm(g.Select(entry => new GameRowVm(entry,
-                    GameLibraryService.FavoriteKey(entry) is string key && favorites.Contains(key))).ToArray())).ToArray();
+                    GameLibraryService.FavoriteKey(entry) is string key && favorites.Contains(key))).ToArray(),
+                    prior.FirstOrDefault(p => string.Equals(p.Name.Trim(), g[0].Name.Trim(), StringComparison.CurrentCultureIgnoreCase)))).ToArray();
             foreach (var group in _visibleGroups) group.SelectionChanged += ProviderSelectionChanged;
             ListGames.ItemsSource = _visibleGroups;
             BtnGamePrev.IsEnabled = _libraryPage > 0;
