@@ -85,6 +85,39 @@ namespace OptimizerWpf.Views
         public string ContentActionsHint => LanguageService.Current == "el"
             ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
             : "Opens the provider service. Complete installation or removal there.";
+        public string ModPreviewLabel => LanguageService.Current == "el" ? "Έλεγχος πακέτου mod (ZIP)" : "Inspect mod package (ZIP)";
+        public string ModPreviewHint => LanguageService.Current == "el"
+            ? "Μόνο ανάγνωση μεταδεδομένων ZIP. Η προεπισκόπηση υποθέτει σχετικές διαδρομές από τον φάκελο του παιχνιδιού."
+            : "ZIP metadata only. Preview assumes paths relative to the game directory.";
+        private string _modPreview = "";
+        private bool _modPreviewBusy;
+        public string ModPreview => _modPreview;
+        public Visibility ModPreviewProgress => _modPreviewBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetModPreview(bool busy, string? text = null)
+        {
+            _modPreviewBusy = busy;
+            if (text != null) _modPreview = text;
+            PropertyChanged?.Invoke(this, new(nameof(ModPreview)));
+            PropertyChanged?.Invoke(this, new(nameof(ModPreviewProgress)));
+        }
+        internal void SetModPreviewResult(ModPackagePreflight.Result result)
+        {
+            bool el = LanguageService.Current == "el";
+            var summary = el
+                ? $"Αρχεία: {result.Files.Count:N0} · Δηλωμένο μέγεθος: {Size(result.Bytes)}\nΥπάρχοντα: {result.Conflicts:N0} · Μη επιτρεπτά: {result.Blocked:N0}\nΠρώτες 15 διαδρομές · Δεν έγινε εγκατάσταση."
+                : $"Files: {result.Files.Count:N0} · Declared size: {Size(result.Bytes)}\nExisting: {result.Conflicts:N0} · Blocked: {result.Blocked:N0}\nFirst 15 paths · Nothing installed.";
+            var preview = result.Files.Take(15).Select(file =>
+            {
+                string state = file.State switch
+                {
+                    ModPackagePreflight.TargetState.New => el ? "Νέο" : "New",
+                    ModPackagePreflight.TargetState.ExistingFile => el ? "Υπάρχει" : "Existing",
+                    _ => el ? "Μη επιτρεπτό" : "Blocked"
+                };
+                return $"[{state}] {file.RelativePath}";
+            });
+            SetModPreview(false, summary + "\n" + string.Join("\n", preview));
+        }
         public bool ShowDlcInventory => Entry.Launcher == "Steam";
         public string DlcTitle => LanguageService.Current == "el" ? "DLC · τοπικά depots" : "DLC · local depots";
         public string DlcSummary
@@ -672,6 +705,34 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private async void BtnModPreview_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true, Multiselect = false
+            };
+            if (dialog.ShowDialog() != true || _inventoryLoad != null || _lifetime.Token.IsCancellationRequested) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetModPreview(true, LanguageService.T("Health_ScanInProgress"));
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(
+                    () => ModPackagePreflight.InspectPackage(row.Entry, dialog.FileName, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetModPreviewResult(result);
+            }
+            catch (OperationCanceledException) { row.SetModPreview(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetModPreview(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetModPreview(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
         }
 
         private void BtnDlcDepot_Click(object sender, RoutedEventArgs e)
