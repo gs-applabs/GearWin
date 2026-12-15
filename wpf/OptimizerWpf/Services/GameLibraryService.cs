@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    // Launcher = "Steam" | "Epic" | "GOG" | "Ubisoft" | "Xbox". LaunchTarget: URI (steam://, epic) ή διαδρομή .exe.
+    // Launcher = "Steam" | "Epic" | "GOG" | "EA" | "Ubisoft" | "Xbox". LaunchTarget: URI (steam://, epic) ή διαδρομή .exe.
     public record GameEntry(string Launcher, string Id, string Name, string InstallDir, long SizeBytes,
         DateTime? LastPlayed, bool UpdatePending, string? LaunchTarget, string? UninstallTarget, string? VerifyTarget)
     {
@@ -36,7 +36,7 @@ namespace OptimizerWpf.Services
 
         internal static string? FavoriteKey(GameEntry entry)
         {
-            if (entry.Launcher is not ("Steam" or "Epic" or "GOG" or "Ubisoft" or "Xbox") ||
+            if (entry.Launcher is not ("Steam" or "Epic" or "GOG" or "EA" or "Ubisoft" or "Xbox") ||
                 string.IsNullOrWhiteSpace(entry.Id) || entry.Id.Length > 256 ||
                 entry.Id.Any(char.IsControl)) return null;
             return entry.Launcher + ":" + entry.Id;
@@ -484,6 +484,70 @@ namespace OptimizerWpf.Services
                 ParseEpicPreview(preview), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path));
         }
 
+        // ── EA app ──────────────────────────────────────────────────────────────────────────
+        // Conservative, read-only installed-game inventory from explicit EA game
+        // registry records. This is not an account library or entitlement catalog.
+        // Entries without a valid local install directory are not counted.
+        internal static GameEntry? ParseEaGameRegistry(string id, string? installDir, string? displayName, string? version,
+            Func<string, bool> directoryExists)
+        {
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 256 || id.Any(char.IsControl) ||
+                string.IsNullOrWhiteSpace(installDir) || installDir.Length > 1024) return null;
+            try
+            {
+                if (!Path.IsPathFullyQualified(installDir) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(installDir, @"^[A-Za-z]:[\\/]")) return null;
+                var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installDir));
+                if (string.Equals(path, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!),
+                    StringComparison.OrdinalIgnoreCase) || !directoryExists(path)) return null;
+                var name = MetadataText(displayName) ?? MetadataText(id);
+                if (name == null) return null;
+                return new GameEntry("EA", id, name, path, 0, null, false, null, null, null)
+                { Metadata = new("EA Games Registry", Version: MetadataText(version)) };
+            }
+            catch { return null; }
+        }
+
+        private static IEnumerable<GameEntry> ScanEa()
+        {
+            // HKLM EA Games is installed-game evidence, not proof of purchase.
+            // Inspect both native and 32-bit registry views without modifying keys.
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                RegistryKey? baseKey = null;
+                RegistryKey? games = null;
+                try
+                {
+                    baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    games = baseKey.OpenSubKey(@"SOFTWARE\EA Games");
+                    if (games == null) continue;
+                    foreach (var id in games.GetSubKeyNames().Take(10000))
+                    {
+                        try
+                        {
+                            using var game = games.OpenSubKey(id);
+                            var dir = game?.GetValue("Install Dir") as string ??
+                                      game?.GetValue("InstallDir") as string;
+                            var name = game?.GetValue("DisplayName") as string ??
+                                       game?.GetValue("Display Name") as string;
+                            var version = game?.GetValue("DisplayVersion") as string;
+                            var entry = ParseEaGameRegistry(id, dir, name, version,
+                                p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p));
+                            if (entry != null && seen.Add(entry.Id + "\\0" + entry.InstallDir))
+                                yield return entry;
+                        }
+                        catch { /* Invalid per-game record does not hide other games. */ }
+                    }
+                }
+                finally
+                {
+                    games?.Dispose();
+                    baseKey?.Dispose();
+                }
+            }
+        }
+
         // ── GOG / Ubisoft / Xbox ─────────────────────────────────────────────────────────────
 
         private static IEnumerable<GameEntry> ScanGog()
@@ -624,7 +688,7 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<GameEntry> ScanAllCore()
         {
             var all = new List<GameEntry>();
-            foreach (var scan in new Func<IEnumerable<GameEntry>>[] { ScanSteam, ScanEpic, ScanGog, ScanUbisoft, ScanXbox })
+            foreach (var scan in new Func<IEnumerable<GameEntry>>[] { ScanSteam, ScanEpic, ScanGog, ScanEa, ScanUbisoft, ScanXbox })
             {
                 try { all.AddRange(scan()); } catch { /* ένας launcher που αποτυγχάνει δεν πρέπει να κρύψει τους άλλους */ }
             }
