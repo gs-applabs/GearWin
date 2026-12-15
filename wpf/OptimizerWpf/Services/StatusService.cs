@@ -201,6 +201,11 @@ namespace OptimizerWpf.Services
         internal static Scope BeginCatalogScope(string templateKey, string argumentKey, bool background = false) =>
             Shared.BeginScope("", background: background, structured: ResultText.FormatParts(templateKey, new[] { Part.Key(argumentKey) }));
 
+        // One operation, one retained outcome: completed, not confirmed or cancelled.
+        internal static System.Threading.Tasks.Task<bool> RunOwnedAsync(string workKey,
+            Func<System.Threading.Tasks.Task<bool>> action, string failedKey = "Adv_OpNotConfirmed") =>
+            Shared.RunOwnedAsync(workKey, action, failedKey);
+
         public sealed class Scope : IDisposable
         {
             private readonly State _owner;
@@ -229,6 +234,20 @@ namespace OptimizerWpf.Services
         internal sealed class State
         {
             internal event Action<string, bool>? Changed;
+
+            internal async System.Threading.Tasks.Task<bool> RunOwnedAsync(string workKey,
+                Func<System.Threading.Tasks.Task<bool>> action, string failedKey)
+            {
+                using var activity = BeginScope("", structured: ResultText.Key(workKey));
+                try
+                {
+                    var confirmed = await action();
+                    activity.EndLabeledKey(workKey, true, ": ", confirmed ? "Sys_Completed" : failedKey);
+                    return confirmed;
+                }
+                catch (OperationCanceledException) { activity.EndKey("Err_Cancelled"); throw; }
+                catch { activity.EndLabeledKey(workKey, true, ": ", failedKey); throw; }
+            }
             private readonly List<Entry> _active = new();
             private readonly object _lock = new();
             private sealed record LegacyNode(Entry Entry, LegacyNode? Parent);

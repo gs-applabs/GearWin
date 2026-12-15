@@ -127,7 +127,7 @@ namespace OptimizerWpf.Views
             try
             {
                 TxtWslStatus.Text = LanguageService.T(progress);
-                var ok = await action();
+                var ok = await StatusService.RunOwnedAsync("Core_SoftwareChange", action, "Wsl_ActionFailed");
                 if (!IsLoaded) return;
                 if (refresh) ok = await RefreshWslCoreAsync() && ok;
                 if (IsLoaded) TxtWslStatus.Text = ok
@@ -297,14 +297,14 @@ namespace OptimizerWpf.Views
 
         // The button stays disabled until the real exit; only a confirmed exit reads as completed.
         private async System.Threading.Tasks.Task RunObservedMaintenanceAsync(object sender, string startedKey,
-            System.Func<System.Threading.Tasks.Task<bool>> run)
+            System.Func<System.Threading.Tasks.Task<bool>> run, string workKey = "Core_Repair")
         {
             if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
             button.IsEnabled = false;
             try
             {
                 TxtMaintenanceStatus.Text = LanguageService.T(startedKey);
-                var confirmed = await run();
+                var confirmed = await StatusService.RunOwnedAsync(workKey, run);
                 TxtMaintenanceStatus.Text = LanguageService.T(confirmed ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
             catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
@@ -360,7 +360,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                var result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                AdvancedToolsService.CredentialCleanupResult result = default!;
+                await StatusService.RunOwnedAsync("Core_Repair", async () =>
+                {
+                    result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                    return result.Listed && result.Failed == 0;
+                });
                 TxtMaintenanceStatus.Text = !result.Listed ? LanguageService.T("Adv_XboxListFailed")
                     : result.Failed > 0 ? string.Format(LanguageService.T("Adv_XboxPartial"), result.Removed, result.Failed)
                     : $"{LanguageService.T("Adv_XboxClearedPrefix")}{result.Removed}{LanguageService.T("Adv_XboxClearedSuffix")}";
@@ -460,7 +465,8 @@ namespace OptimizerWpf.Views
             if (sender is not Button { Tag: GhostDeviceInfo device } button) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Adv_RemoveGhostPrefix")}{device.FriendlyName}{LanguageService.T("Adv_RemoveGhostSuffix")}", LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             button.IsEnabled = false;
-            var ok = await AdvancedToolsService.RemoveGhostDeviceAsync(device.InstanceId);
+            var ok = await StatusService.RunOwnedAsync("Core_SoftwareChange",
+                () => AdvancedToolsService.RemoveGhostDeviceAsync(device.InstanceId));
             if (ok) _ghostDevices.Remove(device);
             else { button.IsEnabled = true; ThemedMessageBox.Show(LanguageService.T("Adv_RemoveFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
@@ -496,7 +502,8 @@ namespace OptimizerWpf.Views
             if (sender is not ToggleButton { Tag: ScheduledTaskRow row } toggle) return;
             var wantEnabled = toggle.IsChecked == true;
             toggle.IsEnabled = false;
-            var ok = await AdvancedToolsService.SetScheduledTaskEnabledAsync(row.Task.TaskName, row.Task.TaskPath, wantEnabled);
+            var ok = await StatusService.RunOwnedAsync("Core_StartupChange",
+                () => AdvancedToolsService.SetScheduledTaskEnabledAsync(row.Task.TaskName, row.Task.TaskPath, wantEnabled));
             toggle.IsEnabled = true;
             if (ok) row.IsEnabled = wantEnabled;
             else

@@ -512,7 +512,7 @@ namespace OptimizerWpf.Views
             ToggleNightlyUpdates.IsEnabled = false;
             try
             {
-                var ok = await AutoUpdateService.SetEnabledAsync(enable);
+                var ok = await StatusService.RunOwnedAsync("Core_StartupChange", () => AutoUpdateService.SetEnabledAsync(enable));
                 if (!ok)
                 {
                     // Ειλικρινής επαναφορά του διακόπτη αντί για ψεύτικο "ενεργό" - ίδιο μοτίβο με την εκκίνηση με τα Windows.
@@ -1491,7 +1491,13 @@ namespace OptimizerWpf.Views
             btn.IsEnabled = false;
             try
             {
-                var (ok, reason) = await WingetService.InstallSdioAsync();
+                var ok = false;
+                string? reason = null;
+                await StatusService.RunOwnedAsync("Core_SoftwareChange", async () =>
+                {
+                    (ok, reason) = await WingetService.InstallSdioAsync();
+                    return ok;
+                });
                 ThemedMessageBox.Show(ok ? LanguageService.T("Opt_SdioInstalledOk") : LanguageService.T("Opt_SdioInstallFailed") + (reason == null ? "" : "\n" + reason),
                     LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 BtnInstallSdi.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
@@ -1740,7 +1746,8 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: DriverStoreEntry entry } button) return;
             button.IsEnabled = false;
-            var ok = await DriverService.DeleteStoreDriverAsync(entry.Driver);
+            var ok = await StatusService.RunOwnedAsync("Core_SoftwareChange",
+                () => DriverService.DeleteStoreDriverAsync(entry.Driver));
             if (ok) _driverStoreEntries.Remove(entry);
             else
             {

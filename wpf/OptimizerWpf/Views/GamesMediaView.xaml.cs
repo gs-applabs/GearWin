@@ -606,8 +606,13 @@ namespace OptimizerWpf.Views
             try
             {
                 TxtSaveBackupStatus.Text = LanguageService.T("Game_Recovering");
-                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
-                    GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                GearWin.Migration.TransferCopyResult result = default!;
+                await StatusService.RunOwnedAsync("Core_Backup", async () =>
+                {
+                    result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                    return result.Complete;
+                });
                 if (IsLoaded)
                     TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 if (IsLoaded && result.Complete && result.OutputDirectory is { } extracted)

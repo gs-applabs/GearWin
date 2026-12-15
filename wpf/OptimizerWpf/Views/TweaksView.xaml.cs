@@ -195,7 +195,12 @@ namespace OptimizerWpf.Views
                     row.IsOn = true;
                     return;
                 }
-                await row.ApplyRequestedAsync(row.IsOn, allowHibernateOff: true);
+                var desired = row.IsOn;
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await row.ApplyRequestedAsync(desired, allowHibernateOff: true);
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -262,7 +267,11 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(TweakService.ApplyLowResourceProfile));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(TweakService.ApplyLowResourceProfile));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -291,7 +300,11 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(enabled ? install : remove));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(enabled ? install : remove));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -324,8 +337,12 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    TweakService.SetVisualEffectsPreset(visualFx, onOff)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        TweakService.SetVisualEffectsPreset(visualFx, onOff)));
+                    return true;
+                });
                 ThemedMessageBox.Show(LanguageService.T("Tweak_SavedRelogin"), LanguageService.T("Tweaks_ConfirmTitle"),
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -342,8 +359,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    CustomContextMenuService.Add(dialog.MenuTextValue, dialog.CommandValue, dialog.ScopeValue)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        CustomContextMenuService.Add(dialog.MenuTextValue, dialog.CommandValue, dialog.ScopeValue)));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -363,8 +384,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    CustomContextMenuService.Remove(item)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        CustomContextMenuService.Remove(item)));
+                    return true;
+                });
                 _customMenuItems.Remove(item);
             }
             catch (Exception ex)
