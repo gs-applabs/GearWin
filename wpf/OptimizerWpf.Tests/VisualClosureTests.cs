@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 using OptimizerWpf.Views;
+using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Tests;
 
@@ -52,6 +53,15 @@ public class VisualClosureTests
     public void IconFeedbackRespectsVisibilityAccessibilityAndMotionPolicy(bool active, bool loaded, bool visible,
         bool enabled, bool motion, bool highContrast, bool expected) =>
         Assert.Equal(expected, HeaderGlyphIcon.ShouldPulse(active, loaded, visible, enabled, motion, highContrast));
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    public void SharedMotionPolicyRespectsHighContrastAndSystemSettings(
+        bool systemAnimation, bool profileAnimation, bool highContrast, bool expected) =>
+        Assert.Equal(expected, VisualMotion.Allows(systemAnimation, profileAnimation, highContrast));
 
     [Fact]
     public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
