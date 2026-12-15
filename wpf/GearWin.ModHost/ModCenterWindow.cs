@@ -38,7 +38,7 @@ internal sealed class ModCenterWindow : Window
     private readonly Button _saveCheckpoint = new();
     private readonly Button _loadCheckpoint = new();
     private CancellationTokenSource? _work;
-    private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore", "switch", "recover"];
+    private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore", "switch", "recover", "stage"];
     private string T(string en, string el) => _el ? el : en;
 
     internal static int Run()
@@ -102,7 +102,7 @@ internal sealed class ModCenterWindow : Window
         _appearance.SelectedIndex = 0;
         _actions.ItemsSource = new[] { T("Verify receipt", "Επαλήθευση καταχώρισης"), T("Download ZIP", "Λήψη ZIP"),
             T("Install isolated ZIP", "Απομονωμένη εγκατάσταση ZIP"), T("Disable mod", "Απενεργοποίηση mod"),
-            T("Restore mod", "Επαναφορά mod"), T("Switch registered version", "Εναλλαγή καταγεγραμμένης έκδοσης"), T("Recover interrupted switch", "Ανάκτηση διακοπείσας αλλαγής") };
+            T("Restore mod", "Επαναφορά mod"), T("Switch registered version", "Εναλλαγή καταγεγραμμένης έκδοσης"), T("Recover interrupted switch", "Ανάκτηση διακοπείσας αλλαγής"), T("Stage update (disabled)", "Προετοιμασία ενημέρωσης (ανενεργή)") };
         _actions.MinHeight = 34;
         _actions.SelectionChanged += (_, _) => RenderFields();
         root.Children.Add(_actions);
@@ -221,7 +221,7 @@ internal sealed class ModCenterWindow : Window
         _operationGlyph.Kind = action switch
         {
             "download" => OptimizerWpf.Views.GlyphKind.Download,
-            "install" => OptimizerWpf.Views.GlyphKind.Package,
+            "install" or "stage" => OptimizerWpf.Views.GlyphKind.Package,
             "disable" => OptimizerWpf.Views.GlyphKind.Lock,
             "restore" => OptimizerWpf.Views.GlyphKind.Restore,
             "switch" => OptimizerWpf.Views.GlyphKind.Refresh,
@@ -240,11 +240,11 @@ internal sealed class ModCenterWindow : Window
                ("Existing active mod directory", "Υπάρχων ενεργός φάκελος mods", "folder"),
                ("Existing disabled mod directory", "Υπάρχων ανενεργός φάκελος mods", "folder"),
                ("Separate existing registry directory", "Ξεχωριστός υπάρχων φάκελος μητρώου", "folder"),
-               action == "install" ? ("Package name", "Όνομα πακέτου", "") : action is "switch" or "recover" ? ("Original version receipt ID (32 hex)", "ID αρχικής έκδοσης (32 hex)", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
+               action is "install" or "stage" ? ("Package name", "Όνομα πακέτου", "") : action is "switch" or "recover" ? ("Original version receipt ID (32 hex)", "ID αρχικής έκδοσης (32 hex)", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
         if (action is "switch" or "recover") labels = [.. labels, ("Candidate receipt ID (32 hex)", "ID υποψήφιας έκδοσης (32 hex)", "")];
-        if (action == "install") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip"),
-            ("Declared package ID (optional)", "Δηλωμένο ID πακέτου (προαιρετικό)", ""),
-            ("Declared SemVer (optional)", "Δηλωμένη έκδοση SemVer (προαιρετικό)", "")];
+        if (action is "install" or "stage") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip"),
+            (action == "stage" ? "Declared package ID" : "Declared package ID (optional)", action == "stage" ? "Δηλωμένο ID πακέτου" : "Δηλωμένο ID πακέτου (προαιρετικό)", ""),
+            (action == "stage" ? "Declared SemVer" : "Declared SemVer (optional)", action == "stage" ? "Δηλωμένη έκδοση SemVer" : "Δηλωμένη έκδοση SemVer (προαιρετικό)", "")];
         foreach (var (en, el, kind) in labels)
         {
             var label = new TextBlock { Text = T(en, el), Margin = new Thickness(0, 8, 0, 3), TextWrapping = TextWrapping.Wrap };
@@ -381,7 +381,7 @@ internal sealed class ModCenterWindow : Window
             _status.Text = T("Complete every field with a valid value.", "Συμπληρώστε όλα τα πεδία με έγκυρες τιμές.");
             return;
         }
-        if (action == "install" && values.Length == 10 &&
+        if ((action is "install" or "stage") && values.Length == 10 &&
             (!string.IsNullOrWhiteSpace(values[8]) || !string.IsNullOrWhiteSpace(values[9])) &&
             !ModVersionPolicy.IsValid(new(values[8], values[9])))
         {
@@ -389,13 +389,14 @@ internal sealed class ModCenterWindow : Window
                 "Συμπληρώστε έγκυρο ID και SemVer ή αφήστε και τα δύο κενά.");
             return;
         }
-        if (action is "install" or "disable" or "restore" or "download" or "switch" or "recover")
+        if (action is "install" or "stage" or "disable" or "restore" or "download" or "switch" or "recover")
         {
             string warning = action == "download"
                 ? T("Download to the selected cache? Confirm the host and expected digest independently. This is not a malware check.",
                     "Λήψη στον επιλεγμένο φάκελο; Επιβεβαιώστε ανεξάρτητα host και SHA-256. Δεν αποτελεί έλεγχο κακόβουλου λογισμικού.")
                 : T("Close the game and loader. Confirm this game supports isolated per-mod folders and never scans the disabled folder. Continue?",
                     "Κλείστε παιχνίδι και loader. Επιβεβαιώστε ότι υποστηρίζονται απομονωμένοι φάκελοι και ότι ο ανενεργός φάκελος δεν σαρώνεται. Συνέχεια;");
+            if (action == "stage") warning += T("\n\nThe newer candidate is prepared in the disabled root only; the original stays active.", "\n\nΗ νεότερη έκδοση προετοιμάζεται μόνο στον ανενεργό φάκελο· η αρχική παραμένει ενεργή.");
             if (action == "switch")
                 warning += T("\n\nSwitch two independently registered versions only. Both are retained. The candidate must already be disabled. A crash may require manual recovery.",
                     "\n\nΕναλλαγή δύο ήδη καταγεγραμμένων εκδόσεων. Διατηρούνται και οι δύο. Η υποψήφια πρέπει να είναι ανενεργή. Διακοπή της εφαρμογής μπορεί να απαιτήσει χειροκίνητη επαναφορά.") +
