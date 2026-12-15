@@ -39,8 +39,9 @@ internal static class ModCenterOperations
         if (!ModInstallTransaction.IsNonAdminWindowsUser())
             throw new UnauthorizedAccessException("Non-admin process required.");
         var a = request.Values;
-        if (a.Length != (request.Action is "download" or "install" ? 8 : 7) ||
-            a.Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 2048 || v.Any(char.IsControl)))
+        int required = request.Action is "download" or "install" ? 8 : 7;
+        if ((a.Length != required && !(request.Action == "install" && a.Length == 10)) ||
+            a.Take(required).Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 2048 || v.Any(char.IsControl)))
             throw new InvalidDataException("Invalid input.");
         if (request.Action == "download")
         {
@@ -61,7 +62,13 @@ internal static class ModCenterOperations
         ct.ThrowIfCancellationRequested();
         if (request.Action == "install")
         {
-            var installed = ModLifecycleReceipt.InstallRegistered(game, a[3], a[4], registry, a[6], a[7], ct);
+            ModVersionPolicy.DeclaredVersion? declared = null;
+            if (a.Length == 10 && (!string.IsNullOrWhiteSpace(a[8]) || !string.IsNullOrWhiteSpace(a[9])))
+            {
+                declared = new(a[8], a[9]);
+                if (!ModVersionPolicy.IsValid(declared)) throw new InvalidDataException("Invalid declared version.");
+            }
+            var installed = ModLifecycleReceipt.InstallRegistered(game, a[3], a[4], registry, a[6], a[7], ct, declared);
             return new(installed.State.State.ToString(),
                 installed.State.Matches && installed.State.State == ModLifecycleReceipt.Location.Active,
                 Path.GetFileNameWithoutExtension(installed.ReceiptPath));
