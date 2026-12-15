@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
@@ -16,6 +17,13 @@ namespace OptimizerWpf.Services
     public record RestorePointInfo(int SequenceNumber, string Description, DateTime CreationTime);
     public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode);
     public record BenchmarkResult(double WriteMbps, double ReadMbps, string? Error);
+    internal enum BenchmarkPhase { Write, Flush, Read }
+    internal sealed record BenchmarkProgress(BenchmarkPhase Phase, long Bytes, long Total)
+    {
+        internal double Percent => Total <= 0 ? 0 :
+            Phase == BenchmarkPhase.Flush ? 50 :
+            Math.Clamp((Phase == BenchmarkPhase.Read ? 50 : 0) + 50d * Bytes / Total, 0, 100);
+    }
 
     // Port του Optimizer.ps1's Σύστημα καρτέλα (~15622-16518): Εκκίνηση/Διεργασίες/Αποθηκευτικός
     // Χώρος/Σημεία Επαναφοράς/Υπηρεσίες/Δοκιμή Ταχύτητας Δίσκου. Βλ. HANDOFF.md §0.4ιβ.
@@ -669,10 +677,16 @@ namespace OptimizerWpf.Services
             new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize,
                 FileOptions.WriteThrough | FileOptions.DeleteOnClose);
 
-        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) => GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
+        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) =>
+            RunBenchmarkAsync(driveLetter, null, default);
+
+        internal static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter,
+            IProgress<BenchmarkProgress>? progress, CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
         {
             try
             {
+                ct.ThrowIfCancellationRequested();
                 var root = BenchmarkRoot(driveLetter);
                 if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
                     throw new IOException("Benchmark requires a ready ordinary local drive.");
@@ -687,8 +701,17 @@ namespace OptimizerWpf.Services
 
                 using var fs = OpenBenchmarkFile(testFile, chunk);
                 var sw = Stopwatch.StartNew();
-                for (var written = 0; written < size; written += chunk) fs.Write(buffer, 0, chunk);
+                progress?.Report(new(BenchmarkPhase.Write, 0, size));
+                for (var written = 0; written < size; written += chunk)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    fs.Write(buffer, 0, chunk);
+                    progress?.Report(new(BenchmarkPhase.Write, written + chunk, size));
+                }
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new(BenchmarkPhase.Flush, size, size));
                 fs.Flush(true);
+                ct.ThrowIfCancellationRequested();
                 sw.Stop();
                 var writeMbps = size / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
 
@@ -698,17 +721,27 @@ namespace OptimizerWpf.Services
                 long readTotal = 0;
                 sw.Restart();
                 int read;
-                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0) readTotal += read;
+                progress?.Report(new(BenchmarkPhase.Read, 0, size));
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    read = fs.Read(buffer, 0, buffer.Length);
+                    if (read == 0) break;
+                    readTotal += read;
+                    progress?.Report(new(BenchmarkPhase.Read, readTotal, size));
+                }
+                ct.ThrowIfCancellationRequested();
                 sw.Stop();
                 if (readTotal != size) throw new IOException("Incomplete benchmark readback.");
                 var readMbps = readTotal / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
                 return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 return new BenchmarkResult(0, 0, ex.Message);
             }
-        }));
+        }, ct), ct: ct);
 
         // ===== κοινά PowerShell helpers =====
 
