@@ -28,7 +28,7 @@ namespace OptimizerWpf.Views
         private bool _cleanupInventoryComplete;
         private CancellationTokenSource? _scanCancellation;
         private CancellationToken ScanToken => _scanCancellation?.Token ?? CancellationToken.None;
-        private bool CanOptimize => _hasCompleteScan && _results.Any(r => r.CanSelect);
+        private bool CanOptimize => _hasCompleteScan && !_applying && !_scanning && _results.Any(r => r.CanSelect && r.IsSelected);
         internal static bool IsMemoryInventoryComplete(MemoryCleanerService.MemoryStats memory) =>
             memory.TotalBytes > 0 && memory.AvailableBytes >= 0 && memory.AvailableBytes <= memory.TotalBytes;
         private int _eligibleTraceCount;
@@ -87,6 +87,8 @@ namespace OptimizerWpf.Views
             _scoreResult = null;
             _thermalSnapshot = default;
             _spaceItems = Array.Empty<QuickCleanItem>();
+            ClearResultCards();
+            TxtOptimizeResult.Text = "";
             _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
             using var cancellation = new CancellationTokenSource();
@@ -188,7 +190,7 @@ namespace OptimizerWpf.Views
             await ReadThermalSnapshotAsync();
             if (_cancelled) return;
             BarScanProgress.Value = stages.Length + 3;
-            _results.Clear();
+            ClearResultCards();
             BuildResults();
             ScanPanel.Visibility = Visibility.Collapsed;
             ResultPanel.Visibility = Visibility.Visible;
@@ -265,6 +267,52 @@ namespace OptimizerWpf.Views
             _appsCount = apps.Count;
         }
 
+        // Read-only view of the existing execution policy. The two cleanup groups
+        // remain the sole selection controls; no additional categories become eligible.
+        internal sealed record CleanupReviewRow(string Label, string Size, double Share, string Mark);
+        internal sealed record CleanupReview(IReadOnlyList<CleanupReviewRow> Rows, long? Available, long? Selected);
+
+        internal static CleanupReview BuildCleanupReview(IReadOnlyList<QuickCleanItem> items, bool space, bool browser, bool complete)
+        {
+            var allowed = SystemMaintenanceService.BuildCleanupPlan(items, true, true).ToHashSet(StringComparer.Ordinal);
+            var chosen = SystemMaintenanceService.BuildCleanupPlan(items, space, browser).ToHashSet(StringComparer.Ordinal);
+            bool known = complete && items.Count > 0 && items.All(i => i.IsComplete && i.SizeBytes >= 0);
+            long? total = known ? items.Where(i => allowed.Contains(i.Key)).Sum(i => i.SizeBytes) : null;
+            long? selected = known ? items.Where(i => chosen.Contains(i.Key)).Sum(i => i.SizeBytes) : null;
+            var rows = items.OrderByDescending(i => i.SizeBytes).Select(i => new CleanupReviewRow(
+                i.Label,
+                i.IsComplete && i.SizeBytes >= 0 ? QuickCleanService.FormatSize(i.SizeBytes) : "—",
+                total is > 0 && allowed.Contains(i.Key) ? Math.Clamp(100.0 * i.SizeBytes / total.Value, 0, 100) : 0,
+                known && chosen.Contains(i.Key) ? "✓" : "—")).ToArray();
+            return new(rows, total, selected);
+        }
+
+        private CleanupReview CurrentCleanupReview() => BuildCleanupReview(_spaceItems,
+            _results.Any(r => r.Key == "Space" && r.CanSelect && r.IsSelected),
+            _results.Any(r => r.Key == "Browser" && r.CanSelect && r.IsSelected), _cleanupInventoryComplete);
+
+        private void RefreshCleanupReview()
+        {
+            var review = CurrentCleanupReview();
+            TxtCleanupAvailable.Text = review.Available is long total ? QuickCleanService.FormatSize(total) : "—";
+            TxtCleanupSelected.Text = review.Selected is long selected ? QuickCleanService.FormatSize(selected) : "—";
+            TxtCleanupScope.Text = review.Available.HasValue ? LanguageService.T("HealthCheck_CardSpaceDesc")
+                : LanguageService.T("Check_CleanupInventoryIncomplete").Trim();
+            ListCleanupReview.ItemsSource = review.Rows;
+            BtnOptimizeNow.IsEnabled = CanOptimize;
+        }
+
+        private void ResultSelectionChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ResultCardVm.IsSelected)) RefreshCleanupReview();
+        }
+
+        private void ClearResultCards()
+        {
+            foreach (var card in _results) card.PropertyChanged -= ResultSelectionChanged;
+            _results.Clear();
+        }
+
         private void BuildResults()
         {
             TxtThermalSnapshot.Text = ThermalSummary();
@@ -275,7 +323,7 @@ namespace OptimizerWpf.Views
 
             var score = _scoreResult?.Score ?? 0;
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
-            ScoreBadge.Background = new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
+            ScoreBadge.BorderBrush = _scoreResult?.IsComplete != true ? (Brush)FindResource("CardBorderBrush") : new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtScoreLine.Text = _scoreResult?.IsComplete != true ? LanguageService.T("Check_ScoreUnavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
             if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete || !memoryKnown) TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
 
@@ -328,6 +376,8 @@ namespace OptimizerWpf.Views
             _results.Add(new ResultCardVm("Score", $"{extraIssues.Count} {LanguageService.T("HealthCheck_CardScoreTitleSuffix")}",
                 scoreDesc, extraIssues.Count > 0, canSelect: false, isSelected: false,
                 actionLabel: extraIssues.Count > 0 ? LanguageService.T("HealthCheck_CardScoreAction") : null));
+            foreach (var card in _results) card.PropertyChanged += ResultSelectionChanged;
+            RefreshCleanupReview();
         }
 
         private async void BtnExportReport_Click(object sender, RoutedEventArgs e)
@@ -386,11 +436,20 @@ namespace OptimizerWpf.Views
             {
                 var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
                 foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
+                var review = CurrentCleanupReview();
+                foreach (var row in review.Rows.Where(r => r.Mark == "✓"))
+                    preview.AppendLine($"   {row.Label}: {row.Size}");
+                if (review.Selected is long bytes && bytes > 0)
+                    preview.AppendLine($"{LanguageService.T("HealthCheck_CardSpaceTitlePrefix")}{QuickCleanService.FormatSize(bytes)}");
                 preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
                 if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
 
             _applying = true;
+            ListResultCards.IsEnabled = false;
+            BtnExportReport.IsEnabled = false;
+            BarApplyProgress.Visibility = Visibility.Visible;
+            BarApplyProgress.IsIndeterminate = true;
             BtnOptimizeNow.IsEnabled = false;
             TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
             using var busy = StatusService.BeginKeyScope("HealthCheck_Optimizing");
@@ -411,7 +470,7 @@ namespace OptimizerWpf.Views
             if (memory) summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
             _memory = await Task.Run(MemoryCleanerService.Snapshot);
             _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
-            _results.Clear();
+            ClearResultCards();
             BuildResults();
             foreach (var card in _results) card.IsSelected = false;
 
@@ -433,7 +492,11 @@ namespace OptimizerWpf.Views
             finally
             {
                 _applying = false;
-                BtnOptimizeNow.IsEnabled = CanOptimize;
+                BarApplyProgress.IsIndeterminate = false;
+                BarApplyProgress.Visibility = Visibility.Collapsed;
+                ListResultCards.IsEnabled = true;
+                BtnExportReport.IsEnabled = true;
+                RefreshCleanupReview();
             }
         }
 
@@ -511,6 +574,8 @@ namespace OptimizerWpf.Views
         public Brush HeadlineColor { get; }
         public string Description { get; }
         public bool CanSelect { get; }
+        public bool HasIssue { get; }
+        public Visibility SelectionVisibility => CanSelect ? Visibility.Visible : Visibility.Hidden;
         public string? ActionLabel { get; }
         public Visibility ActionVisibility => string.IsNullOrEmpty(ActionLabel) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -524,6 +589,7 @@ namespace OptimizerWpf.Views
             Headline = headline;
             Description = description;
             CanSelect = canSelect;
+            HasIssue = hasIssue;
             _isSelected = isSelected;
             ActionLabel = actionLabel;
             HeadlineColor = hasIssue ? new SolidColorBrush(Color.FromRgb(0xFF, 0x98, 0x00)) : new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
