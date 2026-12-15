@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Principal;
 using Microsoft.Win32;
 using OptimizerWpf.Services;
@@ -72,13 +73,19 @@ public class NativeStartupDelayRecoveryTests
             Write(run, raw);
             var item = new StartupItem(name, command, "HKCU", false);
 
-            bool applied = await StartupDelayService.ApplyDelayAsync(item, 90);
+            // Keep the product's own warnings: a refused settings write only reports through them.
+            var trace = new StringWriter();
+            using var listener = new System.Diagnostics.TextWriterTraceListener(trace);
+            System.Diagnostics.Trace.Listeners.Add(listener);
+            bool applied;
+            try { applied = await StartupDelayService.ApplyDelayAsync(item, 90); }
+            finally { System.Diagnostics.Trace.Listeners.Remove(listener); }
             if (!applied)
             {
                 // Synthetic task on a disposable runner: its registered form names the step that refused.
                 var (found, xml) = await RecoveryMetadataProbe.TaskQueryAsync(task, xml: true);
                 Assert.Fail($"Delay not applied; task={found}; run={Read(run).Raw != null}; parked={Read(parked).Raw != null}; " +
-                    $"checkpoint={StartupDelayService.HasTrackedOrLegacy}\n{xml}");
+                    $"checkpoint={StartupDelayService.HasTrackedOrLegacy}; saves={AppSettingsService.TrySave()}\n{trace}");
             }
             Assert.True(await TaskSchedulerService.ExistsAsync(task));
             Assert.Null(Read(run).Raw);
