@@ -245,7 +245,7 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Network_ExportPolicy}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="40" Margin="0,0,10,6" Click="BtnExportFirewallPolicy_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Upload" Content="{tr:Tr Network_ImportPolicy}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="40" Margin="0,0,10,6" Click="BtnImportFirewallPolicy_Click"/>
-                        <Button Margin="0,0,0,6" views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Network_ResetDefaults}" Background="#FFD12424" Style="{StaticResource FlatButtonStyle}" MinWidth="200" MinHeight="40" Click="BtnResetFirewall_Click"/>
+                        <Button Margin="0,0,0,6" views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Network_ResetDefaults}" Style="{StaticResource DangerButtonStyle}" MinWidth="200" MinHeight="40" Click="BtnResetFirewall_Click"/>
                     </WrapPanel>
                     <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnFirewallRestore" Content="{tr:Tr Net_FwRestore}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" Height="40" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" Click="BtnFirewallRestore_Click"/>
                     <TextBlock x:Name="TxtFirewallToolsStatus" Style="{StaticResource SubTextStyle}"/>
