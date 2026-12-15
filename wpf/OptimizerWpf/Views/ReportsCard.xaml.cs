@@ -23,6 +23,8 @@ namespace OptimizerWpf.Views
         private void SetBusy(bool busy, string? key = null)
         {
             foreach (var b in new[] { BtnSummaryTxt, BtnSummaryPdf, BtnDiagZip, BtnBattery, BtnSystemInfo, BtnProblem }) b.IsEnabled = !busy;
+            BarReportsProgress.IsIndeterminate = busy;
+            BarReportsProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             _activity?.Dispose();
             _activity = busy ? StatusService.BeginKeyScope(key!) : null;
         }
