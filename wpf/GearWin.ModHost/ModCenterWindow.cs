@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using OptimizerWpf.Services;
+
+namespace GearWin.ModHost;
+
+internal sealed class ModCenterWindow : Window
+{
+    private readonly bool _el = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "el";
+    private readonly ComboBox _actions = new();
+    private readonly StackPanel _fields = new();
+    private readonly List<TextBox> _inputs = new();
+    private readonly Button _run = new();
+    private readonly Button _cancel = new();
+    private readonly ProgressBar _progress = new() { Height = 14, Minimum = 0, Maximum = 100 };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ListBox _history = new() { MinHeight = 100, MaxHeight = 200 };
+    private CancellationTokenSource? _work;
+    private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore"];
+    private string T(string en, string el) => _el ? el : en;
+
+    internal static int Run()
+    {
+        int exit = 4;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (!ModInstallTransaction.IsNonAdminWindowsUser())
+                {
+                    MessageBox.Show("Open ModHost from a normal non-administrator Windows session.",
+                        "GearWin ModHost", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    exit = 3;
+                    return;
+                }
+                var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                app.Run(new ModCenterWindow());
+                exit = 0;
+            }
+            catch { exit = 4; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        return exit;
+    }
+
+    private ModCenterWindow()
+    {
+        Title = "GearWin — Mod Center";
+        Width = 900; Height = 820; MinWidth = 540; MinHeight = 480;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = SystemColors.WindowBrush;
+        Foreground = SystemColors.WindowTextBrush;
+        FontSize = 14;
+        var root = new StackPanel { Margin = new Thickness(24) };
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        root.Children.Add(new TextBlock { Text = T("Mod Download & Lifecycle Center", "Κέντρο λήψεων και διαχείρισης mods"),
+            FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(new TextBlock { Text = T("Experimental · standard-user session · isolated mods only",
+            "Πειραματικό · κανονικός χρήστης · μόνο απομονωμένα mods"),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 16) });
+        _actions.ItemsSource = new[] { T("Verify receipt", "Επαλήθευση καταχώρισης"), T("Download ZIP", "Λήψη ZIP"),
+            T("Install isolated ZIP", "Απομονωμένη εγκατάσταση ZIP"), T("Disable mod", "Απενεργοποίηση mod"),
+            T("Restore mod", "Επαναφορά mod") };
+        _actions.MinHeight = 34;
+        _actions.SelectionChanged += (_, _) => RenderFields();
+        root.Children.Add(_actions);
+        root.Children.Add(_fields);
+        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) };
+        _run.Content = T("Run selected operation", "Εκτέλεση επιλεγμένης ενέργειας");
+        _cancel.Content = T("Cancel", "Ακύρωση");
+        foreach (var button in new[] { _run, _cancel })
+        {
+            button.Padding = new Thickness(16, 8, 16, 8);
+            button.Margin = new Thickness(0, 0, 8, 4);
+            buttons.Children.Add(button);
+        }
+        _run.Click += async (_, _) => await RunSelected();
+        _cancel.Click += (_, _) => _work?.Cancel();
+        _cancel.IsEnabled = false;
+        root.Children.Add(buttons);
+        root.Children.Add(_progress);
+        _status.Margin = new Thickness(0, 8, 0, 16);
+        root.Children.Add(_status);
+        root.Children.Add(new TextBlock { Text = T("Session history", "Ιστορικό συνεδρίας"), FontWeight = FontWeights.SemiBold });
+        root.Children.Add(_history);
+        Closing += (_, e) =>
+        {
+            if (_work == null) return;
+            _work.Cancel();
+            e.Cancel = true;
+            _status.Text = T("Cancellation requested. Close after the operation finishes.",
+                "Ζητήθηκε ακύρωση. Κλείστε μετά την ολοκλήρωση της ενέργειας.");
+        };
+        _actions.SelectedIndex = 0;
+    }
+
+    private void RenderFields()
+    {
+        _fields.Children.Clear();
+        _inputs.Clear();
+        if (_actions.SelectedIndex < 0) return;
+        string action = Commands[_actions.SelectedIndex];
+        (string En, string El, string Kind)[] labels = action == "download"
+            ? [("Approved HTTPS host", "Εγκεκριμένος HTTPS host", ""), ("HTTPS package URL", "HTTPS URL πακέτου", ""),
+               ("Expected SHA-256", "Αναμενόμενο SHA-256", ""), ("Expected bytes", "Αναμενόμενα bytes", ""),
+               ("Existing cache directory", "Υπάρχων φάκελος cache", "folder"), ("Game directory", "Φάκελος παιχνιδιού", "folder"),
+               ("Package ID", "ID πακέτου", ""), ("Version", "Έκδοση", "")]
+            : [("Provider (Steam/Epic/EA/GOG/Ubisoft/Xbox)", "Πάροχος (Steam/Epic/EA/GOG/Ubisoft/Xbox)", ""),
+               ("Game ID", "ID παιχνιδιού", ""), ("Game directory", "Φάκελος παιχνιδιού", "folder"),
+               ("Existing active mod directory", "Υπάρχων ενεργός φάκελος mods", "folder"),
+               ("Existing disabled mod directory", "Υπάρχων ανενεργός φάκελος mods", "folder"),
+               ("Separate existing registry directory", "Ξεχωριστός υπάρχων φάκελος μητρώου", "folder"),
+               action == "install" ? ("Package name", "Όνομα πακέτου", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
+        if (action == "install") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip")];
+        foreach (var (en, el, kind) in labels)
+        {
+            var label = new TextBlock { Text = T(en, el), Margin = new Thickness(0, 8, 0, 3), TextWrapping = TextWrapping.Wrap };
+            _fields.Children.Add(label);
+            var box = new TextBox { MinHeight = 32, MaxLength = 2048, VerticalContentAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(box, label.Text);
+            _inputs.Add(box);
+            if (kind == "") { _fields.Children.Add(box); continue; }
+            var line = new DockPanel();
+            var browse = new Button { Content = T("Browse", "Επιλογή"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(8, 0, 0, 0) };
+            DockPanel.SetDock(browse, Dock.Right);
+            browse.Click += (_, _) =>
+            {
+                if (kind == "folder")
+                {
+                    var dialog = new Microsoft.Win32.OpenFolderDialog { Multiselect = false };
+                    if (dialog.ShowDialog(this) == true) box.Text = dialog.FolderName;
+                }
+                else
+                {
+                    var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true };
+                    if (dialog.ShowDialog(this) == true) box.Text = dialog.FileName;
+                }
+            };
+            line.Children.Add(browse); line.Children.Add(box); _fields.Children.Add(line);
+        }
+    }
+
+    private async Task RunSelected()
+    {
+        if (_work != null || _actions.SelectedIndex < 0) return;
+        var action = Commands[_actions.SelectedIndex];
+        var values = _inputs.Select(x => x.Text.Trim()).ToArray();
+        if (values.Any(v => string.IsNullOrWhiteSpace(v) || v.Any(char.IsControl)))
+        {
+            _status.Text = T("Complete every field with a valid value.", "Συμπληρώστε όλα τα πεδία με έγκυρες τιμές.");
+            return;
+        }
+        if (action is "install" or "disable" or "restore" or "download")
+        {
+            string warning = action == "download"
+                ? T("Download to the selected cache? Confirm the host and expected digest independently. This is not a malware check.",
+                    "Λήψη στον επιλεγμένο φάκελο; Επιβεβαιώστε ανεξάρτητα host και SHA-256. Δεν αποτελεί έλεγχο κακόβουλου λογισμικού.")
+                : T("Close the game and loader. Confirm this game supports isolated per-mod folders and never scans the disabled folder. Continue?",
+                    "Κλείστε παιχνίδι και loader. Επιβεβαιώστε ότι υποστηρίζονται απομονωμένοι φάκελοι και ότι ο ανενεργός φάκελος δεν σαρώνεται. Συνέχεια;");
+            if (MessageBox.Show(this, warning, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        }
+        using var cts = new CancellationTokenSource();
+        _work = cts;
+        _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = false;
+        _cancel.IsEnabled = true;
+        _progress.Value = 0;
+        _progress.IsIndeterminate = true;
+        _status.Text = T("Working…", "Εκτέλεση…");
+        var progress = new Progress<ModPackageDownloader.Transfer>(p =>
+        {
+            if (!ReferenceEquals(_work, cts)) return;
+            _progress.IsIndeterminate = false;
+            _progress.Value = p.Total > 0 ? Math.Clamp(100d * p.Received / p.Total, 0, 100) : 0;
+            _status.Text = $"{p.Received:N0} / {p.Total:N0} bytes · {_progress.Value:N0}%";
+            if (p.Received == p.Total)
+            {
+                _progress.IsIndeterminate = true;
+                _status.Text = T("Transfer complete; verifying package…", "Ολοκληρώθηκε η μεταφορά· έλεγχος πακέτου…");
+            }
+        });
+        try
+        {
+            var result = await Task.Run(() => ModCenterOperations.ExecuteAsync(new(action, values), progress, cts.Token), cts.Token);
+            _progress.IsIndeterminate = false;
+            _progress.Value = result.Matches ? 100 : 0;
+            _status.Text = $"{result.State} · {result.Reference} · " +
+                (result.Matches ? T("Verified result", "Επαληθευμένο αποτέλεσμα") : T("Not verified", "Μη επαληθευμένο"));
+        }
+        catch (OperationCanceledException) { _status.Text = T("Cancelled; inspect any retained partials.", "Ακυρώθηκε· ελέγξτε τυχόν προσωρινά αρχεία."); }
+        catch (Exception ex) { _status.Text = T("Operation unavailable: ", "Αδυναμία εκτέλεσης: ") + ex.GetType().Name; }
+        finally
+        {
+            _progress.IsIndeterminate = false;
+            _history.Items.Insert(0, $"{DateTime.Now:HH:mm:ss} · {action} · {_status.Text}");
+            while (_history.Items.Count > 100) _history.Items.RemoveAt(_history.Items.Count - 1);
+            _work = null;
+            _actions.IsEnabled = _fields.IsEnabled = _run.IsEnabled = true;
+            _cancel.IsEnabled = false;
+        }
+    }
+}
