@@ -66,7 +66,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshServices" Grid.Column="1" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinWidth="120" Click="BtnRefreshServices_Click"/>
                     </Grid>
                     <TextBlock x:Name="TxtServiceInventoryStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListServices" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -130,7 +130,7 @@
                     <Button views:HeaderGlyphIcon.ActionKind="Key" x:Name="BtnUnlockFolder" Content="{tr:Tr FolderLock_UnlockButton}" Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Left" Padding="20,8" Click="BtnUnlockFolder_Click"/>
 
-                    <ProgressBar x:Name="BarVaultWork" Height="9" Visibility="Collapsed" IsIndeterminate="False" Margin="0,12,0,0" AutomationProperties.Name="{tr:Tr FolderLock_Title}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarVaultWork" Height="9" Visibility="Collapsed" IsIndeterminate="False" Margin="0,12,0,0" AutomationProperties.Name="{tr:Tr FolderLock_Title}"/>
                     <TextBlock x:Name="TxtFolderLockStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </Border>
@@ -149,11 +149,11 @@
                     <ItemsControl x:Name="ListPageUsage" Margin="0,0,0,10">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                                <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,6">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Path}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding Usage}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,4"/>
-                                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="8" Visibility="{Binding HasPercent, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Usage}"/>
+                                        <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="8" Visibility="{Binding HasPercent, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Usage}"/>
                                         <TextBlock Text="{Binding Detail}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -181,10 +181,10 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnStartBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" MinHeight="40" Padding="12,6" Margin="0,0,8,6" Click="BtnStartBenchmark_Click"/>
                         <Button x:Name="BtnCancelBenchmark" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Padding="12,6" Margin="0,0,0,6" IsEnabled="False" Click="BtnCancelBenchmark_Click"/>
                     </WrapPanel>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock x:Name="TxtBenchmarkPhase" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
-                            <ProgressBar x:Name="BarBenchmark" Height="9" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr System_Benchmark}"/>
+                            <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarBenchmark" Height="9" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr System_Benchmark}"/>
                             <TextBlock x:Name="TxtBenchmarkBytes" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/>
                         </StackPanel>
                     </Border>

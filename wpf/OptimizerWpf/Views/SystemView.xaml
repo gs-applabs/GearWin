@@ -86,7 +86,7 @@
                                             <TextBlock Grid.Column="1" Foreground="{Binding HealthColor}" Text="{Binding Health}"/>
                                         </Grid>
                                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{Binding Details}"/>
-                                        <ProgressBar Height="5" Margin="0,4,0,2" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{DynamicResource AccentBrush}"/>
+                                        <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Height="5" Margin="0,4,0,2" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{DynamicResource AccentBrush}"/>
                                         <TextBlock Style="{StaticResource SubTextStyle}" Text="{Binding SpaceLine}"/>
                                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding ReliabilityDetails}"/>
                                     </StackPanel>
@@ -200,7 +200,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="3" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshProcesses_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr ProcessEvidence_Scope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListProcesses" AutomationProperties.Name="{tr:Tr System_Processes}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -317,7 +317,7 @@
                     </WrapPanel>
                     <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="280" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="280" Padding="4">
                         <ListBox x:Name="ListStorageResults" AutomationProperties.Name="{tr:Tr System_Storage}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -374,7 +374,7 @@
                     <TextBlock Text="{tr:Tr Appr_FontsPreviewHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBox x:Name="TxtFontPreviewText" Height="34" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,10"
                              Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4" Height="260">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="4" Height="260">
                         <ListBox x:Name="ListInstalledFonts" AutomationProperties.Name="{tr:Tr Appr_FontsInstalledTitle}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -395,7 +395,7 @@
                     <ItemsControl x:Name="ListSuggestedFonts">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="0,0,0,10" Padding="12">
+                                <Border Style="{StaticResource GearWinInsetPanelStyle}" Margin="0,0,0,10" Padding="12">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" Margin="0,0,10,0">

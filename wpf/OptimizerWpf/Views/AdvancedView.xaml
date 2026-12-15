@@ -12,8 +12,7 @@
 
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Tools" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_Header}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
@@ -23,8 +22,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Wrench" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_Maintenance}" Style="{StaticResource CardTitleStyle}"/>
@@ -37,16 +35,16 @@
                          ToolTip σε ΚΑΘΕ κουμπί αυτής της κάρτας, κείμενο βασισμένο στις πραγματικές
                          περιγραφές του Show-HelpWindow (Optimizer.ps1 ~9132-9138). -->
                     <WrapPanel>
-                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_FullMaintenance}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnFullMaintenance_Click" ToolTip="{tr:Tr Advanced_FullMaintenanceTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Advanced_EnablePrivileges}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnEnablePrivileges_Click" ToolTip="{tr:Tr Advanced_EnablePrivilegesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_NetworkReset}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnNetworkReset_Click" ToolTip="{tr:Tr Advanced_NetworkResetTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Advanced_ClearEventLogs}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnClearEventLogs_Click" ToolTip="{tr:Tr Advanced_ClearEventLogsTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Memory" Content="{tr:Tr Advanced_GcOptimize}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnGc_Click" ToolTip="{tr:Tr Advanced_GcOptimizeTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Advanced_DeviceManager}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnDeviceManager_Click" ToolTip="{tr:Tr Advanced_DeviceManagerTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_WuTroubleshoot}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnWuTroubleshoot_Click" ToolTip="{tr:Tr Advanced_WuTroubleshootTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_ResetWuServices}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnResetWuServices_Click" ToolTip="{tr:Tr Advanced_ResetWuServicesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{tr:Tr Advanced_CleanXbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnCleanXbox_Click" ToolTip="{tr:Tr Advanced_CleanXboxTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Advanced_InstallGpedit}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnInstallGpedit_Click" ToolTip="{tr:Tr Advanced_InstallGpeditTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_FullMaintenance}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnFullMaintenance_Click" ToolTip="{tr:Tr Advanced_FullMaintenanceTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Advanced_EnablePrivileges}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnEnablePrivileges_Click" ToolTip="{tr:Tr Advanced_EnablePrivilegesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_NetworkReset}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnNetworkReset_Click" ToolTip="{tr:Tr Advanced_NetworkResetTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Advanced_ClearEventLogs}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnClearEventLogs_Click" ToolTip="{tr:Tr Advanced_ClearEventLogsTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Memory" Content="{tr:Tr Advanced_GcOptimize}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnGc_Click" ToolTip="{tr:Tr Advanced_GcOptimizeTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Advanced_DeviceManager}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnDeviceManager_Click" ToolTip="{tr:Tr Advanced_DeviceManagerTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_WuTroubleshoot}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnWuTroubleshoot_Click" ToolTip="{tr:Tr Advanced_WuTroubleshootTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_ResetWuServices}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnResetWuServices_Click" ToolTip="{tr:Tr Advanced_ResetWuServicesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{tr:Tr Advanced_CleanXbox}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnCleanXbox_Click" ToolTip="{tr:Tr Advanced_CleanXboxTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Advanced_InstallGpedit}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="44" Margin="0,0,10,10" Click="BtnInstallGpedit_Click" ToolTip="{tr:Tr Advanced_InstallGpeditTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtMaintenanceStatus" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
                 </StackPanel>
@@ -56,20 +54,19 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Tools" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_Toolbox}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <WrapPanel>
-                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="Snipping Tool" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnSnip_Click" ToolTip="{tr:Tr Advanced_SnippingTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Advanced_Notepad}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnNotepad_Click" ToolTip="{tr:Tr Advanced_NotepadTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_Calculator}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnCalc_Click" ToolTip="{tr:Tr Advanced_CalculatorTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_ControlPanel}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnControlPanel_Click" ToolTip="{tr:Tr Advanced_ControlPanelTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_TaskManager}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnTaskMgr_Click" ToolTip="{tr:Tr Advanced_TaskManagerTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_RegistryEditor}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnRegedit_Click" ToolTip="{tr:Tr Advanced_RegistryEditorTip}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Advanced_GpuReset}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnGpuReset_Click" ToolTip="{tr:Tr Advanced_GpuResetTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="Snipping Tool" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnSnip_Click" ToolTip="{tr:Tr Advanced_SnippingTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Advanced_Notepad}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnNotepad_Click" ToolTip="{tr:Tr Advanced_NotepadTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_Calculator}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnCalc_Click" ToolTip="{tr:Tr Advanced_CalculatorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_ControlPanel}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnControlPanel_Click" ToolTip="{tr:Tr Advanced_ControlPanelTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_TaskManager}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnTaskMgr_Click" ToolTip="{tr:Tr Advanced_TaskManagerTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_RegistryEditor}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="44" Margin="0,0,10,10" Click="BtnRegedit_Click" ToolTip="{tr:Tr Advanced_RegistryEditorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Advanced_GpuReset}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" MinHeight="44" Margin="0,0,10,10" Click="BtnGpuReset_Click" ToolTip="{tr:Tr Advanced_GpuResetTip}"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -78,8 +75,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Wrench" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_GhostDevices}" Style="{StaticResource CardTitleStyle}"/>
@@ -109,8 +105,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Disk" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr UsbHistory_Title}" Style="{StaticResource CardTitleStyle}"/>
@@ -118,7 +113,7 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr UsbHistory_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtUsbHistoryStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Visibility="Collapsed"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="220" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="220" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListUsbHistory">
                                 <ItemsControl.ItemTemplate>
@@ -143,15 +138,14 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Disk" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Wsl_Title}" Style="{StaticResource CardTitleStyle}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshWsl_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Wsl_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="260" Padding="4" Margin="0,0,0,10">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="260" Padding="4" Margin="0,0,0,10">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListWslDistros">
                                 <ItemsControl.ItemTemplate>
@@ -199,8 +193,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Shield" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Rgb_Title}" Style="{StaticResource CardTitleStyle}"/>
@@ -218,8 +211,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Clock" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_ScheduledTasks}" Style="{StaticResource CardTitleStyle}"/>
@@ -230,7 +222,7 @@
                     <!-- ΝΕΟ - roadmap "Virtualization σε μεγάλες λίστες" - βλ. VirtualizedListStyle.
                          Πριν ήταν ΧΩΡΙΣ όριο ύψους (γεμίζει τη σελίδα ανεξαρτήτως πλήθους) - τώρα
                          φραγμένη σε 320px με δικό της scroll, ίδιο μοτίβο με τις Διεργασίες/Υπηρεσίες. -->
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListScheduledTasks" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -256,8 +248,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Clock" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_BootTimeline}" Style="{StaticResource CardTitleStyle}"/>
@@ -287,8 +278,7 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="8" Margin="0,0,10,0" VerticalAlignment="Center"
-                                Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" IsHitTestVisible="False">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
                             <views:HeaderGlyphIcon Kind="Lock" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Advanced_Autologon}" Style="{StaticResource CardTitleStyle}"/>
