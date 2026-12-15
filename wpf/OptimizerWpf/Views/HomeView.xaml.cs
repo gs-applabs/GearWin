@@ -764,9 +764,10 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn)
+        internal static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn)
         {
-            target.Text = temp.HasValue ? $"{temp}°C" : "—";
+            target.Text = temp.HasValue && SensorService.IsValidTemperature(temp.Value) ? $"{temp}°C" : "—";
+            if (temp.HasValue && !SensorService.IsValidTemperature(temp.Value)) temp = null;
             if (temp.HasValue)
             {
                 target.ToolTip = device == "Disk" ? "Windows Storage / SMART / WMI" : "Hardware sensor / vendor API";
