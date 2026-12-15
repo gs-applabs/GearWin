@@ -1034,6 +1034,9 @@ namespace OptimizerWpf.Views
             catch { return null; }
         }
 
+        internal static Task<(long Total, long Free)?> ReadSharedDiskCapacityAsync(string drive, System.Threading.CancellationToken token)
+            => DiskCapacity.ReadAsync((HomeDiskMetadataService.TopologyGeneration, drive), token);
+
         private async Task RefreshDiskAsync()
         {
             if (_diskCapacityReading || _diskTopologyDirty || _unloaded || !IsVisible ||
