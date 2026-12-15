@@ -274,6 +274,8 @@ namespace OptimizerWpf
             Set("HoverSurfaceTextBrush", theme.Text, theme.BtnHover);
             Set("SelectedSurfaceTextBrush", theme.Text, theme.TabSelect);
             Set("AccentSurfaceTextBrush", Colors.White, theme.Accent);
+            Set("WarningCardTextBrush", Color.FromRgb(217, 119, 6), theme.CardBg);
+            Set("DangerCardTextBrush", Color.FromRgb(229, 57, 53), theme.CardBg);
         }
 
         internal static void ApplySkinPresentationResources(ResourceDictionary res, ThemeColors theme, SkinInfo? skin)
