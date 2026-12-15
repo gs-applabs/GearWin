@@ -239,7 +239,9 @@ internal sealed class ModCenterWindow : Window
                ("Existing disabled mod directory", "Υπάρχων ανενεργός φάκελος mods", "folder"),
                ("Separate existing registry directory", "Ξεχωριστός υπάρχων φάκελος μητρώου", "folder"),
                action == "install" ? ("Package name", "Όνομα πακέτου", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
-        if (action == "install") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip")];
+        if (action == "install") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip"),
+            ("Declared package ID (optional)", "Δηλωμένο ID πακέτου (προαιρετικό)", ""),
+            ("Declared SemVer (optional)", "Δηλωμένη έκδοση SemVer (προαιρετικό)", "")];
         foreach (var (en, el, kind) in labels)
         {
             var label = new TextBlock { Text = T(en, el), Margin = new Thickness(0, 8, 0, 3), TextWrapping = TextWrapping.Wrap };
@@ -332,9 +334,18 @@ internal sealed class ModCenterWindow : Window
         if (_work != null || _actions.SelectedIndex < 0) return;
         var action = Commands[_actions.SelectedIndex];
         var values = _inputs.Select(x => x.Text.Trim()).ToArray();
-        if (values.Any(v => string.IsNullOrWhiteSpace(v) || v.Any(char.IsControl)))
+        int required = action == "install" ? 8 : values.Length;
+        if (values.Take(required).Any(v => string.IsNullOrWhiteSpace(v) || v.Any(char.IsControl)))
         {
             _status.Text = T("Complete every field with a valid value.", "Συμπληρώστε όλα τα πεδία με έγκυρες τιμές.");
+            return;
+        }
+        if (action == "install" && values.Length == 10 &&
+            (!string.IsNullOrWhiteSpace(values[8]) || !string.IsNullOrWhiteSpace(values[9])) &&
+            !ModVersionPolicy.IsValid(new(values[8], values[9])))
+        {
+            _status.Text = T("Enter both a valid package ID and SemVer, or leave both empty.",
+                "Συμπληρώστε έγκυρο ID και SemVer ή αφήστε και τα δύο κενά.");
             return;
         }
         if (action is "install" or "disable" or "restore" or "download")
