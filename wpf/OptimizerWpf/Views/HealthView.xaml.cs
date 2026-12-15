@@ -35,6 +35,7 @@ namespace OptimizerWpf.Views
             if (!deferNestedCards) TabLayout.MaterializeAllDeferredCards(this);
             _lifetime = new ViewLifetime(this);
             ListRegFindings.ItemsSource = _findings;
+            RefreshRegistrySummary();
             ListRegBackups.ItemsSource = _regBackups;
             if (s_regCleanStatusCache != null) TxtRegCleanStatus.Text = s_regCleanStatusCache;
             Loaded += async (_, _) =>
@@ -146,6 +147,13 @@ namespace OptimizerWpf.Views
 
         // ===== Εργαλεία Υγείας & Συντήρησης Συστήματος (ρητό αίτημα χρήστη - βλ. σχόλιο στο XAML) =====
 
+        private static void SetBusyBar(ProgressBar bar, bool busy)
+        {
+            bar.IsIndeterminate = busy;
+            bar.Value = 0;
+            bar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private bool _toolRunning;
 
         private System.Threading.CancellationTokenSource? _toolCts;
@@ -154,6 +162,7 @@ namespace OptimizerWpf.Views
         {
             if (_toolRunning) return;
             _toolRunning = true;
+            SetBusyBar(BarHealthToolsProgress, true);
             string BusyLabel() => labelIsKey ? LanguageService.T(label) : label;
             TxtHealthToolsStatus.Text = $"{BusyLabel()}...";
             _toolCts = new System.Threading.CancellationTokenSource();
@@ -165,7 +174,13 @@ namespace OptimizerWpf.Views
             ServicingResult result;
             // A late progress report must not replace the final outcome.
             var running = true;
-            var progress = new Progress<int>(percent => { if (running) TxtHealthToolsStatus.Text = $"{BusyLabel()}... {percent}%"; });
+            var progress = new Progress<int>(percent =>
+            {
+                if (!running || _toolCts?.IsCancellationRequested == true || percent < 0 || percent > 100) return;
+                BarHealthToolsProgress.IsIndeterminate = false;
+                BarHealthToolsProgress.Value = percent;
+                TxtHealthToolsStatus.Text = $"{BusyLabel()}... {percent}%";
+            });
             try { result = await action(_toolCts.Token, progress); }
             catch (OperationCanceledException) when (_toolCts.IsCancellationRequested)
             {
@@ -178,6 +193,7 @@ namespace OptimizerWpf.Views
             {
                 running = false;
                 _toolRunning = false;
+                SetBusyBar(BarHealthToolsProgress, false);
                 BtnCancelHealthTool.Visibility = Visibility.Collapsed;
                 _toolCts.Dispose(); _toolCts = null;
             }
@@ -225,17 +241,27 @@ namespace OptimizerWpf.Views
 
         private async void BtnRetrim_Click(object sender, RoutedEventArgs e)
         {
+            if (_toolRunning) return;
+            _toolRunning = true;
+            SetBusyBar(BarHealthToolsProgress, true);
             TxtHealthToolsStatus.Text = LanguageService.T("Health_RunningRetrim");
             using var busy = BusyScope.BeginKey("Health_OptimizingRetrim");
-            var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
-            TxtHealthToolsStatus.Text = ok ? LanguageService.T("Health_RetrimDone") : LanguageService.T("Health_RetrimFailed");
+            try
+            {
+                var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
+                TxtHealthToolsStatus.Text = LanguageService.T(ok ? "Health_RetrimDone" : "Health_RetrimFailed");
+            }
+            catch (Exception ex) { TxtHealthToolsStatus.Text = UserError.Text(ex); }
+            finally { _toolRunning = false; SetBusyBar(BarHealthToolsProgress, false); }
         }
 
         private async void BtnFixShortcuts_Click(object sender, RoutedEventArgs e)
         {
+            if (_toolRunning || sender is not Button button) return;
+            _toolRunning = true;
+            SetBusyBar(BarHealthToolsProgress, true);
             TxtHealthToolsStatus.Text = LanguageService.T("Health_ScanningShortcuts");
             using var busy = BusyScope.BeginKey("Health_FindingBrokenShortcuts");
-            if (sender is not Button button) return;
             button.IsEnabled = false;
             try
             {
@@ -249,7 +275,7 @@ namespace OptimizerWpf.Views
             {
                 TxtHealthToolsStatus.Text = LanguageService.T("PcmHome_Unknown");
             }
-            finally { button.IsEnabled = true; }
+            finally { button.IsEnabled = true; _toolRunning = false; SetBusyBar(BarHealthToolsProgress, false); }
         }
 
         private void BtnDotNetVersion_Click(object sender, RoutedEventArgs e) =>
@@ -262,6 +288,11 @@ namespace OptimizerWpf.Views
         {
             if (s_registryActionRunning) return;
             s_registryActionRunning = true;
+            SetBusyBar(BarRegistryProgress, true);
+            BtnRegCleanScan.IsEnabled = false;
+            BtnRegCleanDelete.IsEnabled = false;
+            ListRegFindings.IsEnabled = false;
+            ListRegBackups.IsEnabled = false;
             try { await action(); }
             catch (Exception ex)
             {
@@ -270,7 +301,16 @@ namespace OptimizerWpf.Views
                 s_regCleanStatusCache = TxtRegCleanStatus.Text;
                 System.Diagnostics.Trace.TraceWarning("Registry action failed: " + ex.GetType().Name);
             }
-            finally { s_registryActionRunning = false; }
+            finally
+            {
+                s_registryActionRunning = false;
+                SetBusyBar(BarRegistryProgress, false);
+                BtnRegCleanScan.IsEnabled = true;
+                BtnRegCleanDelete.IsEnabled = true;
+                ListRegFindings.IsEnabled = true;
+                ListRegBackups.IsEnabled = true;
+                RefreshRegistrySummary();
+            }
         }
 
         private async void BtnRegCleanScan_Click(object sender, RoutedEventArgs e)
@@ -337,12 +377,22 @@ namespace OptimizerWpf.Views
             await RefreshRegBackupsAsync();
         }
 
+        private void RefreshRegistrySummary()
+        {
+            var total = _findings.Count;
+            var eligible = _findings.Count(f => f.CanDelete);
+            TxtRegistrySummary.Text = total == 0 ? "" : string.Format(LanguageService.T("Check_TraceCandidates"), eligible, total - eligible);
+            BarRegistryEligible.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BarRegistryEligible.Value = total > 0 ? 100.0 * eligible / total : 0;
+        }
+
         private int _registryBackupRefreshVersion;
 
         private async System.Threading.Tasks.Task RefreshRegBackupsAsync()
         {
             int version = ++_registryBackupRefreshVersion;
             var token = _lifetime.Token;
+            SetBusyBar(BarRegistryBackupProgress, true);
             _regBackups.Clear(); // stale rows must not authorize restore during refresh
             TxtRegBackupStatus.Text = LanguageService.T("Health_ScanInProgress");
             IReadOnlyList<RegistryBackupEntry> backups;
@@ -353,6 +403,7 @@ namespace OptimizerWpf.Views
                     TxtRegBackupStatus.Text = LanguageService.T("Health_RegVerifyFailed");
                 return;
             }
+            finally { if (version == _registryBackupRefreshVersion) SetBusyBar(BarRegistryBackupProgress, false); }
             if (token.IsCancellationRequested || version != _registryBackupRefreshVersion) return;
             _regBackups = new ObservableCollection<RegistryBackupRow>(backups.Select(b => new RegistryBackupRow(b)));
             ListRegBackups.ItemsSource = _regBackups;
@@ -403,9 +454,13 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private bool _browserCleanupRunning;
         private async void BtnClearBrowserCache_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: BrowserRow row }) return;
+            if (_browserCleanupRunning || sender is not Button { Tag: BrowserRow row }) return;
+            _browserCleanupRunning = true;
+            ListBrowsers.IsEnabled = false;
+            SetBusyBar(BarBrowserProgress, true);
             var browser = row.Entry;
             // ΝΕΟ (roadmap: "σύγκριση πριν/μετά σε καθαρισμούς") - ελεύθερος χώρος στον δίσκο συστήματος
             // πριν/μετά τον καθαρισμό, ώστε ο χρήστης να βλέπει το πραγματικό όφελος, όχι μόνο "έγινε".
@@ -423,6 +478,7 @@ namespace OptimizerWpf.Views
                 TxtBrowserCacheStatus.Text = partial.Message;
             }
             catch (Exception ex) { TxtBrowserCacheStatus.Text = UserError.Text(ex); }
+            finally { _browserCleanupRunning = false; ListBrowsers.IsEnabled = true; SetBusyBar(BarBrowserProgress, false); }
         }
 
         private async void BtnWinRERefresh_Click(object sender, RoutedEventArgs e) => await RefreshWinREAsync();
@@ -439,28 +495,35 @@ namespace OptimizerWpf.Views
             await RefreshWinREAsync();
         }
 
+        private int _winReRefreshVersion;
         private async System.Threading.Tasks.Task RefreshWinREAsync()
         {
+            int version = ++_winReRefreshVersion;
+            SetBusyBar(BarWinREProgress, true);
             WinREStatus result;
             var token = _lifetime.Token;
             try { result = await HealthCleanupService.GetWinREStatusAsync(token); }
             catch (OperationCanceledException) { return; }
             catch { result = new WinREStatus(false, false); }
-            if (token.IsCancellationRequested) return;
+            finally { if (version == _winReRefreshVersion) SetBusyBar(BarWinREProgress, false); }
+            if (token.IsCancellationRequested || version != _winReRefreshVersion) return;
             if (!result.Success)
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusUnknown");
-                TxtWinREStatus.Foreground = (Brush)FindResource("SubTextBrush");
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "SubTextBrush");
+                WinREStateMark.Text = "—";
             }
             else if (result.Enabled)
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusEnabled");
-                TxtWinREStatus.Foreground = new SolidColorBrush(Color.FromRgb(90, 200, 120));
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                WinREStateMark.Text = "✓";
             }
             else
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusDisabled");
-                TxtWinREStatus.Foreground = new SolidColorBrush(Color.FromRgb(230, 90, 90));
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                WinREStateMark.Text = "!";
             }
         }
     }
