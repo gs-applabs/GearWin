@@ -27,27 +27,23 @@
                         </Grid>
                         <!-- 6.5.5: η καθυστέρηση εκκίνησης ζούσε μόνο στο Κέντρο Συντήρησης (Ctrl+J) - εδώ, δίπλα στη λίστα εκκίνησης, ανοίγει κατευθείαν σε εκείνη την καρτέλα. -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr Center_TabStartup}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnStartupDelay_Click"/>
-                            <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshStartup_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Clock" x:Name="BtnStartupDelay" Content="{tr:Tr Center_TabStartup}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnStartupDelay_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshStartup" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinWidth="120" Click="BtnRefreshStartup_Click"/>
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Startup].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtStartupInventory" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
+                    <TextBlock Text="{tr:Tr StartupEvidence_Scope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListStartup">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Item.Name}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
-                                            <!-- ΝΕΟ - roadmap "Εκτίμηση χρόνου εκκίνησης" - βλ. SystemService.GetStartupDelayEstimates. -->
-                                            <TextBlock Text="{Binding DelayText}" Foreground="{DynamicResource AccentBrush}" FontSize="10" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                       Visibility="{Binding HasDelay, Converter={StaticResource BoolToVis}}"/>
-                                            <!-- ΝΕΟ - roadmap "Startup impact, όχι μόνο πλήθος" - βλ. SystemView.xaml.cs's LoadStartupAsync. -->
-                                            <TextBlock Text="{Binding ImpactLabel}" Foreground="{Binding ImpactColor}" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                       Visibility="{Binding HasDelay, Converter={StaticResource BoolToVis}}"/>
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding Item.Command}" Style="{StaticResource SubTextStyle}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Item.Name}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding RegistrationEvidence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DelayText}" Foreground="{DynamicResource AccentBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock Text="{Binding Item.Command}" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleStartupItem_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleName}"/>
                                 </Grid>
