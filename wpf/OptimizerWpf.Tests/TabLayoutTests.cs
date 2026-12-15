@@ -579,7 +579,12 @@ namespace OptimizerWpf.Tests
                 })
                 {
                     var items = Assert.IsType<ItemsControl>(home.FindName(name));
-                    var grid = Assert.IsType<Grid>(items.ItemTemplate.LoadContent());
+                    var template = items.ItemTemplate.LoadContent();
+                    // Security rows now use a decorative Border for spacing and contrast.
+                    // Keep the exact immutable binding checks on the content grid.
+                    var grid = name == "ListSecurity"
+                        ? Assert.IsType<Grid>(Assert.IsType<Border>(template).Child)
+                        : Assert.IsType<Grid>(template);
                     var bindings = grid.Children.Cast<UIElement>().Select(child => child switch
                     {
                         System.Windows.Shapes.Ellipse ellipse => System.Windows.Data.BindingOperations.GetBinding(ellipse, System.Windows.Shapes.Shape.FillProperty),
@@ -594,18 +599,26 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
+        public void HeroHomeHealthAndMonitoringResolveWithoutInventingMissingCards()
         {
             RunSta(() =>
             {
                 var home = new PcManagerHomeView();
                 Assert.Equal("TxtScore", MainWindow.FindSearchAnchor(home, "Home_HealthScore", visibleOnly: false)?.Name);
-                Assert.Null(MainWindow.FindSearchAnchor(home, "Home_PerfMonitoring", visibleOnly: false));
+                var monitoring = Assert.IsType<TextBlock>(MainWindow.FindSearchAnchor(home, "Home_PerfMonitoring", visibleOnly: false));
+                var binding = System.Windows.Data.BindingOperations.GetBinding(monitoring, TextBlock.TextProperty);
+                Assert.Equal("[Home_PerfMonitoring]", binding?.Path.Path);
                 var row = new SearchResultRow("", "Monitoring", "Home",
                     new MenuLeaf("", "Monitoring", new MenuAction("Home", null))) { SettingKey = "Home_PerfMonitoring" };
                 Assert.True(MainWindow.IsSearchRowAvailable(row, false));
-                Assert.False(MainWindow.IsSearchRowAvailable(row, true));
+                Assert.True(MainWindow.IsSearchRowAvailable(row, true));
                 Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = "Home_HealthScore" }, true));
+                foreach (var absent in new[] { "Home_Pinned", "Home_UpdatesTitle", "Home_SecurityTitle", "Home_DiskAnalysis", "Home_RecentActivity" })
+                {
+                    Assert.Null(MainWindow.FindSearchAnchor(home, absent, visibleOnly: false));
+                    Assert.False(MainWindow.IsSearchRowAvailable(row with { SettingKey = absent }, true));
+                    Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = absent }, false));
+                }
             });
         }
 
