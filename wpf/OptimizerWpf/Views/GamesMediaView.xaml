@@ -67,6 +67,22 @@
                                         <TextBlock Text="{Binding InventorySummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                                     </StackPanel>
                                 </Border>
+                                <Border Visibility="{Binding HasContentActions, Converter={StaticResource BoolToVis}}" Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="10" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ContentActionsTitle}" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding ContentActionsHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                                        <ItemsControl ItemsSource="{Binding ContentActions}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="{Binding Label}" AutomationProperties.Name="{Binding Label}" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" Margin="0,0,6,6" Tag="{Binding}" Click="BtnContentManagement_Click"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnGameFolder_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Check" Content="{tr:Tr Games_Verify}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnVerifyGame_Click"
