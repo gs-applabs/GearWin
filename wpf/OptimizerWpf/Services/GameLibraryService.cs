@@ -20,7 +20,7 @@ namespace OptimizerWpf.Services
     public sealed record GameInstallMetadata(string Source, string? Version = null,
         string? BuildId = null, string? TargetBuildId = null, DateTime? LastUpdated = null,
         long? DownloadBytes = null, long? DownloadedBytes = null, int? InstalledDepots = null,
-        bool? UpdateKnown = null);
+        bool? UpdateKnown = null, long? PlaytimeMinutes = null, string? DlcDepotAppIds = null);
 
 
     // 6.1.0 - βιβλιοθήκη παιχνιδιών: εντοπίζει τοπικά εγκατεστημένα παιχνίδια από Steam, Epic Games, GOG, Ubisoft
@@ -130,8 +130,9 @@ namespace OptimizerWpf.Services
             return ParseBlock(text, ref i, topLevel: true);
         }
 
-        private static Dictionary<string, object> ParseBlock(string s, ref int i, bool topLevel)
+        private static Dictionary<string, object> ParseBlock(string s, ref int i, bool topLevel, int depth = 0)
         {
+            if (depth > 64) throw new FormatException("VDF nesting limit");
             var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             while (true)
             {
@@ -141,7 +142,7 @@ namespace OptimizerWpf.Services
                 if (s[i] != '"') { i++; continue; }
                 var key = ReadQuoted(s, ref i);
                 SkipWs(s, ref i);
-                if (i < s.Length && s[i] == '{') { i++; result[key] = ParseBlock(s, ref i, false); }
+                if (i < s.Length && s[i] == '{') { i++; result[key] = ParseBlock(s, ref i, false, depth + 1); }
                 else if (i < s.Length && s[i] == '"') result[key] = ReadQuoted(s, ref i);
             }
         }
@@ -186,11 +187,19 @@ namespace OptimizerWpf.Services
             if (total is not > 0 || done > total) { total = null; done = null; }
             int? depots = app.TryGetValue("InstalledDepots", out var raw) && raw is Dictionary<string, object> entries
                 ? entries.Count : null;
+            string? dlcIds = null;
+            if (raw is Dictionary<string, object> depotRows)
+            {
+                var ids = depotRows.Values.OfType<Dictionary<string, object>>()
+                    .Select(d => Build(Str(d, "dlcappid"))).OfType<string>()
+                    .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).Take(100).ToArray();
+                if (ids.Length > 0) dlcIds = string.Join(", ", ids);
+            }
             return new("appmanifest.acf", BuildId: Build(Str(app, "buildid")),
                 TargetBuildId: updatePending ? Build(Str(app, "TargetBuildID")) : null,
                 LastUpdated: LocalUnix(Nonnegative(Str(app, "LastUpdated"))), DownloadBytes: total,
                 DownloadedBytes: done, InstalledDepots: depots,
-                UpdateKnown: int.TryParse(Str(app, "StateFlags"), out _) ? updatePending : null);
+                UpdateKnown: int.TryParse(Str(app, "StateFlags"), out _) ? updatePending : null, DlcDepotAppIds: dlcIds);
         }
 
         // Φάκελοι βιβλιοθήκης Steam από το libraryfolders.vdf (η ίδια η εγκατάσταση + πρόσθετοι δίσκοι).
@@ -242,10 +251,50 @@ namespace OptimizerWpf.Services
             return null;
         }
 
+        // Read only the currently active local account. Do not select another
+        // account, merge histories or retain personal identity/other config values.
+        internal static IReadOnlyDictionary<string, long> ParseSteamPlaytime(string vdf)
+        {
+            var result = new Dictionary<string, long>(StringComparer.Ordinal);
+            if (vdf.Length > 8 * 1024 * 1024) return result;
+            try
+            {
+                var node = ParseVdf(vdf);
+                foreach (var key in new[] { "UserLocalConfigStore", "Software", "Valve", "Steam", "apps" })
+                {
+                    if (!node.TryGetValue(key, out var value) || value is not Dictionary<string, object> next) return result;
+                    node = next;
+                }
+                foreach (var pair in node.Take(50000))
+                    if (pair.Key.Length is > 0 and <= 20 && pair.Key.All(c => c >= '0' && c <= '9') &&
+                        pair.Value is Dictionary<string, object> app && Nonnegative(Str(app, "Playtime")) is long minutes)
+                        result[pair.Key] = minutes;
+            }
+            catch (FormatException) { result.Clear(); }
+            return result;
+        }
+
+        private static IReadOnlyDictionary<string, long> ReadActiveSteamPlaytime(string root)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
+                if (key?.GetValue("ActiveUser") is int active && active != 0)
+                {
+                    var account = unchecked((uint)active).ToString(CultureInfo.InvariantCulture);
+                    var path = Path.Combine(root, "userdata", account, "config", "localconfig.vdf");
+                    if (ReadBoundedEpicFile(path) is string text) return ParseSteamPlaytime(text);
+                }
+            }
+            catch { }
+            return new Dictionary<string, long>();
+        }
+
         private static IEnumerable<GameEntry> ScanSteam()
         {
             var root = SteamRoot();
             if (root == null) yield break;
+            var playtime = ReadActiveSteamPlaytime(root);
             var libraries = new List<string> { root };
             var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
             try { if (File.Exists(vdf)) libraries.AddRange(ParseSteamLibraryPaths(File.ReadAllText(vdf))); } catch { }
@@ -259,7 +308,12 @@ namespace OptimizerWpf.Services
                 {
                     GameEntry? g = null;
                     try { g = ParseSteamManifest(File.ReadAllText(f), lib); } catch { }
-                    if (g != null) yield return g;
+                    if (g != null)
+                    {
+                        if (g.Metadata is { } metadata && playtime.TryGetValue(g.Id, out var minutes))
+                            g = g with { Metadata = metadata with { PlaytimeMinutes = minutes } };
+                        yield return g;
+                    }
                 }
             }
         }
