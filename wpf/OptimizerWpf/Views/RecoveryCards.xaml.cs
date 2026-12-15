@@ -415,6 +415,8 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
             using var activity = StatusService.BeginKeyScope("Xfer_CheckingFolders");
@@ -438,6 +440,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
             }
@@ -462,6 +466,8 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _transferCopyActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
@@ -483,6 +489,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _transferCopyActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -512,6 +520,8 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _profileBundleActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
@@ -530,6 +540,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _profileBundleActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -563,6 +575,8 @@ namespace OptimizerWpf.Views
             if (!IsLoaded || _transferCheck != null) return;
             using var cancel = new System.Threading.CancellationTokenSource();
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _profileVerifyActive = !stage;
             _profileStageActive = stage;
             int generation = _viewGeneration;
@@ -596,6 +610,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _profileVerifyActive = _profileStageActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -621,6 +637,8 @@ namespace OptimizerWpf.Views
             string relative = Path.GetRelativePath(bundle.FolderName, settings.FileName).Replace(Path.DirectorySeparatorChar, '/');
             using var cancel = new System.Threading.CancellationTokenSource();
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _editorImportActive = true;
             int generation = _viewGeneration;
             TranslateTransferUi();
@@ -662,6 +680,8 @@ namespace OptimizerWpf.Views
             {
                 _editorImportActive = false;
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 TranslateTransferUi();
             }
         }
