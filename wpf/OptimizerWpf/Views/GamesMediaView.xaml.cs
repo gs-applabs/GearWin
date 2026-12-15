@@ -718,9 +718,21 @@ namespace OptimizerWpf.Views
         private void BtnLaunchGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: GameRowVm row } || row.Entry.LaunchTarget is not { } target) return;
-            // GOG δίνει σχετικό "exe" μέσα στον φάκελο - γίνεται πλήρης διαδρομή.
-            if (row.Entry.Launcher == "GOG" && !target.Contains("://") && !Path.IsPathRooted(target))
-                target = Path.Combine(row.Entry.InstallDir, target);
+            // Revalidate local registry-derived targets at click time.
+            if (row.Entry.Launcher is "GOG" or "Ubisoft")
+            {
+                var verified = GameLibraryService.ParseRegistryGame(row.Entry.Launcher, row.Entry.Id,
+                    row.Entry.InstallDir, row.Entry.Name, target, row.Entry.Metadata?.Version,
+                    p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p),
+                    p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
+                if (verified?.LaunchTarget is not string safeTarget)
+                {
+                    ThemedMessageBox.Show(LanguageService.Current == "el" ? "Ο στόχος εκκίνησης δεν είναι διαθέσιμος ή δεν επαληθεύτηκε." :
+                        "Launch target is unavailable or could not be verified.", "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                target = safeTarget;
+            }
             OpenUri(target);
         }
 
