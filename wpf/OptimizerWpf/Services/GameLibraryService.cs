@@ -511,16 +511,15 @@ namespace OptimizerWpf.Services
         private static IEnumerable<GameEntry> ScanEa()
         {
             // HKLM EA Games is installed-game evidence, not proof of purchase.
-            // Inspect both native and 32-bit registry views without modifying keys.
+            // Collect first, then return: C# iterators cannot yield in try/catch.
+            var entries = new List<GameEntry>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                RegistryKey? baseKey = null;
-                RegistryKey? games = null;
                 try
                 {
-                    baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-                    games = baseKey.OpenSubKey(@"SOFTWARE\EA Games");
+                    using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var games = baseKey.OpenSubKey(@"SOFTWARE\EA Games");
                     if (games == null) continue;
                     foreach (var id in games.GetSubKeyNames().Take(10000))
                     {
@@ -535,17 +534,14 @@ namespace OptimizerWpf.Services
                             var entry = ParseEaGameRegistry(id, dir, name, version,
                                 p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p));
                             if (entry != null && seen.Add(entry.Id + "\\0" + entry.InstallDir))
-                                yield return entry;
+                                entries.Add(entry);
                         }
                         catch { /* Invalid per-game record does not hide other games. */ }
                     }
                 }
-                finally
-                {
-                    games?.Dispose();
-                    baseKey?.Dispose();
-                }
+                catch { /* Registry unavailable: preserve other provider results. */ }
             }
+            return entries;
         }
 
         // ── GOG / Ubisoft / Xbox ─────────────────────────────────────────────────────────────
