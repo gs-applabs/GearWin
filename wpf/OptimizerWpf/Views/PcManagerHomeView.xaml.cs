@@ -30,9 +30,125 @@ namespace OptimizerWpf.Views
             HeroScorePanel.Margin = compact ? new Thickness(0, 0, 0, 16) : new Thickness(0, 0, 32, 0);
         }
 
+        // Presentation only; both Home variants use the same bounded sensor provider.
+        private readonly System.Windows.Threading.DispatcherTimer _thermalTimer = new()
+        {
+            Interval = TimeSpan.FromSeconds(20)
+        };
+        private System.Threading.CancellationTokenSource? _thermalLifetime;
+        private IDisposable? _thermalDemand;
+        private Window? _thermalHost;
+        private bool _thermalReading;
+        internal bool IsThermalRefreshActive => _thermalTimer.IsEnabled;
+
+        private void AttachThermalHost()
+        {
+            DetachThermalHost();
+            _thermalHost = Window.GetWindow(this);
+            if (_thermalHost != null)
+            {
+                _thermalHost.StateChanged += ThermalHostStateChanged;
+                _thermalHost.IsVisibleChanged += ThermalVisibilityChanged;
+            }
+            SynchronizeThermals();
+        }
+
+        private void DetachThermalHost()
+        {
+            if (_thermalHost != null)
+            {
+                _thermalHost.StateChanged -= ThermalHostStateChanged;
+                _thermalHost.IsVisibleChanged -= ThermalVisibilityChanged;
+            }
+            _thermalHost = null;
+            StopThermals();
+        }
+
+        private void ThermalHostStateChanged(object? sender, EventArgs e) => SynchronizeThermals();
+        private void ThermalVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => SynchronizeThermals();
+
+        private void ClearThermals()
+        {
+            foreach (var target in new[] { TxtCpuTemp, TxtGpuTemp, TxtRamTemp, TxtDiskTemp })
+            {
+                target.Text = "—";
+                target.ToolTip = null;
+            }
+        }
+
+        private void StopThermals()
+        {
+            _thermalTimer.Stop();
+            _thermalLifetime?.Cancel();
+            _thermalLifetime?.Dispose();
+            _thermalLifetime = null;
+            _thermalDemand?.Dispose();
+            _thermalDemand = null;
+            _thermalReading = false;
+            ClearThermals();
+        }
+
+        private void SynchronizeThermals()
+        {
+            if (!IsLoaded || !IsVisible || _thermalHost == null ||
+                !_thermalHost.IsVisible || _thermalHost.WindowState == WindowState.Minimized)
+            {
+                StopThermals();
+                return;
+            }
+            if (_thermalLifetime != null) return;
+            _thermalLifetime = new System.Threading.CancellationTokenSource();
+            _thermalDemand = SensorService.Subscribe();
+            _thermalTimer.Start();
+            _ = RefreshThermalsAsync();
+        }
+
+        private async System.Threading.Tasks.Task RefreshThermalsAsync()
+        {
+            var lifetime = _thermalLifetime;
+            if (lifetime == null || _thermalReading || !_thermalTimer.IsEnabled) return;
+            _thermalReading = true;
+            var ct = lifetime.Token;
+            var topology = HomeDiskMetadataService.TopologyGeneration;
+            bool Current() => ReferenceEquals(_thermalLifetime, lifetime) && !ct.IsCancellationRequested &&
+                IsLoaded && IsVisible && _thermalHost?.IsVisible == true &&
+                _thermalHost.WindowState != WindowState.Minimized;
+            try
+            {
+                var drive = HomeDiskMetadataService.NormalizeDrive(System.IO.Path.GetPathRoot(Environment.SystemDirectory));
+                TxtThermalDrive.Text = drive ?? "—";
+                var sampleTask = SensorService.ReadHomeTemperaturesAsync();
+                var diskTask = drive == null ? System.Threading.Tasks.Task.FromResult<int?>(null) : SensorService.ReadHomeDiskAsync(drive);
+                var sample = await sampleTask.WaitAsync(ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                HomeView.SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
+                HomeView.SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
+                HomeView.SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
+                var disk = await diskTask.WaitAsync(ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                HomeView.SetTempText(TxtDiskTemp, disk, "Disk", null);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (Current()) ClearThermals();
+                System.Diagnostics.Trace.TraceWarning("Thermal presentation: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(_thermalLifetime, lifetime)) _thermalReading = false;
+            }
+        }
+
         public PcManagerHomeView()
         {
             InitializeComponent();
+            _thermalTimer.Tick += (_, _) => _ = RefreshThermalsAsync();
+            Loaded += (_, _) => AttachThermalHost();
+            Unloaded += (_, _) => DetachThermalHost();
+            IsVisibleChanged += ThermalVisibilityChanged;
             Loaded += async (_, _) =>
             {
                 HealthScoreService.SnapshotAvailable -= OnSnapshot;
