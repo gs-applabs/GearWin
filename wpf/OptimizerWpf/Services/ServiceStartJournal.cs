@@ -155,6 +155,26 @@ internal static class ServiceStartJournal
         return true;
     }
 
+    // Read-only UI admission. Mutation still revalidates configuration and
+    // ownership under its own lease. Unknown/legacy/delayed modes are disabled.
+    internal static (uint Mode, bool Delayed, bool CanChange)? ObserveForUi(string name)
+    {
+        if (!SystemService.SafeServicesToOptimize.ContainsKey(name)) return null;
+        try
+        {
+            using var manager = OpenSCManager(null, null, 1);
+            if (manager.IsInvalid) return null;
+            using var service = OpenService(manager, name, 1);
+            if (service.IsInvalid) return null;
+            var current = Read(service);
+            bool tracked = HasJournal(name);
+            bool eligible = tracked ? CanRestore(current.Mode, current.Delayed)
+                : CanChange(current.Mode, current.Delayed) && TweakBackupService.GetBackup("SVC_" + name) == null;
+            return (current.Mode, current.Delayed, eligible);
+        }
+        catch { return null; }
+    }
+
     internal static bool HasJournal(string name)
     {
         if (!SystemService.SafeServicesToOptimize.ContainsKey(name))
