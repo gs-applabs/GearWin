@@ -115,6 +115,8 @@ public class GameLibraryServiceTests
         Assert.Null(groups[0][1].Metadata?.PlaytimeMinutes);
         Assert.Equal("steam://install/42", GameLibraryService.SteamInstallTarget(steam));
         Assert.Null(GameLibraryService.SteamInstallTarget(epic));
+        Assert.Equal("com.epicgames.launcher://store/library", GameLibraryService.ProviderLibraryTarget(epic));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(steam));
         Assert.Null(GameLibraryService.SteamInstallTarget(steam with { Id = "42/evil" }));
     }
 
