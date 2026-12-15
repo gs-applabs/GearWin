@@ -85,6 +85,7 @@ public class GameLibraryServiceTests
     [InlineData("Steam")]
     [InlineData("Epic")]
     [InlineData("GOG")]
+    [InlineData("EA")]
     [InlineData("Ubisoft")]
     [InlineData("Xbox")]
     public void LocalCoverCandidatesAreBoundedToRegisteredGameRoot(string provider)
@@ -168,6 +169,36 @@ public class GameLibraryServiceTests
         Assert.Null(epic.UninstallTarget);
         Assert.Null(epic.VerifyTarget);
         Assert.Null(GameLibraryService.ProviderLibraryTarget(epic with { Launcher = "GOG" }));
+    }
+
+    [Fact]
+    public void EaRegistryEntryRequiresPresentLocalInstallation()
+    {
+        var entry = GameLibraryService.ParseEaGameRegistry("ea-game-id", @"D:\\EA Games\\Title", "Example Game",
+            "1.2", _ => true);
+        Assert.NotNull(entry);
+        Assert.Equal("EA", entry!.Launcher);
+        Assert.Equal("ea-game-id", entry.Id);
+        Assert.Equal("Example Game", entry.Name);
+        Assert.Equal("1.2", entry.Metadata?.Version);
+        Assert.Equal("EA Games Registry", entry.Metadata?.Source);
+        Assert.Null(entry.LaunchTarget);
+        Assert.Null(entry.UninstallTarget);
+        Assert.Null(entry.VerifyTarget);
+        Assert.Null(GameLibraryService.SteamInstallTarget(entry));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(entry));
+        Assert.Equal("EA:ea-game-id", GameLibraryService.FavoriteKey(entry));
+    }
+
+    [Theory]
+    [InlineData("C:\\\\", "Game")]
+    [InlineData(@"\\\\server\\share\\game", "Game")]
+    [InlineData("relative/path", "Game")]
+    [InlineData("", "Game")]
+    [InlineData(@"D:\\Games\\Title", "")]
+    public void EaRegistryRejectsInvalidOrUnsubstantiatedRecords(string path, string name)
+    {
+        Assert.Null(GameLibraryService.ParseEaGameRegistry("id", path, name, null, _ => false));
     }
 
     [Fact]
