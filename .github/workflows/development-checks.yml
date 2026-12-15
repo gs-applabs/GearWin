@@ -95,6 +95,7 @@ jobs:
             'MainWindow|TabLayout|PowerToolsCards|SystemView' = @('TabLayoutTests','AccessibleNamesTests')
             'PowerToolsCards|SystemService|BenchmarkSafety|FolderLockService' = @('BenchmarkSafetyTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
             'DnsRestore|ProtectedMutation|PageFile|ServiceStartJournal|SystemService|PowerToolsCards' = @('ProtectedMutationTests','PageFileAndGroupRollbackTests','ServiceStartJournalTests','LocalizationCoverageTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
+            'StartupEvidence|StartupAndProfile|ProcessBoundary|SystemService|SystemView|PowerToolsCards' = @('StartupAndProfileRecoveryTests','ProcessBoundaryTests','ProcessHistoryServiceTests','LocalizationCoverageTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
             'HomeView|PcManagerHomeView|HardwareScene' = @('GridTextLayoutTests','TabLayoutTests','HardwareSceneTests','AccessibleNamesTests')
             'LogoCacheService' = @('RecommendedIconTests')
             'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')
