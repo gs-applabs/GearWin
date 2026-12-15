@@ -13,6 +13,32 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή λίστας παιχνιδιών (έτοιμη για binding).
+    // Dedicated small catalog avoids rewriting the multi-megabyte legacy catalog.
+    // Technical fields remain provider evidence; labels cover the same 14 UI languages.
+    internal static class GameDetailLabels
+    {
+        private static readonly Dictionary<string, string[]> Labels = new()
+        {
+            ["el"] = new[] { "Πληροφορίες και εργαλεία", "Εγκατεστημένο build", "Build ενημέρωσης", "Σύνολο λήψης ενημέρωσης", "Ληφθέντα δεδομένα", "Εγκατεστημένα depots", "Πηγή στοιχείων", "Μέτρηση αρχείων", "Λογικό μέγεθος αρχείων", "Μερική μέτρηση (κατώτερο όριο)", "Δεν αναφέρεται εκκρεμής ενημέρωση", "Δηλωμένο μέγεθος εγκατάστασης", "Κατάσταση ενημέρωσης" },
+            ["en"] = new[] { "Information and tools", "Installed build", "Target build", "Update download total", "Downloaded data", "Installed depots", "Data source", "Measure files", "Logical file size", "Partial measurement (lower bound)", "No pending update reported", "Reported installation size", "Update status" },
+            ["de"] = new[] { "Informationen und Werkzeuge", "Installierter Build", "Ziel-Build", "Update-Download gesamt", "Heruntergeladene Daten", "Installierte Depots", "Datenquelle", "Dateien messen", "Logische Dateigröße", "Teilmessung (Untergrenze)", "Kein ausstehendes Update gemeldet", "Gemeldete Installationsgröße", "Update-Status" },
+            ["fr"] = new[] { "Informations et outils", "Build installé", "Build cible", "Taille totale du téléchargement", "Données téléchargées", "Dépôts installés", "Source des données", "Mesurer les fichiers", "Taille logique des fichiers", "Mesure partielle (minimum)", "Aucune mise à jour en attente signalée", "Taille d’installation déclarée", "État de mise à jour" },
+            ["es"] = new[] { "Información y herramientas", "Build instalado", "Build de destino", "Descarga total de actualización", "Datos descargados", "Depósitos instalados", "Fuente de datos", "Medir archivos", "Tamaño lógico de archivos", "Medición parcial (mínimo)", "No se informa de actualización pendiente", "Tamaño de instalación declarado", "Estado de actualización" },
+            ["ko"] = new[] { "정보 및 도구", "설치된 빌드", "대상 빌드", "업데이트 다운로드 전체 크기", "다운로드된 데이터", "설치된 디포", "데이터 출처", "파일 측정", "논리적 파일 크기", "부분 측정 (최솟값)", "보고된 대기 중 업데이트 없음", "보고된 설치 크기", "업데이트 상태" },
+            ["zh"] = new[] { "信息和工具", "已安装构建", "目标构建", "更新下载总量", "已下载数据", "已安装 depot", "数据来源", "测量文件", "逻辑文件大小", "部分测量（下限）", "未报告待处理更新", "报告的安装大小", "更新状态" },
+            ["it"] = new[] { "Informazioni e strumenti", "Build installata", "Build di destinazione", "Download totale aggiornamento", "Dati scaricati", "Depot installati", "Fonte dei dati", "Misura file", "Dimensione logica dei file", "Misurazione parziale (minimo)", "Nessun aggiornamento in sospeso segnalato", "Dimensione installazione dichiarata", "Stato aggiornamento" },
+            ["ru"] = new[] { "Информация и инструменты", "Установленная сборка", "Целевая сборка", "Общий объём загрузки обновления", "Загруженные данные", "Установленные депо", "Источник данных", "Измерить файлы", "Логический размер файлов", "Частичное измерение (минимум)", "Ожидающие обновления не указаны", "Заявленный размер установки", "Статус обновления" },
+            ["ja"] = new[] { "情報とツール", "インストール済みビルド", "対象ビルド", "更新ダウンロード総量", "ダウンロード済みデータ", "インストール済みデポ", "データソース", "ファイルを計測", "論理ファイルサイズ", "部分計測（下限）", "保留中の更新の報告なし", "報告されたインストールサイズ", "更新状態" },
+            ["pt"] = new[] { "Informações e ferramentas", "Build instalada", "Build de destino", "Download total da atualização", "Dados transferidos", "Depósitos instalados", "Fonte dos dados", "Medir ficheiros", "Tamanho lógico dos ficheiros", "Medição parcial (mínimo)", "Nenhuma atualização pendente indicada", "Tamanho de instalação indicado", "Estado da atualização" },
+            ["tr"] = new[] { "Bilgiler ve araçlar", "Yüklü derleme", "Hedef derleme", "Toplam güncelleme indirmesi", "İndirilen veri", "Yüklü depolar", "Veri kaynağı", "Dosyaları ölç", "Mantıksal dosya boyutu", "Kısmi ölçüm (alt sınır)", "Bekleyen güncelleme bildirilmedi", "Bildirilen kurulum boyutu", "Güncelleme durumu" },
+            ["ar"] = new[] { "المعلومات والأدوات", "البنية المثبتة", "البنية المستهدفة", "إجمالي تنزيل التحديث", "البيانات المنزلة", "المستودعات المثبتة", "مصدر البيانات", "قياس الملفات", "الحجم المنطقي للملفات", "قياس جزئي (حد أدنى)", "لم يُبلّغ عن تحديث معلق", "حجم التثبيت المبلغ عنه", "حالة التحديث" },
+            ["hi"] = new[] { "जानकारी और उपकरण", "इंस्टॉल किया गया बिल्ड", "लक्ष्य बिल्ड", "कुल अपडेट डाउनलोड", "डाउनलोड किया गया डेटा", "इंस्टॉल किए गए डिपो", "डेटा स्रोत", "फ़ाइलें मापें", "फ़ाइलों का तार्किक आकार", "आंशिक माप (न्यूनतम)", "कोई लंबित अपडेट रिपोर्ट नहीं हुआ", "रिपोर्ट किया गया इंस्टॉलेशन आकार", "अपडेट स्थिति" },
+        };
+        internal static string T(int field) => (Labels.TryGetValue(LanguageService.Current, out var values) ? values : Labels["en"])[field];
+    }
+
+    public sealed record GameDetailRow(string Label, string Value);
+
     public class GameRowVm : System.ComponentModel.INotifyPropertyChanged
     {
         public GameRowVm(GameEntry entry, bool favorite = false)
@@ -28,6 +54,58 @@ namespace OptimizerWpf.Views
 
         public GameEntry Entry { get; }
         public string Details { get; }
+        public string ToolsTitle => GameDetailLabels.T(0);
+        public string MeasureLabel => GameDetailLabels.T(7);
+        private static string Unknown => LanguageService.T("Sys_NotAvailable");
+        private static string Size(long? bytes) => bytes is >= 0 ? QuickCleanService.FormatSize(bytes.Value) : Unknown;
+        public IReadOnlyList<GameDetailRow> MetadataRows
+        {
+            get
+            {
+                var m = Entry.Metadata;
+                var rows = new List<GameDetailRow>
+                {
+                    new(GameDetailLabels.T(11), Size(Entry.SizeBytes > 0 ? Entry.SizeBytes : null)),
+                    new(LanguageService.T("Opt_CurrentVersion").Trim().TrimEnd(':'), m?.Version ?? Unknown),
+                    new(GameDetailLabels.T(1), m?.BuildId ?? Unknown),
+                    new(GameDetailLabels.T(2), m?.TargetBuildId ?? Unknown),
+                    new(GameDetailLabels.T(12), m?.UpdateKnown == true ? LanguageService.T("Games_UpdatePending") :
+                        m?.UpdateKnown == false ? GameDetailLabels.T(10) : Unknown),
+                    new(GameDetailLabels.T(3), Size(m?.DownloadBytes)),
+                    new(GameDetailLabels.T(4), Size(m?.DownloadedBytes)),
+                    new(GameDetailLabels.T(5), m?.InstalledDepots?.ToString("N0") ?? Unknown),
+                    new(LanguageService.T("Games_Folder"), string.IsNullOrWhiteSpace(Entry.InstallDir) ? Unknown : Entry.InstallDir),
+                    new(GameDetailLabels.T(6), m?.Source ?? Unknown)
+                };
+                if (m?.LastUpdated is DateTime updated)
+                    rows.Add(new(string.Format(LanguageService.T("Home_UpdatedAt"), "").Trim().TrimEnd(':'), updated.ToString("g")));
+                if (Entry.LastPlayed is DateTime played)
+                    rows.Add(new(string.Format(LanguageService.T("Games_LastPlayed"), "").Trim().TrimEnd(':'), played.ToString("g")));
+                return rows;
+            }
+        }
+        public Visibility DownloadVisibility => Entry.Metadata is { DownloadBytes: > 0, DownloadedBytes: >= 0 } m &&
+            m.DownloadedBytes <= m.DownloadBytes ? Visibility.Visible : Visibility.Collapsed;
+        public double DownloadPercent => DownloadVisibility == Visibility.Visible
+            ? 100.0 * Entry.Metadata!.DownloadedBytes!.Value / Entry.Metadata.DownloadBytes!.Value : 0;
+        public string DownloadPercentText => $"{DownloadPercent:0.#}%";
+        private string _inventorySummary = "";
+        private bool _inventoryBusy;
+        public string InventorySummary => _inventorySummary;
+        public Visibility InventoryProgress => _inventoryBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetInventoryState(bool busy, string? summary = null)
+        {
+            _inventoryBusy = busy;
+            if (summary != null) _inventorySummary = summary;
+            PropertyChanged?.Invoke(this, new(nameof(InventorySummary)));
+            PropertyChanged?.Invoke(this, new(nameof(InventoryProgress)));
+        }
+        internal void SetInventoryResult(GameLibraryService.GameInventory result)
+        {
+            var prefix = result.Complete ? "" : "≥ ";
+            SetInventoryState(false, $"{LanguageService.T("Drill_Files")}: {prefix}{result.Files:N0} · {GameDetailLabels.T(8)}: {prefix}{Size(result.Bytes)}" +
+                (result.Complete ? "" : " · " + GameDetailLabels.T(9)));
+        }
         public bool IsFavorite { get; }
         public string CoverActionLabel => LanguageService.T("Games_Cover");
         public bool HasCustomCover => GameLibraryService.FavoriteKey(Entry) is string key &&
@@ -96,6 +174,7 @@ namespace OptimizerWpf.Views
         private bool _gamesLoading = true;
         private int _libraryPage;
         private CancellationTokenSource? _coverLoad;
+        private CancellationTokenSource? _inventoryLoad;
         private static readonly SemaphoreSlim CoverGate = new(1, 1);
 
         // ── Πολυμέσα ───────────────────────────────────────────────────────────────────────
@@ -172,6 +251,7 @@ namespace OptimizerWpf.Views
                 LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
                 _saveRecoveryCancellation?.Cancel();
                 _coverLoad?.Cancel();
+                _inventoryLoad?.Cancel();
             };
         }
 
@@ -322,6 +402,7 @@ namespace OptimizerWpf.Views
 
         private void ApplyFilter()
         {
+            _inventoryLoad?.Cancel();
             var launcher = (CmbLauncher.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             var term = TxtGameSearch.Text.Trim();
             var favorites = new HashSet<string>((AppSettingsService.Current.FavoriteGameKeys ?? new List<string>())
@@ -447,6 +528,28 @@ namespace OptimizerWpf.Views
             if (row.Entry.Launcher == "GOG" && !target.Contains("://") && !Path.IsPathRooted(target))
                 target = Path.Combine(row.Entry.InstallDir, target);
             OpenUri(target);
+        }
+
+        private async void GameMeasureFiles_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetInventoryState(true, LanguageService.T("Health_ScanInProgress"));
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(() => GameLibraryService.MeasureGameInventory(row.Entry, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetInventoryResult(result);
+            }
+            catch (OperationCanceledException) { row.SetInventoryState(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetInventoryState(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetInventoryState(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
         }
 
         private void BtnGameFolder_Click(object sender, RoutedEventArgs e)
