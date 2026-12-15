@@ -328,6 +328,44 @@ internal sealed class ModCenterWindow : Window
         foreach (var input in new[] { currentId, currentVersion, _inputs[6], _inputs[7] })
             input.TextChanged += (_, _) => result.Text = "";
         panel.Children.Add(compare);
+        var discover = new Button { Content = T("Check local update catalog", "Έλεγχος τοπικού καταλόγου ενημερώσεων"),
+            Margin = new Thickness(0, 4, 0, 6), Padding = new Thickness(12, 6, 12, 6), HorizontalAlignment = HorizontalAlignment.Left };
+        discover.Click += (_, _) =>
+        {
+            if (_work != null || _inputs.Count != 8 || _actions.SelectedIndex != 1) return;
+            try
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json", CheckFileExists = true };
+                if (dialog.ShowDialog(this) != true) return;
+                var candidate = ModUpdateCatalog.ReadNewest(dialog.FileName, currentId.Text.Trim(),
+                    currentVersion.Text.Trim(), _inputs[0].Text.Trim());
+                if (candidate == null)
+                {
+                    result.Text = T("No newer version in this catalog (not a live provider check).",
+                        "Δεν υπάρχει νεότερη έκδοση σε αυτόν τον κατάλογο (όχι ζωντανός έλεγχος παρόχου).");
+                    return;
+                }
+                var p = candidate.Package;
+                if (candidate.HasRequirements)
+                {
+                    result.Text = T("Newer candidate with dependencies; resolve requirements separately before downloading: ",
+                        "Νεότερη έκδοση με εξαρτήσεις· επιλύστε τις πριν από τη λήψη: ") + p.Id + " " + p.Version;
+                    return;
+                }
+                if (MessageBox.Show(this, T("Use this untrusted catalog entry to fill the download form? Review its source and digest independently. Nothing will download automatically.",
+                    "Συμπλήρωση της φόρμας από μη επαληθευμένο κατάλογο; Ελέγξτε ανεξάρτητα πηγή και digest. Δεν ξεκινά αυτόματη λήψη.") +
+                    $"\n\n{p.Id} · {p.Version}\n{p.Url}\n{p.Sha256}", Title, MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                _inputs[1].Text = p.Url;
+                _inputs[2].Text = p.Sha256;
+                _inputs[3].Text = p.Bytes.ToString(CultureInfo.InvariantCulture);
+                _inputs[6].Text = p.Id;
+                _inputs[7].Text = p.Version;
+                result.Text = T("Candidate loaded for review only.", "Η υποψήφια έκδοση φορτώθηκε μόνο για έλεγχο.");
+            }
+            catch (Exception ex) { result.Text = T("Catalog unavailable: ", "Μη διαθέσιμος κατάλογος: ") + ex.GetType().Name; }
+        };
+        panel.Children.Add(discover);
         panel.Children.Add(result);
         _fields.Children.Add(box);
     }
