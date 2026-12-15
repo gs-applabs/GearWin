@@ -1,5 +1,12 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## R4 FINAL CLOSURE — DNS topology and visual acceptance (2026-12-15)
+
+- Development lane only; no master, release, version or production WPF pin changes. Exact visual baseline [ed78dc98](https://github.com/gs-applabs/GearWin/commit/ed78dc982525e5faf12954ed22e5a86239d3c87b): [49538996906](https://github.com/gs-applabs/GearWin/actions/runs/49538996906) native visual matrix passed on Windows Server 2022 and 2025, focused job failed WindowsListsActiveAdaptersAndTheirStaticServers (one active adapter had both static DNS registry keys missing; mutation correctly blocked). Exact Unified UI consumer subset 66/66 passed within that run; recovery and performance skipped. Do not waive strict native DNS evidence or infer physical DPI/hardware acceptance.
+- F06 / GW73-05-06: [799160f6](https://github.com/gs-applabs/GearWin/commit/799160f6f4e9bcb0400bdebbc1dd0c3f28c4e5d5) revalidates the full active adapter set and original DNS before checkpoint and mutation; rejects duplicates or unavailable inventory; stack-reset backup rejects changed topology or stale DNS. [a8df9454](https://github.com/gs-applabs/GearWin/commit/a8df9454c36e3625a14a996767047307373b87f0) adds five synthetic regression cases; strict native test remains unchanged. Exact new CI not observed at write time. Missing native registry evidence remains an open blocker, not solved by this change.
+- Reconciliation blocker: PASS28 registry at 2c8435d1 records 43/56 original and 43/98 expanded verified; current UX lane registry independently records 43/56 and lacks the expanded counter. UX lane diverged from PASS28 (454 ahead, 40 behind at pre-change heads); Claude 7.5 sync lane independently diverged (188 ahead, 40 behind). No aggregate progress promotion until source and criterion-level reconciliation; no automatic merge or new certification.
+
+
 **Μοναδική ενεργή πηγή κατάστασης για το build 7.1.0.2:** αυτό το ROADMAP.md στο master (βλ. §0· το 7.1.0.2 κυκλοφόρησε 2026-12-10). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
 
 ## 0. Released 7.1.0.2 — 2026-12-10 (supersedes the candidate notes in §0a)
