@@ -702,7 +702,7 @@ namespace OptimizerWpf.Services
                             var version = game?.GetValue("DisplayVersion") as string;
                             var entry = ParseEaGameRegistry(id, dir, name, version,
                                 p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p));
-                            if (entry != null && seen.Add(entry.Id + "\\0" + entry.InstallDir))
+                            if (entry != null && seen.Add(entry.Id + "\0" + entry.InstallDir))
                                 entries.Add(entry);
                         }
                         catch { /* Invalid per-game record does not hide other games. */ }
@@ -715,47 +715,89 @@ namespace OptimizerWpf.Services
 
         // ── GOG / Ubisoft / Xbox ─────────────────────────────────────────────────────────────
 
-        private static IEnumerable<GameEntry> ScanGog()
+        // Registry values are evidence, not commands. Only admit an existing local
+        // game directory; GOG executable must be an ordinary .exe below that root.
+        internal static GameEntry? ParseRegistryGame(string provider, string id, string? installDir,
+            string? name, string? exe, string? version, Func<string, bool> directoryExists,
+            Func<string, bool> ordinaryFile)
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\GOG.com\Games");
-            if (key == null) yield break;
-            foreach (var sub in key.GetSubKeyNames())
+            if (provider is not ("GOG" or "Ubisoft") || string.IsNullOrWhiteSpace(id) ||
+                id.Length > 256 || id.Any(char.IsControl) ||
+                string.IsNullOrWhiteSpace(installDir) || installDir.Length > 1024) return null;
+            try
             {
-                GameEntry? g = null;
-                try
+                if (!Path.IsPathFullyQualified(installDir) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(installDir, @"^[A-Za-z]:[\\/]"))
+                    return null;
+                var dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installDir));
+                if (string.Equals(dir, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(dir)!),
+                    StringComparison.OrdinalIgnoreCase) || !directoryExists(dir)) return null;
+                var title = MetadataText(name) ?? MetadataText(Path.GetFileName(dir));
+                if (title == null) return null;
+                string? launch = null;
+                if (provider == "Ubisoft")
                 {
-                    using var k = key.OpenSubKey(sub);
-                    var name = k?.GetValue("gameName") as string;
-                    var path = k?.GetValue("path") as string;
-                    var exe = k?.GetValue("exe") as string;
-                    if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(path))
-                        g = new GameEntry("GOG", sub, name, path, 0, null, false, exe, null, null)
-                        { Metadata = new("GOG Registry", Version: MetadataText(k?.GetValue("version") as string)) };
+                    if (uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var gameId) && gameId > 0)
+                        launch = $"uplay://launch/{gameId}/0";
                 }
-                catch { }
-                if (g != null) yield return g;
+                else if (!string.IsNullOrWhiteSpace(exe) && exe.Length <= 1024 &&
+                    !exe.Any(char.IsControl) && !exe.Contains('"'))
+                {
+                    try
+                    {
+                        if (Path.IsPathRooted(exe) && !Path.IsPathFullyQualified(exe))
+                            throw new InvalidDataException("Ambiguous executable path.");
+                        var full = Path.GetFullPath(Path.IsPathFullyQualified(exe) ? exe : Path.Combine(dir, exe));
+                        if (MaintenancePaths.IsWithin(dir, full) &&
+                            string.Equals(Path.GetExtension(full), ".exe", StringComparison.OrdinalIgnoreCase) &&
+                            ordinaryFile(full))
+                            launch = full;
+                    }
+                    catch { /* Still display installed game; omit ambiguous launch. */ }
+                }
+                return new GameEntry(provider, id, title, dir, 0, null, false, launch, null, null)
+                { Metadata = new(provider + " Registry", Version: MetadataText(version)) };
             }
+            catch { return null; }
         }
 
-        private static IEnumerable<GameEntry> ScanUbisoft()
+        private static IEnumerable<GameEntry> ScanRegistryProvider(string provider, string registryPath)
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs");
-            if (key == null) yield break;
-            foreach (var sub in key.GetSubKeyNames())
+            var result = new List<GameEntry>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
             {
-                GameEntry? g = null;
                 try
                 {
-                    using var k = key.OpenSubKey(sub);
-                    var dir = (k?.GetValue("InstallDir") as string)?.Replace('/', '\\').TrimEnd('\\');
-                    if (!string.IsNullOrEmpty(dir))
-                        g = new GameEntry("Ubisoft", sub, Path.GetFileName(dir), dir, 0, null, false, $"uplay://launch/{sub}/0", null, null)
-                        { Metadata = new("Ubisoft Registry") };
+                    using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var games = root.OpenSubKey(registryPath);
+                    if (games == null) continue;
+                    foreach (var id in games.GetSubKeyNames().Take(10000))
+                    {
+                        try
+                        {
+                            using var k = games.OpenSubKey(id);
+                            var game = ParseRegistryGame(provider, id,
+                                k?.GetValue(provider == "GOG" ? "path" : "InstallDir") as string,
+                                k?.GetValue("gameName") as string, k?.GetValue("exe") as string,
+                                k?.GetValue("version") as string,
+                                p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p),
+                                p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
+                            if (game != null && seen.Add(game.Id + "\0" + game.InstallDir)) result.Add(game);
+                        }
+                        catch { }
+                    }
                 }
                 catch { }
-                if (g != null) yield return g;
             }
+            return result;
         }
+
+        private static IEnumerable<GameEntry> ScanGog() =>
+            ScanRegistryProvider("GOG", @"SOFTWARE\GOG.com\Games");
+
+        private static IEnumerable<GameEntry> ScanUbisoft() =>
+            ScanRegistryProvider("Ubisoft", @"SOFTWARE\Ubisoft\Launcher\Installs");
 
         // The Xbox app records a custom library folder in "<drive>\.GamingRoot":
         // "RGBX", a 32-bit count, then a null-terminated UTF-16 path relative to the drive.
