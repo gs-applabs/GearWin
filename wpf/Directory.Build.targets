@@ -18,7 +18,7 @@
     <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="production-preparation" Condition="'$(OpsisWpfProduction)' == 'true'" />
     <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="producer-certification" Condition="'$(OpsisWpfProduction)' != 'true' And '$(OpsisWpfCertification)' == 'true'" />
     <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="local-qa" Condition="'$(OpsisWpfProduction)' != 'true' And '$(OpsisWpfCertification)' != 'true'" />
-    <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <Target Name="RequireExplicitOpsisWpfMode" BeforeTargets="ResolveReferences"
           Condition="('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true' Or '$(OpsisWpfProduction)' == 'true') And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
