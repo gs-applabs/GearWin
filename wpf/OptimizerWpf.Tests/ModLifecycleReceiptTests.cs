@@ -28,6 +28,30 @@ public class ModLifecycleReceiptTests
         Assert.Equal(original.Files.Single(), parsed.Files.Single());
     }
 
+    [Fact]
+    public void DeclaredVersionSurvivesRoundTripWithoutChangingLegacySchema()
+    {
+        var old = Make();
+        Assert.Null(ModLifecycleReceipt.Parse(ModLifecycleReceipt.Serialize(old)).DeclaredVersion);
+        var tagged = old with { DeclaredVersion = new("example", "1.2.3-beta.1") };
+        var parsed = ModLifecycleReceipt.Parse(ModLifecycleReceipt.Serialize(tagged));
+        Assert.Equal(1, parsed.Schema);
+        Assert.Equal(tagged.DeclaredVersion, parsed.DeclaredVersion);
+        Assert.Equal(old.Files.Single(), parsed.Files.Single());
+        var row = Assert.Single(ModRegistryCatalog.Summarize(new[] { ("id", parsed) }));
+        Assert.Equal(tagged.DeclaredVersion, row.DeclaredVersion);
+    }
+
+    [Theory]
+    [InlineData("", "1.2.3")]
+    [InlineData("example", "unknown")]
+    [InlineData("other/id", "1.2.3")]
+    public void InvalidDeclaredVersionCannotBeSaved(string id, string version)
+    {
+        var receipt = Make() with { DeclaredVersion = new(id, version) };
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Serialize(receipt));
+    }
+
     [Theory]
     [InlineData(@"C:\Games\Game\Mods")]
     [InlineData(@"C:\Games\Game\Mods\Hidden")]
