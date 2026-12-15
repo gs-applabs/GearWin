@@ -1,0 +1,92 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+public class ModLifecycleReceiptTests
+{
+    private static readonly GameEntry Game = new("Steam", "42", "Game", @"C:\Games\Game", 0,
+        null, false, null, null, null);
+    private static readonly string Hash = Convert.ToHexString(SHA256.HashData(new byte[] { 42 }));
+    private static ModLifecycleReceipt.Receipt Make() => ModLifecycleReceipt.Create(Game,
+        @"C:\Games\Game\Mods", @"C:\Games\Game\DisabledMods", "Example",
+        new(new[] { new ModInstallTransaction.FileEvidence("assets/item.dat", 1, Hash) }, 1));
+
+    [Fact]
+    public void ReceiptRoundTripPreservesIdentityPathsAndHashes()
+    {
+        var original = Make();
+        var parsed = ModLifecycleReceipt.Parse(ModLifecycleReceipt.Serialize(original));
+        Assert.Equal("Steam:42", parsed.ProviderKey);
+        Assert.Equal(original.GameRoot, parsed.GameRoot);
+        Assert.Equal(original.ActiveRoot, parsed.ActiveRoot);
+        Assert.Equal(original.DisabledRoot, parsed.DisabledRoot);
+        Assert.Equal(original.PackageName, parsed.PackageName);
+        Assert.Equal(original.Files.Single(), parsed.Files.Single());
+    }
+
+    [Theory]
+    [InlineData(@"C:\Games\Game\Mods")]
+    [InlineData(@"C:\Games\Game\Mods\Hidden")]
+    [InlineData(@"C:\Games\Game")]
+    [InlineData(@"C:\OtherGame\DisabledMods")]
+    public void RejectsSharedNestedOrExternalDisabledRoot(string root)
+    {
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(Make() with { DisabledRoot = root }));
+    }
+
+    [Theory]
+    [InlineData("../outside.dat")]
+    [InlineData("C:/outside.dat")]
+    [InlineData("assets/NUL.txt")]
+    public void RejectsUnsafeReceiptPaths(string path)
+    {
+        var receipt = Make();
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(receipt with
+        { Files = new[] { receipt.Files[0] with { RelativePath = path } } }));
+    }
+
+    [Fact]
+    public void RejectsDuplicatesInvalidHashAndUnsupportedSchema()
+    {
+        var receipt = Make();
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(receipt with
+        { Files = new[] { receipt.Files[0], receipt.Files[0] with { RelativePath = "ASSETS/ITEM.DAT" } } }));
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(receipt with
+        { Files = new[] { receipt.Files[0] with { Sha256 = "bad" } } }));
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(receipt with { Schema = 2 }));
+    }
+
+    [Fact]
+    public void RejectsFileDirectoryCollision()
+    {
+        var receipt = Make();
+        Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.Validate(receipt with
+        { Files = new[] { receipt.Files[0], receipt.Files[0] with { RelativePath = "assets" } } }));
+    }
+
+    [Fact]
+    public void MismatchedProviderCannotInspectOrMove()
+    {
+        var receipt = Make();
+        var state = ModLifecycleReceipt.Inspect(Game with { Launcher = "EA" },
+            receipt.ActiveRoot, receipt.DisabledRoot, receipt);
+        Assert.Equal(ModLifecycleReceipt.Location.Unavailable, state.State);
+        Assert.False(state.Matches);
+    }
+
+    [Fact]
+    public void ElevatedProcessCannotWriteOrMove()
+    {
+        if (ModInstallTransaction.IsNonAdminWindowsUser()) return;
+        var receipt = Make();
+        Assert.Throws<UnauthorizedAccessException>(() => ModLifecycleReceipt.SaveNew(receipt, @"C:\Registry"));
+        Assert.Throws<UnauthorizedAccessException>(() => ModLifecycleReceipt.SetEnabled(Game,
+            receipt.ActiveRoot, receipt.DisabledRoot, receipt, false));
+        Assert.Throws<UnauthorizedAccessException>(() => ModLifecycleReceipt.InstallRegistered(Game,
+            receipt.ActiveRoot, receipt.DisabledRoot, @"C:\Registry", "Example", @"C:\mod.zip"));
+    }
+}
