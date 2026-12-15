@@ -117,7 +117,8 @@ namespace OptimizerWpf
             void OnThemeChanged() => OnWindowThread(control, Apply);
             void OnSystemMotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
             {
-                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) OnThemeChanged();
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                    e.PropertyName == nameof(SystemParameters.HighContrast)) OnThemeChanged();
             }
             void Bind()
             {
