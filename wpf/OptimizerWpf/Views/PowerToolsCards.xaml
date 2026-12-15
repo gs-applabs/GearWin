@@ -67,8 +67,9 @@
                             <views:HeaderGlyphIcon Grid.Column="0" Kind="Gear" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Text="{tr:Tr System_Services}" Style="{StaticResource CardTitleStyle}"/>
                         </Grid>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="1" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshServices_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshServices" Grid.Column="1" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinWidth="120" Click="BtnRefreshServices_Click"/>
                     </Grid>
+                    <TextBlock x:Name="TxtServiceInventoryStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListServices" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
@@ -77,9 +78,11 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="{Binding Service.DisplayName}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Service.ServiceName}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding Service.Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ServiceEvidence}" Foreground="{DynamicResource TextBrush}" FontWeight="Medium" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <ToggleButton Grid.Column="1" IsChecked="{Binding IsAutomatic}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleService_Click" Tag="{Binding}"/>
+                                        <ToggleButton Grid.Column="1" IsChecked="{Binding IsAutomatic}" IsEnabled="{Binding Service.CanChangeStartMode}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleService_Click" Tag="{Binding}" AutomationProperties.Name="{Binding Service.DisplayName}"/>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
