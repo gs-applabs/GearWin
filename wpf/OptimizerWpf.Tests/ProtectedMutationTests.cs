@@ -163,6 +163,10 @@ public class ProtectedMutationTests
         Assert.Contains("$v4.Count -eq 1 -and $v6.Count -eq 1", script);
         Assert.Contains("$v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false", script);
         Assert.Contains("-and -not $k4 -and -not $k6", script);
+        Assert.Contains("Get-NetAdapterBinding -Name '*' -AllBindings -IncludeHidden", script);
+        Assert.Contains("Get-NetIPInterface -IncludeAllCompartments", script);
+        Assert.Contains("$_.InterfaceIndex -eq $a.InterfaceIndex", script);
+        Assert.Contains("-and $ipRows.Count -eq 0", script);
         Assert.Contains("$ErrorActionPreference='Stop'", script);
     }
 
