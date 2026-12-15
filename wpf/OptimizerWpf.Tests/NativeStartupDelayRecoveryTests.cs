@@ -8,6 +8,32 @@ namespace OptimizerWpf.Tests;
 // Scheduler and the real protected checkpoint; nothing of the user's is touched.
 public class NativeStartupDelayRecoveryTests
 {
+    // Creating is only reported as done when the registered task reads back as requested.
+    [Fact]
+    public async Task WeeklyMaintenanceTaskIsConfirmedAsRegistered()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+        {
+            Console.WriteLine("Native task fixture needs a disposable hosted runner; NOT RUN here.");
+            return;
+        }
+
+        string task = "GearWinFixture-Weekly-" + Guid.NewGuid().ToString("N");
+        var xml = TaskSchedulerService.BuildWeeklyTaskXml(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\cmd.exe"),
+            "/c exit 0", TaskSchedulerService.CurrentUserId(), "GearWin fixture");
+        try
+        {
+            bool created = await TaskSchedulerService.CreateAsync(task, xml, replace: false);
+            var (_, registered) = await RecoveryMetadataProbe.TaskQueryAsync(task, xml: true);
+            Assert.True(created, registered);
+        }
+        finally
+        {
+            if (await TaskSchedulerService.ExistsAsync(task)) await TaskSchedulerService.DeleteAsync(task);
+        }
+    }
+
     [Fact]
     public async Task DelayAndRestoreKeepTheExactRegistrationThroughAConflict()
     {
