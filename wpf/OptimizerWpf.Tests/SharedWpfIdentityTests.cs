@@ -48,6 +48,9 @@ public sealed class SharedWpfIdentityTests
         {
             try
             {
+                // Initialize WPF's application resource infrastructure without creating
+                // a second Application singleton or depending on parallel test order.
+                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(System.Windows.Application).TypeHandle);
                 var resources = new OptimizerWpf.OpsisSharedResources();
                 Assert.True(resources.Contains("OpsisCardStyle"));
 #if OPSIS_WPF_CANDIDATE
