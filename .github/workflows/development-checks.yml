@@ -91,6 +91,7 @@ jobs:
             [void]$classes.Add($name)
           }
           $groups = [ordered]@{
+            'ModCenter|ModVersion|ModSwitch|ModUpdateCatalog|ModDownload|ModPackage|ModInstall|ModLifecycle|ModRegistry|ModHost|GameLibrary|GamesMedia|RegistryGameAdmission' = @('GamesMultimediaServicesTests','ModPackagePreflightTests','ModInstallTransactionTests','ModLifecycleReceiptTests','ModRegistryCatalogTests','ModDownloadPlanTests','ModHostAccessTests','ModDownloadQueueTests','ModCenterSnapshotTests','ModVersionPolicyTests','ModVersionSwitchTests','ModUpdateCatalogTests','RegistryGameAdmissionTests')
             'MainWindow|TabLayout|PowerToolsCards|SystemView' = @('TabLayoutTests','AccessibleNamesTests')
             'LogoCacheService' = @('RecommendedIconTests')
             'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')
