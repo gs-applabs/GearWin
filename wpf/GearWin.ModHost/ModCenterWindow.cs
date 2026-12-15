@@ -16,6 +16,7 @@ internal sealed class ModCenterWindow : Window
 {
     private readonly bool _el = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "el";
     private readonly ComboBox _actions = new();
+    private readonly ComboBox _appearance = new() { MinWidth = 160 };
     private readonly StackPanel _fields = new();
     private readonly List<TextBox> _inputs = new();
     private readonly Button _run = new();
@@ -76,6 +77,15 @@ internal sealed class ModCenterWindow : Window
         root.Children.Add(new TextBlock { Text = T("Experimental · standard-user session · isolated mods only",
             "Πειραματικό · κανονικός χρήστης · μόνο απομονωμένα mods"),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 16) });
+        var appearanceRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        appearanceRow.Children.Add(new TextBlock { Text = T("Appearance", "Εμφάνιση"),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        _appearance.ItemsSource = new[] { T("System", "Σύστημα"), T("Light", "Φωτεινό"), T("Dark", "Σκούρο") };
+        System.Windows.Automation.AutomationProperties.SetName(_appearance, T("Appearance", "Εμφάνιση"));
+        _appearance.SelectionChanged += (_, _) => ApplyAppearance();
+        appearanceRow.Children.Add(_appearance);
+        root.Children.Add(appearanceRow);
+        _appearance.SelectedIndex = 0;
         _actions.ItemsSource = new[] { T("Verify receipt", "Επαλήθευση καταχώρισης"), T("Download ZIP", "Λήψη ZIP"),
             T("Install isolated ZIP", "Απομονωμένη εγκατάσταση ZIP"), T("Disable mod", "Απενεργοποίηση mod"),
             T("Restore mod", "Επαναφορά mod") };
@@ -144,6 +154,36 @@ internal sealed class ModCenterWindow : Window
                 "Ζητήθηκε ακύρωση. Κλείστε μετά την ολοκλήρωση της ενέργειας.");
         };
         _actions.SelectedIndex = 0;
+    }
+
+    // Independent companion palette, no dependency repin. System high contrast
+    // always takes precedence over the optional local palette.
+    private void ApplyAppearance()
+    {
+        bool system = _appearance.SelectedIndex <= 0 || SystemParameters.HighContrast;
+        var dark = _appearance.SelectedIndex == 2;
+        Brush surface = system ? SystemColors.WindowBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(19, 26, 39) : Color.FromRgb(247, 249, 252));
+        Brush field = system ? SystemColors.WindowBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(35, 45, 62) : Colors.White);
+        Brush text = system ? SystemColors.WindowTextBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(239, 244, 251) : Color.FromRgb(20, 32, 49));
+        Brush edge = system ? SystemColors.ActiveBorderBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(115, 135, 160) : Color.FromRgb(103, 120, 142));
+        Background = surface;
+        Foreground = text;
+        foreach (var type in new[] { typeof(TextBox), typeof(ListBox), typeof(Button), typeof(ComboBox) })
+        {
+            if (system) { Resources.Remove(type); continue; }
+            var style = new Style(type);
+            style.Setters.Add(new Setter(Control.BackgroundProperty, field));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, text));
+            style.Setters.Add(new Setter(Control.BorderBrushProperty, edge));
+            Resources[type] = style;
+        }
+        // Keep native popup/selection resources and focus behavior.
+        _progress.Foreground = system ? SystemColors.HighlightBrush :
+            new SolidColorBrush(dark ? Color.FromRgb(112, 184, 255) : Color.FromRgb(22, 96, 188));
     }
 
     private void RenderFields()
