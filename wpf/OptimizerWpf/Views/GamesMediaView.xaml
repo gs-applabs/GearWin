@@ -14,11 +14,11 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <DataTemplate x:Key="GameRowTemplate">
             <Border x:Name="GameCardRoot" Background="{DynamicResource CardBgBrush}" BorderThickness="1"
-                    CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,8" Margin="0,0,0,6">
+                    CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,10" Margin="0,0,0,8" UseLayoutRounding="True" SnapsToDevicePixels="True">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Border x:Name="GameCover" Width="56" Height="82" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
+                    <Border x:Name="GameCover" Width="56" Height="82" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
                         <Grid>
                             <views:HeaderGlyphIcon x:Name="MissingCoverGlyph" Visibility="Collapsed" Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
@@ -39,14 +39,14 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         <WrapPanel Margin="0,6,0,0">
-                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnLaunchGame_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnLaunchGame_Click"
                                 Visibility="{Binding CanLaunch, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnGameFolder_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Check" Content="{tr:Tr Games_Verify}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Tag="{Binding}" Click="BtnVerifyGame_Click"
                                 Visibility="{Binding CanVerify, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
-                        <Button Content="{Binding CoverActionLabel}" Style="{StaticResource FlatButtonStyle}" Padding="8,5" Margin="4,0" Tag="{Binding}" Click="GameCover_Click" IsEnabled="{Binding CanFavorite}"/>
+                        <Button Content="{Binding CoverActionLabel}" Style="{StaticResource FlatButtonStyle}" Padding="10,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="GameCover_Click" IsEnabled="{Binding CanFavorite}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Games_ResetCover}" Style="{StaticResource FlatButtonStyle}" Padding="8,5" Tag="{Binding}" Click="GameCoverReset_Click"
                                 Visibility="{Binding HasCustomCover, Converter={StaticResource BoolToVis}}"/>
                         </WrapPanel>
