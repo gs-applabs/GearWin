@@ -75,6 +75,7 @@ namespace OptimizerWpf.Views
                 target.Text = "—";
                 target.ToolTip = null;
             }
+            TrendCpu.Clear(); TrendGpu.Clear(); TrendRam.Clear(); TrendDisk.Clear();
             SetUsage(TxtCpuPercent, BarCpu, null);
             SetUsage(TxtGpuPercent, BarGpu, null);
             SetUsage(TxtRamPercent, BarRam, null);
@@ -111,12 +112,13 @@ namespace OptimizerWpf.Views
             _ = RefreshThermalsAsync();
         }
 
-        private static void SetUsage(TextBlock text, ProgressBar bar, int? value)
+        private static void SetUsage(TextBlock text, ProgressBar bar, int? value, HardwareSparkline? trend = null)
         {
             bool valid = value is >= 0 and <= 100;
             text.Text = valid ? $"{value}%" : "—";
             bar.Value = valid ? value!.Value : 0;
             bar.Visibility = valid ? Visibility.Visible : Visibility.Hidden;
+            trend?.Push(value);
         }
 
         private async System.Threading.Tasks.Task RefreshThermalsAsync()
@@ -134,8 +136,8 @@ namespace OptimizerWpf.Views
                 var drive = HomeDiskMetadataService.NormalizeDrive(System.IO.Path.GetPathRoot(Environment.SystemDirectory));
                 TxtThermalDrive.Text = drive ?? "—";
                 var cpu = PerformanceProfileService.SampleCpu();
-                SetUsage(TxtCpuPercent, BarCpu, double.IsFinite(cpu) && cpu >= 0 && cpu <= 100 ? (int)Math.Round(cpu) : null);
-                SetUsage(TxtRamPercent, BarRam, NativeMethods.GlobalMemoryStatusEx(out var mem) ? (int)mem.dwMemoryLoad : null);
+                SetUsage(TxtCpuPercent, BarCpu, double.IsFinite(cpu) && cpu >= 0 && cpu <= 100 ? (int)Math.Round(cpu) : null, TrendCpu);
+                SetUsage(TxtRamPercent, BarRam, NativeMethods.GlobalMemoryStatusEx(out var mem) ? (int)mem.dwMemoryLoad : null, TrendRam);
                 var sampleTask = SensorService.ReadHomeTemperaturesAsync();
                 var sample = await sampleTask.WaitAsync(ct);
                 if (!Current()) return;
@@ -150,11 +152,11 @@ namespace OptimizerWpf.Views
                 var capacity = drive == null ? null : await HomeView.ReadSharedDiskCapacityAsync(drive, ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
-                SetUsage(TxtDiskPercent, BarDisk, capacity is { } data ? HomeView.DiskUsedPercent(data.Total, data.Free) : null);
+                SetUsage(TxtDiskPercent, BarDisk, capacity is { } data ? HomeView.DiskUsedPercent(data.Total, data.Free) : null, TrendDisk);
                 var gpu = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
-                SetUsage(TxtGpuPercent, BarGpu, gpu);
+                SetUsage(TxtGpuPercent, BarGpu, gpu, TrendGpu);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
