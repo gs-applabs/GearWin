@@ -97,20 +97,26 @@ namespace OptimizerWpf.Views
             if (token.IsCancellationRequested || !IsLoaded || !ListDiskTrend.IsVisible) return;
             var rows = all.Where(kv => kv.Value.Count > 0).Select(kv =>
             {
-                var entries = kv.Value.TakeLast(10);
-                var summary = string.Join("\n", entries.Select(s =>
-                {
-                    var healthText = s.Health switch { "Healthy" => LanguageService.T("Sys_DriveHealthy"), "Warning" => LanguageService.T("Sys_DriveWarning"), _ => LanguageService.T("Sys_DriveHealthUnknown") };
-                    return $"{s.Date}  {healthText,-14}  {s.FreeGb:0.#}/{s.TotalGb:0.#} GB";
-                }));
-                return new DiskTrendRow(kv.Key, summary);
+                var entries = kv.Value.OrderBy(s => s.Date, StringComparer.Ordinal).TakeLast(10)
+                    .Select(s => new DiskTrendEntry(s.Date, s.Health switch
+                    {
+                        "Healthy" => LanguageService.T("Sys_DriveHealthy"),
+                        "Warning" => LanguageService.T("Sys_DriveWarning"),
+                        _ => LanguageService.T("Sys_DriveHealthUnknown")
+                    }, $"{s.FreeGb:0.#} / {s.TotalGb:0.#} GB", DiskFreePercent(s.FreeGb, s.TotalGb),
+                        s.TotalGb > 0 ? Visibility.Visible : Visibility.Hidden, s.Health == "Warning")).Reverse().ToArray();
+                return new DiskTrendRow(kv.Key, entries);
             }).ToList();
 
             ListDiskTrend.ItemsSource = rows;
             TxtNoDiskTrend.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private record DiskTrendRow(string Drive, string Summary);
+        internal static double DiskFreePercent(double free, double total) =>
+            double.IsFinite(free) && double.IsFinite(total) && total > 0 && free >= 0 && free <= total
+                ? Math.Clamp(100 * free / total, 0, 100) : 0;
+        private record DiskTrendEntry(string Date, string Health, string Capacity, double FreePercent, Visibility RailVisibility, bool Warning);
+        private record DiskTrendRow(string Drive, IReadOnlyList<DiskTrendEntry> Entries);
 
         // Ρητό αίτημα χρήστη: "στα κουμπιά βάλε τα logos των εφαρμογών" - πραγματικό εικονίδιο από το
         // ίδιο το εγκατεστημένο πρόγραμμα περιήγησης (βλ. AppIconService), γνωστές τοποθεσίες πρώτα
