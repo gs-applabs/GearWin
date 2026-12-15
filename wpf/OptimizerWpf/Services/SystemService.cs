@@ -15,7 +15,13 @@ namespace OptimizerWpf.Services
     public record ProcessRow(int Pid, string Name, double WorkingSetMb, bool IsCritical);
     public record FileGroup(string Label, IReadOnlyList<(string Path, double SizeMb)> Files);
     public record RestorePointInfo(int SequenceNumber, string Description, DateTime CreationTime);
-    public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode);
+    public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode)
+    {
+        public string RuntimeState { get; init; } = "";
+        public uint? ProcessId { get; init; }
+        public bool? DelayedAutoStart { get; init; }
+        public bool CanChangeStartMode { get; init; }
+    }
     public record BenchmarkResult(double WriteMbps, double ReadMbps, string? Error);
     internal enum BenchmarkPhase { Write, Flush, Read }
     internal sealed record BenchmarkProgress(BenchmarkPhase Phase, long Bytes, long Total)
@@ -634,17 +640,39 @@ namespace OptimizerWpf.Services
             // 6.9.8: ΕΝΑ WMI query για όλες τις υπηρεσίες αντί για ένα ανά υπηρεσία
             try
             {
-                var byName = new Dictionary<string, (string Display, string Mode)>(StringComparer.OrdinalIgnoreCase);
-                using (var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, StartMode FROM Win32_Service"))
+                var byName = new Dictionary<string, (string Display, string Mode, string State, uint? Pid)>(StringComparer.OrdinalIgnoreCase);
+                using (var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, StartMode, State, ProcessId FROM Win32_Service"))
                 using (var found = searcher.Get())
                     foreach (ManagementBaseObject svc in found)
                     {
-                        using (svc) { var n = svc["Name"]?.ToString(); if (n != null) byName[n] = (svc["DisplayName"]?.ToString() ?? n, svc["StartMode"]?.ToString() ?? ""); }
+                        using (svc)
+                        {
+                            var n = svc["Name"]?.ToString();
+                            if (n != null) byName[n] = (svc["DisplayName"]?.ToString() ?? n,
+                                svc["StartMode"]?.ToString() ?? "", svc["State"]?.ToString() ?? "",
+                                svc["ProcessId"] is uint pid && pid > 0 ? pid : null);
+                        }
                     }
                 foreach (var (name, description) in SafeServicesToOptimize)
-                    if (byName.TryGetValue(name, out var v)) rows.Add(new ServiceRow(name, v.Display, description, v.Mode));
+                    if (byName.TryGetValue(name, out var v))
+                    {
+                        var observed = ServiceStartJournal.ObserveForUi(name);
+                        var mode = observed?.Mode switch
+                        {
+                            ServiceStartJournal.Automatic => "Auto",
+                            ServiceStartJournal.Manual => "Manual",
+                            ServiceStartJournal.Disabled => "Disabled",
+                            _ => v.Mode
+                        };
+                        rows.Add(new ServiceRow(name, v.Display, description, mode)
+                        {
+                            RuntimeState = v.State, ProcessId = v.Pid,
+                            DelayedAutoStart = observed?.Delayed,
+                            CanChangeStartMode = observed?.CanChange == true
+                        });
+                    }
             }
-            catch { }
+            catch { throw; }
             return (IReadOnlyList<ServiceRow>)rows;
         });
 
