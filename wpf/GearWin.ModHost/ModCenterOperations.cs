@@ -39,7 +39,7 @@ internal static class ModCenterOperations
         if (!ModInstallTransaction.IsNonAdminWindowsUser())
             throw new UnauthorizedAccessException("Non-admin process required.");
         var a = request.Values;
-        int required = request.Action is "download" or "install" ? 8 : 7;
+        int required = request.Action is "download" or "install" or "switch" ? 8 : 7;
         if ((a.Length != required && !(request.Action == "install" && a.Length == 10)) ||
             a.Take(required).Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 2048 || v.Any(char.IsControl)))
             throw new InvalidDataException("Invalid input.");
@@ -47,7 +47,7 @@ internal static class ModCenterOperations
         {
             return await DownloadAsync(CreateDownloadItem(a), progress, ct);
         }
-        if (request.Action is not ("install" or "verify" or "disable" or "restore"))
+        if (request.Action is not ("install" or "verify" or "disable" or "restore" or "switch"))
             throw new InvalidDataException("Unknown action.");
         var game = new GameEntry(a[0], a[1], "Game", a[2], 0, null, false, null, null, null);
         if (GameLibraryService.FavoriteKey(game) == null ||
@@ -60,6 +60,11 @@ internal static class ModCenterOperations
             MaintenancePaths.IsWithin(registry, gameRoot) || MaintenancePaths.IsWithin(gameRoot, registry))
             throw new InvalidDataException("Registry must be separate from game.");
         ct.ThrowIfCancellationRequested();
+        if (request.Action == "switch")
+        {
+            var switched = ModVersionSwitch.Switch(game, a[3], a[4], registry, a[6], a[7], ct);
+            return new(switched.State, switched.Matches, a[7]);
+        }
         if (request.Action == "install")
         {
             ModVersionPolicy.DeclaredVersion? declared = null;
