@@ -282,6 +282,49 @@ public class GameLibraryServiceTests
     }
 
     [Fact]
+    public void DlcDepotsPreserveMultipleDepotsAndRejectInvalidIds()
+    {
+        var game = GameLibraryService.ParseSteamManifest("""
+            "AppState" {
+              "appid" "42" "name" "Game" "installdir" "Game"
+              "InstalledDepots" {
+                "101" { "dlcappid" "55" "manifest" "987" "size" "1024" }
+                "102" { "dlcappid" "55" "manifest" "bad" "size" "-1" }
+                "103" { "dlcappid" "56" }
+                "104" { "manifest" "1" }
+                "bad" { "dlcappid" "55" }
+                "105" { "dlcappid" "0" }
+              }
+            }
+            """, @"C:\Steam")!;
+        var rows = game.Metadata!.DlcDepots!;
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(new[] { "55", "55", "56" }, rows.Select(x => x.AppId).ToArray());
+        Assert.Equal("101", rows[0].DepotId);
+        Assert.Equal("987", rows[0].ManifestId);
+        Assert.Equal((long?)1024, rows[0].Bytes);
+        Assert.Null(rows[1].ManifestId);
+        Assert.Null(rows[1].Bytes);
+        Assert.Equal("https://store.steampowered.com/app/55/", GameLibraryService.DlcStoreTarget(game, "55"));
+        Assert.Null(GameLibraryService.DlcStoreTarget(game, "57"));
+        Assert.Null(GameLibraryService.DlcStoreTarget(game, "55/evil"));
+        Assert.Null(GameLibraryService.DlcStoreTarget(game with { Launcher = "EA" }, "55"));
+    }
+
+    [Fact]
+    public void DlcEvidenceUnknownIsNotAnEmptyDepotSection()
+    {
+        var unknown = GameLibraryService.ParseSteamManifest(
+            """ "AppState" { "appid" "42" "name" "Game" } """, @"C:\Steam")!;
+        var empty = GameLibraryService.ParseSteamManifest(
+            """ "AppState" { "appid" "42" "name" "Game" "InstalledDepots" {} } """, @"C:\Steam")!;
+        Assert.Null(unknown.Metadata!.DlcDepots);
+        Assert.Empty(empty.Metadata!.DlcDepots!);
+        Assert.Null(GameLibraryService.DlcStoreTarget(unknown, "55"));
+        Assert.Null(GameLibraryService.DlcStoreTarget(empty, "55"));
+    }
+
+    [Fact]
     public void SteamMetadataUsesActualBuildAndReportedDownload()
     {
         var game = GameLibraryService.ParseSteamManifest("""
