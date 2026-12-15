@@ -1,8 +1,12 @@
 # GearWin ModHost — experimental non-admin lifecycle host
 
-This project is a development candidate, not an installed GearWin component.
-Build the existing regression project to compile the host; packaging and native
-acceptance remain separate. Run only from a normal, non-elevated terminal.
+This project is a development candidate. The existing candidate installer pipeline
+now publishes it into `ModHost/` beneath the application directory, and the Games UI
+requests a shell handoff to that fixed companion. No automatic execution or elevated
+write is enabled. Build and installer/runtime acceptance remain pending. Run only
+from a normal, non-elevated Windows session. With no arguments the companion offers
+an interactive console menu for the five operations; it does not receive paths or
+mutation commands from WPF.
 
 ## Commands
 
