@@ -29,31 +29,47 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.Items.Count > 0) CmbBenchmarkDrive.SelectedIndex = 0;
         }
 
-        private async System.Threading.Tasks.Task LoadStartupAsync()
+        private bool _startupWorking;
+
+        private void SetStartupWorking(bool working)
+        {
+            _startupWorking = working;
+            BtnRefreshStartup.IsEnabled = BtnStartupDelay.IsEnabled = ListStartup.IsEnabled = !working;
+        }
+
+        private async System.Threading.Tasks.Task ReadStartupRowsAsync()
         {
             _startup.Clear();
-            var items = await SystemService.LoadStartupItemsAsync();
-            var delays = await System.Threading.Tasks.Task.Run(() => SystemService.GetStartupDelayEstimates(items));
-            foreach (var i in items)
+            TxtStartupInventory.Text = LanguageService.T("Sys_LoadingEllipsis");
+            try
             {
-                var row = new StartupRow(i);
-                if (delays.TryGetValue(i.Name, out var delay) && delay.HasValue)
+                var items = await SystemService.LoadStartupItemsAsync();
+                var delays = await System.Threading.Tasks.Task.Run(() => SystemService.GetStartupDelayEstimates(items));
+                foreach (var item in items)
                 {
-                    var seconds = delay.Value.TotalSeconds;
-                    row.DelayText = $"+{seconds:0.#}s {LanguageService.T("Sys_StartupDelaySuffix")}";
-                    // ΝΕΟ - roadmap "Startup impact, όχι μόνο πλήθος": κατηγοριοποίηση Χαμηλή/Μέτρια/
-                    // Υψηλή πάνω στο ΗΔΗ πραγματικό μετρημένο delay (GetStartupDelayEstimates, βλ. πάνω)
-                    // - καμία νέα εικασία/heuristic, μόνο ευκολότερη ανάγνωση της ίδιας πραγματικής τιμής.
-                    row.ImpactLabel = seconds < 2 ? LanguageService.T("Sys_StartupImpactLow")
-                        : seconds < 5 ? LanguageService.T("Sys_StartupImpactMedium")
-                        : LanguageService.T("Sys_StartupImpactHigh");
-                    row.ImpactColor = new SolidColorBrush(seconds < 2 ? Color.FromRgb(0x4C, 0xAF, 0x50)
-                        : seconds < 5 ? Color.FromRgb(0xFF, 0x98, 0x00)
-                        : Color.FromRgb(0xE5, 0x39, 0x35));
-                    row.ImpactColor.Freeze(); // immutable across dispatcher boundaries
+                    var row = new StartupRow(item);
+                    row.DelayText = !item.IsDisabled && delays.TryGetValue(item.Name, out var delay) && delay.HasValue
+                        ? $"+{delay.Value.TotalSeconds:0.#}s · {LanguageService.T("StartupEvidence_Timing")}"
+                        : LanguageService.T("StartupEvidence_Unknown");
+                    _startup.Add(row);
                 }
-                _startup.Add(row);
+                TxtStartupInventory.Text = $"{LanguageService.T("StartupEvidence_Run")}: {items.Count(i => !i.IsDisabled):N0} · " +
+                    $"{LanguageService.T("StartupEvidence_Parked")}: {items.Count(i => i.IsDisabled):N0}";
             }
+            catch (Exception ex)
+            {
+                _startup.Clear();
+                TxtStartupInventory.Text = UserError.Text(ex);
+                System.Diagnostics.Trace.TraceWarning("Startup inventory: " + ex.GetType().Name);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadStartupAsync()
+        {
+            if (_startupWorking) return;
+            SetStartupWorking(true);
+            try { await ReadStartupRowsAsync(); }
+            finally { SetStartupWorking(false); }
         }
 
         public sealed record PageUsageDisplay(string Path, string Usage, string Detail, double Percent, bool HasPercent);
@@ -116,6 +132,7 @@ namespace OptimizerWpf.Views
 
         private void BtnStartupDelay_Click(object sender, RoutedEventArgs e)
         {
+            if (_startupWorking) return;
             var center = new MaintenanceCenterWindow { Owner = Window.GetWindow(this) };
             center.ShowStartupTab();
             center.ShowDialog();
@@ -123,28 +140,31 @@ namespace OptimizerWpf.Views
 
         private async void ToggleStartupItem_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: StartupRow row } button) return;
-            button.IsEnabled = false;
-            bool ok = false;
+            if (sender is not ToggleButton { Tag: StartupRow row } || _startupWorking) return;
             bool requested = row.IsEnabled;
+            SetStartupWorking(true);
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Core_StartupChange"), StatusService.Part.Literal(": " + row.Item.Name));
             StatusService.Part[]? error = null;
+            bool ok = false;
             try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, requested); }
-            catch (Exception ex) { error = UserError.StatusParts(ex).ToArray(); System.Diagnostics.Trace.TraceError(ex.Message); }
-            finally { button.IsEnabled = true; }
-            // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη επιτυχίας/αποτυχίας - σε αποτυχία
-            // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
-            if (ok)
+            catch (Exception ex) { error = UserError.StatusParts(ex).ToArray(); System.Diagnostics.Trace.TraceWarning(ex.GetType().Name); }
+            finally
             {
+                try { await ReadStartupRowsAsync(); }
+                finally { SetStartupWorking(false); }
+            }
+            bool verified = _startup.Any(r => r.Item.Location == row.Item.Location &&
+                string.Equals(r.Item.Name, row.Item.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(r.Item.Command, row.Item.Command, StringComparison.Ordinal) && r.IsEnabled == requested);
+            if (ok && verified)
                 activity.EndParts(new[] { StatusService.Part.Literal(row.Item.Name),
                     StatusService.Part.Key(requested ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix") });
-            }
             else
             {
                 activity.EndParts(error ?? new[] { StatusService.Part.Literal(row.Item.Name), StatusService.Part.Key("Sys_ChangeFailedSuffix") });
-                row.IsEnabled = !requested;
-                if (!IsLoaded) return;
-                ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (IsLoaded)
+                    ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}",
+                        LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
