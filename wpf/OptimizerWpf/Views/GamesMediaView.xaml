@@ -18,13 +18,13 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Border x:Name="GameCover" Width="56" Height="82" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
+                    <Border x:Name="GameCover" Width="60" Height="84" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
                         <Grid>
                             <views:HeaderGlyphIcon x:Name="MissingCoverGlyph" Visibility="Collapsed" Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
-                    <StackPanel x:Name="GameDetails" Grid.Column="1">
+                    <StackPanel x:Name="GameDetails" Grid.Column="1" Margin="4,0,0,0">
                         <TextBlock Text="{Binding Entry.Name}" FontSize="15" Margin="0,0,0,5" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
                         <WrapPanel>
                             <CheckBox x:Name="PinGame" Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
@@ -71,11 +71,11 @@
                     <Setter TargetName="GameCardRoot" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </Trigger>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
-                    <Setter TargetName="GameCardRoot" Property="Width" Value="216"/>
+                    <Setter TargetName="GameCardRoot" Property="Width" Value="220"/>
                     <Setter TargetName="GameCardRoot" Property="Margin" Value="4"/>
                     <Setter TargetName="GameCover" Property="Grid.ColumnSpan" Value="2"/>
-                    <Setter TargetName="GameCover" Property="Width" Value="104"/>
-                    <Setter TargetName="GameCover" Property="Height" Value="144"/>
+                    <Setter TargetName="GameCover" Property="Width" Value="164"/>
+                    <Setter TargetName="GameCover" Property="Height" Value="224"/>
                     <Setter TargetName="GameCover" Property="HorizontalAlignment" Value="Center"/>
                     <Setter TargetName="GameDetails" Property="Grid.Row" Value="1"/>
                     <Setter TargetName="GameDetails" Property="Grid.Column" Value="0"/>
@@ -117,12 +117,13 @@
                     </Grid>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanGames" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
-                        <ComboBox x:Name="CmbLauncher" Grid.Column="1" Width="140" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
-                        <TextBox x:Name="TxtGameSearch" Grid.Column="2" Height="32" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanGames" MinHeight="36" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
+                        <ComboBox x:Name="CmbLauncher" Grid.Column="1" Width="140" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
+                        <TextBox x:Name="TxtGameSearch" Grid.Column="2" MinHeight="36" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
                                  ToolTip="{tr:Tr Games_SearchHint}" AutomationProperties.Name="{tr:Tr Games_SearchHint}"/>
                     </Grid>
-                    <TextBlock x:Name="TxtGamesSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ProgressBar x:Name="BarGameLibraryScan" Height="7" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_Scanning}"/>
+                    <TextBlock x:Name="TxtGamesSummary" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <!-- Πρόταση χρήστη: "GPU driver freshness banner" - διαβάζει το ΗΔΗ υπάρχον cache
                          της σάρωσης οδηγών κατασκευαστή (καρτέλα Βελτιστοποίηση), ΔΕΝ ξεκινά νέα δική
                          του (αργή, δικτυακή) σάρωση - αν ο χρήστης δεν έχει σκανάρει ποτέ εκεί, κενό. -->
@@ -134,7 +135,7 @@
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>
-                        <TextBlock x:Name="TxtGamePage" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0"/>
+                        <TextBlock x:Name="TxtGamePage" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0"/>
                         <Button x:Name="BtnGameNext" Content="›" AutomationProperties.Name="{tr:Tr Guide_Next}" Style="{StaticResource FlatButtonStyle}" Click="GameNext_Click"/>
                     </StackPanel>
                 </StackPanel>
