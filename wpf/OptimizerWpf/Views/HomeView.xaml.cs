@@ -111,25 +111,40 @@ namespace OptimizerWpf.Views
         private static readonly HomeNativeReadSlot<(long Topology, string Drive), (long Total, long Free)?> DiskCapacity =
             new(static key => ReadDiskCapacity(key.Drive));
 
-        // Reflow only the existing four hardware cards; sensor bindings and data sources are untouched.
-        private void HardwareCards_SizeChanged(object sender, System.Windows.SizeChangedEventArgs e)
+        // Responsive layout reuses the same card instances, bindings and sensor subscriptions.
+        internal static int HardwareColumnsFor(double width) =>
+            !double.IsFinite(width) || width < 420 ? 1 : width < 840 ? 2 : 4;
+
+        internal static void ReflowHardwareCards(Grid grid, double width)
         {
-            if (sender is not System.Windows.Controls.Grid grid || grid.Children.Count != 4 ||
-                grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 3 || e.NewSize.Width <= 0) return;
-            bool compact = e.NewSize.Width < 840;
-            var star = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star);
-            var zero = new System.Windows.GridLength(0);
-            var gap = new System.Windows.GridLength(12);
-            grid.ColumnDefinitions[4].Width = compact ? zero : star;
-            grid.ColumnDefinitions[5].Width = compact ? zero : gap;
-            grid.ColumnDefinitions[6].Width = compact ? zero : star;
-            grid.RowDefinitions[1].Height = compact ? gap : zero;
-            grid.RowDefinitions[2].Height = compact ? System.Windows.GridLength.Auto : zero;
-            // XAML order: CPU, RAM, Disk, GPU. Preserve the visible CPU/GPU/RAM/Disk sequence.
-            System.Windows.Controls.Grid.SetColumn(grid.Children[1], compact ? 0 : 4);
-            System.Windows.Controls.Grid.SetRow(grid.Children[1], compact ? 2 : 0);
-            System.Windows.Controls.Grid.SetColumn(grid.Children[2], compact ? 2 : 6);
-            System.Windows.Controls.Grid.SetRow(grid.Children[2], compact ? 2 : 0);
+            if (!double.IsFinite(width) || width <= 0 || grid.Children.Count != 4 ||
+                grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 7) return;
+            int columns = HardwareColumnsFor(width);
+            int rows = 4 / columns;
+            var star = new GridLength(1, GridUnitType.Star);
+            var zero = new GridLength(0);
+            var gap = new GridLength(12);
+            for (int i = 0; i < 7; i++)
+            {
+                var column = i >= columns * 2 - 1 ? zero : i % 2 == 0 ? star : gap;
+                var row = i >= rows * 2 - 1 ? zero : i % 2 == 0 ? GridLength.Auto : gap;
+                if (grid.ColumnDefinitions[i].Width != column) grid.ColumnDefinitions[i].Width = column;
+                if (grid.RowDefinitions[i].Height != row) grid.RowDefinitions[i].Height = row;
+            }
+            // XAML order: CPU, RAM, Disk, GPU. Visual order: CPU, GPU, RAM, Disk.
+            int[] visualOrder = { 0, 3, 1, 2 };
+            for (int i = 0; i < visualOrder.Length; i++)
+            {
+                var card = grid.Children[visualOrder[i]];
+                int column = (i % columns) * 2, row = (i / columns) * 2;
+                if (Grid.GetColumn(card) != column) Grid.SetColumn(card, column);
+                if (Grid.GetRow(card) != row) Grid.SetRow(card, row);
+            }
+        }
+
+        private void HardwareCards_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (sender is Grid grid && e.WidthChanged) ReflowHardwareCards(grid, e.NewSize.Width);
         }
 
         public HomeView()
