@@ -28,7 +28,7 @@
                 <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Timeline_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Click="BtnTimeline_Click"/>
                 <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr ActionLog_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Click="BtnActivity_Click"/>
             </WrapPanel>
-            <ProgressBar x:Name="BarReportsProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Reports_Title}"/>
+            <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarReportsProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Reports_Title}"/>
             <TextBlock x:Name="TxtReportsStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
         </StackPanel>
     </Border>

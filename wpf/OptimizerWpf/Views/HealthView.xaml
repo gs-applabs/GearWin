@@ -88,7 +88,7 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_DotNetDesc}" Style="{StaticResource SubTextStyle}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap"/>
                     </Grid>
 
-                    <ProgressBar x:Name="BarHealthToolsProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_Tools}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarHealthToolsProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_Tools}"/>
                     <TextBlock x:Name="TxtHealthToolsStatus" Style="{StaticResource SubTextStyle}" Margin="0,10,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelHealthTool" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" Click="BtnCancelHealthTool_Click"/>
                 </StackPanel>
@@ -110,14 +110,14 @@
                     <TextBlock Text="{tr:Tr Health_RegCleanerDesc}"
                                Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <WrapPanel Margin="0,0,0,10">
-                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnRegCleanScan" Content="{tr:Tr Health_ScanRegistry}" Style="{StaticResource AccentButtonStyle}" Width="220" MinHeight="40" Margin="0,0,10,6" Click="BtnRegCleanScan_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRegCleanDelete" Content="{tr:Tr Health_DeleteSelected}" Style="{StaticResource FlatButtonStyle}" Width="220" MinHeight="40" Click="BtnRegCleanDelete_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnRegCleanScan" Content="{tr:Tr Health_ScanRegistry}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" MinHeight="40" Margin="0,0,10,6" Click="BtnRegCleanScan_Click"/>
+                        <Button Margin="0,0,0,6" views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRegCleanDelete" Content="{tr:Tr Health_DeleteSelected}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="40" Click="BtnRegCleanDelete_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarRegistryProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_RegistryCleaner}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarRegistryProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_RegistryCleaner}"/>
                     <TextBlock x:Name="TxtRegCleanStatus" Text="{tr:Tr Health_RegCleanPrompt}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock x:Name="TxtRegistrySummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <ProgressBar x:Name="BarRegistryEligible" Minimum="0" Maximum="100" Height="6" Visibility="Collapsed" Margin="0,0,0,10" AutomationProperties.Name="{tr:Tr Health_RegistryCleaner}"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MinHeight="60" MaxHeight="240" Padding="4">
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarRegistryEligible" Minimum="0" Maximum="100" Height="6" Visibility="Collapsed" Margin="0,0,0,10" AutomationProperties.Name="{tr:Tr Health_RegistryCleaner}"/>
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MinHeight="60" MaxHeight="240" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListRegFindings">
                                 <ItemsControl.ItemTemplate>
@@ -156,12 +156,12 @@
                     <TextBlock Text="{tr:Tr Health_RegBackupHistoryDesc}"
                                Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                     <WrapPanel Margin="0,0,0,10">
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshRegBackups" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="150" MinHeight="40" Margin="0,0,10,6" Click="BtnRefreshRegBackups_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnOpenRegBackupFolder" Content="{tr:Tr Health_OpenBackupFolder}" Style="{StaticResource FlatButtonStyle}" Width="220" MinHeight="40" Click="BtnOpenRegBackupFolder_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshRegBackups" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="40" Margin="0,0,10,6" Click="BtnRefreshRegBackups_Click"/>
+                        <Button Margin="0,0,0,6" views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnOpenRegBackupFolder" Content="{tr:Tr Health_OpenBackupFolder}" Style="{StaticResource FlatButtonStyle}" MinWidth="220" MinHeight="40" Click="BtnOpenRegBackupFolder_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarRegistryBackupProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_RegBackupHistory}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarRegistryBackupProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_RegBackupHistory}"/>
                     <TextBlock x:Name="TxtRegBackupStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MinHeight="60" MaxHeight="240" Padding="4">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" MinHeight="60" MaxHeight="240" Padding="4">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ItemsControl x:Name="ListRegBackups">
                                 <ItemsControl.ItemTemplate>
@@ -211,7 +211,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <ProgressBar x:Name="BarBrowserProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_BrowserCache}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarBrowserProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_BrowserCache}"/>
                     <TextBlock x:Name="TxtBrowserCacheStatus" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </Border>
@@ -225,16 +225,16 @@
                         <TextBlock Grid.Column="1" Text="{tr:Tr Health_WinRE}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr Health_WinREDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
-                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="12" Margin="0,0,0,10">
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,10">
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <TextBlock x:Name="WinREStateMark" Text="—" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,0"/>
                             <TextBlock x:Name="TxtWinREStatus" Grid.Column="1" Text="{tr:Tr Health_WinREStatusUnknown}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                         </Grid>
                     </Border>
-                    <ProgressBar x:Name="BarWinREProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_WinRE}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarWinREProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Health_WinRE}"/>
                     <WrapPanel>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Health_RefreshStatus}" Style="{StaticResource FlatButtonStyle}" Width="200" MinHeight="40" Margin="0,0,10,6" Click="BtnWinRERefresh_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Health_EnableWinRE}" Style="{StaticResource AccentButtonStyle}" Width="200" MinHeight="40" Click="BtnWinREEnable_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Health_RefreshStatus}" Style="{StaticResource FlatButtonStyle}" MinWidth="200" MinHeight="40" Margin="0,0,10,6" Click="BtnWinRERefresh_Click"/>
+                        <Button Margin="0,0,0,6" views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Health_EnableWinRE}" Style="{StaticResource AccentButtonStyle}" MinWidth="200" MinHeight="40" Click="BtnWinREEnable_Click"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -256,7 +256,7 @@
                     <ItemsControl x:Name="ListDiskTrend">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="12" Margin="0,0,0,8">
+                                <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,8">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Drive}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                                         <ItemsControl ItemsSource="{Binding Entries}">
@@ -277,7 +277,7 @@
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                                                 <TextBlock Text="{Binding Capacity}" Foreground="{DynamicResource TextBrush}" TextAlignment="Right" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"/>
-                                                                <ProgressBar Value="{Binding FreePercent}" Visibility="{Binding RailVisibility}" Minimum="0" Maximum="100" Height="6" Margin="0,6,0,0" AutomationProperties.Name="{Binding Capacity}"/>
+                                                                <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Value="{Binding FreePercent}" Visibility="{Binding RailVisibility}" Minimum="0" Maximum="100" Height="6" Margin="0,6,0,0" AutomationProperties.Name="{Binding Capacity}"/>
                                                             </StackPanel>
                                                         </Grid>
                                                     </Border>

@@ -29,7 +29,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,10,8" Click="BtnRefreshRestorePoints_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr System_OpenProtectionSettings}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Margin="0,0,0,8" Click="BtnOpenProtectionSettings_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarRestoreProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr System_RestorePoints}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarRestoreProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr System_RestorePoints}"/>
                     <TextBlock x:Name="TxtRestorePointsStatus" AutomationProperties.LiveSetting="Polite" Text="" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListRestorePoints">
                         <ItemsControl.ItemTemplate>
@@ -77,7 +77,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Recovery_WinReStatus}" ToolTip="{tr:Tr Recovery_WinReStatusTip}"
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnCheckWindowsRe_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarImageBackupProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarImageBackupProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Backup_Title}"/>
                     <TextBlock x:Name="TxtBackupStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ItemsControl x:Name="ListBackupVersions">
                         <ItemsControl.ItemTemplate>
@@ -130,7 +130,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Upload" x:Name="BtnEditorImport" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorImport_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BtnEditorRestore" Content="{tr:Tr Editor_RestoreButton}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,8" Click="EditorRestore_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarTransferActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Transfer_Check}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarTransferActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Transfer_Check}"/>
                     <TextBlock x:Name="TxtTransferStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TxtAppsExportStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock x:Name="TxtMigrationPlanHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,8"/>
@@ -140,7 +140,7 @@
                     </WrapPanel>
                     <CheckBox x:Name="ChkCompareDestination" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ChkVerifyLocalWindows" Margin="0,0,0,8"/>
-                    <ProgressBar x:Name="BarMigrationActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Mig_InstallSelected}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarMigrationActivity" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Mig_InstallSelected}"/>
                     <TextBlock x:Name="TxtMigrationPlanStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     <ListBox x:Name="ListMigrationPreview" MaxHeight="220" Margin="0,8,0,0" Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
