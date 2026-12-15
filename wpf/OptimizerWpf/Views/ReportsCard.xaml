@@ -16,19 +16,20 @@
             </Grid>
             <TextBlock Text="{tr:Tr Reports_Desc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10" TextWrapping="Wrap"/>
             <WrapPanel>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSummaryTxt" Content="{tr:Tr Reports_SystemSummaryTxt}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnSummaryTxt_Click"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSummaryPdf" Content="{tr:Tr Reports_SystemSummaryPdf}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnSummaryPdf_Click"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDiagZip" Content="{tr:Tr Reports_Diagnostics}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnDiagZip_Click"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnBattery" Content="{tr:Tr Reports_Battery}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnBattery_Click"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSystemInfo" Content="{tr:Tr Reports_SystemInfo}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnSystemInfo_Click"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnProblem" Content="{tr:Tr Reports_ProblemBundle}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,10" Click="BtnProblem_Click" ToolTip="{tr:Tr Reports_ProblemBundleTip}"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSummaryTxt" Content="{tr:Tr Reports_SystemSummaryTxt}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnSummaryTxt_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSummaryPdf" Content="{tr:Tr Reports_SystemSummaryPdf}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnSummaryPdf_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDiagZip" Content="{tr:Tr Reports_Diagnostics}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnDiagZip_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnBattery" Content="{tr:Tr Reports_Battery}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnBattery_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSystemInfo" Content="{tr:Tr Reports_SystemInfo}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnSystemInfo_Click"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnProblem" Content="{tr:Tr Reports_ProblemBundle}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" MinHeight="36" Margin="0,0,10,10" Click="BtnProblem_Click" ToolTip="{tr:Tr Reports_ProblemBundleTip}"/>
             </WrapPanel>
             <Separator Margin="0,2,0,10"/>
             <WrapPanel>
                 <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Timeline_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Click="BtnTimeline_Click"/>
                 <Button views:HeaderGlyphIcon.ActionKind="Clock" Content="{tr:Tr ActionLog_Title}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Click="BtnActivity_Click"/>
             </WrapPanel>
-            <TextBlock x:Name="TxtReportsStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+            <ProgressBar x:Name="BarReportsProgress" Height="7" Visibility="Collapsed" Margin="0,6,0,8" AutomationProperties.Name="{tr:Tr Reports_Title}"/>
+            <TextBlock x:Name="TxtReportsStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
         </StackPanel>
     </Border>
 </UserControl>
