@@ -985,6 +985,13 @@ namespace OptimizerWpf.Views
     public class ServiceRowVm : INotifyPropertyChanged
     {
         public ServiceRow Service { get; }
+        public string ServiceEvidence => string.Join(" · ", new[]
+        {
+            string.IsNullOrWhiteSpace(Service.StartMode) ? LanguageService.T("Opt_Unknown") : Service.StartMode,
+            string.IsNullOrWhiteSpace(Service.RuntimeState) ? LanguageService.T("Opt_Unknown") : Service.RuntimeState,
+            Service.ProcessId is uint pid ? $"PID {pid}" : "",
+            Service.DelayedAutoStart == true ? "DelayedAutoStart" : ""
+        }.Where(s => s.Length > 0));
         private bool _isAutomatic;
         public bool IsAutomatic { get => _isAutomatic; set { _isAutomatic = value; PropertyChanged?.Invoke(this, new(nameof(IsAutomatic))); } }
         public ServiceRowVm(ServiceRow service) { Service = service; _isAutomatic = service.StartMode is "Auto" or "Automatic"; }
