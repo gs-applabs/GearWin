@@ -14,24 +14,27 @@ internal static class ModLifecycleReceipt
 {
     internal const int MaxReceiptBytes = 8 * 1024 * 1024;
     internal sealed record Receipt(int Schema, string ProviderKey, string GameRoot, string ActiveRoot,
-        string DisabledRoot, string PackageName, ModInstallTransaction.FileEvidence[] Files);
+        string DisabledRoot, string PackageName, ModInstallTransaction.FileEvidence[] Files)
+    {
+        public ModVersionPolicy.DeclaredVersion? DeclaredVersion { get; init; }
+    }
     internal enum Location { Active, Disabled, Missing, Conflict, Unavailable }
     internal sealed record Inspection(Location State, bool Matches, string Detail);
 
     internal static Receipt Create(GameEntry game, string activeRoot, string disabledRoot, string name,
-        ModInstallTransaction.PackageEvidence evidence)
+        ModInstallTransaction.PackageEvidence evidence, ModVersionPolicy.DeclaredVersion? declaredVersion = null)
     {
         var key = GameLibraryService.FavoriteKey(game) ?? throw new InvalidDataException("Invalid provider identity.");
         var receipt = new Receipt(1, key, Path.TrimEndingDirectorySeparator(Path.GetFullPath(game.InstallDir)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(activeRoot)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(disabledRoot)), name, evidence.Files.ToArray());
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(disabledRoot)), name, evidence.Files.ToArray()) { DeclaredVersion = declaredVersion };
         Validate(receipt);
         return receipt;
     }
 
     internal static void Validate(Receipt r)
     {
-        if (r.Schema != 1 || string.IsNullOrWhiteSpace(r.ProviderKey) || r.ProviderKey.Length > 270 ||
+        if (r.Schema != 1 || (r.DeclaredVersion != null && !ModVersionPolicy.IsValid(r.DeclaredVersion)) || string.IsNullOrWhiteSpace(r.ProviderKey) || r.ProviderKey.Length > 270 ||
             r.ProviderKey.Any(char.IsControl) ||
             string.IsNullOrWhiteSpace(r.GameRoot) || string.IsNullOrWhiteSpace(r.ActiveRoot) ||
             string.IsNullOrWhiteSpace(r.DisabledRoot) ||
@@ -242,7 +245,8 @@ internal static class ModLifecycleReceipt
     // Record before any publication so interruption leaves a recoverable missing
     // or active receipt. All three roots require independent host/user approval.
     internal static RegisteredInstall InstallRegistered(GameEntry game, string approvedActive, string approvedDisabled,
-        string approvedRegistry, string name, string zipPath, CancellationToken ct = default)
+        string approvedRegistry, string name, string zipPath, CancellationToken ct = default,
+        ModVersionPolicy.DeclaredVersion? declaredVersion = null)
     {
         if (!ModInstallTransaction.IsNonAdminWindowsUser())
             throw new UnauthorizedAccessException("Mod writes require a non-administrator Windows process.");
@@ -252,7 +256,7 @@ internal static class ModLifecycleReceipt
         ModInstallTransaction.PackageEvidence evidence;
         using (var input = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
             evidence = ModInstallTransaction.ReadPayloads(input, ct: ct);
-        var receipt = Create(game, approvedActive, approvedDisabled, name, evidence);
+        var receipt = Create(game, approvedActive, approvedDisabled, name, evidence, declaredVersion);
         if (Inspect(game, approvedActive, approvedDisabled, receipt, ct).State != Location.Missing)
             throw new IOException("Package destination is not available.");
         ct.ThrowIfCancellationRequested();
