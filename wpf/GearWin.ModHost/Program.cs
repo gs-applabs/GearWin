@@ -3,6 +3,21 @@ using OptimizerWpf.Services;
 
 // Experimental interactive lifecycle commands. No shell invocation, IPC,
 // elevated writes, unattended approval or permanent deletion.
+bool interactive = args.Length == 0;
+if (interactive)
+{
+    if (Console.IsInputRedirected || Console.IsOutputRedirected || Console.IsErrorRedirected) return 2;
+    if (!ModInstallTransaction.IsNonAdminWindowsUser())
+    {
+        Console.Error.WriteLine("Open GearWin.ModHost from a normal, non-administrator Windows session.");
+        Console.WriteLine("Press Enter to exit.");
+        Console.ReadLine();
+        return 3;
+    }
+    var selected = ReadInteractiveCommand();
+    if (selected == null) return 5;
+    args = selected;
+}
 if (!(args.Length == 8 && args[0] is "verify" or "disable" or "restore") &&
     !(args.Length == 9 && args[0] is "download" or "install"))
 {
@@ -94,6 +109,52 @@ catch (Exception ex)
     // Do not echo arbitrary receipt fields, file contents or untrusted paths.
     Console.Error.WriteLine("Operation unavailable: " + ex.GetType().Name);
     return 4;
+}
+finally
+{
+    if (interactive && !cancellation.IsCancellationRequested)
+    {
+        Console.WriteLine("Press Enter to close the ModHost.");
+        Console.ReadLine();
+    }
+}
+
+static string[]? ReadInteractiveCommand()
+{
+    Console.WriteLine("GearWin ModHost — experimental");
+    Console.WriteLine("1  Verify receipt");
+    Console.WriteLine("2  Download verified ZIP to cache");
+    Console.WriteLine("3  Install isolated ZIP");
+    Console.WriteLine("4  Disable registered mod");
+    Console.WriteLine("5  Restore registered mod");
+    Console.WriteLine("0  Exit");
+    Console.Write("Select: ");
+    string? action = Console.ReadLine() switch
+    {
+        "1" => "verify", "2" => "download", "3" => "install",
+        "4" => "disable", "5" => "restore", _ => null
+    };
+    if (action == null) return null;
+    string[] labels = action == "download"
+        ? new[] { "Approved HTTPS host", "Package HTTPS URL", "Expected SHA-256", "Expected bytes",
+            "Existing cache directory", "Game directory", "Package ID", "Package version" }
+        : action == "install"
+            ? new[] { "Provider (Steam/Epic/EA/GOG/Ubisoft/Xbox)", "Game ID", "Game directory",
+                "Existing active mod directory", "Existing disabled mod directory", "Existing separate registry directory",
+                "Package name", "Local ZIP path" }
+            : new[] { "Provider (Steam/Epic/EA/GOG/Ubisoft/Xbox)", "Game ID", "Game directory",
+                "Existing active mod directory", "Existing disabled mod directory", "Existing separate registry directory",
+                "Receipt ID (32 hex characters)" };
+    Console.WriteLine("Enter the requested values independently; no receipt-supplied paths are automatically approved.");
+    var values = new List<string> { action };
+    foreach (var label in labels)
+    {
+        Console.Write(label + " (blank cancels): ");
+        var value = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048 || value.Any(char.IsControl)) return null;
+        values.Add(value.Trim());
+    }
+    return values.ToArray();
 }
 
 static bool ConfirmMutation(string action, GameEntry game, string active, string disabled, string registry,
