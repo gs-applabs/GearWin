@@ -276,6 +276,7 @@ namespace OptimizerWpf
             Set("AccentSurfaceTextBrush", Colors.White, theme.Accent);
             Set("WarningCardTextBrush", Color.FromRgb(217, 119, 6), theme.CardBg);
             Set("DangerCardTextBrush", Color.FromRgb(229, 57, 53), theme.CardBg);
+            Set("DangerButtonTextBrush", Color.FromRgb(229, 57, 53), theme.BtnDefault);
         }
 
         internal static void ApplySkinPresentationResources(ResourceDictionary res, ThemeColors theme, SkinInfo? skin)
