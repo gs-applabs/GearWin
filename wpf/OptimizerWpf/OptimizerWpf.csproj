@@ -84,6 +84,7 @@
          OptimizerWpf.Tests project να βλέπει internal μέλη (π.χ. DriverService.IsDateNewer) χωρίς να
          χρειάζεται να γίνουν public μόνο για να είναι test-able. -->
     <InternalsVisibleTo Include="OptimizerWpf.Tests" />
+    <InternalsVisibleTo Include="GearWin.ModHost" />
   </ItemGroup>
 
   <ItemGroup>
