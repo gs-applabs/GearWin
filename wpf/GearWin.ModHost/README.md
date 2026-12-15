@@ -8,10 +8,15 @@ from a normal, non-elevated Windows session. With no arguments (or `--gui`) the 
 with five operations, path pickers, progress, cancellation, session history and a
 bounded sequential download queue. `--console` retains the interactive console
 menu. The main WPF application does not send paths or mutation commands to the
-companion. The queue retains failed/pending items only in the current session,
-accepts at most 16 items and 2 GiB declared transfer size, and never installs a
-download automatically. History is session-only. The GUI uses Windows system
-colors, not the GearWin theme engine, and Greek/English labels.
+companion. The queue accepts at most 16 items and 2 GiB declared transfer size, and never
+installs a download automatically. Explicit Save/Load checkpoint actions preserve
+pending items and the last 100 history lines in a new local JSON file (512 KiB
+limit). Import replaces the current queue only after confirmation and all download
+sources/checksums must be reconfirmed before execution. Query-bearing URLs are not
+saved; checkpoint files still contain local paths and package metadata and must be
+treated as private, untrusted input. There is no automatic replay or partial-file
+resume. The companion provides System/Light/Dark appearance options and Greek/
+English labels; it does not yet use the shared OPSIS.UI skin/motion engine.
 
 ## Commands
 
@@ -28,8 +33,8 @@ loader before any mutation. The host cannot independently certify those
 conditions. Do not use for overlay mods, base-game replacements, executable
 installers, or packages whose provenance is unknown.
 
-Install, disable and restore require direct terminal confirmation; redirected
-input/output is not accepted. The registry lock coordinates cooperating commands
+Install, disable and restore require explicit confirmation in the GUI or direct
+terminal confirmation in CLI mode; redirected console approval is not accepted. The registry lock coordinates cooperating commands
 using the same registry. No permanent deletion or existing file replacement is
 offered. A failed operation may retain a receipt and/or staged files; inspect
 the actual state before retrying. Do not automatically delete failed stages.
