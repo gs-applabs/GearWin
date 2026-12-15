@@ -124,7 +124,8 @@ namespace OptimizerWpf.Views
         {
             bool el = LanguageService.Current == "el";
             _registeredMods = result.Rows.Take(50).Select(x => new RegisteredModRow(x.Package,
-                $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}",
+                $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}" + (x.DeclaredVersion is { } v
+                    ? $" · {(el ? "Δηλωμένη έκδοση" : "Declared version")}: {v.PackageId} {v.Version}" : ""),
                 x.Duplicate ? (el ? "Σύγκρουση καταχωρίσεων" : "Receipt collision")
                     : (el ? "Μη επαληθευμένη καταχώριση" : "Unverified receipt"))).ToArray();
             string partial = result.Partial ? (el ? " · Μερική απογραφή" : " · Partial scan") : "";
