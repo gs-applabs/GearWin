@@ -96,6 +96,7 @@ try
             throw new IOException("Receipt catalog incomplete or ambiguous.");
         if (!ConfirmMutation(args[0].ToUpperInvariant(), game, args[4], args[5], registry, receipt.PackageName, null))
             return 5;
+        if (args[0] == "restore") ModVersionSwitch.RequireExclusiveActivation(game, args[4], args[5], registry, receiptId.ToString("N"), receipt, catalog, cancellation.Token);
         inspection = ModLifecycleReceipt.SetEnabled(game, args[4], args[5], receipt, args[0] == "restore", cancellation.Token);
     }
     Console.WriteLine(JsonSerializer.Serialize(new
