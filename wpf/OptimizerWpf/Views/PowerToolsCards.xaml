@@ -148,9 +148,25 @@
                     </Grid>
                     <TextBlock Text="{tr:Tr Page_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock x:Name="TxtPageFileStatus" Text="{tr:Tr Opt_Unknown}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock Text="{tr:Tr Page_UsageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,5" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtPageUsageStatus" Text="{tr:Tr Opt_Unknown}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite"/>
+                    <ItemsControl x:Name="ListPageUsage" Margin="0,0,0,10">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Path}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Usage}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,4"/>
+                                        <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="8" Visibility="{Binding HasPercent, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Usage}"/>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <StackPanel Orientation="Horizontal">
                         <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Page_Open}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,0" Click="BtnPageFileSettings_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshPageFile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRefreshPageFile" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" MinWidth="120" Click="BtnRefreshPageFile_Click"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
