@@ -1,0 +1,82 @@
+using System.Security.Principal;
+using Microsoft.Win32;
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+// Disposable GitHub-hosted Windows runner only; does nothing anywhere else. A synthetic Run entry, the real Task
+// Scheduler and the real protected checkpoint; nothing of the user's is touched.
+public class NativeStartupDelayRecoveryTests
+{
+    [Fact]
+    public async Task DelayAndRestoreKeepTheExactRegistrationThroughAConflict()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+        {
+            Console.WriteLine("Native recovery fixture needs a disposable hosted runner; NOT RUN here.");
+            return;
+        }
+
+        Assert.True(OperatingSystem.IsWindows());
+        using var identity = WindowsIdentity.GetCurrent();
+        Assert.True(new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator));
+
+        string name = "GearWinFixture-" + Guid.NewGuid().ToString("N");
+        const string raw = "\"%SystemRoot%\\System32\\cmd.exe\" /c exit 0";
+        string command = Environment.ExpandEnvironmentVariables(raw);
+        string task = StartupDelayService.BuildScopedTaskName(name, identity.User!.Value);
+        string run = SystemService.StartupMovePaths(false).Source;
+        string parked = SystemService.StartupMovePaths(true).Source;
+
+        (string? Raw, RegistryValueKind? Kind) Read(string path)
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path);
+            var value = key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+            return (value, value == null ? null : key!.GetValueKind(name));
+        }
+        void Write(string path, string value)
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(path);
+            key.SetValue(name, value, RegistryValueKind.ExpandString);
+        }
+
+        try
+        {
+            Write(run, raw);
+            var item = new StartupItem(name, command, "HKCU", false);
+
+            Assert.True(await StartupDelayService.ApplyDelayAsync(item, 90));
+            Assert.True(await TaskSchedulerService.ExistsAsync(task));
+            Assert.Null(Read(run).Raw);
+            Assert.Equal((raw, RegistryValueKind.ExpandString), Read(parked));
+            Assert.True(StartupDelayService.HasTrackedOrLegacy);
+
+            // Somebody else changed the parked entry: nothing may be restored or deleted.
+            var disabled = item with { IsDisabled = true };
+            Write(parked, raw + " changed");
+            Assert.False(await StartupDelayService.RemoveDelayAsync(disabled));
+            Assert.True(await TaskSchedulerService.ExistsAsync(task));
+            Assert.Null(Read(run).Raw);
+            Assert.True(StartupDelayService.Delays.ContainsKey(name));
+
+            Write(parked, raw);
+            Assert.True(await StartupDelayService.RemoveDelayAsync(disabled));
+            Assert.Equal((raw, RegistryValueKind.ExpandString), Read(run));
+            Assert.Null(Read(parked).Raw);
+            Assert.False(await TaskSchedulerService.ExistsAsync(task));
+            Assert.False(StartupDelayService.Delays.ContainsKey(name));
+        }
+        finally
+        {
+            // The runner is disposable; still leave no fixture behind after a failed assertion.
+            foreach (var path in new[] { run, parked })
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+                key?.DeleteValue(name, throwOnMissingValue: false);
+            }
+            if (await TaskSchedulerService.ExistsAsync(task)) await TaskSchedulerService.DeleteAsync(task);
+            AppSettingsService.Current.DelayedStartupSeconds.Remove(name);
+        }
+    }
+}
