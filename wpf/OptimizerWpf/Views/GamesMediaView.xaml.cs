@@ -230,7 +230,7 @@ namespace OptimizerWpf.Views
             UpdateSaveRecoveryLabel();
             // Games init
             CmbLauncher.Items.Add(new ComboBoxItem { Content = LanguageService.T("Games_FilterAll"), Tag = "" });
-            foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
+            foreach (var l in new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
             ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
