@@ -267,9 +267,10 @@
          κείμενο), ακατάλληλο για μια τιμή που ο χρήστης θέλει να διαβάζει εύκολα. Πλήρες TextBrush
          (όχι dim SubText) + μεγαλύτερο/έντονο μέγεθος. -->
     <Style x:Key="TempValueStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource CardTitleTextBrush}"/>
     </Style>
 
     <!-- Tab strip pill button - ToggleButton so exactly one can read as "checked"/selected via the
