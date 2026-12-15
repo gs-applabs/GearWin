@@ -83,6 +83,24 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                <Expander Header="{Binding DlcTitle}" Visibility="{Binding ShowDlcInventory, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding DlcSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <ItemsControl ItemsSource="{Binding DlcRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="8" Margin="0,0,0,4">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding AppId, StringFormat='DLC App ID: {0}'}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,3,0,4"/>
+                                                            <Button Content="{Binding OpenLabel}" Tag="{Binding}" Click="BtnDlcDepot_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Expander>
                                 <Expander Header="{Binding WorkshopTitle}" Visibility="{Binding ShowWorkshopInventory, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding WorkshopSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
