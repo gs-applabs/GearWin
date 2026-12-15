@@ -13,9 +13,10 @@ public static class VisualMotion
     public static bool GetEnabled(DependencyObject target) => (bool)target.GetValue(EnabledProperty);
     public static void SetEnabled(DependencyObject target, bool value) => target.SetValue(EnabledProperty, value);
 
-    internal static bool Allows(bool systemAnimation, bool profileAnimation) => systemAnimation && profileAnimation;
+    internal static bool Allows(bool systemAnimation, bool profileAnimation, bool highContrast = false) =>
+        systemAnimation && profileAnimation && !highContrast;
 
-    internal static bool IsAllowed => Allows(SystemParameters.ClientAreaAnimation, PerformanceProfileService.Current.AnimationsEnabled);
+    internal static bool IsAllowed => Allows(SystemParameters.ClientAreaAnimation, PerformanceProfileService.Current.AnimationsEnabled, SystemParameters.HighContrast);
 
     internal static void Attach(Application app)
     {
@@ -30,7 +31,7 @@ public static class VisualMotion
 
         void OnSystemChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) || e.PropertyName == nameof(SystemParameters.HighContrast))
                 Apply();
         }
 
