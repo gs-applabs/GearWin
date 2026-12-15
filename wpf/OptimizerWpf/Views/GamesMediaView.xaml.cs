@@ -96,6 +96,10 @@ namespace OptimizerWpf.Views
         public string ContentActionsHint => LanguageService.Current == "el"
             ? "Ανοίγει τον launcher, το κατάστημα ή τις επίσημες οδηγίες. Δεν εκτελείται αυτόματη εγκατάσταση ή αφαίρεση."
             : "Opens the launcher, store or official help. No automatic installation or removal.";
+        public string ModHostLabel => LanguageService.Current == "el" ? "Άνοιγμα ModHost (πειραματικό)" : "Open ModHost (experimental)";
+        public string ModHostHint => LanguageService.Current == "el"
+            ? "Ανεξάρτητη κονσόλα: λήψη, έλεγχος, εγκατάσταση, απενεργοποίηση και επαναφορά. Απαιτείται κανονικός χρήστης και ρητή επιβεβαίωση. Δεν εκτελείται από το GearWin ως διαχειριστής."
+            : "Separate console: download, verify, install, disable and restore. Requires a non-admin user and explicit confirmation. No elevated execution by GearWin.";
         public string ModRegistryTitle => LanguageService.Current == "el" ? "Μητρώο mods" : "Mod registry";
         public string ModRegistryButton => LanguageService.Current == "el" ? "Επιλογή φακέλου μητρώου" : "Choose receipt directory";
         public string ModRegistryHint => LanguageService.Current == "el"
@@ -749,6 +753,15 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private void BtnOpenModHost_Click(object sender, RoutedEventArgs e)
+        {
+            bool el = LanguageService.Current == "el";
+            if (!ModHostAccess.Open())
+                ThemedMessageBox.Show(el ? "Ο εγκατεστημένος ModHost δεν βρέθηκε ή δεν άνοιξε. Απαιτείται συμβατός Installer."
+                    : "Installed ModHost was not found or could not open. A compatible installer is required.",
+                    "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private async void BtnModRegistry_Click(object sender, RoutedEventArgs e)
