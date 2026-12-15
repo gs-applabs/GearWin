@@ -1,9 +1,15 @@
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
 using System.Text.Json;
 using OptimizerWpf.Services;
 
 // Experimental interactive lifecycle commands. No shell invocation, IPC,
 // elevated writes, unattended approval or permanent deletion.
-bool interactive = args.Length == 0;
+if (args.Length == 0 || (args.Length == 1 && args[0] == "--gui"))
+    return GearWin.ModHost.ModCenterWindow.Run();
+bool interactive = args.Length == 1 && args[0] == "--console";
 if (interactive)
 {
     if (Console.IsInputRedirected || Console.IsOutputRedirected || Console.IsErrorRedirected) return 2;
