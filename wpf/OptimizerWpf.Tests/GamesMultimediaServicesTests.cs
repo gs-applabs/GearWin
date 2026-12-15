@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -168,7 +169,7 @@ public class GameLibraryServiceTests
         Assert.Equal("com.epicgames.launcher://store/library", GameLibraryService.ProviderLibraryTarget(epic));
         Assert.Null(epic.UninstallTarget);
         Assert.Null(epic.VerifyTarget);
-        Assert.Null(GameLibraryService.ProviderLibraryTarget(epic with { Launcher = "GOG" }));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(epic with { Launcher = "Unknown" }));
     }
 
     [Fact]
@@ -186,7 +187,7 @@ public class GameLibraryServiceTests
         Assert.Null(entry.UninstallTarget);
         Assert.Null(entry.VerifyTarget);
         Assert.Null(GameLibraryService.SteamInstallTarget(entry));
-        Assert.Null(GameLibraryService.ProviderLibraryTarget(entry));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(entry with { Id = "" }));
         Assert.Equal("EA:ea-game-id", GameLibraryService.FavoriteKey(entry));
     }
 
@@ -229,6 +230,47 @@ public class GameLibraryServiceTests
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "mods"));
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "dlc"));
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "downloads"));
+    }
+
+    [Theory]
+    [InlineData("EA", @"Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe")]
+    [InlineData("GOG", @"GOG Galaxy\GalaxyClient.exe")]
+    [InlineData("Ubisoft", @"Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe")]
+    public void ProviderClientCandidatesAreFixedProgramFilesPaths(string provider, string relative)
+    {
+        var roots = GameLibraryService.ProviderClientCandidates(provider, @"C:\Program Files", @"C:\Program Files (x86)");
+        Assert.Equal(2, roots.Count);
+        Assert.Equal(Path.Combine(@"C:\Program Files", relative), roots[0]);
+        Assert.Equal(Path.Combine(@"C:\Program Files (x86)", relative), roots[1]);
+        Assert.Empty(GameLibraryService.ProviderClientCandidates(provider, "", "relative"));
+        Assert.Empty(GameLibraryService.ProviderClientCandidates("Unknown", @"C:\Program Files", ""));
+    }
+
+    [Fact]
+    public void XboxStoreRoutesAreNotSteamOrXboxSpecificInstallCommands()
+    {
+        var xbox = new GameEntry("Xbox", "Title", "Game", "", 0, null, false, null, null, null);
+        Assert.Equal("ms-windows-store://mylibrary", GameLibraryService.ProviderLibraryTarget(xbox));
+        Assert.Equal("ms-windows-store://downloadsandupdates", GameLibraryService.ContentManagementTarget(xbox, "store-updates"));
+        Assert.Null(GameLibraryService.SteamInstallTarget(xbox));
+        Assert.Null(GameLibraryService.ContentManagementTarget(xbox with { Launcher = "EA" }, "store-updates"));
+        Assert.Null(GameLibraryService.ProviderLibraryTarget(xbox with { Id = "" }));
+    }
+
+    [Theory]
+    [InlineData("EA", "provider-dlc-help", "https://help.ea.com/")]
+    [InlineData("GOG", "provider-dlc-help", "https://support.gog.com/")]
+    [InlineData("GOG", "provider-install-help", "https://www.gog.com/account")]
+    [InlineData("Ubisoft", "provider-dlc-help", "https://www.ubisoft.com/")]
+    [InlineData("Ubisoft", "provider-install-help", "https://www.ubisoft.com/")]
+    [InlineData("Ubisoft", "provider-remove-help", "https://www.ubisoft.com/")]
+    public void ProviderSpecificGuidanceIsScopedAndNotAnUninstallCommand(string provider, string kind, string prefix)
+    {
+        var game = new GameEntry(provider, "42", "Game", "", 0, null, false, null, null, null);
+        Assert.StartsWith(prefix, GameLibraryService.ContentManagementTarget(game, kind)!);
+        Assert.Null(GameLibraryService.ContentManagementTarget(game with { Launcher = "Epic" }, kind));
+        Assert.Null(GameLibraryService.ContentManagementTarget(game with { Id = "" }, kind));
+        Assert.Null(game.UninstallTarget);
     }
 
     [Fact]
