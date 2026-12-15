@@ -34,6 +34,7 @@
             <Grid x:Name="HardwareCardsGrid" Margin="0,0,0,16" SizeChanged="HardwareCards_SizeChanged" UseLayoutRounding="True" SnapsToDevicePixels="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
+                    <RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
