@@ -52,6 +52,7 @@ namespace OptimizerWpf.Views
         public HealthCheckWindow()
         {
             InitializeComponent();
+            BarScanProgress.ValueChanged += (_, _) => TxtScanProgress.Text = $"{ScanProgressPercent(BarScanProgress.Value, BarScanProgress.Maximum)}%";
             ThemeManager.AttachWindow(this);
             ListScanChecklist.ItemsSource = _checklist;
             ListResultCards.ItemsSource = _results;
@@ -65,6 +66,10 @@ namespace OptimizerWpf.Views
             Closed += (_, _) => { _cancelled = true; BoardScan.SetActive(BoardScanRegion.None); _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
         }
+
+        internal static int ScanProgressPercent(double completed, double maximum) =>
+            double.IsFinite(completed) && double.IsFinite(maximum) && maximum > 0
+                ? (int)Math.Clamp(Math.Floor(100 * (completed / maximum)), 0, 100) : 0;
 
         private void SetPillState(FrameworkElement pill, bool active)
         {
@@ -88,6 +93,7 @@ namespace OptimizerWpf.Views
             _thermalSnapshot = default;
             _spaceItems = Array.Empty<QuickCleanItem>();
             ClearResultCards();
+            ListCleanupReview.ItemsSource = null;
             TxtOptimizeResult.Text = "";
             _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
@@ -135,6 +141,7 @@ namespace OptimizerWpf.Views
 
             BarScanProgress.Maximum = stages.Length + 3;
             BarScanProgress.Value = 0;
+            TxtScanProgress.Text = "0%";
             for (var i = 0; i < stages.Length; i++)
             {
                 if (_cancelled) return;
@@ -269,7 +276,7 @@ namespace OptimizerWpf.Views
 
         // Read-only view of the existing execution policy. The two cleanup groups
         // remain the sole selection controls; no additional categories become eligible.
-        internal sealed record CleanupReviewRow(string Label, string Size, double Share, string Mark);
+        internal sealed record CleanupReviewRow(string Label, string Size, double Share, string Mark, Visibility ShareVisibility);
         internal sealed record CleanupReview(IReadOnlyList<CleanupReviewRow> Rows, long? Available, long? Selected);
 
         internal static CleanupReview BuildCleanupReview(IReadOnlyList<QuickCleanItem> items, bool space, bool browser, bool complete)
@@ -283,7 +290,8 @@ namespace OptimizerWpf.Views
                 i.Label,
                 i.IsComplete && i.SizeBytes >= 0 ? QuickCleanService.FormatSize(i.SizeBytes) : "—",
                 total is > 0 && allowed.Contains(i.Key) ? Math.Clamp(100.0 * i.SizeBytes / total.Value, 0, 100) : 0,
-                known && chosen.Contains(i.Key) ? "✓" : "—")).ToArray();
+                known && chosen.Contains(i.Key) ? "✓" : "—",
+                known && allowed.Contains(i.Key) ? Visibility.Visible : Visibility.Hidden)).ToArray();
             return new(rows, total, selected);
         }
 
@@ -298,6 +306,9 @@ namespace OptimizerWpf.Views
             TxtCleanupSelected.Text = review.Selected is long selected ? QuickCleanService.FormatSize(selected) : "—";
             TxtCleanupScope.Text = review.Available.HasValue ? LanguageService.T("HealthCheck_CardSpaceDesc")
                 : LanguageService.T("Check_CleanupInventoryIncomplete").Trim();
+            BarSelectedCleanup.Visibility = review.Available.HasValue && review.Selected.HasValue ? Visibility.Visible : Visibility.Hidden;
+            BarSelectedCleanup.Value = review.Available is > 0 && review.Selected is long chosen
+                ? Math.Clamp(100.0 * chosen / review.Available.Value, 0, 100) : 0;
             ListCleanupReview.ItemsSource = review.Rows;
             BtnOptimizeNow.IsEnabled = CanOptimize;
         }
