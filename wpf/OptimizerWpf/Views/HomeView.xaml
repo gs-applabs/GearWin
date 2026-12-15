@@ -402,18 +402,20 @@
                             <views:HeaderGlyphIcon Kind="Shield" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_SecurityTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Click="BtnOpenSecurityCenter_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinHeight="36" Click="BtnOpenSecurityCenter_Click"/>
                     </Grid>
-                    <TextBlock x:Name="TxtSecuritySummary" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Text="—"/>
+                    <TextBlock x:Name="TxtSecuritySummary" Style="{StaticResource SubTextStyle}" Margin="0,4,0,12" TextWrapping="Wrap" Text="—"/>
                     <ItemsControl x:Name="ListSecurity">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot, Mode=OneTime}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Label, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding Detail, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot, Mode=OneTime}" VerticalAlignment="Top" Margin="0,5,8,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Label, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Detail, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                 </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
