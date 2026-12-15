@@ -12,7 +12,14 @@ using Microsoft.Win32;
 namespace OptimizerWpf.Services
 {
     public record StartupItem(string Name, string Command, string Location, bool IsDisabled);
-    public record ProcessRow(int Pid, string Name, double WorkingSetMb, bool IsCritical);
+    public record ProcessRow(int Pid, string Name, double WorkingSetMb, bool IsCritical)
+    {
+        public int? SessionId { get; init; }
+        public DateTime? StartedUtc { get; init; }
+        public double? PrivateMemoryMb { get; init; }
+        public TimeSpan? CpuTime { get; init; }
+        public bool CanTerminate { get; init; }
+    }
     public record FileGroup(string Label, IReadOnlyList<(string Path, double SizeMb)> Files);
     public record RestorePointInfo(int SequenceNumber, string Description, DateTime CreationTime);
     public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode)
@@ -285,6 +292,8 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<ProcessRow> ReadProcesses()
         {
             var rows = new List<ProcessRow>();
+            using var self = Process.GetCurrentProcess();
+            int currentSession = self.SessionId;
             var all = Process.GetProcesses();
             try
             {
@@ -295,7 +304,17 @@ namespace OptimizerWpf.Services
                     try
                     {
                         var name = p.ProcessName;
-                        rows.Add(new ProcessRow(p.Id, name, Math.Round(ws / 1024.0 / 1024.0, 1), CriticalProcessNames.Contains(name)));
+                        int? session = ReadProcessValue(() => p.SessionId);
+                        DateTime? started = ReadProcessValue(() => p.StartTime.ToUniversalTime());
+                        long? privateBytes = ReadProcessValue(() => p.PrivateMemorySize64);
+                        bool critical = CriticalProcessNames.Contains(name) || p.Id == Environment.ProcessId || session == 0;
+                        rows.Add(new ProcessRow(p.Id, name, Math.Round(ws / 1024.0 / 1024.0, 1), critical)
+                        {
+                            SessionId = session, StartedUtc = started,
+                            PrivateMemoryMb = privateBytes.HasValue ? Math.Round(privateBytes.Value / 1048576d, 1) : null,
+                            CpuTime = ReadProcessValue(() => p.TotalProcessorTime),
+                            CanTerminate = !critical && session.HasValue && started.HasValue && session == currentSession
+                        });
                     }
                     catch (InvalidOperationException) { /* process exited during snapshot */ }
                     catch (System.ComponentModel.Win32Exception) { /* process inaccessible */ }
@@ -306,6 +325,37 @@ namespace OptimizerWpf.Services
             {
                 foreach (var p in all) { try { p.Dispose(); } catch { } }
             }
+        }
+
+        private static T? ReadProcessValue<T>(Func<T> read) where T : struct
+        {
+            try { return read(); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            { return null; }
+        }
+
+        internal static bool MatchesProcessIdentity(ProcessRow expected, int pid, string name, int session, DateTime startedUtc, int ownSession)
+            => expected.CanTerminate && !expected.IsCritical && expected.Pid == pid &&
+               pid > 0 && pid != Environment.ProcessId && !CriticalProcessNames.Contains(name) &&
+               string.Equals(expected.Name, name, StringComparison.OrdinalIgnoreCase) &&
+               session != 0 && session == ownSession && expected.SessionId == session && expected.StartedUtc == startedUtc;
+
+        // Keep the process handle open across identity verification and the
+        // existing explicit termination action; a stale PID is not sufficient.
+        internal static bool TerminateObservedProcess(ProcessRow expected)
+        {
+            if (!expected.CanTerminate || expected.IsCritical || !expected.StartedUtc.HasValue) return false;
+            try
+            {
+                using var self = Process.GetCurrentProcess();
+                using var target = Process.GetProcessById(expected.Pid);
+                _ = target.Handle;
+                if (target.HasExited || !MatchesProcessIdentity(expected, target.Id, target.ProcessName,
+                    target.SessionId, target.StartTime.ToUniversalTime(), self.SessionId)) return false;
+                target.Kill();
+                return target.WaitForExit(3000);
+            }
+            catch { return false; }
         }
 
         private static long SafeWorkingSet(Process p) { try { return p.WorkingSet64; } catch { return 0; } }
