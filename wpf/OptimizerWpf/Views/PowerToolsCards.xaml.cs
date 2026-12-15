@@ -268,37 +268,68 @@ namespace OptimizerWpf.Views
             if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
+        private System.Threading.CancellationTokenSource? _benchmarkWork;
+
+        private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            _benchmarkWork?.Cancel();
+            BtnCancelBenchmark.IsEnabled = false;
+        }
+
         private async void BtnStartBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
-            BtnStartBenchmark.IsEnabled = false;
-            TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
+            if (_benchmarkWork != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
+            using var work = new System.Threading.CancellationTokenSource();
+            _benchmarkWork = work;
+            BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
+            BtnCancelBenchmark.IsEnabled = true;
+            TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+            BarBenchmark.Value = 0;
+            BarBenchmark.IsIndeterminate = true;
+            TxtBenchmarkPhase.Text = LanguageService.T("System_Benchmark");
+            TxtBenchmarkBytes.Text = "";
             using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_BenchmarkRunningPrefix"), StatusService.Part.Literal(drive), StatusService.Part.Literal("..."));
-            // Keep the button and status consistent even if native admission fails.
+            var progress = new Progress<BenchmarkProgress>(p =>
+            {
+                if (!ReferenceEquals(_benchmarkWork, work) || work.IsCancellationRequested || !IsLoaded) return;
+                BarBenchmark.IsIndeterminate = p.Phase == BenchmarkPhase.Flush;
+                BarBenchmark.Value = Math.Min(99.9, p.Percent);
+                TxtBenchmarkPhase.Text = LanguageService.T(p.Phase == BenchmarkPhase.Read ? "System_Read" : "System_Write");
+                TxtBenchmarkBytes.Text = $"{p.Bytes / 1048576d:N0} / {p.Total / 1048576d:N0} MiB";
+            });
             try
             {
-            var result = await SystemService.RunBenchmarkAsync(drive);
-            if (result.Error != null)
-            {
-                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
-                busy.EndKey("Err_Disk");
-                ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                var result = await SystemService.RunBenchmarkAsync(drive, progress, work.Token);
+                if (result.Error != null)
+                {
+                    TxtBenchmarkPhase.Text = LanguageService.T("Err_Disk");
+                    busy.EndKey("Err_Disk");
+                    if (IsLoaded) ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
+                TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
+                BarBenchmark.Value = 100;
+                TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed");
+                busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
-            TxtBenchWrite.Text = $"{result.WriteMbps} MB/s";
-            TxtBenchRead.Text = $"{result.ReadMbps} MB/s";
-            busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
+            catch (OperationCanceledException)
+            {
+                TxtBenchmarkPhase.Text = LanguageService.T("Err_Cancelled");
+                busy.EndKey("Err_Cancelled");
             }
             catch (Exception ex)
             {
                 busy.EndParts(UserError.StatusParts(ex));
-                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
-                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                TxtBenchmarkPhase.Text = UserError.Text(ex);
+                if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
-                BtnStartBenchmark.IsEnabled = true;
-
+                _benchmarkWork = null;
+                BarBenchmark.IsIndeterminate = false;
+                BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
+                BtnCancelBenchmark.IsEnabled = false;
             }
         }
 
@@ -320,6 +351,7 @@ namespace OptimizerWpf.Views
         public PowerToolsCards()
         {
             InitializeComponent();
+            Unloaded += (_, _) => _benchmarkWork?.Cancel();
             TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
             BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;
