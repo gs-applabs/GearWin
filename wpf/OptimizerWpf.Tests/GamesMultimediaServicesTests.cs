@@ -246,6 +246,29 @@ public class GameLibraryServiceTests
         Assert.Empty(GameLibraryService.ProviderClientCandidates("Unknown", @"C:\Program Files", ""));
     }
 
+    [Theory]
+    [InlineData("Steam", "steam://open/games")]
+    [InlineData("Epic", "com.epicgames.launcher://store/library")]
+    [InlineData("Xbox", "ms-windows-store://mylibrary")]
+    public void ProviderHubSupportsFixedRoutesWithoutInstalledGame(string provider, string target)
+    {
+        Assert.Equal(target, GameLibraryService.ResolveProviderHub(provider, "", "", _ => false));
+    }
+
+    [Theory]
+    [InlineData("EA")]
+    [InlineData("GOG")]
+    [InlineData("Ubisoft")]
+    public void ProviderHubRequiresAnAdmittedLocalClientCandidate(string provider)
+    {
+        const string pf = @"C:\Program Files";
+        const string x86 = @"C:\Program Files (x86)";
+        var expected = GameLibraryService.ProviderClientCandidates(provider, pf, x86)[1];
+        Assert.Equal(expected, GameLibraryService.ResolveProviderHub(provider, pf, x86, p => p == expected));
+        Assert.Null(GameLibraryService.ResolveProviderHub(provider, pf, x86, _ => false));
+        Assert.Null(GameLibraryService.ResolveProviderHub("Unknown", pf, x86, _ => true));
+    }
+
     [Fact]
     public void XboxStoreRoutesAreNotSteamOrXboxSpecificInstallCommands()
     {
