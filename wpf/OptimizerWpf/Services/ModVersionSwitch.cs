@@ -36,6 +36,28 @@ internal static class ModVersionSwitch
             !Guid.TryParseExact(candidateId, "N", out var to) || from == to)
             throw new InvalidDataException("Two distinct receipt IDs required.");
         using var guard = ModLifecycleReceipt.AcquireRegistryLock(registry, game.InstallDir);
+        ModSwitchJournal.RequireClear(registry);
+        var (current, candidate) = LoadPair(game, registry, from, to, ct);
+        var a = ModLifecycleReceipt.Inspect(game, active, disabled, current, ct);
+        var b = ModLifecycleReceipt.Inspect(game, active, disabled, candidate, ct);
+        if (!a.Matches || a.State != ModLifecycleReceipt.Location.Active ||
+            !b.Matches || b.State != ModLifecycleReceipt.Location.Disabled)
+            throw new IOException("Expected a verified active version and a verified disabled candidate.");
+        ct.ThrowIfCancellationRequested();
+        var intent = ModSwitchJournal.Create(from, to, current, candidate);
+        ModSwitchJournal.Write(registry, intent);
+        var outcome = MovePair(game, active, disabled, current, candidate);
+        if (outcome.State != "RecoveryRequired")
+        {
+            try { ModSwitchJournal.Archive(registry, intent); }
+            catch { return new("RecoveryRequired", false); }
+        }
+        return outcome;
+    }
+
+    private static (ModLifecycleReceipt.Receipt Current, ModLifecycleReceipt.Receipt Candidate)
+        LoadPair(GameEntry game, string registry, Guid from, Guid to, CancellationToken ct)
+    {
         var catalog = ModRegistryCatalog.ReadCatalog(game, registry, ct);
         if (catalog.Partial || catalog.Rejected != 0 || catalog.Rows.Any(r => r.Duplicate))
             throw new IOException("Registry incomplete or ambiguous.");
@@ -48,12 +70,62 @@ internal static class ModVersionSwitch
         // Refuse ambiguous third versions rather than guess which one the loader uses.
         if (catalog.Rows.Count(r => r.DeclaredVersion?.PackageId == current.DeclaredVersion!.PackageId) != 2)
             throw new IOException("Expected exactly two registered versions.");
-        var a = ModLifecycleReceipt.Inspect(game, active, disabled, current, ct);
-        var b = ModLifecycleReceipt.Inspect(game, active, disabled, candidate, ct);
-        if (!a.Matches || a.State != ModLifecycleReceipt.Location.Active ||
-            !b.Matches || b.State != ModLifecycleReceipt.Location.Disabled)
-            throw new IOException("Expected a verified active version and a verified disabled candidate.");
+        return (current, candidate);
+    }
+
+    internal enum Recovery { Ambiguous, OldActive, NewActive, BothDisabled }
+
+    internal static Recovery Classify(ModLifecycleReceipt.Inspection oldState, ModLifecycleReceipt.Inspection newState)
+    {
+        if (!oldState.Matches || !newState.Matches) return Recovery.Ambiguous;
+        return (oldState.State, newState.State) switch
+        {
+            (ModLifecycleReceipt.Location.Active, ModLifecycleReceipt.Location.Disabled) => Recovery.OldActive,
+            (ModLifecycleReceipt.Location.Disabled, ModLifecycleReceipt.Location.Active) => Recovery.NewActive,
+            (ModLifecycleReceipt.Location.Disabled, ModLifecycleReceipt.Location.Disabled) => Recovery.BothDisabled,
+            _ => Recovery.Ambiguous
+        };
+    }
+
+    // Explicit recovery only. Never trust a journal as approval and never
+    // restore while a candidate remains active or its state cannot be verified.
+    internal static Outcome Recover(GameEntry game, string active, string disabled, string registry,
+        string currentId, string candidateId, CancellationToken ct = default)
+    {
+        if (!ModInstallTransaction.IsNonAdminWindowsUser())
+            throw new UnauthorizedAccessException("Non-admin process required.");
+        if (!Guid.TryParseExact(currentId, "N", out var from) ||
+            !Guid.TryParseExact(candidateId, "N", out var to) || from == to)
+            throw new InvalidDataException("Two distinct receipt IDs required.");
+        using var guard = ModLifecycleReceipt.AcquireRegistryLock(registry, game.InstallDir);
+        var intent = ModSwitchJournal.Read(registry);
+        if (intent.From != from || intent.To != to) throw new IOException("Receipt IDs do not match pending intent.");
+        var (current, candidate) = LoadPair(game, registry, from, to, ct);
+        if (!ModSwitchJournal.Matches(intent, current, candidate))
+            throw new IOException("Receipt evidence changed since switch began.");
+        var state = Classify(ModLifecycleReceipt.Inspect(game, active, disabled, current, ct),
+            ModLifecycleReceipt.Inspect(game, active, disabled, candidate, ct));
         ct.ThrowIfCancellationRequested();
+        if (state == Recovery.Ambiguous) return new("RecoveryRequired", false);
+        if (state == Recovery.BothDisabled)
+        {
+            try
+            {
+                var restored = ModLifecycleReceipt.SetEnabled(game, active, disabled, current, true, CancellationToken.None);
+                if (!restored.Matches || restored.State != ModLifecycleReceipt.Location.Active)
+                    return new("RecoveryRequired", false);
+            }
+            catch { return new("RecoveryRequired", false); }
+            state = Recovery.OldActive;
+        }
+        try { ModSwitchJournal.Archive(registry, intent); }
+        catch { return new("RecoveryRequired", false); }
+        return new(state == Recovery.NewActive ? "RecoveredNewActive" : "RecoveredOldActive", true);
+    }
+
+    private static Outcome MovePair(GameEntry game, string active, string disabled,
+        ModLifecycleReceipt.Receipt current, ModLifecycleReceipt.Receipt candidate)
+    {
         // After the first move, finish or attempt recovery without cancellation.
         // Never restore the old version unless the new version is still verified disabled.
         try
