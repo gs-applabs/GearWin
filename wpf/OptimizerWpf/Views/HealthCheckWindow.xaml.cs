@@ -82,6 +82,11 @@ namespace OptimizerWpf.Views
         {
             if (_scanning || _applying || _cancelled) return;
             _hasCompleteScan = false;
+            _cleanupReceipt = null;
+            CleanupReceiptPanel.Visibility = Visibility.Collapsed;
+            ResultReviewBody.Visibility = Visibility.Visible;
+            BtnExportReport.IsEnabled = false;
+            BtnRescanResult.IsEnabled = false;
             _cleanupInventoryComplete = false;
             _spaceFreeableBytes = _browserCacheBytes = 0;
             _tracesCount = _eligibleTraceCount = _restorableCount = _appsCount = 0;
@@ -116,7 +121,13 @@ namespace OptimizerWpf.Views
                 BoardScan.SetActive(BoardScanRegion.None);
                 _scanCancellation = null;
                 _scanning = false;
-                if (!_cancelled) BtnOptimizeNow.IsEnabled = CanOptimize;
+                if (!_cancelled)
+                {
+                    BtnOptimizeNow.IsEnabled = CanOptimize;
+                    BtnExportReport.IsEnabled = _hasCompleteScan;
+                    BtnRescanResult.IsEnabled = true;
+                    ListResultCards.IsEnabled = _hasCompleteScan;
+                }
             }
         }
 
@@ -401,6 +412,14 @@ namespace OptimizerWpf.Views
                 sb.AppendLine();
                 sb.AppendLine(ThermalSummary());
                 sb.AppendLine();
+                if (_cleanupReceipt != null)
+                {
+                    sb.AppendLine(TxtReceiptStatus.Text);
+                    sb.AppendLine($"{LanguageService.T("DryRun_Title")}: {TxtReceiptEstimate.Text}");
+                    sb.AppendLine(TxtReceiptRemoved.Text);
+                    sb.AppendLine($"{LanguageService.T("Opt_Rescan")}: {TxtReceiptRemaining.Text}");
+                    sb.AppendLine();
+                }
                 foreach (var card in _results)
                 {
                     sb.AppendLine($"=== {card.Headline} ===");
@@ -436,78 +455,139 @@ namespace OptimizerWpf.Views
             }
         }
 
+        // Receipt tracks confirmed logical bytes independently of estimated inventory.
+        // A later failure must not erase a successful earlier cleanup.
+        internal sealed record CleanupReceiptState(long? Estimated, long? Removed, long? Remaining, bool Complete)
+        {
+            internal static double Share(long? value, long? maximum) =>
+                value is >= 0 && maximum is > 0 ? Math.Clamp(100.0 * value.Value / maximum.Value, 0, 100) : 0;
+            internal long? Scale => Estimated.HasValue && Remaining.HasValue
+                ? Math.Max(Estimated.Value, Remaining.Value) : null;
+        }
+        private CleanupReceiptState? _cleanupReceipt;
+
+        private void ShowCleanupReceipt(CleanupReceiptState receipt)
+        {
+            _cleanupReceipt = receipt;
+            CleanupReceiptPanel.Visibility = Visibility.Visible;
+            TxtReceiptStatus.Text = LanguageService.T(receipt.Complete ? "Sys_Completed" : "Check_Incomplete");
+            ReceiptStatusMark.Text = receipt.Complete ? "✓" : "!";
+            CleanupReceiptPanel.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty,
+                receipt.Complete ? "AccentBrush" : "CardBorderBrush");
+            if (!receipt.Complete) CleanupReceiptPanel.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x06));
+            TxtReceiptEstimate.Text = receipt.Estimated is long estimate ? QuickCleanService.FormatSize(estimate) : "—";
+            TxtReceiptRemoved.Text = receipt.Removed is long removed
+                ? string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(removed))
+                : LanguageService.T("Adv_OpNotConfirmed");
+            TxtReceiptRemaining.Text = receipt.Remaining is long remaining ? QuickCleanService.FormatSize(remaining) : "—";
+            var scale = receipt.Scale;
+            BarReceiptBefore.Visibility = BarReceiptAfter.Visibility = scale is > 0 ? Visibility.Visible : Visibility.Hidden;
+            BarReceiptBefore.Value = CleanupReceiptState.Share(receipt.Estimated, scale);
+            BarReceiptAfter.Value = CleanupReceiptState.Share(receipt.Remaining, scale);
+        }
+
+        private void InvalidateResultReview()
+        {
+            _hasCompleteScan = false;
+            BtnOptimizeNow.IsEnabled = false;
+            BtnExportReport.IsEnabled = false;
+            ResultReviewBody.Visibility = Visibility.Collapsed;
+            TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
+            TxtScoreBadge.Text = "—";
+            ScoreBadge.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "CardBorderBrush");
+            TxtScoreLine.Text = LanguageService.T("Check_ScoreUnavailable");
+            TxtThermalSnapshot.Text = "";
+        }
+
+        private async void BtnRescanResult_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
+
         private async void BtnOptimizeNow_Click(object sender, RoutedEventArgs e)
         {
-            // ΝΕΟ (6.1.0) - dry-run/προεπισκόπηση: πριν αλλάξει οτιδήποτε, ο χρήστης βλέπει ακριβώς τι θα
-            // γίνει (επιλεγμένες κάρτες + μεγέθη/πλήθη από την ήδη ολοκληρωμένη σάρωση) και επιβεβαιώνει.
             if (_applying || _scanning || _cancelled || !CanOptimize) return;
             var planned = _results.Where(r => r.IsSelected && r.CanSelect && r.Key is "Space" or "Browser" or "Memory").ToList();
             if (planned.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("HealthCheck_NothingSelected"); return; }
-            if (planned.Count > 0)
-            {
-                var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
-                foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
-                var review = CurrentCleanupReview();
-                foreach (var row in review.Rows.Where(r => r.Mark == "✓"))
-                    preview.AppendLine($"   {row.Label}: {row.Size}");
-                if (review.Selected is long bytes && bytes > 0)
-                    preview.AppendLine($"{LanguageService.T("HealthCheck_CardSpaceTitlePrefix")}{QuickCleanService.FormatSize(bytes)}");
-                preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
-                if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            }
+            var review = CurrentCleanupReview();
+            var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
+            foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
+            foreach (var row in review.Rows.Where(r => r.Mark == "✓"))
+                preview.AppendLine($"   {row.Label}: {row.Size}");
+            if (review.Selected is long bytes && bytes > 0)
+                preview.AppendLine($"{LanguageService.T("HealthCheck_CardSpaceTitlePrefix")}{QuickCleanService.FormatSize(bytes)}");
+            preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
+            if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            bool space = planned.Any(r => r.Key == "Space");
+            bool browser = planned.Any(r => r.Key == "Browser");
+            bool memory = planned.Any(r => r.Key == "Memory");
+            bool files = space || browser;
+            long? estimate = files ? review.Selected : null;
+            long? confirmed = null, remaining = null;
+            bool cleanupInFlight = false;
+            var summary = new List<string>();
 
             _applying = true;
+            _cleanupReceipt = null;
+            CleanupReceiptPanel.Visibility = Visibility.Collapsed;
             ListResultCards.IsEnabled = false;
             BtnExportReport.IsEnabled = false;
+            BtnRescanResult.IsEnabled = false;
             BarApplyProgress.Visibility = Visibility.Visible;
             BarApplyProgress.IsIndeterminate = true;
             BtnOptimizeNow.IsEnabled = false;
             TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
             using var busy = StatusService.BeginKeyScope("HealthCheck_Optimizing");
-
             try
             {
-            // UMP02: this entry point must never mutate registry/tweaks. Dedicated tools retain explicit review.
-            var summary = new List<string>();
-            bool space = planned.Any(r => r.Key == "Space");
-            bool browser = planned.Any(r => r.Key == "Browser");
-            bool memory = planned.Any(r => r.Key == "Memory");
-            if (space || browser)
-            {
-                var freed = await SystemMaintenanceService.CleanSelectedAsync(_spaceItems, space, browser);
-                summary.Add(string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(freed)));
-                await ScanSpaceAsync();
-            }
-            if (memory) summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
-            _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
-            ClearResultCards();
-            BuildResults();
-            foreach (var card in _results) card.IsSelected = false;
-
-            TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
-            BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
+                // Preserve the existing deletion policy and the confirmation boundary.
+                if (files)
+                {
+                    cleanupInFlight = true;
+                    confirmed = await SystemMaintenanceService.CleanSelectedAsync(_spaceItems, space, browser);
+                    cleanupInFlight = false;
+                    summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
+                    TxtOptimizeResult.Text = LanguageService.T("Core_CleanupScan");
+                    await ScanSpaceAsync();
+                    remaining = BuildCleanupReview(_spaceItems, space, browser, _cleanupInventoryComplete).Selected;
+                    if (!remaining.HasValue)
+                        throw new InvalidOperationException(LanguageService.T("Check_CleanupInventoryIncomplete").Trim());
+                }
+                if (memory)
+                {
+                    TxtOptimizeResult.Text = LanguageService.T("Sys_RamTitle");
+                    summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
+                }
+                TxtOptimizeResult.Text = LanguageService.T("Home_HealthScore");
+                _memory = await Task.Run(MemoryCleanerService.Snapshot);
+                _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
+                ClearResultCards();
+                BuildResults();
+                foreach (var card in _results) card.IsSelected = false;
+                TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
+                if (files) ShowCleanupReceipt(new(estimate, confirmed, remaining, true));
+                BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
             }
             catch (Exception ex)
             {
-                var partial = ex is PartialCleanupException p
-                    ? " · " + string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(p.BytesRemoved))
-                    : "";
-                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), UserError.Text(ex)) + partial;
-                _hasCompleteScan = false;
-                ScanPanel.Visibility = Visibility.Visible;
-                ResultPanel.Visibility = Visibility.Collapsed;
-                TxtCurrentStage.Text = TxtOptimizeResult.Text;
-                BtnRetryScan.Visibility = Visibility.Visible;
+                if (cleanupInFlight && ex is PartialCleanupException p) confirmed = p.BytesRemoved;
+                if (confirmed.HasValue && !summary.Any() && files)
+                    summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
+                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), UserError.Text(ex)) +
+                    (summary.Count > 0 ? " · " + string.Join("  •  ", summary) : "");
+                InvalidateResultReview();
+                if (files) ShowCleanupReceipt(new(estimate, confirmed, remaining, false));
+                // Keep the receipt and actual failure visible, rather than returning to a stale 100% scan.
+                ScanPanel.Visibility = Visibility.Collapsed;
+                ResultPanel.Visibility = Visibility.Visible;
             }
             finally
             {
                 _applying = false;
                 BarApplyProgress.IsIndeterminate = false;
                 BarApplyProgress.Visibility = Visibility.Collapsed;
-                ListResultCards.IsEnabled = true;
-                BtnExportReport.IsEnabled = true;
-                RefreshCleanupReview();
+                ListResultCards.IsEnabled = _hasCompleteScan;
+                BtnExportReport.IsEnabled = _hasCompleteScan;
+                BtnRescanResult.IsEnabled = true;
+                if (_hasCompleteScan) RefreshCleanupReview();
             }
         }
 
