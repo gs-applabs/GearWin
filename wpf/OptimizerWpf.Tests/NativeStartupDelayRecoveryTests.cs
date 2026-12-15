@@ -36,6 +36,34 @@ public class NativeStartupDelayRecoveryTests
     }
 
     [Fact]
+    public void UnattendedLogsAreWrittenWhereOnlyAdministratorsCanChangeThem()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+        {
+            Console.WriteLine("Protected log fixture needs an elevated disposable runner; NOT RUN here.");
+            return;
+        }
+
+        string name = "GearWinFixture-" + Guid.NewGuid().ToString("N") + ".log";
+        string path = AdvancedToolsService.WriteUnattendedLog(name, "first|", append: true);
+        try
+        {
+            Assert.Equal(path, AdvancedToolsService.WriteUnattendedLog(name, "second|", append: true));
+            Assert.Equal("first|second|", File.ReadAllText(path));
+            Assert.True(SecureStorage.IsProtectedFile(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void UnattendedLogKeepsOnlyTheNewestText()
+    {
+        Assert.Equal("abcd", AdvancedToolsService.BoundedLog("ab", "cd", 4));
+        Assert.Equal("cdef", AdvancedToolsService.BoundedLog("abcd", "ef", 4));
+    }
+
+    [Fact]
     public async Task DelayAndRestoreKeepTheExactRegistrationThroughAConflict()
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||

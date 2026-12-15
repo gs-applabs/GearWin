@@ -574,23 +574,34 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { exit = 2; log.AppendLine("Maintenance not admitted or opt-in withdrawn."); }
             catch (Exception ex) { exit = 1; log.AppendLine($"Error: {ex.GetType().Name}"); }
 
-            try
-            {
-                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-                var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
-                var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
-                SecureStorage.SecureDirectory(dir);
-                // One bounded, protected last-result file. Preserve old user-local logs;
-                // never append to a user-writable path from an elevated scheduled process.
-                var path = Path.Combine(dir, "ScheduledMaintenanceLog.txt");
-                if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
-                    throw new IOException("Untrusted maintenance log.");
-                AppSettingsService.WriteIfChanged(path, log.ToString(), null);
-                ProtectedOperationJournal.SetTrustedOwner(path);
-                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
-            }
+            // One bounded, protected last-result file. Old user-local logs are left as they are.
+            try { WriteUnattendedLog("ScheduledMaintenanceLog.txt", log.ToString()); }
             catch { if (exit == 0) exit = 1; }
             return exit;
+        }
+
+        // An elevated scheduled process never writes to a user-writable path: a link planted there
+        // would redirect the write to a file only an administrator can change.
+        internal static string WriteUnattendedLog(string fileName, string text, bool append = false)
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+            var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
+            SecureStorage.SecureDirectory(dir);
+            var path = Path.Combine(dir, fileName);
+            if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
+                throw new IOException("Untrusted maintenance log.");
+            if (append && File.Exists(path)) text = BoundedLog(File.ReadAllText(path), text);
+            AppSettingsService.WriteIfChanged(path, text, null);
+            ProtectedOperationJournal.SetTrustedOwner(path);
+            if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
+            return path;
+        }
+
+        internal static string BoundedLog(string earlier, string added, int limit = 256 * 1024)
+        {
+            var all = earlier + added;
+            return all.Length <= limit ? all : all[^limit..];
         }
 
         // ===== Προγραμματισμένες Εργασίες (roadmap "Προβολή Προγραμματισμένων Εργασιών") =====
