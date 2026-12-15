@@ -30,13 +30,21 @@ internal static class BoardVisualNativeAudit
         var accent = new Button { Content = "Scan", Margin = new Thickness(4) };
         accent.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         HeaderGlyphIcon.SetActionKind(accent, GlyphKind.Scan);
+        // R4 dropdown contract: real controls on the existing disposable native host.
+        var dropdown = new ComboBox { Margin = new Thickness(4), MaxDropDownHeight = 120 };
+        dropdown.Items.Add("First choice");
+        dropdown.Items.Add("Second choice");
+        dropdown.SelectedIndex = 0;
+        var editable = new ComboBox { IsEditable = true, Margin = new Thickness(4), Text = "Editable value" };
         var panel = new StackPanel();
         panel.Children.Add(board);
         panel.Children.Add(plain);
         panel.Children.Add(accent);
+        panel.Children.Add(dropdown);
+        panel.Children.Add(editable);
         var host = new Window
         {
-            Owner = owner, Width = 620, Height = 480, Content = panel,
+            Owner = owner, Width = 620, Height = 620, Content = panel,
             ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         host.SetResourceReference(Control.BackgroundProperty, "MainBgBrush");
@@ -76,6 +84,30 @@ internal static class BoardVisualNativeAudit
                         if (button.ActualWidth + 0.1 < button.MinWidth)
                             failures.Add($"MOBO/action glyph {pair.DisplayName}: compact label width");
                     }
+                    dropdown.ApplyTemplate();
+                    editable.ApplyTemplate();
+                    var context = $"{pair.DisplayName}/{ThemeManager.IsDarkMode}";
+                    if (dropdown.Template.FindName("PART_Popup", dropdown) is not System.Windows.Controls.Primitives.Popup popup ||
+                        dropdown.Template.FindName("FocusRing", dropdown) is not Border ring)
+                        failures.Add($"Dropdown {context}: required template parts missing");
+                    else
+                    {
+                        if (dropdown.Foreground is not SolidColorBrush fg ||
+                            dropdown.Background is not SolidColorBrush bg ||
+                            OpsisThemeBridge.ContrastRatio(fg.Color, bg.Color) < 4.5)
+                            failures.Add($"Dropdown {context}: closed text contrast below 4.5:1");
+                        try
+                        {
+                            dropdown.IsDropDownOpen = true;
+                            pump(30);
+                            if (!popup.IsOpen || ring.Visibility != Visibility.Visible)
+                                failures.Add($"Dropdown {context}: popup or open focus ring missing");
+                        }
+                        finally { dropdown.IsDropDownOpen = false; pump(20); }
+                    }
+                    if (editable.Template.FindName("PART_EditableTextBox", editable) is not TextBox editor ||
+                        editor.Text != "Editable value")
+                        failures.Add($"Dropdown {context}: native editable text host missing");
                     if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
                         failures.Add($"MOBO photo {pair.DisplayName}/{ThemeManager.IsDarkMode}: no photo");
                 }
