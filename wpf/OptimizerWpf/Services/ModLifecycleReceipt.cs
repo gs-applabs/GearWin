@@ -216,6 +216,27 @@ internal static class ModLifecycleReceipt
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
+    // Cooperative exclusive lock for mutation commands in the same registry.
+    // The host never deletes or overwrites the lock file and never trusts a
+    // registry path from a receipt. It is not a defense against external writers.
+    internal static FileStream AcquireRegistryLock(string approvedRegistry, string gameRoot)
+    {
+        if (!ModInstallTransaction.IsNonAdminWindowsUser())
+            throw new UnauthorizedAccessException("Mod writes require a non-administrator Windows process.");
+        if (!MaintenancePaths.IsOrdinaryLocalPath(approvedRegistry) || !Directory.Exists(approvedRegistry) ||
+            !MaintenancePaths.IsOrdinaryLocalPath(gameRoot) || !Directory.Exists(gameRoot) ||
+            SamePath(approvedRegistry, Path.GetPathRoot(approvedRegistry)!) ||
+            SamePath(approvedRegistry, gameRoot) || MaintenancePaths.IsWithin(approvedRegistry, gameRoot) ||
+            MaintenancePaths.IsWithin(gameRoot, approvedRegistry))
+            throw new IOException("Registry must be separate from game directory.");
+        var file = Path.Combine(approvedRegistry, ".gearwin-mod.lock");
+        var state = MaintenancePaths.ClassifyLocalPath(file);
+        if (state != MaintenancePaths.PathStatus.Missing &&
+            (state != MaintenancePaths.PathStatus.Ordinary || !File.Exists(file)))
+            throw new IOException("Registry lock unavailable.");
+        return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
+
     internal sealed record RegisteredInstall(string ReceiptPath, Inspection State);
 
     // Record before any publication so interruption leaves a recoverable missing
@@ -237,6 +258,7 @@ internal static class ModLifecycleReceipt
         ct.ThrowIfCancellationRequested();
         // Reject ambiguous existing receipts, including incomplete catalogs.
         // This is cooperative admission, not protection against external edits.
+        using var registryLock = AcquireRegistryLock(approvedRegistry, game.InstallDir);
         var catalog = ModRegistryCatalog.ReadCatalog(game, approvedRegistry, ct);
         if (catalog.Partial || catalog.Rejected != 0 ||
             catalog.Rows.Any(row =>
