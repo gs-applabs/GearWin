@@ -105,7 +105,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtLockFolderPath" IsReadOnly="True" Height="32" Padding="8,4" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="1" Content="{tr:Tr Advanced_ChooseFolder}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseLockFolder_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnChooseLockFolder" Grid.Column="1" Content="{tr:Tr Advanced_ChooseFolder}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseLockFolder_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr FolderLock_PasswordHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
                     <PasswordBox x:Name="PwdLock" Height="32" Padding="8,4" Margin="0,0,0,6"
@@ -123,7 +123,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox x:Name="TxtUnlockVaultPath" IsReadOnly="True" Height="32" Padding="8,4" VerticalContentAlignment="Center"
                                  Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Folder" Grid.Column="1" Content="{tr:Tr FolderLock_ChooseVault}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseVault_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnChooseVault" Grid.Column="1" Content="{tr:Tr FolderLock_ChooseVault}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnChooseVault_Click"/>
                     </Grid>
                     <TextBlock Text="{tr:Tr FolderLock_PasswordHint}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,4"/>
                     <PasswordBox x:Name="PwdUnlock" Height="32" Padding="8,4" Margin="0,0,0,10"
@@ -131,7 +131,8 @@
                     <Button views:HeaderGlyphIcon.ActionKind="Key" x:Name="BtnUnlockFolder" Content="{tr:Tr FolderLock_UnlockButton}" Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Left" Padding="20,8" Click="BtnUnlockFolder_Click"/>
 
-                    <TextBlock x:Name="TxtFolderLockStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    <ProgressBar x:Name="BarVaultWork" Height="9" Visibility="Collapsed" IsIndeterminate="False" Margin="0,12,0,0" AutomationProperties.Name="{tr:Tr FolderLock_Title}"/>
+                    <TextBlock x:Name="TxtFolderLockStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </Border>
 
