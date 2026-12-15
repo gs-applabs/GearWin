@@ -94,6 +94,7 @@ namespace OptimizerWpf.Views
             ApplyKind();
             Unloaded += (_, _) => StopPulse();
             IsVisibleChanged += (_, _) => { if (!IsVisible) StopPulse(); };
+            IsEnabledChanged += (_, _) => { if (!IsEnabled) StopPulse(); };
         }
         private void ApplyKind()
         {
@@ -126,6 +127,12 @@ namespace OptimizerWpf.Views
             {
                 FillBehavior = FillBehavior.Stop,
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            // FillBehavior.Stop restores the value but does not detach the clocks.
+            // Do not let an older completion clear a newer feedback animation.
+            motion.Completed += (_, _) =>
+            {
+                if (ReferenceEquals(GlyphPath?.RenderTransform, scale)) StopPulse();
             };
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);

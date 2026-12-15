@@ -71,6 +71,7 @@ internal static class BoardVisualNativeAudit
             PerformanceProfileService.SetDowngrade(0);
             host.Show();
             pump(100);
+            VerifyGlyphPulseLifecycle((HeaderGlyphIcon)glyphFrame.Child, failures, pump);
             if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
                 failures.Add("MOBO: mandatory photo did not render in High profile");
             board.SetActive(BoardScanRegion.Gpu);
@@ -214,6 +215,45 @@ internal static class BoardVisualNativeAudit
             ThemeManager.PreviewTheme(oldPair);
             if (ThemeManager.IsDarkMode != oldDark) ThemeManager.ToggleLightDark();
             owner.Activate();
+        }
+    }
+
+    private static void VerifyGlyphPulseLifecycle(HeaderGlyphIcon glyph, List<string> failures, Action<int> pump)
+    {
+        if (glyph.FindName("GlyphPath") is not System.Windows.Shapes.Path path)
+        {
+            failures.Add("Visual glyph pulse: path missing");
+            return;
+        }
+        bool IsAnimating() => path.RenderTransform is ScaleTransform scale && scale.HasAnimatedProperties;
+        bool IsAtRest() => path.RenderTransform is not ScaleTransform scale ||
+            (!scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
+        try
+        {
+            glyph.PulseActive = true;
+            var allowed = VisualMotion.IsAllowed && !SystemParameters.HighContrast;
+            if (IsAnimating() != allowed)
+                failures.Add("Visual glyph pulse: start does not respect motion policy");
+            pump(300);
+            if (!IsAtRest()) failures.Add("Visual glyph pulse: completed animation retained clocks or scale");
+            glyph.PulseActive = false;
+            glyph.PulseActive = true;
+            glyph.IsEnabled = false;
+            pump(40);
+            if (!IsAtRest()) failures.Add("Visual glyph pulse: disabled glyph retained animation");
+            glyph.PulseActive = false;
+            glyph.IsEnabled = true;
+            glyph.PulseActive = true;
+            glyph.Visibility = Visibility.Collapsed;
+            pump(40);
+            if (!IsAtRest()) failures.Add("Visual glyph pulse: collapsed glyph retained animation");
+        }
+        finally
+        {
+            glyph.PulseActive = false;
+            glyph.IsEnabled = true;
+            glyph.Visibility = Visibility.Visible;
+            pump(40);
         }
     }
 
