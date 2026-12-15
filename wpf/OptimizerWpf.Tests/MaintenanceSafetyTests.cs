@@ -486,4 +486,30 @@ public class MaintenanceSafetyTests
     public void ScanProgressUsesOnlyCompletedStages(double completed, double maximum, int expected)
         => Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.ScanProgressPercent(completed, maximum));
 
+
+    [Theory]
+    [InlineData(320L, 230L, 90L, true, 320L)]
+    [InlineData(320L, 400L, 30L, true, 320L)]
+    [InlineData(320L, 230L, 450L, true, 450L)]
+    [InlineData(320L, 50L, null, false, null)]
+    [InlineData(320L, null, null, false, null)]
+    public void CleanupReceiptUsesIndependentMeasurements(long? estimated, long? removed, long? remaining, bool complete, long? scale)
+    {
+        var receipt = new OptimizerWpf.Views.HealthCheckWindow.CleanupReceiptState(estimated, removed, remaining, complete);
+        Assert.Equal(estimated, receipt.Estimated);
+        Assert.Equal(removed, receipt.Removed);
+        Assert.Equal(remaining, receipt.Remaining);
+        Assert.Equal(complete, receipt.Complete);
+        Assert.Equal(scale, receipt.Scale);
+    }
+
+    [Theory]
+    [InlineData(25L, 100L, 25d)]
+    [InlineData(150L, 100L, 100d)]
+    [InlineData(0L, 0L, 0d)]
+    [InlineData(null, 100L, 0d)]
+    [InlineData(-1L, 100L, 0d)]
+    public void CleanupReceiptComparisonClampsKnownRatios(long? bytes, long? scale, double expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.CleanupReceiptState.Share(bytes, scale));
+
 }
