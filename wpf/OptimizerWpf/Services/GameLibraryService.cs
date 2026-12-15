@@ -361,6 +361,17 @@ namespace OptimizerWpf.Services
             catch (FormatException) { return null; }
         }
 
+        // Only a published-file ID actually reported for the selected Steam
+        // installation is eligible. Opening a page never changes subscriptions.
+        internal static string? WorkshopItemTarget(GameEntry game, string itemId)
+        {
+            if (game.Launcher != "Steam" ||
+                !uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0 ||
+                !ulong.TryParse(itemId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0 ||
+                game.WorkshopItems?.Any(item => item.Id == itemId) != true) return null;
+            return $"https://steamcommunity.com/sharedfiles/filedetails/?id={id}";
+        }
+
         private static IReadOnlyList<WorkshopItem>? ReadWorkshopManifest(string library, string gameId)
         {
             if (!uint.TryParse(gameId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
