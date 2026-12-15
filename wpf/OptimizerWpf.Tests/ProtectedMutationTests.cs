@@ -142,6 +142,63 @@ public class ProtectedMutationTests
         else Assert.Equal(Home, Assert.Single(net.Journal!.Adapters).Original);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task DnsTopologyChangeNeverRunsMutation(int changedAtQuery)
+    {
+        const string other = "{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}";
+        var net = new FakeNetwork();
+        int queries = 0;
+        var host = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(
+                ++queries >= changedAtQuery ? new[] { Adapter, other } : new[] { Adapter })
+        };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.Empty(net.Scripts);
+        if (changedAtQuery == 2) Assert.Null(net.Journal);
+        else Assert.Equal(Home, Assert.Single(net.Journal!.Adapters).Original);
+    }
+
+    [Fact]
+    public async Task DnsDuplicateOrUnavailableTopologyNeverRunsMutation()
+    {
+        var net = new FakeNetwork();
+        var duplicate = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(new[] { Adapter, Adapter })
+        };
+        Assert.False(await DnsRestore.ApplyAsync(duplicate, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(duplicate));
+        int queries = 0;
+        var unavailable = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(++queries == 1 ? new[] { Adapter } : null)
+        };
+        Assert.False(await DnsRestore.ApplyAsync(unavailable, Cloudflare));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DnsStackResetRejectsStaleBackup(bool topologyChanged)
+    {
+        var net = new FakeNetwork();
+        int queries = 0, reads = 0;
+        var host = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(
+                ++queries > 1 && topologyChanged ? Array.Empty<string>() : new[] { Adapter }),
+            Read = _ => ++reads > 1 && !topologyChanged ? new DnsServers("8.8.8.8", "") : Home
+        };
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
     [Fact]
     public async Task DnsUnreadableAdapterNeverRunsMutationOrWritesJournal()
     {
