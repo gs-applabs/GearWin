@@ -38,7 +38,7 @@ internal sealed class ModCenterWindow : Window
     private readonly Button _saveCheckpoint = new();
     private readonly Button _loadCheckpoint = new();
     private CancellationTokenSource? _work;
-    private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore", "switch"];
+    private static readonly string[] Commands = ["verify", "download", "install", "disable", "restore", "switch", "recover"];
     private string T(string en, string el) => _el ? el : en;
 
     internal static int Run()
@@ -102,7 +102,7 @@ internal sealed class ModCenterWindow : Window
         _appearance.SelectedIndex = 0;
         _actions.ItemsSource = new[] { T("Verify receipt", "Επαλήθευση καταχώρισης"), T("Download ZIP", "Λήψη ZIP"),
             T("Install isolated ZIP", "Απομονωμένη εγκατάσταση ZIP"), T("Disable mod", "Απενεργοποίηση mod"),
-            T("Restore mod", "Επαναφορά mod"), T("Switch registered version", "Εναλλαγή καταγεγραμμένης έκδοσης") };
+            T("Restore mod", "Επαναφορά mod"), T("Switch registered version", "Εναλλαγή καταγεγραμμένης έκδοσης"), T("Recover interrupted switch", "Ανάκτηση διακοπείσας αλλαγής") };
         _actions.MinHeight = 34;
         _actions.SelectionChanged += (_, _) => RenderFields();
         root.Children.Add(_actions);
@@ -225,6 +225,7 @@ internal sealed class ModCenterWindow : Window
             "disable" => OptimizerWpf.Views.GlyphKind.Lock,
             "restore" => OptimizerWpf.Views.GlyphKind.Restore,
             "switch" => OptimizerWpf.Views.GlyphKind.Refresh,
+            "recover" => OptimizerWpf.Views.GlyphKind.Restore,
             _ => OptimizerWpf.Views.GlyphKind.Shield
         };
         AnimateOperationGlyph();
@@ -239,8 +240,8 @@ internal sealed class ModCenterWindow : Window
                ("Existing active mod directory", "Υπάρχων ενεργός φάκελος mods", "folder"),
                ("Existing disabled mod directory", "Υπάρχων ανενεργός φάκελος mods", "folder"),
                ("Separate existing registry directory", "Ξεχωριστός υπάρχων φάκελος μητρώου", "folder"),
-               action == "install" ? ("Package name", "Όνομα πακέτου", "") : action == "switch" ? ("Active version receipt ID (32 hex)", "ID ενεργής έκδοσης (32 hex)", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
-        if (action == "switch") labels = [.. labels, ("Disabled candidate receipt ID (32 hex)", "ID ανενεργής υποψήφιας έκδοσης (32 hex)", "")];
+               action == "install" ? ("Package name", "Όνομα πακέτου", "") : action is "switch" or "recover" ? ("Original version receipt ID (32 hex)", "ID αρχικής έκδοσης (32 hex)", "") : ("Receipt ID (32 hex)", "ID καταχώρισης (32 hex)", "")];
+        if (action is "switch" or "recover") labels = [.. labels, ("Candidate receipt ID (32 hex)", "ID υποψήφιας έκδοσης (32 hex)", "")];
         if (action == "install") labels = [.. labels, ("Local ZIP", "Τοπικό ZIP", "zip"),
             ("Declared package ID (optional)", "Δηλωμένο ID πακέτου (προαιρετικό)", ""),
             ("Declared SemVer (optional)", "Δηλωμένη έκδοση SemVer (προαιρετικό)", "")];
@@ -350,7 +351,7 @@ internal sealed class ModCenterWindow : Window
                 "Συμπληρώστε έγκυρο ID και SemVer ή αφήστε και τα δύο κενά.");
             return;
         }
-        if (action is "install" or "disable" or "restore" or "download" or "switch")
+        if (action is "install" or "disable" or "restore" or "download" or "switch" or "recover")
         {
             string warning = action == "download"
                 ? T("Download to the selected cache? Confirm the host and expected digest independently. This is not a malware check.",
@@ -360,6 +361,10 @@ internal sealed class ModCenterWindow : Window
             if (action == "switch")
                 warning += T("\n\nSwitch two independently registered versions only. Both are retained. The candidate must already be disabled. A crash may require manual recovery.",
                     "\n\nΕναλλαγή δύο ήδη καταγεγραμμένων εκδόσεων. Διατηρούνται και οι δύο. Η υποψήφια πρέπει να είναι ανενεργή. Διακοπή της εφαρμογής μπορεί να απαιτήσει χειροκίνητη επαναφορά.") +
+                    $"\n\n{values[6]} → {values[7]}";
+            if (action == "recover")
+                warning += T("\n\nRecover only the pending switch with these receipt IDs. If both versions are verified disabled, the original is restored. Ambiguous states are not changed.",
+                    "\n\nΑνάκτηση μόνο της εκκρεμούς αλλαγής με αυτά τα IDs. Εάν και οι δύο εκδόσεις είναι επαληθευμένα ανενεργές, επανέρχεται η αρχική. Αμφίβολες καταστάσεις δεν αλλάζουν.") +
                     $"\n\n{values[6]} → {values[7]}";
             if (MessageBox.Show(this, warning, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning,
                     MessageBoxResult.No) != MessageBoxResult.Yes) return;
@@ -394,6 +399,8 @@ internal sealed class ModCenterWindow : Window
                 "VersionSwitched" => T("Version switched", "Η έκδοση άλλαξε"),
                 "PreviousVersionRestored" => T("Switch failed; previous version restored", "Αποτυχία αλλαγής· επαναφέρθηκε η προηγούμενη έκδοση"),
                 "PreviousVersionRetained" => T("Previous version retained", "Διατηρήθηκε η προηγούμενη έκδοση"),
+                "RecoveredOldActive" => T("Recovery complete; original active", "Ανάκτηση ολοκληρώθηκε· αρχική ενεργή"),
+                "RecoveredNewActive" => T("Recovery complete; candidate active", "Ανάκτηση ολοκληρώθηκε· υποψήφια ενεργή"),
                 "RecoveryRequired" => T("Recovery required; verify both receipts before another operation", "Απαιτείται ανάκτηση· ελέγξτε και τις δύο καταχωρίσεις πριν από νέα ενέργεια"),
                 _ => result.State
             };
