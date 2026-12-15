@@ -39,6 +39,7 @@ namespace OptimizerWpf.Views
 
     public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
     public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
+    public sealed record DlcDepotRowVm(GameEntry Entry, string AppId, string Summary, string OpenLabel);
 
     public sealed record GameDetailRow(string Label, string Value);
 
@@ -83,6 +84,24 @@ namespace OptimizerWpf.Views
         public string ContentActionsHint => LanguageService.Current == "el"
             ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
             : "Opens the provider service. Complete installation or removal there.";
+        public bool ShowDlcInventory => Entry.Launcher == "Steam";
+        public string DlcTitle => LanguageService.Current == "el" ? "DLC · τοπικά depots" : "DLC · local depots";
+        public string DlcSummary
+        {
+            get
+            {
+                bool el = LanguageService.Current == "el";
+                if (Entry.Metadata?.DlcDepots is not { } rows)
+                    return el ? "Δεν υπάρχουν διαθέσιμα στοιχεία." : "Depot evidence unavailable.";
+                var count = rows.Select(x => x.AppId).Distinct(StringComparer.Ordinal).Count();
+                return el ? $"{count:N0} DLC IDs · {rows.Count:N0} depots · έως 50 γραμμές. Δεν αποτελεί απόδειξη κατοχής."
+                    : $"{count:N0} DLC IDs · {rows.Count:N0} depots · up to 50 rows. Not proof of ownership.";
+            }
+        }
+        public IReadOnlyList<DlcDepotRowVm> DlcRows => (Entry.Metadata?.DlcDepots ?? Array.Empty<DlcDepotEvidence>())
+            .Take(50).Select(item => new DlcDepotRowVm(Entry, item.AppId,
+                $"Depot {item.DepotId} · {Size(item.Bytes)} · Manifest {item.ManifestId ?? Unknown}",
+                LanguageService.Current == "el" ? "Σελίδα DLC" : "DLC page")).ToArray();
         public bool ShowWorkshopInventory => Entry.Launcher == "Steam";
         public string WorkshopTitle => LanguageService.Current == "el" ? "Steam Workshop · τοπικό manifest" : "Steam Workshop · local manifest";
         public string WorkshopSummary
@@ -652,6 +671,13 @@ namespace OptimizerWpf.Views
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+        }
+
+        private void BtnDlcDepot_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: DlcDepotRowVm row } &&
+                GameLibraryService.DlcStoreTarget(row.Entry, row.AppId) is string target)
+                OpenUri(target);
         }
 
         private void BtnWorkshopItem_Click(object sender, RoutedEventArgs e)
