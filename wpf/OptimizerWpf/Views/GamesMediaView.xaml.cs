@@ -183,6 +183,8 @@ namespace OptimizerWpf.Views
             _gameScanInFlight = true;
             var token = _lifetime.Token;
             BtnScanGames.IsEnabled = false;
+            BarGameLibraryScan.IsIndeterminate = true;
+            BarGameLibraryScan.Visibility = Visibility.Visible;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
             using var busy = StatusService.BeginKeyScope("Games_Scanning");
             try
@@ -199,7 +201,7 @@ namespace OptimizerWpf.Views
                 busy.EndParts(UserError.StatusParts(ex));
                 if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex);
             }
-            finally { _gameScanInFlight = false; BtnScanGames.IsEnabled = true; }
+            finally { _gameScanInFlight = false; BtnScanGames.IsEnabled = true; BarGameLibraryScan.IsIndeterminate = false; BarGameLibraryScan.Visibility = Visibility.Collapsed; }
         }
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
