@@ -199,6 +199,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="2" Content="{tr:Tr System_FreeMemoryBtn}" Style="{StaticResource AccentButtonStyle}" Width="200" Margin="0,0,10,0" Click="BtnFreeMemory_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="3" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshProcesses_Click"/>
                     </Grid>
+                    <TextBlock Text="{tr:Tr ProcessEvidence_Scope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Border Background="{DynamicResource MainBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" MaxHeight="320" Padding="4">
                         <ListBox x:Name="ListProcesses" AutomationProperties.Name="{tr:Tr System_Processes}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <ListBox.ItemTemplate>
@@ -212,9 +213,13 @@
                                             <ColumnDefinition Width="90"/>
                                             <ColumnDefinition Width="80"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding IdentityEvidence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ResourceEvidence}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
                                         <TextBlock Grid.Column="1" Text="{Binding MemoryTrend}" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding WorkingSetMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding WorkingSetMb, StringFormat={}{0} MiB}" Style="{StaticResource SubTextStyle}"/>
                                         <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Column="3" Content="{tr:Tr System_Kill}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2"
                                                 IsEnabled="{Binding CanKill}" Click="BtnKillProcess_Click" Tag="{Binding}"/>
                                     </Grid>
