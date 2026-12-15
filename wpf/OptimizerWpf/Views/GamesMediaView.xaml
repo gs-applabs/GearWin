@@ -83,6 +83,14 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                <Expander Header="{Binding ModPreviewLabel}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding ModPreviewHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <Button Content="{Binding ModPreviewLabel}" Tag="{Binding}" Click="BtnModPreview_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
+                                        <ProgressBar Visibility="{Binding ModPreviewProgress}" IsIndeterminate="True" Height="6" Margin="0,6,0,4" AutomationProperties.Name="{Binding ModPreviewLabel}"/>
+                                        <TextBlock Text="{Binding ModPreview}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </Expander>
                                 <Expander Header="{Binding DlcTitle}" Visibility="{Binding ShowDlcInventory, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding DlcSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
