@@ -76,6 +76,7 @@ namespace OptimizerWpf.Views
                 target.ToolTip = null;
             }
             TrendCpu.Clear(); TrendGpu.Clear(); TrendRam.Clear(); TrendDisk.Clear();
+            ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
             SetUsage(TxtCpuPercent, BarCpu, null);
             SetUsage(TxtGpuPercent, BarGpu, null);
             SetUsage(TxtRamPercent, BarRam, null);
@@ -142,13 +143,13 @@ namespace OptimizerWpf.Views
                 var sample = await sampleTask.WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
-                HomeView.SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
-                HomeView.SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
-                HomeView.SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
+                HomeView.SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn, ThermalCpu);
+                HomeView.SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn, ThermalGpu);
+                HomeView.SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn, ThermalRam);
                 var disk = drive == null ? null : await SensorService.ReadHomeDiskAsync(drive).WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
-                HomeView.SetTempText(TxtDiskTemp, disk, "Disk", null);
+                HomeView.SetTempText(TxtDiskTemp, disk, "Disk", null, ThermalDisk);
                 var capacity = drive == null ? null : await HomeView.ReadSharedDiskCapacityAsync(drive, ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
