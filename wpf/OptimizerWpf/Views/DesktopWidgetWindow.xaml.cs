@@ -211,8 +211,13 @@ namespace OptimizerWpf.Views
         // προεπιλεγμένη γωνία) στην επόμενη εκκίνηση της εφαρμογής.
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            AppSettingsService.Current.DesktopWidgetX = Left;
-            AppSettingsService.Current.DesktopWidgetY = Top;
+            // A window that was never positioned reports NaN, which JSON cannot hold: every later
+            // settings write would then fail.
+            if (double.IsFinite(Left) && double.IsFinite(Top))
+            {
+                AppSettingsService.Current.DesktopWidgetX = Left;
+                AppSettingsService.Current.DesktopWidgetY = Top;
+            }
             AppSettingsService.Save();
             _closed = true;
             _timer.Stop();
