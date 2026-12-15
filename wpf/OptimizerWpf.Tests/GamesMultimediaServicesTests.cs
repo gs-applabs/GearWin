@@ -205,6 +205,7 @@ public class GameLibraryServiceTests
     [InlineData("downloads", "steam://open/downloads")]
     [InlineData("dlc", "https://store.steampowered.com/dlc/42/")]
     [InlineData("mods", "https://steamcommunity.com/app/42/workshop/")]
+    [InlineData("dlc-help", "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84")]
     public void ContentActionsUseSelectedSteamAppAndFixedDestinations(string kind, string target)
     {
         var steam = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null);
@@ -227,6 +228,57 @@ public class GameLibraryServiceTests
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "mods"));
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "dlc"));
         Assert.Null(GameLibraryService.ContentManagementTarget(game, "downloads"));
+    }
+
+    [Fact]
+    public void WorkshopManifestPreservesLocalEvidenceAndRejectsCrossAppRecords()
+    {
+        const string acf = """
+            "AppWorkshop" {
+              "appid" "42"
+              "WorkshopItemsInstalled" {
+                "1234567890" { "size" "1024" "manifest" "987" "timeupdated" "1700000000" }
+                "1234567891" { "size" "-1" }
+                "0" { "size" "1" }
+                "bad" { "size" "1" }
+              }
+              "WorkshopItemDetails" { "77" { "timeupdated" "1700000000" } }
+            }
+            """;
+        var rows = GameLibraryService.ParseWorkshopManifest(acf, "42");
+        Assert.NotNull(rows);
+        Assert.Equal(2, rows!.Count);
+        Assert.Equal("1234567890", rows[0].Id);
+        Assert.Equal((long?)1024, rows[0].Bytes);
+        Assert.Equal("987", rows[0].ManifestId);
+        Assert.NotNull(rows[0].Updated);
+        Assert.Null(rows[1].Bytes);
+        Assert.Null(GameLibraryService.ParseWorkshopManifest(acf, "43"));
+        Assert.Null(GameLibraryService.ParseWorkshopManifest(acf, "42/evil"));
+    }
+
+    [Fact]
+    public void WorkshopUnknownIsDistinctFromReportedEmpty()
+    {
+        Assert.Null(GameLibraryService.ParseWorkshopManifest("not a manifest", "42"));
+        Assert.Null(GameLibraryService.ParseWorkshopManifest(
+            """ "AppWorkshop" { "appid" "42" } """, "42"));
+        Assert.Empty(GameLibraryService.ParseWorkshopManifest(
+            """ "AppWorkshop" { "appid" "42" "WorkshopItemsInstalled" {} } """, "42")!);
+    }
+
+    [Fact]
+    public void WorkshopNavigationRequiresExactSelectedProviderAndItem()
+    {
+        var steam = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null)
+            { WorkshopItems = new[] { new WorkshopItem("123", 1024, "1", null) } };
+        Assert.Equal("https://steamcommunity.com/sharedfiles/filedetails/?id=123",
+            GameLibraryService.WorkshopItemTarget(steam, "123"));
+        Assert.Null(GameLibraryService.WorkshopItemTarget(steam, "124"));
+        Assert.Null(GameLibraryService.WorkshopItemTarget(steam, "123&x=1"));
+        Assert.Null(GameLibraryService.WorkshopItemTarget(steam with { Launcher = "EA" }, "123"));
+        Assert.Null(GameLibraryService.WorkshopItemTarget(steam with { WorkshopItems = null }, "123"));
+        Assert.Null(GameLibraryService.WorkshopItemTarget(steam with { Id = "0" }, "123"));
     }
 
     [Fact]
