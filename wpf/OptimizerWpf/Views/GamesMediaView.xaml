@@ -71,6 +71,7 @@
                                     <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Games_Folder}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnGameFolder_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Check" Content="{tr:Tr Games_Verify}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnVerifyGame_Click"
                                 Visibility="{Binding CanVerify, Converter={StaticResource BoolToVis}}"/>
+                        <Button Content="{Binding ProviderLibraryLabel}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnProviderLibrary_Click" Visibility="{Binding CanOpenProviderLibrary, Converter={StaticResource BoolToVis}}"/>
                         <Button Content="{Binding InstallLabel}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnInstallGame_Click" Visibility="{Binding CanRequestInstall, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
