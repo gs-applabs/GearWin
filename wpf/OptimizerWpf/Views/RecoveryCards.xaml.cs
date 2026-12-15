@@ -84,6 +84,8 @@ namespace OptimizerWpf.Views
         {
             if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
+            BarImageBackupProgress.IsIndeterminate = true;
+            BarImageBackupProgress.Visibility = Visibility.Visible;
             int generation = _viewGeneration;
             try
             {
@@ -116,13 +118,17 @@ namespace OptimizerWpf.Views
                     ListBackupVersions.ItemsSource = new[] { UserError.Text(ex) };
                 }
             }
-            finally { BackupControls.IsEnabled = true; }
+            finally { BackupControls.IsEnabled = true;
+                BarImageBackupProgress.IsIndeterminate = false;
+                BarImageBackupProgress.Visibility = Visibility.Collapsed; }
         }
 
         private async void BtnViewBackupVersions_Click(object sender, RoutedEventArgs e)
         {
             if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
+            BarImageBackupProgress.IsIndeterminate = true;
+            BarImageBackupProgress.Visibility = Visibility.Visible;
             TxtBackupStatus.Text = "";
             int generation = _viewGeneration;
             using var activity = StatusService.BeginKeyScope("Backup_ViewVersionsButton");
@@ -147,6 +153,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 BackupControls.IsEnabled = true;
+                BarImageBackupProgress.IsIndeterminate = false;
+                BarImageBackupProgress.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -233,6 +241,8 @@ namespace OptimizerWpf.Views
             if (_restoreMutation) { _restoreReadPending = true; return; }
             if (_restoreRead) { _restoreReadPending = true; return; }
             _restoreRead = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             int generation = _viewGeneration;
             var ct = _viewLifetime.Token;
             TxtRestorePointsStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
@@ -257,6 +267,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreRead = false;
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
                 if (_restoreReadPending)
                 {
                     _restoreReadPending = false;
@@ -271,6 +283,8 @@ namespace OptimizerWpf.Views
         {
             if (_restoreMutation || _restoreRead) return;
             _restoreMutation = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             bool ok = false;
             using var busy = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
             try
@@ -281,6 +295,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
                 busy.EndKey(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
                 TxtRestorePointsStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
             }
@@ -301,6 +317,8 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show($"{LanguageService.T("Sys_RestoreConfirmPrefix")}{point.Description}{LanguageService.T("Sys_RestoreConfirmSuffix")}",
                     LanguageService.T("Sys_RestoreWarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             _restoreMutation = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             bool ok = false;
             using var busy = StatusService.BeginKeyScope("Sys_RestoringSystem");
             try
@@ -316,6 +334,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
                 busy.EndKey(ok ? "Recovery_RestoreRequested" : "Sys_RestoreFailed");
                 if (ok && IsLoaded) TxtRestorePointsStatus.Text = LanguageService.T("Recovery_RestoreRequested");
             }
