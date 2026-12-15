@@ -87,6 +87,8 @@ public sealed class OpsisSharedResources : ResourceDictionary
             throw new InvalidOperationException("Shared WPF assembly is not loaded from the verified application output.");
         using var stream = File.OpenRead(shared.Location);
         var actual = Convert.ToHexString(SHA256.HashData(stream));
+        if (System.Diagnostics.FileVersionInfo.GetVersionInfo(shared.Location).FileVersion != "0.7.0.0")
+            throw new InvalidOperationException("Shared WPF product file version must be 0.7.0.0.");
         if (!MatchesSharedIdentity(identity.Name, identity.Version, framework, expected, actual))
             throw new InvalidOperationException("Shared WPF identity or SHA256 does not match the admitted .NET 11 assembly.");
     }
