@@ -49,7 +49,10 @@ namespace OptimizerWpf.Views
         // ευρήματα που δεν καλύπτονται ήδη από τα 5 στάδια σάρωσης (π.χ. Defender off, reboot pending).
         private HealthResult? _scoreResult;
 
-        public HealthCheckWindow()
+        public HealthCheckWindow() : this(true) { }
+
+        // Native visual acceptance can host this window without running any inventory or cleanup.
+        internal HealthCheckWindow(bool autoScan)
         {
             InitializeComponent();
             BarScanProgress.ValueChanged += (_, _) => TxtScanProgress.Text = $"{ScanProgressPercent(BarScanProgress.Value, BarScanProgress.Maximum)}%";
@@ -58,7 +61,7 @@ namespace OptimizerWpf.Views
             ListResultCards.ItemsSource = _results;
             Loaded += async (_, _) =>
             {
-                if (_initialScanStarted) return;
+                if (!autoScan || _initialScanStarted) return;
                 _initialScanStarted = true;
                 await RunScanAsync();
             };
@@ -466,7 +469,7 @@ namespace OptimizerWpf.Views
         }
         private CleanupReceiptState? _cleanupReceipt;
 
-        private void ShowCleanupReceipt(CleanupReceiptState receipt)
+        internal void ShowCleanupReceipt(CleanupReceiptState receipt)
         {
             _cleanupReceipt = receipt;
             CleanupReceiptPanel.Visibility = Visibility.Visible;
@@ -486,7 +489,7 @@ namespace OptimizerWpf.Views
             BarReceiptAfter.Value = CleanupReceiptState.Share(receipt.Remaining, scale);
         }
 
-        private void InvalidateResultReview()
+        internal void InvalidateResultReview()
         {
             _hasCompleteScan = false;
             BtnOptimizeNow.IsEnabled = false;
