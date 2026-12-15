@@ -526,23 +526,32 @@
                      μπαίνουν απευθείας στο ListBox, οπότε η ρόδα δουλεύει πλέον πάνω από ΟΛΗ τη λίστα. -->
                 <Popup x:Name="ThemePopup" PlacementTarget="{Binding ElementName=BtnThemePicker}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
                     <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
-                        <ListBox x:Name="ListThemes" BorderThickness="0" Background="Transparent" Width="220" MaxHeight="420"
+                        <ListBox x:Name="ListThemes" BorderThickness="0" Background="Transparent" Width="354" TextSearch.TextPath="DisplayName" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="420"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  SelectionChanged="ListThemes_SelectionChanged">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <!-- Μικρογραφία θέματος: αριστερά το σκούρο, δεξιά το φωτεινό φόντο, κουκκίδα στο χρώμα έμφασης. -->
-                                        <Border Width="28" Height="16" CornerRadius="4" ClipToBounds="True" Margin="0,0,10,0" BorderBrush="#40808080" BorderThickness="1" VerticalAlignment="Center">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                                <Rectangle Grid.Column="0" Fill="{Binding Dark.MainBg, Converter={StaticResource ColorToBrush}}"/>
-                                                <Rectangle Grid.Column="1" Fill="{Binding Light.MainBg, Converter={StaticResource ColorToBrush}}"/>
-                                                <Ellipse Grid.ColumnSpan="2" Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{Binding Dark.Accent, Converter={StaticResource ColorToBrush}}" Stroke="White" StrokeThickness="0.8"/>
+                                    <DockPanel Margin="4,5" ToolTip="{Binding DisplayName}">
+                                        <Border Width="50" Height="32" CornerRadius="5" Margin="0,0,5,0" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{Binding Dark.MainBg, Converter={StaticResource ColorToBrush}}">
+                                            <Grid Margin="4">
+                                                <Rectangle Width="7" HorizontalAlignment="Left" RadiusX="2" RadiusY="2" Fill="{Binding Dark.Accent, Converter={StaticResource ColorToBrush}}"/>
+                                                <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                                                    <Rectangle Height="4" RadiusX="2" RadiusY="2" Fill="{Binding Dark.Accent, Converter={StaticResource ColorToBrush}}"/>
+                                                    <Rectangle Width="16" HorizontalAlignment="Left" Height="4" Margin="0,4,0,0" RadiusX="2" RadiusY="2" Fill="{Binding Dark.Accent, Converter={StaticResource ColorToBrush}}" Opacity="0.65"/>
+                                                </StackPanel>
                                             </Grid>
                                         </Border>
-                                        <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                                        <Border Width="50" Height="32" CornerRadius="5" Margin="0,0,5,0" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Background="{Binding Light.MainBg, Converter={StaticResource ColorToBrush}}">
+                                            <Grid Margin="4">
+                                                <Rectangle Width="7" HorizontalAlignment="Left" RadiusX="2" RadiusY="2" Fill="{Binding Light.Accent, Converter={StaticResource ColorToBrush}}"/>
+                                                <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                                                    <Rectangle Height="4" RadiusX="2" RadiusY="2" Fill="{Binding Light.Accent, Converter={StaticResource ColorToBrush}}"/>
+                                                    <Rectangle Width="16" HorizontalAlignment="Left" Height="4" Margin="0,4,0,0" RadiusX="2" RadiusY="2" Fill="{Binding Light.Accent, Converter={StaticResource ColorToBrush}}" Opacity="0.65"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding DisplayName}" Margin="5,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>

@@ -13,24 +13,24 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <DataTemplate x:Key="GameRowTemplate">
-            <Border x:Name="GameCardRoot" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+            <Border x:Name="GameCardRoot" Background="{DynamicResource CardBgBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,8" Margin="0,0,0,6">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="66"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Border x:Name="GameCover" Width="56" Height="82" Background="{DynamicResource BtnDefaultBrush}" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top">
                         <Grid>
-                            <views:HeaderGlyphIcon Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <views:HeaderGlyphIcon x:Name="MissingCoverGlyph" Visibility="Collapsed" Kind="Gamepad" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image Source="{Binding Cover}" Stretch="Uniform" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                     <StackPanel x:Name="GameDetails" Grid.Column="1">
-                        <TextBlock Text="{Binding Entry.Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
+                        <TextBlock Text="{Binding Entry.Name}" FontSize="15" Margin="0,0,0,5" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
                         <WrapPanel>
-                            <CheckBox Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
+                            <CheckBox x:Name="PinGame" Content="{tr:Tr Home_Pinned}" IsChecked="{Binding IsFavorite, Mode=OneWay}" IsEnabled="{Binding CanFavorite}"
                                       AutomationProperties.Name="{Binding Entry.Name}" AutomationProperties.HelpText="{tr:Tr Home_Pinned}" Tag="{Binding}" Click="GameFavorite_Click" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Border Background="{DynamicResource TabSelectBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Entry.Launcher}" FontSize="10" Foreground="{DynamicResource SelectedSurfaceTextBrush}"/>
+                                <TextBlock Text="{Binding Entry.Launcher}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SelectedSurfaceTextBrush}"/>
                             </Border>
                             <Border Background="#33F59E0B" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                     Visibility="{Binding UpdatePending, Converter={StaticResource BoolToVis}}">
@@ -54,6 +54,22 @@
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
+                <Trigger SourceName="GameCardRoot" Property="IsMouseOver" Value="False">
+                    <Setter TargetName="GameCardRoot" Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding Cover}" Value="{x:Null}">
+                    <Setter TargetName="MissingCoverGlyph" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <Trigger SourceName="PinGame" Property="IsChecked" Value="True">
+                    <Setter TargetName="GameCover" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="GameCover" Property="BorderThickness" Value="2"/>
+                </Trigger>
+                <Trigger SourceName="GameCardRoot" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="GameCardRoot" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
+                <Trigger SourceName="GameCardRoot" Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter TargetName="GameCardRoot" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
                     <Setter TargetName="GameCardRoot" Property="Width" Value="216"/>
                     <Setter TargetName="GameCardRoot" Property="Margin" Value="4"/>

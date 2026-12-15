@@ -18,10 +18,12 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
                     <Grid x:Name="HeroScorePanel" Width="200" Height="200" Margin="0,0,32,0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Ellipse Margin="22" Fill="{Binding Stroke, ElementName=ScoreArc}" Opacity="0.08" IsHitTestVisible="False"/>
+                        <Ellipse Margin="19" Stroke="{Binding Stroke, ElementName=ScoreArc}" StrokeThickness="1" Opacity="0.35" IsHitTestVisible="False"/>
                         <Ellipse Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="14" Margin="7"/>
                         <Path x:Name="ScoreArc" StrokeThickness="14" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource AccentBrush}"/>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <TextBlock x:Name="TxtScore" Text="--" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="TxtScore" Typography.NumeralAlignment="Tabular" AutomationProperties.Name="{tr:Tr PcmHome_ScoreCaption}" AutomationProperties.LiveSetting="Polite" Text="--" FontSize="52" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                             <TextBlock Text="{tr:Tr PcmHome_ScoreCaption}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="150"/>
                         </StackPanel>
                     </Grid>
@@ -34,7 +36,7 @@
                             <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnHealthCheck" Content="{tr:Tr HealthCheck_Title}" Style="{StaticResource FlatButtonStyle}" MinWidth="170" Padding="24,12" FontSize="15" Margin="0,0,12,8" Click="BtnHealthCheck_Click"/>
                             <Button views:HeaderGlyphIcon.ActionKind="Wrench" x:Name="BtnFixAllHealth" Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource FlatButtonStyle}" Padding="18,12" Margin="0,0,0,8" Click="BtnFixAllHealth_Click"/>
                         </WrapPanel>
-                        <TextBlock x:Name="TxtBoostResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        <TextBlock x:Name="TxtBoostResult" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,12,0,0"/>
                     </StackPanel>
                 </Grid>
             </Border>
