@@ -588,7 +588,9 @@ namespace OptimizerWpf.Views
             {
                 var value = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ViewToken);
                 if (_unloaded || !IsVisible || !ReferenceEquals(subscription, _gpuSubscription)) return;
+                value = HardwareUsageHistory.Normalize(value);
                 SetMetricText(TxtGpuPercent, value.HasValue ? $"{value}%" : "—");
+                BarGpu.Visibility = value.HasValue ? Visibility.Visible : Visibility.Hidden;
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
                 TrendGpu.Push(value);
             }
@@ -816,6 +818,7 @@ namespace OptimizerWpf.Views
             // Do not display capacity from an ejected drive while enumeration is pending.
             TxtDiskPercent.Text = TxtDiskDetail.Text = "—";
             AnimateBar(BarDisk, 0);
+            BarDisk.Visibility = Visibility.Hidden;
             TxtCpuTemp.Text = TxtGpuTemp.Text = TxtRamTemp.Text = TxtDiskTemp.Text = "—";
             TxtCpuTemp.ToolTip = TxtGpuTemp.ToolTip = TxtRamTemp.ToolTip = TxtDiskTemp.ToolTip = null;
             TxtDiskSmart.Visibility = Visibility.Collapsed;
@@ -872,6 +875,7 @@ namespace OptimizerWpf.Views
             TxtDiskPercent.Text = "—";
             TxtDiskDetail.Text = "—";
             AnimateBar(BarDisk, 0);
+            BarDisk.Visibility = Visibility.Hidden;
             ImgDiskIcon.Source = new BitmapImage(new Uri("/GearWin;component/Assets/disk-icon.png", UriKind.Relative));
         }
 
@@ -1014,26 +1018,28 @@ namespace OptimizerWpf.Views
         private void RefreshCpuRamGpu()
         {
             var cpu = PerformanceProfileService.SampleCpu();
-            if (cpu >= 0)
+            if (double.IsFinite(cpu) && cpu >= 0 && cpu <= 100)
             {
                 var value = (int)Math.Round(cpu);
                 SetMetricText(TxtCpuPercent, $"{value}%");
                 AnimateBar(BarCpu, value);
+                BarCpu.Visibility = Visibility.Visible;
                 TrendCpu.Push(value);
             }
-            else { SetMetricText(TxtCpuPercent, "—"); TrendCpu.Push(null); }
+            else { SetMetricText(TxtCpuPercent, "—"); BarCpu.Visibility = Visibility.Hidden; TrendCpu.Push(null); }
 
-            if (NativeMethods.GlobalMemoryStatusEx(out var memStatus))
+            if (NativeMethods.GlobalMemoryStatusEx(out var memStatus) && memStatus.dwMemoryLoad <= 100)
             {
                 var totalGb = memStatus.ullTotalPhys / 1024.0 / 1024.0 / 1024.0;
                 var usedGb = totalGb - (memStatus.ullAvailPhys / 1024.0 / 1024.0 / 1024.0);
                 var pct = (int)memStatus.dwMemoryLoad; // already an integer 0-100 percentage
                 SetMetricText(TxtRamPercent, $"{pct}%");
                 AnimateBar(BarRam, pct);
+                BarRam.Visibility = Visibility.Visible;
                 TrendRam.Push(pct);
                 SetMetricText(TxtRamDetail, $"{usedGb:0.0} / {totalGb:0.0} GB");
             }
-            else { SetMetricText(TxtRamPercent, "—"); TrendRam.Push(null); }
+            else { SetMetricText(TxtRamPercent, "—"); SetMetricText(TxtRamDetail, "—"); BarRam.Visibility = Visibility.Hidden; TrendRam.Push(null); }
 
             _ = RefreshSharedGpuAsync();
         }
@@ -1074,6 +1080,7 @@ namespace OptimizerWpf.Views
                     var freeGb = sample.Free / 1073741824.0;
                     TxtDiskPercent.Text = $"{usedPct}%";
                     AnimateBar(BarDisk, usedPct);
+                    BarDisk.Visibility = Visibility.Visible;
                     TrendDisk.Push(usedPct);
                     TxtDiskDetail.Text = $"{freeGb:0.0} GB {LanguageService.T("Sys_DrivesFreeOf")} {totalGb:0.0} GB";
                     return;
@@ -1409,12 +1416,25 @@ namespace OptimizerWpf.Views
     // These are advisory display thresholds, not device-specific safety limits.
     // Bounded presentation history, fed by the existing metric refreshes only.
     // Unknown samples are gaps, never zeroes; no timer, sensor or persistence.
-    public sealed class HardwareSparkline : FrameworkElement
+    internal sealed class HardwareUsageHistory
     {
         internal const int Capacity = 24;
         private readonly Queue<int?> _samples = new();
-        internal int SampleCount => _samples.Count;
+        internal int Count => _samples.Count;
+        internal IEnumerable<int?> Samples => _samples;
         internal static int? Normalize(int? value) => value is >= 0 and <= 100 ? value : null;
+        internal void Push(int? value)
+        {
+            if (_samples.Count == Capacity) _samples.Dequeue();
+            _samples.Enqueue(Normalize(value));
+        }
+        internal void Clear() => _samples.Clear();
+    }
+
+    public sealed class HardwareSparkline : FrameworkElement
+    {
+        private readonly HardwareUsageHistory _history = new();
+        internal int SampleCount => _history.Count;
 
         public static readonly DependencyProperty LineBrushProperty =
             DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
@@ -1429,15 +1449,14 @@ namespace OptimizerWpf.Views
         internal void Push(int? value)
         {
             if (!IsVisible) return;
-            if (_samples.Count == Capacity) _samples.Dequeue();
-            _samples.Enqueue(Normalize(value));
+            _history.Push(value);
             InvalidateVisual();
         }
 
         internal void Clear()
         {
-            if (_samples.Count == 0) return;
-            _samples.Clear();
+            if (_history.Count == 0) return;
+            _history.Clear();
             InvalidateVisual();
         }
 
@@ -1451,12 +1470,12 @@ namespace OptimizerWpf.Views
             dc.DrawLine(baseline, new Point(2, ActualHeight - 2), new Point(ActualWidth - 2, ActualHeight - 2));
             dc.Pop();
             Point? previous = null;
-            int index = Capacity - _samples.Count;
-            foreach (var sample in _samples)
+            int index = HardwareUsageHistory.Capacity - _history.Count;
+            foreach (var sample in _history.Samples)
             {
                 if (sample is int value)
                 {
-                    var point = new Point(2 + (ActualWidth - 4) * index / (Capacity - 1),
+                    var point = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1),
                         2 + (ActualHeight - 4) * (1 - value / 100.0));
                     if (previous is Point last) dc.DrawLine(pen, last, point);
                     else dc.DrawEllipse(LineBrush, null, point, 1.5, 1.5);
