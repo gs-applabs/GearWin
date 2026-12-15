@@ -200,6 +200,22 @@ namespace OptimizerWpf.Tests
                                                     window.UpdateLayout();
                                                 }
                                             }
+                                            if (homePage is HomeView && homePage.FindName("HardwareCardsGrid") is Grid hardware)
+                                            {
+                                                bool compact = hardware.ActualWidth < 840;
+                                                if (hardware.Children.Count != 4 ||
+                                                    Grid.GetColumn(hardware.Children[0]) != 0 ||
+                                                    Grid.GetRow(hardware.Children[0]) != 0 ||
+                                                    Grid.GetColumn(hardware.Children[3]) != 2 ||
+                                                    Grid.GetRow(hardware.Children[3]) != 0 ||
+                                                    Grid.GetColumn(hardware.Children[1]) != (compact ? 0 : 4) ||
+                                                    Grid.GetRow(hardware.Children[1]) != (compact ? 2 : 0) ||
+                                                    Grid.GetColumn(hardware.Children[2]) != (compact ? 2 : 6) ||
+                                                    Grid.GetRow(hardware.Children[2]) != (compact ? 2 : 0))
+                                                    failures.Add($"{where}: hardware cards responsive layout mismatch");
+                                            }
+                                            else if (homePage is HomeView)
+                                                failures.Add($"{where}: hardware cards grid missing");
                                             if (homePage is PcManagerHomeView hero &&
                                                 hero.FindName("HeroLayout") is Grid heroLayout &&
                                                 hero.IsCompactHero != PcManagerHomeView.UseCompactHero(heroLayout.ActualWidth))
