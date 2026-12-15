@@ -19,20 +19,20 @@ namespace OptimizerWpf.Views
     {
         private static readonly Dictionary<string, string[]> Labels = new()
         {
-            ["el"] = new[] { "Πληροφορίες και εργαλεία", "Εγκατεστημένο build", "Build ενημέρωσης", "Σύνολο λήψης ενημέρωσης", "Ληφθέντα δεδομένα", "Εγκατεστημένα depots", "Πηγή στοιχείων", "Μέτρηση αρχείων", "Λογικό μέγεθος αρχείων", "Μερική μέτρηση (κατώτερο όριο)", "Δεν αναφέρεται εκκρεμής ενημέρωση", "Δηλωμένο μέγεθος εγκατάστασης", "Κατάσταση ενημέρωσης", "Χρόνος παιχνιδιού (τοπικός λογαριασμός Steam)", "DLC App IDs στα depots" },
-            ["en"] = new[] { "Information and tools", "Installed build", "Target build", "Update download total", "Downloaded data", "Installed depots", "Data source", "Measure files", "Logical file size", "Partial measurement (lower bound)", "No pending update reported", "Reported installation size", "Update status", "Playtime (local Steam account)", "DLC App IDs in depots" },
-            ["de"] = new[] { "Informationen und Werkzeuge", "Installierter Build", "Ziel-Build", "Update-Download gesamt", "Heruntergeladene Daten", "Installierte Depots", "Datenquelle", "Dateien messen", "Logische Dateigröße", "Teilmessung (Untergrenze)", "Kein ausstehendes Update gemeldet", "Gemeldete Installationsgröße", "Update-Status", "Spielzeit (lokales Steam-Konto)", "DLC-App-IDs in Depots" },
-            ["fr"] = new[] { "Informations et outils", "Build installé", "Build cible", "Taille totale du téléchargement", "Données téléchargées", "Dépôts installés", "Source des données", "Mesurer les fichiers", "Taille logique des fichiers", "Mesure partielle (minimum)", "Aucune mise à jour en attente signalée", "Taille d’installation déclarée", "État de mise à jour", "Temps de jeu (compte Steam local)", "ID d’app DLC dans les dépôts" },
-            ["es"] = new[] { "Información y herramientas", "Build instalado", "Build de destino", "Descarga total de actualización", "Datos descargados", "Depósitos instalados", "Fuente de datos", "Medir archivos", "Tamaño lógico de archivos", "Medición parcial (mínimo)", "No se informa de actualización pendiente", "Tamaño de instalación declarado", "Estado de actualización", "Tiempo de juego (cuenta local de Steam)", "ID de DLC en depósitos" },
-            ["ko"] = new[] { "정보 및 도구", "설치된 빌드", "대상 빌드", "업데이트 다운로드 전체 크기", "다운로드된 데이터", "설치된 디포", "데이터 출처", "파일 측정", "논리적 파일 크기", "부분 측정 (최솟값)", "보고된 대기 중 업데이트 없음", "보고된 설치 크기", "업데이트 상태", "플레이 시간 (로컬 Steam 계정)", "디포의 DLC 앱 ID" },
-            ["zh"] = new[] { "信息和工具", "已安装构建", "目标构建", "更新下载总量", "已下载数据", "已安装 depot", "数据来源", "测量文件", "逻辑文件大小", "部分测量（下限）", "未报告待处理更新", "报告的安装大小", "更新状态", "游戏时长（本地 Steam 账户）", "depot 中的 DLC App ID" },
-            ["it"] = new[] { "Informazioni e strumenti", "Build installata", "Build di destinazione", "Download totale aggiornamento", "Dati scaricati", "Depot installati", "Fonte dei dati", "Misura file", "Dimensione logica dei file", "Misurazione parziale (minimo)", "Nessun aggiornamento in sospeso segnalato", "Dimensione installazione dichiarata", "Stato aggiornamento", "Tempo di gioco (account Steam locale)", "ID DLC nei depot" },
-            ["ru"] = new[] { "Информация и инструменты", "Установленная сборка", "Целевая сборка", "Общий объём загрузки обновления", "Загруженные данные", "Установленные депо", "Источник данных", "Измерить файлы", "Логический размер файлов", "Частичное измерение (минимум)", "Ожидающие обновления не указаны", "Заявленный размер установки", "Статус обновления", "Время игры (локальный аккаунт Steam)", "ID DLC в депо" },
-            ["ja"] = new[] { "情報とツール", "インストール済みビルド", "対象ビルド", "更新ダウンロード総量", "ダウンロード済みデータ", "インストール済みデポ", "データソース", "ファイルを計測", "論理ファイルサイズ", "部分計測（下限）", "保留中の更新の報告なし", "報告されたインストールサイズ", "更新状態", "プレイ時間（ローカル Steam アカウント）", "デポ内の DLC App ID" },
-            ["pt"] = new[] { "Informações e ferramentas", "Build instalada", "Build de destino", "Download total da atualização", "Dados transferidos", "Depósitos instalados", "Fonte dos dados", "Medir ficheiros", "Tamanho lógico dos ficheiros", "Medição parcial (mínimo)", "Nenhuma atualização pendente indicada", "Tamanho de instalação indicado", "Estado da atualização", "Tempo de jogo (conta Steam local)", "IDs de DLC nos depósitos" },
-            ["tr"] = new[] { "Bilgiler ve araçlar", "Yüklü derleme", "Hedef derleme", "Toplam güncelleme indirmesi", "İndirilen veri", "Yüklü depolar", "Veri kaynağı", "Dosyaları ölç", "Mantıksal dosya boyutu", "Kısmi ölçüm (alt sınır)", "Bekleyen güncelleme bildirilmedi", "Bildirilen kurulum boyutu", "Güncelleme durumu", "Oyun süresi (yerel Steam hesabı)", "Depolardaki DLC App ID'leri" },
-            ["ar"] = new[] { "المعلومات والأدوات", "البنية المثبتة", "البنية المستهدفة", "إجمالي تنزيل التحديث", "البيانات المنزلة", "المستودعات المثبتة", "مصدر البيانات", "قياس الملفات", "الحجم المنطقي للملفات", "قياس جزئي (حد أدنى)", "لم يُبلّغ عن تحديث معلق", "حجم التثبيت المبلغ عنه", "حالة التحديث", "وقت اللعب (حساب Steam المحلي)", "معرفات DLC في المستودعات" },
-            ["hi"] = new[] { "जानकारी और उपकरण", "इंस्टॉल किया गया बिल्ड", "लक्ष्य बिल्ड", "कुल अपडेट डाउनलोड", "डाउनलोड किया गया डेटा", "इंस्टॉल किए गए डिपो", "डेटा स्रोत", "फ़ाइलें मापें", "फ़ाइलों का तार्किक आकार", "आंशिक माप (न्यूनतम)", "कोई लंबित अपडेट रिपोर्ट नहीं हुआ", "रिपोर्ट किया गया इंस्टॉलेशन आकार", "अपडेट स्थिति", "खेलने का समय (स्थानीय Steam खाता)", "डिपो में DLC ऐप ID" },
+            ["el"] = new[] { "Πληροφορίες και εργαλεία", "Εγκατεστημένο build", "Build ενημέρωσης", "Σύνολο λήψης ενημέρωσης", "Ληφθέντα δεδομένα", "Εγκατεστημένα depots", "Πηγή στοιχείων", "Μέτρηση αρχείων", "Λογικό μέγεθος αρχείων", "Μερική μέτρηση (κατώτερο όριο)", "Δεν αναφέρεται εκκρεμής ενημέρωση", "Δηλωμένο μέγεθος εγκατάστασης", "Κατάσταση ενημέρωσης", "Χρόνος παιχνιδιού (τοπικός λογαριασμός Steam)", "DLC App IDs στα depots", "Εγκατάσταση / επανεγκατάσταση μέσω Steam" },
+            ["en"] = new[] { "Information and tools", "Installed build", "Target build", "Update download total", "Downloaded data", "Installed depots", "Data source", "Measure files", "Logical file size", "Partial measurement (lower bound)", "No pending update reported", "Reported installation size", "Update status", "Playtime (local Steam account)", "DLC App IDs in depots", "Install / reinstall via Steam" },
+            ["de"] = new[] { "Informationen und Werkzeuge", "Installierter Build", "Ziel-Build", "Update-Download gesamt", "Heruntergeladene Daten", "Installierte Depots", "Datenquelle", "Dateien messen", "Logische Dateigröße", "Teilmessung (Untergrenze)", "Kein ausstehendes Update gemeldet", "Gemeldete Installationsgröße", "Update-Status", "Spielzeit (lokales Steam-Konto)", "DLC-App-IDs in Depots", "Über Steam installieren / neu installieren" },
+            ["fr"] = new[] { "Informations et outils", "Build installé", "Build cible", "Taille totale du téléchargement", "Données téléchargées", "Dépôts installés", "Source des données", "Mesurer les fichiers", "Taille logique des fichiers", "Mesure partielle (minimum)", "Aucune mise à jour en attente signalée", "Taille d’installation déclarée", "État de mise à jour", "Temps de jeu (compte Steam local)", "ID d’app DLC dans les dépôts", "Installer / réinstaller via Steam" },
+            ["es"] = new[] { "Información y herramientas", "Build instalado", "Build de destino", "Descarga total de actualización", "Datos descargados", "Depósitos instalados", "Fuente de datos", "Medir archivos", "Tamaño lógico de archivos", "Medición parcial (mínimo)", "No se informa de actualización pendiente", "Tamaño de instalación declarado", "Estado de actualización", "Tiempo de juego (cuenta local de Steam)", "ID de DLC en depósitos", "Instalar / reinstalar mediante Steam" },
+            ["ko"] = new[] { "정보 및 도구", "설치된 빌드", "대상 빌드", "업데이트 다운로드 전체 크기", "다운로드된 데이터", "설치된 디포", "데이터 출처", "파일 측정", "논리적 파일 크기", "부분 측정 (최솟값)", "보고된 대기 중 업데이트 없음", "보고된 설치 크기", "업데이트 상태", "플레이 시간 (로컬 Steam 계정)", "디포의 DLC 앱 ID", "Steam에서 설치 / 재설치" },
+            ["zh"] = new[] { "信息和工具", "已安装构建", "目标构建", "更新下载总量", "已下载数据", "已安装 depot", "数据来源", "测量文件", "逻辑文件大小", "部分测量（下限）", "未报告待处理更新", "报告的安装大小", "更新状态", "游戏时长（本地 Steam 账户）", "depot 中的 DLC App ID", "通过 Steam 安装 / 重新安装" },
+            ["it"] = new[] { "Informazioni e strumenti", "Build installata", "Build di destinazione", "Download totale aggiornamento", "Dati scaricati", "Depot installati", "Fonte dei dati", "Misura file", "Dimensione logica dei file", "Misurazione parziale (minimo)", "Nessun aggiornamento in sospeso segnalato", "Dimensione installazione dichiarata", "Stato aggiornamento", "Tempo di gioco (account Steam locale)", "ID DLC nei depot", "Installa / reinstalla tramite Steam" },
+            ["ru"] = new[] { "Информация и инструменты", "Установленная сборка", "Целевая сборка", "Общий объём загрузки обновления", "Загруженные данные", "Установленные депо", "Источник данных", "Измерить файлы", "Логический размер файлов", "Частичное измерение (минимум)", "Ожидающие обновления не указаны", "Заявленный размер установки", "Статус обновления", "Время игры (локальный аккаунт Steam)", "ID DLC в депо", "Установить / переустановить через Steam" },
+            ["ja"] = new[] { "情報とツール", "インストール済みビルド", "対象ビルド", "更新ダウンロード総量", "ダウンロード済みデータ", "インストール済みデポ", "データソース", "ファイルを計測", "論理ファイルサイズ", "部分計測（下限）", "保留中の更新の報告なし", "報告されたインストールサイズ", "更新状態", "プレイ時間（ローカル Steam アカウント）", "デポ内の DLC App ID", "Steam でインストール / 再インストール" },
+            ["pt"] = new[] { "Informações e ferramentas", "Build instalada", "Build de destino", "Download total da atualização", "Dados transferidos", "Depósitos instalados", "Fonte dos dados", "Medir ficheiros", "Tamanho lógico dos ficheiros", "Medição parcial (mínimo)", "Nenhuma atualização pendente indicada", "Tamanho de instalação indicado", "Estado da atualização", "Tempo de jogo (conta Steam local)", "IDs de DLC nos depósitos", "Instalar / reinstalar pelo Steam" },
+            ["tr"] = new[] { "Bilgiler ve araçlar", "Yüklü derleme", "Hedef derleme", "Toplam güncelleme indirmesi", "İndirilen veri", "Yüklü depolar", "Veri kaynağı", "Dosyaları ölç", "Mantıksal dosya boyutu", "Kısmi ölçüm (alt sınır)", "Bekleyen güncelleme bildirilmedi", "Bildirilen kurulum boyutu", "Güncelleme durumu", "Oyun süresi (yerel Steam hesabı)", "Depolardaki DLC App ID'leri", "Steam üzerinden yükle / yeniden yükle" },
+            ["ar"] = new[] { "المعلومات والأدوات", "البنية المثبتة", "البنية المستهدفة", "إجمالي تنزيل التحديث", "البيانات المنزلة", "المستودعات المثبتة", "مصدر البيانات", "قياس الملفات", "الحجم المنطقي للملفات", "قياس جزئي (حد أدنى)", "لم يُبلّغ عن تحديث معلق", "حجم التثبيت المبلغ عنه", "حالة التحديث", "وقت اللعب (حساب Steam المحلي)", "معرفات DLC في المستودعات", "التثبيت / إعادة التثبيت عبر Steam" },
+            ["hi"] = new[] { "जानकारी और उपकरण", "इंस्टॉल किया गया बिल्ड", "लक्ष्य बिल्ड", "कुल अपडेट डाउनलोड", "डाउनलोड किया गया डेटा", "इंस्टॉल किए गए डिपो", "डेटा स्रोत", "फ़ाइलें मापें", "फ़ाइलों का तार्किक आकार", "आंशिक माप (न्यूनतम)", "कोई लंबित अपडेट रिपोर्ट नहीं हुआ", "रिपोर्ट किया गया इंस्टॉलेशन आकार", "अपडेट स्थिति", "खेलने का समय (स्थानीय Steam खाता)", "डिपो में DLC ऐप ID", "Steam से इंस्टॉल / पुनः इंस्टॉल करें" },
         };
         internal static string T(int field) => (Labels.TryGetValue(LanguageService.Current, out var values) ? values : Labels["en"])[field];
     }
@@ -53,6 +53,9 @@ namespace OptimizerWpf.Views
         }
 
         public GameEntry Entry { get; }
+        public string ProviderChoice => $"{Entry.Launcher} · {Entry.Id} · {Entry.InstallDir}";
+        public string InstallLabel => GameDetailLabels.T(15);
+        public bool CanRequestInstall => GameLibraryService.SteamInstallTarget(Entry) != null;
         public string Details { get; }
         public string ToolsTitle => GameDetailLabels.T(0);
         public string MeasureLabel => GameDetailLabels.T(7);
@@ -130,6 +133,31 @@ namespace OptimizerWpf.Views
         public bool CanUninstall => Entry.UninstallTarget != null;
     }
 
+    public sealed class GameProviderGroupVm : System.ComponentModel.INotifyPropertyChanged
+    {
+        public IReadOnlyList<GameRowVm> Choices { get; }
+        public Visibility ProviderVisibility => Choices.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        private GameRowVm _selected;
+        public GameRowVm Selected
+        {
+            get => _selected;
+            set
+            {
+                if (value == null || !Choices.Contains(value) || ReferenceEquals(value, _selected)) return;
+                _selected = value;
+                PropertyChanged?.Invoke(this, new(nameof(Selected)));
+                SelectionChanged?.Invoke(this);
+            }
+        }
+        internal event Action<GameProviderGroupVm>? SelectionChanged;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public GameProviderGroupVm(IReadOnlyList<GameRowVm> choices)
+        {
+            Choices = choices;
+            _selected = choices[0];
+        }
+    }
+
     public class CodecRowVm
     {
         public CodecRowVm(MediaExtension ext, bool? installed)
@@ -175,6 +203,7 @@ namespace OptimizerWpf.Views
         private IReadOnlyList<GameEntry> _allGames = Array.Empty<GameEntry>();
         private bool _gamesLoading = true;
         private int _libraryPage;
+        private IReadOnlyList<GameProviderGroupVm> _visibleGroups = Array.Empty<GameProviderGroupVm>();
         private CancellationTokenSource? _coverLoad;
         private CancellationTokenSource? _inventoryLoad;
         private static readonly SemaphoreSlim CoverGate = new(1, 1);
@@ -411,12 +440,16 @@ namespace OptimizerWpf.Views
                 .Take(GameLibraryService.FavoriteLimit), StringComparer.Ordinal);
             var filtered = GameLibraryService.FilterLibrary(_allGames, favorites, launcher, term,
                 ChkFavoriteGames.IsChecked == true);
-            int pages = Math.Max(1, (filtered.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
+            var groups = GameLibraryService.GroupProviderChoices(filtered);
+            int pages = Math.Max(1, (groups.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
             _libraryPage = Math.Clamp(_libraryPage, 0, pages - 1);
-            var rows = filtered.Skip(_libraryPage * GameLibraryService.LibraryPageSize)
+            foreach (var old in _visibleGroups) old.SelectionChanged -= ProviderSelectionChanged;
+            _visibleGroups = groups.Skip(_libraryPage * GameLibraryService.LibraryPageSize)
                 .Take(GameLibraryService.LibraryPageSize)
-                .Select(g => new GameRowVm(g, GameLibraryService.FavoriteKey(g) is string key && favorites.Contains(key))).ToList();
-            ListGames.ItemsSource = rows;
+                .Select(g => new GameProviderGroupVm(g.Select(entry => new GameRowVm(entry,
+                    GameLibraryService.FavoriteKey(entry) is string key && favorites.Contains(key))).ToArray())).ToArray();
+            foreach (var group in _visibleGroups) group.SelectionChanged += ProviderSelectionChanged;
+            ListGames.ItemsSource = _visibleGroups;
             BtnGamePrev.IsEnabled = _libraryPage > 0;
             BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
             TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
@@ -425,7 +458,15 @@ namespace OptimizerWpf.Views
                 ? LanguageService.T("Games_NoGames")
                 : string.Format(LanguageService.T("Games_Summary"), filtered.Count, QuickCleanService.FormatSize(total), filtered.Count(g => g.UpdatePending));
             _coverLoad?.Cancel();
-            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(rows);
+            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
+        }
+
+        private void ProviderSelectionChanged(GameProviderGroupVm group)
+        {
+            if (!_visibleGroups.Contains(group)) return;
+            _inventoryLoad?.Cancel();
+            _coverLoad?.Cancel();
+            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
         }
 
         // Decode only the visible page, on a single shared worker; no persistent
@@ -564,10 +605,19 @@ namespace OptimizerWpf.Views
             if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
         }
 
+        private void BtnInstallGame_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.SteamInstallTarget(row.Entry) is not string uri) return;
+            if (ThemedMessageBox.Show($"{row.InstallLabel}\n{row.Entry.Name} · {row.Entry.Launcher}",
+                "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            OpenUri(uri);
+        }
+
         private void BtnUninstallGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: GameRowVm row } || row.Entry.UninstallTarget is not { } uri) return;
-            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Games_UninstallConfirm"), row.Entry.Name), "GearWin",
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Games_UninstallConfirm"), $"{row.Entry.Name} · {row.Entry.Launcher}"), "GearWin",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             OpenUri(uri); // το Steam ζητά το δικό του επιβεβαιωτικό παράθυρο
         }
