@@ -99,6 +99,97 @@ public class GameLibraryServiceTests
         Assert.Empty(GameLibraryService.LocalCoverCandidates(entry with { InstallDir = "relative" }));
     }
 
+
+    [Fact]
+    public void ProviderGroupsPreserveEachInstallation()
+    {
+        var steam = new GameEntry("Steam", "42", "Same game", @"C:\Games\Steam", 100, null, true, "steam://rungameid/42", "steam://uninstall/42", null)
+            { Metadata = new("acf", PlaytimeMinutes: 120) };
+        var epic = new GameEntry("Epic", "artifact", "Same game", @"D:\Games\Epic", 200, null, false, null, null, null)
+            { Metadata = new("item", Version: "1.2") };
+        var differentEdition = steam with { Id = "43", Name = "Same game Deluxe" };
+        var groups = GameLibraryService.GroupProviderChoices(new[] { steam, epic, differentEdition });
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(new[] { steam, epic }, groups[0]);
+        Assert.Equal((long?)120, groups[0][0].Metadata?.PlaytimeMinutes);
+        Assert.Null(groups[0][1].Metadata?.PlaytimeMinutes);
+        Assert.Equal("steam://install/42", GameLibraryService.SteamInstallTarget(steam));
+        Assert.Null(GameLibraryService.SteamInstallTarget(epic));
+        Assert.Null(GameLibraryService.SteamInstallTarget(steam with { Id = "42/evil" }));
+    }
+
+    [Fact]
+    public void SteamMetadataUsesActualBuildAndReportedDownload()
+    {
+        var game = GameLibraryService.ParseSteamManifest("""
+            "AppState" {
+              "appid" "42" "name" "Game" "installdir" "Game"
+              "StateFlags" "6" "buildid" "101" "TargetBuildID" "102"
+              "BytesToDownload" "1000" "BytesDownloaded" "250"
+              "LastUpdated" "1700000000"
+              "InstalledDepots" { "10" { "dlcappid" "12" } "11" { "manifest" "987" } }
+            }
+            """, @"C:\Steam");
+        var metadata = Assert.IsType<GameInstallMetadata>(game!.Metadata);
+        Assert.Equal("101", metadata.BuildId);
+        Assert.Equal("102", metadata.TargetBuildId);
+        Assert.Equal((long?)1000, metadata.DownloadBytes);
+        Assert.Equal((long?)250, metadata.DownloadedBytes);
+        Assert.Equal((int?)2, metadata.InstalledDepots);
+        Assert.Equal("12", metadata.DlcDepotAppIds);
+        Assert.True(metadata.UpdateKnown == true);
+        Assert.NotNull(metadata.LastUpdated);
+    }
+
+    [Fact]
+    public void InvalidOrUnavailableDownloadMeasurementsAreUnknown()
+    {
+        var game = GameLibraryService.ParseSteamManifest("""
+            "AppState" { "appid" "42" "name" "Game" "StateFlags" "6" "BytesToDownload" "100" "BytesDownloaded" "101" }
+            """, @"C:\Steam");
+        Assert.Null(game!.Metadata!.DownloadBytes);
+        Assert.Null(game.Metadata.DownloadedBytes);
+        Assert.Null(game.Metadata.PlaytimeMinutes);
+        Assert.Null(game.Metadata.DlcDepotAppIds);
+    }
+
+    [Fact]
+    public void SteamPlaytimeUsesOnlyDeclaredAppMinutes()
+    {
+        var minutes = GameLibraryService.ParseSteamPlaytime("""
+            "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+                "42" { "Playtime" "125" }
+                "43" { "Playtime" "0" }
+                "44" { "Playtime" "-1" }
+                "invalid" { "Playtime" "120" }
+            } } } } }
+            """);
+        Assert.Equal(2, minutes.Count);
+        Assert.Equal(125L, minutes["42"]);
+        Assert.Equal(0L, minutes["43"]);
+    }
+
+    [Fact]
+    public void EpicMetadataVersionDoesNotInventUpdateOrPlaytime()
+    {
+        var game = GameLibraryService.ParseEpicManifest("""
+            {"DisplayName":"Game","AppName":"Artifact","AppVersionString":"1.2.3","InstallSize":300}
+            """);
+        Assert.Equal("1.2.3", game!.Metadata!.Version);
+        Assert.Null(game.Metadata.UpdateKnown);
+        Assert.Null(game.Metadata.PlaytimeMinutes);
+    }
+
+    [Fact]
+    public void InventoryRejectsDriveRootAndHonorsCancellation()
+    {
+        var game = new GameEntry("Steam", "42", "Game", @"C:\", 0, null, false, null, null, null);
+        var result = GameLibraryService.MeasureGameInventory(game, System.Threading.CancellationToken.None);
+        Assert.False(result.Complete);
+        Assert.Equal(0L, result.Files);
+        Assert.Throws<OperationCanceledException>(() => GameLibraryService.MeasureGameInventory(game, new System.Threading.CancellationToken(true)));
+    }
+
     private const string LibraryFolders = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"730\"\t\t\"123\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}";
 
     [Fact]
