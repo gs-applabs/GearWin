@@ -36,9 +36,10 @@
                 <RowDefinition Height="2*" MinHeight="92"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid x:Name="ScanHeader" Grid.Row="0" Margin="0,0,0,14" SizeChanged="Header_SizeChanged">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0">
+                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="{DynamicResource AppCornerRadius}" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0">
                     <views:HeaderGlyphIcon Kind="Scan" Foreground="{DynamicResource AccentSurfaceTextBrush}" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -49,16 +50,16 @@
                      σε ΟΠΟΙΟΔΗΠΟΤΕ από τα 5 στάδια σάρωσης άφηνε το παράθυρο μόνιμα "κολλημένο" στη
                      φάση σάρωσης, χωρίς καμία ένδειξη αποτυχίας πέρα από το καθολικό message box - το
                      κουμπί "Επανάληψη" εμφανίζεται ΜΟΝΟ όταν αποτύχει κάποιο στάδιο. -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel x:Name="ScanHeaderActions" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnRetryScan" Content="{tr:Tr HealthCheck_Retry}" Style="{StaticResource AccentButtonStyle}"
                             Padding="16,6" MinHeight="36" Margin="0,0,10,0" Visibility="Collapsed" Click="BtnRetryScan_Click" views:HeaderGlyphIcon.ActionKind="Refresh"/>
                     <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinHeight="36" Click="BtnCancel_Click"/>
-                </StackPanel>
+                </WrapPanel>
             </Grid>
 
             <Grid Grid.Row="1" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <ProgressBar x:Name="BarScanProgress" Height="8" Minimum="0" Maximum="8" VerticalAlignment="Center"
+                <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarScanProgress" Height="8" Minimum="0" Maximum="8" VerticalAlignment="Center"
                              AutomationProperties.Name="{tr:Tr HealthCheck_InProgress}"/>
                 <TextBlock x:Name="TxtScanProgress" Grid.Column="1" Text="0%" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Typography.NumeralAlignment="Tabular"/>
             </Grid>
@@ -143,7 +144,8 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="0,0,0,18">
+            <Grid x:Name="ResultHeader" Grid.Row="0" Margin="0,0,0,18" SizeChanged="Header_SizeChanged">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <!-- ΝΕΟ - βλ. σχόλιο στο HealthCheckWindow.xaml.cs's _scoreResult field: πραγματική
                      0-100 βαθμολογία υγείας (HealthScoreService, ήδη χρησιμοποιείται αλλού στην
@@ -158,10 +160,10 @@
                     <TextBlock x:Name="TxtScoreLine" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" FontWeight="SemiBold" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtThermalSnapshot" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel x:Name="ResultHeaderActions" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnExportReport" Content="{tr:Tr HealthCheck_ExportReport}" Style="{StaticResource FlatButtonStyle}" Padding="16,8" Margin="0,0,10,0" Click="BtnExportReport_Click" views:HeaderGlyphIcon.ActionKind="Download"/>
                     <Button x:Name="BtnOptimizeNow" Content="{tr:Tr HealthCheck_OptimizeNow}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Click="BtnOptimizeNow_Click" views:HeaderGlyphIcon.ActionKind="Wrench"/>
-                </StackPanel>
+                </WrapPanel>
             </Grid>
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -179,13 +181,13 @@
                                 <StackPanel>
                                     <TextBlock Text="{tr:Tr DryRun_Title}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="TxtReceiptEstimate" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" Margin="0,3,0,8"/>
-                                    <ProgressBar x:Name="BarReceiptBefore" Height="7" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr DryRun_Title}"/>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarReceiptBefore" Height="7" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr DryRun_Title}"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="→" Margin="12,0" FontSize="24" Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="{tr:Tr Opt_Rescan}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="TxtReceiptRemaining" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" Margin="0,3,0,8"/>
-                                    <ProgressBar x:Name="BarReceiptAfter" Height="7" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr Opt_Rescan}"/>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarReceiptAfter" Height="7" Minimum="0" Maximum="100" AutomationProperties.Name="{tr:Tr Opt_Rescan}"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -204,14 +206,14 @@
                                     <TextBlock x:Name="TxtCleanupSelected" Text="—" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}"/>
                                 </StackPanel>
                             </Grid>
-                            <ProgressBar x:Name="BarSelectedCleanup" Minimum="0" Maximum="100" Height="8" Margin="0,0,0,12" AutomationProperties.Name="{tr:Tr DryRun_Title}"/>
+                            <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarSelectedCleanup" Minimum="0" Maximum="100" Height="8" Margin="0,0,0,12" AutomationProperties.Name="{tr:Tr DryRun_Title}"/>
                             <ItemsControl x:Name="ListCleanupReview">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="0,4,0,6">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                                            <ProgressBar Grid.Column="1" Value="{Binding Share}" Visibility="{Binding ShareVisibility}" Minimum="0" Maximum="100" Height="6" Margin="10,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"/>
+                                            <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Grid.Column="1" Value="{Binding Share}" Visibility="{Binding ShareVisibility}" Minimum="0" Maximum="100" Height="6" Margin="10,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding Size}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="3" Text="{Binding Mark}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Grid>
@@ -242,7 +244,7 @@
                                     <StackPanel Grid.Column="1">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Border Width="36" Height="36" CornerRadius="10" VerticalAlignment="Top" Margin="0,0,10,0" Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"><views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
+                                            <Border Width="36" Height="36" CornerRadius="{DynamicResource AppCornerRadius}" VerticalAlignment="Top" Margin="0,0,10,0" Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"><views:HeaderGlyphIcon Kind="{Binding IconKind}" Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
                                             <TextBlock Grid.Column="1" Text="{Binding Headline}" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
                                         </Grid>
                                         <TextBlock Text="{Binding Description}" Style="{StaticResource SubTextStyle}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -259,7 +261,7 @@
             </ScrollViewer>
 
             <StackPanel Grid.Row="2" Margin="0,10,0,0">
-                <ProgressBar x:Name="BarApplyProgress" Height="8" Visibility="Collapsed" AutomationProperties.Name="{tr:Tr HealthCheck_Optimizing}"/>
+                <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarApplyProgress" Height="8" Visibility="Collapsed" AutomationProperties.Name="{tr:Tr HealthCheck_Optimizing}"/>
                 <TextBlock x:Name="TxtOptimizeResult" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 <WrapPanel HorizontalAlignment="Right" Margin="0,8,0,0">
                     <Button x:Name="BtnRescanResult" Content="{tr:Tr Opt_Rescan}" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="16,6" Click="BtnRescanResult_Click" views:HeaderGlyphIcon.ActionKind="Refresh"/>
