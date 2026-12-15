@@ -132,6 +132,7 @@
                         <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,12,0"/>
                         <CheckBox x:Name="ChkGameGrid" Content="{tr:Tr Games_GridView}" Click="GameGrid_Click"/>
                     </WrapPanel>
+                    <ProgressBar x:Name="BarGameCoverProgress" Height="5" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}"/>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameRowTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                         <Button x:Name="BtnGamePrev" Content="‹" AutomationProperties.Name="{tr:Tr Guide_Back}" Style="{StaticResource FlatButtonStyle}" Click="GamePrev_Click"/>
