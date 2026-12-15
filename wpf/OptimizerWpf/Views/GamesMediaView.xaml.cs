@@ -61,7 +61,12 @@ namespace OptimizerWpf.Views
         public string ProviderChoice => $"{Entry.Launcher} · {Entry.Id} · {Entry.InstallDir}";
         public string InstallLabel => GameDetailLabels.T(15);
         public bool CanRequestInstall => GameLibraryService.SteamInstallTarget(Entry) != null;
-        public string ProviderLibraryLabel => GameDetailLabels.T(16);
+        public string ProviderLibraryLabel => Entry.Launcher switch
+        {
+            "Epic" => GameDetailLabels.T(16),
+            "Xbox" => LanguageService.Current == "el" ? "Βιβλιοθήκη Microsoft Store" : "Microsoft Store library",
+            _ => LanguageService.Current == "el" ? $"Άνοιγμα {Entry.Launcher} launcher" : $"Open {Entry.Launcher} launcher"
+        };
         public bool CanOpenProviderLibrary => GameLibraryService.ProviderLibraryTarget(Entry) != null;
         public IReadOnlyList<GameContentAction> ContentActions
         {
@@ -75,6 +80,10 @@ namespace OptimizerWpf.Views
                     ("dlc", el ? "Κατάλογος DLC" : "DLC catalog"),
                     ("mods", "Steam Workshop"),
                     ("dlc-help", el ? "Διαχείριση DLC · οδηγίες" : "DLC management · help"),
+                    ("store-updates", el ? "Λήψεις / ενημερώσεις Microsoft Store" : "Microsoft Store downloads / updates"),
+                    ("provider-dlc-help", el ? "Πρόσθετο περιεχόμενο · οδηγίες" : "Add-ons · help"),
+                    ("provider-install-help", Entry.Launcher == "GOG" ? (el ? "Βιβλιοθήκη GOG · λήψεις" : "GOG account library · downloads") : (el ? "Εγκατάσταση · οδηγίες" : "Installation · help")),
+                    ("provider-remove-help", el ? "Απεγκατάσταση · οδηγίες" : "Removal · help"),
                     ("help", el ? "Υποστήριξη παρόχου" : "Provider support")
                 };
                 return labels.Where(a => GameLibraryService.ContentManagementTarget(Entry, a.Kind) != null)
@@ -84,8 +93,8 @@ namespace OptimizerWpf.Views
         public bool HasContentActions => ContentActions.Count > 0;
         public string ContentActionsTitle => LanguageService.Current == "el" ? "Λήψεις, DLC και mods · μέσω παρόχου" : "Downloads, DLC and mods · via provider";
         public string ContentActionsHint => LanguageService.Current == "el"
-            ? "Ανοίγει την υπηρεσία του παρόχου. Η εγκατάσταση και η αφαίρεση ολοκληρώνονται εκεί."
-            : "Opens the provider service. Complete installation or removal there.";
+            ? "Ανοίγει τον launcher, το κατάστημα ή τις επίσημες οδηγίες. Δεν εκτελείται αυτόματη εγκατάσταση ή αφαίρεση."
+            : "Opens the launcher, store or official help. No automatic installation or removal.";
         public string ModRegistryTitle => LanguageService.Current == "el" ? "Μητρώο mods" : "Mod registry";
         public string ModRegistryButton => LanguageService.Current == "el" ? "Επιλογή φακέλου μητρώου" : "Choose receipt directory";
         public string ModRegistryHint => LanguageService.Current == "el"
