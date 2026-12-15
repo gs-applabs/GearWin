@@ -11,7 +11,17 @@ namespace OptimizerWpf.Services
 {
     // Launcher = "Steam" | "Epic" | "GOG" | "Ubisoft" | "Xbox". LaunchTarget: URI (steam://, epic) ή διαδρομή .exe.
     public record GameEntry(string Launcher, string Id, string Name, string InstallDir, long SizeBytes,
-        DateTime? LastPlayed, bool UpdatePending, string? LaunchTarget, string? UninstallTarget, string? VerifyTarget);
+        DateTime? LastPlayed, bool UpdatePending, string? LaunchTarget, string? UninstallTarget, string? VerifyTarget)
+    {
+        public GameInstallMetadata? Metadata { get; init; }
+    }
+
+    // Local provider evidence, not store/catalog metadata. Null means not reported.
+    public sealed record GameInstallMetadata(string Source, string? Version = null,
+        string? BuildId = null, string? TargetBuildId = null, DateTime? LastUpdated = null,
+        long? DownloadBytes = null, long? DownloadedBytes = null, int? InstalledDepots = null,
+        bool? UpdateKnown = null);
+
 
     // 6.1.0 - βιβλιοθήκη παιχνιδιών: εντοπίζει τοπικά εγκατεστημένα παιχνίδια από Steam, Epic Games, GOG, Ubisoft
     // Connect και Xbox/Game Pass (φάκελος XboxGames), σε μία λίστα - ΜΟΝΟ ανάγνωση τοπικών αρχείων/μητρώου,
@@ -161,6 +171,27 @@ namespace OptimizerWpf.Services
         }
 
         private static string? Str(Dictionary<string, object> d, string key) => d.TryGetValue(key, out var v) ? v as string : null;
+        internal static string? MetadataText(string? value) =>
+            !string.IsNullOrWhiteSpace(value) && value.Length <= 256 && !value.Any(char.IsControl) ? value.Trim() : null;
+        private static long? Nonnegative(string? value) =>
+            long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) && n >= 0 ? n : null;
+        private static string? Build(string? value) => Nonnegative(value) is > 0 ? value : null;
+        private static DateTime? LocalUnix(long? seconds) =>
+            seconds is > 0 and <= 253402300799L ? DateTimeOffset.FromUnixTimeSeconds(seconds.Value).LocalDateTime : null;
+
+        internal static GameInstallMetadata SteamMetadata(Dictionary<string, object> app, bool updatePending)
+        {
+            long? total = updatePending ? Nonnegative(Str(app, "BytesToDownload")) : null;
+            long? done = updatePending ? Nonnegative(Str(app, "BytesDownloaded")) : null;
+            if (total is not > 0 || done > total) { total = null; done = null; }
+            int? depots = app.TryGetValue("InstalledDepots", out var raw) && raw is Dictionary<string, object> entries
+                ? entries.Count : null;
+            return new("appmanifest.acf", BuildId: Build(Str(app, "buildid")),
+                TargetBuildId: updatePending ? Build(Str(app, "TargetBuildID")) : null,
+                LastUpdated: LocalUnix(Nonnegative(Str(app, "LastUpdated"))), DownloadBytes: total,
+                DownloadedBytes: done, InstalledDepots: depots,
+                UpdateKnown: int.TryParse(Str(app, "StateFlags"), out _) ? updatePending : null);
+        }
 
         // Φάκελοι βιβλιοθήκης Steam από το libraryfolders.vdf (η ίδια η εγκατάσταση + πρόσθετοι δίσκοι).
         public static IReadOnlyList<string> ParseSteamLibraryPaths(string libraryFoldersVdf)
@@ -191,9 +222,9 @@ namespace OptimizerWpf.Services
             // StateFlags: 4 = πλήρως εγκατεστημένο· bit 2 (0x2) = απαιτείται ενημέρωση· bit 0x100 = ενημέρωση σε εξέλιξη.
             var updatePending = (flags & 0x2) != 0 || (flags & 0x100) != 0 || (flags != 4 && bytesToDownload > 0);
             var installDir = Path.Combine(libraryPath, "steamapps", "common", Str(app, "installdir") ?? name);
-            DateTime? lastPlayed = lastPlayedUnix > 0 ? DateTimeOffset.FromUnixTimeSeconds(lastPlayedUnix).LocalDateTime : null;
+            DateTime? lastPlayed = LocalUnix(lastPlayedUnix);
             return new GameEntry("Steam", id, name, installDir, size, lastPlayed, updatePending,
-                $"steam://rungameid/{id}", $"steam://uninstall/{id}", $"steam://validate/{id}");
+                $"steam://rungameid/{id}", $"steam://uninstall/{id}", $"steam://validate/{id}") { Metadata = SteamMetadata(app, updatePending) };
         }
 
         // internal (όχι private) - το QuickCleanService το ξαναχρησιμοποιεί για τον φάκελο
@@ -254,7 +285,8 @@ namespace OptimizerWpf.Services
                 var uri = ns != null && item != null
                     ? $"com.epicgames.launcher://apps/{Uri.EscapeDataString(ns)}%3A{Uri.EscapeDataString(item)}%3A{Uri.EscapeDataString(appName)}?action=launch&silent=true"
                     : null;
-                return new GameEntry("Epic", appName, name, location ?? "", size, null, false, uri, null, null);
+                return new GameEntry("Epic", appName, name, location ?? "", Math.Max(0, size), null, false, uri, null, null)
+                { Metadata = new("Epic .item", Version: MetadataText(S("AppVersionString"))) };
             }
             catch { return null; }
         }
@@ -326,7 +358,8 @@ namespace OptimizerWpf.Services
                     var name = prior?.Name ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(full));
                     if (string.IsNullOrWhiteSpace(name)) name = row.ArtifactId;
                     results.Add(new GameEntry("Epic", row.ArtifactId, name, full,
-                        prior?.SizeBytes ?? 0, prior?.LastPlayed, false, uri, null, null));
+                        prior?.SizeBytes ?? 0, prior?.LastPlayed, false, uri, null, null)
+                    { Metadata = prior?.Metadata ?? new("Epic installations.jsonl") });
                 }
                 catch { /* malformed or unavailable path is not a verified installation */ }
             }
@@ -399,7 +432,8 @@ namespace OptimizerWpf.Services
                     var path = k?.GetValue("path") as string;
                     var exe = k?.GetValue("exe") as string;
                     if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(path))
-                        g = new GameEntry("GOG", sub, name, path, 0, null, false, exe, null, null);
+                        g = new GameEntry("GOG", sub, name, path, 0, null, false, exe, null, null)
+                        { Metadata = new("GOG Registry", Version: MetadataText(k?.GetValue("version") as string)) };
                 }
                 catch { }
                 if (g != null) yield return g;
@@ -418,7 +452,8 @@ namespace OptimizerWpf.Services
                     using var k = key.OpenSubKey(sub);
                     var dir = (k?.GetValue("InstallDir") as string)?.Replace('/', '\\').TrimEnd('\\');
                     if (!string.IsNullOrEmpty(dir))
-                        g = new GameEntry("Ubisoft", sub, Path.GetFileName(dir), dir, 0, null, false, $"uplay://launch/{sub}/0", null, null);
+                        g = new GameEntry("Ubisoft", sub, Path.GetFileName(dir), dir, 0, null, false, $"uplay://launch/{sub}/0", null, null)
+                        { Metadata = new("Ubisoft Registry") };
                 }
                 catch { }
                 if (g != null) yield return g;
@@ -498,7 +533,8 @@ namespace OptimizerWpf.Services
                 {
                     var name = Path.GetFileName(d);
                     if (name.Equals("GameSave", StringComparison.OrdinalIgnoreCase) || name.StartsWith("$", StringComparison.Ordinal)) continue;
-                    yield return new GameEntry("Xbox", name, XboxTitle(d), d, 0, null, false, null, null, null);
+                    yield return new GameEntry("Xbox", name, XboxTitle(d), d, 0, null, false, null, null, null)
+                    { Metadata = new("XboxGames / MicrosoftGame.config") };
                 }
             }
         }
