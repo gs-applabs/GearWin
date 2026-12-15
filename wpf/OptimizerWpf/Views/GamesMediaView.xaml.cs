@@ -351,6 +351,9 @@ namespace OptimizerWpf.Views
         {
             var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             _coverLoad = load;
+            BarGameCoverProgress.Maximum = Math.Max(1, rows.Count);
+            BarGameCoverProgress.Value = 0;
+            BarGameCoverProgress.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             var token = load.Token;
             bool entered = false;
             try
@@ -383,6 +386,7 @@ namespace OptimizerWpf.Views
                     }, token);
                     if (token.IsCancellationRequested || !ReferenceEquals(_coverLoad, load) || !IsLoaded) return;
                     row.Cover = cover;
+                    BarGameCoverProgress.Value++;
                 }
             }
             catch (OperationCanceledException) { }
@@ -390,7 +394,11 @@ namespace OptimizerWpf.Views
             finally
             {
                 if (entered) CoverGate.Release();
-                if (ReferenceEquals(_coverLoad, load)) _coverLoad = null;
+                if (ReferenceEquals(_coverLoad, load))
+                {
+                    _coverLoad = null;
+                    BarGameCoverProgress.Visibility = Visibility.Collapsed;
+                }
                 load.Dispose();
             }
         }
