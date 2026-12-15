@@ -246,7 +246,7 @@ internal static class ModLifecycleReceipt
     // or active receipt. All three roots require independent host/user approval.
     internal static RegisteredInstall InstallRegistered(GameEntry game, string approvedActive, string approvedDisabled,
         string approvedRegistry, string name, string zipPath, CancellationToken ct = default,
-        ModVersionPolicy.DeclaredVersion? declaredVersion = null)
+        ModVersionPolicy.DeclaredVersion? declaredVersion = null, bool stageUpdate = false)
     {
         if (!ModInstallTransaction.IsNonAdminWindowsUser())
             throw new UnauthorizedAccessException("Mod writes require a non-administrator Windows process.");
@@ -272,9 +272,30 @@ internal static class ModLifecycleReceipt
                 SamePath(Path.Combine(row.DisabledRoot, row.Package), Path.Combine(receipt.ActiveRoot, name)) ||
                 SamePath(Path.Combine(row.DisabledRoot, row.Package), Path.Combine(receipt.DisabledRoot, name))))
             throw new IOException("Registry is incomplete or contains a conflicting destination.");
+        // A staged candidate must be a newer declared version of exactly one
+        // verified active package, in the same roots, with a different folder.
+        // Never introduce a third registered version or a second active version.
+        if (stageUpdate)
+        {
+            if (declaredVersion == null || !ModVersionPolicy.IsValid(declaredVersion))
+                throw new InvalidDataException("Staging requires declared package ID and SemVer.");
+            var matches = catalog.Rows.Where(x => x.DeclaredVersion?.PackageId == declaredVersion.PackageId).ToArray();
+            if (matches.Length != 1 || matches[0].Duplicate || !Guid.TryParseExact(matches[0].ReceiptId, "N", out var previousId))
+                throw new IOException("Exactly one unambiguous registered original is required.");
+            var previous = Read(approvedRegistry, Path.Combine(approvedRegistry, previousId.ToString("N") + ".json"));
+            if (!ModVersionSwitch.IsPair(previous, receipt) ||
+                ModVersionPolicy.Assess(previous.DeclaredVersion!.PackageId, previous.DeclaredVersion.Version,
+                    declaredVersion.PackageId, declaredVersion.Version) != ModVersionPolicy.Relation.UpdateAvailable)
+                throw new InvalidDataException("Candidate must be a newer version in the same isolated layout.");
+            var state = Inspect(game, approvedActive, approvedDisabled, previous, ct);
+            if (!state.Matches || state.State != Location.Active)
+                throw new IOException("Original version is not verified active.");
+        }
+        else if (declaredVersion != null && catalog.Rows.Any(x => x.DeclaredVersion?.PackageId == declaredVersion.PackageId))
+            throw new IOException("A registered package with this ID already exists. Use stage update.");
         var receiptPath = SaveNew(receipt, approvedRegistry);
         ModInstallTransaction.InstallIsolated(game, approvedActive, name, zipPath,
-            approvedDisabled, evidence, ct);
+            approvedDisabled, evidence, ct, publishDisabled: stageUpdate);
         return new(receiptPath, Inspect(game, approvedActive, approvedDisabled, receipt, CancellationToken.None));
     }
 
