@@ -235,6 +235,16 @@ internal static class ModLifecycleReceipt
         if (Inspect(game, approvedActive, approvedDisabled, receipt, ct).State != Location.Missing)
             throw new IOException("Package destination is not available.");
         ct.ThrowIfCancellationRequested();
+        // Reject ambiguous existing receipts, including incomplete catalogs.
+        // This is cooperative admission, not protection against external edits.
+        var catalog = ModRegistryCatalog.ReadCatalog(game, approvedRegistry, ct);
+        if (catalog.Partial || catalog.Rejected != 0 ||
+            catalog.Rows.Any(row =>
+                SamePath(Path.Combine(row.ActiveRoot, row.Package), Path.Combine(receipt.ActiveRoot, name)) ||
+                SamePath(Path.Combine(row.ActiveRoot, row.Package), Path.Combine(receipt.DisabledRoot, name)) ||
+                SamePath(Path.Combine(row.DisabledRoot, row.Package), Path.Combine(receipt.ActiveRoot, name)) ||
+                SamePath(Path.Combine(row.DisabledRoot, row.Package), Path.Combine(receipt.DisabledRoot, name))))
+            throw new IOException("Registry is incomplete or contains a conflicting destination.");
         var receiptPath = SaveNew(receipt, approvedRegistry);
         ModInstallTransaction.InstallIsolated(game, approvedActive, name, zipPath,
             approvedDisabled, evidence, ct);
