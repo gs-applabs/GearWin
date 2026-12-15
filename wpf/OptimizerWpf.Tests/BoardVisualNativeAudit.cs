@@ -72,6 +72,7 @@ internal static class BoardVisualNativeAudit
             host.Show();
             pump(100);
             VerifyGlyphPulseLifecycle((HeaderGlyphIcon)glyphFrame.Child, failures, pump);
+            VerifyProgressMotionLifecycle(meter, failures, pump);
             if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
                 failures.Add("MOBO: mandatory photo did not render in High profile");
             board.SetActive(BoardScanRegion.Gpu);
@@ -215,6 +216,41 @@ internal static class BoardVisualNativeAudit
             ThemeManager.PreviewTheme(oldPair);
             if (ThemeManager.IsDarkMode != oldDark) ThemeManager.ToggleLightDark();
             owner.Activate();
+        }
+    }
+
+    private static void VerifyProgressMotionLifecycle(ProgressBar meter, List<string> failures, Action<int> pump)
+    {
+        try
+        {
+            meter.Value = 10;
+            HomeView.AnimateBar(meter, 70);
+            if (HomeView.HasBarMotion(meter) != VisualMotion.IsAllowed)
+                failures.Add("Progress motion: shared policy not respected");
+            // Supersede an active transition before it has completed.
+            pump(60);
+            HomeView.AnimateBar(meter, 35);
+            pump(300);
+            if (HomeView.HasBarMotion(meter) || Math.Abs(meter.Value - 35) > 0.01)
+                failures.Add("Progress motion: final value or retired clock incorrect");
+
+            meter.IsEnabled = false;
+            HomeView.AnimateBar(meter, 50);
+            if (HomeView.HasBarMotion(meter) || Math.Abs(meter.Value - 50) > 0.01)
+                failures.Add("Progress motion: disabled meter must update without animation");
+
+            meter.IsEnabled = true;
+            HomeView.AnimateBar(meter, 90);
+            HomeView.StopBarMotion(meter);
+            pump(250);
+            if (HomeView.HasBarMotion(meter) || Math.Abs(meter.Value - 90) > 0.01)
+                failures.Add("Progress motion: stop must preserve latest base value");
+        }
+        finally
+        {
+            HomeView.StopBarMotion(meter);
+            meter.IsEnabled = true;
+            meter.Value = 65;
         }
     }
 
