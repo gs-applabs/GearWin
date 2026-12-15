@@ -174,7 +174,7 @@
                                         <TextBlock FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Text="{Binding Name}"/>
                                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{Binding Details}"/>
                                         <!-- ΝΕΟ - roadmap "Σήμανση ξεπερασμένων drivers". -->
-                                        <TextBlock Text="{Binding OutdatedHint}" Foreground="#FFE0A030" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                        <TextBlock Text="{Binding OutdatedHint}" Foreground="{DynamicResource WarningCardTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
                                                    Visibility="{Binding IsOutdated, Converter={StaticResource BoolToVis}}"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -334,7 +334,7 @@
                                             <TextBlock Grid.Column="1" Text="{Binding SizeMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="10" VerticalAlignment="Center" ToolTip="{tr:Tr Sys_SafetyTooltip}"/>
                                             <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="150" Margin="0,0,4,0" Click="BtnRecycleFile_Click" Tag="{Binding}"/>
-                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Foreground="#FFE53935" Click="BtnShredFile_Click" Tag="{Binding}"/>
+                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Click="BtnShredFile_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
