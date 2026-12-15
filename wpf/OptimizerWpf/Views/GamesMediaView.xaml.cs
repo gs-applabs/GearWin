@@ -69,6 +69,7 @@ namespace OptimizerWpf.Views
                 bool el = LanguageService.Current == "el";
                 var labels = new (string Kind, string Label)[]
                 {
+                    ("library", el ? "Βιβλιοθήκη Steam · ιδιότητες / DLC" : "Steam library · properties / DLC"),
                     ("downloads", el ? "Λήψεις Steam" : "Steam downloads"),
                     ("dlc", el ? "Κατάλογος DLC" : "DLC catalog"),
                     ("mods", "Steam Workshop"),
