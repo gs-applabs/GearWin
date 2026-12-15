@@ -79,6 +79,59 @@ public class ModLifecycleReceiptTests
     }
 
     [Fact]
+    public void NonAdminIsolatedLifecycleRoundTrip()
+    {
+        // This fixture does not establish native acceptance when the runner is elevated.
+        if (!ModInstallTransaction.IsNonAdminWindowsUser())
+        {
+            Assert.Throws<UnauthorizedAccessException>(() =>
+                ModLifecycleReceipt.AcquireRegistryLock(@"C:\Registry", @"C:\Games\Game"));
+            return;
+        }
+
+        var workspace = Path.Combine(Path.GetTempPath(), "gearwin-mod-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workspace);
+        try
+        {
+            var gameRoot = Directory.CreateDirectory(Path.Combine(workspace, "Game")).FullName;
+            var active = Directory.CreateDirectory(Path.Combine(gameRoot, "Mods")).FullName;
+            var disabled = Directory.CreateDirectory(Path.Combine(gameRoot, "Disabled")).FullName;
+            var registry = Directory.CreateDirectory(Path.Combine(workspace, "Registry")).FullName;
+            var game = Game with { InstallDir = gameRoot };
+            var original = Path.Combine(gameRoot, "base.dat");
+            File.WriteAllText(original, "original");
+            var zip = Path.Combine(workspace, "mod.zip");
+            using (var stream = File.Create(zip))
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create))
+            using (var output = archive.CreateEntry("assets/item.dat").Open())
+                output.WriteByte(42);
+            var installed = ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry, "Example", zip);
+            Assert.True(installed.State.Matches);
+            Assert.Equal(ModLifecycleReceipt.Location.Active, installed.State.State);
+            var receipt = ModLifecycleReceipt.Read(registry, installed.ReceiptPath);
+            Assert.Throws<IOException>(() =>
+                ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry, "Example", zip));
+            using (ModLifecycleReceipt.AcquireRegistryLock(registry, gameRoot))
+                Assert.Throws<IOException>(() => ModLifecycleReceipt.AcquireRegistryLock(registry, gameRoot));
+            var moved = ModLifecycleReceipt.SetEnabled(game, active, disabled, receipt, false);
+            Assert.True(moved.Matches);
+            Assert.Equal(ModLifecycleReceipt.Location.Disabled, moved.State);
+            Assert.False(Directory.Exists(Path.Combine(active, "Example")));
+            var restored = ModLifecycleReceipt.SetEnabled(game, active, disabled, receipt, true);
+            Assert.True(restored.Matches);
+            Assert.Equal(ModLifecycleReceipt.Location.Active, restored.State);
+            File.WriteAllText(Path.Combine(active, "Example", "assets", "extra.dat"), "unexpected");
+            Assert.Throws<IOException>(() =>
+                ModLifecycleReceipt.SetEnabled(game, active, disabled, receipt, false));
+            Assert.Equal("original", File.ReadAllText(original));
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ElevatedProcessCannotWriteOrMove()
     {
         if (ModInstallTransaction.IsNonAdminWindowsUser()) return;
