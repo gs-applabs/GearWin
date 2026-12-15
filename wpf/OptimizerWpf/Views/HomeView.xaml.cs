@@ -1384,6 +1384,39 @@ namespace OptimizerWpf.Views
         public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
     }
 
+    // Presentation-only severity from the readings already shown on the card.
+    // These are advisory display thresholds, not device-specific safety limits.
+    public sealed class HardwareCardSeverityConverter : System.Windows.Data.IMultiValueConverter
+    {
+        private static int? Read(object? value, string suffix)
+        {
+            if (value is not string text || !text.EndsWith(suffix, StringComparison.Ordinal)) return null;
+            return int.TryParse(text[..^suffix.Length], out var number) ? number : null;
+        }
+
+        internal static string Severity(string device, int? temperature, int? usage)
+        {
+            var (warm, hot) = device switch
+            {
+                "CPU" => (70, 85), "GPU" => (75, 85),
+                "RAM" => (60, 75), "Disk" => (50, 60), _ => (int.MaxValue, int.MaxValue)
+            };
+            var validTemperature = temperature.HasValue && SensorService.IsValidTemperature(temperature.Value);
+            var validUsage = usage is >= 0 and <= 100;
+            var capacity = device is "RAM" or "Disk";
+            if ((validTemperature && temperature >= hot) || (capacity && validUsage && usage >= 95)) return "Critical";
+            if ((validTemperature && temperature >= warm) || (capacity && validUsage && usage >= 85)) return "Warning";
+            return "Neutral";
+        }
+
+        public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => Severity(parameter as string ?? "", values.Length > 0 ? Read(values[0], "°C") : null,
+                values.Length > 1 ? Read(values[1], "%") : null);
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
     internal static class NativeMethods
     {
         [StructLayout(LayoutKind.Sequential)]
