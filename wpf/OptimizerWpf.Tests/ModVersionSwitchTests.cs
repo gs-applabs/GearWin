@@ -79,15 +79,21 @@ public class ModVersionSwitchTests
             using (var stream = File.Create(zip))
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
             using (var output = archive.CreateEntry("mod.dat").Open()) output.WriteByte(42);
-            var next = ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry, "next", zip,
-                declaredVersion: new("example", "2.0.0"));
-            Assert.True(next.State.Matches);
-            var nextReceipt = ModLifecycleReceipt.Read(registry, next.ReceiptPath);
-            Assert.Equal(ModLifecycleReceipt.Location.Disabled,
-                ModLifecycleReceipt.SetEnabled(game, active, disabled, nextReceipt, false).State);
             var old = ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry, "old", zip,
                 declaredVersion: new("example", "1.0.0"));
             Assert.True(old.State.Matches);
+            Assert.Throws<IOException>(() => ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry,
+                "duplicate", zip, declaredVersion: new("example", "2.0.0")));
+            Assert.Throws<InvalidDataException>(() => ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry,
+                "older", zip, declaredVersion: new("example", "0.9.0"), stageUpdate: true));
+            var next = ModLifecycleReceipt.InstallRegistered(game, active, disabled, registry, "next", zip,
+                declaredVersion: new("example", "2.0.0"), stageUpdate: true);
+            Assert.True(next.State.Matches);
+            Assert.Equal(ModLifecycleReceipt.Location.Disabled, next.State.State);
+            Assert.True(Directory.Exists(Path.Combine(active, "old")));
+            Assert.False(Directory.Exists(Path.Combine(active, "next")));
+            Assert.True(Directory.Exists(Path.Combine(disabled, "next")));
+            var nextReceipt = ModLifecycleReceipt.Read(registry, next.ReceiptPath);
             var a = Path.GetFileNameWithoutExtension(old.ReceiptPath);
             var b = Path.GetFileNameWithoutExtension(next.ReceiptPath);
             Assert.True(ModVersionSwitch.Switch(game, active, disabled, registry, a, b).Matches);
