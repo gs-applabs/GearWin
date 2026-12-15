@@ -1,4 +1,6 @@
+using System;
 using System.Windows;
+using System.Windows.Media.Animation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Collections.Generic;
@@ -90,11 +92,55 @@ namespace OptimizerWpf.Views
         {
             InitializeComponent();
             ApplyKind();
+            Unloaded += (_, _) => StopPulse();
+            IsVisibleChanged += (_, _) => { if (!IsVisible) StopPulse(); };
         }
         private void ApplyKind()
         {
             if (GlyphPath != null) GlyphPath.Data = GeometryFor(Kind);
         }
+        public static readonly DependencyProperty PulseActiveProperty =
+            DependencyProperty.Register(nameof(PulseActive), typeof(bool), typeof(HeaderGlyphIcon),
+                new PropertyMetadata(false, (d, e) => ((HeaderGlyphIcon)d).UpdatePulse((bool)e.NewValue)));
+
+        public bool PulseActive
+        {
+            get => (bool)GetValue(PulseActiveProperty);
+            set => SetValue(PulseActiveProperty, value);
+        }
+
+        internal static bool ShouldPulse(bool active, bool loaded, bool visible, bool enabled, bool motion, bool highContrast) =>
+            active && loaded && visible && enabled && motion && !highContrast;
+
+        private void UpdatePulse(bool active)
+        {
+            StopPulse();
+            if (GlyphPath == null || !ShouldPulse(active, IsLoaded, IsVisible, IsEnabled, VisualMotion.IsAllowed, SystemParameters.HighContrast))
+                return;
+            var scale = new ScaleTransform(0.9, 0.9);
+            GlyphPath.RenderTransformOrigin = new Point(0.5, 0.5);
+            GlyphPath.RenderTransform = scale;
+            // Finite feedback only; no recurring animation or timer.
+            scale.ScaleX = scale.ScaleY = 1;
+            var motion = new DoubleAnimation(0.9, 1, TimeSpan.FromMilliseconds(180))
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);
+        }
+
+        private void StopPulse()
+        {
+            if (GlyphPath?.RenderTransform is ScaleTransform scale && !scale.IsFrozen)
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                scale.ScaleX = scale.ScaleY = 1;
+            }
+        }
+
         public static readonly DependencyProperty ActionKindProperty =
             DependencyProperty.RegisterAttached("ActionKind", typeof(GlyphKind), typeof(HeaderGlyphIcon),
                 new PropertyMetadata(GlyphKind.None, OnActionKindChanged));

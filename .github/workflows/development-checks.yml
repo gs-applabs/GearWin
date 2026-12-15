@@ -96,6 +96,7 @@ jobs:
             'PowerToolsCards|SystemService|BenchmarkSafety|FolderLockService' = @('BenchmarkSafetyTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
             'DnsRestore|ProtectedMutation|PageFile|ServiceStartJournal|SystemService|PowerToolsCards' = @('ProtectedMutationTests','PageFileAndGroupRollbackTests','ServiceStartJournalTests','LocalizationCoverageTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
             'StartupEvidence|StartupAndProfile|ProcessBoundary|SystemService|SystemView|PowerToolsCards' = @('StartupAndProfileRecoveryTests','ProcessBoundaryTests','ProcessHistoryServiceTests','LocalizationCoverageTests','TabLayoutTests','AccessibleNamesTests','GridTextLayoutTests')
+            'Styles.xaml|HeaderGlyphIcon|VisualClosureTests|BoardVisualNativeAudit|HomeView|HealthView|RecoveryCards|ReportsCard|NetworkView|AdvancedView|OptimizationView|GamesMediaView|TweaksView|BloatwareView|WelcomeGuideWindow|AppearanceSettingsWindow|MaintenanceCenterWindow|UpdateAnnounceWindow' = @('VisualClosureTests','GridTextLayoutTests','TabLayoutTests','AccessibleNamesTests','ButtonAutoFitTests','BoardScanVisualTests')
             'HomeView|PcManagerHomeView|HardwareScene' = @('GridTextLayoutTests','TabLayoutTests','HardwareSceneTests','AccessibleNamesTests')
             'LogoCacheService' = @('RecommendedIconTests')
             'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')

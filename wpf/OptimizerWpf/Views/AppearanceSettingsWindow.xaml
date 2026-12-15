@@ -125,7 +125,7 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnSelfUpdateNotes" Content="{tr:Tr Appr_SelfUpdateNotes}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateNotes_Click"/>
                     </WrapPanel>
                     <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnSelfUpdateCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateCancel_Click"/>
-                    <ProgressBar x:Name="BarSelfUpdate" Height="6" Minimum="0" Maximum="1" Margin="0,0,0,6" Visibility="Collapsed"/>
+                    <ProgressBar AutomationProperties.Name="{tr:Tr AppearanceSettingsTitle}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}" SnapsToDevicePixels="True" x:Name="BarSelfUpdate" Height="6" Minimum="0" Maximum="1" Margin="0,0,0,6" Visibility="Collapsed"/>
                     <TextBlock x:Name="TxtSelfUpdateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
 
                     <!-- ΝΕΟ - roadmap ιδέα #4 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - ίδιο μηχανισμό

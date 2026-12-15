@@ -7,7 +7,7 @@
         ResizeMode="NoResize" SizeToContent="WidthAndHeight" ShowActivated="False" KeyDown="Window_KeyDown"
         AutomationProperties.Name="GearWin update">
     <!-- 6.7.1 - ίδια κουμπιά/μηνύματα με το popup ενημέρωσης του Crawler: Λήψη/Εγκατάσταση, Αργότερα, Παράλειψη έκδοσης, Τι νέο υπάρχει. -->
-    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="10"
+    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}"
             Padding="16" Margin="8" MaxWidth="380">
         <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.35"/></Border.Effect>
         <StackPanel>

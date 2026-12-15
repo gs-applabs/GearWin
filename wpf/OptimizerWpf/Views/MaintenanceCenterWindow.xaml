@@ -8,7 +8,7 @@
         mc:Ignorable="d"
         Title="{tr:Tr Center_Title}" Height="580" Width="760" MinHeight="460" MinWidth="620"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
-        Background="{DynamicResource MainBgBrush}" Closed="Window_Closed">
+        Background="{DynamicResource MainBgBrush}" UseLayoutRounding="True" SnapsToDevicePixels="True" Closed="Window_Closed">
     <!-- ΝΕΟ (6.1.0) - Κέντρο Συντήρησης & Ασφάλειας (Ctrl+J / μενού Εργαλεία): συγκεντρώνει τις νέες
          λειτουργίες 6.1.0 σε ένα παράθυρο - πίνακας ασφάλειας, λίστα αλλαγών με αναίρεση + σημείο
          επαναφοράς, ειδοποιήσεις/ασφάλεια, καθυστέρηση εκκίνησης προγραμμάτων, αναφορά συστήματος.
@@ -33,7 +33,7 @@
                         <ItemsControl x:Name="ListSecurity">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,8" Margin="0,0,0,6">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Glyph}" Foreground="{Binding Color}" FontSize="16" VerticalAlignment="Center"/>

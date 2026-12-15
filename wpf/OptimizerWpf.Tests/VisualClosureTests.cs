@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests;
+
+public class VisualClosureTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        return Path.Combine(dir!.FullName, "OptimizerWpf");
+    }
+
+    [Theory]
+    [InlineData("HomeView.xaml")]
+    [InlineData("PcManagerHomeView.xaml")]
+    [InlineData("HealthView.xaml")]
+    [InlineData("RecoveryCards.xaml")]
+    [InlineData("ReportsCard.xaml")]
+    [InlineData("SystemView.xaml")]
+    [InlineData("PowerToolsCards.xaml")]
+    [InlineData("OptimizationView.xaml")]
+    [InlineData("BloatwareView.xaml")]
+    [InlineData("GamesMediaView.xaml")]
+    [InlineData("AppearanceSettingsWindow.xaml")]
+    public void ExistingProgressBarsHaveSkinAwareTrackAndCrispLayout(string file)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", file));
+        var bars = doc.Descendants().Where(x => x.Name.LocalName == "ProgressBar").ToArray();
+        Assert.NotEmpty(bars);
+        foreach (var bar in bars)
+        {
+            Assert.Equal("{DynamicResource CardBorderBrush}", (string?)bar.Attribute("Background"));
+            Assert.False(string.IsNullOrEmpty((string?)bar.Attribute("Foreground")));
+            Assert.Equal("True", (string?)bar.Attribute("SnapsToDevicePixels"));
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true, false, true)]
+    [InlineData(false, true, true, true, true, false, false)]
+    [InlineData(true, false, true, true, true, false, false)]
+    [InlineData(true, true, false, true, true, false, false)]
+    [InlineData(true, true, true, false, true, false, false)]
+    [InlineData(true, true, true, true, false, false, false)]
+    [InlineData(true, true, true, true, true, true, false)]
+    public void IconFeedbackRespectsVisibilityAccessibilityAndMotionPolicy(bool active, bool loaded, bool visible,
+        bool enabled, bool motion, bool highContrast, bool expected) =>
+        Assert.Equal(expected, HeaderGlyphIcon.ShouldPulse(active, loaded, visible, enabled, motion, highContrast));
+
+    [Fact]
+    public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Themes", "Styles.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var key in new[] { "GearWinSectionGlyphStyle", "GearWinInsetPanelStyle" })
+        {
+            var style = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Key") == key));
+            Assert.Contains(style.Elements(), e => (string?)e.Attribute("Property") == "CornerRadius" &&
+                (string?)e.Attribute("Value") == "{DynamicResource AppCornerRadius}");
+        }
+    }
+}

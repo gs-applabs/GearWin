@@ -42,6 +42,21 @@ internal static class BoardVisualNativeAudit
         panel.Children.Add(accent);
         panel.Children.Add(dropdown);
         panel.Children.Add(editable);
+        var inset = new Border { Padding = new Thickness(8), Margin = new Thickness(4) };
+        inset.SetResourceReference(FrameworkElement.StyleProperty, "GearWinInsetPanelStyle");
+        var sample = new DockPanel();
+        var glyphFrame = new Border { Child = new HeaderGlyphIcon { Kind = GlyphKind.Scan, Width = 16, Height = 16 } };
+        glyphFrame.SetResourceReference(FrameworkElement.StyleProperty, "GearWinSectionGlyphStyle");
+        DockPanel.SetDock(glyphFrame, Dock.Left);
+        sample.Children.Add(glyphFrame);
+        var meter = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Value = 65,
+            VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+        meter.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+        meter.SetResourceReference(Control.BackgroundProperty, "CardBorderBrush");
+        System.Windows.Automation.AutomationProperties.SetName(meter, "Visual sample progress");
+        sample.Children.Add(meter);
+        inset.Child = sample;
+        panel.Children.Add(inset);
         var host = new Window
         {
             Owner = owner, Width = 620, Height = 620, Content = panel,
@@ -70,6 +85,14 @@ internal static class BoardVisualNativeAudit
                     pump(35);
                     host.UpdateLayout();
                     palettes++;
+                    if (glyphFrame.ActualWidth != 30 || glyphFrame.ActualHeight != 30 || glyphFrame.IsHitTestVisible ||
+                        !Equals(glyphFrame.CornerRadius, glyphFrame.FindResource("AppCornerRadius")) ||
+                        !Equals(inset.CornerRadius, inset.FindResource("AppCornerRadius")) ||
+                        !Equals(meter.Background, meter.FindResource("CardBorderBrush")) ||
+                        !Equals(meter.Foreground, meter.FindResource("AccentBrush")) || meter.ActualWidth <= 0)
+                        failures.Add($"Shared visual surfaces {pair.DisplayName}/{ThemeManager.IsDarkMode}: resource or layout mismatch");
+                    if (palettes <= 2)
+                        SaveScaled(inset, Path.Combine(output, $"visual-closure-surface-{palettes}.png"), 96);
                     foreach (var button in new[] { plain, accent })
                     {
                         var glyphs = Descendants(button).OfType<HeaderGlyphIcon>().ToArray();
