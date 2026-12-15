@@ -5,7 +5,7 @@ now publishes it into `ModHost/` beneath the application directory, and the Game
 requests a shell handoff to that fixed companion. No automatic execution or elevated
 write is enabled. Build and installer/runtime acceptance remain pending. Run only
 from a normal, non-elevated Windows session. With no arguments (or `--gui`) the companion opens a separate WPF Mod Center
-with seven operations, path pickers, progress, cancellation, session history and a
+with eight operations, path pickers, progress, cancellation, session history and a
 bounded sequential download queue. `--console` retains the interactive console
 menu. The main WPF application does not send paths or mutation commands to the
 companion. The queue accepts at most 16 items and 2 GiB declared transfer size, and never
@@ -40,7 +40,7 @@ Recover interrupted switch operation requires independent game/root approval and
 the same receipt IDs; if both trees are verified disabled it restores the original,
 if exactly one is already verified active it retains that state, otherwise it
 refuses to mutate. Completed intents are renamed to separate closed records.
-Normal cooperating install, disable, restore and switch operations refuse a
+Normal cooperating install, staging, disable, restore and switch operations refuse a
 pending intent. A corrupt journal or changed receipt requires manual investigation;
 do not delete or edit the journal to bypass validation. No startup auto-replay,
 power-loss atomicity, cross-registry lock, or game-specific dependency check.
@@ -51,8 +51,7 @@ Maximum 512 KiB and 128 packages, a separately entered approved HTTPS host,
 strict SemVer and no query-bearing URLs. It identifies the newest matching
 candidate, rejects ambiguous equal-precedence versions and flags dependencies;
 only dependency-free candidates may fill the form after explicit review.
-No live provider API, authenticated catalog, automatic candidate staging,
-replacement of base files or unattended activation is provided. CLI retains
+The GUI Stage update (disabled) operation takes an explicitly selected local ZIP, declared package ID and newer SemVer, and independently approved roots. It requires exactly one verified active registered original of the same identity and publishes the candidate directly to the disabled directory, without enabling it. Switch registered version then activates the candidate while retaining the original for rollback. Direct Restore refuses a competing active or unverifiable tagged version. No live provider API, authenticated catalog, unattended candidate staging, replacement of base files or unattended activation is provided. CLI retains
 its original five commands.
 
 ## Commands
@@ -83,3 +82,9 @@ until the remaining acceptance gates are met.
 
 Exit codes: 0 matching/verified result; 2 usage; 3 elevated/unsupported process;
 4 operation unavailable or mismatch; 5 cancelled or confirmation declined.
+
+## Acceptance status
+
+The existing GearWin focused development checks are the GitVM validation route (Windows 2022 and 2025). A historical run at `3acf5b1` (49492626600) logged 34 passing Mods/Games regression cases, 2,633 passing desktop tests, 5 failing desktop tests, 117 passing migration tests and 66 passing unified UI tests; both native UI matrix jobs succeeded. These results do not certify later changes. The Games language-catalog failure has been addressed in source with 62 registered messages across 14 languages; current result is pending. Other historical failures concern Home layout/health and DNS evidence. They are outside this Mods closure and are not suppressed. The independent ModHost interface itself remains Greek/English. Native non-admin lifecycle execution requires evidence beyond the elevated-runner rejection branch of the regression fixture.
+
+The supported scope is isolated-folder ZIP mods, explicit sources/digests, local catalog updates, manual queue checkpointing, reversible removal, and explicit staging/switch/recovery. Live provider catalogs, download resume, automatic checkpoints, permanent removal, game-specific mod-loader integration and full native acceptance are not claimed. No further feature expansion is required to hand off this scoped candidate for testing.
