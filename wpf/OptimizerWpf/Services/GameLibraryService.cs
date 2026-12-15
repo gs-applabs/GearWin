@@ -89,15 +89,24 @@ namespace OptimizerWpf.Services
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        internal static string? ProviderLibraryTarget(GameEntry game)
+        internal static string? ProviderLibraryTarget(GameEntry game) =>
+            FavoriteKey(game) == null || game.Launcher == "Steam" ? null : ProviderHubTarget(game.Launcher);
+
+        internal static string? ProviderHubTarget(string provider) => ResolveProviderHub(provider,
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
+
+        // Dependency-injected path admission for deterministic tests; use only fixed
+        // client candidates and explicit store/library URIs.
+        internal static string? ResolveProviderHub(string provider, string programFiles,
+            string programFilesX86, Func<string, bool> isOrdinaryFile)
         {
-            if (FavoriteKey(game) == null) return null;
-            if (game.Launcher == "Epic") return "com.epicgames.launcher://store/library";
-            if (game.Launcher == "Xbox") return "ms-windows-store://mylibrary";
-            foreach (var candidate in ProviderClientCandidates(game.Launcher,
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)))
-                if (MaintenancePaths.IsOrdinaryLocalPath(candidate) && File.Exists(candidate)) return candidate;
+            if (provider == "Steam") return "steam://open/games";
+            if (provider == "Epic") return "com.epicgames.launcher://store/library";
+            if (provider == "Xbox") return "ms-windows-store://mylibrary";
+            foreach (var candidate in ProviderClientCandidates(provider, programFiles, programFilesX86))
+                if (isOrdinaryFile(candidate)) return candidate;
             return null;
         }
 
