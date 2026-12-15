@@ -1,12 +1,15 @@
 using System.Text.Json;
 using OptimizerWpf.Services;
 
-// Explicit non-admin verification and cache download only. No installation,
-// removal, shell invocation, IPC or automatic approval of receipt roots.
-if (!(args.Length == 8 && args[0] == "verify") && !(args.Length == 9 && args[0] == "download"))
+// Experimental interactive lifecycle commands. No shell invocation, IPC,
+// elevated writes, unattended approval or permanent deletion.
+if (!(args.Length == 8 && args[0] is "verify" or "disable" or "restore") &&
+    !(args.Length == 9 && args[0] is "download" or "install"))
 {
     Console.Error.WriteLine("Usage: GearWin.ModHost verify <provider> <game-id> <game-root> <active-root> <disabled-root> <registry> <receipt-id>");
     Console.Error.WriteLine("Usage: GearWin.ModHost download <approved-host> <url> <sha256> <bytes> <cache> <game-root> <id> <version>");
+    Console.Error.WriteLine("Usage: GearWin.ModHost install <provider> <game-id> <game-root> <active-root> <disabled-root> <registry> <package-name> <local-zip>");
+    Console.Error.WriteLine("Usage: GearWin.ModHost disable|restore <provider> <game-id> <game-root> <active-root> <disabled-root> <registry> <receipt-id>");
     return 2;
 }
 if (!ModInstallTransaction.IsNonAdminWindowsUser())
@@ -32,7 +35,7 @@ try
         return 0;
     }
     var game = new GameEntry(args[1], args[2], "Game", args[3], 0, null, false, null, null, null);
-    if (GameLibraryService.FavoriteKey(game) == null || !Guid.TryParseExact(args[7], "N", out var receiptId) ||
+    if (GameLibraryService.FavoriteKey(game) == null ||
         !Path.IsPathFullyQualified(game.InstallDir) || !Path.IsPathFullyQualified(args[4]) ||
         !Path.IsPathFullyQualified(args[5]) || !Path.IsPathFullyQualified(args[6]))
         throw new InvalidDataException("Invalid independently supplied identity or roots.");
@@ -43,8 +46,36 @@ try
         MaintenancePaths.IsWithin(registry, gameRoot) || MaintenancePaths.IsWithin(gameRoot, registry))
         throw new InvalidDataException("Receipt registry must be separate from the game.");
     cancellation.Token.ThrowIfCancellationRequested();
-    var receipt = ModLifecycleReceipt.Read(registry, Path.Combine(registry, receiptId.ToString("N") + ".json"));
-    var inspection = ModLifecycleReceipt.Inspect(game, args[4], args[5], receipt, cancellation.Token);
+    if (args[0] == "install")
+    {
+        if (!ConfirmMutation("INSTALL", game, args[4], args[5], registry, args[7], args[8]))
+            return 5;
+        var installed = ModLifecycleReceipt.InstallRegistered(game, args[4], args[5], registry,
+            args[7], args[8], cancellation.Token);
+        Console.WriteLine(JsonSerializer.Serialize(new { schema = 1, state = installed.State.State.ToString(),
+            matches = installed.State.Matches, receiptId = Path.GetFileNameWithoutExtension(installed.ReceiptPath) }));
+        return installed.State.Matches && installed.State.State == ModLifecycleReceipt.Location.Active ? 0 : 4;
+    }
+    if (!Guid.TryParseExact(args[7], "N", out var receiptId))
+        throw new InvalidDataException("Invalid receipt ID.");
+    var receiptFile = Path.Combine(registry, receiptId.ToString("N") + ".json");
+    using var registryLock = args[0] == "verify" ? null : ModLifecycleReceipt.AcquireRegistryLock(registry, gameRoot);
+    var receipt = ModLifecycleReceipt.Read(registry, receiptFile);
+    ModLifecycleReceipt.Inspection inspection;
+    if (args[0] == "verify")
+        inspection = ModLifecycleReceipt.Inspect(game, args[4], args[5], receipt, cancellation.Token);
+    else
+    {
+        var before = ModLifecycleReceipt.Inspect(game, args[4], args[5], receipt, cancellation.Token);
+        if (!before.Matches) throw new IOException("Package does not match the receipt.");
+        var catalog = ModRegistryCatalog.ReadCatalog(game, registry, cancellation.Token);
+        var row = catalog.Rows.SingleOrDefault(r => r.ReceiptId.Equals(receiptId.ToString("N"), StringComparison.OrdinalIgnoreCase));
+        if (catalog.Partial || catalog.Rejected != 0 || row == null || row.Duplicate)
+            throw new IOException("Receipt catalog incomplete or ambiguous.");
+        if (!ConfirmMutation(args[0].ToUpperInvariant(), game, args[4], args[5], registry, receipt.PackageName, null))
+            return 5;
+        inspection = ModLifecycleReceipt.SetEnabled(game, args[4], args[5], receipt, args[0] == "restore", cancellation.Token);
+    }
     Console.WriteLine(JsonSerializer.Serialize(new
     {
         schema = 1,
@@ -63,6 +94,25 @@ catch (Exception ex)
     // Do not echo arbitrary receipt fields, file contents or untrusted paths.
     Console.Error.WriteLine("Operation unavailable: " + ex.GetType().Name);
     return 4;
+}
+
+static bool ConfirmMutation(string action, GameEntry game, string active, string disabled, string registry,
+    string package, string? zip)
+{
+    // Require a direct interactive console, never redirected approval.
+    if (Console.IsInputRedirected || Console.IsOutputRedirected || Console.IsErrorRedirected) return false;
+    static string Safe(string value) => new(value.Select(c => char.IsControl(c) ? '?' : c).ToArray());
+    Console.Error.WriteLine("EXPERIMENTAL: close the game and its mod loader before continuing.");
+    Console.Error.WriteLine("Confirm that the selected game supports isolated per-mod folders and never scans the disabled directory.");
+    Console.Error.WriteLine("Game: " + Safe(game.Launcher + ":" + game.Id + " | " + game.InstallDir));
+    Console.Error.WriteLine("Active: " + Safe(active));
+    Console.Error.WriteLine("Disabled: " + Safe(disabled));
+    Console.Error.WriteLine("Registry: " + Safe(registry));
+    Console.Error.WriteLine("Package: " + Safe(package));
+    if (zip != null) Console.Error.WriteLine("ZIP: " + Safe(zip));
+    Console.Error.WriteLine("No existing game file will be intentionally overwritten. Mods may contain executable code.");
+    Console.Error.Write("Type " + action + " to confirm these paths and conditions: ");
+    return string.Equals(Console.ReadLine(), action, StringComparison.Ordinal);
 }
 
 sealed class TransferReporter : IProgress<ModPackageDownloader.Transfer>
