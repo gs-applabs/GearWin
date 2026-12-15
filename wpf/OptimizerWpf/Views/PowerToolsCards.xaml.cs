@@ -56,28 +56,52 @@ namespace OptimizerWpf.Views
             }
         }
 
+        public sealed record PageUsageDisplay(string Path, string Usage, string Detail, double Percent, bool HasPercent);
+
         private bool _pageFileReading;
         private async System.Threading.Tasks.Task ShowPageFileStatusAsync()
         {
             if (_pageFileReading || !IsLoaded || !TxtPageFileStatus.IsVisible) return;
             _pageFileReading = true;
+            BtnRefreshPageFile.IsEnabled = false;
+            TxtPageFileStatus.Text = TxtPageUsageStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
+            ListPageUsage.ItemsSource = null;
             try
             {
-                var report = await GearWinCore.RunAsync(CoreWork.Diagnostics,
-                    () => System.Threading.Tasks.Task.Run(PageFileStatus.Read));
+                var (report, usage) = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => (PageFileStatus.Read(), PageFileStatus.ReadUsage())));
                 if (!IsLoaded || !TxtPageFileStatus.IsVisible) return;
-            var key = report.Mode switch
-            {
-                PageFileMode.Automatic => "Page_Automatic",
-                PageFileMode.SystemSized => "Page_SystemSized",
-                PageFileMode.Custom => "Page_Custom",
-                PageFileMode.None => "Page_None",
-                _ => "Opt_Unknown"
-            };
+                var key = report.Mode switch
+                {
+                    PageFileMode.Automatic => "Page_Automatic",
+                    PageFileMode.SystemSized => "Page_SystemSized",
+                    PageFileMode.Custom => "Page_Custom",
+                    PageFileMode.None => "Page_None",
+                    _ => "Opt_Unknown"
+                };
                 TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+                TxtPageUsageStatus.Text = usage == null ? LanguageService.T("Opt_Unknown") : $"{LanguageService.T("Page_UsageTitle")}: {usage.Count:N0}";
+                if (usage != null)
+                    ListPageUsage.ItemsSource = usage.Select(row => new PageUsageDisplay(row.Path,
+                        $"{LanguageService.T("Page_UsageCurrent")}: {row.Current:N0} MB · {LanguageService.T("Page_UsageAllocated")}: {row.Allocated:N0} MB" +
+                        (row.Percent is double p ? $" ({p:N1}%)" : ""),
+                        $"{LanguageService.T("Page_UsagePeak")}: {row.Peak:N0} MB" +
+                        (row.Temporary ? $" · {LanguageService.T("Page_UsageTemporary")}" : ""),
+                        row.Percent ?? 0, row.Percent.HasValue)).ToArray();
             }
-            catch (Exception ex) { if (IsLoaded) TxtPageFileStatus.Text = UserError.Text(ex); }
-            finally { _pageFileReading = false; }
+            catch (Exception ex)
+            {
+                if (IsLoaded)
+                {
+                    TxtPageFileStatus.Text = UserError.Text(ex);
+                    TxtPageUsageStatus.Text = LanguageService.T("Opt_Unknown");
+                }
+            }
+            finally
+            {
+                _pageFileReading = false;
+                BtnRefreshPageFile.IsEnabled = true;
+            }
         }
 
         private async void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => await ShowPageFileStatusAsync();
