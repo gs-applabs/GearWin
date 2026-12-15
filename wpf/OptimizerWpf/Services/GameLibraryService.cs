@@ -20,11 +20,14 @@ namespace OptimizerWpf.Services
     // Manifest-reported installation evidence, not subscription or entitlement.
     public sealed record WorkshopItem(string Id, long? Bytes, string? ManifestId, DateTime? Updated);
 
+    public sealed record DlcDepotEvidence(string AppId, string DepotId, string? ManifestId, long? Bytes);
+
     // Local provider evidence, not store/catalog metadata. Null means not reported.
     public sealed record GameInstallMetadata(string Source, string? Version = null,
         string? BuildId = null, string? TargetBuildId = null, DateTime? LastUpdated = null,
         long? DownloadBytes = null, long? DownloadedBytes = null, int? InstalledDepots = null,
-        bool? UpdateKnown = null, long? PlaytimeMinutes = null, string? DlcDepotAppIds = null);
+        bool? UpdateKnown = null, long? PlaytimeMinutes = null, string? DlcDepotAppIds = null,
+        IReadOnlyList<DlcDepotEvidence>? DlcDepots = null);
 
 
     // 6.1.0 - βιβλιοθήκη παιχνιδιών: εντοπίζει τοπικά εγκατεστημένα παιχνίδια από Steam, Epic Games, GOG, Ubisoft
@@ -225,6 +228,36 @@ namespace OptimizerWpf.Services
         private static DateTime? LocalUnix(long? seconds) =>
             seconds is > 0 and <= 253402300799L ? DateTimeOffset.FromUnixTimeSeconds(seconds.Value).LocalDateTime : null;
 
+        // A depot explicitly naming a DLC app is evidence of a reported local
+        // depot only. Some DLC has no separate depot; absence is not non-ownership.
+        internal static IReadOnlyList<DlcDepotEvidence>? ReadDlcDepots(Dictionary<string, object> app)
+        {
+            if (!app.TryGetValue("InstalledDepots", out var raw) ||
+                raw is not Dictionary<string, object> depots || depots.Count > 10000) return null;
+            var rows = new List<DlcDepotEvidence>();
+            foreach (var pair in depots)
+            {
+                if (!uint.TryParse(pair.Key, NumberStyles.None, CultureInfo.InvariantCulture, out var depotId) ||
+                    depotId == 0 || pair.Value is not Dictionary<string, object> row ||
+                    !uint.TryParse(Str(row, "dlcappid"), NumberStyles.None, CultureInfo.InvariantCulture, out var dlcId) ||
+                    dlcId == 0) continue;
+                var manifest = ulong.TryParse(Str(row, "manifest"), NumberStyles.None, CultureInfo.InvariantCulture, out var m)
+                    && m > 0 ? m.ToString(CultureInfo.InvariantCulture) : null;
+                rows.Add(new(dlcId.ToString(CultureInfo.InvariantCulture), depotId.ToString(CultureInfo.InvariantCulture),
+                    manifest, Nonnegative(Str(row, "size"))));
+            }
+            return rows.OrderBy(x => x.AppId, StringComparer.Ordinal).ThenBy(x => x.DepotId, StringComparer.Ordinal).ToArray();
+        }
+
+        internal static string? DlcStoreTarget(GameEntry game, string dlcId)
+        {
+            if (game.Launcher != "Steam" ||
+                !uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var baseId) || baseId == 0 ||
+                !uint.TryParse(dlcId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0 ||
+                game.Metadata?.DlcDepots?.Any(x => x.AppId == dlcId) != true) return null;
+            return $"https://store.steampowered.com/app/{id}/";
+        }
+
         internal static GameInstallMetadata SteamMetadata(Dictionary<string, object> app, bool updatePending)
         {
             long? total = updatePending ? Nonnegative(Str(app, "BytesToDownload")) : null;
@@ -244,7 +277,8 @@ namespace OptimizerWpf.Services
                 TargetBuildId: updatePending ? Build(Str(app, "TargetBuildID")) : null,
                 LastUpdated: LocalUnix(Nonnegative(Str(app, "LastUpdated"))), DownloadBytes: total,
                 DownloadedBytes: done, InstalledDepots: depots,
-                UpdateKnown: int.TryParse(Str(app, "StateFlags"), out _) ? updatePending : null, DlcDepotAppIds: dlcIds);
+                UpdateKnown: int.TryParse(Str(app, "StateFlags"), out _) ? updatePending : null, DlcDepotAppIds: dlcIds,
+                DlcDepots: ReadDlcDepots(app));
         }
 
         // Φάκελοι βιβλιοθήκης Steam από το libraryfolders.vdf (η ίδια η εγκατάσταση + πρόσθετοι δίσκοι).
