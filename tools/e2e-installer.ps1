@@ -89,6 +89,13 @@ function Check-IntroPayload {
     }
     Check (-not (Test-Path -LiteralPath (Join-Path $installed 'intro.webm'))) 'legacy WebM intro is absent'
 }
+function Check-ModHostPayload {
+    $hostRoot = Join-Path $MachineDir 'ModHost'
+    foreach ($name in @('GearWin.ModHost.exe','GearWin.ModHost.dll','GearWin.ModHost.runtimeconfig.json','GearWin.dll')) {
+        Check (Test-Path -LiteralPath (Join-Path $hostRoot $name) -PathType Leaf) "installed ModHost payload: $name"
+    }
+    Check (-not (Test-Path -LiteralPath (Join-Path $hostRoot 'GearWin.exe'))) 'ModHost does not duplicate the main apphost'
+}
 function Reg-Key([string]$path) { Test-Path "HKLM:\$path" }
 function Exe-Copies { @($MachineDir) | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Filter 'GearWin.exe' -Recurse -ErrorAction SilentlyContinue } }
 function Screenshot([string]$name) {
@@ -163,6 +170,7 @@ Check (@(Exe-Copies).Count -eq 1) "exactly one GearWin.exe is installed (found $
 Check ((Test-Path $Menu) -and @(Get-ChildItem $Menu -Filter '*.lnk' -ErrorAction SilentlyContinue).Count -ge 1) 'the all-users Start menu shortcut exists'
 Check (Test-Path (Join-Path $MachineDir 'unins000.exe')) 'the uninstaller is there'
 Check-IntroPayload
+Check-ModHostPayload
 if ($Scenario -eq 'from-latest') {
     $stray = @(Get-Process GearWin -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -like "$MachineDir*" -and $_.StartTime -lt (Get-Date).AddSeconds(-2) })
     Write-Host "still running after the upgrade: $($stray.Count)"
@@ -281,6 +289,7 @@ if ($Scenario -eq 'in-app') {
     Check ($again.Count -ge 1) 'the program was started again by the installer (/RELAUNCH=1)'
     Check ((Test-Path $exe)) 'GearWin.exe is still in Program Files after the in-app update'
     Check-IntroPayload
+    Check-ModHostPayload
     if (Test-Path -LiteralPath $exe) {
         $after = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
         Check ($after -and $after.Split('+')[0].Trim() -ceq $expected) 'in-app update retained the exact candidate version'
@@ -298,6 +307,7 @@ Check ($code -eq 0) "the uninstaller completed successfully (exit $code)"
 for ($i = 0; $i -lt 90 -and (Test-Path (Join-Path $MachineDir 'GearWin.exe')); $i++) { Start-Sleep -Seconds 1 }
 for ($i = 0; $i -lt 60 -and (Test-Path $MachineDir); $i++) { Start-Sleep -Seconds 1 }   # the uninstaller's helper process removes the folder a moment after the first process exits
 Check (-not (Test-Path (Join-Path $MachineDir 'GearWin.exe'))) 'the program file is gone after the uninstall'
+Check (-not (Test-Path -LiteralPath (Join-Path $MachineDir 'ModHost\GearWin.ModHost.exe'))) 'ModHost executable is gone after uninstall'
 Check (-not (Test-Path $MachineDir) -or @(Get-ChildItem $MachineDir -Recurse -File -ErrorAction SilentlyContinue).Count -eq 0) 'no files are left in the Program Files folder'
 Check (-not (Reg-Key $UninstallKey)) 'the uninstall entry is gone (HKLM)'
 Check (-not (Test-Path $Menu)) 'the Start menu folder is gone'
