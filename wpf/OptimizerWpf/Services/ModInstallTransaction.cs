@@ -143,6 +143,11 @@ internal static class ModInstallTransaction
         }, ct);
         if (!copied.Files.SequenceEqual(evidence.Files))
             throw new InvalidDataException("Package changed during staging.");
+        // Re-read the staged files themselves, not just the input bytes that
+        // were written. A mismatch prevents publication.
+        var receipt = ModLifecycleReceipt.Create(game, root, stagingRoot, packageName, evidence);
+        if (!ModLifecycleReceipt.VerifyTree(stage, receipt, ct))
+            throw new InvalidDataException("Staged files do not match recorded hashes.");
         ct.ThrowIfCancellationRequested();
         RequireNonAdmin();
         if (!MaintenancePaths.IsOrdinaryLocalPath(root) || !MaintenancePaths.IsOrdinaryLocalPath(stagingRoot) || !MaintenancePaths.IsOrdinaryLocalPath(stage) ||
