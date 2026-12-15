@@ -203,6 +203,7 @@ public class GameLibraryServiceTests
 
     [Theory]
     [InlineData("downloads", "steam://open/downloads")]
+    [InlineData("library", "steam://open/games")]
     [InlineData("dlc", "https://store.steampowered.com/dlc/42/")]
     [InlineData("mods", "https://steamcommunity.com/app/42/workshop/")]
     [InlineData("dlc-help", "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84")]
