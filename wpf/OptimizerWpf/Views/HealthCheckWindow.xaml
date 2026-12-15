@@ -186,7 +186,7 @@
                                         <Grid Margin="0,4,0,6">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="22"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                                            <ProgressBar Grid.Column="1" Value="{Binding Share}" Minimum="0" Maximum="100" Height="6" Margin="10,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"/>
+                                            <ProgressBar Grid.Column="1" Value="{Binding Share}" Visibility="{Binding ShareVisibility}" Minimum="0" Maximum="100" Height="6" Margin="10,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"/>
                                             <TextBlock Grid.Column="2" Text="{Binding Size}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="3" Text="{Binding Mark}" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Grid>
@@ -202,7 +202,15 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Style="{StaticResource CardStyle}" Margin="0,0,8,8">
+                            <Border Margin="0,0,8,8">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasIssue}" Value="True"><Setter Property="BorderBrush" Value="#FFD97706"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}" Visibility="{Binding SelectionVisibility}" AutomationProperties.Name="{Binding Headline}" VerticalAlignment="Top" Margin="0,2,10,0"/>
