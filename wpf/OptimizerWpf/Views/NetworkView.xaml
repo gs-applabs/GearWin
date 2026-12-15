@@ -25,9 +25,9 @@
             <!-- ΝΕΟ - roadmap "Ανίχνευση δημόσιου Wi-Fi" - βλ. NetworkService.IsOnPublicNetworkAsync,
                  ελέγχεται μία φορά στην εκκίνηση της καρτέλας (η κατηγορία δικτύου δεν αλλάζει συχνά
                  μέσα σε μία συνεδρία). Collapsed by default - Visible μόνο αν όντως εντοπιστεί. -->
-            <Border x:Name="PublicWifiWarning" Background="#33E53935" BorderBrush="#FFE53935"
+            <Border x:Name="PublicWifiWarning" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource DangerCardTextBrush}"
                     BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="14,10" Margin="0,0,0,16" Visibility="Collapsed">
-                <TextBlock Text="{tr:Tr Network_PublicWifiWarning}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Text="{tr:Tr Network_PublicWifiWarning}" TextWrapping="Wrap" Foreground="{DynamicResource DangerCardTextBrush}"/>
             </Border>
 
             <!-- ΝΕΟ - roadmap "Κίνηση δικτύου ανά εφαρμογή" (v4.3.5) - βλ. NetworkTrafficService.
@@ -121,7 +121,7 @@
                          Ορατό ΜΟΝΟ όταν πραγματικά εντοπιστεί ενεργό DoH (Visibility.Collapsed
                          προεπιλογή στο code-behind) - καμία σύγχυση όταν δεν ισχύει. -->
                     <TextBlock x:Name="TxtDohWarning" Text="{tr:Tr Network_DohWarning}" Style="{StaticResource SubTextStyle}"
-                               Foreground="#FFE0A030" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                               Foreground="{DynamicResource WarningCardTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
 
                     <Separator Margin="0,16,0,14"/>
 
