@@ -86,6 +86,12 @@
                                 <Expander Header="{Binding ModRegistryTitle}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding ModRegistryHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="8" Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding ModHostHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <Button Content="{Binding ModHostLabel}" Click="BtnOpenModHost_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
+                                            </StackPanel>
+                                        </Border>
                                         <Button Content="{Binding ModRegistryButton}" Tag="{Binding}" Click="BtnModRegistry_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
                                         <ProgressBar Visibility="{Binding RegistryProgress}" IsIndeterminate="True" Height="6" Margin="0,6,0,4" AutomationProperties.Name="{Binding ModRegistryTitle}"/>
                                         <TextBlock Text="{Binding RegistrySummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,6" AutomationProperties.LiveSetting="Polite"/>
