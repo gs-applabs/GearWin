@@ -10,6 +10,12 @@ internal static class ModVersionPolicy
 {
     internal enum Relation { Unknown, Same, UpdateAvailable, OlderCandidate }
 
+    // User-declared metadata, not authenticated publisher evidence.
+    internal sealed record DeclaredVersion(string PackageId, string Version);
+    internal static bool IsValid(DeclaredVersion tag) =>
+        tag != null && Assess(tag.PackageId, tag.Version, tag.PackageId, tag.Version) == Relation.Same;
+
+
     private sealed record SemVersion(ulong[] Core, string[] Pre);
 
     private static bool Numeric(string s) => s.Length > 0 && s.All(char.IsAsciiDigit);
