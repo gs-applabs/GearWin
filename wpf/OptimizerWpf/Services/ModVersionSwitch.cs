@@ -73,6 +73,29 @@ internal static class ModVersionSwitch
         return (current, candidate);
     }
 
+    // Caller holds registry lock. A tagged version can be restored directly
+    // only when all other registered versions of the same identity are verified disabled.
+    internal static void RequireExclusiveActivation(GameEntry game, string active, string disabled,
+        string registry, string receiptId, ModLifecycleReceipt.Receipt receipt,
+        ModRegistryCatalog.Result catalog, CancellationToken ct)
+    {
+        if (receipt.DeclaredVersion is not { } tag) return;
+        if (catalog.Partial || catalog.Rejected != 0 || catalog.Rows.Any(r => r.Duplicate))
+            throw new IOException("Registry incomplete or ambiguous.");
+        foreach (var row in catalog.Rows.Where(x => x.DeclaredVersion?.PackageId == tag.PackageId &&
+                     !x.ReceiptId.Equals(receiptId, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (!Guid.TryParseExact(row.ReceiptId, "N", out var id))
+                throw new IOException("Invalid competing receipt.");
+            var other = ModLifecycleReceipt.Read(registry, Path.Combine(registry, id.ToString("N") + ".json"));
+            if (!IsPair(receipt, other))
+                throw new IOException("Competing version does not match the selected isolated layout.");
+            var state = ModLifecycleReceipt.Inspect(game, active, disabled, other, ct);
+            if (!state.Matches || state.State != ModLifecycleReceipt.Location.Disabled)
+                throw new IOException("Another version is active or cannot be verified. Use version switch.");
+        }
+    }
+
     internal enum Recovery { Ambiguous, OldActive, NewActive, BothDisabled }
 
     internal static Recovery Classify(ModLifecycleReceipt.Inspection oldState, ModLifecycleReceipt.Inspection newState)
