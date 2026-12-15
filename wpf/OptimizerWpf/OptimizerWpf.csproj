@@ -187,10 +187,7 @@
   <PropertyGroup Condition="'$(OpsisWpfCertification)' == 'true'">
     <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(OpsisWpfCertification)' == 'true'">
-    <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
-    <AssemblyMetadata Include="OpsisWpfAdmittedHash" Value="$(OpsisWpfExpectedSha256)" />
-  </ItemGroup>
+  <!-- Shared Directory.Build.targets owns the only WPF reference and admitted hash metadata. -->
   <Target Name="AdmitOpsisWpf070Candidate" BeforeTargets="ResolveReferences" Condition="'$(OpsisWpfCertification)' == 'true'">
     <Error Condition="'$(GITHUB_ACTIONS)' != 'true'" Text="Candidate admission requires GitHub Actions." />
     <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the exact OPSIS.UI 0.7.0 WPF candidate." />
