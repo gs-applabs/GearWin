@@ -71,9 +71,35 @@ namespace OptimizerWpf.Services
             game.Launcher == "Steam" && uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             && id > 0 ? $"steam://install/{id}" : null;
 
-        // Epic library navigation is a handoff, not proof of installation/removal.
-        internal static string? ProviderLibraryTarget(GameEntry game) =>
-            game.Launcher == "Epic" ? "com.epicgames.launcher://store/library" : null;
+        // Client handoff only; no ownership, transfer or installation result.
+        // Fixed Program Files candidates avoid executing registry-provided commands.
+        internal static IReadOnlyList<string> ProviderClientCandidates(string provider, string programFiles, string programFilesX86)
+        {
+            string? relative = provider switch
+            {
+                "EA" => @"Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe",
+                "GOG" => @"GOG Galaxy\GalaxyClient.exe",
+                "Ubisoft" => @"Ubisoft\Ubisoft Game Launcher\UbisoftConnect.exe",
+                _ => null
+            };
+            if (relative == null) return Array.Empty<string>();
+            return new[] { programFiles, programFilesX86 }
+                .Where(root => !string.IsNullOrWhiteSpace(root) && Path.IsPathFullyQualified(root))
+                .Select(root => Path.Combine(root, relative))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        internal static string? ProviderLibraryTarget(GameEntry game)
+        {
+            if (FavoriteKey(game) == null) return null;
+            if (game.Launcher == "Epic") return "com.epicgames.launcher://store/library";
+            if (game.Launcher == "Xbox") return "ms-windows-store://mylibrary";
+            foreach (var candidate in ProviderClientCandidates(game.Launcher,
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)))
+                if (MaintenancePaths.IsOrdinaryLocalPath(candidate) && File.Exists(candidate)) return candidate;
+            return null;
+        }
 
         // Fixed provider-owned web destinations. These are navigation handoffs,
         // never evidence of ownership, download completion, or mod installation.
@@ -90,6 +116,26 @@ namespace OptimizerWpf.Services
                     "dlc-help" => "https://help.steampowered.com/en/faqs/view/6948-51e6-e624-8a84",
                     _ => null
                 };
+            if (FavoriteKey(game) == null) return null;
+            if (game.Launcher == "Xbox" && kind == "store-updates")
+                return "ms-windows-store://downloadsandupdates";
+            if (kind == "provider-dlc-help")
+                return game.Launcher switch
+                {
+                    "EA" => "https://help.ea.com/en/articles/platforms/download-and-play-ea-app-games/",
+                    "GOG" => "https://support.gog.com/hc/en-us/articles/4411524216977-How-do-I-install-my-DLC?product=gog",
+                    "Ubisoft" => "https://www.ubisoft.com/en-ca/help/purchases-and-rewards/article/checking-if-your-content-is-installed-on-ubisoft-connect-pc/000061437",
+                    _ => null
+                };
+            if (kind == "provider-install-help")
+                return game.Launcher switch
+                {
+                    "Ubisoft" => "https://www.ubisoft.com/en-au/help/connectivity-and-performance/article/installing-a-game-through-ubisoft-connect-pc/000060552",
+                    "GOG" => "https://www.gog.com/account",
+                    _ => null
+                };
+            if (kind == "provider-remove-help" && game.Launcher == "Ubisoft")
+                return "https://www.ubisoft.com/en-gb/help/connectivity-and-performance/article/uninstalling-a-game-in-ubisoft-connect-pc/000060777";
             if (kind == "help")
                 return game.Launcher switch
                 {
