@@ -262,11 +262,11 @@
                                         <ItemsControl ItemsSource="{Binding Entries}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Margin="0,0,0,6" Padding="8" BorderThickness="1" CornerRadius="6">
+                                                    <Border Margin="0,0,0,6" Padding="8" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
-                                                                <Style.Triggers><DataTrigger Binding="{Binding Warning}" Value="True"><Setter Property="BorderBrush" Value="#FFD97706"/></DataTrigger></Style.Triggers>
+                                                                <Style.Triggers><DataTrigger Binding="{Binding Warning}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource WarningCardTextBrush}"/></DataTrigger></Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
                                                         <Grid>
