@@ -214,9 +214,40 @@
         <Setter Property="IsHitTestVisible" Value="False"/>
         <Setter Property="CornerRadius" Value="{DynamicResource AppCornerRadius}"/>
         <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="services:VisualMotion.Enabled" Value="{DynamicResource GearWinMotionEnabled}"/>
         <Style.Triggers>
             <Trigger Property="Tag" Value="Warning"><Setter Property="Background" Value="#18D97706"/></Trigger>
             <Trigger Property="Tag" Value="Critical"><Setter Property="Background" Value="#24DC2626"/></Trigger>
+                    <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="Tag" Value="Warning"/>
+                    <Condition Property="IsVisible" Value="True"/>
+                    <Condition Property="services:VisualMotion.Enabled" Value="True"/>
+                </MultiTrigger.Conditions>
+                <MultiTrigger.EnterActions>
+                    <BeginStoryboard Name="HardwareWarningFade">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.18" FillBehavior="Stop"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiTrigger.EnterActions>
+                <MultiTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="HardwareWarningFade"/></MultiTrigger.ExitActions>
+            </MultiTrigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="Tag" Value="Critical"/>
+                    <Condition Property="IsVisible" Value="True"/>
+                    <Condition Property="services:VisualMotion.Enabled" Value="True"/>
+                </MultiTrigger.Conditions>
+                <MultiTrigger.EnterActions>
+                    <BeginStoryboard Name="HardwareCriticalFade">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.18" FillBehavior="Stop"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiTrigger.EnterActions>
+                <MultiTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="HardwareCriticalFade"/></MultiTrigger.ExitActions>
+            </MultiTrigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="HardwareAlertMark" TargetType="TextBlock">
