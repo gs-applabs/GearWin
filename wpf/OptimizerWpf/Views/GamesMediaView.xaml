@@ -83,6 +83,27 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
+                                <Expander Header="{Binding ModRegistryTitle}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding ModRegistryHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <Button Content="{Binding ModRegistryButton}" Tag="{Binding}" Click="BtnModRegistry_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
+                                        <ProgressBar Visibility="{Binding RegistryProgress}" IsIndeterminate="True" Height="6" Margin="0,6,0,4" AutomationProperties.Name="{Binding ModRegistryTitle}"/>
+                                        <TextBlock Text="{Binding RegistrySummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,6" AutomationProperties.LiveSetting="Polite"/>
+                                        <ItemsControl ItemsSource="{Binding RegisteredMods}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="8" Margin="0,0,0,4">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Package}" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,3,0,2"/>
+                                                            <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Expander>
                                 <Expander Header="{Binding ModPreviewLabel}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding ModPreviewHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
