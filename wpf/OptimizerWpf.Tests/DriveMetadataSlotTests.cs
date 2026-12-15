@@ -221,3 +221,29 @@ public class DriveMetadataSlotTests
         Assert.Equal(26, slot.CachedCount);
     }
 }
+
+
+// Advisory UI states must not confuse high CPU/GPU utilization with overheating.
+public class HardwareCardSeverityTests
+{
+    [Theory]
+    [InlineData("CPU", null, 100, "Neutral")]
+    [InlineData("CPU", 69, 100, "Neutral")]
+    [InlineData("CPU", 70, 5, "Warning")]
+    [InlineData("CPU", 85, 5, "Critical")]
+    [InlineData("GPU", 74, 100, "Neutral")]
+    [InlineData("GPU", 75, 100, "Warning")]
+    [InlineData("GPU", 85, 0, "Critical")]
+    [InlineData("RAM", null, 84, "Neutral")]
+    [InlineData("RAM", null, 85, "Warning")]
+    [InlineData("RAM", null, 95, "Critical")]
+    [InlineData("RAM", 75, 15, "Critical")]
+    [InlineData("Disk", 50, 20, "Warning")]
+    [InlineData("Disk", 60, 20, "Critical")]
+    [InlineData("Disk", 35, 96, "Critical")]
+    [InlineData("Disk", 151, 101, "Neutral")]
+    [InlineData("RAM", 0, -1, "Neutral")]
+    [InlineData("GPU", null, null, "Neutral")]
+    public void ClassifiesOnlyValidReadings(string device, int? temperature, int? usage, string expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HardwareCardSeverityConverter.Severity(device, temperature, usage));
+}
