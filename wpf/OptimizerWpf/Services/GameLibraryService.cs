@@ -14,7 +14,11 @@ namespace OptimizerWpf.Services
         DateTime? LastPlayed, bool UpdatePending, string? LaunchTarget, string? UninstallTarget, string? VerifyTarget)
     {
         public GameInstallMetadata? Metadata { get; init; }
+        public IReadOnlyList<WorkshopItem>? WorkshopItems { get; init; }
     }
+
+    // Manifest-reported installation evidence, not subscription or entitlement.
+    public sealed record WorkshopItem(string Id, long? Bytes, string? ManifestId, DateTime? Updated);
 
     // Local provider evidence, not store/catalog metadata. Null means not reported.
     public sealed record GameInstallMetadata(string Source, string? Version = null,
@@ -332,6 +336,43 @@ namespace OptimizerWpf.Services
             return new Dictionary<string, long>();
         }
 
+        internal static IReadOnlyList<WorkshopItem>? ParseWorkshopManifest(string text, string expectedAppId)
+        {
+            if (text.Length > 8 * 1024 * 1024 ||
+                !uint.TryParse(expectedAppId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0) return null;
+            try
+            {
+                var root = ParseVdf(text);
+                if (!root.TryGetValue("AppWorkshop", out var value) || value is not Dictionary<string, object> app ||
+                    !uint.TryParse(Str(app, "appid"), NumberStyles.None, CultureInfo.InvariantCulture, out var actual) ||
+                    actual != appId ||
+                    !app.TryGetValue("WorkshopItemsInstalled", out var raw) || raw is not Dictionary<string, object> installed ||
+                    installed.Count > 10000) return null;
+                var rows = new List<WorkshopItem>();
+                foreach (var pair in installed)
+                {
+                    if (!ulong.TryParse(pair.Key, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
+                        id == 0 || pair.Value is not Dictionary<string, object> item) continue;
+                    rows.Add(new(id.ToString(CultureInfo.InvariantCulture), Nonnegative(Str(item, "size")),
+                        MetadataText(Str(item, "manifest")), LocalUnix(Nonnegative(Str(item, "timeupdated")))));
+                }
+                return rows.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray();
+            }
+            catch (FormatException) { return null; }
+        }
+
+        private static IReadOnlyList<WorkshopItem>? ReadWorkshopManifest(string library, string gameId)
+        {
+            if (!uint.TryParse(gameId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
+                return null;
+            try
+            {
+                var path = Path.Combine(library, "steamapps", "workshop", $"appworkshop_{appId}.acf");
+                return ReadBoundedEpicFile(path) is string text ? ParseWorkshopManifest(text, gameId) : null;
+            }
+            catch { return null; }
+        }
+
         private static IEnumerable<GameEntry> ScanSteam()
         {
             var root = SteamRoot();
@@ -354,7 +395,7 @@ namespace OptimizerWpf.Services
                     {
                         if (g.Metadata is { } metadata && playtime.TryGetValue(g.Id, out var minutes))
                             g = g with { Metadata = metadata with { PlaytimeMinutes = minutes } };
-                        yield return g;
+                        yield return g with { WorkshopItems = ReadWorkshopManifest(lib, g.Id) };
                     }
                 }
             }
