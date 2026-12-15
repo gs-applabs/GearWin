@@ -30,6 +30,9 @@ internal static class BoardVisualNativeAudit
         var accent = new Button { Content = "Scan", Margin = new Thickness(4) };
         accent.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         HeaderGlyphIcon.SetActionKind(accent, GlyphKind.Scan);
+        var danger = new Button { Content = "Reset", Margin = new Thickness(4) };
+        danger.SetResourceReference(FrameworkElement.StyleProperty, "DangerButtonStyle");
+        HeaderGlyphIcon.SetActionKind(danger, GlyphKind.Trash);
         // R4 dropdown contract: real controls on the existing disposable native host.
         var dropdown = new ComboBox { Margin = new Thickness(4), MaxDropDownHeight = 120 };
         dropdown.Items.Add("First choice");
@@ -40,6 +43,7 @@ internal static class BoardVisualNativeAudit
         panel.Children.Add(board);
         panel.Children.Add(plain);
         panel.Children.Add(accent);
+        panel.Children.Add(danger);
         panel.Children.Add(dropdown);
         panel.Children.Add(editable);
         var inset = new Border { Padding = new Thickness(8), Margin = new Thickness(4) };
@@ -95,7 +99,7 @@ internal static class BoardVisualNativeAudit
                         failures.Add($"Shared visual surfaces {pair.DisplayName}/{ThemeManager.IsDarkMode}: resource or layout mismatch");
                     if (palettes <= 2)
                         SaveScaled(inset, Path.Combine(output, $"visual-closure-surface-{palettes}.png"), 96);
-                    foreach (var button in new[] { plain, accent })
+                    foreach (var button in new[] { plain, accent, danger })
                     {
                         var glyphs = Descendants(button).OfType<HeaderGlyphIcon>().ToArray();
                         var glyph = glyphs.Length == 1 ? glyphs[0] : null;
@@ -109,6 +113,10 @@ internal static class BoardVisualNativeAudit
                         if (button.ActualWidth + 0.1 < button.MinWidth)
                             failures.Add($"MOBO/action glyph {pair.DisplayName}: compact label width");
                     }
+                    if (danger.Foreground is not SolidColorBrush dangerFg ||
+                        danger.Background is not SolidColorBrush dangerBg ||
+                        OpsisThemeBridge.ContrastRatio(dangerFg.Color, dangerBg.Color) < 4.5)
+                        failures.Add($"Danger action {pair.DisplayName}/{ThemeManager.IsDarkMode}: text contrast below 4.5:1");
                     dropdown.ApplyTemplate();
                     editable.ApplyTemplate();
                     var context = $"{pair.DisplayName}/{ThemeManager.IsDarkMode}";
