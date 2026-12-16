@@ -513,6 +513,7 @@ public partial class MainWindow : Window
         if (ContentHost.Content is UserControl home)
             (home.FindName("SkinActions") as SkinQuickActions)?.Refresh();
         if (ContentHost.Content is HomeView dashboard) dashboard.RefreshHardwareLayout();
+        else if (ContentHost.Content is PcManagerHomeView heroDashboard) heroDashboard.RefreshHardwareLayout();
         SyncRailSelection();
     }
 
