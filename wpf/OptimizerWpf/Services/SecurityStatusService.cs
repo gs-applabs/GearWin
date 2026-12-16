@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
@@ -12,6 +13,7 @@ namespace OptimizerWpf.Services
     public record SecurityItem(string Key, string Label, SecurityLevel Level, string Detail)
     {
         public bool EvidenceUnavailable { get; init; }
+        public string? EvidenceDetail { get; init; }
     }
 
     // ΝΕΟ (6.1.0) - πίνακας κατάστασης ασφάλειας: ένα σημείο όπου φαίνονται Defender/Antivirus,
@@ -31,7 +33,7 @@ namespace OptimizerWpf.Services
         }
 
         public static IReadOnlyList<SecurityItem> Build(OsInfo? os, string? tpmStatus, bool? firewallAllOn, bool? uacOn,
-            bool? verifiedSecureBoot = null)
+            bool? verifiedSecureBoot = null, bool? verifiedPendingReboot = null, bool useVerifiedReboot = false)
         {
             string T(string k) => LanguageService.T(k);
             var list = new List<SecurityItem>();
@@ -78,10 +80,11 @@ namespace OptimizerWpf.Services
                 string.IsNullOrWhiteSpace(os?.BitLocker) ? T("Sec_Unknown") : os.BitLocker)
                 { EvidenceUnavailable = IsUnavailableDetail(os?.BitLocker) });
 
-            if (os != null)
-                list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), os.PendingReboot ? SecurityLevel.Warning : SecurityLevel.Good,
-                    os.PendingReboot ? T("Sec_Yes") : T("Sec_No")));
-            else list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), SecurityLevel.Info, T("Sec_Unknown")) { EvidenceUnavailable = true });
+            bool? reboot = useVerifiedReboot ? verifiedPendingReboot : os?.PendingReboot;
+            list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"),
+                reboot == true ? SecurityLevel.Warning : reboot == false ? SecurityLevel.Good : SecurityLevel.Info,
+                T(reboot == true ? "Sec_Yes" : reboot == false ? "Sec_No" : "Sec_Unknown"))
+                { EvidenceUnavailable = reboot == null });
 
             return list;
         }
@@ -125,7 +128,14 @@ namespace OptimizerWpf.Services
                 os = summary.Os; tpm = summary.Motherboard.TpmStatus;
             }
             catch { }
-            return Build(os, tpm, ReadFirewallAllOn(), ReadUacOn(), ReadSecureBoot());
+            var firewall = await ReadEffectiveFirewallAsync();
+            var items = Build(os, tpm, firewall.AllOn, ReadUacOn(), ReadSecureBoot(),
+                ReadPendingReboot(), useVerifiedReboot: true);
+            return items.Select(item => item.Key == "Firewall" ? item with
+            {
+                EvidenceUnavailable = firewall.Incomplete,
+                EvidenceDetail = FormatFirewallEvidence(firewall)
+            } : item).ToArray();
         });
 
         private static bool? ReadSecureBoot()
@@ -143,19 +153,92 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static bool? ReadFirewallAllOn()
+        internal sealed record FirewallEvidence(bool? Domain, bool? Private, bool? Public)
+        {
+            internal bool Incomplete => Domain == null || Private == null || Public == null;
+            internal bool? AllOn => AllEnabled(new int?[] {
+                Domain.HasValue ? (Domain.Value ? 1 : 0) : null,
+                Private.HasValue ? (Private.Value ? 1 : 0) : null,
+                Public.HasValue ? (Public.Value ? 1 : 0) : null
+            });
+        }
+
+        // ActiveStore observes effective firewall policy, including policy
+        // precedence. Registry defaults are not evidence of effective policy.
+        private const string FirewallQuery = @"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$rows = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop | ForEach-Object {
+    [PSCustomObject]@{ Name = [string]$_.Name; Enabled = [string]$_.Enabled }
+})
+ConvertTo-Json -InputObject $rows -Compress -Depth 3
+";
+
+        internal static FirewallEvidence ParseFirewallEvidence(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json) || json.Length > 16384) return new(null, null, null);
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return new(null, null, null);
+                var seen = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var row in doc.RootElement.EnumerateArray())
+                {
+                    if (row.ValueKind != JsonValueKind.Object ||
+                        !row.TryGetProperty("Name", out var name) || name.ValueKind != JsonValueKind.String)
+                        continue;
+                    var key = name.GetString();
+                    if (key == null || !new[] { "Domain", "Private", "Public" }.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
+                    bool? state = null;
+                    if (row.TryGetProperty("Enabled", out var value))
+                        state = value.ValueKind switch
+                        {
+                            JsonValueKind.True => true,
+                            JsonValueKind.False => false,
+                            JsonValueKind.String when string.Equals(value.GetString(), "True", StringComparison.OrdinalIgnoreCase) => true,
+                            JsonValueKind.String when string.Equals(value.GetString(), "False", StringComparison.OrdinalIgnoreCase) => false,
+                            _ => null
+                        };
+                    if (!seen.TryAdd(key, state)) seen[key] = null;
+                }
+                return new(seen.GetValueOrDefault("Domain"), seen.GetValueOrDefault("Private"), seen.GetValueOrDefault("Public"));
+            }
+            catch (JsonException) { return new(null, null, null); }
+        }
+
+        private static async Task<FirewallEvidence> ReadEffectiveFirewallAsync()
         {
             try
             {
-                var values = new List<int?>();
-                foreach (var profile in new[] { "StandardProfile", "PublicProfile", "DomainProfile" })
-                {
-                    using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\{profile}");
-                    values.Add(key?.GetValue("EnableFirewall") is int v ? v : null);
-                }
-                return AllEnabled(values);
+                var query = await RecoveryMetadataProbe.ReadPowerShellQueryAsync(FirewallQuery,
+                    TimeSpan.FromSeconds(20), 16384);
+                return query.Success ? ParseFirewallEvidence(query.Output) : new(null, null, null);
             }
-            catch { return null; }
+            catch { return new(null, null, null); }
+        }
+
+        private static string FormatFirewallEvidence(FirewallEvidence evidence)
+        {
+            string State(bool? value) => LanguageService.T(value == true ? "Sec_On" : value == false ? "Sec_Off" : "Sec_Unknown");
+            return string.Join(" · ", new[] {
+                LanguageService.T("Visual_FirewallDomain") + ": " + State(evidence.Domain),
+                LanguageService.T("Visual_FirewallPrivate") + ": " + State(evidence.Private),
+                LanguageService.T("Visual_FirewallPublic") + ": " + State(evidence.Public)
+            });
+        }
+
+        internal static bool? CombineRebootEvidence(bool? cbs, bool? update) =>
+            cbs == true || update == true ? true : cbs == false && update == false ? false : null;
+
+        internal static bool? ReadPendingReboot()
+        {
+            bool? Read(string path)
+            {
+                try { using var key = Registry.LocalMachine.OpenSubKey(path); return key != null; }
+                catch { return null; }
+            }
+            return CombineRebootEvidence(
+                Read(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending"),
+                Read(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired"));
         }
 
         private static bool? ReadUacOn()
