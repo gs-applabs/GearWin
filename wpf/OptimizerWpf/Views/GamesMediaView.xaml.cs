@@ -32,6 +32,10 @@ namespace OptimizerWpf.Views
                 ? string.Format(LanguageService.T("Games_LastPlayed"), d.ToString("d"))
                 : "";
             Details = string.Join("  ·  ", new[] { size, played, entry.InstallDir }.Where(s => !string.IsNullOrEmpty(s)));
+            DlcPage.Reset(entry.Metadata?.DlcDepots, item => new DlcDepotRowVm(Entry, item.AppId,
+                $"Depot {item.DepotId} · {Size(item.Bytes)} · Manifest {item.ManifestId ?? Unknown}", GameContentCatalog.T("DlcPage")));
+            WorkshopPage.Reset(entry.WorkshopItems, item => new WorkshopRowVm(Entry, item.Id,
+                string.Join(" · ", new[] { Size(item.Bytes), item.ManifestId ?? Unknown, item.Updated?.ToString("g") ?? Unknown }), GameContentCatalog.T("ModPage")));
         }
 
         public GameEntry Entry { get; }
@@ -74,28 +78,31 @@ namespace OptimizerWpf.Views
         public string ModRegistryTitle => GameContentCatalog.T("RegistryTitle");
         public string ModRegistryButton => GameContentCatalog.T("RegistryButton");
         public string ModRegistryHint => GameContentCatalog.T("RegistryHint");
-        private IReadOnlyList<RegisteredModRow> _registeredMods = Array.Empty<RegisteredModRow>();
+        public GameDetailPage<RegisteredModRow> RegistryPage { get; } = new();
+        public GameDetailPage<string> PreviewPage { get; } = new();
+        public GameDetailPage<DlcDepotRowVm> DlcPage { get; } = new();
+        public GameDetailPage<WorkshopRowVm> WorkshopPage { get; } = new();
         private string _registrySummary = "";
         private bool _registryBusy;
-        public IReadOnlyList<RegisteredModRow> RegisteredMods => _registeredMods;
+        public IReadOnlyList<RegisteredModRow> RegisteredMods => RegistryPage.Rows;
         public string RegistrySummary => _registrySummary;
         public Visibility RegistryProgress => _registryBusy ? Visibility.Visible : Visibility.Collapsed;
         internal void SetRegistryState(bool busy, string? summary = null, bool clear = false)
         {
             _registryBusy = busy;
             if (summary != null) _registrySummary = summary;
-            if (clear) _registeredMods = Array.Empty<RegisteredModRow>();
+            if (clear) RegistryPage.Clear();
             PropertyChanged?.Invoke(this, new(nameof(RegistryProgress)));
             PropertyChanged?.Invoke(this, new(nameof(RegistrySummary)));
             PropertyChanged?.Invoke(this, new(nameof(RegisteredMods)));
         }
         internal void SetRegistryResult(ModRegistryCatalog.Result result)
         {
-            _registeredMods = result.Rows.Take(50).Select(x => new RegisteredModRow(x.Package,
+            RegistryPage.Reset(result.Rows, x => new RegisteredModRow(x.Package,
                 $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}" + (x.DeclaredVersion is { } v
                     ? $" · {(GameContentCatalog.T("DeclaredVersion"))}: {v.PackageId} {v.Version}" : ""),
                 x.Duplicate ? (GameContentCatalog.T("Collision"))
-                    : (GameContentCatalog.T("Unverified")))).ToArray();
+                    : (GameContentCatalog.T("Unverified"))));
             string partial = result.Partial ? (" · " + GameContentCatalog.T("Partial")) : "";
             SetRegistryState(false, GameContentCatalog.F("RegistrySummary", result.Rows.Count, result.Rows.Count(x => x.Duplicate), result.Rejected, result.OtherGame) + partial);
         }
@@ -109,13 +116,14 @@ namespace OptimizerWpf.Views
         {
             _modPreviewBusy = busy;
             if (text != null) _modPreview = text;
+            if (busy) PreviewPage.Clear();
             PropertyChanged?.Invoke(this, new(nameof(ModPreview)));
             PropertyChanged?.Invoke(this, new(nameof(ModPreviewProgress)));
         }
         internal void SetModPreviewResult(ModPackagePreflight.Result result)
         {
             var summary = GameContentCatalog.F("PreviewSummary", result.Files.Count, Size(result.Bytes), result.Conflicts, result.Blocked);
-            var preview = result.Files.Take(15).Select(file =>
+            PreviewPage.Reset(result.Files, file =>
             {
                 string state = file.State switch
                 {
@@ -125,7 +133,7 @@ namespace OptimizerWpf.Views
                 };
                 return $"[{state}] {file.RelativePath}";
             });
-            SetModPreview(false, summary + "\n" + string.Join("\n", preview));
+            SetModPreview(false, summary);
         }
         public bool ShowDlcInventory => Entry.Launcher == "Steam";
         public string DlcTitle => GameContentCatalog.T("DlcTitle");
@@ -139,10 +147,7 @@ namespace OptimizerWpf.Views
                 return GameContentCatalog.F("DlcSummary", count, rows.Count);
             }
         }
-        public IReadOnlyList<DlcDepotRowVm> DlcRows => (Entry.Metadata?.DlcDepots ?? Array.Empty<DlcDepotEvidence>())
-            .Take(50).Select(item => new DlcDepotRowVm(Entry, item.AppId,
-                $"Depot {item.DepotId} · {Size(item.Bytes)} · Manifest {item.ManifestId ?? Unknown}",
-                GameContentCatalog.T("DlcPage"))).ToArray();
+        public IReadOnlyList<DlcDepotRowVm> DlcRows => DlcPage.Rows;
         public bool ShowWorkshopInventory => Entry.Launcher == "Steam";
         public string WorkshopTitle => GameContentCatalog.T("WorkshopTitle");
         public string WorkshopSummary
@@ -154,11 +159,7 @@ namespace OptimizerWpf.Views
                 return GameContentCatalog.F("WorkshopSummary", items.Count);
             }
         }
-        public IReadOnlyList<WorkshopRowVm> WorkshopRows => (Entry.WorkshopItems ?? Array.Empty<WorkshopItem>())
-            .Take(50).Select(item => new WorkshopRowVm(Entry, item.Id,
-                string.Join(" · ", new[] { Size(item.Bytes), item.ManifestId ?? Unknown,
-                    item.Updated?.ToString("g") ?? Unknown }),
-                GameContentCatalog.T("ModPage"))).ToArray();
+        public IReadOnlyList<WorkshopRowVm> WorkshopRows => WorkshopPage.Rows;
         public string Details { get; }
         public string ToolsTitle => GameContentCatalog.Detail(0);
         public string MeasureLabel => GameContentCatalog.Detail(7);
@@ -335,6 +336,13 @@ namespace OptimizerWpf.Views
             foreach (var l in new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
+            foreach (var (sort, key) in new[] {
+                (GameLibraryService.LibrarySort.Name, "Visual_GameSortName"),
+                (GameLibraryService.LibrarySort.LastPlayed, "Visual_GameSortPlayed"),
+                (GameLibraryService.LibrarySort.ReportedSize, "Visual_GameSortSize"),
+                (GameLibraryService.LibrarySort.UpdatePending, "Visual_GameSortUpdates") })
+                CmbGameSort.Items.Add(new ComboBoxItem { Content = LanguageService.T(key), Tag = sort });
+            CmbGameSort.SelectedIndex = 0;
             RefreshProviderHub();
             ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
             ApplyLibraryLayout();
@@ -429,6 +437,10 @@ namespace OptimizerWpf.Views
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void GameDetailPrevious_Click(object sender, RoutedEventArgs e)
+        { if (sender is Button { Tag: IGameDetailPage page }) page.Move(-1); }
+        private void GameDetailNext_Click(object sender, RoutedEventArgs e)
+        { if (sender is Button { Tag: IGameDetailPage page }) page.Move(1); }
         private void ApplyLibraryLayout()
         {
             bool grid = ChkGameGrid.IsChecked == true;
@@ -547,8 +559,10 @@ namespace OptimizerWpf.Views
             var term = TxtGameSearch.Text.Trim();
             var favorites = new HashSet<string>((AppSettingsService.Current.FavoriteGameKeys ?? new List<string>())
                 .Take(GameLibraryService.FavoriteLimit), StringComparer.Ordinal);
+            var sort = (CmbGameSort.SelectedItem as ComboBoxItem)?.Tag is GameLibraryService.LibrarySort mode
+                ? mode : GameLibraryService.LibrarySort.Name;
             var filtered = GameLibraryService.FilterLibrary(_allGames, favorites, launcher, term,
-                ChkFavoriteGames.IsChecked == true);
+                ChkFavoriteGames.IsChecked == true, ChkPendingGames.IsChecked == true, sort);
             var groups = GameLibraryService.GroupProviderChoices(filtered);
             int pages = Math.Max(1, (groups.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
             _libraryPage = Math.Clamp(_libraryPage, 0, pages - 1);
@@ -564,10 +578,12 @@ namespace OptimizerWpf.Views
             BtnGamePrev.IsEnabled = _libraryPage > 0;
             BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
             TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
-            var total = filtered.Sum(g => g.SizeBytes);
+            var size = GameLibraryService.SummarizeSize(filtered);
             TxtGamesSummary.Text = _allGames.Count == 0 && _incompleteProviders.Count == 0
                 ? LanguageService.T("Games_NoGames")
-                : string.Format(LanguageService.T("Games_Summary"), filtered.Count, QuickCleanService.FormatSize(total), filtered.Count(g => g.UpdatePending));
+                : string.Format(LanguageService.T("Visual_GameEvidenceSummary"), filtered.Count, groups.Count,
+                    (size.Overflow ? "≥ " : "") + QuickCleanService.FormatSize(size.ReportedBytes), size.UnknownCount,
+                    filtered.Count(g => g.UpdatePending));
             if (_incompleteProviders.Count != 0)
                 TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
             _coverLoad?.Cancel();
