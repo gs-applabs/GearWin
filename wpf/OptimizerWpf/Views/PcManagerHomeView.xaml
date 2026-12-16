@@ -44,8 +44,14 @@
             <!-- Shared live thermal readings; the disk label is the actual Windows volume. -->
             <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" UseLayoutRounding="True">
                 <StackPanel>
-                    <TextBlock Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" Margin="4,0,4,8"/>
-                    <UniformGrid Columns="2">
+                    <Grid Margin="4,0,4,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button x:Name="BtnHardwareLayout" Grid.Column="1" Content="{tr:Tr Visual_CardLayout}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0"/>
+                    </Grid>
+                    <Grid x:Name="HardwareCardsGrid">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="Auto"/><RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
                         <Border x:Name="CardCpu" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
                             <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="CPU"><Binding ElementName="TxtCpuTemp" Path="Text"/><Binding ElementName="TxtCpuPercent" Path="Text"/></MultiBinding></Border.Tag>
                             <Grid>
@@ -76,7 +82,7 @@
                                 </Grid>
                             </Grid>
                         </Border>
-                        <Border x:Name="CardGpu" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                        <Border x:Name="CardGpu" Grid.Column="2" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
                             <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="GPU"><Binding ElementName="TxtGpuTemp" Path="Text"/><Binding ElementName="TxtGpuPercent" Path="Text"/></MultiBinding></Border.Tag>
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -106,7 +112,7 @@
                                 </Grid>
                             </Grid>
                         </Border>
-                        <Border x:Name="CardRam" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                        <Border x:Name="CardRam" Grid.Row="2" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
                             <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="RAM"><Binding ElementName="TxtRamTemp" Path="Text"/><Binding ElementName="TxtRamPercent" Path="Text"/></MultiBinding></Border.Tag>
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -136,7 +142,7 @@
                                 </Grid>
                             </Grid>
                         </Border>
-                        <Border x:Name="CardDisk" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
+                        <Border x:Name="CardDisk" Grid.Row="2" Grid.Column="2" Style="{StaticResource HardwareMetricCardStyle}" Padding="10,8" Margin="4">
                             <Border.Tag><MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="Disk"><Binding ElementName="TxtDiskTemp" Path="Text"/><Binding ElementName="TxtDiskPercent" Path="Text"/></MultiBinding></Border.Tag>
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -166,7 +172,7 @@
                                 </Grid>
                             </Grid>
                         </Border>
-                    </UniformGrid>
+                    </Grid>
                 </StackPanel>
             </Border>
 
