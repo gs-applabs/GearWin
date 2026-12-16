@@ -211,20 +211,43 @@ public class ProtectedMutationTests
     }
 
     [Fact]
-    public void DnsAdapterSelectionRequiresPositiveDisabledBindingsAndAbsentKeys()
+    public void DnsAdapterSelectionRequiresPositiveNonIpEvidenceAndAbsentKeys()
     {
         var script = DnsRestore.ActiveDnsAdapterScript;
         Assert.Contains("Get-NetAdapterBinding", script);
         Assert.Contains("ms_tcpip'", script);
         Assert.Contains("ms_tcpip6'", script);
-        Assert.Contains("$v4.Count -eq 1 -and $v6.Count -eq 1", script);
-        Assert.Contains("$v4[0].Enabled -eq $false -and $v6[0].Enabled -eq $false", script);
+        Assert.Contains("$own.Count -gt 0 -and $ipBindings.Count -eq 0", script);
+        Assert.Contains("$_.Enabled -ne $false", script);
         Assert.Contains("-and -not $k4 -and -not $k6", script);
         Assert.Contains("Get-NetAdapterBinding -Name '*' -AllBindings -IncludeHidden", script);
         Assert.Contains("Get-NetIPInterface -IncludeAllCompartments", script);
         Assert.Contains("$_.InterfaceIndex -eq $a.InterfaceIndex", script);
         Assert.Contains("-and $ipRows.Count -eq 0", script);
         Assert.Contains("$ErrorActionPreference='Stop'", script);
+    }
+
+    [Theory]
+    [InlineData("ms_tcpip=True;ms_tcpip6=True", false, false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=False", false, false, false)]
+    [InlineData("vms_pp=True", false, false, false)]
+    [InlineData("vms_pp=True", true, false, true)]
+    [InlineData("vms_pp=True", false, true, true)]
+    [InlineData("ms_tcpip=True", false, false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=True", false, false, true)]
+    [InlineData("", false, false, true)]
+    public async Task OnlyPositivelyNonIpLinksLeaveTheDnsScope(string bindings, bool hasKeys, bool hasIpRow, bool listed)
+    {
+        const string id = "{11111111-2222-3333-4444-555555555555}";
+        var rows = string.Join(",", bindings.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
+            .Select(b => $"[pscustomobject]@{{Name='test';ComponentID='{b[0]}';Enabled=${b[1].ToLowerInvariant()}}}"));
+        var mocks = $"function Get-NetAdapter {{ [pscustomobject]@{{Name='test';Status='Up';InterfaceGuid='{id}';InterfaceIndex=12}} }}; " +
+            $"function Get-NetAdapterBinding {{ param($Name, [switch]$AllBindings, [switch]$IncludeHidden) @({rows}) }}; " +
+            $"function Get-NetIPInterface {{ param([switch]$IncludeAllCompartments) {(hasIpRow ? "[pscustomobject]@{InterfaceIndex=12}" : "@()")} }}; " +
+            $"function Test-Path {{ param($LiteralPath) ${(hasKeys ? "true" : "false")} }}; ";
+        var run = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(mocks + DnsRestore.ActiveDnsAdapterScript);
+        Assert.True(run.Success, run.Output);
+        Assert.Equal(listed ? new[] { id } : Array.Empty<string>(), DnsRestore.ParseAdapterIds(run.Output));
     }
 
     [Fact]
