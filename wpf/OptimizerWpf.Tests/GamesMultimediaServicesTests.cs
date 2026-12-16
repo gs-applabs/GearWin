@@ -10,6 +10,50 @@ namespace OptimizerWpf.Tests;
 public class GameLibraryServiceTests
 {
     [Fact]
+    public void DetailedProviderScanRetainsPartialRowsAndDoesNotHideFailedLaunchers()
+    {
+        var steam = new GameEntry("Steam", "42", "Steam title", "", 0, null, false, null, null, null);
+        var ea = steam with { Launcher = "EA", Name = "EA title" };
+        IEnumerable<GameEntry> InterruptedSteam(Action incomplete)
+        {
+            yield return steam;
+            throw new IOException("fixture");
+        }
+        var result = GameLibraryService.CollectProviders(
+            new (string, Func<Action, IEnumerable<GameEntry>>)[] {
+                ("Steam", InterruptedSteam),
+                ("EA", incomplete => { incomplete(); incomplete(); return new[] { ea }; }),
+                ("GOG", _ => Array.Empty<GameEntry>())
+            });
+        Assert.False(result.Complete);
+        Assert.Equal(new[] { "EA", "Steam" }, result.IncompleteProviders);
+        Assert.Contains(steam, result.Games);
+        Assert.Contains(ea, result.Games);
+        var empty = GameLibraryService.CollectProviders(new (string, Func<Action, IEnumerable<GameEntry>>)[] {
+            ("Xbox", _ => Array.Empty<GameEntry>())
+        });
+        Assert.True(empty.Complete);
+        Assert.Empty(empty.Games);
+    }
+
+    [Fact]
+    public void PresentEventHistoryIsBoundedAndUsesGapsInsteadOfZeroOrPercentageClipping()
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        Assert.Equal(60d, history.EventRateMaximum);
+        history.Push(144, eventRate: true);
+        history.Push(null, eventRate: true);
+        history.Push(0, eventRate: true);
+        Assert.Equal(new int?[] { 144, null, null }, history.Samples);
+        Assert.Equal(150d, history.EventRateMaximum);
+        for (int i = 0; i < OptimizerWpf.Views.HardwareUsageHistory.Capacity; i++) history.Push(30, eventRate: true);
+        Assert.Equal(OptimizerWpf.Views.HardwareUsageHistory.Capacity, history.Count);
+        Assert.Equal(60d, history.EventRateMaximum);
+        history.Clear();
+        Assert.Empty(history.Samples);
+    }
+
+    [Fact]
     public void FavoriteIdentityKeepsStoreEditionsSeparateAndFilterIsBounded()
     {
         var steam = new GameEntry("Steam", "42", "Same game", "", 0, null, false, null, null, null);
