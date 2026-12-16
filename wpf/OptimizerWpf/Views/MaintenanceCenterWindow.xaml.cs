@@ -11,7 +11,10 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή του πίνακα ασφάλειας (έτοιμη για binding - βλ. MaintenanceCenterWindow.xaml).
-    public record SecurityRow(string Label, string Detail, string Glyph, Brush Color);
+    public record SecurityRow(string Label, string Detail, string Glyph, Brush Color)
+    {
+        public string? EvidenceDetail { get; init; }
+    }
 
     public partial class MaintenanceCenterWindow : Window
     {
@@ -115,7 +118,7 @@ namespace OptimizerWpf.Views
                         SecurityLevel.Good => new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)),
                         SecurityLevel.Warning => new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
                         _ => new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)),
-                    })).ToList();
+                    }) { EvidenceDetail = i.EvidenceDetail }).ToList();
                 var warnings = items.Count(i => i.Level == SecurityLevel.Warning);
                 bool incomplete = SecurityStatusService.IsIncomplete(items);
                 string key = incomplete ? "Center_SecurityIncomplete" : "Center_SecurityAllGood";
