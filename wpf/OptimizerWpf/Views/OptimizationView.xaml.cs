@@ -1334,9 +1334,11 @@ namespace OptimizerWpf.Views
                 _driverUpdates.Add(new UnifiedDriverRow
                 {
                     Title = c.Title,
-                    SourceBadge = "Update Catalog",
-                    SubText = $"{c.DeviceName} · v{c.Version} · WHQL: {(c.IsWhql ? "✓" : LanguageService.T("Opt_Unknown"))}",
-                    CatalogCandidate = c,
+                    SourceBadge = c.SecondaryIdReviewOnly ? "Update Catalog · Review" : "Update Catalog",
+                    SubText = $"{c.DeviceName} · {c.HardwareId} · v{c.Version} · WHQL: {(c.IsWhql ? "✓" : LanguageService.T("Opt_Unknown"))}",
+                    ActionLabel = c.SecondaryIdReviewOnly ? LanguageService.T("Opt_ManualUpdateRequired") : LanguageService.T("Bloatware_Install"),
+                    VendorDownloadUrl = c.SecondaryIdReviewOnly ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(c.HardwareId) : null,
+                    CatalogCandidate = c.SecondaryIdReviewOnly ? null : c,
                     Vendor = UnifiedDriverRow.VendorFromTitle(c.Title),
                     IsPreview = UnifiedDriverRow.LooksPreview(c.Title, c.IsWhql ? true : (bool?)null),
                 });

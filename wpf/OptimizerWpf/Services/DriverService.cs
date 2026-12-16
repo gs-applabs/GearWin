@@ -33,12 +33,14 @@ namespace OptimizerWpf.Services
     {
         public string PnpClass { get; init; } = "";
         public string DeviceInstanceId { get; init; } = "";
+        public IReadOnlyList<string> AdditionalHardwareIds { get; init; } = Array.Empty<string>();
     }
 
     public record CatalogCandidate(string DeviceName, string HardwareId, string UpdateId, string Title, Version Version, DateTime ReleaseDate, bool IsWhql)
     {
         public string ResultClass { get; init; } = "";
         public string DeviceInstanceId { get; init; } = "";
+        public bool SecondaryIdReviewOnly { get; init; }
     }
 
     // Port των 4 πρόσθετων πηγών του Optimizer.ps1's Start-DriverScan (~11977-12289, βλ. HANDOFF.md
@@ -177,7 +179,10 @@ namespace OptimizerWpf.Services
                         !ValidDeviceIdentity(deviceId) || !ValidDeviceIdentity(hwIds[0])) continue;
                     installed.TryGetValue(deviceId!, out var driver);
                     devices.Add(new PnpDeviceInfo(name, hwIds[0], driver.Version ?? new Version(0, 0, 0, 0), driver.Date)
-                    { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId! });
+                    { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId!,
+                        AdditionalHardwareIds = hwIds.Skip(1).Where(ValidDeviceIdentity)
+                            .Where(id => !string.Equals(id, hwIds[0], StringComparison.OrdinalIgnoreCase))
+                            .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray() });
                 }
             }
             ct.ThrowIfCancellationRequested();
@@ -249,6 +254,21 @@ namespace OptimizerWpf.Services
             var devicesScanned = 0;
             var rnd = new Random();
             var requestFailed = false;
+            int secondaryBudget = 96;
+
+            async Task<List<CatalogCandidate>> ReadOrSearchAsync(PnpDeviceInfo device)
+            {
+                ct.ThrowIfCancellationRequested();
+                var cached = ReadCatalogCache(device);
+                if (cached != null) return cached;
+                try
+                {
+                    var found = await SearchCatalogForDeviceWithRetryAsync(device, ct);
+                    CacheCatalogRows(device, found);
+                    return found;
+                }
+                finally { await Task.Delay(350 + rnd.Next(0, 250), ct); }
+            }
 
             foreach (var device in devices)
             {
@@ -259,26 +279,34 @@ namespace OptimizerWpf.Services
                 if (!KnownDriverVersion(device.CurrentVersion) || !ValidDeviceIdentity(device.HardwareId) ||
                     !ValidDeviceIdentity(device.DeviceInstanceId)) { requestFailed = true; continue; }
 
-                var cachedCandidates = ReadCatalogCache(device);
-                if (cachedCandidates != null)
-                {
-                    if (cachedCandidates.Count > 0) devicesWithAnyResult++;
-                    var bestCached = PickBest(device, cachedCandidates);
-                    if (bestCached != null) results.Add(bestCached);
-                    continue;
-                }
-
                 try
                 {
-                    var candidates = await SearchCatalogForDeviceWithRetryAsync(device, ct);
-                    if (candidates.Count > 0) devicesWithAnyResult++;
-                    CacheCatalogRows(device, candidates);
-                    var best = PickBest(device, candidates);
+                    var primary = await ReadOrSearchAsync(device);
+                    bool any = primary.Count > 0;
+                    var best = PickBest(device, primary);
                     if (best != null) results.Add(best);
+                    else
+                    {
+                        // Only the most specific ID can enter the existing install path.
+                        // Less-specific IDs expand discovery, never installation authority.
+                        foreach (var id in device.AdditionalHardwareIds.Take(3))
+                        {
+                            if (secondaryBudget == 0) { requestFailed = true; break; }
+                            secondaryBudget--;
+                            var alternative = device with { HardwareId = id };
+                            var rows = await ReadOrSearchAsync(alternative);
+                            any |= rows.Count > 0;
+                            var suggestion = PickBest(alternative, rows);
+                            if (suggestion == null) continue;
+                            results.Add(suggestion with { SecondaryIdReviewOnly = true });
+                            break; // retain the device's reported hardware-ID order
+                        }
+                    }
+                    if (any) devicesWithAnyResult++;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch { requestFailed = true; /* do not cache failed requests as empty successes */ }
-                await Task.Delay(350 + rnd.Next(0, 250), ct);
+                catch { requestFailed = true; }
+
             }
 
             var looksBlocked = CatalogScanIncomplete(requestFailed, devicesScanned, devicesWithAnyResult);
@@ -369,8 +397,8 @@ namespace OptimizerWpf.Services
             string? tempDir = null;
             try
             {
-                if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
-                    throw new InvalidDataException("Rescan devices before installing this driver.");
+                if (candidate.SecondaryIdReviewOnly || !ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
+                    throw new InvalidDataException("Review-only result or invalid device; rescan before installing.");
                 var downloadUrl = CatalogPackage.Normalize(await ResolveCatalogDownloadUrlAsync(candidate.UpdateId), fromCatalog: true);
                 if (downloadUrl == null) { LastInstallLog = "Unsupported or ambiguous Catalog package (CAB required)."; return InstallFailed("Drv_FailPackage", null); }
                 tempDir = SecureStorage.NewPrivateTempDir("DriverCatalog");
@@ -435,7 +463,7 @@ namespace OptimizerWpf.Services
 
         internal static bool CatalogTargetStillEligible(CatalogCandidate candidate, IReadOnlyList<PnpDeviceInfo> devices)
         {
-            if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId)) return false;
+            if (candidate.SecondaryIdReviewOnly || !ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId)) return false;
             var matching = devices.Where(d => string.Equals(d.HardwareId, candidate.HardwareId,
                 StringComparison.OrdinalIgnoreCase)).ToArray();
             // PnPUtil can affect several matching devices. Refuse ambiguous
