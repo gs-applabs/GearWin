@@ -56,6 +56,8 @@ namespace OptimizerWpf.Tests
             {
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_HardwareScope"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_StorageScope"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardWide"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardStandard"]));
             }
         }
 
@@ -167,7 +169,7 @@ namespace OptimizerWpf.Tests
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Reviewed two scope disclosures in all 14 registered locales.
-                ["Services/VisualEvidenceCatalog.cs"] = 2,
+                ["Services/VisualEvidenceCatalog.cs"] = 4,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
