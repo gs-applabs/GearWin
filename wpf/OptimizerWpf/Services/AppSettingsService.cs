@@ -25,6 +25,7 @@ namespace OptimizerWpf.Services
         // 60% κάτω όριο διατηρήθηκε ρητά ίδιο με το MotionDeskStudio - κάτω από αυτό το κείμενο
         // γίνεται δύσκολα αναγνώσιμο.
         public int WindowOpacityPercent { get; set; } = 100;
+        public bool SignatureGlassEnabled { get; set; }
         // "el" | "en" | "de" | "fr" - βλ. Services/LanguageService.cs.
         public string Language { get; set; } = "el";
         // Θυμάται ποιο "πραγματικό" θέμα ίσχυε πριν επιλεγεί το skin "Microsoft PC Manager", ώστε η
