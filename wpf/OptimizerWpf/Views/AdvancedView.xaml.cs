@@ -381,6 +381,14 @@ namespace OptimizerWpf.Views
 
         // ===== Εργαλειοθήκη =====
 
+        private void BtnNativeDiagnostic_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button { Tag: string id }) return;
+            if (!AdvancedToolsService.OpenDiagnostic(id))
+                ThemedMessageBox.Show(LanguageService.T("Opt_Unknown"), LanguageService.T("Sys_ErrorTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
         private void BtnSnip_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenSnippingTool();
         private void BtnNotepad_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenNotepad();
         private void BtnCalc_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenCalculator();

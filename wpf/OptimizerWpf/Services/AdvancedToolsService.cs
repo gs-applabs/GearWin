@@ -157,6 +157,39 @@ namespace OptimizerWpf.Services
 
         // ===== Εργαλειοθήκη (launchers) =====
 
+        // Native diagnostic UI handoff. No free-form command or arguments, no
+        // changes to Windows settings merely by opening a diagnostic console.
+        public static bool OpenDiagnostic(string id)
+        {
+            string? file = id switch
+            {
+                "directx" => "dxdiag.exe",
+                "system-information" => "msinfo32.exe",
+                "resource-monitor" => "resmon.exe",
+                "performance-monitor" => "perfmon.exe",
+                "event-viewer" => "eventvwr.msc",
+                "reliability-monitor" => null,
+                _ => null
+            };
+            // Reliability Monitor is a Windows-owned Control Panel route;
+            // other entries use exact system file paths and the existing shell.
+            if (id == "reliability-monitor")
+            {
+                var control = SystemExecutables.System32("perfmon.exe");
+                if (!File.Exists(control)) return false;
+                try
+                {
+                    var start = new ProcessStartInfo(control) { UseShellExecute = false };
+                    start.ArgumentList.Add("/rel");
+                    using var process = Process.Start(start);
+                    return process != null;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+                { return false; }
+            }
+            return file != null && ShellLauncher.Open(SystemExecutables.System32(file));
+        }
+
         public static void OpenSnippingTool() => ShellLauncher.Open("ms-screenclip:");
         public static void OpenNotepad() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true }); }
         public static void OpenCalculator() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true }); }
