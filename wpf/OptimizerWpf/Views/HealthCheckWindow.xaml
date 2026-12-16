@@ -195,6 +195,24 @@
                     <StackPanel x:Name="ResultReviewBody">
                     <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="16">
                         <StackPanel>
+                            <TextBlock Text="{tr:Tr Visual_DiagnosticCoverage}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtDiagnosticCoverage" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,10"/>
+                            <ItemsControl x:Name="ListDiagnosticCoverage">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            <ProgressBar Grid.Column="1" SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding BarVisibility}" Height="7" Minimum="0" Maximum="100" Margin="10,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Label}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Points}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="52" TextAlignment="Right"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12" Padding="16">
+                        <StackPanel>
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel>
@@ -233,7 +251,7 @@
                                 <Border.Style>
                                     <Style TargetType="Border" BasedOn="{StaticResource CardStyle}">
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasIssue}" Value="True"><Setter Property="BorderBrush" Value="#FFD97706"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding HasIssue}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource WarningCardTextBrush}"/></DataTrigger>
                                             <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="BorderThickness" Value="2"/></DataTrigger>
                                         </Style.Triggers>
                                     </Style>
