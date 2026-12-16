@@ -62,6 +62,7 @@ namespace OptimizerWpf.Tests
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_SignatureGlass"]));
                 Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_SignatureGlassDesc"]));
                 Assert.Contains("{0}", catalog["Visual_GameScanPartial"]);
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_PresentHistory"]));
             }
         }
 
@@ -173,7 +174,7 @@ namespace OptimizerWpf.Tests
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Reviewed scope disclosures and layout controls in all 14 registered locales.
-                ["Services/VisualEvidenceCatalog.cs"] = 7,
+                ["Services/VisualEvidenceCatalog.cs"] = 8,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
