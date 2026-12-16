@@ -245,6 +245,7 @@ internal sealed class SignatureGlassPaneHost : HwndHost
     private IntPtr _child;
     private CompositionGlassRenderer? _renderer;
     private CompositionGlassPane? _pane;
+    private (Color Accent, Color Surface)? _backdropPalette;
     private bool _reservedTargetUnavailable;
     internal event Action? PositionChanged;
 
@@ -319,9 +320,27 @@ internal sealed class SignatureGlassPaneHost : HwndHost
             (int)(surface.R * .7 + accent.R * .3),
             (int)(surface.G * .7 + accent.G * .3),
             (int)(surface.B * .7 + accent.B * .3));
+        // Supply only a small host-generated palette image, never desktop pixels.
+        // Upload when the theme changes, not on resize or animation frames.
+        if (_backdropPalette != (accent, surface))
+        {
+            using var backdrop = new System.Drawing.Bitmap(256, 64, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(backdrop))
+            using (var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(
+                new System.Drawing.Rectangle(0, 0, 256, 64),
+                System.Drawing.Color.FromArgb(surface.R, surface.G, surface.B), tint, 25f))
+            using (var glow = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(150, accent.R, accent.G, accent.B)))
+            {
+                graphics.FillRectangle(gradient, 0, 0, 256, 64);
+                graphics.FillEllipse(glow, 28, -24, 112, 88);
+                graphics.FillEllipse(glow, 176, 12, 72, 72);
+            }
+            if (!_pane.SetBackdrop(backdrop)) return NativeRenderResult.Failed;
+            _backdropPalette = (accent, surface);
+        }
         var style = new CompositionGlassStyle(tint, .96f, 4, .75f, .8f)
         {
-            Microtexture = .2f, Depth = .35f
+            Blur = 12, Refraction = .20f, Dispersion = .15f, Microtexture = .2f, Depth = .35f
         };
         return _pane.Render(new System.Drawing.Size(rect.Right, rect.Bottom), style)
             ? NativeRenderResult.Ready : NativeRenderResult.Failed;
@@ -333,6 +352,7 @@ internal sealed class SignatureGlassPaneHost : HwndHost
         finally
         {
             _pane = null;
+            _backdropPalette = null;
             _renderer?.Dispose();
             _renderer = null;
         }
