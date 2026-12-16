@@ -143,6 +143,7 @@ public partial class MainWindow : Window
             if (CanAnimateChrome()) TitleGear.StartSpin(); else TitleGear.StopSpin();
             RefreshStatusMotion();
             RefreshHealthMotion();
+            if (!CanAnimateChrome()) StopShellTransitions();
         }
         Deactivated += (_, _) => RefreshMotion();
         Activated += (_, _) => RefreshMotion();
@@ -152,7 +153,8 @@ public partial class MainWindow : Window
         PerformanceProfileService.Changed += profileChanged;
         System.ComponentModel.PropertyChangedEventHandler systemMotionChanged = (_, e) =>
         {
-            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) profileChanged();
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                e.PropertyName == nameof(SystemParameters.HighContrast)) profileChanged();
         };
         SystemParameters.StaticPropertyChanged += systemMotionChanged;
         Closed += (_, _) =>
@@ -160,6 +162,10 @@ public partial class MainWindow : Window
             PerformanceProfileService.Changed -= profileChanged;
             SystemParameters.StaticPropertyChanged -= systemMotionChanged;
             _toastTimer?.Stop();
+            _toastTimer = null;
+            _toastQueue.Clear();
+            _toastDismissing = false;
+            StopShellTransitions();
             TitleGear.StopSpin();
             _spinnerStoryboard.Stop(this);
             ((Storyboard)Resources["PulseAttentionDotStoryboard"]).Stop(this);
@@ -357,6 +363,7 @@ public partial class MainWindow : Window
     // μηνύματος πια.
     private readonly Queue<string> _toastQueue = new();
     private bool _toastShowing;
+    private bool _toastDismissing;
 
     public void ShowToast(string message)
     {
@@ -369,25 +376,23 @@ public partial class MainWindow : Window
         _toastShowing = true;
         TxtToastMessage.Text = message;
 
-        var fadeIn = new DoubleAnimation(1, TimeSpan.FromMilliseconds(200));
-        ToastHost.BeginAnimation(OpacityProperty, fadeIn);
-        var slideIn = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200));
-        ToastTranslate.BeginAnimation(TranslateTransform.YProperty, slideIn);
+        _toastDismissing = false;
+        VisualMotion.Transition(ToastHost, OpacityProperty, 0, 1, 200, CanAnimateChrome());
+        VisualMotion.Transition(ToastTranslate, TranslateTransform.YProperty, 16, 0, 200, CanAnimateChrome());
 
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
-        _toastTimer.Tick += (_, _) =>
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+        _toastTimer = timer;
+        timer.Tick += (_, _) =>
         {
-            _toastTimer!.Stop();
-            var fadeOut = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
-            fadeOut.Completed += (_, _) =>
-            {
-                _toastShowing = false;
-                if (_toastQueue.Count > 0) DisplayToast(_toastQueue.Dequeue());
-            };
-            ToastHost.BeginAnimation(OpacityProperty, fadeOut);
+            timer.Stop();
+            if (!ReferenceEquals(_toastTimer, timer)) return;
+            _toastTimer = null;
+            _toastDismissing = true;
+            VisualMotion.Transition(ToastHost, OpacityProperty, ToastHost.Opacity, 0, 250,
+                CanAnimateChrome(), CompleteToast);
         };
-        _toastTimer.Start();
+        timer.Start();
     }
 
     // Επεκτάθηκε πέρα από το αρχικό μονο-παράθυρο proof-of-concept (ρητό αίτημα χρήστη) - οι τίτλοι
@@ -395,6 +400,23 @@ public partial class MainWindow : Window
     // index (ClassicMenuModel.Groups είναι πλέον property, όχι readonly field - ξαναχτίζεται εδώ σε
     // κάθε αλλαγή γλώσσας, ίδιο μοτίβο με τις άλλες λίστες tweaks/features που έγιναν properties σε
     // αυτό το πέρασμα - ρητό αίτημα χρήστη: "μετάφρασε τα όλα").
+    private void CompleteToast()
+    {
+        _toastDismissing = false;
+        _toastShowing = false;
+        if (_toastQueue.Count > 0) DisplayToast(_toastQueue.Dequeue());
+    }
+
+    private void StopShellTransitions()
+    {
+        VisualMotion.StopTransition(ContentHost, OpacityProperty);
+        VisualMotion.StopTransition(PcManagerRail, WidthProperty);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
+        VisualMotion.StopTransition(ToastHost, OpacityProperty);
+        VisualMotion.StopTransition(ToastTranslate, TranslateTransform.YProperty);
+        if (_toastDismissing) CompleteToast();
+    }
+
     private void ApplyLanguage()
     {
         // Στατικοί συνδρομητές: μπορεί να κληθεί από άλλο thread (π.χ. υπηρεσία παρασκηνίου/δοκιμή) - εκτελείται στο thread του παραθύρου.
@@ -430,7 +452,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (HorizModernStrip.Visibility != Visibility.Visible) return;
-                HorizModernStrip.BeginAnimation(WidthProperty, null);
+                VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
                 HorizModernStrip.Width = FitHorizModernStrip();
             }), DispatcherPriority.Loaded);
         RefreshPageForLanguage();
@@ -518,12 +540,8 @@ public partial class MainWindow : Window
         RailCollapseGlyph.Text = collapsed ? "\uE76C" : "\uE76B"; // › / ‹ (Segoe MDL2)
 
         var target = collapsed ? RailCollapsedWidth : RailExpandedWidth;
-        PcManagerRail.BeginAnimation(WidthProperty, null);
-        if (!animate || PcManagerRail.ActualWidth <= 0) { PcManagerRail.Width = target; return; }
-        var anim = new DoubleAnimation(PcManagerRail.ActualWidth, target, new Duration(TimeSpan.FromMilliseconds(180)))
-        { EasingFunction = new QuadraticEase() };
-        anim.Completed += (_, _) => { PcManagerRail.BeginAnimation(WidthProperty, null); PcManagerRail.Width = target; };
-        PcManagerRail.BeginAnimation(WidthProperty, anim);
+        VisualMotion.Transition(PcManagerRail, WidthProperty, PcManagerRail.ActualWidth, target, 180,
+            animate && PcManagerRail.ActualWidth > 0 && CanAnimateChrome());
     }
 
     private void RailCollapseToggle_Click(object sender, RoutedEventArgs e)
@@ -988,13 +1006,8 @@ public partial class MainWindow : Window
 
         // ΝΕΟ (roadmap: "ομαλή μετάβαση καρτελών") - απαλό fade-in αντί για ακαριαία εναλλαγή
         // περιεχομένου· μικρή διάρκεια (180ms) ώστε να μην καθυστερεί αισθητά την πλοήγηση.
-        ContentHost.BeginAnimation(OpacityProperty, null);
-        if (Services.PerformanceProfileService.Current.TabFadeEnabled) {
-        ContentHost.Opacity = 0;
-        ContentHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1,
-            new Duration(TimeSpan.FromMilliseconds(180))) { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = FillBehavior.Stop });
-        ContentHost.Opacity = 1;
-        } else ContentHost.Opacity = 1;
+        VisualMotion.Transition(ContentHost, OpacityProperty, 0, 1, 180,
+            CanAnimateChrome() && Services.PerformanceProfileService.Current.TabFadeEnabled);
         SyncRailSelection();
         AdaptTabStripToWidth();
         RevealSelectedTab();
@@ -1159,17 +1172,8 @@ public partial class MainWindow : Window
         UpdateLayout();
 
         var targetWidth = FitHorizModernStrip();
-        if (!SystemParameters.ClientAreaAnimation || !Services.PerformanceProfileService.Current.TabFadeEnabled)
-        {
-            HorizModernStrip.Width = targetWidth;
-            SizeChanged -= HorizStripWindowSizeChanged;
-            SizeChanged += HorizStripWindowSizeChanged;
-            return;
-        }
-        HorizModernStrip.Width = 0;
-        var anim = new DoubleAnimation(0, targetWidth, new Duration(System.TimeSpan.FromMilliseconds(400))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-        anim.Completed += (_, _) => { if (HorizModernStrip.Visibility == Visibility.Visible) { HorizModernStrip.BeginAnimation(WidthProperty, null); HorizModernStrip.Width = targetWidth; } };
-        HorizModernStrip.BeginAnimation(WidthProperty, anim);
+        VisualMotion.Transition(HorizModernStrip, WidthProperty, 0, targetWidth, 400,
+            CanAnimateChrome() && Services.PerformanceProfileService.Current.TabFadeEnabled);
         SizeChanged -= HorizStripWindowSizeChanged;
         SizeChanged += HorizStripWindowSizeChanged;
     }
@@ -1179,7 +1183,7 @@ public partial class MainWindow : Window
     {
         if (HorizModernStrip.Visibility != Visibility.Visible) return;
         UpdateLayout();
-        HorizModernStrip.BeginAnimation(WidthProperty, null);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
         HorizModernStrip.Width = FitHorizModernStrip();
     }
 
@@ -1205,7 +1209,7 @@ public partial class MainWindow : Window
     private void HideHorizModernStrip()
     {
         SizeChanged -= HorizStripWindowSizeChanged;
-        HorizModernStrip.BeginAnimation(WidthProperty, null);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
         if (HorizModernStrip.IsKeyboardFocusWithin) FocusStableNavigation();
         HorizModernStrip.Visibility = Visibility.Collapsed;
         TitleTextPanel.Visibility = Visibility.Visible;
