@@ -23,7 +23,7 @@
                             <views:HeaderGlyphIcon Kind="Monitor" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
-                <Button x:Name="BtnHardwareLayout" Grid.Column="2" Content="{tr:Tr Visual_CardLayout}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="HardwareLayout_Click"/>
+                <Button x:Name="BtnHardwareLayout" Grid.Column="2" Content="{tr:Tr Visual_CardLayout}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0"/>
             </Grid>
 
             <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: 4ο πλακίδιο GPU) - 4 ίσες στήλες αντί για 3, τα
@@ -32,7 +32,7 @@
                  θερμοκρασίας RAM υπάρχει, βλ. HANDOFF.md). Όταν μια θερμοκρασία δεν είναι διαθέσιμη
                  σε αυτό το hardware, δείχνει τίμια "—", ΠΟΤΕ ψευδή τιμή - βλ. HardwareSensorService/
                  GpuInfoService. -->
-            <Grid x:Name="HardwareCardsGrid" Margin="0,0,0,16" SizeChanged="HardwareCards_SizeChanged" UseLayoutRounding="True" SnapsToDevicePixels="True">
+            <Grid x:Name="HardwareCardsGrid" Margin="0,0,0,16" UseLayoutRounding="True" SnapsToDevicePixels="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
                     <RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
