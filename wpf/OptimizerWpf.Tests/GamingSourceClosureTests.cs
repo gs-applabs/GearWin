@@ -1,0 +1,112 @@
+using System;
+using System.IO;
+using System.Linq;
+using OptimizerWpf.Services;
+using OptimizerWpf.Views;
+
+namespace OptimizerWpf.Tests;
+
+public sealed class GamingSourceClosureTests
+{
+    [Theory]
+    [InlineData("\"AppState\" { \"appid\" \"42\" \"name\" \"Game\"")]
+    [InlineData("\"AppState\" { \"appid\" \"42\" \"appid\" \"43\" \"name\" \"Game\" }")]
+    [InlineData("\"AppState\" { \"appid\" \"42\" \"name\" \"Game }")]
+    [InlineData("\"AppState\" { \"appid\" \"42\" \"name\" \"Game\" } }")]
+    public void SteamDoesNotAcceptTruncatedOrAmbiguousRecords(string text)
+    {
+        Assert.Null(GameLibraryService.ParseSteamManifest(text, @"C:\Steam"));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("42/evil")]
+    [InlineData("4294967296")]
+    public void SteamManifestDoesNotCreateCommandsFromInvalidIds(string id)
+    {
+        var text = $"\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"Game\" \"installdir\" \"Game\" }}";
+        Assert.Null(GameLibraryService.ParseSteamManifest(text, @"C:\Steam"));
+    }
+
+    [Theory]
+    [InlineData("../other")]
+    [InlineData("a/b")]
+    [InlineData("CON")]
+    [InlineData("a.")]
+    public void SteamInstallationFolderMustBeOneOrdinaryName(string folder)
+    {
+        var text = $"\"AppState\" {{ \"appid\" \"42\" \"name\" \"Game\" \"installdir\" \"{folder}\" }}";
+        Assert.Null(GameLibraryService.ParseSteamManifest(text, @"C:\Steam"));
+    }
+
+    [Fact]
+    public void SteamLibrariesAcceptOldAndNewLocalRecordsButRejectNetworkPaths()
+    {
+        const string vdf = """
+            "libraryfolders" {
+              "0" "C:\\Steam"
+              "1" { "path" "D:\\Library" }
+              "2" { "path" "\\\\server\\share" }
+            }
+            """;
+        Assert.Equal(new[] { @"C:\Steam", @"D:\Library" }, GameLibraryService.ParseSteamLibraryPaths(vdf));
+    }
+
+    [Fact]
+    public void SteamActionsRequireExactProviderAndIdentity()
+    {
+        var game = new GameEntry("Steam", "42", "Game", @"C:\Games\Game", 0, null, false,
+            "steam://rungameid/42", "steam://uninstall/42", "steam://validate/42");
+        Assert.Equal("steam://uninstall/42", GameLibraryService.SteamRecordedAction(game, "uninstall"));
+        Assert.Null(GameLibraryService.SteamRecordedAction(game with { UninstallTarget = "steam://uninstall/43" }, "uninstall"));
+        Assert.Null(GameLibraryService.SteamRecordedAction(game with { Launcher = "EA" }, "verify"));
+        Assert.Null(GameLibraryService.SteamRecordedAction(game with { LaunchTarget = "https://example.com" }, "play"));
+    }
+
+    [Fact]
+    public void GameSortingKeepsFavoritesFirstAndUnknownValuesLast()
+    {
+        var first = new GameEntry("Steam", "42", "First", "", 0, null, false, null, null, null);
+        var second = first with { Id = "43", Name = "Second", SizeBytes = 100, UpdatePending = true, LastPlayed = new DateTime(2026, 1, 1) };
+        var third = first with { Id = "44", Name = "Third", SizeBytes = 200, LastPlayed = new DateTime(2026, 2, 1) };
+        var entries = new[] { first, second, third };
+        Assert.Equal(new[] { first, third, second }, GameLibraryService.FilterLibrary(entries, new[] { "Steam:42" },
+            "", "", false, sort: GameLibraryService.LibrarySort.ReportedSize));
+        Assert.Equal(new[] { third, second, first }, GameLibraryService.FilterLibrary(entries, null,
+            "", "", false, sort: GameLibraryService.LibrarySort.LastPlayed));
+        Assert.Equal(new[] { second }, GameLibraryService.FilterLibrary(entries, null, "", "", false, onlyUpdates: true));
+    }
+
+    [Fact]
+    public void ReportedSizeNeverOverflowsOrTreatsUnknownAsMeasuredZero()
+    {
+        var game = new GameEntry("Steam", "42", "Game", "", long.MaxValue, null, false, null, null, null);
+        var size = GameLibraryService.SummarizeSize(new[] { game, game with { SizeBytes = 5 }, game with { SizeBytes = 0 } });
+        Assert.Equal(long.MaxValue, size.ReportedBytes);
+        Assert.True(size.Overflow);
+        Assert.Equal(1, size.UnknownCount);
+    }
+
+    [Fact]
+    public void DetailPageMapsOnlyVisibleRowsAndCanReachEveryRetainedRecord()
+    {
+        var page = new GameDetailPage<int>();
+        int projected = 0;
+        page.Reset(Enumerable.Range(1, 45).ToArray(), value => { projected++; return value; });
+        Assert.Equal(20, projected);
+        Assert.Equal(3, page.PageCount);
+        Assert.Equal("1 / 3", page.PageText);
+        Assert.False(page.CanPrevious);
+        page.Move(1);
+        Assert.Equal(21, page.Rows[0]);
+        Assert.Equal(40, projected);
+        page.Move(1);
+        Assert.Equal(new[] { 41, 42, 43, 44, 45 }, page.Rows);
+        Assert.False(page.CanNext);
+        page.Move(1);
+        Assert.Equal(45, projected);
+        page.Clear();
+        Assert.Empty(page.Rows);
+        Assert.False(page.HasPages);
+    }
+}
