@@ -594,8 +594,11 @@ namespace OptimizerWpf.Services
 
         // ── Epic Games ───────────────────────────────────────────────────────────────────────
 
-        public static GameEntry? ParseEpicManifest(string json)
+        public static GameEntry? ParseEpicManifest(string json) => ParseEpicManifest(json, null);
+
+        private static GameEntry? ParseEpicManifest(string json, Action? incomplete)
         {
+            if (json.Length > MaxManifestCharacters) { incomplete?.Invoke(); return null; }
             try
             {
                 using var doc = JsonDocument.Parse(json);
@@ -604,19 +607,20 @@ namespace OptimizerWpf.Services
                 var name = S("DisplayName");
                 var appName = S("AppName");
                 var location = S("InstallLocation");
-                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(appName)) return null;
+                if (MetadataText(name) == null || MetadataText(appName) == null) { incomplete?.Invoke(); return null; }
                 // Τα DLC/εργαλεία (π.χ. Unreal) έχουν bIsIncompleteInstall ή δεν έχουν δική τους εκτελέσιμη εκκίνηση.
                 if (r.TryGetProperty("bIsIncompleteInstall", out var inc) && inc.ValueKind == JsonValueKind.True) return null;
                 long size = r.TryGetProperty("InstallSize", out var sz) && sz.TryGetInt64(out var n) ? n : 0;
                 var ns = S("CatalogNamespace");
                 var item = S("CatalogItemId");
-                var uri = ns != null && item != null
+                if (location != null && !IsLocalDrivePath(location)) { incomplete?.Invoke(); return null; }
+                var uri = MetadataText(ns) != null && MetadataText(item) != null
                     ? $"com.epicgames.launcher://apps/{Uri.EscapeDataString(ns)}%3A{Uri.EscapeDataString(item)}%3A{Uri.EscapeDataString(appName)}?action=launch&silent=true"
                     : null;
                 return new GameEntry("Epic", appName, name, location ?? "", Math.Max(0, size), null, false, uri, null, null)
                 { Metadata = new("Epic .item", Version: MetadataText(S("AppVersionString"))) };
             }
-            catch { return null; }
+            catch { incomplete?.Invoke(); return null; }
         }
 
         // EGL Preview installation log (community-observed format, not a
@@ -624,28 +628,33 @@ namespace OptimizerWpf.Services
         internal sealed record EpicPreviewRow(string InstallationId, string ArtifactId,
             string? Directory, string? Namespace, string? ItemId, bool Complete);
 
-        internal static IReadOnlyList<EpicPreviewRow> ParseEpicPreview(string jsonl)
+        internal static IReadOnlyList<EpicPreviewRow> ParseEpicPreview(string jsonl) => ParseEpicPreview(jsonl, null);
+
+        private static IReadOnlyList<EpicPreviewRow> ParseEpicPreview(string jsonl, Action? incomplete)
         {
-            if (jsonl.Length > 8 * 1024 * 1024) return Array.Empty<EpicPreviewRow>();
+            if (jsonl.Length > MaxManifestCharacters) { incomplete?.Invoke(); return Array.Empty<EpicPreviewRow>(); }
             var latest = new Dictionary<string, EpicPreviewRow>(StringComparer.OrdinalIgnoreCase);
             using var reader = new StringReader(jsonl);
-            for (int count = 0; count < 50000 && reader.ReadLine() is string line; count++)
+            int count = 0;
+            while (reader.ReadLine() is string line)
             {
-                if (line.Length == 0 || line.Length > 65536) continue;
+                if (++count > 50000) { incomplete?.Invoke(); break; }
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (line.Length > 65536) { incomplete?.Invoke(); continue; }
                 try
                 {
                     using var doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 16 });
                     var r = doc.RootElement;
-                    if (r.ValueKind != JsonValueKind.Object) continue;
+                    if (r.ValueKind != JsonValueKind.Object) { incomplete?.Invoke(); continue; }
                     string? S(string key) => r.TryGetProperty(key, out var value) &&
                         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
                     bool Valid(string? value) => !string.IsNullOrWhiteSpace(value) &&
                         value.Length <= 256 && !value.Any(char.IsControl);
                     var id = S("installationId");
                     var artifact = S("artifactId");
-                    if (!Valid(id)) continue;
+                    if (!Valid(id)) { incomplete?.Invoke(); continue; }
                     if (!r.TryGetProperty("complete", out var complete) ||
-                        complete.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) continue;
+                        complete.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) { incomplete?.Invoke(); continue; }
                     var platform = S("platform");
                     bool windows = string.Equals(platform, "Windows", StringComparison.OrdinalIgnoreCase);
                     // Incomplete states supersede prior installed state.
@@ -655,13 +664,13 @@ namespace OptimizerWpf.Services
                         S("dir"), S("namespace"), S("itemId"), complete.ValueKind == JsonValueKind.True &&
                         windows && Valid(artifact));
                 }
-                catch (JsonException) { /* tolerate a torn append */ }
+                catch (JsonException) { incomplete?.Invoke(); /* preserve earlier records, disclose torn append */ }
             }
             return latest.Values.ToArray();
         }
 
         internal static IReadOnlyList<GameEntry> MergeEpicInstallations(IEnumerable<GameEntry> legacy,
-            IEnumerable<EpicPreviewRow> preview, Func<string, bool> directoryExists)
+            IEnumerable<EpicPreviewRow> preview, Func<string, bool> directoryExists, Action? incomplete = null)
         {
             var old = legacy.ToList();
             var states = preview.ToList();
@@ -673,7 +682,7 @@ namespace OptimizerWpf.Services
                 if (!row.Complete || string.IsNullOrWhiteSpace(row.Directory)) continue;
                 try
                 {
-                    if (!Path.IsPathFullyQualified(row.Directory) || !directoryExists(row.Directory)) continue;
+                    if (!IsLocalDrivePath(row.Directory) || !directoryExists(row.Directory)) { incomplete?.Invoke(); continue; }
                     var full = Path.GetFullPath(row.Directory);
                     var prior = old.FirstOrDefault(g => string.Equals(g.Id, row.ArtifactId, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(Path.TrimEndingDirectorySeparator(g.InstallDir), Path.TrimEndingDirectorySeparator(full),
@@ -689,7 +698,7 @@ namespace OptimizerWpf.Services
                         prior?.SizeBytes ?? 0, prior?.LastPlayed, false, uri, null, null)
                     { Metadata = prior?.Metadata ?? new("Epic installations.jsonl") });
                 }
-                catch { /* malformed or unavailable path is not a verified installation */ }
+                catch { incomplete?.Invoke(); /* malformed or unavailable path is not a verified installation */ }
             }
             return results.GroupBy(g => g.Id + "\0" + g.InstallDir, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First()).ToArray();
@@ -722,9 +731,10 @@ namespace OptimizerWpf.Services
             var legacy = new List<GameEntry>();
             try
             {
-                if (Directory.Exists(dir))
+                var status = MaintenancePaths.ClassifyLocalPath(dir);
+                if (status != MaintenancePaths.PathStatus.Missing)
                 {
-                    if (!MaintenancePaths.IsOrdinaryLocalPath(dir)) incomplete();
+                    if (status != MaintenancePaths.PathStatus.Ordinary || !Directory.Exists(dir)) incomplete();
                     else
                     {
                         int count = 0;
@@ -733,7 +743,11 @@ namespace OptimizerWpf.Services
                             if (++count > 10000) { incomplete(); break; }
                             var json = ReadBoundedEpicFile(file);
                             if (json == null) { incomplete(); continue; }
-                            if (ParseEpicManifest(json) is GameEntry game) legacy.Add(game);
+                            if (ParseEpicManifest(json, incomplete) is GameEntry game)
+                            {
+                                if (IsLocalDrivePath(game.InstallDir) && MaintenancePaths.IsOrdinaryLocalPath(game.InstallDir) && Directory.Exists(game.InstallDir)) legacy.Add(game);
+                                else incomplete();
+                            }
                         }
                     }
                 }
@@ -748,7 +762,7 @@ namespace OptimizerWpf.Services
                 {
                     var candidate = Path.Combine(root, "installations.jsonl");
                     preview = ReadBoundedEpicFile(candidate);
-                    if (preview == null && File.Exists(candidate)) incomplete();
+                    if (preview == null && MaintenancePaths.ClassifyLocalPath(candidate) != MaintenancePaths.PathStatus.Missing) incomplete();
                 }
             }
             catch { incomplete(); }
@@ -757,10 +771,10 @@ namespace OptimizerWpf.Services
             if (preview == null)
             {
                 preview = ReadBoundedEpicFile(previewPath);
-                if (preview == null && File.Exists(previewPath)) incomplete();
+                if (preview == null && MaintenancePaths.ClassifyLocalPath(previewPath) != MaintenancePaths.PathStatus.Missing) incomplete();
             }
             return MergeEpicInstallations(legacy, preview == null ? Array.Empty<EpicPreviewRow>() :
-                ParseEpicPreview(preview), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path));
+                ParseEpicPreview(preview, incomplete), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path), incomplete);
         }
 
         // ── EA app ──────────────────────────────────────────────────────────────────────────
@@ -774,8 +788,7 @@ namespace OptimizerWpf.Services
                 string.IsNullOrWhiteSpace(installDir) || installDir.Length > 1024) return null;
             try
             {
-                if (!Path.IsPathFullyQualified(installDir) ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(installDir, @"^[A-Za-z]:[\\/]")) return null;
+                if (!IsLocalDrivePath(installDir)) return null;
                 var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installDir));
                 if (string.Equals(path, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!),
                     StringComparison.OrdinalIgnoreCase) || !directoryExists(path)) return null;
@@ -816,6 +829,9 @@ namespace OptimizerWpf.Services
                                 p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p));
                             if (entry != null && seen.Add(entry.Id + "\0" + entry.InstallDir))
                                 entries.Add(entry);
+                            else if (entry == null && !string.IsNullOrWhiteSpace(dir) &&
+                                MaintenancePaths.ClassifyLocalPath(dir) is MaintenancePaths.PathStatus.Unavailable or MaintenancePaths.PathStatus.Excluded)
+                                incomplete();
                         }
                         catch { incomplete(); /* Invalid per-game record does not hide other games. */ }
                     }
@@ -838,8 +854,7 @@ namespace OptimizerWpf.Services
                 string.IsNullOrWhiteSpace(installDir) || installDir.Length > 1024) return null;
             try
             {
-                if (!Path.IsPathFullyQualified(installDir) ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(installDir, @"^[A-Za-z]:[\\/]"))
+                if (!IsLocalDrivePath(installDir))
                     return null;
                 var dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installDir));
                 if (string.Equals(dir, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(dir)!),
