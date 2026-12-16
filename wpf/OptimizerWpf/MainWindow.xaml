@@ -85,6 +85,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -645,7 +646,9 @@
              Το SidebarNav (Views/SidebarNav.xaml) είναι port του πραγματικού μοντέρνου πλευρικού
              μενού του ps1 (Add-SidebarItem) - 6 επίπεδες συντομεύσεις προς δευτερεύοντα παράθυρα,
              ΟΧΙ οι καρτέλες (αυτές έχουν ήδη τη δική τους λωρίδα). -->
-        <Grid Grid.Row="3" Margin="24,0,24,12" x:Name="ContentRow">
+        <!-- Dedicated decorative region: a native composition child cannot share WPF control airspace. -->
+        <views:SignatureGlassSurface x:Name="SignatureGlassAccent" Grid.Row="3" Height="26" Margin="24,0,24,8" Visibility="Collapsed"/>
+        <Grid Grid.Row="4" Margin="24,0,24,12" x:Name="ContentRow">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColRail" Width="0"/>
                 <ColumnDefinition x:Name="ColA" Width="0"/>
@@ -712,7 +715,7 @@
              καλεί StatusService.SetBusy/SetIdle (βλ. HomeView/OptimizationView code-behind) και η
              γραμμή κατάστασης + το εικονίδιο ενημερώνονται αυτόματα - βλ. MainWindow.xaml.cs. Ο
              δακτύλιος είναι ορατός ΜΟΝΟ όσο τρέχει κάτι στο παρασκήνιο (busy=true), κρύβεται στο idle. -->
-        <Border Grid.Row="4" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" MinHeight="46">
+        <Border Grid.Row="5" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" MinHeight="46">
             <Grid Margin="24,4">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid Grid.Row="0" MinHeight="38" VerticalAlignment="Center">
@@ -789,7 +792,7 @@
              μέσω (Window.GetWindow(this) as MainWindow)?.ShowToast(...). Grid.RowSpan καλύπτει
              περιεχόμενο+γραμμή κατάστασης ώστε να επιπλέει πάνω από όλα, IsHitTestVisible="False" ώστε
              να μη μπλοκάρει κλικ από κάτω όταν είναι αόρατο/ημι-διάφανο. -->
-        <Border x:Name="ToastHost" Grid.Row="3" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+        <Border x:Name="ToastHost" Grid.Row="4" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                 Margin="0,0,24,24" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="14,12" MaxWidth="360" Opacity="0" IsHitTestVisible="False">
             <Border.Effect>
