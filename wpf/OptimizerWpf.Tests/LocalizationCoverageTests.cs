@@ -49,6 +49,17 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void VisualScopeDisclosuresExistInAllLocales()
+        {
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var catalog in LanguageService.AllTranslations.Values)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_HardwareScope"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_StorageScope"]));
+            }
+        }
+
+        [Fact]
         public void GameContentCatalogHasAllSixtyTwoKeysAndMatchingFormatArguments()
         {
             var reference = LanguageService.AllTranslations["en"].Where(x => x.Key.StartsWith("GameExtra_", StringComparison.Ordinal)).ToArray();
@@ -155,6 +166,8 @@ namespace OptimizerWpf.Tests
                 ["Services/UwpReviewCatalog.cs"] = 14,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
+                // Reviewed two scope disclosures in all 14 registered locales.
+                ["Services/VisualEvidenceCatalog.cs"] = 2,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
