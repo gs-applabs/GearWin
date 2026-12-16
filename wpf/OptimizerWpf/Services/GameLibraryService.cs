@@ -228,26 +228,43 @@ namespace OptimizerWpf.Services
         // ── Steam ────────────────────────────────────────────────────────────────────────────
 
         // Ελάχιστος parser για το Valve KeyValues (VDF): "key" "value" και "key" { ... } εμφωλευμένα.
+        internal const int MaxManifestCharacters = 8 * 1024 * 1024;
+        internal const int MaxProviderEntries = 10000;
+
         public static Dictionary<string, object> ParseVdf(string text)
         {
-            var i = 0;
-            return ParseBlock(text, ref i, topLevel: true);
+            if (text.Length > MaxManifestCharacters) throw new FormatException("VDF size limit");
+            int i = 0, nodes = 0;
+            return ParseBlock(text, ref i, ref nodes, topLevel: true);
         }
 
-        private static Dictionary<string, object> ParseBlock(string s, ref int i, bool topLevel, int depth = 0)
+        private static Dictionary<string, object> ParseBlock(string s, ref int i, ref int nodes, bool topLevel, int depth = 0)
         {
             if (depth > 64) throw new FormatException("VDF nesting limit");
             var result = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             while (true)
             {
                 SkipWs(s, ref i);
-                if (i >= s.Length) return result;
-                if (s[i] == '}') { i++; if (!topLevel) return result; continue; }
-                if (s[i] != '"') { i++; continue; }
+                if (i >= s.Length)
+                {
+                    if (!topLevel) throw new FormatException("Unclosed VDF block");
+                    return result;
+                }
+                if (s[i] == '}')
+                {
+                    if (topLevel) throw new FormatException("Unexpected VDF block end");
+                    i++;
+                    return result;
+                }
+                if (s[i] != '"') throw new FormatException("Expected VDF key");
+                if (++nodes > 200000) throw new FormatException("VDF node limit");
                 var key = ReadQuoted(s, ref i);
                 SkipWs(s, ref i);
-                if (i < s.Length && s[i] == '{') { i++; result[key] = ParseBlock(s, ref i, false, depth + 1); }
-                else if (i < s.Length && s[i] == '"') result[key] = ReadQuoted(s, ref i);
+                object value;
+                if (i < s.Length && s[i] == '{') { i++; value = ParseBlock(s, ref i, ref nodes, false, depth + 1); }
+                else if (i < s.Length && s[i] == '"') value = ReadQuoted(s, ref i);
+                else throw new FormatException("Missing VDF value");
+                if (!result.TryAdd(key, value)) throw new FormatException("Ambiguous duplicate VDF key");
             }
         }
 
@@ -255,7 +272,7 @@ namespace OptimizerWpf.Services
         {
             while (i < s.Length)
             {
-                if (char.IsWhiteSpace(s[i])) i++;
+                if (char.IsWhiteSpace(s[i]) || (i == 0 && s[i] == '\uFEFF')) i++;
                 else if (s[i] == '/' && i + 1 < s.Length && s[i + 1] == '/') { while (i < s.Length && s[i] != '\n') i++; }
                 else break;
             }
@@ -263,16 +280,54 @@ namespace OptimizerWpf.Services
 
         private static string ReadQuoted(string s, ref int i)
         {
-            i++; // αρχικό "
+            i++;
             var sb = new System.Text.StringBuilder();
             while (i < s.Length && s[i] != '"')
             {
-                if (s[i] == '\\' && i + 1 < s.Length) { i++; sb.Append(s[i] == 'n' ? '\n' : s[i] == 't' ? '\t' : s[i]); }
-                else sb.Append(s[i]);
-                i++;
+                if (s[i] == '\\' && i + 1 < s.Length)
+                {
+                    char next = s[i + 1];
+                    if (next is '\\' or '"' or 'n' or 't')
+                    {
+                        sb.Append(next == 'n' ? '\n' : next == 't' ? '\t' : next);
+                        i += 2;
+                        continue;
+                    }
+                    // Older library records may contain unescaped Windows separators.
+                    sb.Append('\\');
+                    i++;
+                    continue;
+                }
+                sb.Append(s[i++]);
             }
-            i++; // τελικό "
+            if (i >= s.Length) throw new FormatException("Unclosed VDF string");
+            i++;
             return sb.ToString();
+        }
+
+        internal static bool IsLocalDrivePath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.Any(char.IsControl)) return false;
+            try
+            {
+                return System.Text.RegularExpressions.Regex.IsMatch(path, @"^[A-Za-z]:[\\/]") &&
+                    Path.IsPathFullyQualified(path) && !path[2..].Contains(':');
+            }
+            catch { return false; }
+        }
+
+        private static string? SteamInstallDirectory(string library, string folder)
+        {
+            if (!IsLocalDrivePath(library) || ModPackagePreflight.RelativePath(folder, false) != folder ||
+                folder.Contains('/')) return null;
+            try
+            {
+                var common = Path.GetFullPath(Path.Combine(library, "steamapps", "common"));
+                var directory = Path.GetFullPath(Path.Combine(common, folder));
+                return MaintenancePaths.IsWithin(common, directory) && !string.Equals(common, directory, StringComparison.OrdinalIgnoreCase)
+                    ? directory : null;
+            }
+            catch { return null; }
         }
 
         private static string? Str(Dictionary<string, object> d, string key) => d.TryGetValue(key, out var v) ? v as string : null;
@@ -338,37 +393,50 @@ namespace OptimizerWpf.Services
         }
 
         // Φάκελοι βιβλιοθήκης Steam από το libraryfolders.vdf (η ίδια η εγκατάσταση + πρόσθετοι δίσκοι).
-        public static IReadOnlyList<string> ParseSteamLibraryPaths(string libraryFoldersVdf)
+        public static IReadOnlyList<string> ParseSteamLibraryPaths(string libraryFoldersVdf) =>
+            ParseSteamLibraryPaths(libraryFoldersVdf, null);
+
+        private static IReadOnlyList<string> ParseSteamLibraryPaths(string libraryFoldersVdf, Action? incomplete)
         {
             var paths = new List<string>();
             var root = ParseVdf(libraryFoldersVdf);
-            if (root.Values.FirstOrDefault() is not Dictionary<string, object> folders) return paths;
-            foreach (var entry in folders.Values.OfType<Dictionary<string, object>>())
-                if (Str(entry, "path") is { Length: > 0 } p) paths.Add(p.Replace(@"\\", @"\"));
-            return paths;
+            if (!root.TryGetValue("libraryfolders", out var raw) || raw is not Dictionary<string, object> folders)
+            { incomplete?.Invoke(); return paths; }
+            foreach (var pair in folders)
+            {
+                if (!uint.TryParse(pair.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _)) continue;
+                var path = pair.Value is Dictionary<string, object> entry ? Str(entry, "path") : pair.Value as string;
+                if (!IsLocalDrivePath(path)) { incomplete?.Invoke(); continue; }
+                if (paths.Count >= 128) { incomplete?.Invoke(); break; }
+                paths.Add(path!);
+            }
+            return paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        public static GameEntry? ParseSteamManifest(string acfText, string libraryPath)
+        public static GameEntry? ParseSteamManifest(string acfText, string libraryPath) =>
+            ParseSteamManifest(acfText, libraryPath, null);
+
+        private static GameEntry? ParseSteamManifest(string acfText, string libraryPath, Action? incomplete)
         {
-            var root = ParseVdf(acfText);
-            if (root.Values.FirstOrDefault() is not Dictionary<string, object> app) return null;
-            var id = Str(app, "appid");
-            var name = Str(app, "name");
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) return null;
-            // Τα "Steamworks Common Redistributables" κ.λπ. δεν είναι παιχνίδια.
-            if (name.StartsWith("Steamworks Common", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase)) return null;
-
-            long.TryParse(Str(app, "SizeOnDisk"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size);
-            long.TryParse(Str(app, "LastPlayed"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var lastPlayedUnix);
-            long.TryParse(Str(app, "BytesToDownload"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytesToDownload);
-            int.TryParse(Str(app, "StateFlags"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var flags);
-
-            // StateFlags: 4 = πλήρως εγκατεστημένο· bit 2 (0x2) = απαιτείται ενημέρωση· bit 0x100 = ενημέρωση σε εξέλιξη.
-            var updatePending = (flags & 0x2) != 0 || (flags & 0x100) != 0 || (flags != 4 && bytesToDownload > 0);
-            var installDir = Path.Combine(libraryPath, "steamapps", "common", Str(app, "installdir") ?? name);
-            DateTime? lastPlayed = LocalUnix(lastPlayedUnix);
-            return new GameEntry("Steam", id, name, installDir, size, lastPlayed, updatePending,
-                $"steam://rungameid/{id}", $"steam://uninstall/{id}", $"steam://validate/{id}") { Metadata = SteamMetadata(app, updatePending) };
+            try
+            {
+                var root = ParseVdf(acfText);
+                if (!root.TryGetValue("AppState", out var raw) || raw is not Dictionary<string, object> app ||
+                    !uint.TryParse(Str(app, "appid"), NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0 ||
+                    MetadataText(Str(app, "name")) is not string name)
+                { incomplete?.Invoke(); return null; }
+                if (name.StartsWith("Steamworks Common", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase)) return null;
+                var installDir = SteamInstallDirectory(libraryPath, Str(app, "installdir") ?? name);
+                if (installDir == null) { incomplete?.Invoke(); return null; }
+                var id = appId.ToString(CultureInfo.InvariantCulture);
+                var size = Nonnegative(Str(app, "SizeOnDisk")) ?? 0;
+                var bytesToDownload = Nonnegative(Str(app, "BytesToDownload")) ?? 0;
+                int.TryParse(Str(app, "StateFlags"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var flags);
+                var updatePending = (flags & 0x2) != 0 || (flags & 0x100) != 0 || (flags != 4 && bytesToDownload > 0);
+                return new GameEntry("Steam", id, name, installDir, size, LocalUnix(Nonnegative(Str(app, "LastPlayed"))), updatePending,
+                    $"steam://rungameid/{id}", $"steam://uninstall/{id}", $"steam://validate/{id}") { Metadata = SteamMetadata(app, updatePending) };
+            }
+            catch (FormatException) { incomplete?.Invoke(); return null; }
         }
 
         // internal (όχι private) - το QuickCleanService το ξαναχρησιμοποιεί για τον φάκελο
@@ -482,17 +550,38 @@ namespace OptimizerWpf.Services
             var playtime = ReadActiveSteamPlaytime(root);
             var libraries = new List<string> { root };
             var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
-            try { if (File.Exists(vdf)) libraries.AddRange(ParseSteamLibraryPaths(File.ReadAllText(vdf))); } catch { incomplete(); }
+            try
+            {
+                if (File.Exists(vdf))
+                {
+                    if (ReadBoundedEpicFile(vdf) is string text) libraries.AddRange(ParseSteamLibraryPaths(text, incomplete));
+                    else incomplete();
+                }
+            }
+            catch { incomplete(); }
             foreach (var lib in libraries.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var apps = Path.Combine(lib, "steamapps");
-                if (!Directory.Exists(apps)) continue;
+                if (!IsLocalDrivePath(lib) || !Directory.Exists(apps) || !MaintenancePaths.IsOrdinaryLocalPath(apps))
+                { incomplete(); continue; }
                 string[] files;
-                try { files = Directory.GetFiles(apps, "appmanifest_*.acf"); } catch { incomplete(); continue; }
-                foreach (var f in files)
+                try { files = Directory.EnumerateFiles(apps, "appmanifest_*.acf").Take(MaxProviderEntries + 1).ToArray(); }
+                catch { incomplete(); continue; }
+                if (files.Length > MaxProviderEntries) incomplete();
+                foreach (var f in files.Take(MaxProviderEntries))
                 {
                     GameEntry? g = null;
-                    try { g = ParseSteamManifest(File.ReadAllText(f), lib); } catch { incomplete(); }
+                    try
+                    {
+                        if (ReadBoundedEpicFile(f) is string text)
+                        {
+                            g = ParseSteamManifest(text, lib, incomplete);
+                            if (g != null && !string.Equals(Path.GetFileName(f), $"appmanifest_{g.Id}.acf", StringComparison.OrdinalIgnoreCase))
+                            { incomplete(); g = null; }
+                        }
+                        else incomplete();
+                    }
+                    catch { incomplete(); }
                     if (g != null)
                     {
                         if (g.Metadata is { } metadata && playtime.TryGetValue(g.Id, out var minutes))
