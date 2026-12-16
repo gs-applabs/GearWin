@@ -942,22 +942,34 @@ namespace OptimizerWpf.Services
             return relative;
         }
 
-        private static string XboxLibraryRoot(string drive)
+        private static string? XboxLibraryRoot(string drive, Action incomplete)
         {
             try
             {
                 var marker = Path.Combine(drive, ".GamingRoot");
-                if (File.Exists(marker) && new FileInfo(marker).Length <= 4096 && ParseGamingRoot(File.ReadAllBytes(marker)) is { } relative)
-                    return Path.Combine(drive, relative);
+                var status = MaintenancePaths.ClassifyLocalPath(marker);
+                if (status == MaintenancePaths.PathStatus.Missing) return Path.Combine(drive, "XboxGames");
+                if (status != MaintenancePaths.PathStatus.Ordinary) { incomplete(); return null; }
+                using var input = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (input.Length is < 10 or > 4096) { incomplete(); return null; }
+                var bytes = new byte[checked((int)input.Length)];
+                input.ReadExactly(bytes);
+                var relative = ParseGamingRoot(bytes);
+                if (relative == null) { incomplete(); return null; }
+                var root = Path.GetFullPath(Path.Combine(drive, relative));
+                if (!MaintenancePaths.IsWithin(drive, root)) { incomplete(); return null; }
+                return root;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            return Path.Combine(drive, "XboxGames");
+            catch { incomplete(); return null; }
         }
 
         // The title the game itself declares in Content\MicrosoftGame.config. A resource
         // reference cannot be read from this file, so the folder name stays in that case.
-        internal static string? ParseMicrosoftGameConfig(Stream stream)
+        internal static string? ParseMicrosoftGameConfig(Stream stream) => ReadXboxConfigTitle(stream, out _);
+
+        private static string? ReadXboxConfigTitle(Stream stream, out bool valid)
         {
+            valid = false;
             try
             {
                 var settings = new System.Xml.XmlReaderSettings
@@ -965,6 +977,7 @@ namespace OptimizerWpf.Services
                 using var reader = System.Xml.XmlReader.Create(stream, settings);
                 var root = System.Xml.Linq.XDocument.Load(reader).Root;
                 if (root?.Name.LocalName != "Game") return null;
+                valid = true;
                 var title = root.Elements().FirstOrDefault(e => e.Name.LocalName == "ShellVisuals")?.Attribute("DefaultDisplayName")?.Value.Trim();
                 return string.IsNullOrEmpty(title) || title.Length > 200 || title.Any(char.IsControl) ||
                     title.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? null : title;
@@ -992,17 +1005,41 @@ namespace OptimizerWpf.Services
         // Game Pass: κάθε υποφάκελος του X:\XboxGames\<Παιχνίδι> (η προεπιλεγμένη τοποθεσία εγκατάστασης).
         private static IEnumerable<GameEntry> ScanXbox(Action incomplete)
         {
-            foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+            foreach (var drive in DriveInfo.GetDrives())
             {
-                var root = XboxLibraryRoot(drive.Name);
-                if (!Directory.Exists(root)) continue;
+                if (drive.DriveType != DriveType.Fixed) continue;
+                if (!drive.IsReady) { incomplete(); continue; }
+                var root = XboxLibraryRoot(drive.Name, incomplete);
+                if (root == null) continue;
+                var status = MaintenancePaths.ClassifyLocalPath(root);
+                if (status == MaintenancePaths.PathStatus.Missing) continue;
+                if (status != MaintenancePaths.PathStatus.Ordinary || !Directory.Exists(root))
+                { incomplete(); continue; }
                 string[] dirs;
-                try { dirs = Directory.GetDirectories(root); } catch { incomplete(); continue; }
-                foreach (var d in dirs)
+                try { dirs = Directory.EnumerateDirectories(root).Take(MaxProviderEntries + 1).ToArray(); }
+                catch { incomplete(); continue; }
+                if (dirs.Length > MaxProviderEntries) incomplete();
+                foreach (var d in dirs.Take(MaxProviderEntries))
                 {
                     var name = Path.GetFileName(d);
                     if (name.Equals("GameSave", StringComparison.OrdinalIgnoreCase) || name.StartsWith("$", StringComparison.Ordinal)) continue;
-                    yield return new GameEntry("Xbox", name, XboxTitle(d), d, 0, null, false, null, null, null)
+                    if (!MaintenancePaths.IsWithin(root, d) || !MaintenancePaths.IsOrdinaryLocalPath(d))
+                    { incomplete(); continue; }
+                    // Folder names alone are not game evidence. Require a real, ordinary config.
+                    var config = Path.Combine(d, "Content", "MicrosoftGame.config");
+                    var configStatus = MaintenancePaths.ClassifyLocalPath(config);
+                    if (configStatus != MaintenancePaths.PathStatus.Ordinary)
+                    { incomplete(); continue; }
+                    string? title = null;
+                    try
+                    {
+                        using var stream = new FileStream(config, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        if (stream.Length is > 0 and <= MaxGameConfigBytes)
+                            title = ReadXboxConfigTitle(stream, out var valid) is string value ? value : valid ? name : null;
+                    }
+                    catch { incomplete(); }
+                    if (title == null) { incomplete(); continue; }
+                    yield return new GameEntry("Xbox", name, title, d, 0, null, false, null, null, null)
                     { Metadata = new("XboxGames / MicrosoftGame.config") };
                 }
             }
