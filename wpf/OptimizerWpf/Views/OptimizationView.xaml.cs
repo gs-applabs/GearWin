@@ -1447,7 +1447,15 @@ namespace OptimizerWpf.Views
                     ? (oem.LenovoPackageCount is { } n
                         ? $"{LanguageService.T("Opt_LenovoDetectedPrefix")}{n}{LanguageService.T("Opt_LenovoDetectedSuffix")}"
                         : LanguageService.T("Opt_LenovoDetectedNoCount"))
-                    : LanguageService.T("Opt_HpDetected"));
+                    : oem.OemName == "HP" ? LanguageService.T("Opt_HpDetected") : oem.OemName);
+                var model = OemSupportCatalog.ModelLabel(oem.Model);
+                if (model.Length > 0) lines.Add(model);
+                if (OemSupportCatalog.DriversPage(oem.OemName) is { } supportPage)
+                {
+                    var support = new Button { Content = oem.OemName + " · Drivers & support", Style = (Style)FindResource("FlatButtonStyle"), Margin = new Thickness(0, 0, 10, 0) };
+                    support.Click += (_, __) => ShellLauncher.Open(supportPage);
+                    PanelVendorExtraButtons.Children.Add(support);
+                }
             }
 
             TxtVendorExtra.Text = string.Join(" ", lines);
