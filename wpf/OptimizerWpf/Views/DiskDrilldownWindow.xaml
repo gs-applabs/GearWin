@@ -7,7 +7,7 @@
         xmlns:tr="clr-namespace:OptimizerWpf"
         mc:Ignorable="d"
         Title="{tr:Tr Drilldown_Title}" Height="660" Width="850" MinWidth="460" MinHeight="400"
-        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource MainBgBrush}">
     <!--
         Port του Show-DiskCategoryDrilldown (Optimizer.ps1 ~18354-18481) - δευτερεύον παράθυρο (ρητό
@@ -25,20 +25,22 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <TextBlock x:Name="TxtStatus" Text="{tr:Tr Drilldown_InProgress}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-            <TextBlock x:Name="TxtScope" Style="{StaticResource SubTextStyle}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,6"/>
+            <TextBlock x:Name="TxtScope" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,0,0,6"/>
             <Button views:HeaderGlyphIcon.ActionKind="Restore" x:Name="BackButton" HorizontalAlignment="Left" IsEnabled="False" Style="{StaticResource FlatButtonStyle}" Margin="0,0,0,6" Click="Back_Click"/>
             <WrapPanel x:Name="FilterPanel" IsEnabled="False">
                 <ComboBox x:Name="Mode" Width="150" Margin="0,0,8,6" SelectionChanged="FiltersChanged"/>
                 <TextBox x:Name="FilterText" Width="220" Margin="0,0,8,6" TextChanged="FiltersChanged"/>
                 <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="ExportButton" Style="{StaticResource FlatButtonStyle}" Padding="12,4" Margin="0,0,0,6" Click="Export_Click"/>
             </WrapPanel>
-            <Canvas x:Name="MapCanvas" Height="64" ClipToBounds="True" SizeChanged="Map_SizeChanged"/>
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
+                <Canvas x:Name="MapCanvas" Height="64" ClipToBounds="True" SizeChanged="Map_SizeChanged"/>
+            </Border>
         </StackPanel>
 
         <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="8">
             <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                 <ListBox x:Name="ListResults" AutomationProperties.Name="{tr:Tr Drilldown_Title}" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
-                         MouseDoubleClick="Results_DoubleClick" PreviewMouseRightButtonDown="Results_RightClick" PreviewKeyDown="Results_KeyDown">
+                         SelectionChanged="MapSelectionChanged" MouseDoubleClick="Results_DoubleClick" PreviewMouseRightButtonDown="Results_RightClick" PreviewKeyDown="Results_KeyDown">
                     <ListBox.ContextMenu>
                         <ContextMenu>
                             <MenuItem x:Name="OpenFolderItem" Click="OpenFolder_Click"/>
