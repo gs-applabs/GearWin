@@ -12,6 +12,13 @@
          PrivacyAccessService/MediaCodecService), μόνο ενοποιημένο UI. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <DataTemplate x:Key="GameDetailPager">
+            <WrapPanel HorizontalAlignment="Center" Margin="0,6,0,4" Visibility="{Binding HasPages, Converter={StaticResource BoolToVis}}">
+                <Button Content="‹" Style="{StaticResource FlatButtonStyle}" AutomationProperties.Name="{tr:Tr Guide_Back}" Tag="{Binding}" IsEnabled="{Binding CanPrevious}" Click="GameDetailPrevious_Click"/>
+                <TextBlock Text="{Binding PageText}" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0"/>
+                <Button Content="›" Style="{StaticResource FlatButtonStyle}" AutomationProperties.Name="{tr:Tr Guide_Next}" Tag="{Binding}" IsEnabled="{Binding CanNext}" Click="GameDetailNext_Click"/>
+            </WrapPanel>
+        </DataTemplate>
         <DataTemplate x:Key="GameRowTemplate">
             <Border x:Name="GameCardRoot" Background="{DynamicResource CardBgBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource AppCornerRadius}" Padding="12,10" Margin="0,0,0,8" UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -95,7 +102,7 @@
                                         <Button views:HeaderGlyphIcon.ActionKind="Folder" Content="{Binding ModRegistryButton}" Tag="{Binding}" Click="BtnModRegistry_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
                                         <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Visibility="{Binding RegistryProgress}" IsIndeterminate="True" Height="6" Margin="0,6,0,4" AutomationProperties.Name="{Binding ModRegistryTitle}"/>
                                         <TextBlock Text="{Binding RegistrySummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,6" AutomationProperties.LiveSetting="Polite"/>
-                                        <ItemsControl ItemsSource="{Binding RegisteredMods}">
+                                        <ItemsControl ItemsSource="{Binding RegistryPage.Rows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="8" Margin="0,0,0,4">
@@ -108,6 +115,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <ContentControl Content="{Binding RegistryPage}" ContentTemplate="{StaticResource GameDetailPager}"/>
                                     </StackPanel>
                                 </Expander>
                                 <Expander Header="{Binding ModPreviewLabel}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
@@ -116,12 +124,18 @@
                                         <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="{Binding ModPreviewLabel}" Tag="{Binding}" Click="BtnModPreview_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="36" Padding="10,6" HorizontalAlignment="Left"/>
                                         <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" Visibility="{Binding ModPreviewProgress}" IsIndeterminate="True" Height="6" Margin="0,6,0,4" AutomationProperties.Name="{Binding ModPreviewLabel}"/>
                                         <TextBlock Text="{Binding ModPreview}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+                                        <ItemsControl ItemsSource="{Binding PreviewPage.Rows}" Margin="0,6,0,0">
+                                            <ItemsControl.ItemTemplate><DataTemplate>
+                                                <TextBlock Text="{Binding}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <ContentControl Content="{Binding PreviewPage}" ContentTemplate="{StaticResource GameDetailPager}"/>
                                     </StackPanel>
                                 </Expander>
                                 <Expander Header="{Binding DlcTitle}" Visibility="{Binding ShowDlcInventory, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding DlcSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                        <ItemsControl ItemsSource="{Binding DlcRows}">
+                                        <ItemsControl ItemsSource="{Binding DlcPage.Rows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="8" Margin="0,0,0,4">
@@ -134,12 +148,13 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <ContentControl Content="{Binding DlcPage}" ContentTemplate="{StaticResource GameDetailPager}"/>
                                     </StackPanel>
                                 </Expander>
                                 <Expander Header="{Binding WorkshopTitle}" Visibility="{Binding ShowWorkshopInventory, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0">
                                     <StackPanel Margin="0,6,0,0">
                                         <TextBlock Text="{Binding WorkshopSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                        <ItemsControl ItemsSource="{Binding WorkshopRows}">
+                                        <ItemsControl ItemsSource="{Binding WorkshopPage.Rows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="8" Margin="0,0,0,4">
@@ -152,6 +167,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <ContentControl Content="{Binding WorkshopPage}" ContentTemplate="{StaticResource GameDetailPager}"/>
                                     </StackPanel>
                                 </Expander>
                                 <WrapPanel Margin="0,8,0,0">
@@ -160,7 +176,7 @@
                                 Visibility="{Binding CanVerify, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{Binding ProviderLibraryLabel}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnProviderLibrary_Click" Visibility="{Binding CanOpenProviderLibrary, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{Binding InstallLabel}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnInstallGame_Click" Visibility="{Binding CanRequestInstall, Converter={StaticResource BoolToVis}}"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="36" Tag="{Binding}" Click="BtnUninstallGame_Click"
+                        <Button views:HeaderGlyphIcon.ActionKind="Trash" Content="{tr:Tr Games_Uninstall}" Style="{StaticResource DangerButtonStyle}" Padding="12,6" MinHeight="36" Tag="{Binding}" Click="BtnUninstallGame_Click"
                                 Visibility="{Binding CanUninstall, Converter={StaticResource BoolToVis}}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Palette" Content="{Binding CoverActionLabel}" Style="{StaticResource FlatButtonStyle}" Padding="10,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="GameCover_Click" IsEnabled="{Binding CanFavorite}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Games_ResetCover}" Style="{StaticResource FlatButtonStyle}" Padding="10,6" MinHeight="36" Tag="{Binding}" Click="GameCoverReset_Click"
@@ -281,7 +297,9 @@
                     <TextBlock x:Name="TxtDriverHint" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource WarningCardTextBrush}"/>
                     <WrapPanel Margin="0,0,0,8">
                         <CheckBox x:Name="ChkFavoriteGames" Content="{tr:Tr Home_Pinned}" Click="FavoriteFilter_Click" Margin="0,0,12,0"/>
-                        <CheckBox x:Name="ChkGameGrid" Content="{tr:Tr Games_GridView}" Click="GameGrid_Click"/>
+                        <CheckBox x:Name="ChkGameGrid" Content="{tr:Tr Games_GridView}" Click="GameGrid_Click" Margin="0,0,12,6"/>
+                        <CheckBox x:Name="ChkPendingGames" Content="{tr:Tr Visual_GameOnlyUpdates}" Click="FavoriteFilter_Click" Margin="0,0,12,6"/>
+                        <ComboBox x:Name="CmbGameSort" AutomationProperties.Name="{tr:Tr Visual_GameSort}" ToolTip="{tr:Tr Visual_GameSort}" MinWidth="130" MaxWidth="260" SelectionChanged="Filter_Changed" Margin="0,0,0,6"/>
                     </WrapPanel>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGameCoverProgress" Height="5" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}"/>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameProviderGroupTemplate}"/>
