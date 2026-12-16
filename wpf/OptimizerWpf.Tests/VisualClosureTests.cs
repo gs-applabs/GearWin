@@ -83,6 +83,28 @@ public class VisualClosureTests
         Assert.Equal(expected, HealthCheckWindow.CompactHeaderFor(width));
 
     [Fact]
+    public void HardwareCardSizingPacksWideCardsWithoutOverlapOrExtraRows()
+    {
+        foreach (int columns in new[] { 1, 2, 4 })
+        for (int mask = 0; mask < 16; mask++)
+        {
+            var keys = new[] { "cpu", "gpu", "ram", "disk" };
+            var wide = keys.Where((key, index) => (mask & (1 << index)) != 0).ToArray();
+            var plan = HomeView.PlanHardwareCards(columns, wide);
+            var occupied = new System.Collections.Generic.HashSet<(int, int)>();
+            Assert.Equal(4, plan.Count);
+            foreach (var position in plan)
+            {
+                Assert.InRange(position.Row, 0, 3);
+                Assert.InRange(position.Column + position.Span, 1, columns);
+                for (int column = position.Column; column < position.Column + position.Span; column++)
+                    Assert.True(occupied.Add((position.Row, column)));
+            }
+        }
+        Assert.Equal(new[] { "cpu", "disk" }, HomeView.NormalizeWideCards(new[] { "disk", "unknown", "cpu", "cpu" }));
+    }
+
+    [Fact]
     public void HardwareGridDeclaresAllResponsiveRowsAndColumns()
     {
         var doc = XDocument.Load(Path.Combine(Root(), "Views", "HomeView.xaml"));
