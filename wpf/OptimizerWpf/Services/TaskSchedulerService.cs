@@ -159,6 +159,28 @@ namespace OptimizerWpf.Services
             catch { return false; }
         }
 
+        // Omitted schema-default values in exported Windows tasks are not
+        // changes. Duplicate elements or an absent parent remain invalid.
+        private static readonly System.Collections.Generic.Dictionary<string, string> TaskDefaults = new(StringComparer.Ordinal)
+        {
+            ["Enabled"] = "true",
+            ["RunLevel"] = "LeastPrivilege",
+            ["MultipleInstancesPolicy"] = "IgnoreNew",
+            ["DisallowStartIfOnBatteries"] = "true",
+            ["StopIfGoingOnBatteries"] = "true",
+            ["StartWhenAvailable"] = "false",
+            ["RunOnlyIfNetworkAvailable"] = "false",
+            ["WakeToRun"] = "false",
+            ["ExecutionTimeLimit"] = "PT72H"
+        };
+
+        private static string? Effective(System.Xml.Linq.XElement? parent, string name)
+        {
+            var nodes = parent?.Elements((System.Xml.Linq.XNamespace)Ns + name).ToArray();
+            if (nodes == null || nodes.Length > 1) return null;
+            return nodes.Length == 1 ? nodes[0].Value : TaskDefaults.GetValueOrDefault(name);
+        }
+
         internal static bool DelayedRegistrationMatches(string expected, string actual)
         {
             try
@@ -191,14 +213,14 @@ namespace OptimizerWpf.Services
                 var ap = SingleChild(a, "Principals", "Principal");
                 if (et == null || at == null || ep == null || ap == null) return false;
                 if (at.Elements().Any(x => x.Name != ns + "Enabled" && x.Name != ns + "UserId" && x.Name != ns + "Delay") ||
-                    Value(at, "Enabled") != "true" || Value(et, "Enabled") != "true") return false;
+                    Effective(at, "Enabled") != "true" || Effective(et, "Enabled") != "true") return false;
                 var expectedSid = Sid(Value(ep, "UserId"));
                 if (expectedSid == null || expectedSid != Sid(Value(ap, "UserId")) ||
                     expectedSid != Sid(Value(et, "UserId")) || expectedSid != Sid(Value(at, "UserId"))) return false;
                 var expectedDelay = System.Xml.XmlConvert.ToTimeSpan(Value(et, "Delay") ?? "");
                 if (expectedDelay.TotalSeconds is < 5 or > 3600 ||
                     expectedDelay != System.Xml.XmlConvert.ToTimeSpan(Value(at, "Delay") ?? "")) return false;
-                if (Value(ep, "RunLevel") != "LeastPrivilege" || Value(ap, "RunLevel") != "LeastPrivilege" ||
+                if (Effective(ep, "RunLevel") != "LeastPrivilege" || Effective(ap, "RunLevel") != "LeastPrivilege" ||
                     Value(ap, "LogonType") != "InteractiveToken" || Value(ep, "LogonType") != "InteractiveToken" ||
                     (string?)One(a, "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
                 var description = Value(One(e, "RegistrationInfo"), "Description");
@@ -208,8 +230,8 @@ namespace OptimizerWpf.Services
                     "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
                     "Enabled", "WakeToRun", "ExecutionTimeLimit" })
                 {
-                    var wanted = Value(One(e, "Settings"), key);
-                    if (wanted == null || wanted != Value(One(a, "Settings"), key)) return false;
+                    var wanted = Effective(One(e, "Settings"), key);
+                    if (wanted == null || wanted != Effective(One(a, "Settings"), key)) return false;
                 }
                 return true;
             }
@@ -299,7 +321,7 @@ namespace OptimizerWpf.Services
                     Value(et, "ScheduleByWeek", "WeeksInterval") != "1" ||
                     Value(at, "ScheduleByWeek", "WeeksInterval") != "1" ||
                     Value(et, "StartBoundary") != Value(at, "StartBoundary") ||
-                    Value(at, "Enabled") != "true") return false;
+                    Effective(at, "Enabled") != "true") return false;
                 var ep = e.Element(ns + "Principals")!.Element(ns + "Principal")!;
                 var ap = a.Element(ns + "Principals")!.Element(ns + "Principal")!;
                 string? NormalizeUser(string? user)
@@ -311,14 +333,15 @@ namespace OptimizerWpf.Services
                 var eu = NormalizeUser(Value(ep, "UserId"));
                 var au = NormalizeUser(Value(ap, "UserId"));
                 if (eu == null || !string.Equals(eu, au, StringComparison.OrdinalIgnoreCase) ||
-                    Value(ap, "LogonType") != "InteractiveToken" || Value(ap, "RunLevel") != "HighestAvailable" ||
+                    Value(ap, "LogonType") != "InteractiveToken" || Effective(ap, "RunLevel") != "HighestAvailable" ||
                     (string?)a.Element(ns + "Actions")?.Attribute("Context") != (string?)ap.Attribute("id")) return false;
                 foreach (var key in new[] { "MultipleInstancesPolicy", "DisallowStartIfOnBatteries",
                     "StopIfGoingOnBatteries", "StartWhenAvailable", "RunOnlyIfNetworkAvailable",
                     "Enabled", "WakeToRun", "ExecutionTimeLimit" })
                 {
-                    var wanted = Value(e, "Settings", key);
-                    if (wanted == null || Value(a, "Settings", key) != wanted) return false;
+                    var wanted = Effective(e.Element(ns + "Settings"), key);
+                    if (wanted == null || e.Elements(ns + "Settings").Count() != 1 || a.Elements(ns + "Settings").Count() != 1 ||
+                        Effective(a.Element(ns + "Settings"), key) != wanted) return false;
                 }
                 return true;
             }
