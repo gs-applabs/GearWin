@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -368,7 +369,11 @@ namespace OptimizerWpf.Services
             catch { }
             try
             {
-                using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='C:'");
+                var systemDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+                if (systemDrive == null || !System.Text.RegularExpressions.Regex.IsMatch(systemDrive, @"^[A-Za-z]:$"))
+                    throw new InvalidOperationException("System volume unavailable.");
+                using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption",
+                    $"SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='{systemDrive}'");
                 using var sRows = s.Get();
                 using var vol = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var status = vol?["ProtectionStatus"] is { } ps ? Convert.ToInt32(ps) : -1;
@@ -443,12 +448,7 @@ namespace OptimizerWpf.Services
                 }
             }
             catch { defender = LanguageService.T("Sys_NotAvailable"); }
-            try
-            {
-                using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
-                pendingReboot = key != null;
-            }
-            catch { }
+            pendingReboot = SecurityStatusService.ReadPendingReboot() == true;
             try { locale = System.Globalization.CultureInfo.CurrentCulture.DisplayName; } catch { }
 
             return new OsInfo(caption, version, build, null, arch, computerName, workgroup, usersTotal, usersEnabled, admins,
