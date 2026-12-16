@@ -478,7 +478,8 @@ namespace OptimizerWpf.Views
                 if (token.IsCancellationRequested || _unloaded) return;
                 var good = items.Count(i => i.Level == SecurityLevel.Good);
                 var total = items.Count(i => i.Level != SecurityLevel.Info);
-                TxtSecuritySummary.Text = string.Format(LanguageService.T("Home_SecuritySummary"), good, total);
+                TxtSecuritySummary.Text = string.Format(LanguageService.T("Home_SecuritySummary"), good, total) +
+                    (SecurityStatusService.IsIncomplete(items) ? " · " + LanguageService.T("Center_SecurityIncomplete") : "");
                 ListSecurity.ItemsSource = items.Select(i => new SecurityRowVm(i)).ToList();
             }
             catch { if (!_unloaded) TxtSecuritySummary.Text = "—"; }
