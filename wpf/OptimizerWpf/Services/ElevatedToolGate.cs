@@ -33,7 +33,7 @@ internal sealed class ElevatedToolGate
         Ask = ask;
     }
 
-    // Answers last for this session and for these exact file contents (size and write time).
+    // Answers last for this session and exact SHA-256 file contents, not mutable timestamps.
     // A refusal is asked again only when the user starts an action that needs the tool.
     internal bool Allows(string path, bool userAction)
     {
@@ -45,26 +45,43 @@ internal sealed class ElevatedToolGate
     {
         if (_protected(path)) return true;
         var stamp = Stamp(path);
+        if (stamp == null) { _answers.TryRemove(path, out _); return false; }
         if (_answers.TryGetValue(path, out var known) && known.Stamp == stamp && (known.Allowed || !userAction))
             return known.Allowed;
         var answer = Ask(path);
         if (answer == null) return false;
+        // A mutable tool can change while the confirmation window is open.
+        if (Stamp(path) != stamp) { _answers.TryRemove(path, out _); return false; }
         _answers[path] = (stamp, answer.Value);
         return answer.Value;
     }
 
-    private static string Stamp(string path)
+    private const long MaxConsentFileBytes = 256L * 1024 * 1024;
+
+    private static string? Stamp(string path)
     {
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists) return "";
-            // WinGet publishes portable tools such as SDI as links; the file behind the link counts.
-            if (info.LinkTarget != null && info.ResolveLinkTarget(returnFinalTarget: true) is FileInfo { Exists: true } target)
-                return target.FullName + ":" + target.Length + ":" + target.LastWriteTimeUtc.Ticks;
-            return info.Length + ":" + info.LastWriteTimeUtc.Ticks;
+            if (!info.Exists) return null;
+            // Bind portable tool links to the resolved file identity as well as bytes.
+            if (info.LinkTarget != null)
+            {
+                if (info.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo { Exists: true } target)
+                    return null;
+                info = target;
+            }
+            using var input = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read,
+                64 * 1024, FileOptions.SequentialScan);
+            if (input.Length <= 0 || input.Length > MaxConsentFileBytes) return null;
+            var length = input.Length;
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input));
+            if (input.Length != length) return null;
+            return info.FullName + ":" + length + ":" + digest;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or NotSupportedException or ArgumentException)
+        { return null; }
     }
 
     internal static bool? AskInWindow(string path)
