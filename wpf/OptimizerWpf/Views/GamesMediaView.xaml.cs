@@ -565,7 +565,7 @@ namespace OptimizerWpf.Views
             BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
             TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
             var total = filtered.Sum(g => g.SizeBytes);
-            TxtGamesSummary.Text = _allGames.Count == 0
+            TxtGamesSummary.Text = _allGames.Count == 0 && _incompleteProviders.Count == 0
                 ? LanguageService.T("Games_NoGames")
                 : string.Format(LanguageService.T("Games_Summary"), filtered.Count, QuickCleanService.FormatSize(total), filtered.Count(g => g.UpdatePending));
             if (_incompleteProviders.Count != 0)
