@@ -152,7 +152,9 @@ namespace OptimizerWpf.Views
         private void UpdateHardwareScene()
         {
             if (!HardwareSceneExpander.IsExpanded || _hardwareSceneSnapshot == null) return;
-            HardwareSceneHost.Content = new HardwareSnapshotScene(_hardwareSceneSnapshot, _hardwareSceneGpu);
+            if (HardwareSceneHost.Content is HardwareSnapshotScene existing && existing.IsSnapshot(_hardwareSceneSnapshot))
+                existing.UpdateReadings(_hardwareSceneGpu);
+            else HardwareSceneHost.Content = new HardwareSnapshotScene(_hardwareSceneSnapshot, _hardwareSceneGpu);
         }
 
         private bool _deviceLoading;
