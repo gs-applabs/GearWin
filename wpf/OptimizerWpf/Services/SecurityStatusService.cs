@@ -72,11 +72,11 @@ namespace OptimizerWpf.Services
 
             list.Add(new SecurityItem("Tpm", "TPM", SecurityLevel.Info,
                 string.IsNullOrWhiteSpace(tpmStatus) ? T("Sec_Unknown") : tpmStatus)
-                { EvidenceUnavailable = string.IsNullOrWhiteSpace(tpmStatus) || tpmStatus == T("Sec_Unknown") });
+                { EvidenceUnavailable = IsUnavailableDetail(tpmStatus) });
 
             list.Add(new SecurityItem("BitLocker", "BitLocker", SecurityLevel.Info,
                 string.IsNullOrWhiteSpace(os?.BitLocker) ? T("Sec_Unknown") : os.BitLocker)
-                { EvidenceUnavailable = string.IsNullOrWhiteSpace(os?.BitLocker) || os?.BitLocker == T("Sec_Unknown") });
+                { EvidenceUnavailable = IsUnavailableDetail(os?.BitLocker) });
 
             if (os != null)
                 list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), os.PendingReboot ? SecurityLevel.Warning : SecurityLevel.Good,
@@ -85,6 +85,10 @@ namespace OptimizerWpf.Services
 
             return list;
         }
+
+        private static bool IsUnavailableDetail(string? value) =>
+            string.IsNullOrWhiteSpace(value) || value == LanguageService.T("Sec_Unknown") ||
+            value == LanguageService.T("Sys_NotAvailable");
 
         internal static bool IsIncomplete(IReadOnlyList<SecurityItem> items) =>
             items.Count == 0 || items.Any(item => item.EvidenceUnavailable);
