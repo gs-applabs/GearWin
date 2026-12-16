@@ -23,7 +23,7 @@ public class OpsisResourceAdoptionTests
         Assert.True(found);
     }
     [Fact]
-    public void VendoredUnifiedPackageHasExactPublicIdentityAndManifest()
+    public void HistoricalVendored061PackageRetainsExactIdentityAndManifest()
     {
         DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);
         const string relative = "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll";
@@ -68,7 +68,7 @@ public class OpsisResourceAdoptionTests
     [Fact]
     public void RuntimeSharedIdentityRejectsWrongFrameworkAbiAndDigest()
     {
-        const string hash = "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab";
+        const string hash = "4350021bfc9b5fe3e41ef9e6452cba73d336c06a2b641eb509a804b340ec6d9e";
         var abi = new Version(0, 6, 1, 0);
         const string framework = ".NETCoreApp,Version=v11.0";
         Assert.True(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, hash, hash.ToUpperInvariant()));
@@ -76,6 +76,20 @@ public class OpsisResourceAdoptionTests
         Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", new Version(0, 7, 0, 0), framework, hash, hash));
         Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, hash, new string('0', 64)));
         Assert.False(OptimizerWpf.OpsisSharedResources.MatchesSharedIdentity("Opsis.UI.Wpf", abi, framework, null, hash));
+    }
+
+    [Fact]
+    public void LocalAndProductionPreparationUseOnlyActual070ProductPin()
+    {
+        DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "wpf", "Directory.Build.targets"))) root = root.Parent;
+        Assert.NotNull(root);
+        var targets = File.ReadAllText(Path.Combine(root!.FullName, "wpf", "Directory.Build.targets"));
+        Assert.Contains("4350021BFC9B5FE3E41EF9E6452CBA73D336C06A2B641EB509A804B340EC6D9E", targets);
+        Assert.DoesNotContain("7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB", targets);
+        Assert.Contains("OptimizerWpf/libs/0.7.0/Opsis.UI.Wpf.dll", targets);
+        Assert.Contains("RejectUnpromotedOpsisWpfCandidatePublish", targets);
+        Assert.Contains("RejectUnacceptedOpsisCompositionPublish", targets);
     }
 
     [Fact]
