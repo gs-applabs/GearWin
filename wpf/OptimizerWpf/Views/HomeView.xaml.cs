@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -97,40 +98,61 @@ namespace OptimizerWpf.Views
 
         private static readonly string[] HardwareCardKeys = { "cpu", "gpu", "ram", "disk" };
 
-        internal static IReadOnlyList<string> NormalizeWideCards(IEnumerable<string>? saved) =>
-            HardwareCardKeys.Where(key => (saved ?? Array.Empty<string>()).Take(32).Contains(key, StringComparer.Ordinal)).ToArray();
-
-        internal static IReadOnlyList<(int Row, int Column, int Span)> PlanHardwareCards(int columns, IEnumerable<string>? wide)
+        internal static IReadOnlyList<string> NormalizeWideCards(IEnumerable<string>? saved)
         {
-            columns = columns is 1 or 2 or 4 ? columns : 1;
+            var known = (saved ?? Array.Empty<string>()).Take(32).ToHashSet(StringComparer.Ordinal);
+            return HardwareCardKeys.Where(known.Contains).ToArray();
+        }
+
+        internal static IReadOnlyList<string> NormalizeHardwareOrder(IEnumerable<string>? saved) =>
+            (saved ?? Array.Empty<string>()).Take(32).Where(key => HardwareCardKeys.Contains(key, StringComparer.Ordinal))
+                .Concat(HardwareCardKeys).Distinct(StringComparer.Ordinal).ToArray();
+
+        internal static IReadOnlyList<string> NormalizeHardwareHidden(IEnumerable<string>? saved) =>
+            (saved ?? Array.Empty<string>()).Take(32).Where(key => HardwareCardKeys.Contains(key, StringComparer.Ordinal))
+                .Distinct(StringComparer.Ordinal).Take(HardwareCardKeys.Length - 1).ToArray();
+
+        internal static IReadOnlyList<(string Key, int Row, int Column, int Span)> PlanHardwareCards(
+            int columns, IEnumerable<string>? wide, IEnumerable<string>? order = null, IEnumerable<string>? hidden = null)
+        {
+            columns = Math.Clamp(columns, 1, 4);
             var expanded = NormalizeWideCards(wide);
-            var positions = new List<(int Row, int Column, int Span)>();
+            var excluded = NormalizeHardwareHidden(hidden);
+            var visible = NormalizeHardwareOrder(order).Where(key => !excluded.Contains(key)).ToArray();
+            var positions = new List<(string Key, int Row, int Column, int Span)>();
             int row = 0, column = 0;
-            foreach (var key in HardwareCardKeys)
+            foreach (var key in visible)
             {
                 int span = columns > 1 && expanded.Contains(key) ? 2 : 1;
                 if (column + span > columns) { row++; column = 0; }
-                positions.Add((row, column, span));
+                positions.Add((key, row, column, span));
                 column += span;
                 if (column == columns) { row++; column = 0; }
             }
             return positions;
         }
 
-        private static IReadOnlyList<string> SavedWideCards()
+        private sealed record HardwareLayout(IReadOnlyList<string> Wide, IReadOnlyList<string> Order,
+            IReadOnlyList<string> Hidden);
+
+        private static HardwareLayout SavedHardwareLayout()
         {
             var settings = AppSettingsService.Current;
-            return settings.HardwareWideCards != null &&
-                settings.HardwareWideCards.TryGetValue(ThemeManager.CurrentPair.DisplayName, out var saved)
-                ? NormalizeWideCards(saved) : Array.Empty<string>();
+            var theme = ThemeManager.CurrentPair.DisplayName;
+            List<string>? Get(Dictionary<string, List<string>>? map) =>
+                map != null && map.TryGetValue(theme, out var saved) ? saved : null;
+            return new(NormalizeWideCards(Get(settings.HardwareWideCards)),
+                NormalizeHardwareOrder(Get(settings.HardwareCardOrder)), NormalizeHardwareHidden(Get(settings.HardwareHiddenCards)));
         }
 
-        internal static void ReflowHardwareCards(Grid grid, double width, IEnumerable<string>? wide = null)
+        internal static void ReflowHardwareCards(Grid grid, double width, IEnumerable<string>? wide = null,
+            IEnumerable<string>? order = null, IEnumerable<string>? hidden = null)
         {
             if (!double.IsFinite(width) || width <= 0 || grid.Children.Count != 4 ||
                 grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 7) return;
-            int columns = HardwareColumnsFor(width);
-            var positions = PlanHardwareCards(columns, wide);
+            var excluded = NormalizeHardwareHidden(hidden);
+            int columns = Math.Min(HardwareColumnsFor(width), HardwareCardKeys.Length - excluded.Count);
+            var positions = PlanHardwareCards(columns, wide, order, excluded);
             int rows = positions.Max(p => p.Row) + 1;
             var star = new GridLength(1, GridUnitType.Star);
             var zero = new GridLength(0);
@@ -142,12 +164,17 @@ namespace OptimizerWpf.Views
                 if (grid.ColumnDefinitions[i].Width != column) grid.ColumnDefinitions[i].Width = column;
                 if (grid.RowDefinitions[i].Height != row) grid.RowDefinitions[i].Height = row;
             }
-            // XAML order: CPU, RAM, Disk, GPU. Visual order: CPU, GPU, RAM, Disk.
+            // Keep the original UI instances and hardware bindings intact.
             int[] visualOrder = { 0, 3, 1, 2 };
             for (int i = 0; i < visualOrder.Length; i++)
             {
                 var card = grid.Children[visualOrder[i]];
-                var placement = positions[i];
+                var key = HardwareCardKeys[i];
+                var placement = positions.FirstOrDefault(p => p.Key == key);
+                card.Visibility = placement.Key == null ? Visibility.Collapsed : Visibility.Visible;
+                // Tab order follows the user-visible order, not the XAML declaration order.
+                if (placement.Key == null) continue;
+                KeyboardNavigation.SetTabIndex(card, placement.Row * 4 + placement.Column);
                 int column = placement.Column * 2, row = placement.Row * 2;
                 int span = placement.Span * 2 - 1;
                 if (Grid.GetColumnSpan(card) != span) Grid.SetColumnSpan(card, span);
@@ -158,34 +185,115 @@ namespace OptimizerWpf.Views
 
         private void HardwareCards_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (sender is Grid grid && e.WidthChanged) ReflowHardwareCards(grid, e.NewSize.Width, SavedWideCards());
+            if (sender is Grid grid && e.WidthChanged)
+            {
+                var layout = SavedHardwareLayout();
+                ReflowHardwareCards(grid, e.NewSize.Width, layout.Wide, layout.Order, layout.Hidden);
+            }
         }
 
-        internal void RefreshHardwareLayout() =>
-            ReflowHardwareCards(HardwareCardsGrid, HardwareCardsGrid.ActualWidth, SavedWideCards());
+        internal void RefreshHardwareLayout()
+        {
+            var layout = SavedHardwareLayout();
+            ReflowHardwareCards(HardwareCardsGrid, HardwareCardsGrid.ActualWidth, layout.Wide, layout.Order, layout.Hidden);
+        }
 
-        private void SaveHardwareCardSize(string key, bool wide, bool reset = false)
+        private enum HardwareLayoutAction { Wide, Standard, Earlier, Later, Hide, Restore, Reset }
+
+        private void ChangeHardwareLayout(string key, HardwareLayoutAction action)
         {
             var settings = AppSettingsService.Current;
-            var previous = settings.HardwareWideCards;
-            var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (var pair in ThemeCatalog.AllIncludingSkins)
-                if (previous != null && previous.TryGetValue(pair.DisplayName, out var saved))
-                    next[pair.DisplayName] = NormalizeWideCards(saved).ToList();
+            var current = SavedHardwareLayout();
+            var wide = current.Wide.ToList();
+            var order = current.Order.ToList();
+            var hidden = current.Hidden.ToList();
+            var visible = order.Where(item => !hidden.Contains(item)).ToList();
+            int index = visible.IndexOf(key);
+            if (action is not (HardwareLayoutAction.Reset or HardwareLayoutAction.Restore) && index < 0) return;
+            switch (action)
+            {
+                case HardwareLayoutAction.Wide:
+                    if (!wide.Contains(key)) wide.Add(key);
+                    break;
+                case HardwareLayoutAction.Standard:
+                    wide.Remove(key);
+                    break;
+                case HardwareLayoutAction.Earlier:
+                case HardwareLayoutAction.Later:
+                    int other = index + (action == HardwareLayoutAction.Earlier ? -1 : 1);
+                    if (other < 0 || other >= visible.Count) return;
+                    int first = order.IndexOf(key), second = order.IndexOf(visible[other]);
+                    (order[first], order[second]) = (order[second], order[first]);
+                    break;
+                case HardwareLayoutAction.Hide:
+                    if (visible.Count <= 1) return;
+                    hidden.Add(key);
+                    break;
+                case HardwareLayoutAction.Restore:
+                    hidden.Clear();
+                    break;
+                case HardwareLayoutAction.Reset:
+                    wide.Clear(); hidden.Clear();
+                    order = HardwareCardKeys.ToList();
+                    break;
+            }
+            var previousWide = settings.HardwareWideCards;
+            var previousOrder = settings.HardwareCardOrder;
+            var previousHidden = settings.HardwareHiddenCards;
             var theme = ThemeManager.CurrentPair.DisplayName;
-            var selected = SavedWideCards().Where(item => item != key).ToList();
-            if (wide) selected.Add(key);
-            if (reset || selected.Count == 0) next.Remove(theme);
-            else next[theme] = NormalizeWideCards(selected).ToList();
-            settings.HardwareWideCards = next;
+            Dictionary<string, List<string>> Update(Dictionary<string, List<string>>? previous,
+                Func<IEnumerable<string>?, IReadOnlyList<string>> normalize, List<string> values, bool remove)
+            {
+                var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                foreach (var pair in ThemeCatalog.AllIncludingSkins)
+                    if (previous != null && previous.TryGetValue(pair.DisplayName, out var saved))
+                        next[pair.DisplayName] = normalize(saved).ToList();
+                if (remove) next.Remove(theme); else next[theme] = normalize(values).ToList();
+                return next;
+            }
+            settings.HardwareWideCards = Update(previousWide, NormalizeWideCards, wide, wide.Count == 0);
+            settings.HardwareCardOrder = Update(previousOrder, NormalizeHardwareOrder, order, order.SequenceEqual(HardwareCardKeys));
+            settings.HardwareHiddenCards = Update(previousHidden, NormalizeHardwareHidden, hidden, hidden.Count == 0);
             if (!AppSettingsService.TrySave())
             {
-                settings.HardwareWideCards = previous;
+                settings.HardwareWideCards = previousWide;
+                settings.HardwareCardOrder = previousOrder;
+                settings.HardwareHiddenCards = previousHidden;
                 StatusService.ReportKey("Adv_Failed");
                 return;
             }
             RefreshHardwareLayout();
+            if (action == HardwareLayoutAction.Hide) BtnHardwareLayout.Focus();
         }
+
+        private void AddHardwareMenuItems(ItemsControl parent, string key, HardwareLayout layout, bool includeReset)
+        {
+            var visible = layout.Order.Where(item => !layout.Hidden.Contains(item)).ToList();
+            int index = visible.IndexOf(key);
+            void Add(string label, HardwareLayoutAction action, bool enabled)
+            {
+                var item = new MenuItem { Header = LanguageService.T(label), IsEnabled = enabled };
+                item.Click += (_, _) => ChangeHardwareLayout(key, action);
+                parent.Items.Add(item);
+            }
+            Add("Visual_CardWide", HardwareLayoutAction.Wide, index >= 0 && !layout.Wide.Contains(key));
+            Add("Visual_CardStandard", HardwareLayoutAction.Standard, index >= 0 && layout.Wide.Contains(key));
+            Add("Home_QuickEarlier", HardwareLayoutAction.Earlier, index > 0);
+            Add("Home_QuickLater", HardwareLayoutAction.Later, index >= 0 && index < visible.Count - 1);
+            Add("Home_QuickHide", HardwareLayoutAction.Hide, index >= 0 && visible.Count > 1);
+            if (includeReset)
+            {
+                parent.Items.Add(new Separator());
+                Add("Home_QuickRestore", HardwareLayoutAction.Restore, layout.Hidden.Count > 0);
+                Add("Home_QuickResetLayout", HardwareLayoutAction.Reset,
+                    layout.Wide.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys));
+            }
+        }
+
+        private static string HardwareCardTitle(string key) => LanguageService.T(key switch
+        {
+            "cpu" => "Sys_CpuTitle", "gpu" => "Sys_GpuTitle", "ram" => "Sys_RamTitle", _ => "Sys_DrivesTitle"
+        });
 
         private void ConfigureHardwareCardMenus()
         {
@@ -196,26 +304,35 @@ namespace OptimizerWpf.Views
                 var key = HardwareCardKeys[i];
                 card.Focusable = true;
                 var menu = new ContextMenu();
-                var wide = new MenuItem();
-                var normal = new MenuItem();
-                var reset = new MenuItem();
-                wide.Click += (_, _) => SaveHardwareCardSize(key, true);
-                normal.Click += (_, _) => SaveHardwareCardSize(key, false);
-                reset.Click += (_, _) => SaveHardwareCardSize(key, false, reset: true);
-                menu.Items.Add(wide); menu.Items.Add(normal); menu.Items.Add(reset);
                 menu.Opened += (_, _) =>
                 {
-                    var current = SavedWideCards();
-                    wide.Header = LanguageService.T("Visual_CardWide");
-                    normal.Header = LanguageService.T("Visual_CardStandard");
-                    reset.Header = LanguageService.T("Home_QuickResetLayout");
-                    wide.IsEnabled = !current.Contains(key);
-                    normal.IsEnabled = current.Contains(key);
-                    reset.IsEnabled = current.Count > 0;
+                    menu.Items.Clear();
+                    AddHardwareMenuItems(menu, key, SavedHardwareLayout(), includeReset: true);
                 };
                 card.ContextMenu = menu;
                 System.Windows.Automation.AutomationProperties.SetName(card, key.ToUpperInvariant());
             }
+        }
+
+        private void HardwareLayout_Click(object sender, RoutedEventArgs e)
+        {
+            var layout = SavedHardwareLayout();
+            var menu = new ContextMenu { PlacementTarget = BtnHardwareLayout, Placement = PlacementMode.Bottom };
+            foreach (var key in layout.Order.Where(item => !layout.Hidden.Contains(item)))
+            {
+                var submenu = new MenuItem { Header = HardwareCardTitle(key) };
+                AddHardwareMenuItems(submenu, key, layout, includeReset: false);
+                menu.Items.Add(submenu);
+            }
+            menu.Items.Add(new Separator());
+            var restore = new MenuItem { Header = LanguageService.T("Home_QuickRestore"), IsEnabled = layout.Hidden.Count > 0 };
+            restore.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Restore);
+            var reset = new MenuItem { Header = LanguageService.T("Home_QuickResetLayout"),
+                IsEnabled = layout.Wide.Count > 0 || layout.Hidden.Count > 0 || !layout.Order.SequenceEqual(HardwareCardKeys) };
+            reset.Click += (_, _) => ChangeHardwareLayout("", HardwareLayoutAction.Reset);
+            menu.Items.Add(restore); menu.Items.Add(reset);
+            BtnHardwareLayout.ContextMenu = menu;
+            menu.IsOpen = true;
         }
 
         public HomeView()
