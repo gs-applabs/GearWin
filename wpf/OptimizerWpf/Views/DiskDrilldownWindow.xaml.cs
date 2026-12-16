@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views
@@ -43,7 +45,14 @@ namespace OptimizerWpf.Views
             };
             Mode.SelectedIndex = 0;
             Loaded += async (_, _) => await RunScanAsync();
-            Closed += (_, _) => { _closed = true; _scan?.Cancel(); };
+            ThemeManager.Changed += OnMapThemeChanged;
+            Closed += (_, _) =>
+            {
+                _closed = true;
+                ThemeManager.Changed -= OnMapThemeChanged;
+                _scan?.Cancel();
+                MapCanvas.Children.Clear();
+            };
         }
 
         // ΔΙΟΡΘΩΣΗ (γενικός έλεγχος γραμμής κατάστασης, ρητό αίτημα χρήστη) - η σάρωση είχε ήδη το
@@ -104,6 +113,34 @@ namespace OptimizerWpf.Views
 
         private void FiltersChanged(object sender, RoutedEventArgs e) => RefreshResults();
         private void Map_SizeChanged(object sender, SizeChangedEventArgs e) => DrawMap();
+        private void MapSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMapSelection();
+
+        private void OnMapThemeChanged()
+        {
+            if (_closed || Dispatcher.HasShutdownStarted) return;
+            if (Dispatcher.CheckAccess()) DrawMap();
+            else Dispatcher.BeginInvoke(new Action(() => { if (!_closed) DrawMap(); }));
+        }
+
+        internal static double DisplayedShare(long bytes, double total) =>
+            bytes > 0 && double.IsFinite(total) && total > 0 && bytes <= total ? bytes / total : 0;
+
+        internal static Color MapFill(Color surface, Color accent, int index)
+        {
+            double weight = 0.30 + (index % 4) * 0.20;
+            byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * weight);
+            return Color.FromRgb(Mix(surface.R, accent.R), Mix(surface.G, accent.G), Mix(surface.B, accent.B));
+        }
+
+        private void UpdateMapSelection()
+        {
+            if (MapCanvas == null || ListResults == null) return;
+            foreach (var block in MapCanvas.Children.OfType<Border>())
+            {
+                bool selected = ReferenceEquals(block.Tag, ListResults.SelectedItem);
+                block.BorderThickness = new Thickness(selected ? 2 : 0);
+            }
+        }
 
         private void RefreshResults()
         {
@@ -130,40 +167,48 @@ namespace OptimizerWpf.Views
         {
             if (MapCanvas == null) return;
             MapCanvas.Children.Clear();
-            if (_snapshot == null || _visible.Count == 0 || MapCanvas.ActualWidth <= 0) return;
-            double total = _visible.Sum(row => (double)row.Bytes);
+            if (_closed || _snapshot == null || _visible.Count == 0 || MapCanvas.ActualWidth <= 0) return;
+            double total = _visible.Where(row => row.Bytes > 0).Sum(row => (double)row.Bytes);
             if (total <= 0) return;
             double left = 0;
             int index = 0;
             foreach (var row in _visible.Where(row => row.Bytes > 0))
             {
-                double width = MapCanvas.ActualWidth * row.Bytes / total;
-                var block = new System.Windows.Controls.Border
+                double share = DisplayedShare(row.Bytes, total);
+                double width = MapCanvas.ActualWidth * share;
+                var surface = ((SolidColorBrush)FindResource("CardBgBrush")).Color;
+                var accent = ((SolidColorBrush)FindResource("AccentBrush")).Color;
+                var fill = MapFill(surface, accent, index++);
+                var text = OpsisThemeBridge.ReadableText(((SolidColorBrush)FindResource("TextBrush")).Color, fill);
+                var tooltip = row.Name + " · " + QuickCleanService.FormatSize(row.Bytes) + " / " +
+                    (total < long.MaxValue ? QuickCleanService.FormatSize((long)total) : total.ToString("N0") + " B") + " · " + share.ToString("P1");
+                var block = new Border
                 {
                     Width = width, Height = MapCanvas.ActualHeight,
-                    Background = (System.Windows.Media.Brush)FindResource("AccentBrush"),
-                    Opacity = 0.45 + (index++ % 4) * 0.15,
-                    ToolTip = row.Name + " · " + QuickCleanService.FormatSize(row.Bytes),
-                    ClipToBounds = true
+                    Background = new SolidColorBrush(fill),
+                    BorderBrush = new SolidColorBrush(text),
+                    ToolTip = tooltip, Tag = row, ClipToBounds = true,
+                    Cursor = System.Windows.Input.Cursors.Hand
                 };
-                if (width > 54) block.Child = new System.Windows.Controls.TextBlock
+                if (width > 54) block.Child = new TextBlock
                 {
                     Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (System.Windows.Media.Brush)FindResource("TextBrush"), Margin = new Thickness(4)
+                    Foreground = new SolidColorBrush(text), Margin = new Thickness(4)
                 };
-                if (Mode.SelectedIndex == 0)
+                block.MouseLeftButtonUp += async (_, e) =>
                 {
-                    block.Cursor = System.Windows.Input.Cursors.Hand;
-                    block.MouseLeftButtonUp += async (_, e) =>
-                    {
-                        e.Handled = true;
-                        await NavigateAsync(row);
-                    };
-                }
+                    e.Handled = true;
+                    if (_closed || !_visible.Contains(row)) return;
+                    ListResults.SelectedItem = row;
+                    ListResults.ScrollIntoView(row);
+                    if (Mode.SelectedIndex == 0 && CanNavigate(row)) await NavigateAsync(row);
+                    else ListResults.Focus();
+                };
                 System.Windows.Controls.Canvas.SetLeft(block, left);
                 MapCanvas.Children.Add(block);
                 left += width;
             }
+            UpdateMapSelection();
         }
 
         internal static bool IsChildScope(string? candidate, IReadOnlyList<string> roots, IReadOnlyList<string> excluded)
