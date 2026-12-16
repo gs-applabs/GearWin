@@ -373,14 +373,14 @@ namespace OptimizerWpf.Services
 
         // internal (όχι private) - το QuickCleanService το ξαναχρησιμοποιεί για τον φάκελο
         // Steam\appcache\httpcache (καθαρισμός cache launcher) αντί να ξαναμαντέψει τη διαδρομή.
-        internal static string? SteamRoot()
+        internal static string? SteamRoot(Action? incomplete = null)
         {
             try
             {
                 using var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
                 if (k?.GetValue("SteamPath") is string p && Directory.Exists(p)) return p.Replace('/', '\\');
             }
-            catch { }
+            catch { incomplete?.Invoke(); }
             foreach (var cand in new[] { @"C:\Program Files (x86)\Steam", @"C:\Program Files\Steam" })
                 if (Directory.Exists(cand)) return cand;
             return null;
@@ -473,24 +473,24 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static IEnumerable<GameEntry> ScanSteam()
+        private static IEnumerable<GameEntry> ScanSteam(Action incomplete)
         {
-            var root = SteamRoot();
+            var root = SteamRoot(incomplete);
             if (root == null) yield break;
             var playtime = ReadActiveSteamPlaytime(root);
             var libraries = new List<string> { root };
             var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
-            try { if (File.Exists(vdf)) libraries.AddRange(ParseSteamLibraryPaths(File.ReadAllText(vdf))); } catch { }
+            try { if (File.Exists(vdf)) libraries.AddRange(ParseSteamLibraryPaths(File.ReadAllText(vdf))); } catch { incomplete(); }
             foreach (var lib in libraries.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var apps = Path.Combine(lib, "steamapps");
                 if (!Directory.Exists(apps)) continue;
                 string[] files;
-                try { files = Directory.GetFiles(apps, "appmanifest_*.acf"); } catch { continue; }
+                try { files = Directory.GetFiles(apps, "appmanifest_*.acf"); } catch { incomplete(); continue; }
                 foreach (var f in files)
                 {
                     GameEntry? g = null;
-                    try { g = ParseSteamManifest(File.ReadAllText(f), lib); } catch { }
+                    try { g = ParseSteamManifest(File.ReadAllText(f), lib); } catch { incomplete(); }
                     if (g != null)
                     {
                         if (g.Metadata is { } metadata && playtime.TryGetValue(g.Id, out var minutes))
@@ -625,18 +625,29 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static IEnumerable<GameEntry> ScanEpic()
+        private static IEnumerable<GameEntry> ScanEpic(Action incomplete)
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
             var legacy = new List<GameEntry>();
             try
             {
-                if (MaintenancePaths.IsOrdinaryLocalPath(dir))
-                    foreach (var file in Directory.EnumerateFiles(dir, "*.item").Take(10000))
-                        if (ReadBoundedEpicFile(file) is string json && ParseEpicManifest(json) is GameEntry game)
-                            legacy.Add(game);
+                if (Directory.Exists(dir))
+                {
+                    if (!MaintenancePaths.IsOrdinaryLocalPath(dir)) incomplete();
+                    else
+                    {
+                        int count = 0;
+                        foreach (var file in Directory.EnumerateFiles(dir, "*.item"))
+                        {
+                            if (++count > 10000) { incomplete(); break; }
+                            var json = ReadBoundedEpicFile(file);
+                            if (json == null) { incomplete(); continue; }
+                            if (ParseEpicManifest(json) is GameEntry game) legacy.Add(game);
+                        }
+                    }
+                }
             }
-            catch { /* retain already parsed rows */ }
+            catch { incomplete(); /* retain already parsed rows */ }
             string? preview = null;
             try
             {
@@ -645,7 +656,7 @@ namespace OptimizerWpf.Services
                     Path.IsPathFullyQualified(root) && MaintenancePaths.IsOrdinaryLocalPath(root))
                     preview = ReadBoundedEpicFile(Path.Combine(root, "installations.jsonl"));
             }
-            catch { }
+            catch { incomplete(); }
             var previewPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "com.epicgames.eglv2", "installations.jsonl");
             preview ??= ReadBoundedEpicFile(previewPath);
@@ -677,7 +688,7 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static IEnumerable<GameEntry> ScanEa()
+        private static IEnumerable<GameEntry> ScanEa(Action incomplete)
         {
             // HKLM EA Games is installed-game evidence, not proof of purchase.
             // Collect first, then return: C# iterators cannot yield in try/catch.
@@ -705,10 +716,10 @@ namespace OptimizerWpf.Services
                             if (entry != null && seen.Add(entry.Id + "\0" + entry.InstallDir))
                                 entries.Add(entry);
                         }
-                        catch { /* Invalid per-game record does not hide other games. */ }
+                        catch { incomplete(); /* Invalid per-game record does not hide other games. */ }
                     }
                 }
-                catch { /* Registry unavailable: preserve other provider results. */ }
+                catch { incomplete(); /* Registry unavailable: preserve other provider results. */ }
             }
             return entries;
         }
@@ -762,7 +773,7 @@ namespace OptimizerWpf.Services
             catch { return null; }
         }
 
-        private static IEnumerable<GameEntry> ScanRegistryProvider(string provider, string registryPath)
+        private static IEnumerable<GameEntry> ScanRegistryProvider(string provider, string registryPath, Action incomplete)
         {
             var result = new List<GameEntry>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -786,19 +797,19 @@ namespace OptimizerWpf.Services
                                 p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
                             if (game != null && seen.Add(game.Id + "\0" + game.InstallDir)) result.Add(game);
                         }
-                        catch { }
+                        catch { incomplete(); }
                     }
                 }
-                catch { }
+                catch { incomplete(); }
             }
             return result;
         }
 
-        private static IEnumerable<GameEntry> ScanGog() =>
-            ScanRegistryProvider("GOG", @"SOFTWARE\GOG.com\Games");
+        private static IEnumerable<GameEntry> ScanGog(Action incomplete) =>
+            ScanRegistryProvider("GOG", @"SOFTWARE\GOG.com\Games", incomplete);
 
-        private static IEnumerable<GameEntry> ScanUbisoft() =>
-            ScanRegistryProvider("Ubisoft", @"SOFTWARE\Ubisoft\Launcher\Installs");
+        private static IEnumerable<GameEntry> ScanUbisoft(Action incomplete) =>
+            ScanRegistryProvider("Ubisoft", @"SOFTWARE\Ubisoft\Launcher\Installs", incomplete);
 
         // The Xbox app records a custom library folder in "<drive>\.GamingRoot":
         // "RGBX", a 32-bit count, then a null-terminated UTF-16 path relative to the drive.
@@ -861,14 +872,14 @@ namespace OptimizerWpf.Services
         }
 
         // Game Pass: κάθε υποφάκελος του X:\XboxGames\<Παιχνίδι> (η προεπιλεγμένη τοποθεσία εγκατάστασης).
-        private static IEnumerable<GameEntry> ScanXbox()
+        private static IEnumerable<GameEntry> ScanXbox(Action incomplete)
         {
             foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
             {
                 var root = XboxLibraryRoot(drive.Name);
                 if (!Directory.Exists(root)) continue;
                 string[] dirs;
-                try { dirs = Directory.GetDirectories(root); } catch { continue; }
+                try { dirs = Directory.GetDirectories(root); } catch { incomplete(); continue; }
                 foreach (var d in dirs)
                 {
                     var name = Path.GetFileName(d);
@@ -881,26 +892,53 @@ namespace OptimizerWpf.Services
 
         // ── Σύνολο ──────────────────────────────────────────────────────────────────────────
 
+        internal sealed record LibraryScan(IReadOnlyList<GameEntry> Games, IReadOnlyList<string> IncompleteProviders)
+        {
+            internal bool Complete => IncompleteProviders.Count == 0;
+        }
+
         private static readonly object ScanGate = new();
+        private static Task<LibraryScan>? _activeDetailedScan;
         private static Task<IReadOnlyList<GameEntry>>? _activeScan;
+
+        private static Task<LibraryScan> EnsureScanLocked()
+        {
+            if (_activeDetailedScan is { IsCompleted: false }) return _activeDetailedScan;
+            var scan = _activeDetailedScan = Task.Run(() => CollectProviders(new (string, Func<Action, IEnumerable<GameEntry>>)[] {
+                ("Steam", ScanSteam), ("Epic", ScanEpic), ("GOG", ScanGog), ("EA", ScanEa),
+                ("Ubisoft", ScanUbisoft), ("Xbox", ScanXbox)
+            }));
+            _activeScan = GamesOnly(scan);
+            return scan;
+        }
+
+        private static async Task<IReadOnlyList<GameEntry>> GamesOnly(Task<LibraryScan> scan) =>
+            (await scan.ConfigureAwait(false)).Games;
 
         public static Task<IReadOnlyList<GameEntry>> ScanAllAsync()
         {
-            lock (ScanGate)
-            {
-                if (_activeScan is { IsCompleted: false }) return _activeScan;
-                return _activeScan = Task.Run(ScanAllCore);
-            }
+            lock (ScanGate) { EnsureScanLocked(); return _activeScan!; }
         }
 
-        private static IReadOnlyList<GameEntry> ScanAllCore()
+        internal static Task<LibraryScan> ScanDetailedAsync()
+        {
+            lock (ScanGate) return EnsureScanLocked();
+        }
+
+        internal static LibraryScan CollectProviders(IEnumerable<(string Name, Func<Action, IEnumerable<GameEntry>> Read)> providers)
         {
             var all = new List<GameEntry>();
-            foreach (var scan in new Func<IEnumerable<GameEntry>>[] { ScanSteam, ScanEpic, ScanGog, ScanEa, ScanUbisoft, ScanXbox })
+            var incomplete = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (name, read) in providers)
             {
-                try { all.AddRange(scan()); } catch { /* ένας launcher που αποτυγχάνει δεν πρέπει να κρύψει τους άλλους */ }
+                try
+                {
+                    foreach (var game in read(() => incomplete.Add(name))) all.Add(game);
+                }
+                catch { incomplete.Add(name); }
             }
-            return all.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            return new(all.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToArray(),
+                incomplete.OrderBy(name => name, StringComparer.Ordinal).ToArray());
         }
 
         internal sealed record GameInventory(long Files, long Bytes, bool Complete);
