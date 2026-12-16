@@ -158,11 +158,13 @@ jobs:
         # The prior failed step still fails this job; no release guard is relaxed.
         if: ${{ !cancelled() && github.ref_name == 'feature/gearwin-7.3-ux-quick-wins' }}
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $dll = (Resolve-Path wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll).Path
-          $expected = '7DBA792BC8721780EF1F405CE485A4E7798D7AE316D3DFBFE58B5049A9C086AB'
-          if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne $expected) { throw 'Wrong shared UI bytes' }
+          $candidate = ./tools/prepare-opsis-wpf070.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'gearwin-opsis-wpf070')
+          $dll = $candidate.Dll
+          $expected = $candidate.Sha256
           # Separate build trees keep the ordinary installer lane and QA candidate isolated.
           $qa = Join-Path $env:RUNNER_TEMP 'gearwin-unified-ui-qa'
           if (Test-Path $qa) { throw 'QA directory must start clean' }
@@ -171,7 +173,7 @@ jobs:
           try {
             Push-Location $qa
             try {
-              dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true --filter 'FullyQualifiedName~OpsisResourceAdoptionTests|FullyQualifiedName~SkinCatalogTests|FullyQualifiedName~VisualAndHibernateTests' --logger 'trx;LogFileName=unified-ui.trx' --results-directory (Join-Path $env:RUNNER_TEMP 'gearwin-focused')
+              dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCertification=true "-p:OpsisWpfDll=$dll" "-p:OpsisWpfExpectedSha256=$expected" --filter 'FullyQualifiedName~OpsisResourceAdoptionTests|FullyQualifiedName~SkinCatalogTests|FullyQualifiedName~VisualAndHibernateTests' --logger 'trx;LogFileName=unified-ui.trx' --results-directory (Join-Path $env:RUNNER_TEMP 'gearwin-focused')
               if ($LASTEXITCODE -ne 0) { throw 'Exact shared UI consumer regression failed' }
             } finally { Pop-Location }
           } finally {
