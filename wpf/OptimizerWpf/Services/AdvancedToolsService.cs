@@ -574,23 +574,50 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { exit = 2; log.AppendLine("Maintenance not admitted or opt-in withdrawn."); }
             catch (Exception ex) { exit = 1; log.AppendLine($"Error: {ex.GetType().Name}"); }
 
-            try
-            {
-                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-                var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
-                var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
-                SecureStorage.SecureDirectory(dir);
-                // One bounded, protected last-result file. Preserve old user-local logs;
-                // never append to a user-writable path from an elevated scheduled process.
-                var path = Path.Combine(dir, "ScheduledMaintenanceLog.txt");
-                if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
-                    throw new IOException("Untrusted maintenance log.");
-                AppSettingsService.WriteIfChanged(path, log.ToString(), null);
-                ProtectedOperationJournal.SetTrustedOwner(path);
-                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
-            }
+            try { WriteUnattendedLog("ScheduledMaintenanceLog.txt", log.ToString()); }
             catch { if (exit == 0) exit = 1; }
             return exit;
+        }
+
+        // Elevated unattended jobs must not write through links or paths controlled by
+        // an unelevated account. The same protected storage owns both maintenance logs.
+        internal static string WriteUnattendedLog(string fileName, string text, bool append = false)
+        {
+            if (fileName is not ("ScheduledMaintenanceLog.txt" or "auto-updates.log") &&
+                !(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                  Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" &&
+                  System.Text.RegularExpressions.Regex.IsMatch(fileName ?? "", @"\AGearWinFixture-[a-f0-9]{32}\.log\z")))
+                throw new ArgumentException("Unrecognized unattended log name.", nameof(fileName));
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+            var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
+            SecureStorage.SecureDirectory(dir);
+            var path = Path.Combine(dir, fileName);
+            // Bound reading as well as writing. The protected directory cannot be
+            // replaced by a normal user; reject an unexpected or redirected log.
+            string earlier = "";
+            if (File.Exists(path))
+            {
+                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
+                if (append)
+                {
+                    if (new FileInfo(path).Length > 4L * 256 * 1024) throw new IOException("Unexpected unattended log size.");
+                    earlier = File.ReadAllText(path);
+                }
+            }
+            text = BoundedLog(earlier, text);
+            AppSettingsService.WriteIfChanged(path, text, null);
+            ProtectedOperationJournal.SetTrustedOwner(path);
+            if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
+            return path;
+        }
+
+        internal static string BoundedLog(string earlier, string added, int limit = 256 * 1024)
+        {
+            if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit));
+            if (added.Length >= limit) return added[^limit..];
+            int keep = Math.Min(earlier.Length, limit - added.Length);
+            return earlier[^keep..] + added;
         }
 
         // ===== Προγραμματισμένες Εργασίες (roadmap "Προβολή Προγραμματισμένων Εργασιών") =====
