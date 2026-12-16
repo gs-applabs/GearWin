@@ -49,16 +49,46 @@ namespace OptimizerWpf.Services
             return entry.Launcher + ":" + entry.Id;
         }
 
+        internal enum LibrarySort { Name, LastPlayed, ReportedSize, UpdatePending }
+
         internal static IReadOnlyList<GameEntry> FilterLibrary(IEnumerable<GameEntry> entries,
-            IEnumerable<string>? favoriteKeys, string launcher, string term, bool onlyFavorites)
+            IEnumerable<string>? favoriteKeys, string launcher, string term, bool onlyFavorites,
+            bool onlyUpdates = false, LibrarySort sort = LibrarySort.Name)
         {
             var favorites = new HashSet<string>((favoriteKeys ?? Array.Empty<string>()).Take(FavoriteLimit),
                 StringComparer.Ordinal);
-            return entries.Where(g => launcher.Length == 0 || g.Launcher == launcher)
+            var filtered = entries.Where(g => launcher.Length == 0 || g.Launcher == launcher)
                 .Where(g => term.Length == 0 || g.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
                 .Where(g => !onlyFavorites || FavoriteKey(g) is string key && favorites.Contains(key))
-                .OrderByDescending(g => FavoriteKey(g) is string key && favorites.Contains(key))
-                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                .Where(g => !onlyUpdates || g.UpdatePending);
+            var pinned = filtered.OrderByDescending(g => FavoriteKey(g) is string key && favorites.Contains(key));
+            var ordered = sort switch
+            {
+                LibrarySort.LastPlayed => pinned.ThenByDescending(g => g.LastPlayed.HasValue).ThenByDescending(g => g.LastPlayed),
+                LibrarySort.ReportedSize => pinned.ThenByDescending(g => g.SizeBytes > 0).ThenByDescending(g => Math.Max(0, g.SizeBytes)),
+                LibrarySort.UpdatePending => pinned.ThenByDescending(g => g.UpdatePending),
+                _ => pinned
+            };
+            return ordered.ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(g => g.Launcher, StringComparer.Ordinal).ThenBy(g => g.Id, StringComparer.Ordinal)
+                .ThenBy(g => g.InstallDir, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        // Sum only reported nonnegative byte sizes. Do not claim that unknown
+        // sizes are zero, and never overflow a UI summary on malformed metadata.
+        internal sealed record LibrarySize(long ReportedBytes, int UnknownCount, bool Overflow);
+        internal static LibrarySize SummarizeSize(IEnumerable<GameEntry> entries)
+        {
+            long sum = 0;
+            int unknown = 0;
+            bool overflow = false;
+            foreach (var entry in entries)
+            {
+                if (entry.SizeBytes <= 0) { unknown++; continue; }
+                if (entry.SizeBytes > long.MaxValue - sum) { sum = long.MaxValue; overflow = true; }
+                else sum += entry.SizeBytes;
+            }
+            return new(sum, unknown, overflow);
         }
 
         // Title groups are presentation candidates only, never ownership or edition
