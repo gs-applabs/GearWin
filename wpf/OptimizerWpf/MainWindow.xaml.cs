@@ -896,9 +896,10 @@ public partial class MainWindow : Window
     public void ApplyWindowOpacity()
     {
         var percent = WindowOpacityService.ClampPercent(AppSettingsService.Current.WindowOpacityPercent);
-        if (_borderless) { Opacity = percent / 100.0; return; }
-        if (!WindowOpacityService.Apply(this, percent) && percent < 100)
+        if (_borderless) Opacity = percent / 100.0;
+        else if (!WindowOpacityService.Apply(this, percent) && percent < 100)
             System.Diagnostics.Debug.WriteLine("Window opacity: layered alpha was not confirmed by Windows");
+        SignatureGlassAccent?.RequestRefresh();
     }
 
     private void BtnMinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
