@@ -101,6 +101,34 @@ namespace OptimizerWpf.Services
             game.Launcher == "Steam" && uint.TryParse(game.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             && id > 0 ? $"steam://install/{id}" : null;
 
+        // Match every destructive/repair URI to the selected Steam identity.
+        // Never forward a raw manifest-provided command or cross-app target.
+        internal static string? SteamRecordedAction(GameEntry game, string kind)
+        {
+            if (game.Launcher != "Steam" || !uint.TryParse(game.Id, NumberStyles.None,
+                CultureInfo.InvariantCulture, out var id) || id == 0) return null;
+            var (expected, recorded) = kind switch
+            {
+                "play" => ($"steam://rungameid/{id}", game.LaunchTarget),
+                "verify" => ($"steam://validate/{id}", game.VerifyTarget),
+                "uninstall" => ($"steam://uninstall/{id}", game.UninstallTarget),
+                _ => ((string?)null, (string?)null)
+            };
+            return expected != null && string.Equals(expected, recorded, StringComparison.Ordinal) ? expected : null;
+        }
+
+        internal static bool CanOpenGameFolder(GameEntry game)
+        {
+            if (FavoriteKey(game) == null || !IsLocalDrivePath(game.InstallDir)) return false;
+            try
+            {
+                var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(game.InstallDir));
+                return !string.Equals(full, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full)!),
+                    StringComparison.OrdinalIgnoreCase) && MaintenancePaths.IsOrdinaryLocalPath(full) && Directory.Exists(full);
+            }
+            catch { return false; }
+        }
+
         // Client handoff only; no ownership, transfer or installation result.
         // Fixed Program Files candidates avoid executing registry-provided commands.
         internal static IReadOnlyList<string> ProviderClientCandidates(string provider, string programFiles, string programFilesX86)
@@ -235,13 +263,19 @@ namespace OptimizerWpf.Services
             {
                 var cache = Path.Combine(root, "appcache", "librarycache");
                 if (!MaintenancePaths.IsOrdinaryLocalPath(cache)) return null;
-                bool Safe(string p) => MaintenancePaths.IsWithin(cache, p) &&
-                    MaintenancePaths.IsOrdinaryLocalPath(p) &&
-                    new FileInfo(p).Length is > 0 and <= 8 * 1024 * 1024;
+                bool Safe(string p)
+                {
+                    try
+                    {
+                        return MaintenancePaths.IsWithin(cache, p) && MaintenancePaths.IsOrdinaryLocalPath(p) &&
+                            File.Exists(p) && new FileInfo(p).Length is > 0 and <= 8 * 1024 * 1024;
+                    }
+                    catch { return false; }
+                }
                 var flat = Path.Combine(cache, entry.Id + "_library_600x900.jpg");
                 if (Safe(flat)) return flat;
                 var app = Path.Combine(cache, entry.Id);
-                if (!MaintenancePaths.IsOrdinaryLocalPath(app)) return null;
+                if (!MaintenancePaths.IsOrdinaryLocalPath(app) || !Directory.Exists(app)) return null;
                 var direct = Path.Combine(app, "library_600x900.jpg");
                 if (Safe(direct)) return direct;
                 foreach (var sub in Directory.EnumerateDirectories(app).Take(32))
@@ -582,7 +616,7 @@ namespace OptimizerWpf.Services
             var vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
             try
             {
-                if (File.Exists(vdf))
+                if (MaintenancePaths.ClassifyLocalPath(vdf) != MaintenancePaths.PathStatus.Missing)
                 {
                     if (ReadBoundedEpicFile(vdf) is string text) libraries.AddRange(ParseSteamLibraryPaths(text, incomplete));
                     else incomplete();
@@ -614,6 +648,10 @@ namespace OptimizerWpf.Services
                     catch { incomplete(); }
                     if (g != null)
                     {
+                        // The manifest remains useful for reinstall/navigation even
+                        // when its directory is unavailable; disclose that coverage gap.
+                        if (!MaintenancePaths.IsOrdinaryLocalPath(g.InstallDir) || !Directory.Exists(g.InstallDir))
+                            incomplete();
                         if (g.Metadata is { } metadata && playtime.TryGetValue(g.Id, out var minutes))
                             g = g with { Metadata = metadata with { PlaytimeMinutes = minutes } };
                         yield return g with { WorkshopItems = ReadWorkshopManifest(lib, g.Id) };
@@ -709,11 +747,14 @@ namespace OptimizerWpf.Services
             var results = old.Where(g => !previewIds.Contains(g.Id)).ToList();
             foreach (var row in states)
             {
-                if (!row.Complete || string.IsNullOrWhiteSpace(row.Directory)) continue;
+                if (!row.Complete) continue;
+                if (string.IsNullOrWhiteSpace(row.Directory)) { incomplete?.Invoke(); continue; }
                 try
                 {
                     if (!IsLocalDrivePath(row.Directory) || !directoryExists(row.Directory)) { incomplete?.Invoke(); continue; }
-                    var full = Path.GetFullPath(row.Directory);
+                    var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(row.Directory));
+                    if (string.Equals(full, Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full)!),
+                        StringComparison.OrdinalIgnoreCase)) { incomplete?.Invoke(); continue; }
                     var prior = old.FirstOrDefault(g => string.Equals(g.Id, row.ArtifactId, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(Path.TrimEndingDirectorySeparator(g.InstallDir), Path.TrimEndingDirectorySeparator(full),
                             StringComparison.OrdinalIgnoreCase));
