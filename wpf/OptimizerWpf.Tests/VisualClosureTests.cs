@@ -105,6 +105,29 @@ public class VisualClosureTests
     }
 
     [Fact]
+    public void HardwareLayoutRetainsUserOrderAndAlwaysLeavesOneVisibleCard()
+    {
+        Assert.Equal(new[] { "disk", "gpu", "cpu", "ram" },
+            HomeView.NormalizeHardwareOrder(new[] { "disk", "unknown", "gpu", "disk" }));
+        Assert.Equal(3, HomeView.NormalizeHardwareHidden(new[] { "cpu", "gpu", "ram", "disk" }).Count);
+        var plan = HomeView.PlanHardwareCards(2, new[] { "disk" },
+            new[] { "disk", "ram", "cpu", "gpu" }, new[] { "gpu" });
+        Assert.Equal(new[] { "disk", "ram", "cpu" }, plan.Select(item => item.Key));
+        Assert.Equal((0, 0, 2), (plan[0].Row, plan[0].Column, plan[0].Span));
+        Assert.Equal((1, 0, 1), (plan[1].Row, plan[1].Column, plan[1].Span));
+        Assert.Equal((1, 1, 1), (plan[2].Row, plan[2].Column, plan[2].Span));
+        var settings = new AppSettings();
+        settings.HardwareWideCards["Windows 11 Settings"] = new() { "disk" };
+        settings.HardwareCardOrder["Windows 11 Settings"] = new() { "disk", "ram" };
+        settings.HardwareHiddenCards["Windows 11 Settings"] = new() { "gpu" };
+        var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+        Assert.Equal(new[] { "disk" }, restored.HardwareWideCards["Windows 11 Settings"]);
+        Assert.Equal(new[] { "disk", "ram" }, restored.HardwareCardOrder["Windows 11 Settings"]);
+        Assert.Equal(new[] { "gpu" }, restored.HardwareHiddenCards["Windows 11 Settings"]);
+        Assert.False(restored.HardwareWideCards.ContainsKey("Windows Classic"));
+    }
+
+    [Fact]
     public void HardwareGridDeclaresAllResponsiveRowsAndColumns()
     {
         var doc = XDocument.Load(Path.Combine(Root(), "Views", "HomeView.xaml"));
