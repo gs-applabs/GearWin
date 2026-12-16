@@ -127,16 +127,38 @@ public class VisualClosureTests
         Assert.False(restored.HardwareWideCards.ContainsKey("Windows Classic"));
     }
 
-    [Fact]
-    public void HardwareGridDeclaresAllResponsiveRowsAndColumns()
+    [Theory]
+    [InlineData("HomeView.xaml", false)]
+    [InlineData("PcManagerHomeView.xaml", true)]
+    public void HardwareGridDeclaresAllResponsiveRowsAndColumns(string fileName, bool hero)
     {
-        var doc = XDocument.Load(Path.Combine(Root(), "Views", "HomeView.xaml"));
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", fileName));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var grid = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "HardwareCardsGrid"));
         Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count());
         Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Count());
-        Assert.Equal(new[] { "CardCpu", "CardRam", "CardDisk", "CardGpu" },
-            grid.Elements().Where(e => e.Name.LocalName == "Border").Select(e => (string?)e.Attribute(x + "Name")).ToArray());
+        var expected = hero ? new[] { "CardCpu", "CardGpu", "CardRam", "CardDisk" }
+            : new[] { "CardCpu", "CardRam", "CardDisk", "CardGpu" };
+        Assert.Equal(expected, grid.Elements().Where(e => e.Name.LocalName == "Border").Select(e => (string?)e.Attribute(x + "Name")).ToArray());
+        Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "BtnHardwareLayout"));
+        Assert.Null(grid.Attribute("SizeChanged")); // one shared controller owns reflow
+        var code = File.ReadAllText(Path.Combine(Root(), "Views", fileName + ".cs"));
+        Assert.Contains("new HardwareDashboardLayout(HardwareCardsGrid, BtnHardwareLayout)", code);
+    }
+
+    [Fact]
+    public void UpdateCardsUseWrappingActionsAndPaletteContrast()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "OptimizationView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var app = Assert.Single(doc.Descendants().Where(e => e.Name.LocalName == "DataTemplate" &&
+            ((string?)e.Attribute("DataType"))?.Contains("WingetUpdateRow", StringComparison.Ordinal) == true));
+        var wrap = Assert.Single(app.Descendants().Where(e => e.Name.LocalName == "WrapPanel"));
+        Assert.Equal("1", (string?)wrap.Attribute("Grid.Row"));
+        Assert.Equal(3, wrap.Elements().Count(e => e.Name.LocalName == "Button"));
+        Assert.Contains(wrap.Elements(), e => (string?)e.Attribute("Style") == "{StaticResource DangerButtonStyle}");
+        Assert.All(doc.Descendants().Where(e => (string?)e.Attribute("Text") == "{Binding SourceBadge}"),
+            e => Assert.Equal("{DynamicResource AccentSurfaceTextBrush}", (string?)e.Attribute("Foreground")));
     }
 
     [Theory]
