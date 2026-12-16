@@ -9,7 +9,10 @@ namespace OptimizerWpf.Services
     public enum SecurityLevel { Good, Warning, Info }
 
     // Label/Detail είναι ήδη μεταφρασμένα κείμενα (το UI δεν χρειάζεται κανένα άλλο mapping).
-    public record SecurityItem(string Key, string Label, SecurityLevel Level, string Detail);
+    public record SecurityItem(string Key, string Label, SecurityLevel Level, string Detail)
+    {
+        public bool EvidenceUnavailable { get; init; }
+    }
 
     // ΝΕΟ (6.1.0) - πίνακας κατάστασης ασφάλειας: ένα σημείο όπου φαίνονται Defender/Antivirus,
     // Firewall, UAC, Secure Boot, TPM, BitLocker και εκκρεμής επανεκκίνηση. Δεν ξαναμετράει ό,τι
@@ -41,23 +44,23 @@ namespace OptimizerWpf.Services
                 var level = def == T("Sys_Disabled") ? SecurityLevel.Warning :
                     def == T("Sys_Enabled") ? SecurityLevel.Good :
                     IsReportedThirdPartyProtection(def, T("Sys_DefenderActiveViaFormat")) ? SecurityLevel.Good : SecurityLevel.Info;
-                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), level, def));
+                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), level, def) { EvidenceUnavailable = level == SecurityLevel.Info });
             }
             else
-                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Info, T("Sec_Unknown")));
+                list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Info, T("Sec_Unknown")) { EvidenceUnavailable = true });
 
             list.Add(firewallAllOn switch
             {
                 true => new SecurityItem("Firewall", T("Sec_Firewall"), SecurityLevel.Good, T("Sec_On")),
                 false => new SecurityItem("Firewall", T("Sec_Firewall"), SecurityLevel.Warning, T("Sec_FirewallOff")),
-                _ => new SecurityItem("Firewall", T("Sec_Firewall"), SecurityLevel.Info, T("Sec_Unknown")),
+                _ => new SecurityItem("Firewall", T("Sec_Firewall"), SecurityLevel.Info, T("Sec_Unknown")) { EvidenceUnavailable = true },
             });
 
             list.Add(uacOn switch
             {
                 true => new SecurityItem("Uac", "UAC", SecurityLevel.Good, T("Sec_On")),
                 false => new SecurityItem("Uac", "UAC", SecurityLevel.Warning, T("Sec_UacOff")),
-                _ => new SecurityItem("Uac", "UAC", SecurityLevel.Info, T("Sec_Unknown")),
+                _ => new SecurityItem("Uac", "UAC", SecurityLevel.Info, T("Sec_Unknown")) { EvidenceUnavailable = true },
             });
 
             // The older OsInfo bool collapses missing registry evidence into false.
@@ -65,20 +68,26 @@ namespace OptimizerWpf.Services
             var boot = verifiedSecureBoot ?? (os?.SecureBoot == true ? true : (bool?)null);
             list.Add(new SecurityItem("SecureBoot", "Secure Boot",
                 boot == true ? SecurityLevel.Good : boot == false ? SecurityLevel.Warning : SecurityLevel.Info,
-                T(boot == true ? "Sec_On" : boot == false ? "Sec_Off" : "Sec_Unknown")));
+                T(boot == true ? "Sec_On" : boot == false ? "Sec_Off" : "Sec_Unknown")) { EvidenceUnavailable = boot == null });
 
             list.Add(new SecurityItem("Tpm", "TPM", SecurityLevel.Info,
-                string.IsNullOrWhiteSpace(tpmStatus) ? T("Sec_Unknown") : tpmStatus));
+                string.IsNullOrWhiteSpace(tpmStatus) ? T("Sec_Unknown") : tpmStatus)
+                { EvidenceUnavailable = string.IsNullOrWhiteSpace(tpmStatus) || tpmStatus == T("Sec_Unknown") });
 
             list.Add(new SecurityItem("BitLocker", "BitLocker", SecurityLevel.Info,
-                string.IsNullOrWhiteSpace(os?.BitLocker) ? T("Sec_Unknown") : os.BitLocker));
+                string.IsNullOrWhiteSpace(os?.BitLocker) ? T("Sec_Unknown") : os.BitLocker)
+                { EvidenceUnavailable = string.IsNullOrWhiteSpace(os?.BitLocker) || os?.BitLocker == T("Sec_Unknown") });
 
             if (os != null)
                 list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), os.PendingReboot ? SecurityLevel.Warning : SecurityLevel.Good,
                     os.PendingReboot ? T("Sec_Yes") : T("Sec_No")));
+            else list.Add(new SecurityItem("Reboot", T("Sec_PendingReboot"), SecurityLevel.Info, T("Sec_Unknown")) { EvidenceUnavailable = true });
 
             return list;
         }
+
+        internal static bool IsIncomplete(IReadOnlyList<SecurityItem> items) =>
+            items.Count == 0 || items.Any(item => item.EvidenceUnavailable);
 
         internal static bool IsReportedThirdPartyProtection(string value, string format)
         {
@@ -150,7 +159,7 @@ namespace OptimizerWpf.Services
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
-                return key?.GetValue("EnableLUA") is int v ? v == 1 : null;
+                return key?.GetValue("EnableLUA") switch { int v when v == 1 => true, int v when v == 0 => false, _ => null };
             }
             catch { return null; }
         }
