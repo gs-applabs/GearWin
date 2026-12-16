@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:tr="clr-namespace:OptimizerWpf"
+        xmlns:views="clr-namespace:OptimizerWpf.Views"
         mc:Ignorable="d"
         Title="GearWin - Complete PC Care" SizeToContent="Height" Width="230" MinHeight="150"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
@@ -16,7 +17,7 @@
          (CPU/RAM/Δίκτυο) - AllowsTransparency="True" εδώ (σε αντίθεση με το tray popup) ώστε η
          στρογγυλεμένη γωνία του Border να μην αφήνει τετράγωνες γκρι γωνίες ορατές πίσω της, αφού αυτό
          το παράθυρο μένει μόνιμα στην επιφάνεια εργασίας (όχι στιγμιαίο popup). -->
-    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="10"
+    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}"
             MouseLeftButtonDown="Border_MouseLeftButtonDown">
         <Grid Margin="14">
             <Grid.RowDefinitions>
@@ -71,9 +72,12 @@
                 <TextBlock Grid.Column="1" x:Name="TxtGpuVoltage" Text="--" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
             </Grid>
             <Grid Grid.Row="6" x:Name="RowFps" Margin="0,0,0,8" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="FPS" Foreground="{DynamicResource SubTextBrush}"/>
-                <TextBlock Grid.Column="1" x:Name="TxtFps" Text="--" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Text="DXGI Present/s" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}" ToolTip="{tr:Tr Visual_PresentHistory}"/>
+                <TextBlock Grid.Column="1" x:Name="TxtFps" Text="--" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{tr:Tr Visual_PresentHistory}"/>
+                <views:HardwareSparkline x:Name="TrendPresentRate" Grid.Row="1" Grid.ColumnSpan="2" Height="30" IsEventRate="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="{tr:Tr Visual_PresentHistory}" AutomationProperties.Name="{tr:Tr Visual_PresentHistory}" SnapsToDevicePixels="True"/>
+                <TextBlock x:Name="TxtPresentScale" Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource SubTextStyle}" FontSize="10" HorizontalAlignment="Right" Text="0–60/s"/>
             </Grid>
             <TextBlock Grid.Row="7" x:Name="TxtGameName" Visibility="Collapsed" TextTrimming="CharacterEllipsis"
                        FontSize="10.5" Foreground="{DynamicResource SubTextBrush}" Margin="0,2,0,0"/>
