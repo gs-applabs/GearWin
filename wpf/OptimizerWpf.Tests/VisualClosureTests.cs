@@ -189,6 +189,36 @@ public class VisualClosureTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, true, false, false, true, false, true)]
+    [InlineData(false, true, true, false, false, true, false, false)]
+    [InlineData(true, false, true, false, false, true, false, false)]
+    [InlineData(true, true, false, false, false, true, false, false)]
+    [InlineData(true, true, true, true, false, true, false, false)]
+    [InlineData(true, true, true, false, true, true, false, false)]
+    [InlineData(true, true, true, false, false, false, false, false)]
+    [InlineData(true, true, true, false, false, true, true, false)]
+    public void SignatureGlassNativeAdmissionRequiresAnIndependentCompatibleSurface(
+        bool enabled, bool windows11, bool x64, bool layered, bool highContrast,
+        bool active, bool lowTier, bool expected) =>
+        Assert.Equal(expected, SignatureGlassSurface.NativeAllowed(enabled, windows11, x64, layered,
+            highContrast, active, lowTier));
+
+    [Fact]
+    public void SignatureGlassIsOptInAndHasItsOwnShellRow()
+    {
+        Assert.False(new AppSettings().SignatureGlassEnabled);
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var doc = XDocument.Load(Path.Combine(Root(), "MainWindow.xaml"));
+        var glass = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "SignatureGlassAccent"));
+        var content = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "ContentRow"));
+        Assert.Equal("Collapsed", (string?)glass.Attribute("Visibility"));
+        Assert.NotEqual((string?)content.Attribute("Grid.Row"), (string?)glass.Attribute("Grid.Row"));
+        Assert.Equal(glass.Parent, content.Parent);
+        var appearance = XDocument.Load(Path.Combine(Root(), "Views", "AppearanceSettingsWindow.xaml"));
+        Assert.Single(appearance.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "ChkSignatureGlass"));
+    }
+
     [Fact]
     public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
     {
