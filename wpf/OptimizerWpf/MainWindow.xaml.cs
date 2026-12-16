@@ -490,6 +490,7 @@ public partial class MainWindow : Window
         // non-hero skins, without rebuilding telemetry or starting another scan.
         if (ContentHost.Content is UserControl home)
             (home.FindName("SkinActions") as SkinQuickActions)?.Refresh();
+        if (ContentHost.Content is HomeView dashboard) dashboard.RefreshHardwareLayout();
         SyncRailSelection();
     }
 
