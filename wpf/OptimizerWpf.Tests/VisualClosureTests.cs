@@ -94,6 +94,34 @@ public class VisualClosureTests
             grid.Elements().Where(e => e.Name.LocalName == "Border").Select(e => (string?)e.Attribute(x + "Name")).ToArray());
     }
 
+    [Theory]
+    [InlineData(25L, 100d, 0.25)]
+    [InlineData(1L, 1000d, 0.001)]
+    [InlineData(0L, 100d, 0)]
+    [InlineData(-1L, 100d, 0)]
+    [InlineData(101L, 100d, 0)]
+    [InlineData(1L, 0d, 0)]
+    public void StorageMapUsesExactDisplayedByteShares(long bytes, double total, double expected) =>
+        Assert.Equal(expected, DiskDrilldownWindow.DisplayedShare(bytes, total), 9);
+
+    [Fact]
+    public void StorageMapTextRemainsReadableAcrossAllThemeVariants()
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        foreach (bool dark in new[] { false, true })
+        {
+            var palette = pair.Get(dark);
+            for (int i = 0; i < 4; i++)
+            {
+                var fill = DiskDrilldownWindow.MapFill(palette.CardBg, palette.Accent, i);
+                var foreground = OpsisThemeBridge.ReadableText(palette.Text, fill);
+                Assert.Equal(255, fill.A);
+                Assert.True(OpsisThemeBridge.ContrastRatio(foreground, fill) >= 4.5,
+                    pair.DisplayName + "/" + dark + "/" + i);
+            }
+        }
+    }
+
     [Fact]
     public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
     {
