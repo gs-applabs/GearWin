@@ -73,10 +73,11 @@
 <ItemsControl x:Name="ListWingetUpdates">
                                 <ItemsControl.Resources>
                                     <DataTemplate DataType="{x:Type views:WingetUpdateRow}">
-                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="10">
                                             <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Update.Name}" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding Update.Id}">
                                                         <Run Text="{Binding Update.Name, Mode=OneWay}"/>
@@ -97,13 +98,14 @@
                                                 </StackPanel>
                                                 <!-- ΝΕΟ - roadmap "winget pin" - μόνο για πακέτα με πηγή winget (το "winget pin"
                                                      δεν έχει νόημα/δεν λειτουργεί για msstore/pip/npm/κ.λπ. πηγές). -->
-                                                <Button views:HeaderGlyphIcon.ActionKind="Lock" Grid.Column="4" Click="BtnIgnoreUpdate_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                <WrapPanel Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                                <Button views:HeaderGlyphIcon.ActionKind="Lock" Click="BtnIgnoreUpdate_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,6"
                                                         Padding="16,4" Content="{tr:Tr Opt_IgnoreButton}" Style="{StaticResource FlatButtonStyle}"
                                                         AutomationProperties.Name="{tr:Tr Opt_IgnoreButton}" Visibility="{Binding ShowAppActions, Converter={StaticResource BoolToVisUpd}}"/>
-                                                <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Click="BtnUninstallApp_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,0"
-                                                        Padding="16,4" Content="{tr:Tr Opt_UninstallButton}" Style="{StaticResource FlatButtonStyle}"
+                                                <Button views:HeaderGlyphIcon.ActionKind="Trash" Click="BtnUninstallApp_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,6"
+                                                        Padding="16,4" Content="{tr:Tr Opt_UninstallButton}" Style="{StaticResource DangerButtonStyle}"
                                                         AutomationProperties.Name="{tr:Tr Opt_UninstallButton}" Visibility="{Binding ShowAppActions, Converter={StaticResource BoolToVisUpd}}"/>
-                                                <Button Grid.Column="2" Click="BtnPinWingetApp_Click" Tag="{Binding}" VerticalAlignment="Center"
+                                                <Button Click="BtnPinWingetApp_Click" Tag="{Binding}" VerticalAlignment="Center" Margin="6,0,0,6"
                                                         Padding="16,4" Content="{tr:Tr Opt_PinAppButton}"
                                                         AutomationProperties.Name="{tr:Tr Opt_PinAppButton}">
                                                     <Button.Style>
@@ -121,6 +123,7 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
+                                                </WrapPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -132,21 +135,22 @@
                                         </StackPanel>
                                     </DataTemplate>
                                     <DataTemplate DataType="{x:Type views:UnifiedDriverRow}">
-                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="10">
                                             <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="{Binding CanSelect, Converter={StaticResource BoolToVisUpd}}"/>
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" AutomationProperties.Name="{Binding Title}" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="{Binding CanSelect, Converter={StaticResource BoolToVisUpd}}"/>
                                                 <StackPanel Grid.Column="1">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="3" Padding="6,1" Margin="0,0,8,0">
-                                                            <TextBlock Text="{Binding SourceBadge}" FontSize="11" Foreground="White"/>
+                                                    <WrapPanel>
+                                                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Padding="6,1" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding SourceBadge}" FontSize="11" Foreground="{DynamicResource AccentSurfaceTextBrush}"/>
                                                         </Border>
                                                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding SubText}" Style="{StaticResource SubTextStyle}"/>
+                                                    </WrapPanel>
+                                                    <TextBlock Text="{Binding SubText}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                 </StackPanel>
-                                                <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="2" Content="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
-                                                        Click="BtnInstallDriver_Click" Tag="{Binding}" Margin="10,0,0,0"/>
+                                                <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" Content="{Binding ActionLabel}" AutomationProperties.Name="{Binding ActionLabel}" Style="{StaticResource FlatButtonStyle}" VerticalAlignment="Center"
+                                                        Click="BtnInstallDriver_Click" Tag="{Binding}" Margin="0,6,0,0"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -243,7 +247,7 @@
                             <ItemsControl x:Name="ListDriverUpdates">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -251,8 +255,8 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Grid.Column="0">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="3" Padding="6,1" Margin="0,0,8,0">
-                                                            <TextBlock Text="{Binding SourceBadge}" FontSize="11" Foreground="White"/>
+                                                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Padding="6,1" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding SourceBadge}" FontSize="11" Foreground="{DynamicResource AccentSurfaceTextBrush}"/>
                                                         </Border>
                                                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                     </StackPanel>
@@ -303,7 +307,7 @@
                             <ItemsControl x:Name="ListDriverStore">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="{DynamicResource AppCornerRadius}" Margin="4" Padding="10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
