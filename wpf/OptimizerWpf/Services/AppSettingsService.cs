@@ -97,6 +97,8 @@ namespace OptimizerWpf.Services
         public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> SkinQuickActionHidden { get; set; } = new();
         public System.Collections.Generic.Dictionary<string, bool> SkinQuickActionCompact { get; set; } = new();
         public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareWideCards { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareCardOrder { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareHiddenCards { get; set; } = new();
         // Game identities are provider-scoped, not localized tweak labels.
         public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
         public bool GameLibraryGrid { get; set; }
