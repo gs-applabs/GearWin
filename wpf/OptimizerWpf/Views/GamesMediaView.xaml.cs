@@ -434,6 +434,35 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
 
+        private async void BtnExportGameInventory_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || _gameScanInFlight || s_gamesCache == null) return;
+            var picker = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = "GearWin-Game-Inventory.json", Filter = "JSON (*.json)|*.json",
+                DefaultExt = ".json", AddExtension = true, OverwritePrompt = true
+            };
+            if (picker.ShowDialog() != true || !IsLoaded) return;
+            var games = _allGames.ToArray();
+            var incomplete = _incompleteProviders.ToArray();
+            var ct = _lifetime.Token;
+            using var busy = StatusService.BeginKeyScope("Games_ExportInventory");
+            button.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => GameLibraryExport.Save(picker.FileName, games, incomplete, ct), ct);
+                busy.EndKey("Games_InventoryExported");
+                if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Games_InventoryExported"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { button.IsEnabled = true; }
+        }
+
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
         private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
