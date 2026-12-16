@@ -160,6 +160,7 @@ public sealed class SignatureGlassSurface : Grid
                 _native = SignatureGlassPaneHost.Create();
                 _native.Loaded += NativeLoaded;
                 _native.SizeChanged += NativeSizeChanged;
+                _native.PositionChanged += RequestRefresh;
                 Children.Add(_native);
             }
             var result = _native.TryRender(theme.Accent, theme.CardBg);
@@ -197,6 +198,7 @@ public sealed class SignatureGlassSurface : Grid
         _native = null;
         native.Loaded -= NativeLoaded;
         native.SizeChanged -= NativeSizeChanged;
+        native.PositionChanged -= RequestRefresh;
         // Dispose the pane/device before WPF removes its dedicated child HWND.
         try { native.Dispose(); }
         finally { Children.Remove(native); }
@@ -213,6 +215,13 @@ internal static class SignatureGlassPackage
         ("Opsis.UI.Composition.dll", "528E366C00FF84BF0FCCF9F0DDAD85170B17233421CE0ECFC01502497CBD8889"),
         ("Opsis.UI.Composition.Native.dll", "E3C4274BBDC48F5E1DBBBB5B1DAA16FD9A9269323DAFDB80BE95CC1173E90490")
     };
+
+    internal static bool MatchesLoadedAssembly(System.Reflection.Assembly assembly, string name)
+    {
+        if (string.IsNullOrEmpty(assembly.Location)) return false;
+        return string.Equals(Path.GetFullPath(assembly.Location),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, name)), StringComparison.OrdinalIgnoreCase) && Verify();
+    }
 
     // Verify actual deployed bytes before crossing the non-inlined native-host factory.
     internal static bool Verify()
@@ -236,6 +245,8 @@ internal sealed class SignatureGlassPaneHost : HwndHost
     private IntPtr _child;
     private CompositionGlassRenderer? _renderer;
     private CompositionGlassPane? _pane;
+    private bool _reservedTargetUnavailable;
+    internal event Action? PositionChanged;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SignatureGlassPaneHost Create() => new();
@@ -259,8 +270,21 @@ internal sealed class SignatureGlassPaneHost : HwndHost
         _child = CreateWindowEx(0x00200000 | 0x00000020, "STATIC", "",
             0x40000000 | 0x10000000 | 0x04000000, 0, 0, 1, 1,
             hwndParent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        if (_child == IntPtr.Zero)
+        {
+            _reservedTargetUnavailable = true;
+            // Return a valid ordinary child to WPF and let the owner retire it.
+            _child = CreateWindowEx(0, "STATIC", "", 0x40000000 | 0x04000000,
+                0, 0, 1, 1, hwndParent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        }
         if (_child == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         return new HandleRef(this, _child);
+    }
+
+    protected override void OnWindowPositionChanged(Rect rcBoundingBox)
+    {
+        base.OnWindowPositionChanged(rcBoundingBox);
+        PositionChanged?.Invoke();
     }
 
     protected override void DestroyWindowCore(HandleRef hwnd)
@@ -275,12 +299,16 @@ internal sealed class SignatureGlassPaneHost : HwndHost
 
     internal NativeRenderResult TryRender(Color accent, Color surface)
     {
+        if (_reservedTargetUnavailable) return NativeRenderResult.Failed;
         if (_child == IntPtr.Zero || !GetClientRect(_child, out var rect) || rect.Right <= 1 || rect.Bottom <= 1)
             return NativeRenderResult.Pending;
         if (rect.Right > 4096 || rect.Bottom > 4096 || (long)rect.Right * rect.Bottom > 8388608)
             return NativeRenderResult.Failed;
         if (_renderer == null)
         {
+            if (!SignatureGlassPackage.MatchesLoadedAssembly(typeof(CompositionGlassRenderer).Assembly, "Opsis.UI.Composition.dll") ||
+                !SignatureGlassPackage.MatchesLoadedAssembly(System.Reflection.Assembly.Load("Opsis.UI"), "Opsis.UI.dll"))
+                return NativeRenderResult.Failed;
             _renderer = new CompositionGlassRenderer(allowSoftware: false);
             if (!_renderer.IsReady || !_renderer.IsHardwareAccelerated) return NativeRenderResult.Failed;
             _pane = _renderer.Attach(_child);
