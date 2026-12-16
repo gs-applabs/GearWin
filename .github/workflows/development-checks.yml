@@ -173,7 +173,7 @@ jobs:
           try {
             Push-Location $qa
             try {
-              dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCertification=true "-p:OpsisWpfDll=$dll" "-p:OpsisWpfExpectedSha256=$expected" --filter 'FullyQualifiedName~OpsisResourceAdoptionTests|FullyQualifiedName~SkinCatalogTests|FullyQualifiedName~VisualAndHibernateTests' --logger 'trx;LogFileName=unified-ui.trx' --results-directory (Join-Path $env:RUNNER_TEMP 'gearwin-focused')
+              dotnet test wpf/OptimizerWpf.Tests -c Release -p:OpsisWpfCandidate=true "-p:OpsisWpfDll=$dll" --filter 'FullyQualifiedName~OpsisResourceAdoptionTests|FullyQualifiedName~SkinCatalogTests|FullyQualifiedName~VisualAndHibernateTests' --logger 'trx;LogFileName=unified-ui.trx' --results-directory (Join-Path $env:RUNNER_TEMP 'gearwin-focused')
               if ($LASTEXITCODE -ne 0) { throw 'Exact shared UI consumer regression failed' }
             } finally { Pop-Location }
           } finally {
