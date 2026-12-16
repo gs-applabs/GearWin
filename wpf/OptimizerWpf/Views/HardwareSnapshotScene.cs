@@ -15,7 +15,7 @@ namespace OptimizerWpf.Views;
 internal sealed class HardwareSnapshotScene : StackPanel
 {
     private readonly DeviceSummary _snapshot;
-    private readonly IReadOnlyList<GpuLiveReading>? _gpuReadings;
+    private IReadOnlyList<GpuLiveReading>? _gpuReadings;
     private System.Windows.Threading.DispatcherOperation? _queuedRefresh;
     private bool _subscribed;
     private int _selected = -1;
@@ -23,6 +23,12 @@ internal sealed class HardwareSnapshotScene : StackPanel
     private readonly List<RadioButton> _selectors = new();
     private IReadOnlyList<HardwareSceneItem> _items = Array.Empty<HardwareSceneItem>();
     internal int SelectedComponent => _selected;
+    internal bool IsSnapshot(DeviceSummary snapshot) => ReferenceEquals(_snapshot, snapshot);
+    internal void UpdateReadings(IReadOnlyList<GpuLiveReading>? readings)
+    {
+        _gpuReadings = readings;
+        QueueRefresh();
+    }
 
     internal HardwareSnapshotScene(DeviceSummary snapshot, IReadOnlyList<GpuLiveReading>? gpuReadings = null)
     {
@@ -136,6 +142,13 @@ internal sealed class HardwareSnapshotScene : StackPanel
                 System.Diagnostics.Trace.TraceWarning("Hardware scene fallback: " + ex.GetType().Name);
             }
         }
+        var scope = new TextBlock
+        {
+            Text = LanguageService.T("Visual_HardwareScope"), TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 8)
+        };
+        scope.SetResourceReference(TextBlock.ForegroundProperty, "CardTitleTextBrush");
+        Children.Add(scope);
         for (int i = 0; i < items.Count; i++)
         {
             var item = items[i];
