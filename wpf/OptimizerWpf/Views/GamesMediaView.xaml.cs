@@ -233,8 +233,8 @@ namespace OptimizerWpf.Views
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool UpdatePending => Entry.UpdatePending;
         public bool CanLaunch => !string.IsNullOrEmpty(Entry.LaunchTarget);
-        public bool CanVerify => Entry.VerifyTarget != null;
-        public bool CanUninstall => Entry.UninstallTarget != null;
+        public bool CanVerify => GameLibraryService.SteamRecordedAction(Entry, "verify") != null;
+        public bool CanUninstall => GameLibraryService.SteamRecordedAction(Entry, "uninstall") != null;
     }
 
     public sealed class GameProviderGroupVm : System.ComponentModel.INotifyPropertyChanged
@@ -689,15 +689,29 @@ namespace OptimizerWpf.Views
 
         private static void OpenUri(string target)
         {
-            if (!OptimizerWpf.Services.ShellLauncher.Open(target))
+            if (OptimizerWpf.Services.ShellLauncher.Open(target))
+                StatusService.ReportKey("Visual_GameHandoff");
+            else
+            {
+                StatusService.ReportKey("Shell_OpenFailed");
                 ThemedMessageBox.Show(LanguageService.T("Shell_OpenFailed") + "\n" + target, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnLaunchGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: GameRowVm row } || row.Entry.LaunchTarget is not { } target) return;
-            // Revalidate local registry-derived targets at click time.
-            if (row.Entry.Launcher is "GOG" or "Ubisoft")
+            // Revalidate Steam identity and local registry-derived targets at click time.
+            if (row.Entry.Launcher == "Steam")
+            {
+                if (GameLibraryService.SteamRecordedAction(row.Entry, "play") is not string safeTarget)
+                {
+                    StatusService.ReportKey("Adv_OpNotConfirmed");
+                    return;
+                }
+                target = safeTarget;
+            }
+            else if (row.Entry.Launcher is "GOG" or "Ubisoft")
             {
                 var verified = GameLibraryService.ParseRegistryGame(row.Entry.Launcher, row.Entry.Id,
                     row.Entry.InstallDir, row.Entry.Name, target, row.Entry.Metadata?.Version,
@@ -737,12 +751,15 @@ namespace OptimizerWpf.Views
 
         private void BtnGameFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { Tag: GameRowVm row } && Directory.Exists(row.Entry.InstallDir)) OpenUri(row.Entry.InstallDir);
+            if (sender is not Button { Tag: GameRowVm row }) return;
+            if (GameLibraryService.CanOpenGameFolder(row.Entry)) OpenUri(row.Entry.InstallDir);
+            else StatusService.ReportKey("Drill_FolderUnavailable");
         }
 
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+            if (sender is Button { Tag: GameRowVm row } &&
+                GameLibraryService.SteamRecordedAction(row.Entry, "verify") is string uri) OpenUri(uri);
         }
 
         private void BtnOpenModHost_Click(object sender, RoutedEventArgs e)
@@ -869,7 +886,8 @@ namespace OptimizerWpf.Views
 
         private void BtnUninstallGame_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: GameRowVm row } || row.Entry.UninstallTarget is not { } uri) return;
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.SteamRecordedAction(row.Entry, "uninstall") is not string uri) return;
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Games_UninstallConfirm"), $"{row.Entry.Name} · {row.Entry.Launcher}"), "GearWin",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             OpenUri(uri); // το Steam ζητά το δικό του επιβεβαιωτικό παράθυρο
