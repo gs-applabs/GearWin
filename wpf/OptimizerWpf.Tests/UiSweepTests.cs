@@ -397,11 +397,22 @@ namespace OptimizerWpf.Tests
                     {
                         sceneHost.Show();
                         Pump(150);
-                        var textRows = scene.Children.OfType<TextBlock>().ToArray();
+                        var selectors = scene.Children.OfType<RadioButton>().ToArray();
                         var expected3D = HardwareSnapshotScene.CanRender3D(RenderCapability.Tier >> 16, SystemParameters.HighContrast);
-                        if (textRows.Length != 4 || !textRows.Any(t => t.Text.Contains("Fixture CPU", StringComparison.Ordinal)) ||
-                            textRows.Any(t => System.Windows.Automation.AutomationProperties.GetName(t) != t.Text))
+                        if (selectors.Length != 4 || !selectors.Any(t => t.Content is TextBlock line && line.Text.Contains("Fixture CPU", StringComparison.Ordinal)) ||
+                            selectors.Any(t => t.Content is not TextBlock line || System.Windows.Automation.AutomationProperties.GetName(t) != line.Text))
                             failures.Add($"{where}: accessible inventory missing");
+                        if (selectors.Length == 4)
+                        {
+                            selectors[0].IsChecked = true;
+                            if (scene.SelectedComponent != 0 || !selectors[0].IsChecked.GetValueOrDefault() ||
+                                selectors[2].IsEnabled || scene.SelectComponent(2))
+                                failures.Add($"{where}: observed selection or unavailable component guard failed");
+                            selectors[1].IsChecked = true;
+                            if (scene.SelectedComponent != 1 || selectors[0].IsChecked.GetValueOrDefault() ||
+                                !selectors[1].IsChecked.GetValueOrDefault())
+                                failures.Add($"{where}: exclusive component selection failed");
+                        }
                         if (scene.Children.OfType<Viewport3D>().Count() != (expected3D ? 1 : 0))
                             failures.Add($"{where}: render-tier fallback mismatch");
                         Save(sceneHost, Path.Combine(output, "hardware-scene-native.png"));
@@ -414,7 +425,7 @@ namespace OptimizerWpf.Tests
                             failures.Add($"{where}: hidden scene retained activity");
                         scene.Visibility = Visibility.Visible;
                         Pump(80);
-                        if (scene.Children.OfType<TextBlock>().Count() != 4 || !scene.HasActiveSubscriptions)
+                        if (scene.Children.OfType<RadioButton>().Count() != 4 || !scene.HasActiveSubscriptions)
                             failures.Add($"{where}: visible scene failed to restore inventory/subscriptions");
                         // Repeated visibility transitions must release the viewport and
                         // preserve exactly one visible scene, not accumulate children.
@@ -432,7 +443,7 @@ namespace OptimizerWpf.Tests
                                     failures.Add($"{where}: cycle {cycle} retained hidden activity");
                                 scene.Visibility = Visibility.Visible;
                                 Pump(20);
-                                if (scene.Children.OfType<TextBlock>().Count() != 4 ||
+                                if (scene.Children.OfType<RadioButton>().Count() != 4 ||
                                     scene.Children.OfType<Viewport3D>().Count() != (expected3D ? 1 : 0))
                                     failures.Add($"{where}: cycle {cycle} did not restore exactly one scene");
                             }
