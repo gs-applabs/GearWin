@@ -68,4 +68,34 @@
     <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" /></GetFileHash>
     <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_CopiedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
   </Target>
+  <!-- Optional native Composition development build. The host uses the
+       producer's renderer on a dedicated HWND, never the main WPF HWND. -->
+  <PropertyGroup Condition="'$(OpsisCompositionCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <OpsisCompositionRequired>true</OpsisCompositionRequired>
+    <DefineConstants>$(DefineConstants);OPSIS_COMPOSITION_CANDIDATE</DefineConstants>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <Reference Include="Opsis.UI"><HintPath>$(OpsisCompositionRoot)/Opsis.UI.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Opsis.UI.Composition"><HintPath>$(OpsisCompositionRoot)/Opsis.UI.Composition.dll</HintPath><Private>true</Private></Reference>
+    <None Include="$(OpsisCompositionRoot)/Opsis.UI.Composition.Native.dll" Link="Opsis.UI.Composition.Native.dll" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <Target Name="AdmitExactOpsisComposition" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <Error Condition="'$(TargetFramework)' != 'net11.0-windows' Or '$(PlatformTarget)' != 'x64'" Text="Composition requires Windows .NET 11 x64."/>
+    <Error Condition="'$(OpsisCompositionRoot)' == ''" Text="Stage the exact Composition artifact with tools/prepare-opsis-composition070.ps1 and supply -p:OpsisCompositionRoot=absolute-path."/>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCoreHash"/></GetFileHash>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.Composition.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionManagedHash"/></GetFileHash>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.Composition.Native.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionNativeHash"/></GetFileHash>
+    <Error Condition="'$(_CompositionCoreHash)' != 'C90451480F85ADCF54A49F7A827D437877AEAA877C407421F1A36BC8371CA2BD' Or '$(_CompositionManagedHash)' != '528E366C00FF84BF0FCCF9F0DDAD85170B17233421CE0ECFC01502497CBD8889' Or '$(_CompositionNativeHash)' != 'E3C4274BBDC48F5E1DBBBB5B1DAA16FD9A9269323DAFDB80BE95CC1173E90490'" Text="Wrong Composition 0.7.0 producer bytes."/>
+  </Target>
+  <Target Name="VerifyExactOpsisCompositionOutput" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <GetFileHash Files="$(TargetDir)Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedCore"/></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Composition.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedManaged"/></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Composition.Native.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedNative"/></GetFileHash>
+    <Error Condition="'$(_CompositionCopiedCore)' != 'C90451480F85ADCF54A49F7A827D437877AEAA877C407421F1A36BC8371CA2BD' Or '$(_CompositionCopiedManaged)' != '528E366C00FF84BF0FCCF9F0DDAD85170B17233421CE0ECFC01502497CBD8889' Or '$(_CompositionCopiedNative)' != 'E3C4274BBDC48F5E1DBBBB5B1DAA16FD9A9269323DAFDB80BE95CC1173E90490'" Text="Composition output differs from the admitted package."/>
+  </Target>
+  <Target Name="RejectUnacceptedOpsisCompositionPublish" BeforeTargets="PrepareForPublish" Condition="'$(MSBuildProjectName)' == 'OptimizerWpf'">
+    <Error Condition="'$(OpsisCompositionCandidate)' == 'true' Or '$(OpsisCompositionRequired)' == 'true'" Text="Native Composition is a development candidate, not an accepted distribution dependency."/>
+    <Error Condition="Exists('$(TargetDir)Opsis.UI.Composition.dll') Or Exists('$(TargetDir)Opsis.UI.Composition.Native.dll')" Text="Clean stale Composition development artifacts before packaging."/>
+  </Target>
 </Project>
