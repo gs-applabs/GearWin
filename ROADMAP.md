@@ -1,5 +1,14 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## R4 CODE-FIRST CLAUDE HANDOFF — 2026-12-16
+
+- Owner directive: implementation first, Claude independent verification afterwards. No new certification intentionally started, no release, no master merge. Exact changed-code head [589eb938](https://github.com/gs-applabs/GearWin/commit/589eb938dc8fbb03247a6871582e59a042307078), 35 commits / 27 changed files relative to d8623de3. [Full source handoff](docs/GEARWIN-7.5-CLAUDE-SOURCE-HANDOFF.md) at 5d7ffda1. New source changes remain untested.
+- Dashboard four hardware cards now have per-theme size/order/hide/restore/reset with accessible layout menu, normalized persistence, rollback on settings failure, original telemetry bindings. Common finite animation lifecycle covers navigation/rail/strip/notification/gauges, reduced motion and high contrast. Added authored regression fixtures.
+- OPSIS.UI WPF QA now uses exact producer artifact 16927137786/run 49641265976 with outer and inner SHA256, manifest, product version and ABI verification in existing development lane; cross-repository access and artifact extraction require independent execution. Historical vendored 0.6.1 and production publication guard retained, no false 0.7.0 repin.
+- Reconciled the 9 unique Claude-side commits at 752726b6 selectively across owned status outcomes, safe DNS topology/diagnostic, task export defaults, protected scheduled logs, finite widget position settings and three test files; preserved newer UX branch work and both branches. Native DNS uncertainty still fail-closed. No new CI, no physical operations.
+- Remaining actual source/dependency work: production OPSIS.UI/DirectComposition/Glass, verified R7 intro/splash assets (not present in repository), remaining module-level UX gaps and cross-app updater/compatibility assessment; physical mapping and final verification separate. Historical 43/56 and 43/98 remain verified counters, not current source percentages. Do not mark the entire GearWin code complete or release-ready from this session.
+
+
 ## R4 VISUAL GIGA 15–16 — interactive hardware and storage presentation (2026-12-16)
 
 - Base 5c7b301c on the existing UX lane; no master, release, version or producer WPF pin changes. Exact GIGA 13–14 CI [49641921733](https://github.com/gs-applabs/GearWin/actions/runs/49641921733): Windows 2022 and 2025 native visual matrices passed; desktop 2793/2794 (native DNS registry evidence only), migration 117/117; exact shared UI subset 65/66 (runtime now correctly requires product file version 0.7.0.0, vendored QA DLL remains 0.6.1.0). Overall workflow failed, not a release certificate.
