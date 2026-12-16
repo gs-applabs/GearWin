@@ -286,7 +286,9 @@ namespace OptimizerWpf.Views
         private async void ToggleFirewallRule_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not ToggleButton { Tag: FirewallRuleRow row }) return;
-            var ok = await NetworkService.SetFirewallRuleEnabledAsync(row.Rule.Name, row.IsEnabled);
+            var wantEnabled = row.IsEnabled;
+            var ok = await StatusService.RunOwnedAsync("Core_NetworkChange",
+                () => NetworkService.SetFirewallRuleEnabledAsync(row.Rule.Name, wantEnabled), "Net_ChangeFailed");
             if (!ok)
             {
                 row.IsEnabled = !row.IsEnabled; // η αλλαγή ΑΠΕΤΥΧΕ — ο διακόπτης δεν πρέπει να δείχνει κατάσταση που δεν εφαρμόστηκε
