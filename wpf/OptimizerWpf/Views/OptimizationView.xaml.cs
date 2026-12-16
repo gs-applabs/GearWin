@@ -1094,9 +1094,18 @@ namespace OptimizerWpf.Views
 
         private async void BtnPinWingetApp_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: WingetUpdateRow row } || row.Update.ReviewOnly) return;
-            var ok = await WingetService.PinAsync(row.Update.Id);
-            if (ok) row.IsPinned = true;
+            if (sender is not Button { Tag: WingetUpdateRow row } button || row.Update.ReviewOnly || row.IsPinned ||
+                !string.Equals(row.Update.Source, "winget", StringComparison.OrdinalIgnoreCase)) return;
+            button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Opt_PinAppButton");
+            try
+            {
+                var ok = await WingetService.PinAsync(row.Update.Id);
+                if (ok) row.IsPinned = true;
+                activity.EndKey(ok ? "Adv_Completed" : "Adv_OpNotConfirmed");
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
+            finally { button.ClearValue(UIElement.IsEnabledProperty); }
         }
 
         // ΝΕΟ - roadmap "winget export/import" - βλ. σχόλιο στο XAML/WingetService.ExportAsync.
