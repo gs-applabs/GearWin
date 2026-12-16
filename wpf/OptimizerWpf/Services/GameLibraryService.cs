@@ -373,7 +373,9 @@ namespace OptimizerWpf.Services
 
         // internal (όχι private) - το QuickCleanService το ξαναχρησιμοποιεί για τον φάκελο
         // Steam\appcache\httpcache (καθαρισμός cache launcher) αντί να ξαναμαντέψει τη διαδρομή.
-        internal static string? SteamRoot(Action? incomplete = null)
+        internal static string? SteamRoot() => SteamRoot(null);
+
+        private static string? SteamRoot(Action? incomplete)
         {
             try
             {
@@ -654,12 +656,20 @@ namespace OptimizerWpf.Services
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Epic Games\EpicGamesLauncher");
                 if (key?.GetValue("AppDataPath") is string root &&
                     Path.IsPathFullyQualified(root) && MaintenancePaths.IsOrdinaryLocalPath(root))
-                    preview = ReadBoundedEpicFile(Path.Combine(root, "installations.jsonl"));
+                {
+                    var candidate = Path.Combine(root, "installations.jsonl");
+                    preview = ReadBoundedEpicFile(candidate);
+                    if (preview == null && File.Exists(candidate)) incomplete();
+                }
             }
             catch { incomplete(); }
             var previewPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "com.epicgames.eglv2", "installations.jsonl");
-            preview ??= ReadBoundedEpicFile(previewPath);
+            if (preview == null)
+            {
+                preview = ReadBoundedEpicFile(previewPath);
+                if (preview == null && File.Exists(previewPath)) incomplete();
+            }
             return MergeEpicInstallations(legacy, preview == null ? Array.Empty<EpicPreviewRow>() :
                 ParseEpicPreview(preview), path => MaintenancePaths.IsOrdinaryLocalPath(path) && Directory.Exists(path));
         }
@@ -701,7 +711,9 @@ namespace OptimizerWpf.Services
                     using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
                     using var games = baseKey.OpenSubKey(@"SOFTWARE\EA Games");
                     if (games == null) continue;
-                    foreach (var id in games.GetSubKeyNames().Take(10000))
+                    var ids = games.GetSubKeyNames();
+                    if (ids.Length > 10000) incomplete();
+                    foreach (var id in ids.Take(10000))
                     {
                         try
                         {
@@ -784,7 +796,9 @@ namespace OptimizerWpf.Services
                     using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
                     using var games = root.OpenSubKey(registryPath);
                     if (games == null) continue;
-                    foreach (var id in games.GetSubKeyNames().Take(10000))
+                    var ids = games.GetSubKeyNames();
+                    if (ids.Length > 10000) incomplete();
+                    foreach (var id in ids.Take(10000))
                     {
                         try
                         {
