@@ -206,6 +206,36 @@ namespace OptimizerWpf.Views
             finally { button.IsEnabled = true; }
         }
 
+        private async void BtnInspectOfflineKit_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || !button.IsEnabled) return;
+            var picker = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true };
+            if (picker.ShowDialog() != true || !IsLoaded || _viewLifetime == null) return;
+            var ct = _viewLifetime.Token;
+            var generation = _viewGeneration;
+            using var busy = StatusService.BeginKeyScope("Recovery_InspectKit");
+            button.IsEnabled = false;
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(() =>
+                    RecoveryKitExporter.Inspect(Path.Combine(System.AppContext.BaseDirectory, "Recovery"), picker.FileName, ct), ct);
+                string key = result.AllMatchInstalled ? "Recovery_KitMatchesInstalled" : "Recovery_KitDiffersInstalled";
+                busy.EndKey(key);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtBackupStatus.Text = LanguageService.T(key) + "\n" +
+                        string.Join("\n", result.Entries.Select(row => row.Name + " · " + row.Bytes + " B · SHA256 " + row.Sha256 +
+                            " · " + LanguageService.T(row.MatchesInstalled ? "Recovery_KitEntryMatch" : "Recovery_KitEntryDifferent")));
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (System.Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && generation == _viewGeneration)
+                    ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { button.IsEnabled = true; }
+        }
+
         private async void BtnCheckWindowsRe_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button button) return;

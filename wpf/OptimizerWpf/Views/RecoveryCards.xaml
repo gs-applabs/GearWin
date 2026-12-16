@@ -74,6 +74,8 @@
                                 Click="BtnDiskCloneGuide_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Shield" x:Name="BtnOfflineRecoveryKit" Content="Offline clone / restore kit (expert)" ToolTip="Exports ZIP with raw disk clone, partition image and experimental partition restore for separately booted Linux Live. Does not write a disk."
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnExportOfflineClone_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Recovery_InspectKit}"
+                                Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnInspectOfflineKit_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Recovery_WinReStatus}" ToolTip="{tr:Tr Recovery_WinReStatusTip}"
                                 Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0" Click="BtnCheckWindowsRe_Click"/>
                     </WrapPanel>

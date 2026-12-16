@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
@@ -12,6 +13,67 @@ internal static class RecoveryKitExporter
 {
     private static readonly string[] Assets = { "gearwin_clone.py", "partclone_adapter.py", "disk_layout.py", "README.md" };
     private const long MaxAssetBytes = 8 * 1024 * 1024;
+
+    internal sealed record KitEntry(string Name, long Bytes, string Sha256, bool MatchesInstalled);
+    internal sealed record KitInspection(IReadOnlyList<KitEntry> Entries)
+    {
+        internal bool AllMatchInstalled => Entries.All(e => e.MatchesInstalled);
+    }
+
+    // Read-only inspection of a user-selected kit. Never extract or execute it.
+    // The local installation is a comparison baseline, not a publisher signature.
+    internal static KitInspection Inspect(string sourceFolder, string archive, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!string.Equals(Path.GetExtension(archive), ".zip", StringComparison.OrdinalIgnoreCase) ||
+            !MaintenancePaths.IsOrdinaryLocalPath(archive, allowRemovable: true))
+            throw new IOException("Choose an ordinary local recovery kit ZIP.");
+        using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length <= 0 || stream.Length > 4 * MaxAssetBytes + 1024 * 1024)
+            throw new InvalidDataException("Recovery kit archive exceeds its size limit.");
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        if (zip.Entries.Count != Assets.Length ||
+            !zip.Entries.Select(e => e.FullName).OrderBy(n => n, StringComparer.Ordinal)
+                .SequenceEqual(Assets.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal))
+            throw new InvalidDataException("Unexpected, duplicate or missing recovery kit entries.");
+        var rows = new System.Collections.Generic.List<KitEntry>();
+        foreach (var name in Assets)
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = zip.GetEntry(name)!;
+            if (entry.Length <= 0 || entry.Length > MaxAssetBytes)
+                throw new InvalidDataException("Invalid kit entry size.");
+            using var content = entry.Open();
+            var (bytes, hash) = ReadHash(content, ct);
+            if (bytes != entry.Length) throw new InvalidDataException("Kit entry size mismatch.");
+            var installed = Path.Combine(sourceFolder, name);
+            bool matches = false;
+            if (File.Exists(installed) && MaintenancePaths.IsOrdinaryLocalPath(installed))
+            {
+                using var baseline = new FileStream(installed, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var (baselineBytes, baselineHash) = ReadHash(baseline, ct);
+                matches = baselineBytes == bytes && CryptographicOperations.FixedTimeEquals(hash, baselineHash);
+            }
+            rows.Add(new(name, bytes, Convert.ToHexString(hash), matches));
+        }
+        return new(rows.AsReadOnly());
+    }
+
+    private static (long Bytes, byte[] Hash) ReadHash(Stream input, CancellationToken ct)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[32768];
+        long bytes = 0;
+        int n;
+        while ((n = input.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            bytes += n;
+            if (bytes > MaxAssetBytes) throw new InvalidDataException("Kit entry exceeds its read budget.");
+            hash.AppendData(buffer, 0, n);
+        }
+        return (bytes, hash.GetHashAndReset());
+    }
 
     internal static void Export(string sourceFolder, string destination, CancellationToken ct = default)
     {
