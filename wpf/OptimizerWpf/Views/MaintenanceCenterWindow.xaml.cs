@@ -117,12 +117,15 @@ namespace OptimizerWpf.Views
                         _ => new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)),
                     })).ToList();
                 var warnings = items.Count(i => i.Level == SecurityLevel.Warning);
-                string key = items.Count == 0 || items.Any(i => i.Detail == LanguageService.T("Sec_Unknown"))
-                    ? "Center_SecurityIncomplete" : "Center_SecurityAllGood";
+                bool incomplete = SecurityStatusService.IsIncomplete(items);
+                string key = incomplete ? "Center_SecurityIncomplete" : "Center_SecurityAllGood";
                 if (warnings > 0)
                 {
-                    activity.EndFormat("Center_SecurityWarnings", warnings.ToString());
-                    TxtSecurityStatus.Text = string.Format(LanguageService.T("Center_SecurityWarnings"), warnings);
+                    if (incomplete)
+                        activity.EndParts(new[] { StatusService.Part.Format("Center_SecurityWarnings", warnings.ToString()), StatusService.Part.Literal(" · "), StatusService.Part.Key("Center_SecurityIncomplete") });
+                    else activity.EndFormat("Center_SecurityWarnings", warnings.ToString());
+                    TxtSecurityStatus.Text = string.Format(LanguageService.T("Center_SecurityWarnings"), warnings) +
+                        (incomplete ? " · " + LanguageService.T("Center_SecurityIncomplete") : "");
                 }
                 else
                 {
