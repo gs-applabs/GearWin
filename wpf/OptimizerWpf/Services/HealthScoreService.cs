@@ -173,7 +173,7 @@ namespace OptimizerWpf.Services
             // σειριακά, ο συνολικός χρόνος καθορίζεται από τον ΠΙΟ αργό έλεγχο αντί από το άθροισμα
             // όλων. AsOrdered() διατηρεί την ίδια σειρά ευρημάτων με πριν (σειριακά) για προβλέψιμη
             // εμφάνιση, χωρίς επιπλέον κόστος αφού είναι ήδη μόνο 5 στοιχεία.
-            var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select(check => check()).ToList();
+            var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select((check, index) => RunProbe(check, index)).ToList();
 
             var components = BuildComponents(results);
             var score = components.Sum(c => c.Points ?? 0);
@@ -181,6 +181,19 @@ namespace OptimizerWpf.Services
 
             score = Math.Max(0, Math.Min(100, score));
             return new HealthResult(score, issues) { Components = components };
+        }
+
+        // A failing individual probe must not discard the other independent evidence.
+        internal static (int Delta, HealthIssue? Issue) RunProbe(Func<(int Delta, HealthIssue? Issue)> check, int index)
+        {
+            string[] subjects = { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus",
+                "HealthData_StartupEntries", "HealthData_RestorePoints", "WU_Security", "SMART" };
+            try { return check(); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Health probe " + index + ": " + ex.GetType().Name);
+                return Unknown(subjects[index]);
+            }
         }
 
         // Explicit weights for the five existing verified probes. Missing evidence
@@ -247,18 +260,12 @@ namespace OptimizerWpf.Services
             // installers (Office Click-to-Run, Xbox/GamingServices, etc.), NOT a reliable "Windows
             // Update reboot pending" signal - it produced a real false positive on the dev machine
             // used to test the original fix. Only the two servicing-stack-specific keys are checked.
-            try
+            return SecurityStatusService.ReadPendingReboot() switch
             {
-                using var cbsPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
-                using var wuPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-
-                if (cbsPending != null || wuPending != null)
-                    return (-10, HealthIssue.Localized("Restart", "HealthScore_RebootPending"));
-            }
-            catch { return Unknown("HealthData_PendingReboot"); }
-            return (0, null);
+                true => (-10, HealthIssue.Localized("Restart", "HealthScore_RebootPending")),
+                false => (0, null),
+                _ => Unknown("HealthData_PendingReboot")
+            };
         }
 
         // Fixed read-only query. An unavailable provider is not evidence that
