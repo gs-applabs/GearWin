@@ -76,6 +76,14 @@ namespace OptimizerWpf.Views
             _sensorSubscription = null;
             if (_currentGamePid != -1) GameOverlayService.RequestTarget(null);
             _currentGamePid = -1;
+            ClearPresentHistory();
+        }
+
+        private void ClearPresentHistory()
+        {
+            TrendPresentRate.Clear();
+            TxtPresentScale.Text = "0–60/s";
+            TxtFps.Text = "--";
         }
 
         private async System.Threading.Tasks.Task RefreshGpuAsync()
@@ -158,7 +166,8 @@ namespace OptimizerWpf.Views
             if (_currentGamePid != game.Value.Pid)
             {
                 ++_overlayGeneration;
-                TxtGpu.Text = TxtGpuVoltage.Text = TxtFps.Text = "--";
+                TxtGpu.Text = TxtGpuVoltage.Text = "--";
+                ClearPresentHistory();
             }
             _gpuSubscription ??= SharedTelemetryService.SubscribeGpu();
             _sensorSubscription ??= SensorService.Subscribe();
@@ -173,6 +182,8 @@ namespace OptimizerWpf.Views
             }
             var fps = GameOverlayService.SampleFps(game.Value.Pid);
             TxtFps.Text = fps?.ToString() ?? "--";
+            TrendPresentRate.Push(fps);
+            TxtPresentScale.Text = $"0–{TrendPresentRate.ScaleMaximum:0}/s";
         }
 
         // ΝΕΟ - ρητό αίτημα χρήστη: "πρόσθεσε και το voltage της GPU" - SensorService.GetGpuVoltageVolts
