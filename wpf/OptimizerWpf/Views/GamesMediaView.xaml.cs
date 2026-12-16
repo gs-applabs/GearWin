@@ -304,8 +304,9 @@ namespace OptimizerWpf.Views
         // ── Παιχνίδια ──────────────────────────────────────────────────────────────────────
 
         // Στατικό cache: η αλλαγή καρτέλας δημιουργεί νέο GamesMediaView - δεν ξανασαρώνουμε τους δίσκους κάθε φορά.
-        private static IReadOnlyList<GameEntry>? s_gamesCache;
+        private static GameLibraryService.LibraryScan? s_gamesCache;
         private IReadOnlyList<GameEntry> _allGames = Array.Empty<GameEntry>();
+        private IReadOnlyList<string> _incompleteProviders = Array.Empty<string>();
         private bool _gamesLoading = true;
         private int _libraryPage;
         private IReadOnlyList<GameProviderGroupVm> _visibleGroups = Array.Empty<GameProviderGroupVm>();
@@ -343,7 +344,7 @@ namespace OptimizerWpf.Views
             _gamesLoading = false;
             ShowDriverFreshnessHint();
 
-            if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); Loaded += (_, _) => { if (ListGames.IsVisible) ApplyFilter(); }; }
+            if (s_gamesCache != null) { _allGames = s_gamesCache.Games; _incompleteProviders = s_gamesCache.IncompleteProviders; ApplyFilter(); Loaded += (_, _) => { if (ListGames.IsVisible) ApplyFilter(); }; }
             else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
             Loaded += async (_, _) =>
@@ -406,11 +407,13 @@ namespace OptimizerWpf.Views
             using var busy = StatusService.BeginKeyScope("Games_Scanning");
             try
             {
-                var games = await GameLibraryService.ScanAllAsync().WaitAsync(token);
+                var scan = await GameLibraryService.ScanDetailedAsync().WaitAsync(token);
                 if (token.IsCancellationRequested) return;
-                _allGames = s_gamesCache = games;
+                s_gamesCache = scan;
+                _allGames = scan.Games;
+                _incompleteProviders = scan.IncompleteProviders;
                 ApplyFilter();
-                busy.EndKey("Adv_Completed");
+                busy.EndKey(scan.Complete ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
@@ -565,6 +568,8 @@ namespace OptimizerWpf.Views
             TxtGamesSummary.Text = _allGames.Count == 0
                 ? LanguageService.T("Games_NoGames")
                 : string.Format(LanguageService.T("Games_Summary"), filtered.Count, QuickCleanService.FormatSize(total), filtered.Count(g => g.UpdatePending));
+            if (_incompleteProviders.Count != 0)
+                TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
             _coverLoad?.Cancel();
             if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
         }
