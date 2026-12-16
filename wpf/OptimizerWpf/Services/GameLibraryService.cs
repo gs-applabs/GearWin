@@ -623,17 +623,20 @@ namespace OptimizerWpf.Services
                 }
             }
             catch { incomplete(); }
+            int examined = 0;
             foreach (var lib in libraries.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var apps = Path.Combine(lib, "steamapps");
                 if (!IsLocalDrivePath(lib) || !Directory.Exists(apps) || !MaintenancePaths.IsOrdinaryLocalPath(apps))
                 { incomplete(); continue; }
                 string[] files;
-                try { files = Directory.EnumerateFiles(apps, "appmanifest_*.acf").Take(MaxProviderEntries + 1).ToArray(); }
+                int remaining = MaxProviderEntries - examined;
+                try { files = Directory.EnumerateFiles(apps, "appmanifest_*.acf").Take(remaining + 1).ToArray(); }
                 catch { incomplete(); continue; }
-                if (files.Length > MaxProviderEntries) incomplete();
-                foreach (var f in files.Take(MaxProviderEntries))
+                if (files.Length > remaining) incomplete();
+                foreach (var f in files.Take(remaining))
                 {
+                    examined++;
                     GameEntry? g = null;
                     try
                     {
@@ -1159,7 +1162,18 @@ namespace OptimizerWpf.Services
             {
                 try
                 {
-                    foreach (var game in read(() => incomplete.Add(name))) all.Add(game);
+                    int examined = 0;
+                    var seen = new HashSet<(string Id, string Path)>();
+                    foreach (var game in read(() => incomplete.Add(name)))
+                    {
+                        if (++examined > MaxProviderEntries) { incomplete.Add(name); break; }
+                        if (game.Launcher != name || FavoriteKey(game) == null)
+                        { incomplete.Add(name); continue; }
+                        string path = game.InstallDir;
+                        if (IsLocalDrivePath(path))
+                            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
+                        if (seen.Add((game.Id, path))) all.Add(game);
+                    }
                 }
                 catch { incomplete.Add(name); }
             }
