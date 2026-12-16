@@ -24,6 +24,7 @@ namespace OptimizerWpf.Views
             ComboTheme.SelectedItem = ThemeManager.CurrentPair;
             ChkAnimatedBg.IsChecked = ThemeManager.AnimatedBackgrounds;
             ChkBorderless.IsChecked = AppSettingsService.Current.NativeWindowFrame;
+            ChkSignatureGlass.IsChecked = AppSettingsService.Current.SignatureGlassEnabled;
             ChkDesktopWidget.IsChecked = AppSettingsService.Current.DesktopWidgetEnabled;
 
             ChkUpdateNotifications.IsChecked = AppSettingsService.Current.UpdateNotificationsEnabled;
@@ -469,6 +470,24 @@ namespace OptimizerWpf.Views
 
         // REQ-580-05: port του MotionDeskStudio's opacity slider - ζωντανό preview καθώς σέρνεις
         // (εφαρμόζεται απευθείας στο MainWindow σε κάθε ValueChanged, όχι μόνο στο "Αποθήκευση").
+        private void SignatureGlass_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.SignatureGlassEnabled;
+            var requested = ChkSignatureGlass.IsChecked == true;
+            if (previous == requested) return;
+            settings.SignatureGlassEnabled = requested;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.SignatureGlassEnabled = previous;
+                ChkSignatureGlass.IsChecked = previous;
+                StatusService.ReportKey("Adv_Failed");
+                return;
+            }
+            ThemeManager.RefreshBackgrounds();
+        }
+
         private void SliderOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_loading) return;
