@@ -1431,11 +1431,13 @@ namespace OptimizerWpf.Views
         internal int Count => _samples.Count;
         internal IEnumerable<int?> Samples => _samples;
         internal static int? Normalize(int? value) => value is >= 0 and <= 100 ? value : null;
-        internal void Push(int? value, bool temperature = false)
+        internal void Push(int? value, bool temperature = false, bool eventRate = false)
         {
             if (_samples.Count == Capacity) _samples.Dequeue();
-            _samples.Enqueue(temperature ? NormalizeTemperature(value) : Normalize(value));
+            _samples.Enqueue(eventRate ? NormalizeEventRate(value) : temperature ? NormalizeTemperature(value) : Normalize(value));
         }
+        internal static int? NormalizeEventRate(int? value) => value is > 0 ? value : null;
+        internal double EventRateMaximum => Math.Max(60d, Math.Ceiling(_samples.Select(value => (double)(value ?? 0)).DefaultIfEmpty(0d).Max() / 30d) * 30d);
         internal static int? NormalizeTemperature(int? value) => value.HasValue && SensorService.IsValidTemperature(value.Value) ? value : null;
         internal void Clear() => _samples.Clear();
     }
@@ -1456,6 +1458,19 @@ namespace OptimizerWpf.Views
             set => SetValue(IsTemperatureProperty, value);
         }
 
+        public static readonly DependencyProperty IsEventRateProperty =
+            DependencyProperty.Register(nameof(IsEventRate), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, _) => ((HardwareSparkline)d).Clear()));
+
+        public bool IsEventRate
+        {
+            get => (bool)GetValue(IsEventRateProperty);
+            set => SetValue(IsEventRateProperty, value);
+        }
+
+        internal double ScaleMaximum => IsEventRate ? _history.EventRateMaximum : IsTemperature ? 150d : 100d;
+
         public static readonly DependencyProperty LineBrushProperty =
             DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
                 new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -1469,7 +1484,7 @@ namespace OptimizerWpf.Views
         internal void Push(int? value)
         {
             if (!IsVisible) return;
-            _history.Push(value, IsTemperature);
+            _history.Push(value, IsTemperature, IsEventRate);
             InvalidateVisual();
         }
 
@@ -1490,13 +1505,14 @@ namespace OptimizerWpf.Views
             dc.DrawLine(baseline, new Point(2, ActualHeight - 2), new Point(ActualWidth - 2, ActualHeight - 2));
             dc.Pop();
             Point? previous = null;
+            double maximum = ScaleMaximum;
             int index = HardwareUsageHistory.Capacity - _history.Count;
             foreach (var sample in _history.Samples)
             {
                 if (sample is int value)
                 {
                     var point = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1),
-                        2 + (ActualHeight - 4) * (1 - value / (IsTemperature ? 150.0 : 100.0)));
+                        2 + (ActualHeight - 4) * (1 - value / maximum));
                     if (previous is Point last) dc.DrawLine(pen, last, point);
                     else dc.DrawEllipse(LineBrush, null, point, 1.5, 1.5);
                     previous = point;
