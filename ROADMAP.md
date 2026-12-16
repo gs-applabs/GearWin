@@ -1,5 +1,30 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## R4.1 FINAL ULTRA GIGA SOURCE CLOSURE 01/10 — Gaming Center (2026-12-16)
+
+Owner requested ten source-first sessions, maximum useful implementation per session, no new certification or repeated Claude handoff until actual source closure. This is a session plan, not an assurance of 100% completion. No release/master merge or publication. All commits in this session skip CI; no new build or test run was intentionally started.
+
+| Pass | Source scope | Status |
+|---|---|---|
+| 01/10 | Gaming library, provider evidence, DLC, Workshop, mods, telemetry residuals | Executed, scoped source work below; residuals tracked |
+| 02/10 | Security Center, Health, Smart Diagnostics | Pending |
+| 03/10 | Network Doctor, Storage Analyzer and hardware inventory | Pending |
+| 04/10 | Smart Update, Performance, Startup Analyzer | Pending |
+| 05/10 | Recovery, Undo Center, ViVeTool compatibility and transactions | Pending |
+| 06/10 | OPSIS.UI 0.7.0 WPF production preparation and shared dependencies | Pending |
+| 07/10 | Glass, Acrylic, DirectComposition, animations, all skins and windows | Pending |
+| 08/10 | Installer, Intro R7, Splashscreen and branding assets | Pending |
+| 09/10 | Cross-branch / cross-app reconciliation and remaining module source gaps | Pending |
+| 10/10 | Final source reconciliation, explicit blockers and final Claude handoff only if source work is complete | Pending |
+
+- Base 6fe5ae4b; changed-code head 1c795a9b7d21ad215de4ca5526f0e93521613b55; 14 source/fixture commits and 7 changed files before this roadmap update.
+- Steam strict bounded VDF parser (malformed/truncated/duplicate blocks fail closed), canonical nonzero uint App IDs, confined install folder names, old/new local library paths, exact manifest file identity, shared 10,000-entry scan bound, unavailable path disclosure. Epic legacy/preview parsing exposes detected malformed or torn records, admits local observed installation paths, preserves known results, rejects root paths. Xbox uses bounded ordinary .GamingRoot and actual MicrosoftGame.config rather than folder-only inference. Registry provider paths remain conservative. Collector caps per-provider results, rejects cross-provider records and deduplicates only same provider ID/path. 8fb195a6, d2e179db, c33cfc7f, 1c795a9b.
+- Game library sorting by name, last played, reported size and pending updates; favorites retain priority, unknown dates/sizes last, new pending-only filter; safe saturating reported byte total, unknown size count and explicit title-group versus installation count. 52cb1e48, 2397e6e8, 0c114650.
+- Shared lazy GameDetailPage with 20 rows per page for all retained DLC depots, Workshop items, registered mod receipts and ZIP preview files; no silent first-50/first-15 restriction, no duplicate full projected list, no new I/O. Accessible previous/next controls; existing bounded read-only mod preview/registry semantics and provider-owned content handoffs preserved. 9d4ea382, 2397e6e8, 0c114650.
+- Steam play/verify/uninstall URI must match the selected exact provider/app ID, revalidate game folder before shell navigation, distinguish successful shell request from confirmed install/uninstall result. Existing confirmation preserved, no arbitrary mod execution or entitlement inference.  abb07377, e2e45dc7. Eight labels per locale (112 strings across 14 locales) and localization/source fixtures added, not executed. 977e8a69, 7d07a61d, 94769f14, 1cb3024b.
+- Remaining Gaming scope: true presented-frame/FPS and frame pacing are not implemented by DXGI event-rate estimate; exhaustive native provider/API inventory and account entitlement are not claimed. Provider install/uninstall/DLC/mod actions remain provider-owned, mod registry/ZIP preview remains read-only, external Mod Host requires separate integration assessment. Review residual source under 09/10 and 10/10, not reclassify as certification. Strict parser and new UI require independent build/regression checks. Historical 43/56 = 76.79%, 43/98 = 43.88% verified counters unchanged, no verified code-completion percentage. No new handoff issued.
+
+
 ## R4.1 SOURCE CLOSURE — gaming evidence and security coverage (2026-12-16)
 
 - Source-first instruction remains in force: no new Claude handoff, no new certification intentionally started, no master merge/publication. Exact changed-code head 92dc011a1d2e534dda34f21f6f157e07d7b86d34, 20 commits / 14 changed files since fa3e41fb. All new code remains uncompiled/unexecuted in this session.
