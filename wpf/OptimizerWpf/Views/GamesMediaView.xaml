@@ -250,10 +250,11 @@
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Games_LibraryTitle}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
                     <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnScanGames" MinHeight="36" Content="{tr:Tr Games_Scan}" Style="{StaticResource AccentButtonStyle}" Padding="16,7" Margin="0,0,10,0" Click="BtnScanGames_Click"/>
-                        <ComboBox x:Name="CmbLauncher" Grid.Column="1" Width="140" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}" Margin="0,0,10,0" SelectionChanged="Filter_Changed"/>
-                        <TextBox x:Name="TxtGameSearch" Grid.Column="2" MinHeight="36" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
+                        <ComboBox x:Name="CmbLauncher" Grid.Column="1" MinWidth="100" MaxWidth="220" HorizontalAlignment="Left" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}" SelectionChanged="Filter_Changed"/>
+                        <TextBox x:Name="TxtGameSearch" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" MinHeight="36" VerticalContentAlignment="Center" Padding="8,0" TextChanged="Filter_TextChanged"
                                  ToolTip="{tr:Tr Games_SearchHint}" AutomationProperties.Name="{tr:Tr Games_SearchHint}"/>
                     </Grid>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,10">
