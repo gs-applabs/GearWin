@@ -37,16 +37,10 @@ namespace OptimizerWpf.Views
             ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
         }
 
-        private static readonly DependencyProperty BarMotionTokenProperty = DependencyProperty.RegisterAttached(
-            "BarMotionToken", typeof(object), typeof(HomeView), new PropertyMetadata(null));
+        internal static bool HasBarMotion(ProgressBar bar) => VisualMotion.HasTransition(bar);
 
-        internal static bool HasBarMotion(ProgressBar bar) => bar.GetValue(BarMotionTokenProperty) != null;
-
-        internal static void StopBarMotion(ProgressBar bar)
-        {
-            bar.ClearValue(BarMotionTokenProperty);
-            bar.BeginAnimation(RangeBase.ValueProperty, null);
-        }
+        internal static void StopBarMotion(ProgressBar bar) =>
+            VisualMotion.StopTransition(bar, RangeBase.ValueProperty);
 
         internal static void AnimateBar(ProgressBar bar, double newValue)
         {
@@ -56,21 +50,7 @@ namespace OptimizerWpf.Views
             if (!allowed) StopBarMotion(bar);
             if (Math.Abs(target - newValue) < 0.01) return;
 
-            var previous = bar.Value;
-            StopBarMotion(bar);
-            bar.SetCurrentValue(property, newValue);
-            if (!allowed) return;
-
-            var token = new object();
-            bar.SetValue(BarMotionTokenProperty, token);
-            var anim = new System.Windows.Media.Animation.DoubleAnimation(previous, newValue, TimeSpan.FromMilliseconds(180))
-            { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
-            anim.Completed += (_, _) =>
-            {
-                // A superseded clock must never clear a newer value transition.
-                if (ReferenceEquals(bar.GetValue(BarMotionTokenProperty), token)) StopBarMotion(bar);
-            };
-            bar.BeginAnimation(property, anim);
+            VisualMotion.Transition(bar, property, bar.Value, newValue, 180, allowed);
         }
 
         // Matches the WinForms app's periodic-refresh pattern (a Timer ticking on the UI thread,
