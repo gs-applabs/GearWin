@@ -115,12 +115,43 @@ namespace OptimizerWpf.Views
         internal static int HardwareColumnsFor(double width) =>
             !double.IsFinite(width) || width < 420 ? 1 : width < 840 ? 2 : 4;
 
-        internal static void ReflowHardwareCards(Grid grid, double width)
+        private static readonly string[] HardwareCardKeys = { "cpu", "gpu", "ram", "disk" };
+
+        internal static IReadOnlyList<string> NormalizeWideCards(IEnumerable<string>? saved) =>
+            HardwareCardKeys.Where(key => (saved ?? Array.Empty<string>()).Take(32).Contains(key, StringComparer.Ordinal)).ToArray();
+
+        internal static IReadOnlyList<(int Row, int Column, int Span)> PlanHardwareCards(int columns, IEnumerable<string>? wide)
+        {
+            columns = columns is 1 or 2 or 4 ? columns : 1;
+            var expanded = NormalizeWideCards(wide);
+            var positions = new List<(int Row, int Column, int Span)>();
+            int row = 0, column = 0;
+            foreach (var key in HardwareCardKeys)
+            {
+                int span = columns > 1 && expanded.Contains(key) ? 2 : 1;
+                if (column + span > columns) { row++; column = 0; }
+                positions.Add((row, column, span));
+                column += span;
+                if (column == columns) { row++; column = 0; }
+            }
+            return positions;
+        }
+
+        private static IReadOnlyList<string> SavedWideCards()
+        {
+            var settings = AppSettingsService.Current;
+            return settings.HardwareWideCards != null &&
+                settings.HardwareWideCards.TryGetValue(ThemeManager.CurrentPair.DisplayName, out var saved)
+                ? NormalizeWideCards(saved) : Array.Empty<string>();
+        }
+
+        internal static void ReflowHardwareCards(Grid grid, double width, IEnumerable<string>? wide = null)
         {
             if (!double.IsFinite(width) || width <= 0 || grid.Children.Count != 4 ||
                 grid.ColumnDefinitions.Count != 7 || grid.RowDefinitions.Count != 7) return;
             int columns = HardwareColumnsFor(width);
-            int rows = 4 / columns;
+            var positions = PlanHardwareCards(columns, wide);
+            int rows = positions.Max(p => p.Row) + 1;
             var star = new GridLength(1, GridUnitType.Star);
             var zero = new GridLength(0);
             var gap = new GridLength(12);
@@ -136,7 +167,10 @@ namespace OptimizerWpf.Views
             for (int i = 0; i < visualOrder.Length; i++)
             {
                 var card = grid.Children[visualOrder[i]];
-                int column = (i % columns) * 2, row = (i / columns) * 2;
+                var placement = positions[i];
+                int column = placement.Column * 2, row = placement.Row * 2;
+                int span = placement.Span * 2 - 1;
+                if (Grid.GetColumnSpan(card) != span) Grid.SetColumnSpan(card, span);
                 if (Grid.GetColumn(card) != column) Grid.SetColumn(card, column);
                 if (Grid.GetRow(card) != row) Grid.SetRow(card, row);
             }
@@ -144,12 +178,71 @@ namespace OptimizerWpf.Views
 
         private void HardwareCards_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (sender is Grid grid && e.WidthChanged) ReflowHardwareCards(grid, e.NewSize.Width);
+            if (sender is Grid grid && e.WidthChanged) ReflowHardwareCards(grid, e.NewSize.Width, SavedWideCards());
+        }
+
+        internal void RefreshHardwareLayout() =>
+            ReflowHardwareCards(HardwareCardsGrid, HardwareCardsGrid.ActualWidth, SavedWideCards());
+
+        private void SaveHardwareCardSize(string key, bool wide, bool reset = false)
+        {
+            var settings = AppSettingsService.Current;
+            var previous = settings.HardwareWideCards;
+            var next = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var pair in ThemeCatalog.AllIncludingSkins)
+                if (previous != null && previous.TryGetValue(pair.DisplayName, out var saved))
+                    next[pair.DisplayName] = NormalizeWideCards(saved).ToList();
+            var theme = ThemeManager.CurrentPair.DisplayName;
+            var selected = SavedWideCards().Where(item => item != key).ToList();
+            if (wide) selected.Add(key);
+            if (reset || selected.Count == 0) next.Remove(theme);
+            else next[theme] = NormalizeWideCards(selected).ToList();
+            settings.HardwareWideCards = next;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.HardwareWideCards = previous;
+                StatusService.ReportKey("Adv_Failed");
+                return;
+            }
+            RefreshHardwareLayout();
+        }
+
+        private void ConfigureHardwareCardMenus()
+        {
+            var cards = new[] { CardCpu, CardGpu, CardRam, CardDisk };
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var card = cards[i];
+                var key = HardwareCardKeys[i];
+                card.Focusable = true;
+                var menu = new ContextMenu();
+                var wide = new MenuItem();
+                var normal = new MenuItem();
+                var reset = new MenuItem();
+                wide.Click += (_, _) => SaveHardwareCardSize(key, true);
+                normal.Click += (_, _) => SaveHardwareCardSize(key, false);
+                reset.Click += (_, _) => SaveHardwareCardSize(key, false, reset: true);
+                menu.Items.Add(wide); menu.Items.Add(normal); menu.Items.Add(reset);
+                menu.Opened += (_, _) =>
+                {
+                    var current = SavedWideCards();
+                    wide.Header = LanguageService.T("Visual_CardWide");
+                    normal.Header = LanguageService.T("Visual_CardStandard");
+                    reset.Header = LanguageService.T("Home_QuickResetLayout");
+                    wide.IsEnabled = !current.Contains(key);
+                    normal.IsEnabled = current.Contains(key);
+                    reset.IsEnabled = current.Count > 0;
+                };
+                card.ContextMenu = menu;
+                System.Windows.Automation.AutomationProperties.SetName(card, key.ToUpperInvariant());
+            }
         }
 
         public HomeView()
         {
             InitializeComponent();
+            ConfigureHardwareCardMenus();
+            Loaded += (_, _) => RefreshHardwareLayout();
             CanvasNetworkGraph.SizeChanged += (_, _) => DrawNetworkGraph();
             // Native drive enumeration is deferred until the visible view starts polling.
             // ΝΕΟ - roadmap "Ταχύτερη εκκίνηση εφαρμογής" - το HomeView κατασκευάζεται συγχρονισμένα
