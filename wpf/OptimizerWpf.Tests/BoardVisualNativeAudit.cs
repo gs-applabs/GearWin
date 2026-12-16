@@ -77,6 +77,7 @@ internal static class BoardVisualNativeAudit
             pump(100);
             VerifyGlyphPulseLifecycle((HeaderGlyphIcon)glyphFrame.Child, failures, pump);
             VerifyProgressMotionLifecycle(meter, failures, pump);
+            VerifySharedTransitionLifecycle(failures, pump);
             VerifyHardwareCardReflow(failures);
             VerifyHealthHeaderReflow(failures);
             if (!SystemParameters.HighContrast && (!board.HasDrawing || !board.HasDecodedPhoto))
@@ -289,6 +290,26 @@ internal static class BoardVisualNativeAudit
             if (Math.Abs(grid.DesiredSize.Height - (4 / columns * 50 + (4 / columns - 1) * 12)) > 1)
                 failures.Add($"Hardware reflow {width}: incorrect row height");
         }
+    }
+
+    private static void VerifySharedTransitionLifecycle(List<string> failures, Action<int> pump)
+    {
+        var border = new Border { Opacity = 0.3 };
+        var translate = new TranslateTransform(0, 16);
+        int completions = 0;
+        VisualMotion.Transition(border, UIElement.OpacityProperty, 0.3, 0.9, 180, false, () => completions++);
+        if (VisualMotion.HasTransition(border) || Math.Abs(border.Opacity - 0.9) > 0.01 || completions != 1)
+            failures.Add("Shared transition: reduced motion must commit base value and complete synchronously");
+        VisualMotion.Transition(translate, TranslateTransform.YProperty, 16, 0, 180, true);
+        VisualMotion.StopTransition(translate, TranslateTransform.YProperty);
+        pump(250);
+        if (VisualMotion.HasTransition(translate) || Math.Abs(translate.Y) > 0.01)
+            failures.Add("Shared transition: translate cancellation did not retain final value");
+        VisualMotion.Transition(border, UIElement.OpacityProperty, 0.9, 0.2, 180, true);
+        VisualMotion.Transition(border, UIElement.OpacityProperty, border.Opacity, 1, 180, false, () => completions++);
+        pump(250);
+        if (VisualMotion.HasTransition(border) || Math.Abs(border.Opacity - 1) > 0.01 || completions != 2)
+            failures.Add("Shared transition: a retired clock changed the replacement value");
     }
 
     private static void VerifyProgressMotionLifecycle(ProgressBar meter, List<string> failures, Action<int> pump)
