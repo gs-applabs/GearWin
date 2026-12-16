@@ -171,9 +171,13 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private HardwareDashboardLayout? _hardwareLayout;
+        internal void RefreshHardwareLayout() => _hardwareLayout?.RefreshHardwareLayout();
+
         public PcManagerHomeView()
         {
             InitializeComponent();
+            _hardwareLayout = new HardwareDashboardLayout(HardwareCardsGrid, BtnHardwareLayout);
             _thermalTimer.Tick += (_, _) => _ = RefreshThermalsAsync();
             Loaded += (_, _) => AttachThermalHost();
             Unloaded += (_, _) => DetachThermalHost();
