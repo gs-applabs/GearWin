@@ -57,8 +57,15 @@ namespace OptimizerWpf.Tests
                 Assert.Equal(stable, versions[0]);
                 Assert.True(parsed > ReleaseVersion.FromVersion(stable!));
             }
-            else if (current == "7.1.0.2") Assert.Equal("710", keys[0]);
-            else Assert.Equal(current.Replace(".", ""), keys[0]);
+            else
+            {
+                // A published maintenance build belongs to its three-number history entry.
+                Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
+                Assert.Equal(string.Concat(current.Split('.').Take(3)), keys[0]);
+                var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
+                Assert.Contains("## v" + current + " ", changelog);
+                Assert.DoesNotContain("## Unreleased — " + current, changelog);
+            }
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
             Assert.DoesNotContain("VerHist_690Title", xaml);
         }

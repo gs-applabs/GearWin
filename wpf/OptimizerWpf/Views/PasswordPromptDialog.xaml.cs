@@ -34,7 +34,12 @@ namespace OptimizerWpf.Views
             Loaded += (_, _) => Pwd1.Focus();
         }
 
-        private void Pwd_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) BtnOk_Click(sender, e); }
+        private void Pwd_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (!_waiting) BtnOk_Click(sender, e);
+        }
         private void BtnCancel_Click(object sender, RoutedEventArgs e) { if (!_waiting) DialogResult = false; }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

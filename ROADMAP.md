@@ -1,5 +1,9 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
+## R4.1 maintenance history reconciliation
+
+The 7.1.0.3 master history is incorporated into the 7.5 candidate. See [exact source disposition and historical evidence](docs/R41-UGP01-GEARWIN-MAINTENANCE-MERGE.md). The published maintenance build and its evidence remain separate from this unreleased candidate.
+
 ## R4.1 FINAL ULTRA GIGA SOURCE CLOSURE 01/10 — Gaming Center (2026-12-16)
 
 Owner requested ten source-first sessions, maximum useful implementation per session, no new certification or repeated Claude handoff until actual source closure. This is a session plan, not an assurance of 100% completion. No release/master merge or publication. All commits in this session skip CI; no new build or test run was intentionally started.
