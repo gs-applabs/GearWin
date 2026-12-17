@@ -299,7 +299,8 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnScanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticPreviewAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnCleanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticDeleteAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
                     </WrapPanel>
-                    <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <ProgressBar x:Name="DiagnosticCleanupProgress" Height="5" Margin="0,3,0,6" Visibility="Collapsed" IsIndeterminate="False" AutomationProperties.Name="{tr:Tr Sys_DiagnosticCleanupTitle}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}"/>
+                    <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="{tr:Tr Sys_DiagnosticPreviewList}"
                              VirtualizingPanel.IsVirtualizing="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
@@ -315,7 +316,8 @@
                         <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnRuleFile" Content="{tr:Tr Sys_RuleFile}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnRuleFile_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Wrench" x:Name="BtnCompactDatabases" Content="{tr:Tr Sys_DbCompact}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnCompactDatabases_Click"/>
                     </WrapPanel>
-                    <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ProgressBar x:Name="ExtraCleanupProgress" Height="5" Margin="0,3,0,6" Visibility="Collapsed" IsIndeterminate="False" AutomationProperties.Name="{tr:Tr Sys_DiagnosticScanning}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}"/>
+                    <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="280" Padding="4">
                         <ListBox x:Name="ListStorageResults" AutomationProperties.Name="{tr:Tr System_Storage}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">

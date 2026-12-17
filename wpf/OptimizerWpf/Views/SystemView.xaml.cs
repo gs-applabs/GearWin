@@ -68,6 +68,8 @@ namespace OptimizerWpf.Views
                 // Never carry an old destructive preview into a new view lifetime.
                 _diagnosticPreview = null;
                 ListDiagnosticDumps.ItemsSource = null;
+                ShowCleanupActivity(DiagnosticCleanupProgress, false);
+                ShowCleanupActivity(ExtraCleanupProgress, false);
                 BtnCleanDiagnosticDumps.IsEnabled = false;
                 ListDuplicateGroups.ItemsSource = null;
                 BtnCopyDuplicatePaths.IsEnabled = BtnReviewDuplicate.IsEnabled = false;
@@ -658,6 +660,14 @@ namespace OptimizerWpf.Views
         private QuickCleanService.DiagnosticPreview? _diagnosticPreview;
         private bool _diagnosticBusy;
 
+        // The underlying scan does not report a reliable denominator. Show activity, never a fabricated percentage.
+        private static void ShowCleanupActivity(ProgressBar bar, bool active)
+        {
+            var animate = active && SystemParameters.ClientAreaAnimation;
+            bar.IsIndeterminate = animate;
+            bar.Visibility = animate ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private async void BtnScanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
         {
             if (_diagnosticBusy || _viewLifetime == null || !IsLoaded) return;
@@ -668,6 +678,8 @@ namespace OptimizerWpf.Views
             var lifetime = _viewLifetime;
             var ct = lifetime.Token;
             using var busy = StatusService.BeginKeyScope("Sys_DiagnosticScanning");
+            TxtDiagnosticStatus.Text = LanguageService.T("Sys_DiagnosticScanning");
+            ShowCleanupActivity(DiagnosticCleanupProgress, true);
             try
             {
                 var preview = await QuickCleanService.ScanDiagnosticDumpsAsync(ct);
@@ -685,7 +697,7 @@ namespace OptimizerWpf.Views
             {
                 if (IsLoaded && ReferenceEquals(_viewLifetime, lifetime)) TxtDiagnosticStatus.Text = UserError.Text(ex);
             }
-            finally { _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
+            finally { ShowCleanupActivity(DiagnosticCleanupProgress, false); _diagnosticBusy = false; BtnScanDiagnosticDumps.IsEnabled = true; }
         }
 
         private async void BtnCleanDiagnosticDumps_Click(object sender, RoutedEventArgs e)
@@ -703,6 +715,8 @@ namespace OptimizerWpf.Views
             _diagnosticBusy = true;
             BtnScanDiagnosticDumps.IsEnabled = BtnCleanDiagnosticDumps.IsEnabled = false;
             using var busy = StatusService.BeginKeyScope("Sys_DiagnosticCleaning");
+            TxtDiagnosticStatus.Text = LanguageService.T("Sys_DiagnosticCleaning");
+            ShowCleanupActivity(DiagnosticCleanupProgress, true);
             try
             {
                 var removed = await QuickCleanService.CleanDiagnosticDumpsAsync(preview);
@@ -717,6 +731,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 ListDiagnosticDumps.ItemsSource = null;
+                ShowCleanupActivity(DiagnosticCleanupProgress, false);
                 _diagnosticBusy = false;
                 BtnScanDiagnosticDumps.IsEnabled = true;
             }
@@ -733,6 +748,7 @@ namespace OptimizerWpf.Views
             {
                 var rules = await Task.Run(() => ExternalCleanupRules.Load(dialog.FileName), ct);
                 var preview = await QuickCleanService.ScanExternalAsync(rules.Rules, ct);
+                ct.ThrowIfCancellationRequested();
                 TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_RulePreview"),
                     rules.Rules.Count, rules.Rejected, preview.Files.Count, QuickCleanService.FormatSize(preview.Bytes));
                 if (preview.Incomplete) TxtExtraCleanStatus.Text += LanguageService.T("Sys_DiagnosticIncomplete");
@@ -749,6 +765,7 @@ namespace OptimizerWpf.Views
                         LanguageService.T("Sys_RuleFile"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 { activity.EndKey("Err_Cancelled"); return; }
                 ct.ThrowIfCancellationRequested();
+                TxtExtraCleanStatus.Text = LanguageService.T("Sys_DiagnosticCleaning");
                 var removed = await QuickCleanService.CleanExternalAsync(preview);
                 activity.EndFormat("Sys_DiagnosticRemovedSummary", QuickCleanService.FormatSize(removed));
                 TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DiagnosticRemovedSummary"), QuickCleanService.FormatSize(removed));
@@ -758,6 +775,7 @@ namespace OptimizerWpf.Views
         private async void BtnCompactDatabases_Click(object sender, RoutedEventArgs e) => await RunExtraCleanAsync(async (ct, activity) =>
         {
             var databases = await BrowserDatabaseService.ScanAsync(ct);
+            ct.ThrowIfCancellationRequested();
             if (databases.Count == 0) { activity.EndKey("Sys_DbNone"); TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbNone"); return; }
             ct.ThrowIfCancellationRequested();
             if (ThemedMessageBox.Show(string.Format(LanguageService.T("Sys_DbConfirm"), databases.Count,
@@ -765,6 +783,7 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Sys_DbCompact"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             { activity.EndKey("Err_Cancelled"); return; }
             ct.ThrowIfCancellationRequested();
+            TxtExtraCleanStatus.Text = LanguageService.T("Sys_DbCompact");
             var result = await BrowserDatabaseService.CompactAllAsync(databases);
             activity.EndFormat("Sys_DbDone", result.Compacted.ToString(), QuickCleanService.FormatSize(result.Saved), result.InUse.ToString(), result.Unsupported.ToString());
             TxtExtraCleanStatus.Text = string.Format(LanguageService.T("Sys_DbDone"), result.Compacted,
@@ -778,11 +797,14 @@ namespace OptimizerWpf.Views
             BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = false;
             var ct = _viewLifetime.Token;
             using var busy = StatusService.BeginKeyScope("Sys_DiagnosticScanning");
+            TxtExtraCleanStatus.Text = LanguageService.T("Sys_DiagnosticScanning");
+            ShowCleanupActivity(ExtraCleanupProgress, true);
             try { await run(ct, busy); }
             catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
             catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtExtraCleanStatus.Text = UserError.Text(ex); }
             finally
             {
+                ShowCleanupActivity(ExtraCleanupProgress, false);
                 _extraCleanBusy = false;
                 BtnRuleFile.IsEnabled = BtnCompactDatabases.IsEnabled = true;
             }
