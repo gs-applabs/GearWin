@@ -1,0 +1,3 @@
+# R4.1 PASS 21A — Hardware metric charts
+
+Home CPU/RAM/GPU/disk utilization and temperature charts use an optional segmented area treatment, newest-valid endpoint marker, expanded 36 DIP chart height and UI Automation label/current reading. Unknown readings remain gaps (including area polygons); no interpolation or synthetic data. Temperature dotted/dashed guides reuse the existing advisory card badge thresholds from one source, not a thermal safety or device-specific limit. High contrast uses system text brush and omits fill. Existing non-Home chart consumers retain opt-out area and thermal guides. No new sensors/timers, no profile/skin default change, no tests/builds/renders executed. Visual and UIA verification remain open.

@@ -1472,6 +1472,27 @@ namespace OptimizerWpf.Views
 
         internal double ScaleMaximum => IsEventRate ? _history.EventRateMaximum : IsTemperature ? 150d : 100d;
 
+        public static readonly DependencyProperty ShowAreaProperty =
+            DependencyProperty.Register(nameof(ShowArea), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+        public bool ShowArea
+        {
+            get => (bool)GetValue(ShowAreaProperty);
+            set => SetValue(ShowAreaProperty, value);
+        }
+
+        public static readonly DependencyProperty ThermalDeviceProperty =
+            DependencyProperty.Register(nameof(ThermalDevice), typeof(string), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+        public string ThermalDevice
+        {
+            get => (string)GetValue(ThermalDeviceProperty);
+            set => SetValue(ThermalDeviceProperty, value);
+        }
+
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+            => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
+
         public static readonly DependencyProperty LineBrushProperty =
             DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
                 new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -1500,27 +1521,75 @@ namespace OptimizerWpf.Views
         {
             base.OnRender(dc);
             if (ActualWidth <= 4 || ActualHeight <= 4 || LineBrush == null) return;
-            var pen = new Pen(LineBrush, 1.7);
-            var baseline = new Pen(LineBrush, 0.6);
-            dc.PushOpacity(0.18);
-            dc.DrawLine(baseline, new Point(2, ActualHeight - 2), new Point(ActualWidth - 2, ActualHeight - 2));
-            dc.Pop();
-            Point? previous = null;
+            bool contrast = SystemParameters.HighContrast;
+            Brush ink = contrast ? SystemColors.WindowTextBrush : LineBrush;
+            var pen = new Pen(ink, 1.7);
+            var baseline = new Pen(ink, contrast ? 1 : .6);
+            double bottom = ActualHeight - 2;
             double maximum = ScaleMaximum;
+            double Y(double value) => 2 + (ActualHeight - 4) * (1 - Math.Clamp(value / maximum, 0, 1));
+            void Guide(double value, DashStyle style, double opacity)
+            {
+                var guide = new Pen(ink, 1) { DashStyle = style };
+                dc.PushOpacity(contrast ? 1 : opacity);
+                dc.DrawLine(guide, new Point(2, Y(value)), new Point(ActualWidth - 2, Y(value)));
+                dc.Pop();
+            }
+
+            dc.PushOpacity(contrast ? 1 : .18);
+            dc.DrawLine(baseline, new Point(2, bottom), new Point(ActualWidth - 2, bottom));
+            dc.Pop();
+            if (IsTemperature && HardwareCardSeverityConverter.ThermalThresholds(ThermalDevice) is { } limits)
+            {
+                // Same advisory thresholds as the card badge, distinct line
+                // patterns rather than relying on red/green discrimination.
+                Guide(limits.Warning, DashStyles.Dot, .37);
+                Guide(limits.Critical, DashStyles.Dash, .58);
+            }
+            else if (ShowArea && !IsEventRate && !IsTemperature)
+                Guide(50, DashStyles.Dot, .2);
+
+            var run = new List<Point>(HardwareUsageHistory.Capacity);
+            void PaintRun()
+            {
+                if (run.Count == 0) return;
+                if (ShowArea && !contrast && run.Count > 1)
+                {
+                    var fill = new StreamGeometry();
+                    using (var ctx = fill.Open())
+                    {
+                        ctx.BeginFigure(new Point(run[0].X, bottom), true, true);
+                        ctx.PolyLineTo(run, true, false);
+                        ctx.LineTo(new Point(run[^1].X, bottom), true, false);
+                    }
+                    fill.Freeze();
+                    dc.PushOpacity(.13);
+                    dc.DrawGeometry(ink, null, fill);
+                    dc.Pop();
+                }
+                if (run.Count == 1) dc.DrawEllipse(ink, null, run[0], 1.5, 1.5);
+                else for (int j = 1; j < run.Count; j++) dc.DrawLine(pen, run[j - 1], run[j]);
+                run.Clear();
+            }
             int index = HardwareUsageHistory.Capacity - _history.Count;
+            Point? latest = null;
             foreach (var sample in _history.Samples)
             {
                 if (sample is int value)
                 {
-                    var point = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1),
-                        2 + (ActualHeight - 4) * (1 - value / maximum));
-                    if (previous is Point last) dc.DrawLine(pen, last, point);
-                    else dc.DrawEllipse(LineBrush, null, point, 1.5, 1.5);
-                    previous = point;
+                    latest = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1), Y(value));
+                    run.Add(latest.Value);
                 }
-                else previous = null;
+                else
+                {
+                    PaintRun();
+                    latest = null; // missing newest sample never receives a current-reading marker
+                }
                 index++;
             }
+            PaintRun();
+            if (ShowArea && latest is Point point)
+                dc.DrawEllipse(ink, null, point, 2, 2);
         }
     }
 
@@ -1532,13 +1601,15 @@ namespace OptimizerWpf.Views
             return int.TryParse(text[..^suffix.Length], out var number) ? number : null;
         }
 
+        internal static (int Warning, int Critical)? ThermalThresholds(string device) => device switch
+        {
+            "CPU" => (70, 85), "GPU" => (75, 85),
+            "RAM" => (60, 75), "Disk" => (50, 60), _ => null
+        };
+
         internal static string Severity(string device, int? temperature, int? usage)
         {
-            var (warm, hot) = device switch
-            {
-                "CPU" => (70, 85), "GPU" => (75, 85),
-                "RAM" => (60, 75), "Disk" => (50, 60), _ => (int.MaxValue, int.MaxValue)
-            };
+            var (warm, hot) = ThermalThresholds(device) ?? (int.MaxValue, int.MaxValue);
             var validTemperature = temperature.HasValue && SensorService.IsValidTemperature(temperature.Value);
             var validUsage = usage is >= 0 and <= 100;
             var capacity = device is "RAM" or "Disk";
