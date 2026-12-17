@@ -31,13 +31,27 @@ internal static class UpdateSelection
 
     // Across a rescan only the very same offer stays ticked: the same Windows Update revision,
     // or the same Catalog package for the same device. Titles alone can be shared by devices.
-    internal static string? Offer(UnifiedDriverRow row) =>
-        row.WuUpdate != null ? "wu|" + row.WuUpdate.RowId
-        : row.CatalogCandidate != null ? "catalog|" + row.CatalogCandidate.DeviceInstanceId + "|" + row.CatalogCandidate.UpdateId
-        : null;
+    internal static string? Offer(UnifiedDriverRow row)
+    {
+        if (!row.CanSelect || (row.WuUpdate != null && row.CatalogCandidate != null)) return null;
+        if (row.WuUpdate is { } wu)
+            return Guid.TryParseExact(wu.UpdateId, "D", out _) && wu.Revision >= 0
+                ? "wu|" + wu.RowId : null;
+        if (row.CatalogCandidate is { } catalog)
+            return DriverService.ValidCatalogRow(catalog) &&
+                DriverService.ValidDeviceIdentity(catalog.DeviceInstanceId) &&
+                !catalog.DeviceInstanceId.Contains('|')
+                ? "catalog|" + catalog.DeviceInstanceId + "|" + catalog.UpdateId : null;
+        return null;
+    }
 
-    internal static HashSet<string> Ticked(IEnumerable<UnifiedDriverRow> drivers) =>
-        drivers.Where(d => d.IsSelected && d.CanSelect).Select(Offer).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+    internal static HashSet<string> Ticked(IEnumerable<UnifiedDriverRow> drivers)
+    {
+        var driverRows = drivers.ToArray();
+        var unique = UniqueDriverKeys(driverRows);
+        return driverRows.Where(d => d.IsSelected && d.CanSelect && unique.Contains(Key(d)))
+            .Select(Offer).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     internal static void Retick(IReadOnlySet<string> offers, IEnumerable<UnifiedDriverRow> drivers)
     {
