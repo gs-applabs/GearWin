@@ -1,0 +1,3 @@
+# R4.1 PASS 20B — malformed offer and ambiguous rescan admission
+
+Extend synchronized UpdateSelection with exact WUA GUID/revision admission and existing DriverService catalog/device validation. Reject mixed-source rows and delimiter-containing catalog device IDs. Capture rescan selections only from unique selectable offers, so duplicated pre-rescan rows cannot silently turn into a single restored selection. Saved app selection format unchanged. This affects selection persistence/retry and rescan restoration, not install-time checks; no device actions or tests performed. Existing legacy tests with synthetic non-GUID driver rows may require updating by Claude.

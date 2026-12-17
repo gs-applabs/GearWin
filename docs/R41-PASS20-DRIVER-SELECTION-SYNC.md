@@ -1,0 +1,3 @@
+# R4.1 PASS 20A — synchronize exact driver selection identity
+
+Port the exact UpdateSelection.cs blob bb43cac2cab3e1270d5726d8a698576450556a82 from feature/gearwin-7.3-ux-quick-wins at 8c6e3aa685657c6130fbbffc5f6e4794fecc5a82 to the divergent Claude sync branch. No reimplementation of existing driver selection logic. Legacy title-only driver keys deliberately ignored; duplicate exact offer keys are excluded from saved selection, retry application and rescan retick. Source compatibility checked against existing RowId and DeviceInstanceId members, not compiled. Preserve all Claude Status/ViVeTool/nightly updates. Full branch reconciliation remains open (438 versus 9 divergent commits at inspection). No tests, builds, release or driver installation performed.
