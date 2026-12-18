@@ -1,0 +1,210 @@
+{
+  "base": "03d5a2eb5c0442fbc381e916f8841a8ed90d2352",
+  "scope": "Migration .NET 11 supersedes initial prototype: compared five core/test method inventories; no old method missing, new destination and Windows package support. Keep exact old source and unresolved behavioral deltas. Self-update cancellation and protected unattended logs already present. Restore pure task-default/log regression checks; native host fixtures remain archived until safe runner qualification. No current release claim.",
+  "branches": [
+    {
+      "head": "be723003c6b87c5b7067151d71c656a8392a5775",
+      "files": [
+        {
+          "path": "PROJECT_STATE.md",
+          "incoming": "0c94c35c1f979438aa5039c565f7caabb4b7720d",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/PROJECT_STATE.md.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj",
+          "incoming": "439c9521cfb793acbf5cb2a3c7b1d1b8eda352a8",
+          "current": "d6c332196feae0cd28c5ecf03f15e059347732b7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Cli/Program.cs",
+          "incoming": "db8f0d92de2db35eaa84f02ab67c5bfee39e0d67",
+          "current": "c876a65c67cff23e4376871ea391ffd958d3f46c",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Cli/Program.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/ApplicationInventory.cs",
+          "incoming": "bcd9e3e8fcd527b48804d3a41a46b9706a2ff4c8",
+          "current": "838b127f93d363c6ee0ad3698a33d104431a3ae1",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Core/ApplicationInventory.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/BoundedText.cs",
+          "incoming": "ba3352485e002fd122db9dc80072270b114dacc9",
+          "current": "51dd028a0fc3d5b2efadae05f293d0ada4dce368",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Core/BoundedText.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/GearWin.Migration.Core.csproj",
+          "incoming": "6c3a88719f1569d8a40cf8c2d85f752ec0e36f1b",
+          "current": "51110e9b7f47a2975088bfbb5abbaa41928df9bb",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Core/GearWin.Migration.Core.csproj.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackagePlanner.cs",
+          "incoming": "70fc160097cf9185ad73783f0110761bb747b3c4",
+          "current": "0b433d0b0cace7bf9754ef01c08d88b58ed18511",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Core/PackagePlanner.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackageProfile.cs",
+          "incoming": "c748b8d801f6955664b85383acf5d0b90adf7239",
+          "current": "c748b8d801f6955664b85383acf5d0b90adf7239",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackageVerification.cs",
+          "incoming": "2da19d7849f713cc7bde05562d554b2d152d1ab2",
+          "current": "c0e5efe3f111cab7192b25ae740f438b4bd7cb78",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Core/PackageVerification.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs",
+          "incoming": "77bb37bc394a6de6a9928a006949920f73ad4e49",
+          "current": "1a94ba2bf9bb054723febac02a2ef934db48612d",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/GearWin.Migration.Tests.csproj",
+          "incoming": "563283a590258170a86b36382456d14d9c7390fc",
+          "current": "83a171221eb10a038eed022e703ac36b14219a46",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Tests/GearWin.Migration.Tests.csproj.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/PackageMigrationTests.cs",
+          "incoming": "bb388730062130d36eba7190f30d68b92dc96766",
+          "current": "bb388730062130d36eba7190f30d68b92dc96766",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/PackageVerificationTests.cs",
+          "incoming": "41383de0484a01a91a513f86ac6500c264f1943d",
+          "current": "a21d8deb9ae7c49fd983be7e5b04325717ec8cdf",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/GearWin.Migration.Tests/PackageVerificationTests.cs.txt"
+        },
+        {
+          "path": "migration/README.md",
+          "incoming": "367f45d847b31f72af76f1e5e3bdcfc9e3de5bc7",
+          "current": "e9dc9a1ab39f0ab2805da616efda632056549d2d",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/be72300/migration/README.md.txt"
+        },
+        {
+          "path": "migration/example-manifest.json",
+          "incoming": "b920272360c1142ad454cbb962e95d4264fa0aa4",
+          "current": "b920272360c1142ad454cbb962e95d4264fa0aa4",
+          "disposition": "identical-active",
+          "archive": null
+        }
+      ]
+    },
+    {
+      "head": "cb5d9b3763eccc61b27cb13e8926d36745943ebd",
+      "files": [
+        {
+          "path": ".github/workflows/development-checks.yml",
+          "incoming": "372093daeb40b2d43f61938764993dbd3ea709d9",
+          "current": "a2d5ed21c12fa0d2e86ca89ea9d090fa08ed9503",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/cb5d9b3/github/workflows/development-checks.yml.txt"
+        },
+        {
+          "path": "docs/UPDATE-CONTRACT.md",
+          "incoming": "5b5f2a2c118a0d4b953587bc7051f484834cf9ee",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/cb5d9b3/docs/UPDATE-CONTRACT.md.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/AppearanceSettingsWindow.xaml",
+          "incoming": "05fd069bc3e07c51bda143d52cd795a991851aa7",
+          "current": "73d4cd267a62cab8db97052acb164270acba8d21",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/cb5d9b3/wpf/OptimizerWpf/Views/AppearanceSettingsWindow.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/AppearanceSettingsWindow.xaml.cs",
+          "incoming": "db3836732afb8fafb664a4e9c740f031450802bd",
+          "current": "37fdf4eb1653326237e3c66a8586c19d3864ed69",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/cb5d9b3/wpf/OptimizerWpf/Views/AppearanceSettingsWindow.xaml.cs.txt"
+        }
+      ]
+    },
+    {
+      "head": "995f6cccdfc22816373cb60e3273bfa81727c056",
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "incoming": "429f42dc0d30c71ef755086ee3c38e0d8ad4a142",
+          "current": "90c11bdf15d61109bbb2d1be50afac8338426d87",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/CHANGELOG.md.txt"
+        },
+        {
+          "path": "installer/OptimizerWpf.iss",
+          "incoming": "534e5cc99f8d66487ef214f14fbb70f2c5fcfab1",
+          "current": "15583c4ccc232c761f6e929d9dbd650cacb03597",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/installer/OptimizerWpf.iss.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/UnattendedMaintenanceTests.cs",
+          "incoming": "26576070e2168e49b6ad360b948c3fd00b75b88a",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/wpf/OptimizerWpf.Tests/UnattendedMaintenanceTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Assets/version-history-7102.json",
+          "incoming": "cdbd6a10ff0be29dba073f8a3eeb059d51e80a72",
+          "current": "26e06331d7fe8db29249d4d5781f13f311654c31",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/wpf/OptimizerWpf/Assets/version-history-7102.json.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "42e14b19238bc8d0da97f5940e7c20773f128504",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/AdvancedToolsService.cs",
+          "incoming": "8b79fe4d6fd3b49299a29aa538a5a86f690f3e4e",
+          "current": "8117fcf8b99165fefd8267c728431967498eb9f2",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/wpf/OptimizerWpf/Services/AdvancedToolsService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/AutoUpdateService.cs",
+          "incoming": "b721aa2ce72810417e18f522bb78e8c2df9ccb0c",
+          "current": "b721aa2ce72810417e18f522bb78e8c2df9ccb0c",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/TaskSchedulerService.cs",
+          "incoming": "4931b901db2ec3715613b3e7a011a055ff910e82",
+          "current": "a33fdec5f33eb437a7fa152036a77003a3258140",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/995f6cc/wpf/OptimizerWpf/Services/TaskSchedulerService.cs.txt"
+        }
+      ]
+    }
+  ]
+}

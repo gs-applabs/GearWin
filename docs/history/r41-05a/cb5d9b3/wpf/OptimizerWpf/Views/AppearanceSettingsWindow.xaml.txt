@@ -1,0 +1,491 @@
+<Window x:Class="OptimizerWpf.Views.AppearanceSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:views="clr-namespace:OptimizerWpf.Views"
+        xmlns:tr="clr-namespace:OptimizerWpf"
+        mc:Ignorable="d"
+        Title="{tr:Tr AppearanceSettingsTitle}" Height="700" Width="640"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource MainBgBrush}">
+    <!-- Port του Show-AppearanceSettingsWindow (Optimizer.ps1 ~8274) - ΚΑΙ οι 4 αρχικές υπο-ενότητες,
+         συμπεριλαμβανομένου του "Skins" (η "Microsoft PC Manager" εμφάνιση ήδη υπάρχει ως ΚΑΝΟΝΙΚΟ
+         θέμα στο ThemeCatalog - το Skins tab είναι μια συντόμευση που την επιλέγει + αλλάζει τη διάταξη
+         του κύριου παραθύρου, ΟΧΙ ξεχωριστό σύστημα). Θεματικό φόντο πίσω από ΟΛΟ το παράθυρο - το ίδιο
+         TabControl παραμένει αδιαφανές (TabBgBrush) για ευαναγνωσία του κειμένου, όπως τα panels του
+         ps1 original (BackColor = $currTheme.TabBg πάνω στο BackgroundImage). -->
+    <!-- ΔΙΟΡΘΩΣΗ (χρήστης ζήτησε: "βγάλε από τα δευτερεύοντα παράθυρα το κινούμενο φόντο") - το
+         γενικό, διακοσμητικό φόντο πίσω από ΟΛΟ το παράθυρο αφαιρέθηκε (βλ. ίδιο σχόλιο στο
+         HelpWindow.xaml). Το "Preview" swatch παρακάτω (80px, μέσα στην καρτέλα "Ρυθμίσεις Θεμάτων")
+         ΠΑΡΑΜΕΝΕΙ - αυτό είναι λειτουργικό (ζωντανή προεπισκόπηση του επιλεγμένου στυλ φόντου), όχι
+         διακοσμητικό. -->
+    <Grid>
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "τα pills είναι κομμένα στη γωνία") - το PillTabItemStyle δίνει
+             Margin="0,0,6,6" (μόνο δεξιά/κάτω) σε κάθε pill, άρα το ΠΡΩΤΟ pill (πάνω-αριστερά) δεν είχε
+             ΚΑΘΟΛΟΥ περιθώριο πάνω/αριστερά - η στρογγυλεμένη γωνία του καθόταν ακριβώς στο άκρο του
+             TabControl, οπτικά "κομμένη" από το τετράγωνο Background πίσω της. Padding στο ίδιο το
+             TabControl δίνει χώρο ΓΥΡΩ από ολόκληρη τη λωρίδα pills. -->
+        <TabControl x:Name="MainTabs" Grid.Row="0" Padding="4,4,0,0" Background="{DynamicResource TabBgBrush}" BorderThickness="0" ItemContainerStyle="{StaticResource PillTabItemStyle}">
+            <!-- ΝΕΟ - ROADMAP.md REQ-570-12 (ρητό αίτημα χρήστη: "widget απόδοσης, ειδοποιήσεις
+                 ενημερώσεων, ειδοποιήσεις χαμηλού χώρου δίσκου, εκκίνηση εφαρμογής με τα windows στο
+                 tray σε νέα καρτέλα Ρυθμίσεις, πρώτη στη σειρά") - οι 3 πρώτες ενότητες ζούσαν πριν
+                 μέσα στην καρτέλα Ρυθμίσεις Θεμάτων (μετακινήθηκαν εδώ αυτούσιες, ΚΑΜΙΑ αλλαγή στη
+                 λογική/handlers τους) - η 4η (εκκίνηση στο tray) είναι νέα, βλ.
+                 Services/SystemService.SetLaunchWithWindowsToTray. -->
+            <TabItem Header="{tr:Tr AppearanceSettingsTitle}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                <StackPanel Margin="12">
+                    <!-- ΝΕΟ - roadmap "Widget επιφάνειας εργασίας" - βλ. DesktopWidgetService/
+                         DesktopWidgetWindow. Σε αντίθεση με το tray popup (ανοίγει σε κλικ), αυτό
+                         παραμένει μόνιμα ορατό στην επιφάνεια εργασίας. -->
+                    <CheckBox x:Name="ChkDesktopWidget" Content="{tr:Tr Appr_DesktopWidget}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkDesktopWidget_Changed" Unchecked="ChkDesktopWidget_Changed" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Appr_DesktopWidgetDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+
+                    <Separator Margin="0,16,0,14"/>
+                    <!-- ΝΕΟ - ρητό αίτημα χρήστη: ειδοποίηση τύπου Windows πάνω από τη γραμμή εργασιών
+                         όταν υπάρχουν διαθέσιμες ενημερώσεις εφαρμογών/οδηγών, ακόμα κι όταν η εφαρμογή
+                         είναι ελαχιστοποιημένη στο tray - βλ. Services/UpdateNotificationService.cs. -->
+                    <CheckBox x:Name="ChkUpdateNotifications" Content="{tr:Tr Appr_UpdateNotifications}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkUpdateNotifications_Changed" Unchecked="ChkUpdateNotifications_Changed" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Appr_UpdateNotificationsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{tr:Tr Appr_UpdateCheckInterval}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox Grid.Column="1" x:Name="ComboUpdateInterval" Width="140" HorizontalAlignment="Left" SelectionChanged="ComboUpdateInterval_SelectionChanged"/>
+                        <Button Grid.Column="2" Content="{tr:Tr Appr_UpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="140" Margin="10,0,0,0" Click="BtnUpdateCheckNow_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="TxtUpdateCheckStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+
+                    <!-- ΝΕΟ (6.5.0, ρητό αίτημα χρήστη: "κουμπί ενημέρωσης της εφαρμογής από το GitHub, βάλτο στις ρυθμίσεις") -
+                         βλ. Services/SelfUpdateService.cs: έλεγχος GitHub Releases, λήψη με επαλήθευση SHA-256, σιωπηλή εγκατάσταση και επανεκκίνηση. -->
+                    <Separator Margin="0,16,0,14"/>
+                    <TextBlock Text="{tr:Tr Perf_Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Perf_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ComboBox x:Name="ComboPerformance" MinWidth="220" HorizontalAlignment="Left" Margin="0,0,0,6" SelectionChanged="ComboPerformance_SelectionChanged" AutomationProperties.Name="{tr:Tr Perf_Title}"/>
+                    <TextBlock x:Name="TxtPerfDetected" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Separator Margin="0,10,0,14"/>
+                    <TextBlock Text="{tr:Tr Appr_SelfUpdateTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Appr_SelfUpdateDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="ChkSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckBox}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Click="ChkSelfUpdateCheck_Click" Margin="0,0,0,8"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="BtnSelfUpdateCheck" Content="{tr:Tr Appr_SelfUpdateCheckNow}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Click="BtnSelfUpdateCheck_Click"/>
+                        <Button x:Name="BtnSelfUpdateInstall" Content="{tr:Tr Appr_SelfUpdateInstall}" Style="{StaticResource AccentButtonStyle}" Padding="16,6" MinWidth="200" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateInstall_Click"/>
+                        <Button x:Name="BtnSelfUpdateNotes" Content="{tr:Tr Appr_SelfUpdateNotes}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="160" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateNotes_Click"/>
+                    </WrapPanel>
+                    <Button x:Name="BtnSelfUpdateCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Left" Margin="0,0,10,6" Visibility="Collapsed" Click="BtnSelfUpdateCancel_Click"/>
+                    <ProgressBar x:Name="BarSelfUpdate" Height="6" Minimum="0" Maximum="1" Margin="0,0,0,6" Visibility="Collapsed"/>
+                    <TextBlock x:Name="TxtSelfUpdateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+
+                    <!-- ΝΕΟ - roadmap ιδέα #4 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - ίδιο μηχανισμό
+                         ειδοποίησης με τα παραπάνω, βλ. UpdateNotificationService.CheckLowDiskSpace. -->
+                    <Separator Margin="0,16,0,14"/>
+                    <CheckBox x:Name="ChkLowDiskNotifications" Content="{tr:Tr Appr_LowDiskNotifications}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkLowDiskNotifications_Changed" Unchecked="ChkLowDiskNotifications_Changed" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Appr_LowDiskNotificationsDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{tr:Tr Appr_LowDiskThreshold}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox Grid.Column="1" x:Name="ComboLowDiskThreshold" Width="120" HorizontalAlignment="Left" SelectionChanged="ComboLowDiskThreshold_SelectionChanged"/>
+                    </Grid>
+
+                    <!-- ΝΕΟ - ROADMAP.md REQ-570-02/12 (ρητό αίτημα χρήστη) - βλ.
+                         Services/SystemService.SetLaunchWithWindowsToTray + App.xaml.cs's χειρισμό
+                         του ορίσματος εκκίνησης (άμεσος έλεγχος ενημερώσεων + balloon όταν ξεκινά έτσι). -->
+                    <Separator Margin="0,16,0,14"/>
+                    <CheckBox x:Name="ChkLaunchToTray" Content="{tr:Tr Appr_LaunchToTray}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkLaunchToTray_Changed" Unchecked="ChkLaunchToTray_Changed" Margin="0,0,0,4"/>
+                    <TextBlock Text="{tr:Tr Appr_LaunchToTrayDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+
+                    <!-- ΝΕΟ (πρόταση χρήστη): αντίγραφο ασφαλείας/επαναφορά ΤΩΝ ΡΥΘΜΙΣΕΩΝ ΤΗΣ ΙΔΙΑΣ
+                         ΤΗΣ εφαρμογής (AppSettingsService.Export/Import) - χρήσιμο σε επανεγκατάσταση
+                         Windows/μετακόμιση σε νέο υπολογιστή. -->
+                    <Separator Margin="0,16,0,14"/>
+                    <TextBlock Text="{tr:Tr Appr_BackupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <TextBlock Text="{tr:Tr Appr_BackupDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="{tr:Tr Appr_BackupExportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Margin="0,0,10,0" Click="BtnExportSettings_Click"/>
+                        <Button Content="{tr:Tr Appr_BackupImportBtn}" Style="{StaticResource FlatButtonStyle}" MinWidth="180" Padding="16,6" Click="BtnImportSettings_Click"/>
+                    </StackPanel>
+                </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="{tr:Tr Appr_ThemeSettingsTab}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                <StackPanel Margin="12">
+                    <TextBlock Text="{tr:Tr Appr_AppTheme}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <ComboBox x:Name="ComboTheme" Width="320" HorizontalAlignment="Left" DisplayMemberPath="DisplayName" SelectionChanged="ComboTheme_SelectionChanged"/>
+                    <CheckBox x:Name="ChkSetDefaultTheme" Content="{tr:Tr Appr_SetDefaultTheme}" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0"/>
+                    <Separator Margin="0,14,0,14"/>
+
+                    <CheckBox x:Name="ChkAnimatedBg" Content="{tr:Tr Appr_AnimatedBg}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkAnimatedBg_Changed" Unchecked="ChkAnimatedBg_Changed" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="ChkBorderless" Content="{tr:Tr Appr_NativeFrame}" Foreground="{DynamicResource TextBrush}" FontWeight="Bold"
+                              Checked="ChkBorderless_Changed" Unchecked="ChkBorderless_Changed" Margin="0,0,0,2"/>
+                    <TextBlock Text="{tr:Tr Appr_NativeFrameDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="22,0,0,10"/>
+                    <TextBlock Text="{tr:Tr Appr_AnimStyle}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <RadioButton x:Name="RadioAnimTheme" Content="{tr:Tr Appr_AnimTheme}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed" Margin="0,0,0,8"/>
+                            <RadioButton x:Name="RadioAnimOrbit" Content="{tr:Tr Appr_AnimOrbit}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed" Margin="0,0,0,8"/>
+                            <RadioButton x:Name="RadioAnimWaves" Content="{tr:Tr Appr_AnimWaves}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <RadioButton x:Name="RadioAnimGears" Content="{tr:Tr Appr_AnimGears}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed" Margin="0,0,0,8"/>
+                            <RadioButton x:Name="RadioAnimParticles" Content="{tr:Tr Appr_AnimParticles}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed" Margin="0,0,0,8"/>
+                            <RadioButton x:Name="RadioAnimGridPulse" Content="{tr:Tr Appr_AnimGridPulse}" GroupName="AnimStyle" Foreground="{DynamicResource TextBrush}" Checked="AnimationStyle_Changed"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="80" CornerRadius="6" Margin="0,12,0,0" ClipToBounds="True">
+                        <views:ThemedBackgroundControl x:Name="Preview"/>
+                    </Border>
+
+                    <Separator Margin="0,16,0,14"/>
+                    <!-- ΝΕΟ - REQ-580-05: port του μηχανισμού διαφάνειας του MotionDeskStudio
+                         (ξεχωριστό project - src/UI/MainWindow.cs's BuildOpacityRow) - συνεχές
+                         slider 60-100% με ζωντανό preview καθώς σέρνεις, αντί για 3 σταθερές
+                         επιλογές (None/Light/Medium) που υπήρχαν πριν. -->
+                    <TextBlock Text="{tr:Tr Appr_Opacity}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <!-- ValueChanged wired in code-behind (not here) - wiring it in XAML fires
+                             during InitializeComponent() itself, when Minimum coerces the initial
+                             Value, before the sibling TxtOpacityValue element exists yet. -->
+                        <Slider x:Name="SliderOpacity" Grid.Column="0" Minimum="60" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="False"
+                                SmallChange="1" LargeChange="5" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="TxtOpacityValue" Grid.Column="1" Foreground="{DynamicResource SubTextBrush}" MinWidth="42" TextAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- ΝΕΟ - ROADMAP.md REQ-570-11 (ρητό αίτημα χρήστη: "καρτέλα Θέματα & Skins
+                         συγχώνευση με το περιεχόμενο των Skins κάτω από των Θεμάτων") - η πρώην
+                         ξεχωριστή καρτέλα Appr_SkinsTab ενσωματώθηκε εδώ αυτούσια (ΚΑΜΙΑ αλλαγή στη
+                         λογική/handlers - Skin_Changed παραμένει ίδιο). -->
+                    <Separator Margin="0,16,0,14"/>
+                    <TextBlock Text="{tr:Tr Appr_AppSkin}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <RadioButton x:Name="RadioSkinClassic" Content="{tr:Tr Appr_SkinClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinClassicTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioSkinPcManager" Content="{tr:Tr Appr_SkinPcManager}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinPcManagerTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioSkinWindowsClassic" Content="{tr:Tr Appr_SkinWindowsClassic}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinWindowsClassicTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <!-- 6.1.0 - τρία νέα skins (βλ. SkinCatalog): Windows 11 Settings, Gaming Hub, Office Ribbon. -->
+                    <RadioButton x:Name="RadioSkinSettings11" Content="{tr:Tr Appr_SkinSettings11}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinSettings11Tip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioSkinGamingHub" Content="{tr:Tr Appr_SkinGamingHub}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinGamingHubTip}" Checked="Skin_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioSkinOfficeRibbon" Content="{tr:Tr Appr_SkinOfficeRibbon}" GroupName="Skin" Foreground="{DynamicResource TextBrush}"
+                                 ToolTip="{tr:Tr Appr_SkinOfficeRibbonTip}" Checked="Skin_Changed"/>
+                    <TextBlock Text="{tr:Tr Appr_SkinDesc}"
+                               Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+
+                    <TextBlock Text="{tr:Tr Appr_Note}"
+                               Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                    <!-- ΔΙΟΡΘΩΣΗ (χρήστης ρώτησε: "το μέγεθος των κουμπιών έχει προσαρμοστεί για όλες τις
+                         γλώσσες;") - το Content αυτού του κουμπιού αλλάζει ζωντανά ανά γλώσσα
+                         (LanguageService), αλλά το ΣΤΑΘΕΡΟ Width="140" θα έκοβε το κείμενο σε
+                         μεγαλύτερες μεταφράσεις (π.χ. Γαλλικά "Enregistrer"). MinWidth αντί για Width -
+                         το κουμπί μεγαλώνει ώστε να χωράει οποιαδήποτε γλώσσα, ποτέ clip. -->
+                    <Button x:Name="BtnSaveThemeText" Content="{tr:Tr Save}" Style="{StaticResource AccentButtonStyle}" MinWidth="140" Padding="18,8" HorizontalAlignment="Right" Margin="0,14,0,0" Click="BtnSaveTheme_Click"/>
+                </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <!-- Ρητό αίτημα χρήστη: "τις καρτέλες Μενού/Γλώσσα κάνε τες μία, με τη γλώσσα κάτω από τις
+                 ρυθμίσεις του μενού" - οι πρώην ξεχωριστές καρτέλες Appr_MenuTab/Appr_LanguageTab
+                 ενοποιήθηκαν σε μία, ίδια σειρά ελέγχων με πριν, με τη Γλώσσα τώρα ως ενότητα ΚΑΤΩ από
+                 τις ρυθμίσεις πλευρικού μενού (ΟΧΙ ξεχωριστή καρτέλα πια). -->
+            <TabItem Header="{tr:Tr Appr_MenuTab}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                <StackPanel Margin="12">
+                    <TextBlock Text="{tr:Tr Appr_MenuMode}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <RadioButton x:Name="RadioMenuHoriz" Content="{tr:Tr Appr_MenuHoriz}" GroupName="MenuMode" Foreground="{DynamicResource TextBrush}"
+                                 Checked="MenuMode_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioMenuSidebar" Content="{tr:Tr Appr_MenuSidebar}" GroupName="MenuMode" Foreground="{DynamicResource TextBrush}"
+                                 Checked="MenuMode_Changed" Margin="0,0,0,14"/>
+
+                    <CheckBox x:Name="ChkSidebarEnabled" Content="{tr:Tr Appr_SidebarEnabled}" Foreground="{DynamicResource TextBrush}"
+                              Checked="ChkSidebarEnabled_Changed" Unchecked="ChkSidebarEnabled_Changed" Margin="0,0,0,14"/>
+                    <TextBlock Text="{tr:Tr Appr_SidebarPosition}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <RadioButton x:Name="RadioRight" Content="{tr:Tr Appr_PosRight}" GroupName="SidebarPos" Foreground="{DynamicResource TextBrush}"
+                                 Checked="SidebarPosition_Changed" Margin="0,0,0,6"/>
+                    <RadioButton x:Name="RadioLeft" Content="{tr:Tr Appr_PosLeft}" GroupName="SidebarPos" Foreground="{DynamicResource TextBrush}"
+                                 Checked="SidebarPosition_Changed"/>
+
+                    <Separator Margin="0,16,0,14"/>
+                    <TextBlock Text="{tr:Tr Appr_AppLanguage}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "στο μενού γλώσσας δεν έχει σημαίες") - τα Unicode
+                         regional-indicator emoji (π.χ. &#x1F1EC;&#x1F1F7;) ΔΕΝ σχηματίζουν πάντα ενιαία
+                         σημαία στο WPF text rendering (γνωστός περιορισμός - το ίδιο πρόβλημα που
+                         οδήγησε στο χειροκίνητα-σχεδιασμένο γρανάζι/εικονίδια νωρίτερα σε αυτή τη
+                         συνεδρία, ίδιο πνεύμα με το ps1 original's "χειροκίνητα σχεδιασμένες σημαίες
+                         γλωσσών"). Αντικαταστάθηκαν με απλά, χειροκίνητα σχεδιασμένα διανυσματικά
+                         σημαιάκια (Border+Rectangle/Path), εγγυημένα ορατά ανεξαρτήτως font fallback. -->
+                    <ComboBox x:Name="ComboLanguage" Width="220" HorizontalAlignment="Left" SelectionChanged="ComboLanguage_SelectionChanged">
+                        <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "διόρθωσε την ελληνική σημαία") - η προηγούμενη
+                             εκδοχή ήταν απλά μπλε φόντο με λευκό σταυρό στο κέντρο (έμοιαζε με
+                             σκανδιναβική σημαία), όχι η πραγματική ελληνική: 9 οριζόντιες λωρίδες
+                             μπλε/λευκό (ξεκινούν ΚΑΙ τελειώνουν μπλε) + μπλε κανό με λευκό σταυρό στην
+                             πάνω-αριστερή γωνία (καλύπτει τις πρώτες 5 από τις 9 λωρίδες καθ' ύψος). -->
+                        <ComboBoxItem Tag="el">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" Fill="#0D5EAF"/>
+                                        <Rectangle Grid.Row="1" Fill="White"/>
+                                        <Rectangle Grid.Row="2" Fill="#0D5EAF"/>
+                                        <Rectangle Grid.Row="3" Fill="White"/>
+                                        <Rectangle Grid.Row="4" Fill="#0D5EAF"/>
+                                        <Rectangle Grid.Row="5" Fill="White"/>
+                                        <Rectangle Grid.Row="6" Fill="#0D5EAF"/>
+                                        <Rectangle Grid.Row="7" Fill="White"/>
+                                        <Rectangle Grid.Row="8" Fill="#0D5EAF"/>
+                                        <Border Grid.Row="0" Grid.RowSpan="5" Width="8" HorizontalAlignment="Left" Background="#0D5EAF">
+                                            <Grid>
+                                                <Rectangle Fill="White" Height="1.6" VerticalAlignment="Center"/>
+                                                <Rectangle Fill="White" Width="1.6" HorizontalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Ελληνικά" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="en">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="#00247D">
+                                    <Grid>
+                                        <Path Data="M0,0 L20,14 M20,0 L0,14" Stroke="White" StrokeThickness="3"/>
+                                        <Path Data="M0,0 L20,14 M20,0 L0,14" Stroke="#CF142B" StrokeThickness="1.3"/>
+                                        <Rectangle Fill="White" Height="4.6" VerticalAlignment="Center"/>
+                                        <Rectangle Fill="White" Width="4.6" HorizontalAlignment="Center"/>
+                                        <Rectangle Fill="#CF142B" Height="2.2" VerticalAlignment="Center"/>
+                                        <Rectangle Fill="#CF142B" Width="2.2" HorizontalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="English" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="de">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" Fill="#000000"/>
+                                        <Rectangle Grid.Row="1" Fill="#DD0000"/>
+                                        <Rectangle Grid.Row="2" Fill="#FFCE00"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Deutsch" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="fr">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <Rectangle Grid.Column="0" Fill="#0055A4"/>
+                                        <Rectangle Grid.Column="1" Fill="White"/>
+                                        <Rectangle Grid.Column="2" Fill="#EF4135"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Français" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="es">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" Fill="#AA151B"/>
+                                        <Rectangle Grid.Row="1" Fill="#F1BF00"/>
+                                        <Rectangle Grid.Row="2" Fill="#AA151B"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Español" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="it">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <Rectangle Grid.Column="0" Fill="#008C45"/>
+                                        <Rectangle Grid.Column="1" Fill="White"/>
+                                        <Rectangle Grid.Column="2" Fill="#CD212A"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Italiano" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="ru">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" Fill="White"/>
+                                        <Rectangle Grid.Row="1" Fill="#0039A6"/>
+                                        <Rectangle Grid.Row="2" Fill="#D52B1E"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Русский" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="zh">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="#DE2910">
+                                    <Grid>
+                                        <!-- ΔΙΟΡΘΩΣΗ REQ-580-06 (fidelity, όχι resolution - ήδη διανυσματικό): η πραγματική σημαία
+                                             έχει 4 ΜΙΚΡΑ αστέρια σε τόξο γύρω από το μεγάλο, όχι μία κουκκίδα. -->
+                                        <Polygon Points="5,1.6 5.56,3.23 7.28,3.26 5.9,4.29 6.41,5.94 5,4.95 3.59,5.94 4.1,4.29 2.72,3.26 4.44,3.23" Fill="#FFDE00"/>
+                                        <Polygon Points="8.0,1.1 8.14,1.46 8.5,1.6 8.14,1.74 8.0,2.1 7.86,1.74 7.5,1.6 7.86,1.46" Fill="#FFDE00"/>
+                                        <Polygon Points="9.3,2.2 9.44,2.56 9.8,2.7 9.44,2.84 9.3,3.2 9.16,2.84 8.8,2.7 9.16,2.56" Fill="#FFDE00"/>
+                                        <Polygon Points="9.2,3.8 9.34,4.16 9.7,4.3 9.34,4.44 9.2,4.8 9.06,4.44 8.7,4.3 9.06,4.16" Fill="#FFDE00"/>
+                                        <Polygon Points="7.9,4.8 8.04,5.16 8.4,5.3 8.04,5.44 7.9,5.8 7.76,5.44 7.4,5.3 7.76,5.16" Fill="#FFDE00"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="中文" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="ja">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="White">
+                                    <Grid>
+                                        <Ellipse Width="5.6" Height="5.6" Fill="#BC002D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="日本語" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="pt">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                        <Rectangle Grid.Column="0" Fill="#046A38"/>
+                                        <Rectangle Grid.Column="1" Fill="#DA291C"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Português" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="ko">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="White">
+                                    <Grid>
+                                        <Ellipse Width="6" Height="6" Fill="#CD2E3A" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse.Clip><RectangleGeometry Rect="0,0,6,3"/></Ellipse.Clip>
+                                        </Ellipse>
+                                        <Ellipse Width="6" Height="6" Fill="#0047A0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse.Clip><RectangleGeometry Rect="0,3,6,3"/></Ellipse.Clip>
+                                        </Ellipse>
+                                        <!-- ΔΙΟΡΘΩΣΗ REQ-580-06: η πραγματική σημαία έχει 4 τρίγραμμα (☰☵☲☷) στις 4 γωνίες -
+                                             έλειπαν εντελώς πριν, μόνο ο κύκλος taegeuk υπήρχε. Geon (πάνω-αριστερά, 3
+                                             συμπαγείς γραμμές) / Gam (πάνω-δεξιά, σπασμένη-συμπαγής-σπασμένη) / Ri
+                                             (κάτω-αριστερά, συμπαγής-σπασμένη-συμπαγής) / Gon (κάτω-δεξιά, 3 σπασμένες). -->
+                                        <Canvas>
+                                            <Rectangle Canvas.Left="1" Canvas.Top="1" Width="3.6" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="1" Canvas.Top="1.85" Width="3.6" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="1" Canvas.Top="2.7" Width="3.6" Height="0.55" Fill="Black"/>
+
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="1" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="17.5" Canvas.Top="1" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="1.85" Width="3.6" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="2.7" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="17.5" Canvas.Top="2.7" Width="1.5" Height="0.55" Fill="Black"/>
+
+                                            <Rectangle Canvas.Left="1" Canvas.Top="10.3" Width="3.6" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="1" Canvas.Top="11.15" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="3.1" Canvas.Top="11.15" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="1" Canvas.Top="12" Width="3.6" Height="0.55" Fill="Black"/>
+
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="10.3" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="17.5" Canvas.Top="10.3" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="11.15" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="17.5" Canvas.Top="11.15" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="15.4" Canvas.Top="12" Width="1.5" Height="0.55" Fill="Black"/>
+                                            <Rectangle Canvas.Left="17.5" Canvas.Top="12" Width="1.5" Height="0.55" Fill="Black"/>
+                                        </Canvas>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="한국어" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="tr">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="#E30A17">
+                                    <Grid>
+                                        <Ellipse Width="6" Height="6" Fill="White" Margin="6,4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                        <Ellipse Width="4.6" Height="4.6" Fill="#E30A17" Margin="7.3,4.7,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                                        <Polygon Points="13.5,5.1 13.9,6.1 15,6.2 14.15,6.9 14.4,8 13.5,7.4 12.6,8 12.85,6.9 12,6.2 13.1,6.1" Fill="White"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Türkçe" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="ar">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0" Background="#006C35">
+                                    <Grid>
+                                        <Rectangle Width="12" Height="1.4" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2.4"/>
+                                        <Rectangle Width="1.4" Height="4" Fill="White" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,1.2" RenderTransformOrigin="0.5,0.5">
+                                            <Rectangle.RenderTransform><RotateTransform Angle="35"/></Rectangle.RenderTransform>
+                                        </Rectangle>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="العربية" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                        <ComboBoxItem Tag="hi">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="20" Height="14" CornerRadius="2" ClipToBounds="True" Margin="0,0,8,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <Rectangle Grid.Row="0" Fill="#FF9933"/>
+                                        <Rectangle Grid.Row="1" Fill="White"/>
+                                        <Rectangle Grid.Row="2" Fill="#138808"/>
+                                        <Ellipse Grid.Row="1" Width="3" Height="3" Stroke="#000080" StrokeThickness="0.4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <!-- ΔΙΟΡΘΩΣΗ REQ-580-06: ο πραγματικός Ashoka Chakra είναι τροχός ΜΕ ακτίνες (24) -
+                                             ένας απλός κύκλος χωρίς ακτίνες δεν είναι αναγνωρίσιμος ως τέτοιος. 8 ακτίνες
+                                             (αντί για 24, αδιάκριτες σε αυτό το μέγεθος) δίνουν την ίδια οπτική ταυτότητα. -->
+                                        <Canvas Grid.Row="1" Width="3" Height="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Line X1="1.5" Y1="1.5" X2="2.9" Y2="1.5" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="2.4" Y2="2.4" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="1.5" Y2="2.9" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="0.6" Y2="2.4" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="0.1" Y2="1.5" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="0.6" Y2="0.6" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="1.5" Y2="0.1" Stroke="#000080" StrokeThickness="0.22"/>
+                                            <Line X1="1.5" Y1="1.5" X2="2.4" Y2="0.6" Stroke="#000080" StrokeThickness="0.22"/>
+                                        </Canvas>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="हिन्दी" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </ComboBoxItem>
+                    </ComboBox>
+                    <TextBlock x:Name="TxtLanguageNote"
+                               Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+        <Button x:Name="BtnCloseText" Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" Padding="18,8" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+    </Grid>
+    </Grid>
+</Window>
