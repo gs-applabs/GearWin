@@ -27,6 +27,9 @@ internal sealed class IntroWindow : Window
     // MediaElement fails as soon as it exists, and the poster must still be shown.
     private MediaElement? _media;
     private readonly Grid _root;
+    private readonly Button _sound;
+    private readonly string? _language;
+    private bool _muted;
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "Assets", "intro");
     private bool _closed, _started, _posterOnly;
@@ -55,6 +58,33 @@ internal sealed class IntroWindow : Window
         "korean" => "건너뛰기", "turkish" => "Atla", "arabic" => "تخطٍّ",
         "hindi" => "छोड़ें", _ => "Skip"
     };
+
+    internal static string SoundLabel(string? language, bool muted) => language?.ToLowerInvariant() switch
+    {
+        "greek" => muted ? "Ενεργοποίηση ήχου" : "Σίγαση",
+        "german" => muted ? "Ton einschalten" : "Stummschalten",
+        "french" => muted ? "Activer le son" : "Couper le son",
+        "spanish" => muted ? "Activar sonido" : "Silenciar",
+        "italian" => muted ? "Attiva audio" : "Disattiva audio",
+        "russian" => muted ? "Включить звук" : "Выключить звук",
+        "chinese" => muted ? "取消静音" : "静音",
+        "japanese" => muted ? "ミュート解除" : "ミュート",
+        "portuguese" => muted ? "Ativar som" : "Silenciar",
+        "korean" => muted ? "음소거 해제" : "음소거",
+        "turkish" => muted ? "Sesi aç" : "Sesi kapat",
+        "arabic" => muted ? "تشغيل الصوت" : "كتم الصوت",
+        "hindi" => muted ? "ध्वनि चालू करें" : "ध्वनि बंद करें",
+        _ => muted ? "Unmute" : "Mute"
+    };
+
+    private void UpdateSound()
+    {
+        var label = SoundLabel(_language, _muted);
+        _sound.Content = _muted ? "🔇" : "🔊";
+        _sound.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(_sound, label);
+        if (_media != null) _media.IsMuted = _muted;
+    }
 
     // The approved look of the family intro (intro.css of the other apps), not the classic Windows button.
     private const string SkipTemplate = """
@@ -104,7 +134,18 @@ internal sealed class IntroWindow : Window
         _root = root;
         var skip = SkipButton(language, root.Width, root.Height);
         skip.Click += (_, _) => Skip();
+        System.Windows.Automation.AutomationProperties.SetName(skip, SkipLabel(language));
         root.Children.Add(skip);
+        _language = language;
+        _sound = SkipButton(language, root.Width, root.Height);
+        _sound.HorizontalAlignment = HorizontalAlignment.Left;
+        _sound.Margin = new Thickness(width * 0.02, root.Height * 0.03, 0, 0);
+        _sound.MinWidth = 44;
+        _sound.MinHeight = 36;
+        _sound.Visibility = Visibility.Collapsed;
+        _sound.Click += (_, _) => { _muted = !_muted; UpdateSound(); };
+        UpdateSound();
+        root.Children.Add(_sound);
         Content = root;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Skip(); } };
         _deadline.Tick += (_, _) => Finish();
@@ -141,6 +182,7 @@ internal sealed class IntroWindow : Window
     {
         if (_closed || _posterOnly) return;
         _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
+        _sound.Visibility = Visibility.Collapsed;
         Outcome = _poster.Source != null ? PosterFallback : Rejected;
         _fallback.Stop();
         try { _media?.Close(); } catch { }
@@ -186,9 +228,9 @@ internal sealed class IntroWindow : Window
             _fallback.Interval = TimeSpan.FromSeconds(5);
             _fallback.Start(); // Bound decoder startup, not normal playback.
             var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
-                Stretch = Stretch.Uniform, Volume = 0.72, Opacity = 0 };
+                Stretch = Stretch.Uniform, Volume = 0.72, IsMuted = _muted, Opacity = 0 };
             _media = media;
-            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _mediaOpened = true; _fallback.Stop(); media.Opacity = 1; } };
+            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _mediaOpened = true; _fallback.Stop(); media.Opacity = 1; _sound.Visibility = Visibility.Visible; } };
             media.MediaEnded += (_, _) =>
             {
                 if (_closed || _posterOnly) return;
