@@ -28,6 +28,9 @@ internal sealed class IntroWindow : Window
     private MediaElement? _media;
     private readonly Grid _root;
     private readonly Button _sound;
+    private readonly Slider _volume;
+    private readonly StackPanel _audioControls;
+    private double _level = 0.72;
     private readonly string? _language;
     private bool _muted;
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
@@ -77,13 +80,22 @@ internal sealed class IntroWindow : Window
         _ => muted ? "Unmute" : "Mute"
     };
 
+    internal static string VolumeLabel(string? language) => language?.ToLowerInvariant() switch
+    {
+        "greek" => "Ένταση ήχου", "german" => "Lautstärke", "french" => "Volume",
+        "spanish" => "Volumen", "italian" => "Volume", "russian" => "Громкость",
+        "chinese" => "音量", "japanese" => "音量", "portuguese" => "Volume",
+        "korean" => "음량", "turkish" => "Ses düzeyi", "arabic" => "مستوى الصوت",
+        "hindi" => "ध्वनि स्तर", _ => "Volume"
+    };
+
     private void UpdateSound()
     {
         var label = SoundLabel(_language, _muted);
         _sound.Content = _muted ? "🔇" : "🔊";
         _sound.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(_sound, label);
-        if (_media != null) _media.IsMuted = _muted;
+        if (_media != null) { _media.Volume = _level; _media.IsMuted = _muted; }
     }
 
     // The approved look of the family intro (intro.css of the other apps), not the classic Windows button.
@@ -139,13 +151,53 @@ internal sealed class IntroWindow : Window
         _language = language;
         _sound = SkipButton(language, root.Width, root.Height);
         _sound.HorizontalAlignment = HorizontalAlignment.Left;
-        _sound.Margin = new Thickness(width * 0.02, root.Height * 0.03, 0, 0);
-        _sound.MinWidth = 44;
+        _sound.VerticalAlignment = VerticalAlignment.Center;
+        _sound.Margin = new Thickness(0);
+        _sound.Padding = new Thickness(6, 4, 6, 4);
+        _sound.Width = 40;
         _sound.MinHeight = 36;
-        _sound.Visibility = Visibility.Collapsed;
-        _sound.Click += (_, _) => { _muted = !_muted; UpdateSound(); };
+        var volumeLabel = VolumeLabel(language);
+        _volume = new Slider
+        {
+            Minimum = 0, Maximum = 100, Value = _level * 100,
+            SmallChange = 1, LargeChange = 10, Width = Math.Max(40, Math.Min(116, width * 0.16)),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0),
+            ToolTip = volumeLabel, IsMoveToPointEnabled = true
+        };
+        System.Windows.Automation.AutomationProperties.SetName(_volume, volumeLabel);
+        _audioControls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(width * 0.02, root.Height * 0.03, 0, 0),
+            Background = SystemParameters.HighContrast ? SystemColors.ControlBrush : new SolidColorBrush(Color.FromArgb(0xE8, 0x10, 0x1B, 0x30)),
+            FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed
+        };
+        _audioControls.Children.Add(_sound);
+        _audioControls.Children.Add(_volume);
+        // Keep the skip action reachable even on narrow work areas.
+        _audioControls.SizeChanged += (_, _) => PositionAudioControls();
+        skip.SizeChanged += (_, _) => PositionAudioControls();
+        void PositionAudioControls()
+        {
+            var top = root.Height * 0.03;
+            if (_audioControls.ActualWidth + skip.ActualWidth + width * 0.04 > width)
+                top += skip.ActualHeight + 4;
+            if (Math.Abs(_audioControls.Margin.Top - top) > 0.1)
+                _audioControls.Margin = new Thickness(width * 0.02, top, 0, 0);
+        }
+        _volume.ValueChanged += (_, _) =>
+        {
+            _level = Math.Clamp(_volume.Value / 100, 0, 1);
+            _muted = _level == 0;
+            UpdateSound();
+        };
+        _sound.Click += (_, _) =>
+        {
+            if (_level == 0) { _volume.Value = 72; }
+            else { _muted = !_muted; UpdateSound(); }
+        };
         UpdateSound();
-        root.Children.Add(_sound);
+        root.Children.Add(_audioControls);
         Content = root;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Skip(); } };
         _deadline.Tick += (_, _) => Finish();
@@ -182,7 +234,9 @@ internal sealed class IntroWindow : Window
     {
         if (_closed || _posterOnly) return;
         _posterOnly = true; // Guard against late decoder events and re-entrant MediaFailed.
-        _sound.Visibility = Visibility.Collapsed;
+        if (_audioControls.IsKeyboardFocusWithin)
+            Keyboard.ClearFocus();
+        _audioControls.Visibility = Visibility.Collapsed;
         Outcome = _poster.Source != null ? PosterFallback : Rejected;
         _fallback.Stop();
         try { _media?.Close(); } catch { }
@@ -228,9 +282,9 @@ internal sealed class IntroWindow : Window
             _fallback.Interval = TimeSpan.FromSeconds(5);
             _fallback.Start(); // Bound decoder startup, not normal playback.
             var media = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
-                Stretch = Stretch.Uniform, Volume = 0.72, IsMuted = _muted, Opacity = 0 };
+                Stretch = Stretch.Uniform, Volume = _level, IsMuted = _muted, Opacity = 0 };
             _media = media;
-            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _mediaOpened = true; _fallback.Stop(); media.Opacity = 1; _sound.Visibility = Visibility.Visible; } };
+            media.MediaOpened += (_, _) => { if (!_closed && !_posterOnly) { _mediaOpened = true; _fallback.Stop(); media.Opacity = 1; _audioControls.Visibility = Visibility.Visible; } };
             media.MediaEnded += (_, _) =>
             {
                 if (_closed || _posterOnly) return;
