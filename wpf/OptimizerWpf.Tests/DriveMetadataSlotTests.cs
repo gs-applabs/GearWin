@@ -221,3 +221,86 @@ public class DriveMetadataSlotTests
         Assert.Equal(26, slot.CachedCount);
     }
 }
+
+
+// Advisory UI states must not confuse high CPU/GPU utilization with overheating.
+public class HardwareCardSeverityTests
+{
+    [Theory]
+    [InlineData("CPU", null, 100, "Neutral")]
+    [InlineData("CPU", 69, 100, "Neutral")]
+    [InlineData("CPU", 70, 5, "Warning")]
+    [InlineData("CPU", 85, 5, "Critical")]
+    [InlineData("GPU", 74, 100, "Neutral")]
+    [InlineData("GPU", 75, 100, "Warning")]
+    [InlineData("GPU", 85, 0, "Critical")]
+    [InlineData("RAM", null, 84, "Neutral")]
+    [InlineData("RAM", null, 85, "Warning")]
+    [InlineData("RAM", null, 95, "Critical")]
+    [InlineData("RAM", 75, 15, "Critical")]
+    [InlineData("Disk", 50, 20, "Warning")]
+    [InlineData("Disk", 60, 20, "Critical")]
+    [InlineData("Disk", 35, 96, "Critical")]
+    [InlineData("Disk", 151, 101, "Neutral")]
+    [InlineData("RAM", 0, -1, "Neutral")]
+    [InlineData("GPU", null, null, "Neutral")]
+    public void ClassifiesOnlyValidReadings(string device, int? temperature, int? usage, string expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HardwareCardSeverityConverter.Severity(device, temperature, usage));
+}
+
+
+public class HardwareUsageHistoryTests
+{
+    [Fact]
+    public void RetainsOnlyLatest24SamplesAndPreservesGaps()
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        for (int i = 0; i < 30; i++) history.Push(i);
+        Assert.Equal(24, history.Count);
+        Assert.Equal(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(6, 24), i => (int?)i), history.Samples);
+        history.Push(null);
+        history.Push(-1);
+        history.Push(101);
+        Assert.Equal(24, history.Count);
+        Assert.All(System.Linq.Enumerable.TakeLast(history.Samples, 3), sample => Assert.Null(sample));
+        history.Clear();
+        Assert.Empty(history.Samples);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(100, 100)]
+    [InlineData(56, 56)]
+    [InlineData(-1, null)]
+    [InlineData(101, null)]
+    [InlineData(null, null)]
+    public void UsageNormalizationNeverManufacturesZero(int? input, int? expected)
+        => Assert.Equal(expected, OptimizerWpf.Views.HardwareUsageHistory.Normalize(input));
+
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(88, 88)]
+    [InlineData(125, 125)]
+    [InlineData(150, 150)]
+    [InlineData(151, null)]
+    [InlineData(1, null)]
+    [InlineData(null, null)]
+    public void ThermalHistoryRetainsDegreesAndGaps(int? input, int? expected)
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        history.Push(input, temperature: true);
+        Assert.Equal(expected, Assert.Single(history.Samples));
+    }
+
+    [Fact]
+    public void ThermalHistoryIsBoundedAndClearable()
+    {
+        var history = new OptimizerWpf.Views.HardwareUsageHistory();
+        for (int i = 0; i < 30; i++) history.Push(40 + i, temperature: true);
+        Assert.Equal(24, history.Count);
+        Assert.Equal((int?)46, System.Linq.Enumerable.First(history.Samples));
+        history.Clear();
+        Assert.Empty(history.Samples);
+    }
+
+}

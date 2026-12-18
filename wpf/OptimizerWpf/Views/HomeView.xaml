@@ -15,11 +15,15 @@
     -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
         <StackPanel Margin="0,8,0,24">
+            <views:SkinQuickActions x:Name="SkinActions"/>
 
             <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
-                <TextBlock Grid.Column="1" Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
+                            <views:HeaderGlyphIcon Kind="Monitor" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_PerfMonitoring}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
+                <Button x:Name="BtnHardwareLayout" Grid.Column="2" Content="{tr:Tr Visual_CardLayout}" Style="{StaticResource FlatButtonStyle}" Margin="8,0,0,0"/>
             </Grid>
 
             <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: 4ο πλακίδιο GPU) - 4 ίσες στήλες αντί για 3, τα
@@ -28,7 +32,11 @@
                  θερμοκρασίας RAM υπάρχει, βλ. HANDOFF.md). Όταν μια θερμοκρασία δεν είναι διαθέσιμη
                  σε αυτό το hardware, δείχνει τίμια "—", ΠΟΤΕ ψευδή τιμή - βλ. HardwareSensorService/
                  GpuInfoService. -->
-            <Grid Margin="0,0,0,16">
+            <Grid x:Name="HardwareCardsGrid" Margin="0,0,0,16" UseLayoutRounding="True" SnapsToDevicePixels="True">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
+                    <RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/><RowDefinition Height="0"/>
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="12"/>
@@ -39,116 +47,195 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- CPU -->
-                <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "μεγέθυνση εικονιδίων ώστε να χωρούν ακριβώς στα
-                     περιθώρια των πλακιδίων, με τη μπάρα λίγο πάνω από το κάτω περιθώριο, στην ίδια
-                     ευθεία σε όλα τα πλακίδια") - Grid (ΟΧΙ πλέον απλό StackPanel) με 2 σειρές: Row0="*"
-                     (όλο το μεταβλητό περιεχόμενο, στοιβαγμένο από πάνω) + Row1="Auto" (η μπάρα ΜΟΝΗ
-                     της, "καρφωμένη" στο κάτω άκρο). Αφού η εξωτερική Grid.Column="*" ΗΔΗ τεντώνει και
-                     τα 4 πλακίδια στο ίδιο ακριβώς συνολικό ύψος (το ψηλότερο, Disk, καθορίζει το
-                     ύψος όλων), το Row1="Auto" προσγειώνεται ΠΑΝΤΑ στην ίδια απόλυτη θέση Y σε όλα τα
-                     4 πλακίδια - καμία χειροκίνητη μέτρηση/μαντεψιά ύψους χρειάζεται. -->
-                <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardCpu" Grid.Column="0" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="CPU">
+                            <Binding ElementName="TxtCpuTemp" Path="Text"/>
+                            <Binding ElementName="TxtCpuPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Image Source="/GearWin;component/Assets/cpu-icon.png" Width="200" Height="130" Stretch="Uniform" Margin="0,0,0,8"/>
-                            <TextBlock Text="CPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "το εμφανιζόμενο ποσοστό να είναι πάνω από
-                                 την μπάρα και κάτω από τη θερμοκρασία") - η θερμοκρασία μετακινήθηκε πριν
-                                 το ποσοστό σε ΟΛΑ τα πλακίδια (πρώην ήταν ποσοστό->θερμοκρασία). -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                        <Border Margin="-4" Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertTint}" IsHitTestVisible="False"/>
+                        <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="CPU" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarCpu}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
+                                </Ellipse>
+                                <Image Source="/GearWin;component/Assets/cpu-icon.png" Stretch="Uniform"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtCpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtCpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardCpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtCpuPercent" Text="--%" FontSize="22" FontWeight="Bold" Foreground="#FF2196F3" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarCpu" Grid.Row="1" Height="6" Width="120" Minimum="0" Maximum="100" Foreground="#FF2196F3" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><Border/></Grid>
+                        <Grid Grid.Row="3" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Text="%" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <TextBlock Grid.Column="2" Text="°C" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <views:HardwareSparkline x:Name="TrendCpu" Grid.Row="1" Height="36" ShowArea="True" LineBrush="{Binding Foreground, ElementName=BarCpu}" ToolTip="0–100%" AutomationProperties.Name="CPU · %" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}" SnapsToDevicePixels="True"/>
+                                        <views:HardwareSparkline x:Name="ThermalCpu" Grid.Column="2" Grid.Row="1" Height="36" ShowArea="True" ThermalDevice="CPU" IsTemperature="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="0–150°C" AutomationProperties.Name="CPU · °C" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuTemp}" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" x:Name="BarCpu" Grid.Row="1" Visibility="Hidden" Height="8" AutomationProperties.Name="CPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtCpuPercent}" Minimum="0" Maximum="100" Foreground="#FF2196F3" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                                </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
 
-                <!-- RAM -->
-                <Border Grid.Column="4" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardRam" Grid.Column="4" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="RAM">
+                            <Binding ElementName="TxtRamTemp" Path="Text"/>
+                            <Binding ElementName="TxtRamPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "το εικονίδιο της RAM κόβεται") - το UniformToFill
-                                 έκοβε τις άκρες της εικόνας (πολύ διαφορετική αναλογία διαστάσεων από την
-                                 πηγή). Uniform δείχνει ΟΛΗ την εικόνα χωρίς περικοπή. -->
-                            <Border Width="200" Height="130" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,8">
+                        <Border Margin="-4" Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertTint}" IsHitTestVisible="False"/>
+                        <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="RAM" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarRam}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
+                                </Ellipse>
                                 <Image Source="/GearWin;component/Assets/ram-icon.png" Stretch="Uniform"/>
-                            </Border>
-                            <TextBlock Text="RAM" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtRamTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtRamPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardRam}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtRamPercent" Text="--%" FontSize="22" FontWeight="Bold" Foreground="#FF4CAF50" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtRamDetail" Text="-- / -- GB" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarRam" Grid.Row="1" Height="6" Width="120" Minimum="0" Maximum="100" Foreground="#FF4CAF50" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><TextBlock x:Name="TxtRamDetail" Text="-- / -- GB" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,5,0,0"/></Grid>
+                        <Grid Grid.Row="3" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Text="%" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <TextBlock Grid.Column="2" Text="°C" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <views:HardwareSparkline x:Name="TrendRam" Grid.Row="1" Height="36" ShowArea="True" LineBrush="{Binding Foreground, ElementName=BarRam}" ToolTip="0–100%" AutomationProperties.Name="RAM · %" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}" SnapsToDevicePixels="True"/>
+                                        <views:HardwareSparkline x:Name="ThermalRam" Grid.Column="2" Grid.Row="1" Height="36" ShowArea="True" ThermalDevice="RAM" IsTemperature="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="0–150°C" AutomationProperties.Name="RAM · °C" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamTemp}" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" x:Name="BarRam" Grid.Row="1" Visibility="Hidden" Height="8" AutomationProperties.Name="RAM" AutomationProperties.HelpText="{Binding Text, ElementName=TxtRamPercent}" Minimum="0" Maximum="100" Foreground="#FF4CAF50" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                                </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
 
-                <!-- Disk - βελάκια αριστερά/δεξιά στα άκρα του πλακιδίου για εναλλαγή δίσκου· το
-                     εικονίδιο/χρώμα αλλάζει ανάλογα με τον τύπο (HDD/SSD/USB) μέσω του
-                     UpdateDiskIconAsync στο code-behind, το οποίο τραβάει ΚΑΙ τη μάρκα/περιγραφή
-                     (TxtDriveModel, ρητό αίτημα χρήστη) ΚΑΙ τη θερμοκρασία (αν υπάρχει). -->
-                <Border Grid.Column="6" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardDisk" Grid.Column="6" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="Disk">
+                            <Binding ElementName="TxtDiskTemp" Path="Text"/>
+                            <Binding ElementName="TxtDiskPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Image x:Name="ImgDiskIcon" Source="/GearWin;component/Assets/disk-icon.png" Width="200" Height="130" Stretch="Uniform" Margin="0,0,0,8"/>
-                            <!-- ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "το όνομα και το είδος του δίσκου δίπλα από
-                                 το γράμμα του δίσκου για εξοικονόμηση γραμμών" + "στοίχισε το γράμμα με
-                                 το είδος & την περιγραφή βάλε την μετά το γράμμα δίσκου") - "C:"/"NVMe"/
-                                 περιγραφή (μοντέλο) ήταν πριν σε 3 ξεχωριστές γραμμές, τώρα όλα μαζί σε
-                                 ένα WrapPanel (τυλίγει σε 2η γραμμή αν δεν χωράει, ΔΕΝ κόβεται) - ρητό
-                                 VerticalAlignment="Center" και στα 3 ώστε να ευθυγραμμίζονται σωστά
-                                 παρά τα διαφορετικά μεγέθη γραμματοσειράς. -->
-                            <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,4">
-                                <TextBlock x:Name="TxtDriveLabel" Text="C:" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtDriveKind" Text="" Style="{StaticResource SubTextStyle}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtDriveModel" Text="" Style="{StaticResource SubTextStyle}" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="10"/>
-                            </WrapPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                        <Border Margin="-4" Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertTint}" IsHitTestVisible="False"/>
+                        <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Button x:Name="BtnDrivePrev" Padding="0" Content="&#x2039;" FontSize="18" FontWeight="Bold" Width="24" Height="36" Style="{StaticResource FlatButtonStyle}" Click="BtnDrivePrev_Click" AutomationProperties.Name="{tr:Tr Home_PrevDriveAuto}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+                                <TextBlock x:Name="TxtDriveLabel" Text="C:" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="TxtDriveKind" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtDiskPercent" Text="--%" FontSize="22" FontWeight="Bold" Foreground="#FFFF9800" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtDiskDetail" Text="-- GB ελεύθερα από -- GB" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarDisk" Grid.Row="1" Height="6" Width="120" Minimum="0" Maximum="100" Foreground="#FFFF9800" HorizontalAlignment="Center" Margin="0,10,0,4"/>
-                        <!-- ΝΕΟ - roadmap "Έλεγχος προσβασιμότητας" - κουμπιά-μόνο-εικονίδιο χωρίς
-                             AutomationProperties.Name δεν παράγουν προσβάσιμο όνομα για screen readers. -->
-                        <Button x:Name="BtnDrivePrev" Padding="0" Grid.RowSpan="2" Content="&#x2039;" FontSize="18" FontWeight="Bold" Width="24" Height="36"
-                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,20,0,0" Style="{StaticResource FlatButtonStyle}" Click="BtnDrivePrev_Click"
-                                AutomationProperties.Name="{tr:Tr Home_PrevDriveAuto}"/>
-                        <Button x:Name="BtnDriveNext" Padding="0" Grid.RowSpan="2" Content="&#x203A;" FontSize="18" FontWeight="Bold" Width="24" Height="36"
-                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,20,0,0" Style="{StaticResource FlatButtonStyle}" Click="BtnDriveNext_Click"
-                                AutomationProperties.Name="{tr:Tr Home_NextDriveAuto}"/>
+                            <Button x:Name="BtnDriveNext" Grid.Column="2" Padding="0" Content="&#x203A;" FontSize="18" FontWeight="Bold" Width="24" Height="36" Style="{StaticResource FlatButtonStyle}" Click="BtnDriveNext_Click" AutomationProperties.Name="{tr:Tr Home_NextDriveAuto}"/>
+                        </Grid>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarDisk}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
+                                </Ellipse>
+                                <Image x:Name="ImgDiskIcon" Source="/GearWin;component/Assets/disk-icon.png" Stretch="Uniform"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtDiskTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtDiskPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardDisk}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><StackPanel Margin="0,5,0,0"><TextBlock x:Name="TxtDriveModel" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="10"/><TextBlock x:Name="TxtDiskDetail" Text="—" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+                        <Grid Grid.Row="3" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Text="%" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <TextBlock Grid.Column="2" Text="°C" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <views:HardwareSparkline x:Name="TrendDisk" Grid.Row="1" Height="36" ShowArea="True" LineBrush="{Binding Foreground, ElementName=BarDisk}" ToolTip="0–100%" AutomationProperties.Name="Disk · %" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}" SnapsToDevicePixels="True"/>
+                                        <views:HardwareSparkline x:Name="ThermalDisk" Grid.Column="2" Grid.Row="1" Height="36" ShowArea="True" ThermalDevice="Disk" IsTemperature="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="0–150°C" AutomationProperties.Name="Disk · °C" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskTemp}" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" x:Name="BarDisk" Grid.Row="1" Visibility="Hidden" Height="8" AutomationProperties.Name="{Binding Text, ElementName=TxtDriveLabel}" AutomationProperties.HelpText="{Binding Text, ElementName=TxtDiskPercent}" Minimum="0" Maximum="100" Foreground="#FFFF9800" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                                </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
 
-                <!-- GPU (νέο, ρητό αίτημα χρήστη) - όνομα/χρήση μέσω GpuInfoService (ενσωματωμένη
-                     κατηγορία μετρητών "GPU Engine", καμία vendor εξάρτηση), θερμοκρασία μέσω
-                     SensorService (LibreHardwareMonitorLib - βλ. HANDOFF.md) - δείχνει "—" αν το
-                     hardware/driver δεν την εκθέτει, ΠΟΤΕ ψευδή τιμή. Σειρά πλακιδίων CPU/GPU/RAM/
-                     Disk (ρητό αίτημα χρήστη) - Grid.Column="2", όχι πλέον τελευταίο. -->
-                <Border Grid.Column="2" Style="{StaticResource CardStyle}">
+                <Border x:Name="CardGpu" Grid.Column="2" Style="{StaticResource HardwareMetricCardStyle}">
+                    <Border.Tag>
+                        <MultiBinding Converter="{StaticResource HardwareCardSeverity}" ConverterParameter="GPU">
+                            <Binding ElementName="TxtGpuTemp" Path="Text"/>
+                            <Binding ElementName="TxtGpuPercent" Path="Text"/>
+                        </MultiBinding>
+                    </Border.Tag>
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
-                            <Image Source="/GearWin;component/Assets/gpu-icon.png" Width="200" Height="130" Stretch="Uniform" Margin="0,0,0,8"/>
-                            <TextBlock Text="GPU" Style="{StaticResource CardTitleStyle}" HorizontalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <views:ThermometerIcon Width="14" Height="14" Margin="0,0,5,0"/>
-                                <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}"/>
+                        <Border Margin="-4" Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertTint}" IsHitTestVisible="False"/>
+                        <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="GPU" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" VerticalAlignment="Center"/>
+                        <Grid Grid.Row="1" MinHeight="86">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid Margin="0,0,6,0" MaxHeight="110">
+                                <Ellipse Fill="{Binding Foreground, ElementName=BarGpu}" Opacity="0.20" IsHitTestVisible="False">
+                                    <Ellipse.OpacityMask><RadialGradientBrush><GradientStop Color="White" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.OpacityMask>
+                                </Ellipse>
+                                <Image Source="/GearWin;component/Assets/gpu-icon.png" Stretch="Uniform"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ThermometerIcon Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtGpuTemp" Text="—" Style="{StaticResource TempValueStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtGpuPercent" Typography.NumeralAlignment="Tabular" Text="--%" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CardTitleTextBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                <TextBlock Tag="{Binding Tag, ElementName=CardGpu}" Style="{StaticResource HardwareAlertMark}" HorizontalAlignment="Right"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtGpuPercent" Text="--%" FontSize="22" FontWeight="Bold" Foreground="#FF9C27B0" HorizontalAlignment="Center" Margin="0,6,0,6"/>
-                            <TextBlock x:Name="TxtGpuName" Text="" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" FontSize="10"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BarGpu" Grid.Row="1" Height="6" Width="120" Minimum="0" Maximum="100" Foreground="#FF9C27B0" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                        </Grid>
+                        <Grid Grid.Row="2" MinHeight="20"><TextBlock x:Name="TxtGpuName" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" FontSize="10" Margin="0,5,0,0"/></Grid>
+                        <Grid Grid.Row="3" Margin="0,6,0,0">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Text="%" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <TextBlock Grid.Column="2" Text="°C" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <views:HardwareSparkline x:Name="TrendGpu" Grid.Row="1" Height="36" ShowArea="True" LineBrush="{Binding Foreground, ElementName=BarGpu}" ToolTip="0–100%" AutomationProperties.Name="GPU · %" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}" SnapsToDevicePixels="True"/>
+                                        <views:HardwareSparkline x:Name="ThermalGpu" Grid.Column="2" Grid.Row="1" Height="36" ShowArea="True" ThermalDevice="GPU" IsTemperature="True" LineBrush="{DynamicResource CardTitleTextBrush}" ToolTip="0–150°C" AutomationProperties.Name="GPU · °C" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuTemp}" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" x:Name="BarGpu" Grid.Row="1" Visibility="Hidden" Height="8" AutomationProperties.Name="GPU" AutomationProperties.HelpText="{Binding Text, ElementName=TxtGpuPercent}" Minimum="0" Maximum="100" Foreground="#FF9C27B0" HorizontalAlignment="Stretch" Margin="0,10,0,4"/>
+                                </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
@@ -177,8 +264,10 @@
 
                     <Grid Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Heart" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Home_HealthScore}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
+                            <views:HeaderGlyphIcon Kind="Heart" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_HealthScore}" Style="{StaticResource CardTitleStyle}"/>
                     </Grid>
 
                     <StackPanel Grid.Row="1" Grid.Column="0" HorizontalAlignment="Center">
@@ -189,11 +278,14 @@
                              (DriveTypeService.GetSmartHealthy) υπήρχε ήδη αλλά μόνο βαθιά στην καρτέλα
                              Σύστημα· εδώ μια συνοπτική ένδειξη για τον δίσκο συστήματος, ορατή με μια ματιά
                              μαζί με το Health Score. -->
+                        <TextBlock x:Name="TxtHealthCoverage" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,2"/>
+                        <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="HealthCoverageBar" Minimum="0" Maximum="100" Value="0" Height="5" Margin="6,0,6,4" Visibility="Collapsed"/>
+                        <TextBlock x:Name="TxtHealthBreakdown" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <TextBlock x:Name="TxtHealthUpdated" FontSize="10" Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         <TextBlock x:Name="TxtDiskSmart" Text="" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"/>
                     </StackPanel>
 
-                    <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource MainBgBrush}" CornerRadius="6" MinHeight="90" MaxHeight="140" Padding="10">
+                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource GearWinInsetPanelStyle}" MinHeight="90" MaxHeight="140" Padding="10">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
                             <!-- ΔΙΟΡΘΩΣΗ - το TextBlock είχε πρώην σταθερό Width="720" (μάντεψε ένα
                                  "αρκετά πλατύ" νούμερο) που ξεχείλιζε/κοβόταν όταν το πραγματικό πλάτος
@@ -208,8 +300,8 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor}" Margin="0,4,8,0" VerticalAlignment="Top"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{StaticResource SubTextStyle}" Foreground="{DynamicResource TextBrush}"/>
+                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor, Mode=OneTime}" Margin="0,4,8,0" VerticalAlignment="Top"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Title, Mode=OneTime}" Style="{StaticResource SubTextStyle}" Foreground="{DynamicResource TextBrush}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -218,16 +310,16 @@
                     </Border>
 
                     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource AccentButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnFixAllHealth_Click"/>
-                        <Button Content="{tr:Tr Refresh}" ToolTip="{tr:Tr Home_RefreshTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnRefreshHealth_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Home_FixAll}" ToolTip="{tr:Tr Home_FixAllTip}" Style="{StaticResource AccentButtonStyle}" MinWidth="150" Margin="0,0,10,6" Click="BtnFixAllHealth_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Refresh}" ToolTip="{tr:Tr Home_RefreshTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnRefreshHealth_Click"/>
                         <!-- ΔΙΟΡΘΩΣΗ (GEARWIN.MD: "δίπλα από τον πλήρη έλεγχο υγείας, όπως στο pcmanager
                              να υπάρχει ένα κουμπί boost") - το PcManagerHomeView (skin "PC Manager") είχε
                              ήδη αυτό το κουμπί δίπλα στο δικό του Health Check· η προεπιλεγμένη Αρχική
                              (αυτή η προβολή) δεν το είχε καθόλου - ίδια ακριβώς λειτουργία (BtnBoost_Click),
                              για ανεξαρτήτως skin. Η πιο ενδελεχής εκδοχή παραμένει ο Πλήρης Έλεγχος Υγείας. -->
-                        <Button x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" ToolTip="{tr:Tr Home_BoostTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Margin="0,0,10,0" Click="BtnBoost_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Bolt" x:Name="BtnBoost" Content="{tr:Tr PcmHome_Boost}" ToolTip="{tr:Tr Home_BoostTip}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" Margin="0,0,10,0" Click="BtnBoost_Click"/>
                         <!-- ΝΕΟ - ρητό αίτημα χρήστη: "αντίστοιχο γραφικό με το Health Check του PC Manager". -->
-                        <Button x:Name="BtnFullCheckRow" Content="{tr:Tr HealthCheck_RunButton}" ToolTip="{tr:Tr Home_FullCheckTip}" Style="{StaticResource FlatButtonStyle}" Width="150" Click="BtnRunHealthCheck_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" x:Name="BtnFullCheckRow" Content="{tr:Tr HealthCheck_RunButton}" ToolTip="{tr:Tr Home_FullCheckTip}" Style="{StaticResource AccentButtonStyle}" MinWidth="150" Click="BtnRunHealthCheck_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -261,7 +353,7 @@
                             <Polyline x:Name="NetworkGraphLine" Stroke="#FF4CAF50" StrokeThickness="1.5" IsHitTestVisible="False"/>
                         </Canvas>
                     </Border>
-                    <Button Grid.Column="2" Content="{tr:Tr Home_NetworkOpenTab}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="32" Click="BtnOpenNetworkTab_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="SignalBars" Grid.Column="2" Content="{tr:Tr Home_NetworkOpenTab}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="32" Click="BtnOpenNetworkTab_Click"/>
                 </Grid>
             </Border>
 
@@ -300,25 +392,40 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Bolt" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Home_UpdatesTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
+                            <views:HeaderGlyphIcon Kind="Bolt" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_UpdatesTitle}" Style="{StaticResource CardTitleStyle}"/>
                         <Button Grid.Column="2" Content="{tr:Tr Home_UpdatesOpenBtn}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="110" Click="BtnOpenUpdatesTab_Click"/>
                     </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                        <Border Grid.Column="0" Style="{StaticResource GearWinInsetPanelStyle}" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesAppsCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesApps}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesApps}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtUpdatesAppsState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
+                            <TextBlock x:Name="TxtUpdatesAppsTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource GearWinInsetPanelStyle}" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesDriversCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesDrivers}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesDrivers}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtUpdatesDriversState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
+                            <TextBlock x:Name="TxtUpdatesDriversTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource GearWinInsetPanelStyle}" Padding="8,10" Margin="3,0">
+                            <StackPanel HorizontalAlignment="Stretch">
                             <TextBlock x:Name="TxtUpdatesWindowsCount" Text="—" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{tr:Tr Home_UpdatesWindows}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{tr:Tr Home_UpdatesWindows}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtUpdatesWindowsState" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center" Margin="4,4,4,0"/>
+                            <TextBlock x:Name="TxtUpdatesWindowsTime" Text="—" Style="{StaticResource SubTextStyle}" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="4,4,4,0"/>
                         </StackPanel>
+                        </Border>
                     </Grid>
+                    <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr UpdateNotify_AutoChecking}" Style="{StaticResource FlatButtonStyle}" Margin="0,10,0,0" HorizontalAlignment="Stretch" Click="BtnScanUpdatesNow_Click"/>
                 </StackPanel>
             </Border>
 
@@ -328,20 +435,24 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Home_SecurityTitle}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Click="BtnOpenSecurityCenter_Click"/>
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
+                            <views:HeaderGlyphIcon Kind="Shield" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_SecurityTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Grid.Column="2" Content="{tr:Tr Home_SecurityOpen}" Style="{StaticResource FlatButtonStyle}" Padding="16,7" MinHeight="36" Click="BtnOpenSecurityCenter_Click"/>
                     </Grid>
-                    <TextBlock x:Name="TxtSecuritySummary" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Text="—"/>
+                    <TextBlock x:Name="TxtSecuritySummary" Style="{StaticResource SubTextStyle}" Margin="0,4,0,12" TextWrapping="Wrap" Text="—"/>
                     <ItemsControl x:Name="ListSecurity">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10,8" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                    <Ellipse Width="9" Height="9" Fill="{Binding Dot, Mode=OneTime}" VerticalAlignment="Top" Margin="0,5,8,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Label, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Detail, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                 </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -366,14 +477,14 @@
                                 <views:HeaderGlyphIcon Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="{tr:Tr Home_DiskAnalysis}" Style="{StaticResource CardTitleStyle}"/>
                             </StackPanel>
-                            <TextBlock x:Name="TxtDiskAnalysisStatus" Text="{tr:Tr Home_DiskAnalysisPrompt}" Style="{StaticResource SubTextStyle}"/>
+                            <TextBlock x:Name="TxtDiskAnalysisStatus" AutomationProperties.LiveSetting="Polite" Text="{tr:Tr Home_DiskAnalysisPrompt}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <!-- Η ανάλυση χώρου έχει ΔΙΚΗ ΤΗΣ επιλογή δίσκου (ανεξάρτητη από το πλακίδιο Disk παραπάνω, που
                              κυκλώνει δίσκους με τα βελάκια) - ο δίσκος που αναλύεται επιλέγεται εδώ, δίπλα στο κουμπί. -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <ComboBox x:Name="CmbAnalysisDrive" Width="96" Margin="0,0,10,0" VerticalAlignment="Center"
+                            <ComboBox x:Name="CmbAnalysisDrive" Width="96" AutomationProperties.Name="{tr:Tr Home_AnalysisDriveTip}" Margin="0,0,10,0" VerticalAlignment="Center"
                                       ToolTip="{tr:Tr Home_AnalysisDriveTip}" SelectionChanged="CmbAnalysisDrive_SelectionChanged"/>
-                            <Button x:Name="BtnAnalyzeDisk" Content="{tr:Tr Home_Analyze}" Style="{StaticResource AccentButtonStyle}" Width="130" VerticalAlignment="Center" Click="BtnAnalyzeDisk_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnAnalyzeDisk" Content="{tr:Tr Home_Analyze}" Style="{StaticResource AccentButtonStyle}" MinWidth="130" VerticalAlignment="Center" Click="BtnAnalyzeDisk_Click"/>
                         </StackPanel>
                     </Grid>
 
@@ -384,9 +495,11 @@
                          DiskBarGrid), ΟΧΙ πλέον ξεχωριστή μπάρα ανά κατηγορία. Το legend από κάτω
                          επιτρέπει αναδίπλωση σε 2 γραμμές (WrapPanel) - κλικ σε segment/legend item
                          ανοίγει το δευτερεύον παράθυρο DiskDrilldownWindow αν η κατηγορία έχει roots. -->
-                    <Border Height="16" CornerRadius="8" Background="{DynamicResource BtnDefaultBrush}" Margin="0,12,0,10" ClipToBounds="True">
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarDiskAnalysisProgress" Height="7" Visibility="Collapsed" Margin="0,8,0,0" AutomationProperties.Name="{tr:Tr Home_DiskAnalysis}"/>
+                    <Border Height="20" CornerRadius="8" Background="{DynamicResource BtnDefaultBrush}" Margin="0,12,0,10" ClipToBounds="True">
                         <Grid x:Name="DiskBarGrid"/>
                     </Border>
+                    <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Sub_Cleanup}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8" Click="OpenStorageCleanup_Click"/>
                     <ItemsControl x:Name="ListDiskLegend">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -399,7 +512,7 @@
                                         Background="Transparent" Padding="16,3" Margin="0,0,10,6" HorizontalContentAlignment="Left">
                                     <StackPanel Orientation="Horizontal" MaxWidth="220">
                                         <Border Width="10" Height="10" CornerRadius="2" Background="{Binding BarColor}" VerticalAlignment="Top" Margin="0,3,6,0"/>
-                                        <TextBlock Text="{Binding LegendText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" FontSize="12"/>
+                                        <TextBlock Text="{Binding LegendText}" TextWrapping="Wrap" FontSize="12"/>
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
@@ -414,9 +527,11 @@
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Document" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Home_RecentActivity}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Grid.Column="2" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="170" Click="BtnOpenActionLog_Click"/>
+                        <Border Grid.Column="0" Style="{StaticResource GearWinSectionGlyphStyle}">
+                            <views:HeaderGlyphIcon Kind="Document" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Grid.Column="1" Text="{tr:Tr Home_RecentActivity}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Grid.Column="2" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" MinWidth="170" Click="BtnOpenActionLog_Click"/>
                     </Grid>
                     <ItemsControl x:Name="ListRecentActivity">
                         <ItemsControl.ItemTemplate>

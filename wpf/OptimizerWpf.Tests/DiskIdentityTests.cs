@@ -8,6 +8,20 @@ namespace OptimizerWpf.Tests;
 
 public class DiskIdentityTests
 {
+    [Fact]
+    public void StoragePresentationUsesTrueProportionsAndNeverOverflows()
+    {
+        var result = new DiskAnalysisResult(100, new[] {
+            new DiskCategory("Games", .1, Array.Empty<string>()),
+            new DiskCategory("Other", 99.9, Array.Empty<string>())
+        });
+        Assert.Equal(100, DiskAnalysisService.PresentationTotal(result), 8);
+        Assert.Equal(.1, DiskAnalysisService.CategoryPercent(.1, 100), 8);
+        Assert.Equal(0, DiskAnalysisService.CategoryPercent(5, 0));
+        Assert.Equal(120, DiskAnalysisService.PresentationTotal(
+            new DiskAnalysisResult(100, new[] { new DiskCategory("Apps", 120, Array.Empty<string>()) })), 8);
+    }
+
     private static byte[] Descriptor(string product, string serial, int bus = 17)
     {
         var data = new byte[128];

@@ -24,6 +24,7 @@ namespace OptimizerWpf.Views
             ComboTheme.SelectedItem = ThemeManager.CurrentPair;
             ChkAnimatedBg.IsChecked = ThemeManager.AnimatedBackgrounds;
             ChkBorderless.IsChecked = AppSettingsService.Current.NativeWindowFrame;
+            ChkSignatureGlass.IsChecked = AppSettingsService.Current.SignatureGlassEnabled;
             ChkDesktopWidget.IsChecked = AppSettingsService.Current.DesktopWidgetEnabled;
 
             ChkUpdateNotifications.IsChecked = AppSettingsService.Current.UpdateNotificationsEnabled;
@@ -207,27 +208,39 @@ namespace OptimizerWpf.Views
             BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
             BtnSelfUpdateNotes.Visibility = Visibility.Collapsed;
             TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
+            using var activity = StatusService.BeginKeyScope("SelfUpdate_Checking");
             try
             {
-                var (info, error) = await SelfUpdateService.CheckAsync(cancellation.Token);
+                var (info, error) = await SelfUpdateService.CheckWithStatusAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 _selfUpdate = info;
-                if (error != null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), error);
-                else if (info == null) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
+                if (error != null)
+                {
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), LanguageService.T(error));
+                    activity.EndKey(error);
+                }
+                else if (info == null)
+                {
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_UpToDate"), SelfUpdateService.Current);
+                    activity.EndFormat("SelfUpdate_UpToDate", SelfUpdateService.Current.ToString());
+                }
                 else
                 {
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Available"), info.Version, SelfUpdateService.Current);
+                    activity.EndFormat("SelfUpdate_Available", info.Version.ToString(), SelfUpdateService.Current.ToString());
                     BtnSelfUpdateInstall.Visibility = Visibility.Visible;
                     BtnSelfUpdateNotes.Visibility = Visibility.Visible;
                 }
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                activity.EndKey("Err_Cancelled");
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (Exception ex)
             {
                 _selfUpdate = null;
+                activity.EndParts(UserError.StatusParts(ex));
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
             }
             finally
@@ -253,6 +266,7 @@ namespace OptimizerWpf.Views
             if (info.Sha256 == null || !AdminService.IsElevated)
             {
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_NoDigest");
+                StatusService.ReportKey("SelfUpdate_NoDigest");
                 BtnSelfUpdateNotes_Click(sender, e);
                 return;
             }
@@ -268,32 +282,65 @@ namespace OptimizerWpf.Views
             BtnSelfUpdateCheck.IsEnabled = false;
             BarSelfUpdate.Value = 0;
             BarSelfUpdate.Visibility = Visibility.Visible;
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Format("SelfUpdate_Downloading", "0"));
             try
             {
+                bool downloadPhase = true;
                 var progress = new Progress<double>(p =>
                 {
-                    if (_selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
+                    if (!downloadPhase || _selfUpdateClosed || cancellation.IsCancellationRequested || !ReferenceEquals(_selfUpdateCancellation, cancellation)) return;
                     BarSelfUpdate.Value = p;
                     TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Downloading"), (int)Math.Round(p * 100));
+                    activity.UpdateParts(StatusService.Part.Format("SelfUpdate_Downloading", ((int)Math.Round(p * 100)).ToString()));
                 });
                 var path = await SelfUpdateService.DownloadAsync(info, progress, cancellation.Token);
+                downloadPhase = false;
                 cancellation.Token.ThrowIfCancellationRequested();
+                // Stop late queued progress from replacing the final admission
+                // phase; keep cancel available until the final check completes.
+                activity.UpdateKey("SelfUpdate_Checking");
+                TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Checking");
+                await SelfUpdateService.RevalidateBeforeLaunchAsync(info, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (_selfUpdateClosed || !ReferenceEquals(_selfUpdateCancellation, cancellation))
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 BtnSelfUpdateCancel.Visibility = Visibility.Collapsed;
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_Installing");
-                if (!TrayIconService.TryExitForUpdate(() => SelfUpdateService.LaunchInstallerAfterExit(path, info)))
+                if (!TrayIconService.TryExitForUpdate(() =>
+                {
+                    SelfUpdateService.LaunchInstallerAfterExit(path, info);
+                    // Process launch is verified; installation success is not.
+                    activity.EndKey("SelfUpdate_Installing");
+                }))
+                {
                     TxtSelfUpdateStatus.Text = LanguageService.T("Tray_ExitBusy");
+                    activity.EndKey("Tray_ExitBusy");
+                }
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                activity.EndKey("Err_Cancelled");
                 if (!_selfUpdateClosed) TxtSelfUpdateStatus.Text = LanguageService.T("Err_Cancelled");
             }
             catch (System.IO.InvalidDataException)
             {
                 TxtSelfUpdateStatus.Text = LanguageService.T("SelfUpdate_HashMismatch");
+                activity.EndKey("SelfUpdate_HashMismatch");
             }
             catch (Exception ex)
             {
-                TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+                // A failed final admission invalidates the displayed offer;
+                // another install attempt requires a fresh release check.
+                _selfUpdate = null;
+                if (!_selfUpdateClosed)
+                {
+                    BtnSelfUpdateInstall.Visibility = Visibility.Collapsed;
+                    TxtSelfUpdateStatus.Text = string.Format(LanguageService.T("SelfUpdate_Failed"), UserError.Text(ex));
+                }
+                activity.EndParts(UserError.StatusParts(ex));
             }
             finally
             {
@@ -325,10 +372,18 @@ namespace OptimizerWpf.Views
         private async void BtnUpdateCheckNow_Click(object sender, RoutedEventArgs e)
         {
             TxtUpdateCheckStatus.Text = LanguageService.T("Appr_UpdateChecking");
-            using var activity = StatusService.BeginScope(LanguageService.T("Appr_UpdateChecking"));
-            try { await UpdateNotificationService.RunCheckAsync(); }
-            catch { /* δίκτυο/API - η κατάσταση ανανεώνεται παρακάτω με ό,τι είναι γνωστό */ }
-            finally { activity.End(LanguageService.T("Ready")); }
+            using var activity = StatusService.BeginKeyScope("Appr_UpdateChecking");
+            try
+            {
+                var outcome = await UpdateNotificationService.RunCheckAsync();
+                activity.EndKey(outcome switch
+                {
+                    UpdateCheckOutcome.Completed => "Sys_Completed",
+                    UpdateCheckOutcome.Cancelled => "Err_Cancelled",
+                    _ => "Sys_DiagnosticIncomplete"
+                });
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); }
             RefreshUpdateCheckStatus();
         }
 
@@ -397,7 +452,7 @@ namespace OptimizerWpf.Views
         private void AnimationStyle_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.AnimationStyleOverride = sender switch
+            var style = sender switch
             {
                 var s when s == RadioAnimGears => "Gears",
                 var s when s == RadioAnimOrbit => "Orbit",
@@ -406,17 +461,41 @@ namespace OptimizerWpf.Views
                 var s when s == RadioAnimGridPulse => "GridPulse",
                 _ => "Theme",
             };
+            var settings = AppSettingsService.Current;
+            if (settings.AnimationStyleOverride == style) return;
+            settings.AnimationStyleOverride = style;
             AppSettingsService.Save();
             ThemeManager.RefreshBackgrounds();
         }
 
         // REQ-580-05: port του MotionDeskStudio's opacity slider - ζωντανό preview καθώς σέρνεις
         // (εφαρμόζεται απευθείας στο MainWindow σε κάθε ValueChanged, όχι μόνο στο "Αποθήκευση").
+        private void SignatureGlass_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.SignatureGlassEnabled;
+            var requested = ChkSignatureGlass.IsChecked == true;
+            if (previous == requested) return;
+            settings.SignatureGlassEnabled = requested;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.SignatureGlassEnabled = previous;
+                ChkSignatureGlass.IsChecked = previous;
+                StatusService.ReportKey("Adv_Failed");
+                return;
+            }
+            ThemeManager.RefreshBackgrounds();
+        }
+
         private void SliderOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_loading) return;
             var percent = (int)Math.Round(SliderOpacity.Value);
             TxtOpacityValue.Text = $"{percent}%";
-            AppSettingsService.Current.WindowOpacityPercent = percent;
+            var settings = AppSettingsService.Current;
+            if (settings.WindowOpacityPercent == percent) return;
+            settings.WindowOpacityPercent = percent;
             // Αποθήκευση με debounce (όχι εγγραφή στο δίσκο σε κάθε tick του slider)
             if (_opacitySaveTimer == null)
             {
@@ -438,7 +517,10 @@ namespace OptimizerWpf.Views
         private void SidebarPosition_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.SidebarPosition = RadioLeft.IsChecked == true ? "Left" : "Right";
+            var settings = AppSettingsService.Current;
+            var position = RadioLeft.IsChecked == true ? "Left" : "Right";
+            if (settings.SidebarPosition == position) return;
+            settings.SidebarPosition = position;
             AppSettingsService.Save();
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }
@@ -446,7 +528,10 @@ namespace OptimizerWpf.Views
         private void MenuMode_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
-            AppSettingsService.Current.MenuMode = RadioMenuSidebar.IsChecked == true ? "Sidebar" : "HorizontalModern";
+            var settings = AppSettingsService.Current;
+            var mode = RadioMenuSidebar.IsChecked == true ? "Sidebar" : "HorizontalModern";
+            if (settings.MenuMode == mode) return;
+            settings.MenuMode = mode;
             AppSettingsService.Save();
             (Owner as MainWindow)?.ApplyMenuModeVisibility();
         }

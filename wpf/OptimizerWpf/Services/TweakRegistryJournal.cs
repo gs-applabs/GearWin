@@ -56,7 +56,17 @@ internal sealed record TweakRegistrySnapshot(TweakValue Original, TweakValue App
 
     internal static TweakRegistrySnapshot Parse(Stream stream)
     {
-        using var doc = JsonDocument.Parse(stream);
+        // Enforce the limit on actual bytes, not just FileStream.Length.
+        var bytes = new byte[TweakRegistryJournal.MaxBytes + 1];
+        int count = 0;
+        while (count < bytes.Length)
+        {
+            int read = stream.Read(bytes, count, bytes.Length - count);
+            if (read == 0) break;
+            count += read;
+        }
+        if (count > TweakRegistryJournal.MaxBytes) throw new InvalidDataException("Oversized tweak journal.");
+        using var doc = JsonDocument.Parse(bytes.AsMemory(0, count));
         static void Exact(JsonElement element, params string[] names)
         {
             if (element.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Invalid tweak journal object.");
@@ -117,26 +127,10 @@ internal static class TweakRegistryJournal
     private static void SaveNew(string path, TweakRegistrySnapshot snapshot)
     {
         if (!snapshot.IsValid) throw new InvalidDataException("Invalid tweak journal.");
-        SecureStorage.SecureDirectory(DirectoryPath);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("Oversized tweak journal.");
-        var stage = Path.Combine(DirectoryPath, Guid.NewGuid().ToString("N") + ".tmp");
-        bool owned = false;
-        try
-        {
-            using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                owned = true;
-                stream.Write(bytes);
-                stream.Flush(true);
-            }
-            ProtectedOperationJournal.SetTrustedOwner(stage);
-            if (!SecureStorage.IsProtectedFile(stage)) throw new IOException("Untrusted tweak journal staging file.");
-            File.Move(stage, path, overwrite: false);
-            owned = false;
-            if (Read(path) != snapshot) throw new IOException("Tweak journal readback failed.");
-        }
-        finally { if (owned) File.Delete(stage); }
+        // Preserve the strict Original/Applied parser and its legacy byte
+        // budget while sharing the protected pre-promotion readback protocol.
+        ProtectedOperationJournal.WriteVerified(path, snapshot,
+            JsonSerializer.SerializeToUtf8Bytes(snapshot), MaxBytes, Read);
     }
 
     private static RegistryKey Hive(RegTweak tweak) => tweak.Hive switch
@@ -214,6 +208,7 @@ internal static class TweakRegistryJournal
         var target = TweakValue.Capture(tweak.OnValue, tweak.Kind);
         var current = Current(tweak);
         var snapshot = Read(path);
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             if (current == target) return; // already on, not owned by GearWin
@@ -225,8 +220,42 @@ internal static class TweakRegistryJournal
         }
         if (snapshot.Applied != target || !snapshot.CanRestore(current))
             throw new InvalidOperationException("Registry value or tweak definition changed externally; journal retained.");
-        if (Current(tweak) != current) throw new IOException("Registry changed during backup.");
-        if (current != target) Write(tweak, target);
+        if (Current(tweak) != current)
+        {
+            // Confirmed conflict before the first write: never claim ownership
+            // of the new external value through a fresh, unwritten journal.
+            if (created) File.Delete(path);
+            throw new IOException("Registry changed during backup.");
+        }
+        if (current != target)
+            ApplyWithRecovery(current, target, () => Current(tweak), value => Write(tweak, value),
+                () => { if (created) File.Delete(path); });
+    }
+
+    // Only the admitted pre-call or intended value is eligible for recovery.
+    // Existing ownership remains intact on retry; a newly created journal is
+    // removed only after the actual pre-call state is verified again.
+    internal static void ApplyWithRecovery(TweakValue before, TweakValue target, Func<TweakValue> read,
+        Action<TweakValue> write, Action completeRollback)
+    {
+        try { write(target); }
+        catch (Exception failure)
+        {
+            try
+            {
+                var observed = read();
+                if (observed != before && observed != target)
+                    throw new IOException("Registry changed externally; journal retained.");
+                if (observed != before) write(before);
+                if (read() != before) throw new IOException("Registry rollback not verified; journal retained.");
+                completeRollback();
+            }
+            catch (Exception recovery)
+            {
+                throw new AggregateException("Registry change and recovery failed; review retained journal.", failure, recovery);
+            }
+            throw;
+        }
     }
 
     internal static void Restore(RegTweak tweak)
@@ -244,6 +273,10 @@ internal static class TweakRegistryJournal
         if (current != snapshot.Original) Write(tweak, snapshot.Original);
         File.Delete(path); // only after verified restoration, including interrupted retries
     }
+
+    // A corrupt or inaccessible journal is not equivalent to no ownership.
+    // Bulk recovery must report it as unresolved rather than silently skip it.
+    internal static bool HasJournal(RegTweak tweak) => Read(JournalPath(Identity(tweak))) != null;
 
     internal static bool CanRestore(RegTweak tweak)
     {

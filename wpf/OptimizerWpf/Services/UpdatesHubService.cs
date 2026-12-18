@@ -18,22 +18,43 @@ namespace OptimizerWpf.Services
         public static int? WindowsUpdatesAvailable { get; private set; }
 
         public static event Action? Changed;
+        public static bool DriverPolicyBlocked { get; private set; }
+        public static DateTime? DriverLastSuccess { get; private set; }
+        public static DateTime? AppLastSuccess { get; private set; }
+        public static DateTime? WindowsLastSuccess { get; private set; }
 
-        public static void ReportDriverScan(int? count)
+        public static void ReportDriverScan(int? count, bool policyBlocked = false)
         {
-            DriverUpdatesAvailable = count;
+            DriverPolicyBlocked = policyBlocked;
+            DriverUpdatesAvailable = policyBlocked ? null : count;
+            if (DriverUpdatesAvailable.HasValue) DriverLastSuccess = DateTime.Now;
             Changed?.Invoke();
         }
 
         public static void ReportAppScan(int? count)
         {
             AppUpdatesAvailable = count;
+            if (count.HasValue) AppLastSuccess = DateTime.Now;
+            Changed?.Invoke();
+        }
+
+        // A local list edit is not a new successful provider scan. Preserve evidence age.
+        internal static void ReportAppCountChanged(int? count)
+        {
+            AppUpdatesAvailable = count;
+            Changed?.Invoke();
+        }
+
+        internal static void ReportWindowsCountChanged(int? count)
+        {
+            WindowsUpdatesAvailable = count;
             Changed?.Invoke();
         }
 
         public static void ReportWindowsUpdateScan(int? count)
         {
             WindowsUpdatesAvailable = count;
+            if (count.HasValue) WindowsLastSuccess = DateTime.Now;
             Changed?.Invoke();
         }
     }

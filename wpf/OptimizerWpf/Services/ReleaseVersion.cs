@@ -57,7 +57,10 @@ namespace OptimizerWpf.Services
 
         public static ReleaseVersion? ParseOrNull(string? text) => TryParse(text, out var v) ? v : null;
 
-        public static ReleaseVersion FromVersion(Version v) => new(new[] { v.Major, v.Minor, Math.Max(0, v.Build) }, Array.Empty<string>());
+        public static ReleaseVersion FromVersion(Version v) =>
+            new(v.Revision >= 0
+                ? new[] { v.Major, v.Minor, Math.Max(0, v.Build), v.Revision }
+                : new[] { v.Major, v.Minor, Math.Max(0, v.Build) }, Array.Empty<string>());
 
         public int CompareTo(ReleaseVersion? other)
         {
@@ -82,12 +85,30 @@ namespace OptimizerWpf.Services
             return _pre.Length.CompareTo(other._pre.Length);
         }
 
+        private static bool IsNumericIdentifier(string value)
+        {
+            foreach (var ch in value) if (ch is < '0' or > '9') return false;
+            return value.Length > 0;
+        }
+
+        private static string CanonicalNumericIdentifier(string value)
+        {
+            var digits = value.TrimStart('0');
+            return digits.Length == 0 ? "0" : digits;
+        }
+
         private static int ComparePreIdentifier(string a, string b)
         {
-            var an = long.TryParse(a, NumberStyles.None, CultureInfo.InvariantCulture, out var x);
-            var bn = long.TryParse(b, NumberStyles.None, CultureInfo.InvariantCulture, out var y);
-            if (an && bn) return x.CompareTo(y);
-            if (an) return -1;   // οι αριθμητικοί προηγούνται των αλφαριθμητικών
+            var an = IsNumericIdentifier(a);
+            var bn = IsNumericIdentifier(b);
+            if (an && bn)
+            {
+                var x = CanonicalNumericIdentifier(a);
+                var y = CanonicalNumericIdentifier(b);
+                var length = x.Length.CompareTo(y.Length);
+                return length != 0 ? length : string.CompareOrdinal(x, y);
+            }
+            if (an) return -1;
             if (bn) return 1;
             return string.CompareOrdinal(a, b);
         }
@@ -103,7 +124,7 @@ namespace OptimizerWpf.Services
             var last = _numbers.Length;
             while (last > 1 && _numbers[last - 1] == 0) last--;
             for (var i = 0; i < last; i++) h.Add(_numbers[i]);
-            foreach (var p in _pre) h.Add(p);
+            foreach (var p in _pre) h.Add(IsNumericIdentifier(p) ? CanonicalNumericIdentifier(p) : p, StringComparer.Ordinal);
             return h.ToHashCode();
         }
 

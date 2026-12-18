@@ -50,8 +50,10 @@ namespace OptimizerWpf.Views
                     var title = LanguageService.T(_pages[i].TitleKey);
                     // Keep the chip's accessible name and its navigation behavior.
                     System.Windows.Automation.AutomationProperties.SetName(chip, title);
-                    var content = new StackPanel { Orientation = Orientation.Horizontal };
-                    content.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+                    var content = new Grid();
+                    content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    content.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
                     var dot = new System.Windows.Shapes.Ellipse
                     {
                         Width = 8, Height = 8, Margin = new Thickness(6, 0, 0, 0),
@@ -67,6 +69,7 @@ namespace OptimizerWpf.Views
                         { Source = HealthAttentionState.Instance });
                     chip.SetBinding(System.Windows.Automation.AutomationProperties.HelpTextProperty,
                         new System.Windows.Data.Binding("[" + key + "].Message") { Source = HealthAttentionState.Instance });
+                    Grid.SetColumn(dot, 1);
                     content.Children.Add(dot);
                     chip.Content = content;
                     chip.Checked += (_, _) => SelectPage(index);
@@ -74,10 +77,21 @@ namespace OptimizerWpf.Views
                 }
             }
 
-            Loaded += (_, _) => ScheduleAccessibilityRefresh();
+            SubStrip.SizeChanged += (_, e) => { if (e.WidthChanged) ConstrainChipWidths(); };
+            Loaded += (_, _) => { ConstrainChipWidths(); ScheduleAccessibilityRefresh(); };
             Unloaded += (_, _) => { _accessibilityRefresh?.Abort(); _accessibilityRefresh = null; };
             ShowPage(Math.Clamp(startPage, 0, _pages.Count - 1));
             if (_current >= 0 && SubStrip.Children.Count > _current) ((RadioButton)SubStrip.Children[_current]).IsChecked = true;
+        }
+
+        private void ConstrainChipWidths()
+        {
+            if (SubStrip.ActualWidth <= 0) return;
+            foreach (var chip in SubStrip.Children.OfType<RadioButton>())
+            {
+                var width = Math.Max(1, SubStrip.ActualWidth - chip.Margin.Left - chip.Margin.Right);
+                if (Math.Abs(chip.MaxWidth - width) > 0.5) chip.MaxWidth = width;
+            }
         }
 
         private void ShowPage(int index)
@@ -129,7 +143,12 @@ namespace OptimizerWpf.Views
             var result = new List<UserControl>();
             foreach (var group in page.Parts.GroupBy(p => p.View))
             {
-                var view = TabLayout.CreateView(group.Key);
+                // Opt-in diagnostic only, never on a production navigation path.
+                var trace = System.Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                    !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("GEARWIN_NAV_PERF"));
+                var watch = trace ? System.Diagnostics.Stopwatch.StartNew() : null;
+                var view = TabLayout.CreateView(group.Key, deferNestedCards: true);
+                var constructMs = watch?.Elapsed.TotalMilliseconds ?? 0;
                 var keep = new HashSet<string>(group.SelectMany(p => p.Sections));
                 if (!TabLayout.ApplySections(view, group.Key, keep))
                     throw new InvalidOperationException("Section layout mismatch: " + group.Key + " / " + page.TitleKey);
@@ -139,6 +158,8 @@ namespace OptimizerWpf.Views
                     sv.AddHandler(PreviewMouseWheelEvent, new MouseWheelEventHandler(NestedScrollHelper.Forward));
                 }
                 result.Add(view);
+                if (watch != null)
+                    System.Console.WriteLine(FormattableString.Invariant($"GEARWIN_PAGE_PART {page.TitleKey}/{group.Key}: construct={constructMs:F2}ms total={watch.Elapsed.TotalMilliseconds:F2}ms"));
             }
             return result;
         }

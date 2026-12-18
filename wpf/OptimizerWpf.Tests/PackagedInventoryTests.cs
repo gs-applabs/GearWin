@@ -29,6 +29,28 @@ public sealed class PackagedInventoryTests
         Assert.DoesNotContain("Remove-AppxPackage", BloatwareService.PackagedInventoryScript(false));
     }
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("  ", true)]
+    [InlineData("null", true)]
+    [InlineData("[]", false)]
+    public void EmptyInventoryRequiresExplicitJsonArray(string json, bool incomplete)
+    {
+        var result = BloatwareService.ParsePackagedInventory(json, true);
+        Assert.Empty(result.Apps);
+        Assert.Equal(incomplete, result.Incomplete);
+        Assert.Contains("ConvertTo-Json -InputObject $rows", BloatwareService.PackagedInventoryScript(true));
+    }
+
+    [Fact]
+    public void DuplicateNativeIdentityCannotBecomeAnIndependentRemovableRow()
+    {
+        const string row = """{"Name":"Vendor.App","PackageFullName":"Vendor.App_1.2.3.4_x64__abcdefghijklm","Signature":"Store"}""";
+        var scan = BloatwareService.ParsePackagedInventory("[" + row + "," + row + "]", true);
+        Assert.True(scan.Incomplete);
+        Assert.Single(scan.Apps);
+    }
+
     [Fact]
     public async Task OutputLimitDrainsWithoutRetainingExcess()
     {

@@ -11,7 +11,10 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή του πίνακα ασφάλειας (έτοιμη για binding - βλ. MaintenanceCenterWindow.xaml).
-    public record SecurityRow(string Label, string Detail, string Glyph, Brush Color);
+    public record SecurityRow(string Label, string Detail, string Glyph, Brush Color)
+    {
+        public string? EvidenceDetail { get; init; }
+    }
 
     public partial class MaintenanceCenterWindow : Window
     {
@@ -101,12 +104,13 @@ namespace OptimizerWpf.Views
         {
             if (_closed || _securityLoading) return;
             _securityLoading = true;
+            using var activity = StatusService.BeginKeyScope("Center_TabSecurity", background: true);
             BtnRefreshSecurity.IsEnabled = false;
             TxtSecurityStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
             try
             {
                 var items = await SecurityStatusService.GetAsync();
-                if (_closed) return;
+                if (_closed) { activity.EndKey("Err_Cancelled"); return; }
                 ListSecurity.ItemsSource = items.Select(i => new SecurityRow(i.Label, i.Detail,
                     i.Level switch { SecurityLevel.Good => "✔", SecurityLevel.Warning => "⚠", _ => "ℹ" },
                     i.Level switch
@@ -114,15 +118,25 @@ namespace OptimizerWpf.Views
                         SecurityLevel.Good => new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)),
                         SecurityLevel.Warning => new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
                         _ => new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)),
-                    })).ToList();
+                    }) { EvidenceDetail = i.EvidenceDetail }).ToList();
                 var warnings = items.Count(i => i.Level == SecurityLevel.Warning);
-                TxtSecurityStatus.Text = warnings == 0
-                    ? (items.Any(i => i.Detail == LanguageService.T("Sec_Unknown"))
-                        ? LanguageService.T("Center_SecurityIncomplete")
-                        : LanguageService.T("Center_SecurityAllGood"))
-                    : string.Format(LanguageService.T("Center_SecurityWarnings"), warnings);
+                bool incomplete = SecurityStatusService.IsIncomplete(items);
+                string key = incomplete ? "Center_SecurityIncomplete" : "Center_SecurityAllGood";
+                if (warnings > 0)
+                {
+                    if (incomplete)
+                        activity.EndParts(new[] { StatusService.Part.Format("Center_SecurityWarnings", warnings.ToString()), StatusService.Part.Literal(" · "), StatusService.Part.Key("Center_SecurityIncomplete") });
+                    else activity.EndFormat("Center_SecurityWarnings", warnings.ToString());
+                    TxtSecurityStatus.Text = string.Format(LanguageService.T("Center_SecurityWarnings"), warnings) +
+                        (incomplete ? " · " + LanguageService.T("Center_SecurityIncomplete") : "");
+                }
+                else
+                {
+                    activity.EndKey(key);
+                    TxtSecurityStatus.Text = LanguageService.T(key);
+                }
             }
-            catch (Exception ex) { if (!_closed) TxtSecurityStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtSecurityStatus.Text = UserError.Text(ex); }
             finally { _securityLoading = false; if (!_closed) BtnRefreshSecurity.IsEnabled = true; }
         }
 
@@ -157,12 +171,15 @@ namespace OptimizerWpf.Views
             if (_closed || _undoRunning || ListChanges.SelectedItem is not ChangeEntry { CanUndo: true } entry) return;
             _undoRunning = true;
             BtnUndoChange.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Center_Undo");
             try
             {
                 var ok = await ChangeJournalService.UndoAsync(entry);
-                if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Center_UndoDone" : "Center_UndoFailed");
+                var key = ok ? "Center_UndoDone" : "Center_UndoFailed";
+                activity.EndKey(key);
+                if (!_closed) TxtChangesStatus.Text = LanguageService.T(key);
             }
-            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
             finally
             {
                 _undoRunning = false;
@@ -174,12 +191,15 @@ namespace OptimizerWpf.Views
         {
             BtnCreateRestorePoint.IsEnabled = false;
             TxtChangesStatus.Text = LanguageService.T("Sys_CreatingRestorePoint");
+            using var activity = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
             try
             {
                 var ok = await SystemService.CreateRestorePointAsync();
-                if (!_closed) TxtChangesStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
+                var key = ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed";
+                activity.EndKey(key);
+                if (!_closed) TxtChangesStatus.Text = LanguageService.T(key);
             }
-            catch (Exception ex) { if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtChangesStatus.Text = UserError.Text(ex); }
             finally { if (!_closed) BtnCreateRestorePoint.IsEnabled = true; }
         }
 
@@ -246,18 +266,18 @@ namespace OptimizerWpf.Views
         {
             _delayBusy = true;
             BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = false;
-            using var busy = StatusService.BeginScope("Startup delay");
+            using var busy = StatusService.BeginKeyScope("Center_TabStartup");
             try
             {
                 var ok = seconds.HasValue
                     ? await StartupDelayService.ApplyDelayAsync(item, seconds.Value)
                     : await StartupDelayService.RemoveDelayAsync(item);
                 await LoadStartupItemsAsync();
-                TxtStartupStatus.Text = ok
-                    ? LanguageService.T(seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved")
-                    : LanguageService.T("Center_DelayUnverified");
+                var resultKey = ok ? (seconds.HasValue ? "Center_DelayApplied" : "Center_DelayRemoved") : "Center_DelayUnverified";
+                TxtStartupStatus.Text = LanguageService.T(resultKey);
+                busy.EndKey(resultKey);
             }
-            catch (Exception ex) { TxtStartupStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtStartupStatus.Text = UserError.Text(ex); }
             finally { BtnApplyDelay.IsEnabled = BtnRemoveDelay.IsEnabled = true; _delayBusy = false; }
         }
 
@@ -269,6 +289,7 @@ namespace OptimizerWpf.Views
         {
             BtnReportTxt.IsEnabled = BtnReportPdf.IsEnabled = false;
             TxtReportStatus.Text = LanguageService.T("Center_ReportBuilding");
+            using var activity = StatusService.BeginKeyScope("Center_ReportBuilding");
             try
             {
                 var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
@@ -276,10 +297,15 @@ namespace OptimizerWpf.Views
                 var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                     $"GearWin_SystemReport_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
                 await System.Threading.Tasks.Task.Run(() => SystemReportService.Save(path, content));
-                Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
-                TxtReportStatus.Text = LanguageService.T("Center_ReportSaved") + path;
+                activity.EndKeySuffix("Center_ReportSaved", path);
+                if (!_closed)
+                {
+                    TxtReportStatus.Text = LanguageService.T("Center_ReportSaved") + path;
+                    try { Process.Start(new ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"/select,\"{path}\"") { UseShellExecute = true }); }
+                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Report folder: " + ex.Message); }
+                }
             }
-            catch (Exception ex) { TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtReportStatus.Text = LanguageService.T("Center_ReportFailed") + UserError.Text(ex); }
             finally { BtnReportTxt.IsEnabled = BtnReportPdf.IsEnabled = true; }
         }
     }

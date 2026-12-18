@@ -84,6 +84,18 @@ internal static class DnsRestore
             ? lines.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : null;
     }
 
+    // A changed adapter set invalidates the consented all-active-adapters snapshot.
+    private static bool ValidActiveIds(IReadOnlyList<string>? ids) =>
+        ids != null && ids.Count <= MaxAdapters && ids.All(IsAdapterId) &&
+        ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() == ids.Count;
+
+    private static async Task<bool> SameActiveAdaptersAsync(DnsHost host, IReadOnlyList<string> expected)
+    {
+        var current = await host.ActiveAdapters();
+        return ValidActiveIds(current) && current!.Count == expected.Count &&
+            new HashSet<string>(expected, StringComparer.OrdinalIgnoreCase).SetEquals(current);
+    }
+
     private static string Select(IEnumerable<string> ids) =>
         "$ids=@(" + string.Join(",", ids.Select(id => IsAdapterId(id) ? "'" + id + "'" : throw new ArgumentException("Adapter id."))) +
         "); $a=@(Get-NetAdapter | Where-Object { $ids -contains $_.InterfaceGuid }); if ($a.Count -ne $ids.Count) { exit 1 }; ";
@@ -106,7 +118,7 @@ internal static class DnsRestore
         try
         {
             var ids = await host.ActiveAdapters();
-            if (ids == null || ids.Count == 0 || ids.Count > MaxAdapters || !ids.All(IsAdapterId)) return false;
+            if (ids == null || ids.Count == 0 || !ValidActiveIds(ids)) return false;
             var v4 = string.Join(",", servers.Where(a => a.AddressFamily == AddressFamily.InterNetwork).Select(a => a.ToString()));
             var v6 = string.Join(",", servers.Where(a => a.AddressFamily == AddressFamily.InterNetworkV6).Select(a => a.ToString()));
             var journal = host.Load();
@@ -125,7 +137,13 @@ internal static class DnsRestore
             }
             var next = new DnsJournal(1, records.Values.OrderBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToList());
             if (!Validate(next)) return false;
+            // A concurrent manual DNS change or a vanished adapter must not be overwritten.
+            // Recheck the exact pre-mutation snapshot before journaling and before writing.
+            if (!await SameActiveAdaptersAsync(host, ids) ||
+                ids.Any(id => host.Read(id) != records[id].Previous)) return false;
             host.Save(next);
+            if (!await SameActiveAdaptersAsync(host, ids) ||
+                ids.Any(id => host.Read(id) != records[id].Previous)) return false;
             var script = SetScript(ids, new DnsServers(v4, v6), reset: servers.Count == 0);
             bool ran = await host.Run(script);
             return ran && ids.All(id => host.Read(id) == targets[id]);
@@ -140,19 +158,25 @@ internal static class DnsRestore
         try
         {
             var ids = await host.ActiveAdapters();
-            if (ids == null || ids.Count > MaxAdapters || !ids.All(IsAdapterId)) return false;
+            if (ids == null || !ValidActiveIds(ids)) return false;
             var records = host.Load()?.Adapters.ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase)
                 ?? new Dictionary<string, DnsAdapterRecord>(StringComparer.OrdinalIgnoreCase);
             bool added = false;
+            var observed = new Dictionary<string, DnsServers>(StringComparer.OrdinalIgnoreCase);
             foreach (var id in ids)
             {
                 var current = host.Read(id);
                 if (current == null) return false;
+                observed.Add(id, current);
                 if (current.IsAutomatic) continue;
                 bool ours = records.TryGetValue(id, out var record) && (current == record!.Applied || current == record.Previous);
                 records[id] = new(id, ours ? record!.Original : current, DnsServers.Automatic, current);
                 added = true;
             }
+            // A stack reset can affect a newly active adapter or a manually
+            // changed DNS value. Do not report a valid backup for a stale snapshot.
+            if (!await SameActiveAdaptersAsync(host, ids) ||
+                ids.Any(id => host.Read(id) != observed[id])) return false;
             if (!added) return true;
             var next = new DnsJournal(1, records.Values.OrderBy(a => a.Id, StringComparer.OrdinalIgnoreCase).ToList());
             if (!Validate(next)) return false;
@@ -164,7 +188,7 @@ internal static class DnsRestore
 
     // Returns each recorded adapter to the servers it had. An adapter changed by someone else
     // since is left alone and forgotten; a missing or failing adapter stays recorded.
-    internal static async Task<DnsRestoreResult?> RestoreAsync(DnsHost host)
+    internal static async Task<DnsRestoreResult?> RestoreAsync(DnsHost host, bool retainConflicts = false)
     {
         await Gate.WaitAsync();
         try
@@ -180,14 +204,20 @@ internal static class DnsRestore
                 var current = present.Contains(record.Id, StringComparer.OrdinalIgnoreCase) ? host.Read(record.Id) : null;
                 if (current == null) { failed++; remaining.Add(record); continue; }
                 if (current == record.Original) { restored++; continue; }
-                if (current != record.Applied && current != record.Previous) { changed++; continue; }
+                if (current != record.Applied && current != record.Previous) { changed++; if (retainConflicts) remaining.Add(record); continue; }
+                // Recheck the admitted observation immediately before a
+                // strict bulk write. A disappearing/changed adapter is retained.
+                if (retainConflicts && host.Read(record.Id) != current)
+                {
+                    failed++; remaining.Add(record); continue;
+                }
                 if (await host.Run(SetScript(new[] { record.Id }, record.Original, reset: true)) && host.Read(record.Id) == record.Original)
                     restored++;
                 else
                 {
                     failed++;
                     // Whatever the failed attempt left is still GearWin's doing.
-                    remaining.Add(record with { Previous = host.Read(record.Id) ?? record.Previous });
+                    remaining.Add(retainConflicts ? record : record with { Previous = host.Read(record.Id) ?? record.Previous });
                 }
             }
             if (remaining.Count == 0) host.Delete();
@@ -197,22 +227,35 @@ internal static class DnsRestore
         finally { Gate.Release(); }
     }
 
-    internal static DnsServers? ReadFromRegistry(string id)
+    internal sealed record RegistryObservation(DnsServers? Servers, string V4State, string V6State);
+
+    internal static DnsServers? ReadFromRegistry(string id) => ObserveRegistry(id).Servers;
+
+    // Diagnostic states carry no server values in logs. Missing and malformed
+    // registry evidence must not be interpreted as automatic DNS.
+    internal static RegistryObservation ObserveRegistry(string id)
     {
-        if (!IsAdapterId(id)) return null;
-        try
+        if (!IsAdapterId(id)) return new(null, "invalid-id", "invalid-id");
+        static (string? Value, string State) ReadFamily(string stack, string id, AddressFamily family)
         {
-            string? Value(string stack)
+            try
             {
                 using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{id}");
-                var raw = key?.GetValue("NameServer");
-                return raw == null ? "" : raw as string;
+                if (key == null) return (null, "missing-key");
+                var raw = key.GetValue("NameServer");
+                if (raw == null) return ("", "automatic");
+                if (raw is not string value) return (null, "unexpected-value-type");
+                var normalized = family == AddressFamily.InterNetwork ? DnsServers.Parse(value, "") : DnsServers.Parse("", value);
+                if (normalized == null) return (null, "invalid-address");
+                var result = family == AddressFamily.InterNetwork ? normalized.V4 : normalized.V6;
+                return (result, result.Length == 0 ? "automatic" : "static");
             }
-            var v4 = Value("Tcpip");
-            var v6 = Value("Tcpip6");
-            return v4 == null || v6 == null ? null : DnsServers.Parse(v4, v6);
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            { return (null, "unreadable"); }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+        var v4 = ReadFamily("Tcpip", id, AddressFamily.InterNetwork);
+        var v6 = ReadFamily("Tcpip6", id, AddressFamily.InterNetworkV6);
+        return new(v4.Value == null || v6.Value == null ? null : new DnsServers(v4.Value, v6.Value), v4.State, v6.State);
     }
 
     private static async Task<IReadOnlyList<string>?> QueryAsync(string filter)
@@ -222,8 +265,30 @@ internal static class DnsRestore
         return query.Success ? ParseAdapterIds(query.Output) : null;
     }
 
+    // A non-IP link must have a positive binding inventory, no enabled IP
+    // protocol binding, no IP interface in any compartment and no saved DNS keys.
+    // Missing or ambiguous evidence remains in the fail-closed scope.
+    internal const string ActiveDnsAdapterScript =
+        "$ErrorActionPreference='Stop'; $adapters=@(Get-NetAdapter | Where-Object Status -eq 'Up'); " +
+        "$bindings=@(Get-NetAdapterBinding -Name '*' -AllBindings -IncludeHidden); " +
+        "$ip=@(Get-NetIPInterface -IncludeAllCompartments); " +
+        "foreach ($a in $adapters) { " +
+        "$own=@($bindings | Where-Object { $_.Name -eq $a.Name }); " +
+        "$ipBindings=@($own | Where-Object { ($_.ComponentID -eq 'ms_tcpip' -or $_.ComponentID -eq 'ms_tcpip6') -and $_.Enabled -ne $false }); " +
+        "$id=[string]$a.InterfaceGuid; $ipRows=@($ip | Where-Object { $_.InterfaceIndex -eq $a.InterfaceIndex }); " +
+        @"$k4=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $id); " +
+        @"$k6=Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $id); " +
+        "if ($own.Count -gt 0 -and $ipBindings.Count -eq 0 -and -not $k4 -and -not $k6 -and $ipRows.Count -eq 0) { continue }; " +
+        "$id }";
+
+    private static async Task<IReadOnlyList<string>?> QueryActiveAsync()
+    {
+        var query = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(ActiveDnsAdapterScript);
+        return query.Success ? ParseAdapterIds(query.Output) : null;
+    }
+
     internal static DnsHost WindowsHost() => new(
-        () => QueryAsync("| Where-Object Status -eq 'Up' "),
+        QueryActiveAsync,
         () => QueryAsync(""),
         ReadFromRegistry,
         script => BoundedProcessOutput.SucceedsAsync(BoundedProcessOutput.HiddenPowerShell("$ErrorActionPreference='Stop'; " + script)),

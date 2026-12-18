@@ -70,7 +70,9 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    internal MainWindow(bool deferInitialPage)
     {
         InitializeComponent();
         HealthScoreService.SnapshotAvailable += OnHealthSnapshot;
@@ -90,21 +92,32 @@ public partial class MainWindow : Window
         // named elements (ContentHost, declared later in the document) are still being wired up by
         // the generated InitializeComponent, causing a NullReferenceException on ContentHost. Doing
         // it here guarantees the full object graph already exists when the event fires.
-        TabHome.IsChecked = true;
+        if (!deferInitialPage) TabHome.IsChecked = true;
+        else
+        {
+            // --tray starts the existing shell and background services, not the
+            // Home page's full visual tree. A tray shortcut can select a route
+            // first; the first visible activation otherwise selects Home.
+            IsVisibleChanged += EnsureInitialPageOnShow;
+        }
         // ΔΙΟΡΘΩΣΗ - ρητό αίτημα χρήστη: ο υπότιτλος "Complete PC Care" να εμφανίζεται στα απαραίτητα
         // πεδία - εδώ, δίπλα στην έκδοση, κάτω από το όνομα "GearWin".
         TxtAppVersion.Text = $"Complete PC Care  ·  {App.DisplayVersion}";
         RefreshThemeToggleLabel();
 
-        PopulateClassicMenu();
-
+        // ApplyLanguage below constructs the localized menu and search index once.
         SyncThemePicker();
 
-        _searchIndex = BuildSearchIndex();
-
         StatusService.Changed += OnStatusChanged;
-        Closed += (_, _) => StatusService.Changed -= OnStatusChanged;
-        StatusService.Report(LanguageService.T("Ready"));
+        Closed += (_, _) =>
+        {
+            StatusService.Changed -= OnStatusChanged;
+            _navigationAccessibilityRefresh?.Abort();
+            _navigationAccessibilityRefresh = null;
+            _languagePageRefresh?.Abort();
+            _languagePageRefresh = null;
+        };
+        StatusService.ReportKey("Ready");
 
         ThemeManager.AttachBackground(AppBackground);
         ThemeManager.Changed += ApplyPcManagerSkinLayout;
@@ -130,6 +143,7 @@ public partial class MainWindow : Window
             if (CanAnimateChrome()) TitleGear.StartSpin(); else TitleGear.StopSpin();
             RefreshStatusMotion();
             RefreshHealthMotion();
+            if (!CanAnimateChrome()) StopShellTransitions();
         }
         Deactivated += (_, _) => RefreshMotion();
         Activated += (_, _) => RefreshMotion();
@@ -137,10 +151,21 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) => RefreshMotion();
         Action profileChanged = () => Dispatcher.BeginInvoke(new Action(RefreshMotion));
         PerformanceProfileService.Changed += profileChanged;
+        System.ComponentModel.PropertyChangedEventHandler systemMotionChanged = (_, e) =>
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                e.PropertyName == nameof(SystemParameters.HighContrast)) profileChanged();
+        };
+        SystemParameters.StaticPropertyChanged += systemMotionChanged;
         Closed += (_, _) =>
         {
             PerformanceProfileService.Changed -= profileChanged;
+            SystemParameters.StaticPropertyChanged -= systemMotionChanged;
             _toastTimer?.Stop();
+            _toastTimer = null;
+            _toastQueue.Clear();
+            _toastDismissing = false;
+            StopShellTransitions();
             TitleGear.StopSpin();
             _spinnerStoryboard.Stop(this);
             ((Storyboard)Resources["PulseAttentionDotStoryboard"]).Stop(this);
@@ -154,6 +179,13 @@ public partial class MainWindow : Window
         Loaded += (_, _) => RequestHealthAttention();
         IsVisibleChanged += (_, _) => RequestHealthAttention();
         StateChanged += (_, _) => RequestHealthAttention();
+    }
+
+    private void EnsureInitialPageOnShow(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible) return;
+        IsVisibleChanged -= EnsureInitialPageOnShow;
+        if (ContentHost.Content == null) SelectTab("Home");
     }
 
     private static readonly (string Key, Func<MainWindow, TextBlock> Label)[] TabLabels =
@@ -218,7 +250,7 @@ public partial class MainWindow : Window
             // 6.9.4: οι περιγραφές των καρτελών φαίνονται ΠΑΝΤΑ και οι καρτέλες μένουν σε ΜΙΑ γραμμή: αν δεν χωράνε, μικραίνει σταδιακά το
             // padding/γράμμα (18/13 -> 4/10)· μόνο αν ούτε έτσι χωράνε μένει η οριζόντια κύλιση (με όλα τα κείμενα ορατά).
             foreach (var (tab, label) in tabs) { label.Visibility = Visibility.Visible; tab.ToolTip = null; }
-            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
+            foreach (var (pad, size, gap) in new[] { (18.0, 13.0, 3.0), (12.0, 13.0, 3.0), (9.0, 12.0, 3.0), (6.0, 11.0, 2.0), (4.0, 11.0, 1.0), (4.0, 10.0, 1.0), (3.0, 10.0, 0.0), (2.0, 9.0, 0.0), (0.0, 9.0, 0.0) })
             {
                 foreach (var (tab, label) in tabs) { tab.Padding = new Thickness(pad, 9, pad, 9); tab.Margin = new Thickness(0, 0, gap, 0); label.FontSize = size; }
                 TabStripScroll.UpdateLayout();
@@ -232,6 +264,18 @@ public partial class MainWindow : Window
     // GEARWIN.MD: όταν η λωρίδα καρτελών δεν χωράει, η ρόδα του ποντικιού με hover να την κυλάει -
     // το ScrollViewer δέχεται wheel μόνο κατακόρυφα από προεπιλογή, εδώ είναι καθαρά οριζόντια λωρίδα
     // (VerticalScrollBarVisibility="Disabled"), οπότε προωθείται απευθείας σε οριζόντια κύλιση.
+    private void RevealSelectedTab()
+    {
+        if (TabStripScroll.Visibility != Visibility.Visible) return;
+        var tag = _currentTabTag;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_currentTabTag != tag || TabStripScroll.Visibility != Visibility.Visible) return;
+            var selected = TabStrip.Children.OfType<RadioButton>().FirstOrDefault(tab => (string?)tab.Tag == tag);
+            if (TabStripScroll.ScrollableWidth > 0) selected?.BringIntoView();
+        }), DispatcherPriority.Loaded);
+    }
+
     private void TabStripScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (TabStripScroll.ScrollableWidth <= 0) return;
@@ -319,6 +363,7 @@ public partial class MainWindow : Window
     // μηνύματος πια.
     private readonly Queue<string> _toastQueue = new();
     private bool _toastShowing;
+    private bool _toastDismissing;
 
     public void ShowToast(string message)
     {
@@ -331,25 +376,23 @@ public partial class MainWindow : Window
         _toastShowing = true;
         TxtToastMessage.Text = message;
 
-        var fadeIn = new DoubleAnimation(1, TimeSpan.FromMilliseconds(200));
-        ToastHost.BeginAnimation(OpacityProperty, fadeIn);
-        var slideIn = new DoubleAnimation(0, TimeSpan.FromMilliseconds(200));
-        ToastTranslate.BeginAnimation(TranslateTransform.YProperty, slideIn);
+        _toastDismissing = false;
+        VisualMotion.Transition(ToastHost, OpacityProperty, 0, 1, 200, CanAnimateChrome());
+        VisualMotion.Transition(ToastTranslate, TranslateTransform.YProperty, 16, 0, 200, CanAnimateChrome());
 
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
-        _toastTimer.Tick += (_, _) =>
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+        _toastTimer = timer;
+        timer.Tick += (_, _) =>
         {
-            _toastTimer!.Stop();
-            var fadeOut = new DoubleAnimation(0, TimeSpan.FromMilliseconds(250));
-            fadeOut.Completed += (_, _) =>
-            {
-                _toastShowing = false;
-                if (_toastQueue.Count > 0) DisplayToast(_toastQueue.Dequeue());
-            };
-            ToastHost.BeginAnimation(OpacityProperty, fadeOut);
+            timer.Stop();
+            if (!ReferenceEquals(_toastTimer, timer)) return;
+            _toastTimer = null;
+            _toastDismissing = true;
+            VisualMotion.Transition(ToastHost, OpacityProperty, ToastHost.Opacity, 0, 250,
+                CanAnimateChrome(), CompleteToast);
         };
-        _toastTimer.Start();
+        timer.Start();
     }
 
     // Επεκτάθηκε πέρα από το αρχικό μονο-παράθυρο proof-of-concept (ρητό αίτημα χρήστη) - οι τίτλοι
@@ -357,10 +400,28 @@ public partial class MainWindow : Window
     // index (ClassicMenuModel.Groups είναι πλέον property, όχι readonly field - ξαναχτίζεται εδώ σε
     // κάθε αλλαγή γλώσσας, ίδιο μοτίβο με τις άλλες λίστες tweaks/features που έγιναν properties σε
     // αυτό το πέρασμα - ρητό αίτημα χρήστη: "μετάφρασε τα όλα").
+    private void CompleteToast()
+    {
+        _toastDismissing = false;
+        _toastShowing = false;
+        if (_toastQueue.Count > 0) DisplayToast(_toastQueue.Dequeue());
+    }
+
+    private void StopShellTransitions()
+    {
+        VisualMotion.StopTransition(ContentHost, OpacityProperty);
+        VisualMotion.StopTransition(PcManagerRail, WidthProperty);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
+        VisualMotion.StopTransition(ToastHost, OpacityProperty);
+        VisualMotion.StopTransition(ToastTranslate, TranslateTransform.YProperty);
+        if (_toastDismissing) CompleteToast();
+    }
+
     private void ApplyLanguage()
     {
         // Στατικοί συνδρομητές: μπορεί να κληθεί από άλλο thread (π.χ. υπηρεσία παρασκηνίου/δοκιμή) - εκτελείται στο thread του παραθύρου.
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(ApplyLanguage); return; }
+        HealthAttentionState.Instance.Relocalize(LanguageService.Current);
         LblTabHome.Text = LanguageService.T("TabHome");
         LblTabHealth.Text = LanguageService.T("TabHealth");
         LblTabNetwork.Text = LanguageService.T("TabNetwork");
@@ -387,13 +448,16 @@ public partial class MainWindow : Window
         // και ποτέ ξανά. Τώρα έχει x:Name ώστε να μπορεί να ξαναοριστεί εδώ, ίδιο μοτίβο με το
         // ListPcManagerRail ακριβώς από πάνω.
         ListHorizModernShortcuts.ItemsSource = SidebarShortcuts.All;
+        if (HorizModernStrip.Visibility == Visibility.Visible)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (HorizModernStrip.Visibility != Visibility.Visible) return;
+                VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
+                HorizModernStrip.Width = FitHorizModernStrip();
+            }), DispatcherPriority.Loaded);
         RefreshPageForLanguage();
 
-        // Ίδιο bug class - το status bar δείχνει ΗΔΗ-μεταφρασμένο κείμενο από το StatusService
-        // (business event, όχι language event) - βλ. σχόλιο στο _statusIsIdle παραπάνω. Ξαναστέλνει
-        // ένα φρέσκο "Έτοιμο" ΜΟΝΟ αν η γραμμή είναι αυτή τη στιγμή σε ανάπαυση (δεν πειράζει ένα
-        // πραγματικά ενεργό busy-μήνυμα άλλης καρτέλας).
-        if (_statusIsIdle) StatusService.Report(LanguageService.T("Ready"));
+        // Re-render the current result without replacing it on a language switch.
         RefreshStatusSnapshot();
 
         RefreshThemeToggleLabel();
@@ -442,8 +506,14 @@ public partial class MainWindow : Window
         }
 
         // Αν είμαστε στην Αρχική και το skin άλλαξε από/προς hero Αρχική, ξαναφτιάχνεται το περιεχόμενο.
-        if (_currentTabTag == "Home" && (ContentHost.Content is PcManagerHomeView) != (skin?.HeroHome == true))
+        if (ContentHost.Content != null && _currentTabTag == "Home" && (ContentHost.Content is PcManagerHomeView) != (skin?.HeroHome == true))
             ShowTabContent("Home", LanguageService.T("TabHome"));
+        // Refresh the existing Home presentation when switching between
+        // non-hero skins, without rebuilding telemetry or starting another scan.
+        if (ContentHost.Content is UserControl home)
+            (home.FindName("SkinActions") as SkinQuickActions)?.Refresh();
+        if (ContentHost.Content is HomeView dashboard) dashboard.RefreshHardwareLayout();
+        else if (ContentHost.Content is PcManagerHomeView heroDashboard) heroDashboard.RefreshHardwareLayout();
         SyncRailSelection();
     }
 
@@ -471,12 +541,8 @@ public partial class MainWindow : Window
         RailCollapseGlyph.Text = collapsed ? "\uE76C" : "\uE76B"; // › / ‹ (Segoe MDL2)
 
         var target = collapsed ? RailCollapsedWidth : RailExpandedWidth;
-        PcManagerRail.BeginAnimation(WidthProperty, null);
-        if (!animate || PcManagerRail.ActualWidth <= 0) { PcManagerRail.Width = target; return; }
-        var anim = new DoubleAnimation(PcManagerRail.ActualWidth, target, new Duration(TimeSpan.FromMilliseconds(180)))
-        { EasingFunction = new QuadraticEase() };
-        anim.Completed += (_, _) => { PcManagerRail.BeginAnimation(WidthProperty, null); PcManagerRail.Width = target; };
-        PcManagerRail.BeginAnimation(WidthProperty, anim);
+        VisualMotion.Transition(PcManagerRail, WidthProperty, PcManagerRail.ActualWidth, target, 180,
+            animate && PcManagerRail.ActualWidth > 0 && CanAnimateChrome());
     }
 
     private void RailCollapseToggle_Click(object sender, RoutedEventArgs e)
@@ -596,10 +662,13 @@ public partial class MainWindow : Window
             AddTransferAction("System#1", key);
         AddTransferAction("GamesMedia#0", TransferText.GameSaves);
         return rows.Where(IsSearchDestination).GroupBy(r => (r.Label, r.Leaf.Action.NavigateTag, r.Leaf.Action.DestinationKey))
-            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First()).ToList();
+            .Select(g => g.OrderByDescending(row => row.SettingKey != null).First())
+            .Select(row => row with { Keywords = SearchCatalogKeywords(row) }).ToList();
     }
 
     private List<SearchResultRow> _searchIndex = new();
+    private bool _commandPaletteActive;
+    private WeakReference<IInputElement>? _searchReturnFocus;
 
     private static Storyboard BuildSpinnerStoryboard()
     {
@@ -629,7 +698,7 @@ public partial class MainWindow : Window
     private bool _spinnerRunning;
     private bool _healthPulseRunning;
 
-    private bool CanAnimateChrome() => IsVisible && IsActive && WindowState != WindowState.Minimized && PerformanceProfileService.Current.AnimationsEnabled;
+    private bool CanAnimateChrome() => IsVisible && IsActive && WindowState != WindowState.Minimized && VisualMotion.IsAllowed;
 
     private void RefreshStatusMotion()
     {
@@ -686,14 +755,21 @@ public partial class MainWindow : Window
 
     private void RefreshStatusSnapshot()
     {
-        var (message, busy) = StatusService.Snapshot();
+        var details = StatusService.Capture();
+        var message = details.Message;
+        var busy = details.Busy;
         _statusIsIdle = !busy;
-        if (!busy && _languageRefreshPending) Dispatcher.BeginInvoke(new Action(RefreshPageForLanguage));
-        // A finished operation leaves "Ready" in the language of that moment; show it in the current one.
-        if (!busy && (string.IsNullOrWhiteSpace(message) ||
-            LanguageService.AllTranslations.Values.Any(t => t.TryGetValue("Ready", out var ready) && ready == message)))
-            message = LanguageService.T("Ready");
-        var details = StatusService.Details();
+        if (details.ForegroundCount == 0 && _languageRefreshPending &&
+            _languagePageRefresh?.Status != DispatcherOperationStatus.Pending &&
+            !Dispatcher.HasShutdownStarted)
+        {
+            _languagePageRefresh = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _languagePageRefresh = null;
+                RefreshPageForLanguage();
+            }));
+        }
+        if (!busy && string.IsNullOrWhiteSpace(message)) message = LanguageService.T("Ready");
         TxtStatus.Text = $"{LanguageService.T("StatusPrefix")}{message}";
         StatusDetailsToggle.Content = (StatusDetailsToggle.IsChecked == true ? "▾ " : "▴ ") + details.Count;
         if (TxtStatusDetails.Visibility == Visibility.Visible)
@@ -751,8 +827,14 @@ public partial class MainWindow : Window
         {
             // Search is covered by the horizontal modern menu while expanded.
             if (HorizModernStrip.Visibility == Visibility.Visible) HideHorizModernStrip();
+            if (Keyboard.FocusedElement is IInputElement focus && !ReferenceEquals(focus, TxtSearch) && !ListSearchResults.IsKeyboardFocusWithin)
+                _searchReturnFocus = new WeakReference<IInputElement>(focus);
             TxtSearch.Focus();
             TxtSearch.SelectAll();
+            // Ctrl+K opens useful navigation even before the user types.
+            // Ctrl+F remains the existing text-search shortcut.
+            _commandPaletteActive = e.Key == Key.K;
+            RefreshSearchResults();
             e.Handled = true;
             return;
         }
@@ -814,9 +896,10 @@ public partial class MainWindow : Window
     public void ApplyWindowOpacity()
     {
         var percent = WindowOpacityService.ClampPercent(AppSettingsService.Current.WindowOpacityPercent);
-        if (_borderless) { Opacity = percent / 100.0; return; }
-        if (!WindowOpacityService.Apply(this, percent) && percent < 100)
+        if (_borderless) Opacity = percent / 100.0;
+        else if (!WindowOpacityService.Apply(this, percent) && percent < 100)
             System.Diagnostics.Debug.WriteLine("Window opacity: layered alpha was not confirmed by Windows");
+        SignatureGlassAccent?.RequestRefresh();
     }
 
     private void BtnMinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -869,6 +952,8 @@ public partial class MainWindow : Window
 
     private string? _pageLanguage;
     private bool _languageRefreshPending;
+    private DispatcherOperation? _languagePageRefresh;
+    private DispatcherOperation? _navigationAccessibilityRefresh;
 
     // Text that a page assigns from code is read when the page is built, so a language change
     // rebuilds the visible page. While an operation owns a status scope the rebuild waits.
@@ -877,7 +962,7 @@ public partial class MainWindow : Window
         var route = CurrentNavigationRoute();
         if (route == null || _pageLanguage == LanguageService.Current) { _languageRefreshPending = false; return; }
         // Home only reads, so it rebuilds at once; other pages may own an operation the user started.
-        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ActiveCount > 0) { _languageRefreshPending = true; return; }
+        if (!route.StartsWith("Home#", System.StringComparison.Ordinal) && StatusService.ForegroundCount > 0) { _languageRefreshPending = true; return; }
         _languageRefreshPending = false;
         var parts = route.Split('#');
         if (ContentHost.Content is CompositeTabView previous) previous.PageChanged -= RecordNavigation;
@@ -904,6 +989,7 @@ public partial class MainWindow : Window
             current.SelectPage(subPage);
             RecordNavigation();
             SyncRailSelection();
+            RevealSelectedTab();
             return;
         }
         // Only the Home/Optimization tabs are fully ported so far - every other tab shows a labeled
@@ -922,16 +1008,20 @@ public partial class MainWindow : Window
 
         // ΝΕΟ (roadmap: "ομαλή μετάβαση καρτελών") - απαλό fade-in αντί για ακαριαία εναλλαγή
         // περιεχομένου· μικρή διάρκεια (180ms) ώστε να μην καθυστερεί αισθητά την πλοήγηση.
-        ContentHost.BeginAnimation(OpacityProperty, null);
-        if (Services.PerformanceProfileService.Current.TabFadeEnabled) {
-        ContentHost.Opacity = 0;
-        ContentHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1,
-            new Duration(TimeSpan.FromMilliseconds(180))) { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = FillBehavior.Stop });
-        ContentHost.Opacity = 1;
-        } else ContentHost.Opacity = 1;
+        VisualMotion.Transition(ContentHost, OpacityProperty, 0, 1, 180,
+            CanAnimateChrome() && Services.PerformanceProfileService.Current.TabFadeEnabled);
         SyncRailSelection();
         AdaptTabStripToWidth();
-        Dispatcher.BeginInvoke(new Action(() => App.NameUnlabelledToggles(ContentHost)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        RevealSelectedTab();
+        // CompositeTabView already names its current page on its own coalesced
+        // idle callback; the shell covers only non-composite routes.
+        if (ContentHost.Content is not CompositeTabView &&
+            _navigationAccessibilityRefresh?.Status != DispatcherOperationStatus.Pending)
+            _navigationAccessibilityRefresh = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _navigationAccessibilityRefresh = null;
+                if (ContentHost.Content is not CompositeTabView) App.NameUnlabelledToggles(ContentHost);
+            }), DispatcherPriority.ApplicationIdle);
     }
 
     // Γεμίζει ΟΛΟΚΛΗΡΟ το κλασικό μενού (4 ομάδες: Εργαλεία/Προβολή/Ρυθμίσεις/Βοήθεια) από το κοινό
@@ -1077,15 +1167,15 @@ public partial class MainWindow : Window
     {
         TitleTextPanel.Visibility = Visibility.Collapsed;
         SearchBox.Visibility = Visibility.Collapsed;
+        _commandPaletteActive = false;
         SearchPopup.IsOpen = false;
         HorizModernStrip.Visibility = Visibility.Visible;
+        HorizModernScroll.ScrollToHorizontalOffset(0);
         UpdateLayout();
 
         var targetWidth = FitHorizModernStrip();
-        HorizModernStrip.Width = 0;
-        var anim = new DoubleAnimation(0, targetWidth, new Duration(System.TimeSpan.FromMilliseconds(400))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
-        anim.Completed += (_, _) => { if (HorizModernStrip.Visibility == Visibility.Visible) { HorizModernStrip.BeginAnimation(WidthProperty, null); HorizModernStrip.Width = targetWidth; } };
-        HorizModernStrip.BeginAnimation(WidthProperty, anim);
+        VisualMotion.Transition(HorizModernStrip, WidthProperty, 0, targetWidth, 400,
+            CanAnimateChrome() && Services.PerformanceProfileService.Current.TabFadeEnabled);
         SizeChanged -= HorizStripWindowSizeChanged;
         SizeChanged += HorizStripWindowSizeChanged;
     }
@@ -1095,7 +1185,7 @@ public partial class MainWindow : Window
     {
         if (HorizModernStrip.Visibility != Visibility.Visible) return;
         UpdateLayout();
-        HorizModernStrip.BeginAnimation(WidthProperty, null);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
         HorizModernStrip.Width = FitHorizModernStrip();
     }
 
@@ -1121,11 +1211,19 @@ public partial class MainWindow : Window
     private void HideHorizModernStrip()
     {
         SizeChanged -= HorizStripWindowSizeChanged;
-        HorizModernStrip.BeginAnimation(WidthProperty, null);
+        VisualMotion.StopTransition(HorizModernStrip, WidthProperty);
+        if (HorizModernStrip.IsKeyboardFocusWithin) FocusStableNavigation();
         HorizModernStrip.Visibility = Visibility.Collapsed;
         TitleTextPanel.Visibility = Visibility.Visible;
         SearchBox.Visibility = Visibility.Visible;
         TxtSearch.Visibility = Visibility.Visible;
+    }
+
+    private void HorizModernScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (HorizModernScroll.ScrollableWidth <= 0) return;
+        HorizModernScroll.ScrollToHorizontalOffset(HorizModernScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private void HorizModernItem_Click(object sender, RoutedEventArgs e)
@@ -1142,12 +1240,43 @@ public partial class MainWindow : Window
     // αλλαγή να φανεί άμεσα χωρίς επανεκκίνηση.
     public void ApplyMenuModeVisibility()
     {
-        HideHorizModernStrip();
-
+        var focusedSurface = HorizModernStrip.IsKeyboardFocusWithin ? (FrameworkElement)HorizModernStrip
+            : Sidebar.IsKeyboardFocusWithin ? Sidebar : null;
         var settings = AppSettingsService.Current;
+        var skin = ThemeManager.CurrentSkin;
+        bool sidebarWillRemain = settings.MenuMode == "Sidebar" && settings.SidebarEnabled &&
+            (skin?.Nav ?? SkinNav.Tabs) == SkinNav.Tabs && !ThemeManager.IsWindowsClassicSkin;
+
+        // WPF can retain logical keyboard focus on a collapsed descendant until
+        // the next layout pass. Transfer focus before hiding its old surface.
+        bool transfer = focusedSurface == HorizModernStrip || (focusedSurface == Sidebar && !sidebarWillRemain);
+        if (transfer) FocusStableNavigation();
+
+        HideHorizModernStrip();
         _sidebarVisible = settings.MenuMode == "Sidebar" && settings.SidebarEnabled;
         ApplySidebarLayout();
         ApplyPcManagerSkinLayout();
+
+        if (transfer && IsLoaded)
+        {
+            UpdateLayout();
+            if (focusedSurface!.IsKeyboardFocusWithin || Keyboard.FocusedElement is not UIElement { IsVisible: true })
+                FocusStableNavigation();
+        }
+    }
+
+    private void FocusStableNavigation()
+    {
+        var selected = TabStrip.Children.OfType<RadioButton>()
+            .FirstOrDefault(rb => rb.IsChecked == true && rb.IsVisible && rb.IsEnabled);
+        if (selected != null)
+        {
+            selected.BringIntoView();
+            if (Keyboard.Focus(selected) == selected) return;
+        }
+        if (BtnHamburger.IsVisible && BtnHamburger.IsEnabled && Keyboard.Focus(BtnHamburger) == BtnHamburger) return;
+        if (ClassicMenu.IsVisible && ClassicMenu.Items.OfType<MenuItem>().FirstOrDefault(i => i.IsEnabled && i.IsVisible) is MenuItem item)
+            Keyboard.Focus(item);
     }
 
     // Υποστηρίζει ΚΑΙ τις δύο θέσεις (Δεξιά/Αριστερά, ρύθμιση "Μενού" του AppearanceSettingsWindow) -
@@ -1172,6 +1301,7 @@ public partial class MainWindow : Window
             Grid.SetColumn(Sidebar, 3);
             Grid.SetColumn(ContentHostBorder, 1);
         }
+        if (!_sidebarVisible && Sidebar.IsKeyboardFocusWithin) FocusStableNavigation();
         Sidebar.Visibility = _sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1292,8 +1422,11 @@ public partial class MainWindow : Window
         var query = TxtSearch.Text.Trim();
         BtnClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var settings = AppSettingsService.Current;
-        var results = FindSearchResults(_searchIndex.Where(row =>
-            IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query)
+        var candidates = query.Length == 0 && _commandPaletteActive
+            ? CommandPaletteNavigation(NavItems.All, _navigationHistory.RecentRoutes())
+            : FindSearchResults(_searchIndex.Where(row =>
+                IsSearchRowAvailable(row, ThemeManager.CurrentSkin?.HeroHome == true)), query);
+        var results = candidates
             .Select(row => row with { StateText = FormatSearchState(row.SettingKey, settings,
                 SearchMonitorState(row.SettingKey, settings), LanguageService.Current) }).ToList();
         ListSearchResults.SelectedIndex = -1;
@@ -1368,6 +1501,59 @@ public partial class MainWindow : Window
             : row.Leaf.Action.DestinationKey is string key && key != "App_Exit" &&
         !key.StartsWith("Lang:", StringComparison.Ordinal);
 
+    // Empty Ctrl+K uses the same canonical navigation destinations as the
+    // sidebar, never a separate action registry or a privileged command.
+    internal static IReadOnlyList<SearchResultRow> CommandPaletteNavigation(IEnumerable<NavItem> items,
+        IEnumerable<string>? recentRoutes = null)
+    {
+        var nav = items.Where(item => TabLayout.TryResolveNavigation(item.Tag, out _, out _))
+            .GroupBy(item => item.Tag).ToDictionary(group => group.Key, group => group.First());
+        var results = new List<SearchResultRow>();
+        var seen = new HashSet<string>();
+        void Add(NavItem item, string route, string label)
+        {
+            if (!TabLayout.TryResolveNavigation(route, out var tag, out var page) ||
+                !seen.Add(tag + "#" + page)) return;
+            var row = new SearchResultRow(item.Icon, label, item.Label,
+                new MenuLeaf(item.Icon, label, new MenuAction(route, null)));
+            if (IsSearchDestination(row)) results.Add(row);
+        }
+        // Reuse the bounded back/forward history, no second history store.
+        foreach (var route in (recentRoutes ?? Array.Empty<string>()).Take(5))
+        {
+            if (!TabLayout.TryResolveNavigation(route, out var tag, out var page) ||
+                !nav.TryGetValue(tag, out var item)) continue;
+            var pages = TabLayout.SubPages(tag);
+            var label = pages != null && page < pages.Count
+                ? item.Label + " › " + LanguageService.T(pages[page].TitleKey) : item.Label;
+            Add(item, tag + "#" + page, label);
+        }
+        foreach (var item in nav.Values) Add(item, item.Tag, item.Label);
+        return results.Take(12).ToArray();
+    }
+
+    // Use existing catalog translations as aliases; do not build a parallel
+    // bilingual index or display foreign labels in the current-language UI.
+    internal static string SearchCatalogKeywords(SearchResultRow row)
+    {
+        var keys = new List<string>();
+        if (row.SettingKey is { Length: > 0 } settingKey) keys.Add(settingKey);
+        if (TabLayout.TryResolveNavigation(row.Leaf.Action.NavigateTag, out var tag, out var page))
+        {
+            keys.Add("Tab" + tag);
+            var pages = TabLayout.SubPages(tag);
+            if (pages != null && page < pages.Count) keys.Add(pages[page].TitleKey);
+        }
+        foreach (var language in new[] { "el", "en" })
+        {
+            if (!LanguageService.AllTranslations.TryGetValue(language, out var catalog)) continue;
+            foreach (var key in keys.ToArray())
+                if (catalog.TryGetValue(key, out var label) && !string.IsNullOrWhiteSpace(label))
+                    keys.Add(label);
+        }
+        return string.Join(" ", keys.Distinct());
+    }
+
     internal static IReadOnlyList<SearchResultRow> FindSearchResults(IEnumerable<SearchResultRow> index, string query)
     {
         query = query.Trim();
@@ -1391,7 +1577,7 @@ public partial class MainWindow : Window
             if (words.All(w => Contains(row.Label, w))) return 3;
             return 4;
         }
-        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader, w)))
+        var exact = candidates.Where(r => words.All(w => Contains(r.Label + " " + r.GroupHeader + " " + r.Keywords, w)))
             .OrderBy(Rank).ThenBy(r => r.Label.Length).Take(12).ToList();
         if (exact.Count > 0 || words.Any(w => w.Length < 3)) return exact;
         return candidates.Select(r => (Row: r, Score: FuzzyScore(words, r.Label)))
@@ -1445,11 +1631,13 @@ public partial class MainWindow : Window
 
     internal static bool IsSearchRowAvailable(SearchResultRow row, bool heroHome) =>
         !heroHome || row.Leaf.Action.NavigateTag != "Home" ||
-        row.SettingKey == null || row.SettingKey == "Home_HealthScore";
+        row.SettingKey == null || row.SettingKey is "Home_HealthScore" or "Home_PerfMonitoring";
 
     private void ActivateSearchResult(SearchResultRow? row)
     {
         if (row == null || !SearchPopup.IsOpen || !IsSearchDestination(row)) return;
+        _searchReturnFocus = null;
+        _commandPaletteActive = false;
         SearchPopup.IsOpen = false;
         TxtSearch.Text = "";
         if (row.SettingKey is { Length: > 0 } settingsKey &&
@@ -1554,14 +1742,20 @@ public partial class MainWindow : Window
 
     private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!SearchPopup.IsOpen) return;
+        if (!SearchPopup.IsOpen && !_commandPaletteActive) return;
         if (e.Key == Key.Escape)
         {
+            _commandPaletteActive = false;
             SearchPopup.IsOpen = false;
-            TxtSearch.Focus();
+            var previous = _searchReturnFocus;
+            _searchReturnFocus = null;
+            if (previous == null || !previous.TryGetTarget(out var focus) ||
+                focus is not UIElement { IsVisible: true, IsEnabled: true, Focusable: true } ||
+                Keyboard.Focus(focus) != focus)
+                TxtSearch.Focus();
             e.Handled = true;
         }
-        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch))
+        else if (e.Key == Key.Down && ReferenceEquals(sender, TxtSearch) && SearchPopup.IsOpen)
         {
             if (ListSearchResults.Items.Count > 0)
             {
@@ -1571,7 +1765,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
             }
         }
-        else if (e.Key == Key.Enter)
+        else if (e.Key == Key.Enter && SearchPopup.IsOpen)
         {
             var row = ListSearchResults.SelectedItem as SearchResultRow ??
                 ListSearchResults.Items.OfType<SearchResultRow>().FirstOrDefault();
@@ -1645,6 +1839,7 @@ public record SearchResultRow(string Icon, string Label, string GroupHeader, Men
 {
     public string? SettingKey { get; init; }
     public string StateText { get; init; } = "";
+    public string Keywords { get; init; } = "";
     public GlyphKind IconKind => NavItems.All.FirstOrDefault(n => n.Tag == Leaf.Action.NavigateTag?.Split('#')[0])?.IconKind
         ?? GlyphKind.Document;
 }

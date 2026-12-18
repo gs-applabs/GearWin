@@ -34,9 +34,12 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _inventoryLifetime;
         private bool _bootReading, _usbReading;
 
-        public AdvancedView()
+        public AdvancedView() : this(false) { }
+
+        internal AdvancedView(bool deferNestedCards)
         {
             InitializeComponent();
+            if (!deferNestedCards) TabLayout.MaterializeAllDeferredCards(this);
             ListGhostDevices.ItemsSource = _ghostDevices;
             ListScheduledTasks.ItemsSource = _scheduledTasks;
             ListWslDistros.ItemsSource = _wslDistros;
@@ -124,7 +127,7 @@ namespace OptimizerWpf.Views
             try
             {
                 TxtWslStatus.Text = LanguageService.T(progress);
-                var ok = await action();
+                var ok = await StatusService.RunOwnedAsync("Core_SoftwareChange", action, "Wsl_ActionFailed");
                 if (!IsLoaded) return;
                 if (refresh) ok = await RefreshWslCoreAsync() && ok;
                 if (IsLoaded) TxtWslStatus.Text = ok
@@ -266,7 +269,7 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(LanguageService.T("Adv_FullMaintenanceConfirm"),
                     LanguageService.T("Adv_WarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (sender is Button button) button.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Adv_MaintenanceStarted"));
+            using var busy = StatusService.BeginKeyScope("Adv_MaintenanceStarted");
             TxtMaintenanceStatus.Text = LanguageService.T("Adv_MaintenanceStarted");
             try
             {
@@ -294,14 +297,14 @@ namespace OptimizerWpf.Views
 
         // The button stays disabled until the real exit; only a confirmed exit reads as completed.
         private async System.Threading.Tasks.Task RunObservedMaintenanceAsync(object sender, string startedKey,
-            System.Func<System.Threading.Tasks.Task<bool>> run)
+            System.Func<System.Threading.Tasks.Task<bool>> run, string workKey = "Core_Repair")
         {
             if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
             button.IsEnabled = false;
             try
             {
                 TxtMaintenanceStatus.Text = LanguageService.T(startedKey);
-                var confirmed = await run();
+                var confirmed = await StatusService.RunOwnedAsync(workKey, run);
                 TxtMaintenanceStatus.Text = LanguageService.T(confirmed ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
             catch (System.Exception ex) { TxtMaintenanceStatus.Text = UserError.Text(ex); }
@@ -315,7 +318,32 @@ namespace OptimizerWpf.Views
             TxtMaintenanceStatus.Text = $"{LanguageService.T("Adv_LogsClearedPrefix")}{count}{LanguageService.T("Adv_LogsClearedSuffix")}";
         }
 
-        private void BtnGc_Click(object sender, RoutedEventArgs e) { AdvancedToolsService.CollectGarbage(); TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed"); }
+        private bool _gcInFlight;
+        private async void BtnGc_Click(object sender, RoutedEventArgs e)
+        {
+            if (_gcInFlight) return;
+            _gcInFlight = true;
+            var button = sender as System.Windows.Controls.Button;
+            if (button != null) button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Core_Memory");
+            try
+            {
+                await GearWinCore.RunAsync(CoreWork.Memory,
+                    () => System.Threading.Tasks.Task.Run(AdvancedToolsService.CollectGarbage));
+                activity.EndKey("Adv_Completed");
+                if (IsLoaded) TxtMaintenanceStatus.Text = LanguageService.T("Adv_Completed");
+            }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtMaintenanceStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                _gcInFlight = false;
+                if (button != null) button.IsEnabled = true;
+            }
+        }
         private void BtnDeviceManager_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenDeviceManager();
         private void BtnWuTroubleshoot_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenWindowsUpdateTroubleshooter();
         private async void BtnResetWuServices_Click(object sender, RoutedEventArgs e)
@@ -332,7 +360,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                var result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                AdvancedToolsService.CredentialCleanupResult result = default!;
+                await StatusService.RunOwnedAsync("Core_Repair", async () =>
+                {
+                    result = await AdvancedToolsService.CleanXboxCredentialsAsync();
+                    return result.Listed && result.Failed == 0;
+                });
                 TxtMaintenanceStatus.Text = !result.Listed ? LanguageService.T("Adv_XboxListFailed")
                     : result.Failed > 0 ? string.Format(LanguageService.T("Adv_XboxPartial"), result.Removed, result.Failed)
                     : $"{LanguageService.T("Adv_XboxClearedPrefix")}{result.Removed}{LanguageService.T("Adv_XboxClearedSuffix")}";
@@ -347,6 +380,14 @@ namespace OptimizerWpf.Views
         }
 
         // ===== Εργαλειοθήκη =====
+
+        private void BtnNativeDiagnostic_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.Button { Tag: string id }) return;
+            if (!AdvancedToolsService.OpenDiagnostic(id))
+                ThemedMessageBox.Show(LanguageService.T("Opt_Unknown"), LanguageService.T("Sys_ErrorTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
 
         private void BtnSnip_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenSnippingTool();
         private void BtnNotepad_Click(object sender, RoutedEventArgs e) => AdvancedToolsService.OpenNotepad();
@@ -404,21 +445,22 @@ namespace OptimizerWpf.Views
         private async void BtnScanGhostDevices_Click(object sender, RoutedEventArgs e)
         {
             if (!GhostScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_ScanningGhostDevices"));
+            using var status = StatusService.BeginKeyScope("Adv_ScanningGhostDevices");
             try
             {
-                GhostScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _ghostDevices.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanGhostDevicesAsync);
                 foreach (var device in results) _ghostDevices.Add(device);
-                GhostScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                GhostScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _ghostDevices.Clear();
-                GhostScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                GhostScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Ghost inventory: " + ex.GetType().Name);
             }
             finally { GhostScan.End(); }
@@ -431,7 +473,8 @@ namespace OptimizerWpf.Views
             if (sender is not Button { Tag: GhostDeviceInfo device } button) return;
             if (ThemedMessageBox.Show($"{LanguageService.T("Adv_RemoveGhostPrefix")}{device.FriendlyName}{LanguageService.T("Adv_RemoveGhostSuffix")}", LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             button.IsEnabled = false;
-            var ok = await AdvancedToolsService.RemoveGhostDeviceAsync(device.InstanceId);
+            var ok = await StatusService.RunOwnedAsync("Core_SoftwareChange",
+                () => AdvancedToolsService.RemoveGhostDeviceAsync(device.InstanceId));
             if (ok) _ghostDevices.Remove(device);
             else { button.IsEnabled = true; ThemedMessageBox.Show(LanguageService.T("Adv_RemoveFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
@@ -441,21 +484,22 @@ namespace OptimizerWpf.Views
         private async void BtnScanScheduledTasks_Click(object sender, RoutedEventArgs e)
         {
             if (!ScheduledScan.TryBegin()) return;
-            using var status = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            using var status = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Scanning"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Scanning"));
                 _scheduledTasks.Clear();
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics, AdvancedToolsService.ScanScheduledTasksAsync);
                 foreach (var task in results) _scheduledTasks.Add(new ScheduledTaskRow(task));
-                ScheduledScan.SetStatus($"{LanguageService.T("Adv_GhostFoundPrefix")}{results.Count}{LanguageService.T("Adv_GhostFoundSuffix")}");
-                status.End(LanguageService.T("Ready"));
+                var parts = new[] { StatusService.Part.Key("Adv_GhostFoundPrefix"), StatusService.Part.Literal(results.Count.ToString()), StatusService.Part.Key("Adv_GhostFoundSuffix") };
+                ScheduledScan.SetStatusParts(parts);
+                status.EndParts(parts);
             }
             catch (Exception ex)
             {
                 _scheduledTasks.Clear();
-                ScheduledScan.SetStatus(LanguageService.T("Adv_Failed"));
-                status.End(LanguageService.T("Adv_Failed"));
+                ScheduledScan.SetStatusParts(StatusService.Part.Key("Adv_Failed"));
+                status.EndKey("Adv_Failed");
                 System.Diagnostics.Trace.TraceWarning("Scheduled inventory: " + ex.GetType().Name);
             }
             finally { ScheduledScan.End(); }
@@ -466,7 +510,8 @@ namespace OptimizerWpf.Views
             if (sender is not ToggleButton { Tag: ScheduledTaskRow row } toggle) return;
             var wantEnabled = toggle.IsChecked == true;
             toggle.IsEnabled = false;
-            var ok = await AdvancedToolsService.SetScheduledTaskEnabledAsync(row.Task.TaskName, row.Task.TaskPath, wantEnabled);
+            var ok = await StatusService.RunOwnedAsync("Core_StartupChange",
+                () => AdvancedToolsService.SetScheduledTaskEnabledAsync(row.Task.TaskName, row.Task.TaskPath, wantEnabled));
             toggle.IsEnabled = true;
             if (ok) row.IsEnabled = wantEnabled;
             else

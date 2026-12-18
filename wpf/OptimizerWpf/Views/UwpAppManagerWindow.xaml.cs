@@ -1,88 +1,233 @@
+using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
 using OptimizerWpf.Services;
 
 namespace OptimizerWpf.Views
 {
     public partial class UwpAppManagerWindow : Window
     {
-        private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
+        private ObservableCollection<AppRow> _apps = new();
+        private ICollectionView? _view;
+        private readonly CancellationTokenSource _lifetime = new();
+        private bool _busy, _removing, _stop, _closed, _batchSelection;
+        private string _searchText = "";
+        private bool _suggestedOnly;
+        public UwpAppManagerWindow() : this(autoScan: true) { }
 
-        private readonly ObservableCollection<UwpAppInfo> _apps = new();
-
-        public UwpAppManagerWindow()
+        internal UwpAppManagerWindow(bool autoScan)
         {
             InitializeComponent();
-            Closed += (_, _) => _closed = true;
             ThemeManager.AttachWindow(this);
-            _view = System.Windows.Data.CollectionViewSource.GetDefaultView(_apps);
-            _view.Filter = o => o is UwpAppInfo a && (TxtSearch.Text.Trim().Length == 0 || a.Name.Contains(TxtSearch.Text.Trim(), System.StringComparison.OrdinalIgnoreCase)
-                                                    || a.PackageFullName.Contains(TxtSearch.Text.Trim(), System.StringComparison.OrdinalIgnoreCase));
+            _view = CollectionViewSource.GetDefaultView(_apps);
+            _view.Filter = Filter;
+            _view.SortDescriptions.Add(new SortDescription(nameof(AppRow.Title), ListSortDirection.Ascending));
             ListApps.ItemsSource = _view;
-            Loaded += (_, _) => BtnScan_Click(this, new RoutedEventArgs());   // 6.9.1: η λίστα φαίνεται αμέσως (αυτόματη σάρωση στο άνοιγμα)
+            if (autoScan) Loaded += (_, _) => BtnScan_Click(this, new RoutedEventArgs());
+            Closing += (_, e) => { if (_removing) { e.Cancel = true; _stop = true; UpdateControls(); } };
+            Closed += (_, _) => { _closed = true; _lifetime.Cancel(); _lifetime.Dispose(); ClearRows(); };
+            UpdateControls();
         }
-
-        private readonly System.ComponentModel.ICollectionView _view;
-        private bool _scanning;
-
-        private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e) => _view.Refresh();
-
-        // ΔΙΟΡΘΩΣΗ (γενικός έλεγχος γραμμής κατάστασης, ρητό αίτημα χρήστη) - και οι δύο χειριστές
-        // εδώ έκαναν πραγματική, όχι-στιγμιαία δουλειά (σάρωση Appx, απεγκατάσταση) χωρίς να αγγίζουν
-        // καθόλου το StatusService - το τοπικό TxtStatus δεν αρκεί, ασυνεπές με όλες τις άλλες
-        // σαρώσεις/ενέργειες της εφαρμογής που ήδη δείχνουν το κυκλάκι στην κύρια γραμμή κατάστασης.
-        private bool _closed;
-
+        private bool Filter(object value)
+        {
+            if (value is not AppRow row) return false;
+            if (_suggestedOnly && row.Kind != UwpRemovalReview.Kind.Suggested) return false;
+            var text = _searchText;
+            return text.Length == 0 || row.Title.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                row.Identity.Contains(text, StringComparison.OrdinalIgnoreCase);
+        }
+        private void FilterChanged(object sender, RoutedEventArgs e)
+        {
+            if (_view == null) return;
+            _searchText = TxtSearch.Text.Trim();
+            _suggestedOnly = OnlySuggested.IsChecked == true;
+            _view.Refresh();
+        }
+        private void RowChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!_batchSelection && e.PropertyName == nameof(AppRow.Selected)) UpdateControls();
+        }
+        private void ClearRows()
+        {
+            foreach (var row in _apps) row.PropertyChanged -= RowChanged;
+            _apps.Clear();
+        }
+        // Build an unbound snapshot before attaching the new CollectionView.
+        // Never mutate a bound collection inside DeferRefresh.
+        internal void PublishRows(System.Collections.Generic.IEnumerable<AppRow> rows)
+        {
+            var next = new ObservableCollection<AppRow>(rows);
+            var view = CollectionViewSource.GetDefaultView(next);
+            var sorts = _view?.SortDescriptions.ToArray() ?? Array.Empty<SortDescription>();
+            view.Filter = Filter;
+            foreach (var sort in sorts) view.SortDescriptions.Add(sort);
+            foreach (var row in _apps) row.PropertyChanged -= RowChanged;
+            foreach (var row in next) row.PropertyChanged += RowChanged;
+            _apps = next;
+            _view = view;
+            ListApps.ItemsSource = view;
+            UpdateControls();
+        }
+        private void SetSelection(System.Collections.Generic.IEnumerable<AppRow> rows, bool selected)
+        {
+            _batchSelection = true;
+            try { foreach (var row in rows) row.Selected = selected; }
+            finally { _batchSelection = false; UpdateControls(); }
+        }
+        private void Sort_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _view == null || sender is not Button { Tag: string key } ||
+                key is not (nameof(AppRow.Title) or nameof(AppRow.VersionSort) or nameof(AppRow.ReviewLabel))) return;
+            var current = _view.SortDescriptions.FirstOrDefault();
+            var direction = current.PropertyName == key && current.Direction == ListSortDirection.Ascending
+                ? ListSortDirection.Descending : ListSortDirection.Ascending;
+            using (_view.DeferRefresh())
+            {
+                _view.SortDescriptions.Clear();
+                _view.SortDescriptions.Add(new SortDescription(key, direction));
+                if (key != nameof(AppRow.Title)) _view.SortDescriptions.Add(new SortDescription(nameof(AppRow.Title), ListSortDirection.Ascending));
+            }
+        }
+        private void UpdateControls()
+        {
+            if (_closed) return;
+            int selected = _apps.Count(a => a.Selected);
+            TxtSelected.Text = string.Format(LanguageService.T("Uwp_SelectedCount"), selected);
+            BtnReview.IsEnabled = !_busy && selected > 0;
+            BtnScan.IsEnabled = BtnSelect.IsEnabled = BtnClear.IsEnabled = ListApps.IsEnabled = !_busy;
+            OnlySuggested.IsEnabled = TxtSearch.IsEnabled = !_busy;
+            BtnStop.IsEnabled = _removing && !_stop;
+            BtnClose.IsEnabled = !_removing;
+        }
+        private void SelectSuggested_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _view == null) return;
+            SetSelection(_view.Cast<AppRow>().Where(a => a.Kind == UwpRemovalReview.Kind.Suggested), true);
+        }
+        private void ClearSelection_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy) return;
+            SetSelection(_apps, false);
+        }
         private async void BtnScan_Click(object sender, RoutedEventArgs e)
         {
-            if (_scanning || _closed) return;
-            _scanning = true;
+            if (_busy || _closed) return;
+            _busy = true;
+            var token = _lifetime.Token;
+            ClearRows();
+            UpdateControls();
             TxtStatus.Text = LanguageService.T("Adv_Scanning");
-            using var busy = StatusService.BeginScope(LanguageService.T("Adv_Scanning"));
+            Progress.IsIndeterminate = true;
+            Progress.Visibility = Visibility.Visible;
+            using var busy = StatusService.BeginKeyScope("Adv_Scanning");
             try
             {
-                var results = await BloatwareService.ScanUwpAppsAsync();
-                if (_closed) return;
-                _apps.Clear();
-                foreach (var a in results) _apps.Add(a);
-                TxtStatus.Text = $"{LanguageService.T("Uwp_FoundPrefix")}{results.Count}{LanguageService.T("Uwp_FoundSuffix")}";
+                var apps = await BloatwareService.ScanUwpAppsAsync(token);
+                if (_closed || token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); return; }
+                var metadata = await UwpDisplayMetadata.ReadAsync(apps, token);
+                if (_closed || token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); return; }
+                PublishRows(apps.Select(app => new AppRow(app, metadata.GetValueOrDefault(app.PackageFullName))));
+                var parts = new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(_apps.Count.ToString()),
+                    StatusService.Part.Key("Uwp_FoundSuffix") };
+                busy.EndParts(parts); TxtStatus.Text = StatusService.RenderParts(parts);
             }
-            catch (System.Exception ex)
-            {
-                if (!_closed) TxtStatus.Text = UserError.Text(ex);
-                busy.End(UserError.Text(ex));
-            }
-            finally { _scanning = false; }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (!_closed) TxtStatus.Text = UserError.Text(ex); }
+            finally { _busy = false; if (!_closed) { Progress.Visibility = Visibility.Collapsed; UpdateControls(); } }
         }
-
-        private async void BtnUninstall_Click(object sender, RoutedEventArgs e)
+        private async void Review_Click(object sender, RoutedEventArgs e)
         {
-            if (_closed || _scanning || sender is not Button { Tag: UwpAppInfo app } button) return;
-            if (ThemedMessageBox.Show($"{LanguageService.T("Uwp_UninstallConfirmPrefix")}{app.PackageFullName};", LanguageService.T("Adv_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            _scanning = true;
-            button.IsEnabled = false;
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Uwp_UninstallConfirmPrefix")}{app.PackageFullName}...");
+            if (_busy || _closed) return;
+            var ids = UwpRemovalReview.Plan(_apps.Where(a => a.Selected).Select(a => a.Identity), _apps.Select(a => a.Identity));
+            if (ids.Length == 0) { TxtStatus.Text = LanguageService.T("Uwp_BatchLimit"); return; }
+            var plan = ids.Select(id => _apps.First(a => a.Identity.Equals(id, StringComparison.OrdinalIgnoreCase))).ToArray();
+            // The immutable reviewed snapshot includes filtered-out selections.
+            var review = new Window
+            {
+                Owner = this, Title = LanguageService.T("DryRun_Title"), Width = 660, Height = 470,
+                MinWidth = 440, MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false
+            };
+            ThemeManager.AttachWindow(review);
+            review.SetResourceReference(BackgroundProperty, "MainBgBrush");
+            var panel = new DockPanel { Margin = new Thickness(16), LastChildFill = true };
+            var warning = new TextBlock { Text = LanguageService.T("Uwp_ReviewNotice"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,10) };
+            warning.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            DockPanel.SetDock(warning, Dock.Top); panel.Children.Add(warning);
+            var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,10,0,0) };
+            var cancel = new Button { Content = LanguageService.T("Cancel"), IsCancel = true, Margin = new Thickness(0,0,8,0) };
+            cancel.SetResourceReference(StyleProperty, "FlatButtonStyle");
+            var confirm = new Button { Content = LanguageService.T("Uwp_Uninstall") + " (" + plan.Length + ")" };
+            confirm.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            confirm.Click += (_, _) => review.DialogResult = true;
+            actions.Children.Add(cancel); actions.Children.Add(confirm);
+            DockPanel.SetDock(actions, Dock.Bottom); panel.Children.Add(actions);
+            var entries = new TextBlock { Text = string.Join("\n\n", plan.Select(a => a.Title + "\n" + a.Identity)),
+                TextWrapping = TextWrapping.Wrap };
+            entries.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            panel.Children.Add(new ScrollViewer { Content = entries, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            review.Content = panel;
+            if (review.ShowDialog() != true) return;
+            _busy = _removing = true; _stop = false; UpdateControls();
+            Progress.IsIndeterminate = false; Progress.Maximum = plan.Length; Progress.Value = 0; Progress.Visibility = Visibility.Visible;
+            using var busy = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
+            int removed = 0, failed = 0, processed = 0;
             try
             {
                 if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
                 {
-                    if (!_closed) TxtStatus.Text = LanguageService.T("Uwp_RestorePointFailed");
-                    return;
+                    busy.EndKey("Uwp_RestorePointFailed"); TxtStatus.Text = LanguageService.T("Uwp_RestorePointFailed"); return;
                 }
-                var ok = await BloatwareService.RemoveUwpAppAsync(app.PackageFullName);
-                if (_closed) return;
-                if (ok) { _apps.Remove(app); RecommendedInventoryService.Invalidate(); }
-                else ThemedMessageBox.Show(LanguageService.T("Uwp_UninstallFailed"), LanguageService.T("Adv_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                foreach (var row in plan)
+                {
+                    if (_stop) break;
+                    busy.UpdateParts(StatusService.Part.Key("Bloatware_RemovingPrefix"), StatusService.Part.Literal(row.Title));
+                    TxtStatus.Text = LanguageService.T("Bloatware_RemovingPrefix") + row.Title;
+                    bool ok;
+                    try { ok = await BloatwareService.RemoveUwpAppAsync(row.Identity); }
+                    catch (Exception) { ok = false; }
+                    if (ok) { row.PropertyChanged -= RowChanged; _apps.Remove(row); removed++; RecommendedInventoryService.Invalidate(); UpdateControls(); }
+                    else failed++;
+                    Progress.Value = ++processed;
+                }
+                string[] args = { removed.ToString(), failed.ToString(), (plan.Length - processed).ToString() };
+                busy.EndFormat("Uwp_Result", args); TxtStatus.Text = string.Format(LanguageService.T("Uwp_Result"), args.Cast<object>().ToArray());
             }
-            catch (System.Exception ex)
-            {
-                if (!_closed) TxtStatus.Text = UserError.Text(ex);
-                busy.End(UserError.Text(ex));
-            }
-            finally { button.IsEnabled = true; _scanning = false; }
+            catch (Exception ex) { busy.EndParts(UserError.StatusParts(ex)); TxtStatus.Text = UserError.Text(ex); }
+            finally { _busy = _removing = false; Progress.Visibility = Visibility.Collapsed; UpdateControls(); }
         }
-
+        private void Stop_Click(object sender, RoutedEventArgs e) { _stop = true; UpdateControls(); }
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
+
+        public sealed class AppRow : INotifyPropertyChanged
+        {
+            private bool _selected;
+            private readonly UwpAppInfo _app;
+            internal AppRow(UwpAppInfo app, UwpDisplayMetadata.Display? metadata)
+            {
+                _app = app; Title = metadata?.Title ?? app.Name; Icon = metadata?.Icon;
+                Kind = UwpRemovalReview.Classify(app.PackageFullName);
+                VersionSort = Version.TryParse(app.Version, out var version) ? version : new Version(0, 0);
+                Details = app.Details;
+            }
+            public string Title { get; }
+            public ImageSource? Icon { get; }
+            public Visibility FallbackVisibility => Icon == null ? Visibility.Visible : Visibility.Collapsed;
+            public string Identity => _app.PackageFullName;
+            public string PackageName => _app.Name;
+            public string Details { get; }
+            public Version VersionSort { get; }
+            internal UwpRemovalReview.Kind Kind { get; }
+            public bool CanSelect => Kind != UwpRemovalReview.Kind.Protected;
+            public string ReviewLabel => LanguageService.T(Kind switch { UwpRemovalReview.Kind.Suggested => "Uwp_Suggested", UwpRemovalReview.Kind.Protected => "Uwp_Protected", _ => "Uwp_Review" });
+            public bool Selected { get => _selected; set { bool next = value && CanSelect; if (_selected == next) return; _selected = next; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected))); } }
+            public event PropertyChangedEventHandler? PropertyChanged;
+        }
     }
 }

@@ -12,6 +12,85 @@ namespace OptimizerWpf.Tests
     public class UpdateFlowTests
     {
         [Theory]
+        [InlineData("1.2.3", true)]
+        [InlineData("Unknown", false)]
+        [InlineData("1.0\\", false)]
+        [InlineData("1.0 --force", false)]
+        public void ExactWingetVersionRejectsAmbiguousArguments(string value, bool expected) =>
+            Assert.Equal(expected, WingetService.IsExactWingetVersion(value));
+
+        [Fact]
+        public void SevenHealthProbesKeepUnknownSeparateFromConfirmedFailure()
+        {
+            var results = new (int Delta, HealthIssue? Issue)[] {
+                (0, null), (0, null), (0, null), (0, null), (0, null),
+                HealthScoreService.EvaluateSecurityUpdates(null), HealthScoreService.EvaluateSmart(false)
+            };
+            var components = HealthScoreService.BuildComponents(results);
+            Assert.Equal(100, components.Sum(c => c.Maximum));
+            Assert.Null(components[5].Points);
+            Assert.Equal(0, components[6].Points);
+            Assert.True(WindowsUpdateService.IsSecurityCategory("0FA1201D-4330-4FA8-8AE9-B877473B6441"));
+            Assert.False(WindowsUpdateService.IsSecurityCategory("not a guid"));
+        }
+
+        [Fact]
+        public void WuaCombinedCriteriaDoesNotIncludeHiddenOrInstalledUpdates()
+        {
+            Assert.Equal("IsInstalled=0 and IsHidden=0", WindowsUpdateService.SearchCriteria(true));
+            Assert.Equal("IsInstalled=0 and IsHidden=0 and Type='Software'", WindowsUpdateService.SearchCriteria(false));
+        }
+
+        [Fact]
+        public void WeightedHealthComponentsPreserveUnknownEvidence()
+        {
+            var results = new (int Delta, HealthIssue? Issue)[] {
+                (0, null), (-10, new HealthIssue("reboot", "Restart")),
+                (0, new HealthIssue("unknown", "Unknown")), (0, null), (-5, new HealthIssue("old", "RestorePoint"))
+            };
+            var components = HealthScoreService.BuildComponents(results);
+            Assert.Equal(100, components.Sum(c => c.Maximum));
+            Assert.Null(components[2].Points);
+            Assert.Equal(0, components[1].Points);
+            Assert.Equal(7, components[4].Points);
+        }
+
+        [Theory]
+        [InlineData(2, 0, true)]
+        [InlineData(2, 1, false)]
+        [InlineData(3, 0, false)]
+        [InlineData(4, 0, false)]
+        public void WuaRequiresCompleteSearch(int code, int warnings, bool expected) =>
+            Assert.Equal(expected, WindowsUpdateService.IsCompleteSearch(code, warnings));
+
+        [Theory]
+        [InlineData(0, 0, true)]
+        [InlineData(1, 0, false)]
+        [InlineData(0, 2, false)]
+        public void SecurityCenterRequiresConfirmedHealthyState(int hr, int health, bool expected) =>
+            Assert.Equal(expected, HealthScoreService.IsConfirmedHealthyAntivirus(hr, health));
+
+        [Fact]
+        public void RetryDoesNotReuseExpiredOrFutureProviderEvidence()
+        {
+            var now = new DateTime(2026, 12, 11, 12, 0, 0);
+            Assert.True(UpdateNotificationService.CanReuseProvider(0, now.AddMinutes(-20), now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(null, now, now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(1, now.AddHours(-6), now, 6));
+            Assert.False(UpdateNotificationService.CanReuseProvider(1, now.AddMinutes(1), now, 6));
+        }
+
+        [Fact]
+        public void FailedAutomaticUpdateCycleRetriesAfterFifteenMinutes()
+        {
+            var now = new DateTime(2026, 12, 11, 12, 0, 0);
+            Assert.False(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, true, 899999, 1));
+            Assert.True(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, true, 900001, 1));
+            Assert.False(UpdateNotificationService.IsCheckDue(now, now.AddMinutes(-1), 6, false, 900001, 1));
+            Assert.True(UpdateNotificationService.IsCheckDue(now, now.AddHours(1), 6, false, 900001, 1));
+        }
+
+        [Theory]
         [InlineData(5, false, false, false, true)]   // αποτελέσματα, χωρίς rescan: μόνο Ενημέρωση
         [InlineData(5, false, false, true, false)]   // μετά την ενημέρωση (rescan): μόνο το γρανάζι, ενεργό
         [InlineData(0, false, false, true, false)]   // καμία εγγραφή και rescan: μόνο γρανάζι

@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -368,7 +369,11 @@ namespace OptimizerWpf.Services
             catch { }
             try
             {
-                using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='C:'");
+                var systemDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+                if (systemDrive == null || !System.Text.RegularExpressions.Regex.IsMatch(systemDrive, @"^[A-Za-z]:$"))
+                    throw new InvalidOperationException("System volume unavailable.");
+                using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftVolumeEncryption",
+                    $"SELECT DriveLetter, ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter='{systemDrive}'");
                 using var sRows = s.Get();
                 using var vol = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
                 var status = vol?["ProtectionStatus"] is { } ps ? Convert.ToInt32(ps) : -1;
@@ -400,15 +405,16 @@ namespace OptimizerWpf.Services
                 using var s = new ManagementObjectSearcher(defenderScope, new ObjectQuery("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus"));
                 using var sRows = s.Get();
                 using var status = sRows.Cast<ManagementBaseObject>().FirstOrDefault();
-                var realTimeOn = status != null && (bool)(status["RealTimeProtectionEnabled"] ?? true);
+                var realTimeOn = status?["RealTimeProtectionEnabled"] as bool?;
 
-                if (realTimeOn)
+                if (realTimeOn == true)
                 {
                     defender = LanguageService.T("Sys_Enabled");
                 }
                 else
                 {
                     string? otherAvName = null;
+                    bool thirdPartyQueryCompleted = false;
                     try
                     {
                         var scScope = new ManagementScope(@"root\SecurityCenter2");
@@ -424,8 +430,9 @@ namespace OptimizerWpf.Services
                                 continue;
                             var productState = Convert.ToInt32(av["productState"]);
                             var middleByte = productState.ToString("X6").Substring(2, 2);
-                            if (middleByte is "10" or "11") { otherAvName = name; break; }
+                            if ((middleByte is "10" or "11") && !string.IsNullOrWhiteSpace(name)) { otherAvName = name; break; }
                         }
+                        thirdPartyQueryCompleted = true;
                     }
                     catch { }
 
@@ -437,16 +444,11 @@ namespace OptimizerWpf.Services
                     // αλλά διαβάζεται σαν να ΜΗΝ υπάρχει καθόλου προστασία. Τώρα λέει "Ενεργό μέσω X".
                     defender = otherAvName != null
                         ? string.Format(LanguageService.T("Sys_DefenderActiveViaFormat"), otherAvName)
-                        : LanguageService.T("Sys_Disabled");
+                        : LanguageService.T(realTimeOn == false && thirdPartyQueryCompleted ? "Sys_Disabled" : "Sys_NotAvailable");
                 }
             }
             catch { defender = LanguageService.T("Sys_NotAvailable"); }
-            try
-            {
-                using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
-                pendingReboot = key != null;
-            }
-            catch { }
+            pendingReboot = SecurityStatusService.ReadPendingReboot() == true;
             try { locale = System.Globalization.CultureInfo.CurrentCulture.DisplayName; } catch { }
 
             return new OsInfo(caption, version, build, null, arch, computerName, workgroup, usersTotal, usersEnabled, admins,
@@ -590,7 +592,7 @@ namespace OptimizerWpf.Services
                 using var s = new ManagementObjectSearcher(
                     new ManagementScope(@"root\CIMV2"),
                     new ObjectQuery("SELECT Capacity, Speed, ConfiguredClockSpeed, SMBIOSMemoryType, Manufacturer, DeviceLocator, BankLabel, PartNumber FROM Win32_PhysicalMemory"),
-                    new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
+                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
                 using var rows = s.Get();
                 foreach (ManagementBaseObject m in rows)
                 {

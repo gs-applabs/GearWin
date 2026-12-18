@@ -25,6 +25,7 @@ namespace OptimizerWpf.Services
         // 60% κάτω όριο διατηρήθηκε ρητά ίδιο με το MotionDeskStudio - κάτω από αυτό το κείμενο
         // γίνεται δύσκολα αναγνώσιμο.
         public int WindowOpacityPercent { get; set; } = 100;
+        public bool SignatureGlassEnabled { get; set; }
         // "el" | "en" | "de" | "fr" - βλ. Services/LanguageService.cs.
         public string Language { get; set; } = "el";
         // Θυμάται ποιο "πραγματικό" θέμα ίσχυε πριν επιλεγεί το skin "Microsoft PC Manager", ώστε η
@@ -93,6 +94,16 @@ namespace OptimizerWpf.Services
         // ταιριάξει αν ο χρήστης αλλάξει γλώσσα εφαρμογής μετά το καρφίτσωμα (καμία σταθερή, γλωσσο-
         // ανεξάρτητη ταυτότητα υπάρχει ακόμα ανά tweak). Αποδεκτός συμβιβασμός για ένα "Μεσαίο" χαρακτηριστικό.
         public System.Collections.Generic.List<string> PinnedTweakKeys { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> SkinQuickActionOrder { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> SkinQuickActionHidden { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, bool> SkinQuickActionCompact { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareWideCards { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareCardOrder { get; set; } = new();
+        public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> HardwareHiddenCards { get; set; } = new();
+        // Game identities are provider-scoped, not localized tweak labels.
+        public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
+        public bool GameLibraryGrid { get; set; }
+        public System.Collections.Generic.Dictionary<string, string> GameCoverPaths { get; set; } = new();
 
         // ΝΕΟ - roadmap "Προγραμματισμένος (background) Πλήρης Έλεγχος Υγείας" - απλούστερη, ασφαλέστερη
         // εκδοχή από πλήρες Windows Task Scheduler background scan: η Αρχική δείχνει μια ήπια υπενθύμιση
@@ -215,12 +226,18 @@ namespace OptimizerWpf.Services
                     if (_cache == null)
                     {
                         _cache = new AppSettings();
-                        if (missing && !_loadFailed) _cache.Language = DetectSystemLanguage();
+                        if (missing && !_loadFailed) _cache = CreateFirstRunSettings(DetectSystemLanguage());
                     }
                     return _cache;
                 }
             }
         }
+
+        internal static AppSettings CreateFirstRunSettings(string language) => new()
+        {
+            ThemeName = SkinCatalog.RecommendedDefault,
+            Language = language
+        };
 
         // Unattended mutations require a fresh primary file, never recovered
         // or cached preferences from an earlier opt-in.
@@ -345,7 +362,8 @@ namespace OptimizerWpf.Services
                 var old = ParseSettings(prior);
                 var normalized = JsonSerializer.Serialize(old);
                 if (!explicitRepair && (lastPersisted == null || normalized != lastPersisted ||
-                    (expectedDocument != null && !SameSettingsDocument(expectedDocument, prior))))
+                    (expectedDocument != null && !string.Equals(expectedDocument, prior, StringComparison.Ordinal) &&
+                        !SameSettingsDocument(expectedDocument, prior))))
                     throw new IOException("Settings changed outside GearWin.");
                 if (normalized == json) return false;
                 var backup = path + ".bak";

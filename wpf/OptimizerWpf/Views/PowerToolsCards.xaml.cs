@@ -29,48 +29,98 @@ namespace OptimizerWpf.Views
             if (CmbBenchmarkDrive.Items.Count > 0) CmbBenchmarkDrive.SelectedIndex = 0;
         }
 
-        private async System.Threading.Tasks.Task LoadStartupAsync()
+        private bool _startupWorking;
+
+        private void SetStartupWorking(bool working)
+        {
+            _startupWorking = working;
+            BtnRefreshStartup.IsEnabled = BtnStartupDelay.IsEnabled = ListStartup.IsEnabled = !working;
+        }
+
+        private async System.Threading.Tasks.Task ReadStartupRowsAsync()
         {
             _startup.Clear();
-            var items = await SystemService.LoadStartupItemsAsync();
-            var delays = await System.Threading.Tasks.Task.Run(() => SystemService.GetStartupDelayEstimates(items));
-            foreach (var i in items)
+            TxtStartupInventory.Text = LanguageService.T("Sys_LoadingEllipsis");
+            try
             {
-                var row = new StartupRow(i);
-                if (delays.TryGetValue(i.Name, out var delay) && delay.HasValue)
+                var items = await SystemService.LoadStartupItemsAsync();
+                var delays = await System.Threading.Tasks.Task.Run(() => SystemService.GetStartupDelayEstimates(items));
+                foreach (var item in items)
                 {
-                    var seconds = delay.Value.TotalSeconds;
-                    row.DelayText = $"+{seconds:0.#}s {LanguageService.T("Sys_StartupDelaySuffix")}";
-                    // ΝΕΟ - roadmap "Startup impact, όχι μόνο πλήθος": κατηγοριοποίηση Χαμηλή/Μέτρια/
-                    // Υψηλή πάνω στο ΗΔΗ πραγματικό μετρημένο delay (GetStartupDelayEstimates, βλ. πάνω)
-                    // - καμία νέα εικασία/heuristic, μόνο ευκολότερη ανάγνωση της ίδιας πραγματικής τιμής.
-                    row.ImpactLabel = seconds < 2 ? LanguageService.T("Sys_StartupImpactLow")
-                        : seconds < 5 ? LanguageService.T("Sys_StartupImpactMedium")
-                        : LanguageService.T("Sys_StartupImpactHigh");
-                    row.ImpactColor = new SolidColorBrush(seconds < 2 ? Color.FromRgb(0x4C, 0xAF, 0x50)
-                        : seconds < 5 ? Color.FromRgb(0xFF, 0x98, 0x00)
-                        : Color.FromRgb(0xE5, 0x39, 0x35));
-                    row.ImpactColor.Freeze(); // immutable across dispatcher boundaries
+                    var row = new StartupRow(item);
+                    row.DelayText = !item.IsDisabled && delays.TryGetValue(item.Name, out var delay) && delay.HasValue
+                        ? $"+{delay.Value.TotalSeconds:0.#}s · {LanguageService.T("StartupEvidence_Timing")}"
+                        : LanguageService.T("StartupEvidence_Unknown");
+                    _startup.Add(row);
                 }
-                _startup.Add(row);
+                TxtStartupInventory.Text = $"{LanguageService.T("StartupEvidence_Run")}: {items.Count(i => !i.IsDisabled):N0} · " +
+                    $"{LanguageService.T("StartupEvidence_Parked")}: {items.Count(i => i.IsDisabled):N0}";
+            }
+            catch (Exception ex)
+            {
+                _startup.Clear();
+                TxtStartupInventory.Text = UserError.Text(ex);
+                System.Diagnostics.Trace.TraceWarning("Startup inventory: " + ex.GetType().Name);
             }
         }
 
-        private void ShowPageFileStatus()
+        private async System.Threading.Tasks.Task LoadStartupAsync()
         {
-            var report = PageFileStatus.Read();
-            var key = report.Mode switch
-            {
-                PageFileMode.Automatic => "Page_Automatic",
-                PageFileMode.SystemSized => "Page_SystemSized",
-                PageFileMode.Custom => "Page_Custom",
-                PageFileMode.None => "Page_None",
-                _ => "Opt_Unknown"
-            };
-            TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+            if (_startupWorking) return;
+            SetStartupWorking(true);
+            try { await ReadStartupRowsAsync(); }
+            finally { SetStartupWorking(false); }
         }
 
-        private void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => ShowPageFileStatus();
+        public sealed record PageUsageDisplay(string Path, string Usage, string Detail, double Percent, bool HasPercent);
+
+        private bool _pageFileReading;
+        private async System.Threading.Tasks.Task ShowPageFileStatusAsync()
+        {
+            if (_pageFileReading || !IsLoaded || !TxtPageFileStatus.IsVisible) return;
+            _pageFileReading = true;
+            BtnRefreshPageFile.IsEnabled = false;
+            TxtPageFileStatus.Text = TxtPageUsageStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
+            ListPageUsage.ItemsSource = null;
+            try
+            {
+                var (report, usage) = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                    () => System.Threading.Tasks.Task.Run(() => (PageFileStatus.Read(), PageFileStatus.ReadUsage())));
+                if (!IsLoaded || !TxtPageFileStatus.IsVisible) return;
+                var key = report.Mode switch
+                {
+                    PageFileMode.Automatic => "Page_Automatic",
+                    PageFileMode.SystemSized => "Page_SystemSized",
+                    PageFileMode.Custom => "Page_Custom",
+                    PageFileMode.None => "Page_None",
+                    _ => "Opt_Unknown"
+                };
+                TxtPageFileStatus.Text = string.Join(Environment.NewLine, report.Entries.Prepend(LanguageService.T(key)));
+                TxtPageUsageStatus.Text = usage == null ? LanguageService.T("Opt_Unknown") : $"{LanguageService.T("Page_UsageTitle")}: {usage.Count:N0}";
+                if (usage != null)
+                    ListPageUsage.ItemsSource = usage.Select(row => new PageUsageDisplay(row.Path,
+                        $"{LanguageService.T("Page_UsageCurrent")}: {row.Current:N0} MB · {LanguageService.T("Page_UsageAllocated")}: {row.Allocated:N0} MB" +
+                        (row.Percent is double p ? $" ({p:N1}%)" : ""),
+                        $"{LanguageService.T("Page_UsagePeak")}: {row.Peak:N0} MB" +
+                        (row.Temporary ? $" · {LanguageService.T("Page_UsageTemporary")}" : ""),
+                        row.Percent ?? 0, row.Percent.HasValue)).ToArray();
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded)
+                {
+                    TxtPageFileStatus.Text = UserError.Text(ex);
+                    TxtPageUsageStatus.Text = LanguageService.T("Opt_Unknown");
+                }
+            }
+            finally
+            {
+                _pageFileReading = false;
+                BtnRefreshPageFile.IsEnabled = true;
+            }
+        }
+
+        private async void BtnRefreshPageFile_Click(object sender, RoutedEventArgs e) => await ShowPageFileStatusAsync();
 
         private void BtnPageFileSettings_Click(object sender, RoutedEventArgs e)
         {
@@ -82,6 +132,7 @@ namespace OptimizerWpf.Views
 
         private void BtnStartupDelay_Click(object sender, RoutedEventArgs e)
         {
+            if (_startupWorking) return;
             var center = new MaintenanceCenterWindow { Owner = Window.GetWindow(this) };
             center.ShowStartupTab();
             center.ShowDialog();
@@ -89,22 +140,31 @@ namespace OptimizerWpf.Views
 
         private async void ToggleStartupItem_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: StartupRow row } button) return;
-            button.IsEnabled = false;
+            if (sender is not ToggleButton { Tag: StartupRow row } || _startupWorking) return;
+            bool requested = row.IsEnabled;
+            SetStartupWorking(true);
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Core_StartupChange"), StatusService.Part.Literal(": " + row.Item.Name));
+            StatusService.Part[]? error = null;
             bool ok = false;
-            try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, row.IsEnabled); }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
-            finally { button.IsEnabled = true; }
-            // ΔΙΟΡΘΩΣΗ (εξονυχιστικός έλεγχος εντόπισε): καμία ένδειξη επιτυχίας/αποτυχίας - σε αποτυχία
-            // ο διακόπτης επαναφέρεται στην πραγματική κατάσταση (ΟΧΙ αυτό που έδειχνε μόλις πατήθηκε).
-            if (ok)
+            try { ok = await SystemService.SetStartupItemEnabledAsync(row.Item, requested); }
+            catch (Exception ex) { error = UserError.StatusParts(ex).ToArray(); System.Diagnostics.Trace.TraceWarning(ex.GetType().Name); }
+            finally
             {
-                StatusService.Report(row.IsEnabled ? $"{row.Item.Name}{LanguageService.T("Sys_StartupEnabledSuffix")}" : $"{row.Item.Name}{LanguageService.T("Sys_StartupDisabledSuffix")}");
+                try { await ReadStartupRowsAsync(); }
+                finally { SetStartupWorking(false); }
             }
+            bool verified = _startup.Any(r => r.Item.Location == row.Item.Location &&
+                string.Equals(r.Item.Name, row.Item.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(r.Item.Command, row.Item.Command, StringComparison.Ordinal) && r.IsEnabled == requested);
+            if (ok && verified)
+                activity.EndParts(new[] { StatusService.Part.Literal(row.Item.Name),
+                    StatusService.Part.Key(requested ? "Sys_StartupEnabledSuffix" : "Sys_StartupDisabledSuffix") });
             else
             {
-                row.IsEnabled = !row.IsEnabled;
-                ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}", LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                activity.EndParts(error ?? new[] { StatusService.Part.Literal(row.Item.Name), StatusService.Part.Key("Sys_ChangeFailedSuffix") });
+                if (IsLoaded)
+                    ThemedMessageBox.Show($"{LanguageService.T("Sys_ChangeForPrefix")}{row.Item.Name}{LanguageService.T("Sys_ChangeFailedSuffix")}",
+                        LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -112,9 +172,21 @@ namespace OptimizerWpf.Views
         // τον μηχανισμό (AES-256-GCM, δεν χρησιμοποιεί BitLocker λόγω περιορισμού Windows Home).
         private string? _lockFolderPath;
         private string? _unlockVaultPath;
+        private bool _vaultWorking;
+
+        private void SetVaultWorking(bool working)
+        {
+            _vaultWorking = working;
+            BtnChooseLockFolder.IsEnabled = BtnChooseVault.IsEnabled =
+                BtnLockFolder.IsEnabled = BtnUnlockFolder.IsEnabled =
+                PwdLock.IsEnabled = PwdLockConfirm.IsEnabled = PwdUnlock.IsEnabled = !working;
+            BarVaultWork.IsIndeterminate = working;
+            BarVaultWork.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         private void BtnChooseLockFolder_Click(object sender, RoutedEventArgs e)
         {
+            if (_vaultWorking) return;
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = LanguageService.T("Advanced_ChooseFolder") };
             if (dialog.ShowDialog() != true) return;
             _lockFolderPath = dialog.FolderName;
@@ -123,7 +195,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnLockFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_lockFolderPath))
+            if (_vaultWorking) return;
+            var folder = _lockFolderPath;
+            if (string.IsNullOrEmpty(folder))
             {
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_NoFolderSelected"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -138,13 +212,22 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show(safetyNotice,
                     LanguageService.T("Sys_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
-            BtnLockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Compressing"));
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
+            SetVaultWorking(true);
+            TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Compressing");
+            using var busy = StatusService.BeginKeyScope("FolderLock_Compressing");
+            bool running = true;
+            var progress = new Progress<string>(key =>
+            {
+                if (!running) return;
+                TxtFolderLockStatus.Text = LanguageService.T(key);
+                busy.UpdateKey(key);
+            });
             try
             {
-                await FolderLockService.LockFolderAsync(_lockFolderPath, pwd, progress);
-                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), _lockFolderPath + FolderLockService.VaultExtension);
+                await FolderLockService.LockFolderAsync(folder, pwd, progress);
+                var vaultPath = folder + FolderLockService.VaultExtension;
+                TxtFolderLockStatus.Text = string.Format(LanguageService.T("Vault_CopyCreated"), vaultPath);
+                busy.EndFormat("Vault_CopyCreated", vaultPath);
                 TxtLockFolderPath.Text = "";
                 PwdLock.Password = "";
                 PwdLockConfirm.Password = "";
@@ -152,17 +235,20 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
+                var detail = UserError.Text(ex);
+                TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Failed") + detail;
+                busy.EndKeySuffix("FolderLock_Failed", detail);
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
-                BtnLockFolder.IsEnabled = true;
+                running = false;
+                SetVaultWorking(false);
             }
         }
 
         private void BtnChooseVault_Click(object sender, RoutedEventArgs e)
         {
+            if (_vaultWorking) return;
             var dialog = new Microsoft.Win32.OpenFileDialog { Title = LanguageService.T("FolderLock_ChooseVault"), Filter = $"Vault (*{FolderLockService.VaultExtension})|*{FolderLockService.VaultExtension}" };
             if (dialog.ShowDialog() != true) return;
             _unlockVaultPath = dialog.FileName;
@@ -171,7 +257,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnUnlockFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_unlockVaultPath))
+            if (_vaultWorking) return;
+            var vault = _unlockVaultPath;
+            if (string.IsNullOrEmpty(vault))
             {
                 ThemedMessageBox.Show(LanguageService.T("FolderLock_NoVaultSelected"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -179,16 +267,24 @@ namespace OptimizerWpf.Views
             var pwd = PwdUnlock.Password;
             if (string.IsNullOrEmpty(pwd)) return;
 
-            if (!_unlockVaultPath.EndsWith(FolderLockService.VaultExtension, System.StringComparison.OrdinalIgnoreCase)) return;
-            var destination = _unlockVaultPath[..^FolderLockService.VaultExtension.Length];
+            if (!vault.EndsWith(FolderLockService.VaultExtension, System.StringComparison.OrdinalIgnoreCase)) return;
+            var destination = vault[..^FolderLockService.VaultExtension.Length];
             if (Directory.Exists(destination) || File.Exists(destination)) destination += ".unlocked";
-            BtnUnlockFolder.IsEnabled = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("FolderLock_Decrypting"));
-            var progress = new Progress<string>(msg => { TxtFolderLockStatus.Text = msg; busy.Update(msg); });
+            SetVaultWorking(true);
+            TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Decrypting");
+            using var busy = StatusService.BeginKeyScope("FolderLock_Decrypting");
+            bool running = true;
+            var progress = new Progress<string>(key =>
+            {
+                if (!running) return;
+                TxtFolderLockStatus.Text = LanguageService.T(key);
+                busy.UpdateKey(key);
+            });
             try
             {
-                await FolderLockService.UnlockFolderAsync(_unlockVaultPath, pwd, destination, progress);
+                await FolderLockService.UnlockFolderAsync(vault, pwd, destination, progress);
                 TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_UnlockedDonePrefix")}{destination}";
+                busy.EndKeySuffix("FolderLock_UnlockedDonePrefix", destination);
                 TxtUnlockVaultPath.Text = "";
                 PwdUnlock.Password = "";
                 _unlockVaultPath = null;
@@ -196,70 +292,146 @@ namespace OptimizerWpf.Views
             catch (UnauthorizedAccessException)
             {
                 TxtFolderLockStatus.Text = LanguageService.T("FolderLock_WrongPassword");
+                busy.EndKey("FolderLock_WrongPassword");
             }
             catch (Exception ex)
             {
-                TxtFolderLockStatus.Text = $"{LanguageService.T("FolderLock_Failed")}{UserError.Text(ex)}";
+                var detail = UserError.Text(ex);
+                TxtFolderLockStatus.Text = LanguageService.T("FolderLock_Failed") + detail;
+                busy.EndKeySuffix("FolderLock_Failed", detail);
             }
             finally
             {
-                busy.End(LanguageService.T("Ready"));
-                BtnUnlockFolder.IsEnabled = true;
+                running = false;
+                SetVaultWorking(false);
+            }
+        }
+
+        private bool _serviceWorking;
+
+        private void SetServiceWorking(bool working)
+        {
+            _serviceWorking = working;
+            BtnRefreshServices.IsEnabled = ListServices.IsEnabled = !working;
+        }
+
+        private async System.Threading.Tasks.Task ReadServiceRowsAsync()
+        {
+            // Clear stale rows on a failed read, so no uncertain toggle remains available.
+            _services.Clear();
+            TxtServiceInventoryStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
+            try
+            {
+                var rows = await SystemService.LoadServicesAsync();
+                foreach (var item in rows) _services.Add(new ServiceRowVm(item));
+                TxtServiceInventoryStatus.Text = $"{LanguageService.T("System_Services")}: {rows.Count:N0}";
+            }
+            catch (Exception ex)
+            {
+                TxtServiceInventoryStatus.Text = UserError.Text(ex);
+                System.Diagnostics.Trace.TraceWarning("Service inventory: " + ex.GetType().Name);
             }
         }
 
         private async System.Threading.Tasks.Task LoadServicesAsync()
         {
-            _services.Clear();
-            foreach (var s in await SystemService.LoadServicesAsync()) _services.Add(new ServiceRowVm(s));
+            if (_serviceWorking) return;
+            SetServiceWorking(true);
+            try { await ReadServiceRowsAsync(); }
+            finally { SetServiceWorking(false); }
         }
 
         private async void BtnRefreshServices_Click(object sender, RoutedEventArgs e) => await LoadServicesAsync();
 
         private async void ToggleService_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not ToggleButton { Tag: ServiceRowVm row }) return;
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_UpdatingServicePrefix")}{row.Service.DisplayName}...");
+            if (sender is not ToggleButton { Tag: ServiceRowVm row } || _serviceWorking ||
+                !row.Service.CanChangeStartMode) return;
+            bool requestedRestore = row.IsAutomatic;
+            SetServiceWorking(true);
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_UpdatingServicePrefix"), StatusService.Part.Literal(row.Service.DisplayName), StatusService.Part.Literal("..."));
             bool ok = false;
             try
             {
-                ok = row.IsAutomatic
+                ok = requestedRestore
                     ? await SystemService.RestoreServiceStartModeAsync(row.Service.ServiceName)
                     : await SystemService.SetServiceManualAsync(row.Service.ServiceName);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Service change: " + ex.GetType().Name); }
-            finally { busy.End(LanguageService.T("Ready")); }
-            if (!ok) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            finally
+            {
+                try { await ReadServiceRowsAsync(); }
+                finally
+                {
+                    SetServiceWorking(false);
+                    busy.EndKey(ok ? "Sys_Completed" : "Sys_ServiceChangeFailed");
+                }
+            }
+            if (!ok && IsLoaded) ThemedMessageBox.Show(LanguageService.T("Sys_ServiceChangeFailed"), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        private System.Threading.CancellationTokenSource? _benchmarkWork;
+
+        private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            _benchmarkWork?.Cancel();
+            BtnCancelBenchmark.IsEnabled = false;
         }
 
         private async void BtnStartBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (CmbBenchmarkDrive.SelectedItem is not string drive) return;
-            BtnStartBenchmark.IsEnabled = false;
-            TxtBenchWrite.Text = "..."; TxtBenchRead.Text = "...";
-            using var busy = StatusService.BeginScope($"{LanguageService.T("Sys_BenchmarkRunningPrefix")}{drive}...");
-            // Keep the button and status consistent even if native admission fails.
+            if (_benchmarkWork != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
+            using var work = new System.Threading.CancellationTokenSource();
+            _benchmarkWork = work;
+            BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
+            BtnCancelBenchmark.IsEnabled = true;
+            TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
+            BarBenchmark.Value = 0;
+            BarBenchmark.IsIndeterminate = true;
+            TxtBenchmarkPhase.Text = LanguageService.T("System_Benchmark");
+            TxtBenchmarkBytes.Text = "";
+            using var busy = StatusService.BeginPartsScope(StatusService.Part.Key("Sys_BenchmarkRunningPrefix"), StatusService.Part.Literal(drive), StatusService.Part.Literal("..."));
+            var progress = new Progress<BenchmarkProgress>(p =>
+            {
+                if (!ReferenceEquals(_benchmarkWork, work) || work.IsCancellationRequested || !IsLoaded) return;
+                BarBenchmark.IsIndeterminate = p.Phase == BenchmarkPhase.Flush;
+                BarBenchmark.Value = Math.Min(99.9, p.Percent);
+                TxtBenchmarkPhase.Text = LanguageService.T(p.Phase == BenchmarkPhase.Read ? "System_Read" : "System_Write");
+                TxtBenchmarkBytes.Text = $"{p.Bytes / 1048576d:N0} / {p.Total / 1048576d:N0} MiB";
+            });
             try
             {
-            var result = await SystemService.RunBenchmarkAsync(drive);
-            if (result.Error != null)
-            {
-                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
-                ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                var result = await SystemService.RunBenchmarkAsync(drive, progress, work.Token);
+                if (result.Error != null)
+                {
+                    TxtBenchmarkPhase.Text = LanguageService.T("Err_Disk");
+                    busy.EndKey("Err_Disk");
+                    if (IsLoaded) ThemedMessageBox.Show(result.Error, LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
+                TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
+                BarBenchmark.Value = 100;
+                TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed");
+                busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
-            TxtBenchWrite.Text = $"{result.WriteMbps} MB/s";
-            TxtBenchRead.Text = $"{result.ReadMbps} MB/s";
+            catch (OperationCanceledException)
+            {
+                TxtBenchmarkPhase.Text = LanguageService.T("Err_Cancelled");
+                busy.EndKey("Err_Cancelled");
             }
             catch (Exception ex)
             {
-                TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
-                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                busy.EndParts(UserError.StatusParts(ex));
+                TxtBenchmarkPhase.Text = UserError.Text(ex);
+                if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally
             {
-                BtnStartBenchmark.IsEnabled = true;
-                busy.End(LanguageService.T("Ready"));
+                _benchmarkWork = null;
+                BarBenchmark.IsIndeterminate = false;
+                BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
+                BtnCancelBenchmark.IsEnabled = false;
             }
         }
 
@@ -281,6 +453,7 @@ namespace OptimizerWpf.Views
         public PowerToolsCards()
         {
             InitializeComponent();
+            Unloaded += (_, _) => _benchmarkWork?.Cancel();
             TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
             BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;
@@ -290,7 +463,7 @@ namespace OptimizerWpf.Views
             LoadWhenVisible(CmbBenchmarkDrive, LoadBenchmarkDrivesAsync);
             LoadWhenVisible(ListStartup, LoadStartupAsync);
             LoadWhenVisible(ListServices, LoadServicesAsync);
-            LoadWhenVisible(TxtPageFileStatus, () => { ShowPageFileStatus(); return System.Threading.Tasks.Task.CompletedTask; });
+            LoadWhenVisible(TxtPageFileStatus, ShowPageFileStatusAsync);
         }
     }
 }

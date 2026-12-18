@@ -76,14 +76,25 @@ internal static class ProtectedOperationJournal
             foreach (var item in element.EnumerateArray()) RejectDuplicateFields(item);
     }
 
-    internal static void Save<T>(string path, T value, Func<T, bool> validate, bool replace = false) where T : class
+    internal static void Save<T>(string path, T value, Func<T, bool> validate, bool replace = false,
+        Func<T, T, bool>? equivalent = null) where T : class
     {
         if (!validate(value)) throw new InvalidDataException("Invalid operation journal.");
-        SecureStorage.SecureDirectory(Path.GetDirectoryName(path)!);
-        if (replace && Read<T>(path, validate) == null)
-            throw new IOException("Cannot replace a missing operation journal.");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Options);
-        if (bytes.Length > MaxJournalBytes) throw new InvalidDataException("Oversized operation journal.");
+        WriteVerified(path, value, bytes, MaxJournalBytes, p => Read<T>(p, validate), replace, equivalent);
+    }
+
+    // The existing typed registry format has its own strict reader and byte
+    // budget. Share the durable writer without weakening either schema or
+    // changing existing journal paths. Callers hold their resource lease.
+    internal static void WriteVerified<T>(string path, T value, byte[] bytes, int maxBytes,
+        Func<string, T?> read, bool replace = false, Func<T, T, bool>? equivalent = null) where T : class
+    {
+        if (bytes.Length == 0 || bytes.Length > maxBytes) throw new InvalidDataException("Invalid journal size.");
+        SecureStorage.SecureDirectory(Path.GetDirectoryName(path)!);
+        if (replace && read(path) == null)
+            throw new IOException("Cannot replace a missing operation journal.");
+        bool Matches(T? actual) => actual != null && (equivalent?.Invoke(value, actual) ?? Equals(value, actual));
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         bool owned = false;
         try
@@ -96,11 +107,26 @@ internal static class ProtectedOperationJournal
             }
             SetTrustedOwner(tmp);
             if (!SecureStorage.IsProtectedFile(tmp)) throw new IOException("Untrusted journal staging file.");
+            // Validate the actual durable staged bytes before replacing the
+            // last known recoverable checkpoint. A serializer/readback defect
+            // must not destroy the only previously verified journal.
+            if (!Matches(read(tmp)))
+                throw new IOException("Journal staging readback failed.");
             File.Move(tmp, path, replace);
             owned = false;
-            if (!Equals(value, Read<T>(path, validate))) throw new IOException("Journal readback failed.");
+            if (!Matches(read(path))) throw new IOException("Journal readback failed.");
         }
-        finally { if (owned) File.Delete(tmp); }
+        finally
+        {
+            if (owned)
+            {
+                try { File.Delete(tmp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Journal staging cleanup failed: " + ex.GetType().Name);
+                }
+            }
+        }
     }
 
     internal static void SetTrustedOwner(string path)

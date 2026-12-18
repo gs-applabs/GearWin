@@ -7,6 +7,57 @@ namespace OptimizerWpf.Tests;
 public class PowerRestoreTests
 {
     [Fact]
+    public void PowerSnapshotRejectsAmbiguousAndInvalidOriginalValues()
+    {
+        const string valid = """{"Mode":"Gaming","OriginalPlan":"381b4222-f694-41f0-9685-ff5bb260df2e","Values":[{"Exists":false,"Value":0},{"Exists":true,"Value":1}],"Committed":false}""";
+        Assert.True(PowerModeService.ValidSnapshotJson(valid));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Mode\":\"Gaming\"", "\"Mode\":\"Gaming\",\"Mode\":\"Office\"")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Value\":0", "\"Value\":1")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Committed\":false", "\"Unknown\":false")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("{\"Exists\":false,\"Value\":0}", "null")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace("\"Exists\":false,", "")));
+        Assert.False(PowerModeService.ValidSnapshotJson(valid.Replace(",\"Value\":0", "")));
+        Assert.True(PowerModeService.ValidSnapshotJson(valid.Replace(",\"Committed\":false", "")));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    public void OnlyDurablyAdmittedProfileMembersAreEligibleForRollback(int checkpoint, int expected)
+    {
+        Assert.Equal(expected, PowerModeService.AdmittedRegistryCount(checkpoint, 2));
+        const string prefix = """{"Mode":"Gaming","OriginalPlan":"381b4222-f694-41f0-9685-ff5bb260df2e","Values":[{"Exists":false,"Value":0},{"Exists":true,"Value":1}],"Committed":false""";
+        Assert.True(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":" + checkpoint + "}"));
+        Assert.False(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":4}"));
+        Assert.False(PowerModeService.ValidSnapshotJson(prefix + ",\"Attempted\":-1}"));
+        Assert.Equal(checkpoint == 3, PowerModeService.ValidSnapshotJson(prefix.Replace("\"Committed\":false", "\"Committed\":true", System.StringComparison.Ordinal) + ",\"Attempted\":" + checkpoint + "}"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckpointRewindsOnlyAnUnwrittenConflictingStep(bool unchanged)
+    {
+        var prefixes = new List<int>();
+        Assert.Equal(unchanged, PowerModeService.TryAdmitStep(2, prefixes.Add, () => unchanged));
+        Assert.Equal(unchanged ? new[] { 2 } : new[] { 2, 1 }, prefixes);
+    }
+
+    [Fact]
+    public void UncertainCheckpointRewindPropagatesWithoutAdmission()
+    {
+        var prefixes = new List<int>();
+        Assert.Throws<System.IO.IOException>(() => PowerModeService.TryAdmitStep(2, prefix =>
+        {
+            prefixes.Add(prefix);
+            if (prefix == 1) throw new System.IO.IOException("rewind readback failed");
+        }, () => false));
+        Assert.Equal(new[] { 2, 1 }, prefixes);
+    }
+
+    [Fact]
     public void ASavedProfileIsClassifiedFromItsCommitMarkerAndTheLiveValues()
     {
         Assert.Equal(PowerProfileState.Active, PowerRestore.Classify(true, true));
@@ -40,6 +91,24 @@ public class PowerRestoreTests
         Assert.Equal(new[] { "Gaming", "ultimate" }, profileLast.Steps);
         Assert.Equal("balanced", profileLast.Plan);
         Assert.Equal(new PowerRestoreResult(true, true, false), profileLast.Result);
+    }
+
+    [Fact]
+    public void MemberFailureRetainsPowerSnapshotAndDoesNotAdvanceOuterLayer()
+    {
+        var steps = new List<string>();
+        System.Action[] members = { () => steps.Add("a"), () =>
+        {
+            steps.Add("b");
+            throw new System.IO.IOException("Injected restore failure");
+        }};
+        Assert.Throws<System.AggregateException>(() => PowerModeService.RestoreOwnedMembers(
+            members, () => steps.Add("plan"), () => steps.Add("complete")));
+        Assert.Equal(new[] { "b", "a" }, steps);
+        steps.Clear();
+        PowerModeService.RestoreOwnedMembers(new System.Action[] { () => steps.Add("a"), () => steps.Add("b") },
+            () => steps.Add("plan"), () => steps.Add("complete"));
+        Assert.Equal(new[] { "b", "a", "plan", "complete" }, steps);
     }
 
     [Fact]

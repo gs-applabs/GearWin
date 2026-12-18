@@ -80,6 +80,20 @@ public class ProtectedMutationTests
     }
 
     [Fact]
+    public async Task StrictBulkDnsRestoreRetainsConflictsWithoutWriting()
+    {
+        var net = new FakeNetwork();
+        Assert.True(await DnsRestore.ApplyAsync(net.Host, Cloudflare));
+        var prior = net.Journal;
+        int runs = net.Scripts.Count;
+        net.Current = new("8.8.8.8", "");
+        Assert.Equal(new DnsRestoreResult(0, 1, 0), await DnsRestore.RestoreAsync(net.Host, retainConflicts: true));
+        Assert.Equal(prior, net.Journal);
+        Assert.Equal(runs, net.Scripts.Count);
+        Assert.Equal(new DnsServers("8.8.8.8", ""), net.Current);
+    }
+
+    [Fact]
     public async Task DnsFailedRestoreKeepsTheRecordAndStackResetRecordsStaticServers()
     {
         var net = new FakeNetwork();
@@ -113,13 +127,160 @@ public class ProtectedMutationTests
         Assert.Equal(good, ProtectedOperationJournal.Parse<DnsJournal>(new MemoryStream(bytes), DnsRestore.Validate));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task DnsDoesNotOverwriteConcurrentManualChange(int changedAtRead)
+    {
+        var net = new FakeNetwork();
+        var reads = 0;
+        var manual = new DnsServers("8.8.8.8", "");
+        var host = net.Host with { Read = _ => ++reads >= changedAtRead ? manual : Home };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.Empty(net.Scripts);
+        if (changedAtRead == 2) Assert.Null(net.Journal);
+        else Assert.Equal(Home, Assert.Single(net.Journal!.Adapters).Original);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task DnsTopologyChangeNeverRunsMutation(int changedAtQuery)
+    {
+        const string other = "{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}";
+        var net = new FakeNetwork();
+        int queries = 0;
+        var host = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(
+                ++queries >= changedAtQuery ? new[] { Adapter, other } : new[] { Adapter })
+        };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.Empty(net.Scripts);
+        if (changedAtQuery == 2) Assert.Null(net.Journal);
+        else Assert.Equal(Home, Assert.Single(net.Journal!.Adapters).Original);
+    }
+
+    [Fact]
+    public async Task DnsDuplicateOrUnavailableTopologyNeverRunsMutation()
+    {
+        var net = new FakeNetwork();
+        var duplicate = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(new[] { Adapter, Adapter })
+        };
+        Assert.False(await DnsRestore.ApplyAsync(duplicate, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(duplicate));
+        int queries = 0;
+        var unavailable = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(++queries == 1 ? new[] { Adapter } : null)
+        };
+        Assert.False(await DnsRestore.ApplyAsync(unavailable, Cloudflare));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DnsStackResetRejectsStaleBackup(bool topologyChanged)
+    {
+        var net = new FakeNetwork();
+        int queries = 0, reads = 0;
+        var host = net.Host with
+        {
+            ActiveAdapters = () => Task.FromResult<IReadOnlyList<string>?>(
+                ++queries > 1 && topologyChanged ? Array.Empty<string>() : new[] { Adapter }),
+            Read = _ => ++reads > 1 && !topologyChanged ? new DnsServers("8.8.8.8", "") : Home
+        };
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
+    [Fact]
+    public async Task DnsUnreadableAdapterNeverRunsMutationOrWritesJournal()
+    {
+        var net = new FakeNetwork();
+        var host = net.Host with { Read = _ => null };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+    }
+
+    [Fact]
+    public void DnsAdapterSelectionRequiresPositiveNonIpEvidenceAndAbsentKeys()
+    {
+        var script = DnsRestore.ActiveDnsAdapterScript;
+        Assert.Contains("Get-NetAdapterBinding", script);
+        Assert.Contains("ms_tcpip'", script);
+        Assert.Contains("ms_tcpip6'", script);
+        Assert.Contains("$own.Count -gt 0 -and $ipBindings.Count -eq 0", script);
+        Assert.Contains("$_.Enabled -ne $false", script);
+        Assert.Contains("-and -not $k4 -and -not $k6", script);
+        Assert.Contains("Get-NetAdapterBinding -Name '*' -AllBindings -IncludeHidden", script);
+        Assert.Contains("Get-NetIPInterface -IncludeAllCompartments", script);
+        Assert.Contains("$_.InterfaceIndex -eq $a.InterfaceIndex", script);
+        Assert.Contains("-and $ipRows.Count -eq 0", script);
+        Assert.Contains("$ErrorActionPreference='Stop'", script);
+    }
+
+    [Theory]
+    [InlineData("ms_tcpip=True;ms_tcpip6=True", false, false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=False", false, false, false)]
+    [InlineData("vms_pp=True", false, false, false)]
+    [InlineData("vms_pp=True", true, false, true)]
+    [InlineData("vms_pp=True", false, true, true)]
+    [InlineData("ms_tcpip=True", false, false, true)]
+    [InlineData("ms_tcpip=False;ms_tcpip6=True", false, false, true)]
+    [InlineData("", false, false, true)]
+    public async Task OnlyPositivelyNonIpLinksLeaveTheDnsScope(string bindings, bool hasKeys, bool hasIpRow, bool listed)
+    {
+        const string id = "{11111111-2222-3333-4444-555555555555}";
+        var rows = string.Join(",", bindings.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
+            .Select(b => $"[pscustomobject]@{{Name='test';ComponentID='{b[0]}';Enabled=${b[1].ToLowerInvariant()}}}"));
+        var mocks = $"function Get-NetAdapter {{ [pscustomobject]@{{Name='test';Status='Up';InterfaceGuid='{id}';InterfaceIndex=12}} }}; " +
+            $"function Get-NetAdapterBinding {{ param($Name, [switch]$AllBindings, [switch]$IncludeHidden) @({rows}) }}; " +
+            $"function Get-NetIPInterface {{ param([switch]$IncludeAllCompartments) {(hasIpRow ? "[pscustomobject]@{InterfaceIndex=12}" : "@()")} }}; " +
+            $"function Test-Path {{ param($LiteralPath) ${(hasKeys ? "true" : "false")} }}; ";
+        var run = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(mocks + DnsRestore.ActiveDnsAdapterScript);
+        Assert.True(run.Success, run.Output);
+        Assert.Equal(listed ? new[] { id } : Array.Empty<string>(), DnsRestore.ParseAdapterIds(run.Output));
+    }
+
     [Fact]
     public async Task WindowsListsActiveAdaptersAndTheirStaticServers()
     {
         // Read only.
         var ids = await DnsRestore.WindowsHost().ActiveAdapters();
         Assert.NotNull(ids);
-        Assert.All(ids!, id => Assert.NotNull(DnsRestore.ReadFromRegistry(id)));
+        var unreadable = ids!.Where(id => DnsRestore.ObserveRegistry(id).Servers == null).ToArray();
+        if (unreadable.Length == 0) return;
+        var details = new List<string>();
+        foreach (var id in unreadable.Where(DnsRestore.IsAdapterId))
+        {
+            var observation = DnsRestore.ObserveRegistry(id);
+            var link = await RecoveryMetadataProbe.ReadPowerShellInventoryAsync(
+                "$ErrorActionPreference='Stop'; $a=Get-NetAdapter | Where-Object InterfaceGuid -eq '" + id + "'; " +
+                "\"$($a.InterfaceDescription); virtual=$($a.Virtual); \" + " +
+                "((Get-NetAdapterBinding -Name $a.Name -AllBindings -IncludeHidden | ForEach-Object { \"$($_.ComponentID)=$($_.Enabled)\" }) -join ',')");
+            details.Add($"IPv4={observation.V4State}; IPv6={observation.V6State}; {link.Output.Trim()}");
+        }
+        Assert.Fail("Static DNS evidence unavailable, mutation remains blocked: " + string.Join(" | ", details));
+    }
+
+    [Fact]
+    public async Task UnreadableDnsEvidenceNeverAllowsMutationOrJournal()
+    {
+        var net = new FakeNetwork();
+        var host = net.Host with { Read = _ => null };
+        Assert.False(await DnsRestore.ApplyAsync(host, Cloudflare));
+        Assert.False(await DnsRestore.RememberAsync(host));
+        Assert.Empty(net.Scripts);
+        Assert.Null(net.Journal);
+        Assert.Null(DnsRestore.ObserveRegistry("invalid-id").Servers);
     }
 
     [Fact]

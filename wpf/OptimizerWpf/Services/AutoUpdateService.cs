@@ -13,8 +13,6 @@ namespace OptimizerWpf.Services
     {
         public const string TaskName = "OptimizerWpf_NightlyUpdates";
 
-        private static string LogPath => Path.Combine(OncePerVersionStore.AppDataDir(), "auto-updates.log");
-
         public static async Task<bool> SetEnabledAsync(bool enabled)
         {
             if (!enabled) return await TaskSchedulerService.DeleteAsync(TaskName);
@@ -59,13 +57,8 @@ namespace OptimizerWpf.Services
 
         private static void Append(string text)
         {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 256 * 1024) File.Delete(LogPath);
-                File.AppendAllText(LogPath, text + Environment.NewLine);
-            }
-            catch { }
+            try { AdvancedToolsService.WriteUnattendedLog("auto-updates.log", text + Environment.NewLine, append: true); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Nightly update log: " + ex.GetType().Name); }
         }
     }
 }

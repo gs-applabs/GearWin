@@ -33,6 +33,21 @@ public sealed class FolderVaultTests : IDisposable
 
     private void AssertNoStage() => Assert.Empty(Directory.GetFileSystemEntries(_root, "*.tmp"));
 
+    private sealed class CaptureProgress : IProgress<string>
+    {
+        internal readonly List<string> Keys = new();
+        public void Report(string key) => Keys.Add(key);
+    }
+
+    [Fact]
+    public async Task ProgressUsesOnlyCatalogKeysWithoutPasswordOrPath()
+    {
+        var progress = new CaptureProgress();
+        await FolderLockService.LockFolderAsync(_source, Password, progress);
+        await FolderLockService.UnlockFolderAsync(Vault, Password, Path.Combine(_root, "restored"), progress);
+        Assert.Equal(new[] { "FolderLock_Compressing", "FolderLock_Encrypting", "FolderLock_Decrypting", "FolderLock_Extracting" }, progress.Keys);
+    }
+
     [Fact]
     public async Task RoundTripRestoresIdenticalContentAndKeepsTheOriginal()
     {

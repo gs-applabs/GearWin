@@ -10,13 +10,67 @@ namespace OptimizerWpf.Services
     public record HealthIssue(string Title, string FixType)
     {
         public string? SubjectKey { get; init; }
+        internal string? TitleKey { get; init; }
+        internal string? TitleArgument { get; init; }
+        internal string? TitleSuffixKey { get; init; }
+
+        internal static HealthIssue Localized(string fixType, string titleKey, string? argument = null,
+            string? suffixKey = null, string? subjectKey = null)
+        {
+            var issue = new HealthIssue("", fixType)
+            {
+                TitleKey = titleKey, TitleArgument = argument, TitleSuffixKey = suffixKey, SubjectKey = subjectKey
+            };
+            return issue with { Title = issue.TitleFor(LanguageService.Current) };
+        }
+
+        internal IEnumerable<StatusService.Part> TitleStatusParts()
+        {
+            if (TitleKey == null)
+            {
+                yield return StatusService.Part.Literal(Title);
+                yield break;
+            }
+            if (FixType == "Unknown" && SubjectKey != null)
+            {
+                yield return StatusService.Part.FormatKey(TitleKey, SubjectKey);
+                yield break;
+            }
+            yield return StatusService.Part.Key(TitleKey);
+            if (TitleSuffixKey != null)
+            {
+                yield return StatusService.Part.Literal(TitleArgument ?? "");
+                yield return StatusService.Part.Key(TitleSuffixKey);
+            }
+        }
+
+        internal string TitleFor(string language)
+        {
+            if (TitleKey == null) return Title;
+            string Translate(string key)
+            {
+                var catalog = LanguageService.AllTranslations;
+                return catalog.TryGetValue(language, out var dict) && dict.TryGetValue(key, out var value) ? value
+                    : catalog["el"].TryGetValue(key, out var fallback) ? fallback : key;
+            }
+            var title = Translate(TitleKey);
+            if (FixType == "Unknown" && SubjectKey != null)
+                return string.Format(title, Translate(SubjectKey));
+            if (TitleSuffixKey != null)
+                return title + TitleArgument + Translate(TitleSuffixKey);
+            return title;
+        }
     }
+    public record HealthComponent(string SubjectKey, int Maximum, int? Points);
     public record HealthResult(int Score, IReadOnlyList<HealthIssue> Issues)
     {
+        public IReadOnlyList<HealthComponent> Components { get; init; } = Array.Empty<HealthComponent>();
         internal int SnapshotGeneration { get; init; } = -1;
         internal string? SnapshotLanguage { get; init; }
-        public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown");
+        public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown") && Components.All(c => c.Points.HasValue);
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
+        public string EvidenceRange => Components.Count == 0 ? "—" : $"{Components.Sum(c => c.Points ?? 0)}–{Components.Sum(c => c.Points ?? c.Maximum)}/100";
+        // Missing checks cannot justify a numeric score. Keep the last complete result separate.
     }
 
     // Direct C# port of Get-SystemHealthScore from Optimizer.ps1 (line ~17852) - same checks, same
@@ -85,7 +139,12 @@ namespace OptimizerWpf.Services
                     Publish(_cached);
                     return _cached;
                 }
-                var result = ComputeCore() with { SnapshotGeneration = generation, SnapshotLanguage = language };
+                var raw = ComputeCore();
+                var result = raw with
+                {
+                    Issues = raw.Issues.Select(issue => issue with { Title = issue.TitleFor(language) }).ToArray(),
+                    SnapshotGeneration = generation, SnapshotLanguage = language
+                };
                 _cached = result;
                 _cachedAt = Environment.TickCount64;
                 _cachedLanguage = language;
@@ -104,6 +163,8 @@ namespace OptimizerWpf.Services
                 CheckDefender,
                 CheckStartupCount,
                 CheckRestorePoints,
+                CheckSecurityUpdates,
+                CheckSmart,
             };
 
             // ΝΕΟ - βελτίωση απόδοσης: οι 5 έλεγχοι είναι πλήρως ανεξάρτητοι μεταξύ τους - κανένας δεν
@@ -112,17 +173,67 @@ namespace OptimizerWpf.Services
             // σειριακά, ο συνολικός χρόνος καθορίζεται από τον ΠΙΟ αργό έλεγχο αντί από το άθροισμα
             // όλων. AsOrdered() διατηρεί την ίδια σειρά ευρημάτων με πριν (σειριακά) για προβλέψιμη
             // εμφάνιση, χωρίς επιπλέον κόστος αφού είναι ήδη μόνο 5 στοιχεία.
-            var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select(check => check()).ToList();
+            var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select((check, index) => RunProbe(check, index)).ToList();
 
-            var score = 100 + results.Sum(r => r.Delta);
+            var components = BuildComponents(results);
+            var score = components.Sum(c => c.Points ?? 0);
             var issues = results.Where(r => r.Issue != null).Select(r => r.Issue!).ToList();
 
             score = Math.Max(0, Math.Min(100, score));
-            return new HealthResult(score, issues);
+            return new HealthResult(score, issues) { Components = components };
+        }
+
+        // A failing individual probe must not discard the other independent evidence.
+        internal static (int Delta, HealthIssue? Issue) RunProbe(Func<(int Delta, HealthIssue? Issue)> check, int index)
+        {
+            string[] subjects = { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus",
+                "HealthData_StartupEntries", "HealthData_RestorePoints", "WU_Security", "SMART" };
+            try { return check(); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Health probe " + index + ": " + ex.GetType().Name);
+                return Unknown(subjects[index]);
+            }
+        }
+
+        // Explicit weights for the five existing verified probes. Missing evidence
+        // never contributes points and still suppresses the aggregate display.
+        internal static IReadOnlyList<HealthComponent> BuildComponents(IReadOnlyList<(int Delta, HealthIssue? Issue)> results)
+        {
+            string[] keys = results.Count == 5
+                ? new[] { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints" }
+                : new[] { "HealthData_DiskSpace", "HealthData_PendingReboot", "HealthData_Antivirus", "HealthData_StartupEntries", "HealthData_RestorePoints", "WU_Security", "SMART" };
+            int[] weights = results.Count == 5 ? new[] { 25, 20, 30, 10, 15 } : new[] { 20, 10, 25, 5, 10, 15, 15 };
+            int[] previousMax = results.Count == 5 ? new[] { 25, 10, 20, 10, 10 } : new[] { 25, 10, 20, 10, 10, 15, 15 };
+            if (results.Count != keys.Length) throw new ArgumentException("Unexpected health probe count.");
+            return results.Select((r, i) => new HealthComponent(keys[i], weights[i],
+                r.Issue?.FixType == "Unknown" ? null : (int?)Math.Clamp(weights[i] +
+                    (int)Math.Round((double)r.Delta * weights[i] / previousMax[i]), 0, weights[i]))).ToArray();
         }
 
         private static (int Delta, HealthIssue? Issue) Unknown(string subjectKey)
-            => (0, new HealthIssue(string.Format(LanguageService.T("HealthData_Insufficient"), LanguageService.T(subjectKey)), "Unknown") { SubjectKey = subjectKey });
+            => (0, HealthIssue.Localized("Unknown", "HealthData_Insufficient", subjectKey: subjectKey));
+
+        private static (int Delta, HealthIssue? Issue) CheckSecurityUpdates() =>
+            EvaluateSecurityUpdates(WindowsUpdateService.ReadSecurityUpdateEvidence());
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateSecurityUpdates(int? count) =>
+            count == null || count < 0 ? Unknown("WU_Security") :
+            count == 0 ? (0, null) : (-15, HealthIssue.Localized("Review", "Home_UpdatesWindows"));
+
+        private static (int Delta, HealthIssue? Issue) CheckSmart()
+        {
+            try
+            {
+                var drive = Path.GetPathRoot(Environment.SystemDirectory);
+                return EvaluateSmart(drive == null ? null : HomeDiskMetadataService.ReadSystemSmartAsync(drive).GetAwaiter().GetResult());
+            }
+            catch { return Unknown("SMART"); }
+        }
+
+        internal static (int Delta, HealthIssue? Issue) EvaluateSmart(bool? healthy) =>
+            healthy == null ? Unknown("SMART") :
+            healthy == true ? (0, null) : (-15, HealthIssue.Localized("Review", "Home_DiskSmartWarning"));
 
         private static (int Delta, HealthIssue? Issue) CheckSystemDriveSpace()
         {
@@ -132,11 +243,11 @@ namespace OptimizerWpf.Services
                 var drive = new DriveInfo(sysRoot);
                 if (!drive.IsReady || drive.TotalSize <= 0) return Unknown("HealthData_DiskSpace");
 
-                var freePct = Math.Round(100.0 * drive.TotalFreeSpace / drive.TotalSize);
+                var freePct = 100.0 * drive.TotalFreeSpace / drive.TotalSize;
                 if (freePct < 10)
-                    return (-25, new HealthIssue(LanguageService.T("HealthScore_DiskAlmostFull"), "Storage"));
+                    return (-25, HealthIssue.Localized("Storage", "HealthScore_DiskAlmostFull"));
                 if (freePct < 20)
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_DiskLowSpace"), "Storage"));
+                    return (-10, HealthIssue.Localized("Storage", "HealthScore_DiskLowSpace"));
             }
             catch { return Unknown("HealthData_DiskSpace"); }
             return (0, null);
@@ -149,18 +260,12 @@ namespace OptimizerWpf.Services
             // installers (Office Click-to-Run, Xbox/GamingServices, etc.), NOT a reliable "Windows
             // Update reboot pending" signal - it produced a real false positive on the dev machine
             // used to test the original fix. Only the two servicing-stack-specific keys are checked.
-            try
+            return SecurityStatusService.ReadPendingReboot() switch
             {
-                using var cbsPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
-                using var wuPending = Registry.LocalMachine.OpenSubKey(
-                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
-
-                if (cbsPending != null || wuPending != null)
-                    return (-10, new HealthIssue(LanguageService.T("HealthScore_RebootPending"), "Restart"));
-            }
-            catch { return Unknown("HealthData_PendingReboot"); }
-            return (0, null);
+                true => (-10, HealthIssue.Localized("Restart", "HealthScore_RebootPending")),
+                false => (0, null),
+                _ => Unknown("HealthData_PendingReboot")
+            };
         }
 
         // Fixed read-only query. An unavailable provider is not evidence that
@@ -179,10 +284,22 @@ if (-not $defender[0].RealTimeProtectionEnabled) {
 ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $defender[0].RealTimeProtectionEnabled; Products = $other }) -Depth 4 -Compress
 ";
 
+        [System.Runtime.InteropServices.DllImport("wscapi.dll", ExactSpelling = true)]
+        private static extern int WscGetSecurityProviderHealth(uint providers, out int health);
+
+        // S_FALSE means the WSC service is unavailable, not proof of poor protection.
+        internal static bool IsConfirmedHealthyAntivirus(int hr, int health) => hr == 0 && health == 0;
+
         private static (int Delta, HealthIssue? Issue) CheckDefender()
         {
             try
             {
+                try
+                {
+                    if (IsConfirmedHealthyAntivirus(WscGetSecurityProviderHealth(4, out var health), health)) return (0, null);
+                }
+                catch (DllNotFoundException) { }
+                catch (EntryPointNotFoundException) { }
                 var query = RecoveryMetadataProbe.ReadPowerShellQueryAsync(AntivirusQuery,
                     TimeSpan.FromSeconds(25), 32768).GetAwaiter().GetResult();
                 return query.Success ? EvaluateAntivirusInventory(query.Output) :
@@ -224,10 +341,9 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                 }
 
                 if (active != null)
-                    return (-5, new HealthIssue(
-                        LanguageService.T("HealthScore_DefenderOtherAvPrefix") + active +
-                        LanguageService.T("HealthScore_DefenderOtherAvSuffix"), "DefenderOtherAV"));
-                return (-20, new HealthIssue(LanguageService.T("HealthScore_DefenderOff"), "Defender"));
+                    return (-5, HealthIssue.Localized("DefenderOtherAV", "HealthScore_DefenderOtherAvPrefix",
+                        active, "HealthScore_DefenderOtherAvSuffix"));
+                return (-20, HealthIssue.Localized("Defender", "HealthScore_DefenderOff"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
             { return Unknown("HealthData_Antivirus"); }
@@ -250,7 +366,8 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
 
                 if (startupCount > 15)
                 {
-                    return (-10, new HealthIssue($"{LanguageService.T("HealthScore_TooManyStartupPrefix")}{startupCount}{LanguageService.T("HealthScore_TooManyStartupSuffix")}", "Startup"));
+                    return (-10, HealthIssue.Localized("Startup", "HealthScore_TooManyStartupPrefix",
+                        startupCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "HealthScore_TooManyStartupSuffix"));
                 }
             }
             catch { return Unknown("HealthData_StartupEntries"); }
@@ -275,9 +392,9 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
             if (points.Any(p => p.CreationTime == default || p.CreationTime > now))
                 return Unknown("HealthData_RestorePoints");
             if (points.Count == 0)
-                return (-10, new HealthIssue(LanguageService.T("HealthScore_NoRestorePointFound"), "RestorePoint"));
+                return (-10, HealthIssue.Localized("RestorePoint", "HealthScore_NoRestorePointFound"));
             if ((now - points.Max(p => p.CreationTime)).TotalDays > 30)
-                return (-5, new HealthIssue(LanguageService.T("HealthScore_NoRecentRestorePoint"), "RestorePoint"));
+                return (-5, HealthIssue.Localized("RestorePoint", "HealthScore_NoRecentRestorePoint"));
             return (0, null);
         }
     }

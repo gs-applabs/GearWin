@@ -50,8 +50,8 @@
                              του οδηγού) το κάνει αδιαμφισβήτητα ορατό ως κλικαρίσιμο στοιχείο. -->
                         <!-- 6.6.0 - σύντομος οδηγός καλωσορίσματος + «οικογένεια Opsis» -->
                         <WrapPanel Margin="0,0,0,14">
-                            <Button Content="{tr:Tr Guide_MenuItem}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,6" Click="BtnWelcomeGuide_Click"/>
-                            <Button Content="{tr:Tr Suite_Title}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,6" Click="BtnSuite_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Question" Content="{tr:Tr Guide_MenuItem}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,6" Click="BtnWelcomeGuide_Click"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Package" Content="{tr:Tr Suite_Title}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,6" Click="BtnSuite_Click"/>
                         </WrapPanel>
 
                         <Grid Margin="0,10,0,4">
@@ -796,7 +796,7 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
-        <Button Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
     </Grid>
     </Grid>
 </Window>

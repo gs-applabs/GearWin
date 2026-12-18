@@ -68,43 +68,58 @@ namespace OptimizerWpf.Services
             expected.Drive == actual.Drive && expected.VolumeGuid == actual.VolumeGuid &&
             expected.DiskNumber == actual.DiskNumber && expected.Label == actual.Label;
 
+        internal sealed record BackupOutcome(bool Success, string Output, string StatusKey);
+
         internal static async Task<(bool Success, string Output)> StartSystemImageBackupAsync(BackupTarget target)
         {
-            if (!await BackupGate.WaitAsync(0))
-                return (false, LanguageService.T("Bkp_AlreadyRunning"));
+            var result = await StartSystemImageBackupWithEvidenceAsync(target);
+            return (result.Success, result.Output);
+        }
 
+        internal static async Task<BackupOutcome> StartSystemImageBackupWithEvidenceAsync(BackupTarget target)
+        {
+            if (!await BackupGate.WaitAsync(0))
+                return new(false, LanguageService.T("Bkp_AlreadyRunning"), "Bkp_AlreadyRunning");
+
+            bool commandSucceeded = false;
             try
             {
                 using var lease = await GearWinCore.EnterAsync(CoreWork.Backup);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, LanguageService.T("Bkp_VolumeChanged"));
+                    return new(false, LanguageService.T("Bkp_VolumeChanged"), "Bkp_VolumeChanged");
 
                 // Capture catalog IDs before backup; an unreadable baseline is not proof of no backups.
                 var previous = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, LanguageService.T("Bkp_VolumeChangedBaseline"));
+                    return new(false, LanguageService.T("Bkp_VolumeChangedBaseline"), "Bkp_VolumeChangedBaseline");
 
                 // wbadmin accepts a volume GUID for the backup target. Do not rely on a
                 // drive letter that can be reassigned by Windows while the job is queued.
                 var backup = await RunBackupAsync("start", "backup", "-backupTarget:" + target.VolumeGuid,
                     "-allCritical", "-vssCopy", "-quiet");
-                if (!backup.Success) return backup;
+                if (!backup.Success) return new(false, backup.Output, "Backup_Failed");
+                commandSucceeded = true;
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)))
-                    return (false, LanguageService.T("Bkp_IdentityChanged"));
+                    return new(false, LanguageService.T("Bkp_IdentityChanged"), "Bkp_IdentityChanged");
                 var catalog = await RecoveryMetadataProbe.CatalogAsync(target.Drive);
                 if (!SameTarget(target, await PrepareTargetAsync(target.Drive)) ||
                     !catalog.Success || string.IsNullOrWhiteSpace(catalog.Output))
-                    return (false, LanguageService.T("Bkp_CatalogUnchecked") + " " + catalog.Output);
-                if (!previous.Success || !HasNewCatalogVersion(previous.Output, catalog.Output))
-                    return (false, LanguageService.T("Bkp_NoNewId") + "\n" + catalog.Output);
-                return (true, LanguageService.T("Bkp_NewId") + "\n" + catalog.Output);
+                    return new(false, LanguageService.T("Bkp_CatalogUnchecked") + " " + catalog.Output, "Bkp_CatalogUnchecked");
+                return ClassifyCompletedBackup(previous.Success, previous.Output, catalog.Success, catalog.Output);
             }
             catch (Exception ex) when (ex is ManagementException or IOException or UnauthorizedAccessException or
                 System.Runtime.InteropServices.COMException or ArgumentException or OperationCanceledException or TimeoutException)
             {
-                return (false, ex.Message);
+                return new(false, ex.Message, commandSucceeded ? "Bkp_CatalogUnchecked" : "Backup_Failed");
             }
             finally { BackupGate.Release(); }
+        }
+
+        internal static BackupOutcome ClassifyCompletedBackup(bool baselineRead, string baseline, bool catalogRead, string catalog)
+        {
+            string key = !catalogRead || string.IsNullOrWhiteSpace(catalog) ? "Bkp_CatalogUnchecked" :
+                !baselineRead || !HasNewCatalogVersion(baseline, catalog) ? "Bkp_NoNewId" : "Bkp_NewId";
+            return new(key == "Bkp_NewId", LanguageService.T(key) + "\n" + catalog, key);
         }
 
         public static async Task<(bool Success, string Output)> GetBackupVersionsAsync(string targetDrive)

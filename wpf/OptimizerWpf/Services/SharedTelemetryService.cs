@@ -21,6 +21,9 @@ internal static class SharedTelemetryService
     private static Task<int?>? _inFlight;
     private static int _inFlightGeneration;
     private static int _counterGeneration;
+    private static long _counterFailureAt;
+    private static int _failureGeneration = -1;
+    private const long CounterFailureBackoffMs = 5000;
     private static int _releasePending;
 
     private sealed class Consumer : IDisposable
@@ -71,11 +74,52 @@ internal static class SharedTelemetryService
             if (_stopped || _consumers == 0) return Task.FromResult<int?>(null);
             if (_inFlight is { IsCompleted: false })
                 return _inFlightGeneration == _generation ? _inFlight : Task.FromResult<int?>(null);
-            if (_lastSampleAt != 0 && IsFresh(Environment.TickCount64, _lastSampleAt, 1500))
+            long now = Environment.TickCount64;
+            if (ShouldDeferCounterRetry(now, _generation, Volatile.Read(ref _failureGeneration), Interlocked.Read(ref _counterFailureAt)))
+                return Task.FromResult<int?>(null);
+            if (_lastSampleAt != 0 && IsFresh(now, _lastSampleAt, 1500))
                 return Task.FromResult(_lastGpu);
             int generation = _generation;
             _inFlightGeneration = generation;
-            return _inFlight = Task.Run(() => SampleGpu(generation));
+            return _inFlight = Task.Run(() => SampleGpuSafely(generation));
+        }
+    }
+
+    internal static bool CounterRetryDue(long now, long failedAt) =>
+        failedAt == 0 || !IsFresh(now, failedAt, CounterFailureBackoffMs);
+
+    internal static bool ShouldDeferCounterRetry(long now, int generation, int failedGeneration, long failedAt) =>
+        generation == failedGeneration && !CounterRetryDue(now, failedAt);
+
+    internal static bool NeedsCounterRenewal(bool hasCounters, int counterGeneration, int generation, long now, long created) =>
+        !hasCounters || counterGeneration != generation || created == 0 || !IsFresh(now, created, 30000);
+
+    private static void RecordCounterFailure(int generation, long at)
+    {
+        Interlocked.Exchange(ref _counterFailureAt, at);
+        Volatile.Write(ref _failureGeneration, generation);
+    }
+
+    private static int? SampleGpuSafely(int generation)
+    {
+        try { return SampleGpu(generation); }
+        catch (Exception ex)
+        {
+            // Unexpected native/provider failure must not fault every consumer
+            // or immediately admit another expensive counter worker.
+            Trace.TraceWarning("GPU sampling failed: " + ex.GetType().Name);
+            lock (CounterGate)
+            {
+                DisposeCounters();
+                RecordCounterFailure(generation, Environment.TickCount64);
+                lock (Gate)
+                    if (generation == _generation)
+                    {
+                        _lastGpu = null;
+                        _lastSampleAt = Environment.TickCount64;
+                    }
+            }
+            return null;
         }
     }
 
@@ -87,20 +131,40 @@ internal static class SharedTelemetryService
                 if (_stopped || _consumers == 0 || generation != _generation) return null;
             int? value = null;
             var now = Environment.TickCount64;
+            // A disappearing engine can make every sample fail while games
+            // launch/exit. Bound costly PDH reconstruction; a new demand or
+            // topology generation may retry immediately.
+            if (_counterGeneration != generation) RecordCounterFailure(generation, 0);
+            if (!CounterRetryDue(now, _counterFailureAt))
+            {
+                lock (Gate)
+                    if (!_stopped && _consumers > 0 && generation == _generation)
+                    {
+                        _lastGpu = null;
+                        _lastSampleAt = now;
+                    }
+                return null;
+            }
             // Engines are process-dependent; periodically renew only while demanded.
-            if (_counterGeneration != generation || _counterCreated == 0 || !IsFresh(now, _counterCreated, 30000))
+            if (NeedsCounterRenewal(_gpuCounters != null, _counterGeneration, generation, now, _counterCreated))
             {
                 DisposeCounters();
                 _gpuCounters = GpuInfoService.CreateUsageCounters();
-                _counterCreated = now;
+                _counterCreated = Environment.TickCount64;
                 _counterGeneration = generation;
+                RecordCounterFailure(generation, _gpuCounters == null ? _counterCreated : 0);
             }
             else if (_gpuCounters != null)
             {
                 value = GpuInfoService.SampleUsagePercent(_gpuCounters);
                 // A failed sample may mean a process exited. Renew on next demand,
                 // rather than publishing a partial total for another 30 seconds.
-                if (!value.HasValue) DisposeCounters();
+                if (!value.HasValue)
+                {
+                    DisposeCounters();
+                    RecordCounterFailure(generation, Environment.TickCount64);
+                }
+                else RecordCounterFailure(generation, 0);
             }
 
             lock (Gate)
@@ -157,7 +221,7 @@ internal static class SharedTelemetryService
 
     internal static void Stop()
     {
-        lock (Gate) { _stopped = true; _generation++; }
+        lock (Gate) { _stopped = true; _generation++; _lastGpu = null; _lastSampleAt = 0; }
         // Never block exit on a potentially stalled vendor/PDH counter.
         ScheduleRelease();
     }

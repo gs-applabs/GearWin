@@ -1,0 +1,101 @@
+<Project>
+  <!-- Local QA and producer certification retain their existing contract.
+       Explicit production preparation is build-only until a separately reviewed
+       source change admits the exact production pin for packaging. -->
+  <PropertyGroup Condition="('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true' Or '$(OpsisWpfProduction)' == 'true') And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <OpsisWpfReferenceRequired>true</OpsisWpfReferenceRequired>
+    <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <OpsisWpfCandidateRevision Condition="'$(OpsisWpfCandidateRevision)' == ''">unified-0.7.0</OpsisWpfCandidateRevision>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == '' And ('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfProduction)' == 'true') And '$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0'">$(MSBuildThisFileDirectory)OptimizerWpf/libs/0.7.0/Opsis.UI.Wpf.dll</OpsisWpfDll>
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0'">4350021BFC9B5FE3E41EF9E6452CBA73D336C06A2B641EB509A804B340EC6D9E</_OpsisWpfAdmittedHash>
+    <_OpsisWpfAdmittedHash Condition="'$(OpsisWpfCertification)' == 'true'">$(OpsisWpfExpectedSha256)</_OpsisWpfAdmittedHash>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <AssemblyMetadata Include="OpsisWpfAdmittedHash" Value="$(_OpsisWpfAdmittedHash)" />
+    <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="production-preparation" Condition="'$(OpsisWpfProduction)' == 'true'" />
+    <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="producer-certification" Condition="'$(OpsisWpfProduction)' != 'true' And '$(OpsisWpfCertification)' == 'true'" />
+    <AssemblyMetadata Include="OpsisWpfIntegrationMode" Value="local-qa" Condition="'$(OpsisWpfProduction)' != 'true' And '$(OpsisWpfCertification)' != 'true'" />
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <Target Name="RequireExplicitOpsisWpfMode" BeforeTargets="ResolveReferences"
+          Condition="('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true' Or '$(OpsisWpfProduction)' == 'true') And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <Error Condition="'$(OpsisWpfReferenceRequired)' != 'true'" Text="Explicit shared WPF mode requires the pinned reference." />
+    <Error Condition="'$(OpsisWpfProduction)' == 'true' And ('$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true')" Text="Production preparation cannot be combined with a QA or certification mode." />
+    <Error Condition="'$(OpsisWpfProduction)' == 'true' And ('$(OpsisWpfCandidateRevision)' != 'unified-0.7.0' Or '$(OpsisWpfExpectedSha256)' != '')" Text="Production preparation requires the exact pinned Unified 0.7.0 SHA-256; a staged copy is allowed but an alternate hash is not." />
+    <Error Condition="'$(OpsisWpfProduction)' == 'true' And '$(TargetFramework)' != 'net11.0-windows'" Text="Production shared WPF reference requires .NET 11." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(DefineConstants)', '(^|;)OPSIS_WPF_CANDIDATE(;|$)'))" Text="Candidate build must compile the shared-resource path." />
+  </Target>
+  <Target Name="RejectStaleOpsisWpfInProduction" BeforeTargets="PrepareForPublish"
+          Condition="'$(MSBuildProjectName)' == 'OptimizerWpf' And '$(OpsisWpfReferenceRequired)' != 'true'">
+    <Error Condition="Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="A QA-only Opsis.UI.Wpf DLL remains in the output directory. Clean the QA output before production packaging." />
+  </Target>
+  <Target Name="RejectUnapprovedPublishedOpsisWpf" AfterTargets="Publish"
+          Condition="'$(MSBuildProjectName)' == 'OptimizerWpf' And '$(OpsisWpfReferenceRequired)' != 'true'">
+    <Error Condition="Exists('$(PublishDir)Opsis.UI.Wpf.dll')" Text="Production output contains an unapproved shared WPF DLL." />
+  </Target>
+  <Target Name="RequirePinnedOpsisWpfCandidate" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Condition="'$(OpsisWpfCandidate)' != 'true' And '$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfProduction)' != 'true'" Text="Explicit shared WPF integration mode required." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfExpectedSha256)' != ''" Text="Alternate hash requires explicit producer certification mode." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(GITHUB_ACTIONS)' != 'true'" Text="Producer certification requires GitHub Actions." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64}$'))" Text="Producer certification requires a valid expected SHA256." />
+    <Error Condition="'$(OpsisWpfDll)' == '' Or !Exists('$(OpsisWpfDll)')" Text="Prepare the pinned Opsis.UI.Wpf 0.7.0 .NET 11 artifact with tools/prepare-opsis-wpf070.ps1, then supply -p:OpsisWpfDll=absolute-path." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' != 'unified-0.7.0'" Text="Only the exact 0.7.0 local candidate revision is admitted; historical 0.6.1 archives are not executable candidates." />
+    <Error Condition="'$(OpsisWpfCertification)' != 'true' And '$(OpsisWpfCandidateRevision)' == 'unified-0.7.0' And '$(_OpsisWpfAdmittedHash)' != '4350021BFC9B5FE3E41EF9E6452CBA73D336C06A2B641EB509A804B340EC6D9E'" Text="Unified QA hash cannot override the verified candidate." />
+    <Error Condition="'$(OpsisWpfCertification)' == 'true' And '$(_OpsisWpfAdmittedHash)' != '$(OpsisWpfExpectedSha256)'" Text="Certification hash override mismatch." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash" /></GetFileHash>
+    <Error Condition="'$(_OpsisWpfActualHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Opsis.UI.Wpf candidate SHA256 mismatch." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity" /></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF candidate identity." />
+  </Target>
+  <Target Name="RejectUnpromotedOpsisWpfCandidatePublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCandidate)' == 'true' Or '$(OpsisWpfCertification)' == 'true' Or '$(OpsisWpfReferenceRequired)' == 'true' Or '$(OpsisWpfProduction)' == 'true'">
+    <!-- A source-level gate, not a caller-overridable approval flag. -->
+    <Error Text="Shared WPF publication is blocked until independent production acceptance is recorded in source." />
+  </Target>
+  <Target Name="ValidateResolvedOpsisWpf" AfterTargets="ResolveAssemblyReferences" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <ItemGroup>
+      <_OpsisWpfResolved Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Opsis.UI.Wpf'" />
+    </ItemGroup>
+    <Error Condition="'@(_OpsisWpfResolved->Count())' != '1'" Text="Expected exactly one resolved Opsis.UI.Wpf reference: @(_OpsisWpfResolved)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" /></GetFileHash>
+    <GetFileHash Files="@(_OpsisWpfResolved)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_ResolvedWpfHash" /></GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_ResolvedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
+  </Target>
+  <Target Name="ValidateCopiedOpsisWpf" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Condition="!Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="Missing shared WPF DLL in output: $(TargetDir)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" /></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" /></GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_OpsisWpfAdmittedHash)' Or '$(_CopiedWpfHash)' != '$(_OpsisWpfAdmittedHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
+  </Target>
+  <!-- Optional native Composition development build. The host uses the
+       producer's renderer on a dedicated HWND, never the main WPF HWND. -->
+  <PropertyGroup Condition="'$(OpsisCompositionCandidate)' == 'true' And ('$(MSBuildProjectName)' == 'OptimizerWpf' Or '$(MSBuildProjectName)' == 'OptimizerWpf.Tests')">
+    <OpsisCompositionRequired>true</OpsisCompositionRequired>
+    <DefineConstants>$(DefineConstants);OPSIS_COMPOSITION_CANDIDATE</DefineConstants>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <Reference Include="Opsis.UI"><HintPath>$(OpsisCompositionRoot)/Opsis.UI.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Opsis.UI.Composition"><HintPath>$(OpsisCompositionRoot)/Opsis.UI.Composition.dll</HintPath><Private>true</Private></Reference>
+    <None Include="$(OpsisCompositionRoot)/Opsis.UI.Composition.Native.dll" Link="Opsis.UI.Composition.Native.dll" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <Target Name="AdmitExactOpsisComposition" BeforeTargets="ResolveReferences;ResolveAssemblyReferences" Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <Error Condition="'$(TargetFramework)' != 'net11.0-windows' Or '$(PlatformTarget)' != 'x64'" Text="Composition requires Windows .NET 11 x64."/>
+    <Error Condition="'$(OpsisCompositionRoot)' == ''" Text="Stage the exact Composition artifact with tools/prepare-opsis-composition070.ps1 and supply -p:OpsisCompositionRoot=absolute-path."/>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCoreHash"/></GetFileHash>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.Composition.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionManagedHash"/></GetFileHash>
+    <GetFileHash Files="$(OpsisCompositionRoot)/Opsis.UI.Composition.Native.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionNativeHash"/></GetFileHash>
+    <Error Condition="'$(_CompositionCoreHash)' != 'C90451480F85ADCF54A49F7A827D437877AEAA877C407421F1A36BC8371CA2BD' Or '$(_CompositionManagedHash)' != '528E366C00FF84BF0FCCF9F0DDAD85170B17233421CE0ECFC01502497CBD8889' Or '$(_CompositionNativeHash)' != 'E3C4274BBDC48F5E1DBBBB5B1DAA16FD9A9269323DAFDB80BE95CC1173E90490'" Text="Wrong Composition 0.7.0 producer bytes."/>
+  </Target>
+  <Target Name="VerifyExactOpsisCompositionOutput" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OpsisCompositionRequired)' == 'true'">
+    <GetFileHash Files="$(TargetDir)Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedCore"/></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Composition.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedManaged"/></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Composition.Native.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_CompositionCopiedNative"/></GetFileHash>
+    <Error Condition="'$(_CompositionCopiedCore)' != 'C90451480F85ADCF54A49F7A827D437877AEAA877C407421F1A36BC8371CA2BD' Or '$(_CompositionCopiedManaged)' != '528E366C00FF84BF0FCCF9F0DDAD85170B17233421CE0ECFC01502497CBD8889' Or '$(_CompositionCopiedNative)' != 'E3C4274BBDC48F5E1DBBBB5B1DAA16FD9A9269323DAFDB80BE95CC1173E90490'" Text="Composition output differs from the admitted package."/>
+  </Target>
+  <Target Name="RejectUnacceptedOpsisCompositionPublish" BeforeTargets="PrepareForPublish" Condition="'$(MSBuildProjectName)' == 'OptimizerWpf'">
+    <Error Condition="'$(OpsisCompositionCandidate)' == 'true' Or '$(OpsisCompositionRequired)' == 'true'" Text="Native Composition is a development candidate, not an accepted distribution dependency."/>
+    <Error Condition="Exists('$(TargetDir)Opsis.UI.Composition.dll') Or Exists('$(TargetDir)Opsis.UI.Composition.Native.dll')" Text="Clean stale Composition development artifacts before packaging."/>
+  </Target>
+</Project>

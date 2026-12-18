@@ -97,6 +97,7 @@ internal static class ServiceStartJournal
             return true;
         }
 
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             // Legacy string data is not ownership evidence; do not overwrite it.
@@ -105,7 +106,13 @@ internal static class ServiceStartJournal
             snapshot = new ServiceStartSnapshot(name, Automatic, Manual);
             ProtectedOperationJournal.Save(path, snapshot, Validate);
         }
-        if (!CanRestore(current.Mode, current.Delayed) || Read(service) != current) return false;
+        if (!CanRestore(current.Mode, current.Delayed) || Read(service) != current)
+        {
+            // This call has not written the service. A newly created journal
+            // must not later attribute an external change to GearWin.
+            if (created) File.Delete(path);
+            return false;
+        }
         if (current.Mode != Manual) Set(service, Manual);
         return Read(service) == (Manual, false);
     }
@@ -125,6 +132,7 @@ internal static class ServiceStartJournal
         if (service.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
         var current = Read(service);
 
+        bool created = snapshot == null;
         if (snapshot == null)
         {
             if (restore || TweakBackupService.GetBackup("SVC_" + name) != null || !CanDisable(current.Mode, current.Delayed))
@@ -134,7 +142,10 @@ internal static class ServiceStartJournal
         }
 
         if (current.Delayed || (current.Mode != snapshot.Original && current.Mode != Disabled) || Read(service) != current)
+        {
+            if (created) File.Delete(path);
             return false;
+        }
         uint target = restore ? snapshot.Original : Disabled;
         if (current.Mode != target) Set(service, target);
         if (Read(service) != (target, false)) return false;
@@ -142,6 +153,53 @@ internal static class ServiceStartJournal
         // Never stop or start a running service. Startup change takes effect
         // normally on next boot; no claim that RAM is immediately released.
         return true;
+    }
+
+    // Read-only UI admission. Mutation still revalidates configuration and
+    // ownership under its own lease. Unknown/legacy/delayed modes are disabled.
+    internal static (uint Mode, bool Delayed, bool CanChange)? ObserveForUi(string name)
+    {
+        if (!SystemService.SafeServicesToOptimize.ContainsKey(name)) return null;
+        try
+        {
+            using var manager = OpenSCManager(null, null, 1);
+            if (manager.IsInvalid) return null;
+            using var service = OpenService(manager, name, 1);
+            if (service.IsInvalid) return null;
+            var current = Read(service);
+            bool tracked = HasJournal(name);
+            bool eligible = tracked ? CanRestore(current.Mode, current.Delayed)
+                : CanChange(current.Mode, current.Delayed) && TweakBackupService.GetBackup("SVC_" + name) == null;
+            return (current.Mode, current.Delayed, eligible);
+        }
+        catch { return null; }
+    }
+
+    internal static bool HasJournal(string name)
+    {
+        if (!SystemService.SafeServicesToOptimize.ContainsKey(name))
+            throw new ArgumentException("Unsupported service.", nameof(name));
+        return ProtectedOperationJournal.Read<ServiceStartSnapshot>(
+            ProtectedOperationJournal.PathFor("service-" + name.ToUpperInvariant()), s => s.IsValid(name)) != null;
+    }
+
+    // SysMain appears in both the general curated service list and the
+    // dedicated disable toggle. They share the same journal path/lease,
+    // but their recorded applied modes differ. Route exactly once by schema.
+    internal static bool ValidSysMainTracked(ServiceStartSnapshot snapshot) =>
+        snapshot.IsValid("SysMain") || snapshot.IsValidDisable();
+
+    private static ServiceStartSnapshot? ReadSysMainTracked() =>
+        ProtectedOperationJournal.Read<ServiceStartSnapshot>(
+            ProtectedOperationJournal.PathFor("service-SYSMAIN"), ValidSysMainTracked);
+
+    internal static bool HasSysMainJournal() => ReadSysMainTracked() != null;
+
+    internal static bool RestoreSysMainTracked()
+    {
+        var state = ReadSysMainTracked();
+        if (state == null) return false;
+        return state.IsValidDisable() ? ChangeSysMain(true) : Change("SysMain", true);
     }
 
     internal static bool CanRestoreSysMain()

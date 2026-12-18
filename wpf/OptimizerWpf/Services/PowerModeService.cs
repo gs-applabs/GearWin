@@ -18,8 +18,16 @@ namespace OptimizerWpf.Services
         private static readonly Guid High = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
 
         private sealed record Setting(bool Machine, string Path, string Name, int Applied);
-        private sealed record Previous(bool Exists, int Value);
-        private sealed record Snapshot(string Mode, Guid OriginalPlan, Previous[] Values, bool? Committed = null);
+        // Missing members must not deserialize into the default value (false/0)
+        // and be mistaken for an explicitly absent original registry entry.
+        private sealed record Previous(
+            [property: System.Text.Json.Serialization.JsonRequired] bool Exists,
+            [property: System.Text.Json.Serialization.JsonRequired] int Value);
+        private sealed record Snapshot(
+            [property: System.Text.Json.Serialization.JsonRequired] string Mode,
+            [property: System.Text.Json.Serialization.JsonRequired] Guid OriginalPlan,
+            [property: System.Text.Json.Serialization.JsonRequired] Previous[] Values,
+            bool? Committed = null, int? Attempted = null);
 
         // Security policy, desktop appearance, menu delays, HAGS and capture settings
         // are independent user choices, not prerequisites for a performance profile.
@@ -82,7 +90,12 @@ namespace OptimizerWpf.Services
         {
             using var key = Hive(setting).OpenSubKey(setting.Path);
             var value = key?.GetValue(setting.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            if (value == null) return new(false, 0);
+            if (value == null)
+            {
+                if (key != null && key.GetValueNames().Any(name => name.Equals(setting.Name, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Profile registry value is unreadable, not absent.");
+                return new(false, 0);
+            }
             if (value is not int number || key!.GetValueKind(setting.Name) != RegistryValueKind.DWord)
                 throw new IOException("Unexpected existing registry value type.");
             return new(true, number);
@@ -97,55 +110,90 @@ namespace OptimizerWpf.Services
                 key.SetValue(setting.Name, value.Value, RegistryValueKind.DWord);
             }
             else key?.DeleteValue(setting.Name, false);
+            key?.Flush();
             if (Read(setting) != value) throw new IOException("Profile registry change could not be verified.");
         }
 
         internal static bool StillOwned(bool exists, int value, int applied) => exists && value == applied;
 
-        private static Snapshot? Load(string path)
-        {
-            try { _ = File.GetAttributes(path); }
-            catch (FileNotFoundException) { return null; }
-            if (!SecureStorage.IsProtectedFile(path) || new FileInfo(path).Length > 65536)
-                throw new IOException("Unsafe profile snapshot.");
-            var state = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid profile snapshot.");
-            if (state.OriginalPlan == Guid.Empty || state.Values == null || state.Values.Length != Settings(state.Mode).Length)
-                throw new InvalidDataException("Invalid profile snapshot.");
-            return state;
-        }
+        private static bool ValidSnapshot(Snapshot state) =>
+            state.Mode is "Office" or "Gaming" && state.OriginalPlan != Guid.Empty &&
+            state.Values != null && state.Values.Length == Settings(state.Mode).Length &&
+            state.Values.All(value => value != null && (value.Exists || value.Value == 0)) &&
+            (state.Attempted == null || state.Attempted >= 0 && state.Attempted <= state.Values.Length + 1 &&
+                (state.Committed != true || state.Attempted == state.Values.Length + 1));
 
-        private static void Persist(string path, Snapshot state, bool replace = false)
+        private static Snapshot? Load(string path) =>
+            ProtectedOperationJournal.Read<Snapshot>(path, ValidSnapshot);
+
+        // Array-valued legacy snapshots need structural, not record reference,
+        // comparison. Preserve the on-disk schema and validate actual readback.
+        internal static bool ValidSnapshotJson(string json)
         {
-            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    JsonSerializer.Serialize(stream, state);
-                    stream.Flush(flushToDisk: true);
-                }
-                var info = new FileInfo(tmp);
-                var security = info.GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner);
-                security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
-                info.SetAccessControl(security);
-                if (!SecureStorage.IsProtectedFile(tmp)) throw new IOException("Profile journal is not protected.");
-                File.Move(tmp, path, overwrite: replace);
+                using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+                _ = ProtectedOperationJournal.Parse<Snapshot>(stream, ValidSnapshot);
+                return true;
             }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            catch (InvalidDataException) { return false; }
         }
 
-        private static void Restore(string path, Snapshot state)
+        private static bool EquivalentSnapshot(Snapshot expected, Snapshot actual) =>
+            actual.Mode == expected.Mode && actual.OriginalPlan == expected.OriginalPlan &&
+            actual.Committed == expected.Committed && actual.Attempted == expected.Attempted &&
+            actual.Values.SequenceEqual(expected.Values);
+
+        private static void Persist(string path, Snapshot state, bool replace = false) =>
+            ProtectedOperationJournal.Save(path, state, ValidSnapshot, replace, EquivalentSnapshot);
+
+        private static void Restore(string path, Snapshot state, bool strict = false)
         {
             var settings = Settings(state.Mode);
-            // Do not overwrite any value changed since activation by another tool or the user.
-            for (var i = 0; i < settings.Length; i++)
+            int admitted = state.Attempted ?? settings.Length + 1; // legacy journal schema
+            // Each member rechecks ownership at execution time. A failed
+            // registry restore must not prevent independent admitted recovery.
+            var members = settings.Take(AdmittedRegistryCount(admitted, settings.Length)).Select((setting, index) => (Action)(() =>
             {
-                var current = Read(settings[i]);
-                if (StillOwned(current.Exists, current.Value, settings[i].Applied) && current != state.Values[i])
-                    Write(settings[i], state.Values[i]);
-            }
-            if (GetPlan() == Target(state.Mode)) SetPlan(state.OriginalPlan);
-            File.Delete(path);
+                var current = Read(setting);
+                if (current == state.Values[index]) return;
+                if (StillOwned(current.Exists, current.Value, setting.Applied))
+                {
+                    Write(setting, state.Values[index]);
+                    if (Read(setting) != state.Values[index]) throw new IOException("Profile member restoration not verified.");
+                }
+                else if (strict) throw new IOException("Profile member changed externally; journal retained.");
+            })).ToArray();
+            RestoreOwnedMembers(members, () =>
+            {
+                if (admitted <= 0) return;
+                var active = GetPlan();
+                if (active == Target(state.Mode)) SetPlan(state.OriginalPlan);
+                else if (strict && active != state.OriginalPlan)
+                    throw new IOException("Power plan changed externally; journal retained.");
+                if (strict && GetPlan() != state.OriginalPlan)
+                    throw new IOException("Original power plan not verified.");
+            }, () => File.Delete(path));
+        }
+
+        internal static int AdmittedRegistryCount(int admitted, int settingsCount) => Math.Clamp(admitted - 1, 0, settingsCount);
+
+        internal static bool TryAdmitStep(int count, Action<int> persist, Func<bool> stillOriginal)
+        {
+            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
+            persist(count);
+            if (stillOriginal()) return true;
+            persist(count - 1);
+            return false;
+        }
+
+        internal static void RestoreOwnedMembers(System.Collections.Generic.IReadOnlyList<Action> members, Action restorePlan, Action complete)
+        {
+            // Do not restore the outer power-plan layer until all its registry
+            // members are reconciled; an incomplete inner layer keeps its journal.
+            GroupedRegistryTweaks.RestoreAll(members, restore => restore());
+            restorePlan();
+            complete();
         }
 
         private static bool MatchesApplied(Snapshot state)
@@ -183,26 +231,64 @@ namespace OptimizerWpf.Services
                     Restore(path, existing);
                 }
                 var settings = Settings(mode);
-                var state = new Snapshot(mode, GetPlan(), settings.Select(Read).ToArray(), false);
+                var state = new Snapshot(mode, GetPlan(), settings.Select(Read).ToArray(), false, 0);
                 Persist(path, state);
+                bool checkpointUncertain = false;
+                // A checkpoint is not a write. If the readback shows an external
+                // change, durably exclude the unwritten step before rollback.
+                void Admit(int count, Func<bool> stillOriginal)
+                {
+                    checkpointUncertain = true;
+                    bool admitted = TryAdmitStep(count, prefix =>
+                    {
+                        state = state with { Attempted = prefix };
+                        Persist(path, state, replace: true);
+                    }, stillOriginal);
+                    checkpointUncertain = false;
+                    if (!admitted) throw new IOException("Profile changed after checkpoint; unwritten step excluded.");
+                }
                 try
                 {
+                    // Revalidate the snapshot before making any change. Never
+                    // overwrite an external change made while persisting it.
+                    if (GetPlan() != state.OriginalPlan || !settings.Select(Read).SequenceEqual(state.Values))
+                        throw new IOException("Profile changed during snapshot creation.");
+                    // Step 0 is the plan; each following member is checkpointed
+                    // before its write. A crash can recover only the admitted prefix.
+                    Admit(1, () => GetPlan() == state.OriginalPlan);
                     SetPlan(Target(mode));
                     for (var i = 0; i < settings.Length; i++)
+                    {
+                        if (GetPlan() != Target(mode) || Read(settings[i]) != state.Values[i])
+                            throw new IOException("Profile changed during activation; review retained snapshot.");
+                        Admit(i + 2, () => GetPlan() == Target(mode) && Read(settings[i]) == state.Values[i]);
                         if (state.Values[i] != new Previous(true, settings[i].Applied))
                             Write(settings[i], new Previous(true, settings[i].Applied));
+                    }
                     if (!MatchesApplied(state)) throw new IOException("Profile activation could not be verified.");
                     Persist(path, state with { Committed = true }, replace: true);
                 }
-                catch
+                catch (Exception failure)
                 {
-                    Restore(path, state); // if rollback fails, the durable snapshot stays available for retry
+                    // A failed checkpoint/read/rewind may have persisted a prefix
+                    // that cannot safely be attributed to this process.
+                    if (checkpointUncertain)
+                        throw new IOException("Power profile checkpoint uncertain; retained for explicit recovery.", failure);
+                    try
+                    {
+                        var durable = Load(path) ?? throw new IOException("Profile checkpoint is missing; manual review required.");
+                        Restore(path, durable);
+                    }
+                    catch (Exception recovery)
+                    {
+                        throw new AggregateException("Power profile apply and recovery failed; review retained snapshot.", failure, recovery);
+                    }
                     throw;
                 }
             }
         }
 
-        private static void Disable(string mode)
+        private static void Disable(string mode, bool strict = false)
         {
             lock (Gate)
             {
@@ -210,7 +296,7 @@ namespace OptimizerWpf.Services
                 var path = SnapshotPath();
                 var state = Load(path);
                 // Old releases have no trustworthy snapshot: never guess original values.
-                if (state?.Mode == mode) Restore(path, state);
+                if (state?.Mode == mode) Restore(path, state, strict);
             }
         }
 
@@ -225,6 +311,7 @@ namespace OptimizerWpf.Services
         }
 
         internal static void RestoreProfile(string mode) => Disable(mode);
+        internal static void RestoreProfileStrict(string mode) => Disable(mode, strict: true);
 
         // Read persisted ownership after a failed switch; UI must not claim the old mode survived.
         public static string? ReadActiveProfile()

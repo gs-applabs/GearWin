@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -23,18 +24,34 @@ namespace OptimizerWpf.Views
 
         // ΝΕΟ - roadmap "Ομαλή μετάβαση τιμής στις ProgressBar" - οι μπάρες CPU/RAM/GPU/Δίσκου άλλαζαν
         // τιμή ακαριαία κάθε 1s ("τίναγμα") - σύντομο DoubleAnimation αντί για απευθείας SetValue.
-        private static void AnimateBar(System.Windows.Controls.ProgressBar bar, double newValue)
+        private static void SetMetricText(TextBlock block, string value)
         {
-            var property = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
+            if (!string.Equals(block.Text, value, StringComparison.Ordinal)) block.Text = value;
+        }
+
+        private void ClearHardwareTrends()
+        {
+            TrendCpu.Clear();
+            TrendGpu.Clear();
+            TrendRam.Clear();
+            TrendDisk.Clear();
+            ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
+        }
+
+        internal static bool HasBarMotion(ProgressBar bar) => VisualMotion.HasTransition(bar);
+
+        internal static void StopBarMotion(ProgressBar bar) =>
+            VisualMotion.StopTransition(bar, RangeBase.ValueProperty);
+
+        internal static void AnimateBar(ProgressBar bar, double newValue)
+        {
+            var property = RangeBase.ValueProperty;
             var target = (double)bar.GetAnimationBaseValue(property);
+            bool allowed = bar.IsLoaded && bar.IsVisible && bar.IsEnabled && VisualMotion.IsAllowed;
+            if (!allowed) StopBarMotion(bar);
             if (Math.Abs(target - newValue) < 0.01) return;
-            var previous = bar.Value;
-            bar.BeginAnimation(property, null);
-            bar.Value = newValue;
-            if (!PerformanceProfileService.Current.AnimationsEnabled || !bar.IsVisible) return;
-            var anim = new System.Windows.Media.Animation.DoubleAnimation(previous, newValue, TimeSpan.FromMilliseconds(180))
-            { EasingFunction = new System.Windows.Media.Animation.QuadraticEase(), FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
-            bar.BeginAnimation(property, anim);
+
+            VisualMotion.Transition(bar, property, bar.Value, newValue, 180, allowed);
         }
 
         // Matches the WinForms app's periodic-refresh pattern (a Timer ticking on the UI thread,
@@ -53,7 +70,9 @@ namespace OptimizerWpf.Views
         private bool _gpuReading;
         private readonly List<string> _drives = new();
         private int _driveIndex;
-        private bool _diskTopologyDirty;
+        private bool _diskTopologyDirty = true;
+        private bool _diskTopologyReading;
+        private bool _diskCapacityReading;
         private System.Windows.Interop.HwndSource? _diskMessageSource;
 
         // ΝΕΟ (χρήστης ζήτησε: "graph δίπλα στο δίκτυο, όπως στη Διαχείριση Εργασιών") - κυλιόμενο
@@ -63,12 +82,37 @@ namespace OptimizerWpf.Views
         private const int NetSampleCap = 40;
         private long? _lastNetBytes;
         private long _lastNetTime;
+        private long _networkGeneration;
+        private bool _networkSampleReading;
+
+        // Native workers outlive their callers, but must never own a retired view.
+        private static readonly HomeNativeReadSlot<int, (long Bytes, long At)> NetworkSamples = new(static _ =>
+            (NetworkService.GetTotalNetworkBytes(), Environment.TickCount64));
+        private static readonly HomeNativeReadSlot<long, List<string>> DiskTopology = new(static _ => ReadAvailableDrives());
+        private static readonly HomeNativeReadSlot<(long Topology, string Drive), (long Total, long Free)?> DiskCapacity =
+            new(static key => ReadDiskCapacity(key.Drive));
+
+        private HardwareDashboardLayout? _hardwareLayout;
+        internal void RefreshHardwareLayout() => _hardwareLayout?.RefreshHardwareLayout();
+
+        // Existing regression entry points delegate to the single shared layout owner.
+        internal static int HardwareColumnsFor(double width) => HardwareDashboardLayout.HardwareColumnsFor(width);
+        internal static IReadOnlyList<string> NormalizeWideCards(IEnumerable<string>? saved) => HardwareDashboardLayout.NormalizeWideCards(saved);
+        internal static IReadOnlyList<string> NormalizeHardwareOrder(IEnumerable<string>? saved) => HardwareDashboardLayout.NormalizeHardwareOrder(saved);
+        internal static IReadOnlyList<string> NormalizeHardwareHidden(IEnumerable<string>? saved) => HardwareDashboardLayout.NormalizeHardwareHidden(saved);
+        internal static IReadOnlyList<(string Key, int Row, int Column, int Span)> PlanHardwareCards(
+            int columns, IEnumerable<string>? wide, IEnumerable<string>? order = null, IEnumerable<string>? hidden = null) =>
+            HardwareDashboardLayout.PlanHardwareCards(columns, wide, order, hidden);
+        internal static void ReflowHardwareCards(Grid grid, double width, IEnumerable<string>? wide = null,
+            IEnumerable<string>? order = null, IEnumerable<string>? hidden = null) =>
+            HardwareDashboardLayout.ReflowHardwareCards(grid, width, wide, order, hidden);
 
         public HomeView()
         {
             InitializeComponent();
+            _hardwareLayout = new HardwareDashboardLayout(HardwareCardsGrid, BtnHardwareLayout);
             CanvasNetworkGraph.SizeChanged += (_, _) => DrawNetworkGraph();
-            PopulateDriveList();
+            // Native drive enumeration is deferred until the visible view starts polling.
             // ΝΕΟ - roadmap "Ταχύτερη εκκίνηση εφαρμογής" - το HomeView κατασκευάζεται συγχρονισμένα
             // ΜΕΣΑ στον constructor του MainWindow (η Αρχική είναι το μοναδικό tab που φορτώνεται
             // eager, όχι lazy, βλ. MainWindow.xaml.cs's TabHome.IsChecked=true), δηλαδή ΠΡΙΝ καν
@@ -81,9 +125,7 @@ namespace OptimizerWpf.Views
 
 
             _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(PerformanceProfileService.Current.HomeRefreshSeconds) };
-            _refreshTimer.Tick += (_, _) => { RefreshCpuRamGpu(); RefreshNetworkGraph(); };
             _diskRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            _diskRefreshTimer.Tick += (_, _) => { RefreshDiskTopologyIfNeeded(); RefreshDisk(); _ = RefreshNetworkStatusAsync(); _ = RefreshTemperaturesAsync(); _ = RefreshSmartBadgeAsync(); if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync(); };
 
             // Constructor-time Window.GetWindow is frequently null. Attach after Loaded.
             Window? parentWindow = null;
@@ -95,6 +137,8 @@ namespace OptimizerWpf.Views
                     _refreshTimer.Stop();
                     _diskRefreshTimer.Stop();
                     ResetNetworkGraph();
+                    ReleaseBarAnimations();
+                    ClearHardwareTrends();
                     DisposeCounters();
                     SetLiveSubscriptions(false);
                     return;
@@ -102,7 +146,8 @@ namespace OptimizerWpf.Views
                 if (!_diskRefreshTimer.IsEnabled)
                 {
                     MarkDiskTopologyChanged();
-                    RefreshDiskTopologyIfNeeded();
+                    _diskRefreshTimer.Start();
+                    _ = RefreshDiskTopologyIfNeededAsync();
                 }
                 if (!_initializedVisible)
                 {
@@ -112,17 +157,12 @@ namespace OptimizerWpf.Views
                 SetLiveSubscriptions(true);
                 _gpuSubscription ??= SharedTelemetryService.SubscribeGpu();
                 _sensorSubscription ??= SensorService.Subscribe();
+                if (!VisualMotion.IsAllowed) ReleaseBarAnimations();
                 _refreshTimer.Interval = TimeSpan.FromSeconds(PollSeconds(
                     PerformanceProfileService.Current.HomeRefreshSeconds, parentWindow.IsActive));
                 if (!_refreshTimer.IsEnabled) _refreshTimer.Start();
-                if (!_diskRefreshTimer.IsEnabled)
-                {
-                    _diskRefreshTimer.Start();
-                    RefreshDisk();
-                    _ = RefreshTemperaturesAsync();
-                    _ = RefreshSmartBadgeAsync();
-                    if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
-                }
+                // The topology completion starts disk-specific sampling only after
+                // the new drive list has been published.
             }
             int pollingRefreshQueued = 0;
             Action perfChanged = () =>
@@ -134,6 +174,11 @@ namespace OptimizerWpf.Views
                     UpdatePolling();
                 }));
             };
+            System.ComponentModel.PropertyChangedEventHandler systemMotionChanged = (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                    e.PropertyName == nameof(SystemParameters.HighContrast)) perfChanged();
+            };
             EventHandler windowChanged = (_, _) => UpdatePolling();
             DependencyPropertyChangedEventHandler visibilityChanged = (_, _) => UpdatePolling();
             Loaded += (_, _) =>
@@ -141,6 +186,8 @@ namespace OptimizerWpf.Views
                 if (_viewLifetime != null) return;
                 _viewLifetime = new System.Threading.CancellationTokenSource();
                 _unloaded = false;
+                _refreshTimer.Tick += RefreshTick;
+                _diskRefreshTimer.Tick += DiskRefreshTick;
                 parentWindow = Window.GetWindow(this);
                 if (parentWindow != null)
                 {
@@ -153,6 +200,7 @@ namespace OptimizerWpf.Views
                 }
                 IsVisibleChanged += visibilityChanged;
                 PerformanceProfileService.Changed += perfChanged;
+                SystemParameters.StaticPropertyChanged += systemMotionChanged;
                 UpdatePolling();
             };
             Unloaded += (_, _) =>
@@ -160,6 +208,7 @@ namespace OptimizerWpf.Views
                 _diskMessageSource?.RemoveHook(DiskDeviceHook);
                 _diskMessageSource = null;
                 PerformanceProfileService.Changed -= perfChanged;
+                SystemParameters.StaticPropertyChanged -= systemMotionChanged;
                 IsVisibleChanged -= visibilityChanged;
                 if (parentWindow != null)
                 {
@@ -177,32 +226,68 @@ namespace OptimizerWpf.Views
                 _initializedVisible = false;
                 var lifetime = _viewLifetime;
                 _viewLifetime = null;
+                _analysisCts?.Cancel(); // read-only user scan must not retain an abandoned page
                 if (lifetime != null) { lifetime.Cancel(); lifetime.Dispose(); }
                 _refreshTimer.Stop();
                 _diskRefreshTimer.Stop();
+                _refreshTimer.Tick -= RefreshTick;
+                _diskRefreshTimer.Tick -= DiskRefreshTick;
                 ResetNetworkGraph();
+                ReleaseBarAnimations();
+                    ClearHardwareTrends();
                 DisposeCounters();
                 SetLiveSubscriptions(false);
+                // SOS PASS14: retire the exact two immutable row presentations
+                // whose brush/render callbacks retained displaced Home views.
+                ListHealthIssues.ItemsSource = null;
+                ListSecurity.ItemsSource = null;
             };
+        }
+
+        private void RefreshTick(object? sender, EventArgs e)
+        {
+            if (_unloaded || !IsVisible || !_refreshTimer.IsEnabled) return;
+            RefreshCpuRamGpu();
+            _ = RefreshNetworkGraphAsync();
+        }
+
+        private void DiskRefreshTick(object? sender, EventArgs e)
+        {
+            if (_unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
+            _ = RefreshDiskTopologyIfNeededAsync();
+            _ = RefreshDiskAsync();
+            _ = RefreshNetworkStatusAsync();
+            _ = RefreshTemperaturesAsync();
+            _ = RefreshSmartBadgeAsync();
+            if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
+            if (!_healthBusy && (System.Threading.Volatile.Read(ref _healthRefreshPending) != 0 ||
+                Environment.TickCount64 - _lastHealthAttempt >= 300000)) _ = RefreshHealthScoreAsync(background: true);
+        }
+
+        // FillBehavior.Stop is not clock removal. Release clocks at the existing
+        // lifecycle boundary, preserving the base values.
+        private void ReleaseBarAnimations()
+        {
+            foreach (var bar in new[] { BarCpu, BarRam, BarGpu, BarDisk })
+                StopBarMotion(bar);
         }
 
         private void InitializeVisibleView()
         {
             RefreshCpuRamGpu();
-            RefreshDisk();
             _ = RefreshNetworkStatusAsync();
-            _ = UpdateDiskIconAsync();
-            _ = RefreshHealthScoreAsync();
+            _ = RefreshHealthScoreAsync(background: true);
             CheckHealthCheckReminder();
             _ = LoadGpuNameAsync();
-            RefreshRecentActivity();
             LoadPinnedTweaks();
-            RefreshUpdatesSummary();
             _ = LoadSecuritySummaryAsync();
-            RenderHealthIssues();
+            // SetLiveSubscriptions(true) owns the initial activity, updates and issue refresh.
         }
 
         private bool _liveSubscribed;
+        private HealthResult? _displayedHealth;
+        private long _lastHealthAttempt;
+        private int _healthRefreshPending;
         private void SetLiveSubscriptions(bool enabled)
         {
             if (_liveSubscribed == enabled) return;
@@ -211,6 +296,8 @@ namespace OptimizerWpf.Views
             {
                 ActionLogService.Changed += RefreshRecentActivity;
                 UpdatesHubService.Changed += RefreshUpdatesSummary;
+                HealthScoreService.Invalidated += OnHealthInvalidated;
+                if (_displayedHealth != null && !HealthScoreService.IsCurrent(_displayedHealth)) OnHealthInvalidated();
                 ImpactTrackingService.Changed += RenderHealthIssues;
                 RefreshRecentActivity();
                 RefreshUpdatesSummary();
@@ -221,16 +308,56 @@ namespace OptimizerWpf.Views
             {
                 ActionLogService.Changed -= RefreshRecentActivity;
                 UpdatesHubService.Changed -= RefreshUpdatesSummary;
+                HealthScoreService.Invalidated -= OnHealthInvalidated;
                 ImpactTrackingService.Changed -= RenderHealthIssues;
                 _bootTrendPercent = null;
             }
         }
 
+        private void OnHealthInvalidated()
+        {
+            System.Threading.Interlocked.Exchange(ref _healthRefreshPending, 1);
+        }
+
         private void RefreshUpdatesSummary()
         {
+            if (!Dispatcher.CheckAccess())
+            {
+                if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(new Action(RefreshUpdatesSummary));
+                return;
+            }
+            if (_unloaded || !_liveSubscribed) return;
             TxtUpdatesAppsCount.Text = UpdatesHubService.AppUpdatesAvailable?.ToString() ?? "—";
             TxtUpdatesDriversCount.Text = UpdatesHubService.DriverUpdatesAvailable?.ToString() ?? "—";
             TxtUpdatesWindowsCount.Text = UpdatesHubService.WindowsUpdatesAvailable?.ToString() ?? "—";
+            TxtUpdatesAppsCount.ToolTip = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
+            TxtUpdatesDriversCount.ToolTip = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
+            TxtUpdatesWindowsCount.ToolTip = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
+            TxtUpdatesAppsTime.Text = UpdateTimestamp(UpdatesHubService.AppLastSuccess);
+            TxtUpdatesDriversTime.Text = UpdateTimestamp(UpdatesHubService.DriverLastSuccess);
+            TxtUpdatesWindowsTime.Text = UpdateTimestamp(UpdatesHubService.WindowsLastSuccess);
+            TxtUpdatesAppsState.Text = ProviderState(UpdatesHubService.AppUpdatesAvailable);
+            TxtUpdatesDriversState.Text = UpdatesHubService.DriverPolicyBlocked ? LanguageService.T("Opt_WuPolicyBlocked") : ProviderState(UpdatesHubService.DriverUpdatesAvailable);
+            TxtUpdatesWindowsState.Text = ProviderState(UpdatesHubService.WindowsUpdatesAvailable);
+            TxtUpdatesAppsCount.Opacity = UpdatesHubService.AppUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesDriversCount.Opacity = UpdatesHubService.DriverUpdatesAvailable.HasValue ? 1 : 0.65;
+            TxtUpdatesWindowsCount.Opacity = UpdatesHubService.WindowsUpdatesAvailable.HasValue ? 1 : 0.65;
+        }
+
+        private static string ProviderState(int? count) => count == null ? LanguageService.T("Mig_ResultUnconfirmed") :
+            count == 0 ? LanguageService.T("Opt_NoUpdatesFound") : "";
+
+        private static string UpdateTimestamp(DateTime? value) => value.HasValue
+            ? string.Format(LanguageService.T("Home_UpdatedAt"), value.Value.ToString("g")) : "—";
+
+        private async void BtnScanUpdatesNow_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button) return;
+            button.IsEnabled = false;
+            using var busy = StatusService.BeginKeyScope("UpdateNotify_AutoChecking");
+            try { await UpdateNotificationService.RunCheckAsync(); }
+            catch (Exception ex) { if (!_unloaded) StatusService.ReportParts(UserError.StatusParts(ex)); }
+            finally { if (!_unloaded) button.IsEnabled = true; }
         }
 
         private void BtnOpenUpdatesTab_Click(object sender, RoutedEventArgs e) =>
@@ -266,7 +393,7 @@ namespace OptimizerWpf.Views
             try
             {
                 var trend = await GearWinCore.RunAsync(CoreWork.Diagnostics,
-                    () => Task.Run(() => AdvancedToolsService.ReadBootTrend(token), token), ct: token);
+                    () => Task.Run(() => AdvancedToolsService.ReadBootTrend(token), token), ct: token).WaitAsync(token);
                 if (token.IsCancellationRequested || !_liveSubscribed || _unloaded ||
                     !ReferenceEquals(lifetime, _viewLifetime)) return;
                 _bootTrendPercent = trend;
@@ -292,19 +419,25 @@ namespace OptimizerWpf.Views
         // μπορεί να ξαναζωγραφίσει τη λίστα (π.χ. όταν αλλάζει το ImpactTrackingService) ΧΩΡΙΣ να
         // ξανατρέξει ολόκληρο το (ακριβό, πολλαπλά WMI queries) RefreshHealthScoreAsync.
         private IReadOnlyList<HealthIssue> _lastHealthIssues = Array.Empty<HealthIssue>();
+        private static readonly Brush GoodScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(90, 200, 120)));
+        private static readonly Brush FairScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(230, 170, 60)));
+        private static readonly Brush LowScoreBrush = HealthIssueRow.FrozenBrushSnapshot(new SolidColorBrush(Color.FromRgb(220, 80, 80)));
         private Brush _lastScoreColor = Brushes.Gray;
         private bool _healthKnown;
 
         private void RenderHealthIssues()
         {
+            if (_unloaded) return;
             var baseRows = _lastHealthIssues.Count == 0
                 ? new[] { new HealthIssueRow(LanguageService.T(_healthKnown ? "Home_NoIssuesFound" : "Home_HealthIncomplete"), _lastScoreColor) }
-                : _lastHealthIssues.Select(i => new HealthIssueRow(i.Title, _lastScoreColor));
+                : _lastHealthIssues.Select(i => new HealthIssueRow(i.TitleFor(LanguageService.Current), _lastScoreColor));
             var rows = baseRows
                 .Concat(GetImpactSummaryLines().Select(line => new HealthIssueRow(line, _lastScoreColor)))
                 .ToList();
             if (_healthCheckReminderText != null)
-                rows.Add(new HealthIssueRow(_healthCheckReminderText, new SolidColorBrush(Color.FromRgb(230, 170, 60))));
+                rows.Add(new HealthIssueRow(_healthCheckReminderText, FairScoreBrush));
+            // Identical immutable rows need not rebuild the ItemsControl visual tree.
+            if (ListHealthIssues.ItemsSource is IEnumerable<HealthIssueRow> existing && existing.SequenceEqual(rows)) return;
             ListHealthIssues.ItemsSource = rows;
         }
 
@@ -314,6 +447,12 @@ namespace OptimizerWpf.Views
         private void LoadPinnedTweaks()
         {
             var pins = AppSettingsService.Current.PinnedTweakKeys;
+            if (!pins.Any())
+            {
+                ListPinnedTweaks.ItemsSource = Array.Empty<TweakRowVm>();
+                TxtNoPinned.Visibility = Visibility.Visible;
+                return;
+            }
             // ΒΕΛΤΙΩΣΗ ΑΠΟΔΟΣΗΣ: τα rows χτίζονται χωρίς ανίχνευση (φθηνό - μόνο κλειδιά), φιλτράρονται στα καρφιτσωμένα,
             // και ΜΟΝΟ γι' αυτά διαβάζεται η πραγματική κατάσταση, στο παρασκήνιο (πριν: ανίχνευση ΟΛΩΝ των tweaks
             // σύγχρονα στο UI νήμα κάθε φορά που άνοιγε η Αρχική, συμπεριλαμβανομένων powercfg processes).
@@ -339,7 +478,8 @@ namespace OptimizerWpf.Views
                 if (token.IsCancellationRequested || _unloaded) return;
                 var good = items.Count(i => i.Level == SecurityLevel.Good);
                 var total = items.Count(i => i.Level != SecurityLevel.Info);
-                TxtSecuritySummary.Text = string.Format(LanguageService.T("Home_SecuritySummary"), good, total);
+                TxtSecuritySummary.Text = string.Format(LanguageService.T("Home_SecuritySummary"), good, total) +
+                    (SecurityStatusService.IsIncomplete(items) ? " · " + LanguageService.T("Center_SecurityIncomplete") : "");
                 ListSecurity.ItemsSource = items.Select(i => new SecurityRowVm(i)).ToList();
             }
             catch { if (!_unloaded) TxtSecuritySummary.Text = "—"; }
@@ -388,18 +528,20 @@ namespace OptimizerWpf.Views
         private async void BtnBoost_Click(object sender, RoutedEventArgs e)
         {
             BtnBoost.IsEnabled = false;
-            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginKeyScope("PcmHome_Boosting");
             try
             {
                 var result = await MemoryCleanerService.CleanAsync();
-                (Window.GetWindow(this) as MainWindow)?.ShowToast(MemoryCleanerService.Describe(result));
+                var parts = MemoryCleanerService.DescribeParts(result);
+                activity.EndParts(parts);
+                if (!_unloaded) (Window.GetWindow(this) as MainWindow)?.ShowToast(StatusService.RenderParts(parts));
             }
-            catch (Exception ex) { (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex)); }
-            finally
+            catch (Exception ex)
             {
-                activity.End(LanguageService.T("Ready"));
-                BtnBoost.IsEnabled = true;
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!_unloaded) (Window.GetWindow(this) as MainWindow)?.ShowToast(UserError.Text(ex));
             }
+            finally { BtnBoost.IsEnabled = true; }
         }
 
         private void RefreshRecentActivity()
@@ -449,8 +591,11 @@ namespace OptimizerWpf.Views
             {
                 var value = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ViewToken);
                 if (_unloaded || !IsVisible || !ReferenceEquals(subscription, _gpuSubscription)) return;
-                TxtGpuPercent.Text = value.HasValue ? $"{value}%" : "—";
+                value = HardwareUsageHistory.Normalize(value);
+                SetMetricText(TxtGpuPercent, value.HasValue ? $"{value}%" : "—");
+                BarGpu.Visibility = value.HasValue ? Visibility.Visible : Visibility.Hidden;
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
+                TrendGpu.Push(value);
             }
             catch { }
             finally { _gpuReading = false; }
@@ -462,12 +607,15 @@ namespace OptimizerWpf.Views
         private bool _networkRefreshInFlight;
         private async Task RefreshNetworkStatusAsync()
         {
-            if (_unloaded || _networkRefreshInFlight) return;
+            if (_unloaded || _networkRefreshInFlight || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
             _networkRefreshInFlight = true;
+            var generation = _networkGeneration;
+            var token = ViewToken;
             try
             {
-            var (connected, latencyMs) = await NetworkService.CheckInternetAsync().WaitAsync(ViewToken);
-            if (_unloaded) return;
+            var (connected, latencyMs) = await NetworkService.CheckInternetAsync().WaitAsync(token);
+            if (!CanPublishSmartSample(generation, _networkGeneration,
+                !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
             DotNetworkStatus.Fill = new SolidColorBrush(connected ? Color.FromRgb(76, 175, 80) : Color.FromRgb(220, 53, 69));
             TxtNetworkStatus.Text = connected
                 ? $"{LanguageService.T("Home_NetworkConnected")}{latencyMs} ms"
@@ -493,6 +641,7 @@ namespace OptimizerWpf.Views
 
         private void ResetNetworkGraph()
         {
+            _networkGeneration++;
             _lastNetBytes = null;
             _lastNetTime = 0;
             _netSamples.Clear();
@@ -505,10 +654,33 @@ namespace OptimizerWpf.Views
             if (NetworkGraphFill.Points.Count != 0) NetworkGraphFill.ClearValue(Polygon.PointsProperty);
         }
 
-        private void RefreshNetworkGraph()
+        private async Task RefreshNetworkGraphAsync()
         {
-            long now = Environment.TickCount64;
-            var bytes = NetworkService.GetTotalNetworkBytes();
+            if (_networkSampleReading || _unloaded || !_refreshTimer.IsEnabled || !IsVisible) return;
+            _networkSampleReading = true;
+            var generation = _networkGeneration;
+            var token = ViewToken;
+            try
+            {
+                // The shared slot owns actual worker admission; unloading cancels only this wait.
+                var sample = await NetworkSamples.ReadAsync(0, token);
+                if (!CanPublishSmartSample(generation, _networkGeneration,
+                    !_unloaded && _refreshTimer.IsEnabled && IsVisible, false, token.IsCancellationRequested)) return;
+                PublishNetworkSample(sample.Bytes, sample.At);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (CanPublishSmartSample(generation, _networkGeneration,
+                    !_unloaded && _refreshTimer.IsEnabled && IsVisible, false, token.IsCancellationRequested))
+                    ResetNetworkGraph();
+                System.Diagnostics.Trace.TraceWarning("Home network sample failed: " + ex.GetType().Name);
+            }
+            finally { _networkSampleReading = false; }
+        }
+
+        private void PublishNetworkSample(long bytes, long now)
+        {
             if (_lastNetBytes.HasValue)
             {
                 // Ignore discontinuities rather than average a hidden/suspended interval or a reset counter.
@@ -570,7 +742,7 @@ namespace OptimizerWpf.Views
 
         private async Task RefreshTemperaturesAsync()
         {
-            if (_unloaded || !IsVisible || !IsLoaded) return;
+            if (_unloaded || !IsVisible || !IsLoaded || !_diskRefreshTimer.IsEnabled) return;
             _ = RefreshDiskTemperatureAsync();
             if (_temperatureReading) return;
             _temperatureReading = true;
@@ -578,10 +750,10 @@ namespace OptimizerWpf.Views
             try
             {
                 var sample = await SensorService.ReadHomeTemperaturesAsync().WaitAsync(ViewToken);
-                if (_unloaded || !IsVisible || topology != HomeDiskMetadataService.TopologyGeneration) return;
-                SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn);
-                SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn);
-                SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn);
+                if (_unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled || topology != HomeDiskMetadataService.TopologyGeneration) return;
+                SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn, ThermalCpu);
+                SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn, ThermalGpu);
+                SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn, ThermalRam);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
             finally { _temperatureReading = false; }
@@ -596,8 +768,8 @@ namespace OptimizerWpf.Views
             try
             {
                 var temperature = await SensorService.ReadHomeDiskAsync(drive).WaitAsync(ViewToken);
-                if (!_unloaded && IsVisible && generation == _diskSelectionGeneration)
-                    SetTempText(TxtDiskTemp, temperature, "Disk", null);
+                if (!_unloaded && IsVisible && _diskRefreshTimer.IsEnabled && generation == _diskSelectionGeneration)
+                    SetTempText(TxtDiskTemp, temperature, "Disk", null, ThermalDisk);
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.Message); }
             finally
@@ -608,9 +780,11 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn)
+        internal static void SetTempText(System.Windows.Controls.TextBlock target, int? temp, string device, string? pawn, HardwareSparkline? trend = null)
         {
-            target.Text = temp.HasValue ? $"{temp}°C" : "—";
+            target.Text = temp.HasValue && SensorService.IsValidTemperature(temp.Value) ? $"{temp}°C" : "—";
+            if (temp.HasValue && !SensorService.IsValidTemperature(temp.Value)) temp = null;
+            trend?.Push(temp);
             if (temp.HasValue)
             {
                 target.ToolTip = device == "Disk" ? "Windows Storage / SMART / WMI" : "Hardware sensor / vendor API";
@@ -640,28 +814,65 @@ namespace OptimizerWpf.Views
 
         private void MarkDiskTopologyChanged()
         {
+            ClearHardwareTrends();
             HomeDiskMetadataService.InvalidateTopology();
             _diskSelectionGeneration++;
             _diskIconIncompleteRetries = 0;
             _diskTopologyDirty = true;
+            // Do not display capacity from an ejected drive while enumeration is pending.
+            TxtDiskPercent.Text = TxtDiskDetail.Text = "—";
+            AnimateBar(BarDisk, 0);
+            BarDisk.Visibility = Visibility.Hidden;
             TxtCpuTemp.Text = TxtGpuTemp.Text = TxtRamTemp.Text = TxtDiskTemp.Text = "—";
             TxtCpuTemp.ToolTip = TxtGpuTemp.ToolTip = TxtRamTemp.ToolTip = TxtDiskTemp.ToolTip = null;
             TxtDiskSmart.Visibility = Visibility.Collapsed;
             _analysisCts?.Cancel();
         }
 
-        private void RefreshDiskTopologyIfNeeded()
+        private async Task RefreshDiskTopologyIfNeededAsync()
         {
-            if (!_diskTopologyDirty) return;
-            _diskTopologyDirty = false;
-            PopulateDriveList();
-            ResetDiskPresentation();
-            TxtDiskSmart.Visibility = Visibility.Collapsed;
-            _diskIconNeedsRetry = CurrentDrive != null;
+            if (!_diskTopologyDirty || _diskTopologyReading || _unloaded || !IsVisible || !_diskRefreshTimer.IsEnabled) return;
+            _diskTopologyReading = true;
+            var generation = _diskSelectionGeneration;
+            var token = ViewToken;
+            try
+            {
+                var topology = HomeDiskMetadataService.TopologyGeneration;
+                var available = await DiskTopology.ReadAsync(topology, token);
+                if (topology != HomeDiskMetadataService.TopologyGeneration) return;
+                if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, false, token.IsCancellationRequested)) return;
+                ApplyDriveList(available);
+                _diskTopologyDirty = false;
+                ResetDiskPresentation();
+                TxtDiskSmart.Visibility = Visibility.Collapsed;
+                _diskIconNeedsRetry = CurrentDrive != null;
+                _ = RefreshDiskAsync();
+                _ = RefreshTemperaturesAsync();
+                _ = RefreshSmartBadgeAsync();
+                if (_diskIconNeedsRetry) _ = UpdateDiskIconAsync();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                _diskTopologyDirty = true;
+                System.Diagnostics.Trace.TraceWarning("Home disk topology failed: " + ex.GetType().Name);
+            }
+            finally
+            {
+                _diskTopologyReading = false;
+                // A device change while enumerating invalidates this result.
+                // Retry only once per newer generation, not on every queued tick.
+                if (generation != _diskSelectionGeneration && _diskTopologyDirty &&
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled)
+                    _ = RefreshDiskTopologyIfNeededAsync();
+            }
         }
 
         private void ResetDiskPresentation()
         {
+            TrendDisk.Clear();
+            ThermalDisk.Clear();
             TxtDriveModel.Text = "";
             TxtDriveKind.Text = "?";
             TxtDiskTemp.Text = "—";
@@ -669,13 +880,12 @@ namespace OptimizerWpf.Views
             TxtDiskPercent.Text = "—";
             TxtDiskDetail.Text = "—";
             AnimateBar(BarDisk, 0);
+            BarDisk.Visibility = Visibility.Hidden;
             ImgDiskIcon.Source = new BitmapImage(new Uri("/GearWin;component/Assets/disk-icon.png", UriKind.Relative));
         }
 
-        private void PopulateDriveList()
+        private static List<string> ReadAvailableDrives()
         {
-            var previous = CurrentDrive;
-            var previousAnalysis = AnalysisDrive;
             var available = new List<string>();
             try
             {
@@ -690,7 +900,13 @@ namespace OptimizerWpf.Views
                 }
             }
             catch { /* unknown topology: do not retain stale drive entries */ }
+            return available;
+        }
 
+        private void ApplyDriveList(List<string> available)
+        {
+            var previous = CurrentDrive;
+            var previousAnalysis = AnalysisDrive;
             _drives.Clear();
             _drives.AddRange(available);
             _driveIndex = Math.Max(0, _drives.FindIndex(d => string.Equals(d, previous, StringComparison.OrdinalIgnoreCase)));
@@ -723,14 +939,14 @@ namespace OptimizerWpf.Views
 
         private async Task SwitchDrive(int delta)
         {
-            RefreshDiskTopologyIfNeeded();
-            if (_drives.Count == 0) return;
+            await RefreshDiskTopologyIfNeededAsync();
+            if (_diskTopologyDirty || _unloaded || !IsVisible || _drives.Count == 0) return;
             _driveIndex = (_driveIndex + delta + _drives.Count) % _drives.Count;
             _diskSelectionGeneration++;
             _diskIconIncompleteRetries = 0;
             ResetDiskPresentation();
             TxtDriveLabel.Text = _drives[_driveIndex];
-            RefreshDisk();
+            _ = RefreshDiskAsync();
             _ = RefreshDiskTemperatureAsync();
             await UpdateDiskIconAsync();
         }
@@ -807,22 +1023,28 @@ namespace OptimizerWpf.Views
         private void RefreshCpuRamGpu()
         {
             var cpu = PerformanceProfileService.SampleCpu();
-            if (cpu >= 0)
+            if (double.IsFinite(cpu) && cpu >= 0 && cpu <= 100)
             {
                 var value = (int)Math.Round(cpu);
-                TxtCpuPercent.Text = $"{value}%";
+                SetMetricText(TxtCpuPercent, $"{value}%");
                 AnimateBar(BarCpu, value);
+                BarCpu.Visibility = Visibility.Visible;
+                TrendCpu.Push(value);
             }
+            else { SetMetricText(TxtCpuPercent, "—"); BarCpu.Visibility = Visibility.Hidden; TrendCpu.Push(null); }
 
-            if (NativeMethods.GlobalMemoryStatusEx(out var memStatus))
+            if (NativeMethods.GlobalMemoryStatusEx(out var memStatus) && memStatus.dwMemoryLoad <= 100)
             {
                 var totalGb = memStatus.ullTotalPhys / 1024.0 / 1024.0 / 1024.0;
                 var usedGb = totalGb - (memStatus.ullAvailPhys / 1024.0 / 1024.0 / 1024.0);
                 var pct = (int)memStatus.dwMemoryLoad; // already an integer 0-100 percentage
-                TxtRamPercent.Text = $"{pct}%";
+                SetMetricText(TxtRamPercent, $"{pct}%");
                 AnimateBar(BarRam, pct);
-                TxtRamDetail.Text = $"{usedGb:0.0} / {totalGb:0.0} GB";
+                BarRam.Visibility = Visibility.Visible;
+                TrendRam.Push(pct);
+                SetMetricText(TxtRamDetail, $"{usedGb:0.0} / {totalGb:0.0} GB");
             }
+            else { SetMetricText(TxtRamPercent, "—"); SetMetricText(TxtRamDetail, "—"); BarRam.Visibility = Visibility.Hidden; TrendRam.Push(null); }
 
             _ = RefreshSharedGpuAsync();
         }
@@ -830,29 +1052,60 @@ namespace OptimizerWpf.Views
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η ανανέωση των δίσκων να γίνεται όταν αλλάζει το ποσοστό,
         // δεν χρειάζεται live gauge") - αραιό timer (20s) + κλήση στην εκκίνηση/αλλαγή δίσκου, ΟΧΙ
         // πλέον σε κάθε 1s tick του γρήγορου timer.
-        private void RefreshDisk()
+        private static (long Total, long Free)? ReadDiskCapacity(string driveName)
         {
-            if (CurrentDrive is not string driveName) return;
             try
             {
                 var drive = new DriveInfo(driveName);
-                var total = drive.TotalSize;
-                var free = drive.TotalFreeSpace;
-                var usedPct = DiskUsedPercent(total, free);
-                if (usedPct.HasValue)
+                return (drive.TotalSize, drive.TotalFreeSpace);
+            }
+            catch { return null; }
+        }
+
+        internal static Task<(long Total, long Free)?> ReadSharedDiskCapacityAsync(string drive, System.Threading.CancellationToken token)
+            => DiskCapacity.ReadAsync((HomeDiskMetadataService.TopologyGeneration, drive), token);
+
+        private async Task RefreshDiskAsync()
+        {
+            if (_diskCapacityReading || _diskTopologyDirty || _unloaded || !IsVisible ||
+                !_diskRefreshTimer.IsEnabled || CurrentDrive is not string driveName) return;
+            _diskCapacityReading = true;
+            var generation = _diskSelectionGeneration;
+            var token = ViewToken;
+            try
+            {
+                var topology = HomeDiskMetadataService.TopologyGeneration;
+                var capacity = await DiskCapacity.ReadAsync((topology, driveName), token);
+                if (topology != HomeDiskMetadataService.TopologyGeneration) return;
+                if (!CanPublishSmartSample(generation, _diskSelectionGeneration,
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled, _diskTopologyDirty, token.IsCancellationRequested)) return;
+                if (capacity is { } sample && DiskUsedPercent(sample.Total, sample.Free) is int usedPct)
                 {
-                    var totalGb = total / 1073741824.0;
-                    var freeGb = free / 1073741824.0;
-                    TxtDiskPercent.Text = $"{usedPct.Value}%";
-                    AnimateBar(BarDisk, usedPct.Value);
+                    var totalGb = sample.Total / 1073741824.0;
+                    var freeGb = sample.Free / 1073741824.0;
+                    TxtDiskPercent.Text = $"{usedPct}%";
+                    AnimateBar(BarDisk, usedPct);
+                    BarDisk.Visibility = Visibility.Visible;
+                    TrendDisk.Push(usedPct);
                     TxtDiskDetail.Text = $"{freeGb:0.0} GB {LanguageService.T("Sys_DrivesFreeOf")} {totalGb:0.0} GB";
                     return;
                 }
+                // Never keep apparently current numbers from an unavailable drive.
+                ResetDiskPresentation();
+                _diskIconNeedsRetry = true;
             }
-            catch { /* drive can become unready (removable media ejected mid-run) */ }
-            // Never keep apparently current numbers from an unavailable drive.
-            ResetDiskPresentation();
-            _diskIconNeedsRetry = true;
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Home disk capacity failed: " + ex.GetType().Name);
+            }
+            finally
+            {
+                _diskCapacityReading = false;
+                if (generation != _diskSelectionGeneration && !_diskTopologyDirty &&
+                    !_unloaded && IsVisible && _diskRefreshTimer.IsEnabled)
+                    _ = RefreshDiskAsync();
+            }
         }
 
         internal static int? DiskUsedPercent(long total, long free) =>
@@ -960,41 +1213,58 @@ namespace OptimizerWpf.Views
         private async void BtnAnalyzeDisk_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (_analysisCts != null) { _analysisCts.Cancel(); return; }
-            RefreshDiskTopologyIfNeeded();
-            if (AnalysisDrive is not string driveName) return;
+            await RefreshDiskTopologyIfNeededAsync();
+            if (_analysisCts != null || _diskTopologyDirty || _unloaded || !IsVisible || AnalysisDrive is not string driveName) return;
             var topology = HomeDiskMetadataService.TopologyGeneration;
 
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisRunningPrefix")}{driveName}{LanguageService.T("Home_DiskAnalysisRunningSuffix")}";
-            using var activity = StatusService.BeginScope($"{LanguageService.T("Home_DiskAnalysisBusyPrefix")}{driveName}...");
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Home_DiskAnalysisBusyPrefix"), StatusService.Part.Literal(driveName), StatusService.Part.Literal("..."));
             DiskBarGrid.ColumnDefinitions.Clear();
             DiskBarGrid.Children.Clear();
             ListDiskLegend.ItemsSource = null;
             BtnAnalyzeDisk.Content = LanguageService.T("Cancel");
             CmbAnalysisDrive.IsEnabled = false;
             _analysisCts = new System.Threading.CancellationTokenSource();
+            BarDiskAnalysisProgress.Visibility = Visibility.Visible;
+            BarDiskAnalysisProgress.IsIndeterminate = true;
 
             DiskAnalysisResult result;
             try { result = await DiskAnalysisService.AnalyzeAsync(driveName, _analysisCts.Token); }
             catch (OperationCanceledException)
             {
-                TxtDiskAnalysisStatus.Text = LanguageService.T("Home_DiskAnalysisPrompt");
+                activity.EndKey("Err_Cancelled");
+                if (!_unloaded) TxtDiskAnalysisStatus.Text = LanguageService.T("Home_DiskAnalysisPrompt");
                 return;
             }
             catch (Exception ex)
             {
-                TxtDiskAnalysisStatus.Text = UserError.Text(ex);
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!_unloaded) TxtDiskAnalysisStatus.Text = UserError.Text(ex);
                 return;
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
                 _analysisCts.Dispose();
                 _analysisCts = null;
+                BarDiskAnalysisProgress.IsIndeterminate = false;
+                BarDiskAnalysisProgress.Visibility = Visibility.Collapsed;
                 BtnAnalyzeDisk.Content = LanguageService.T("Home_Analyze");
                 CmbAnalysisDrive.IsEnabled = true;
             }
 
-            if (_unloaded || topology != HomeDiskMetadataService.TopologyGeneration || AnalysisDrive != driveName) return;
+            if (topology != HomeDiskMetadataService.TopologyGeneration)
+            {
+                activity.EndKey("Sys_DiagnosticIncomplete");
+                return;
+            }
+            var diskOutcome = new List<StatusService.Part> { StatusService.Part.Key("Home_DiskAnalysisTotalPrefix"), StatusService.Part.Literal($"{result.TotalUsedGb:0.0} GB") };
+            if (result.SkippedFolders > 0)
+            {
+                diskOutcome.Add(StatusService.Part.Literal(" "));
+                diskOutcome.Add(StatusService.Part.Format("Disk_Skipped", result.SkippedFolders.ToString()));
+            }
+            activity.EndParts(diskOutcome);
+            if (_unloaded || AnalysisDrive != driveName) return;
             TxtDiskAnalysisStatus.Text = $"{LanguageService.T("Home_DiskAnalysisTotalPrefix")}{result.TotalUsedGb:0.0} GB ({driveName})" +
                 "\n" + LanguageService.T("Disk_OnDisk") +
                 (result.SkippedFolders > 0 ? " " + string.Format(LanguageService.T("Disk_Skipped"), result.SkippedFolders) : "");
@@ -1002,11 +1272,13 @@ namespace OptimizerWpf.Views
             var cats = result.Categories.Where(c => c.SizeGb > 0).OrderByDescending(c => c.SizeGb).ToList();
             if (cats.Count == 0) return;
 
-            var totalGb = Math.Max(0.01, result.TotalUsedGb);
+            var totalGb = DiskAnalysisService.PresentationTotal(result);
+            if (totalGb > result.TotalUsedGb + 0.001)
+                TxtDiskAnalysisStatus.Text += "\n" + LanguageService.T("Sec_Unknown");
             foreach (var cat in cats)
             {
                 var color = CategoryColors.GetValueOrDefault(cat.Name, Color.FromRgb(150, 150, 150));
-                DiskBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.5, cat.SizeGb), GridUnitType.Star) });
+                DiskBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cat.SizeGb, GridUnitType.Star) });
                 var seg = new Border { Background = new SolidColorBrush(color) };
                 Grid.SetColumn(seg, DiskBarGrid.ColumnDefinitions.Count - 1);
                 DiskBarGrid.Children.Add(seg);
@@ -1014,8 +1286,9 @@ namespace OptimizerWpf.Views
 
             ListDiskLegend.ItemsSource = cats.Select(c =>
             {
-                var pct = Math.Round(100.0 * c.SizeGb / totalGb, 1);
+                var pct = Math.Round(DiskAnalysisService.CategoryPercent(c.SizeGb, totalGb), 1);
                 var label = CategoryLabels.GetValueOrDefault(c.Name, c.Name);
+                if (c.Name == "Other") label += " / " + LanguageService.T("Sec_Unknown");
                 return new DiskLegendRow(
                     label,
                     $"{label} - {c.SizeGb:0.0} GB ({pct}%)",
@@ -1026,6 +1299,9 @@ namespace OptimizerWpf.Views
 
         // Port του Show-DiskCategoryDrilldown click routing (Optimizer.ps1 ~18341-18348) - μόνο
         // κατηγορίες με roots (όλες εκτός "Λοιπά") ανοίγουν το δευτερεύον παράθυρο.
+        private void OpenStorageCleanup_Click(object sender, RoutedEventArgs e) =>
+            (Window.GetWindow(this) as MainWindow)?.SelectTab("Health#2");
+
         private void DiskLegendItem_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             if (sender is not System.Windows.Controls.Button { Tag: DiskLegendRow row } || row.Roots.Count == 0) return;
@@ -1054,36 +1330,45 @@ namespace OptimizerWpf.Views
             RenderHealthIssues();
         }
 
-        private async Task RefreshHealthScoreAsync()
+        private async Task RefreshHealthScoreAsync(bool background = false)
         {
             if (_healthBusy) return;
             _healthBusy = true;
+            _lastHealthAttempt = Environment.TickCount64;
+            System.Threading.Interlocked.Exchange(ref _healthRefreshPending, 0);
             var token = ViewToken;
-            try { await RefreshHealthScoreCoreAsync(token); }
+            try { await RefreshHealthScoreCoreAsync(token, background); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception ex) { if (!_unloaded) StatusService.Report(UserError.Text(ex)); }
+            catch (Exception ex) { if (!_unloaded && !background) StatusService.ReportParts(UserError.StatusParts(ex)); else System.Diagnostics.Trace.TraceWarning("Automatic health read: " + ex.GetType().Name); }
             finally { _healthBusy = false; }
         }
 
-        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token)
+        private async Task RefreshHealthScoreCoreAsync(System.Threading.CancellationToken token, bool background)
         {
             TxtHealthLabel.Text = LanguageService.T("Home_Calculating");
-            using var busy = StatusService.BeginScope(LanguageService.T("Home_CalculatingHealthScore"));
+            using var busy = StatusService.BeginKeyScope("Home_CalculatingHealthScore", background);
             // HealthScoreService.Compute() does several WMI queries (Defender status, AV product,
             // restore points) which can take a noticeable moment - runs off the UI thread so the
             // window stays responsive while it's working (see the async-UI rule this project follows).
-            var result = await HealthScoreService.ComputeAsync().WaitAsync(token);
+            var result = await HealthScoreService.ComputeAsync(priority: background ? CorePriority.Background : CorePriority.User).WaitAsync(token);
             if (token.IsCancellationRequested || _unloaded) return;
             if (!HealthScoreService.IsCurrent(result))
             {
+                OnHealthInvalidated();
                 _healthKnown = false;
                 _lastHealthIssues = Array.Empty<HealthIssue>();
                 _lastScoreColor = Brushes.Gray;
                 TxtHealthScore.Text = "—";
+                TxtHealthBreakdown.Text = "";
+                TxtHealthCoverage.Text = "";
+                HealthCoverageBar.Visibility = Visibility.Collapsed;
                 TxtHealthLabel.Text = LanguageService.T("Home_HealthIncomplete");
                 RenderHealthIssues();
                 return;
             }
+            _displayedHealth = result;
+            TxtHealthBreakdown.Text = string.Join(Environment.NewLine, result.Components.Select(c =>
+                LanguageService.T(c.SubjectKey) + ": " + (c.Points?.ToString() ?? "—") + "/" + c.Maximum));
             _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();
@@ -1094,11 +1379,14 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
+            var coverage = result.Components.Count(c => c.Points.HasValue);
+            TxtHealthCoverage.Text = result.Components.Count == 0 ? "" : $"{coverage}/{result.Components.Count}" + (result.IsComplete ? "" : " · " + result.EvidenceRange);
+            HealthCoverageBar.Value = result.Components.Count == 0 ? 0 : 100.0 * coverage / result.Components.Count;
+            HealthCoverageBar.Visibility = result.Components.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            HealthCoverageBar.ToolTip = TxtHealthCoverage.Text;
             var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
-                ? new SolidColorBrush(Color.FromRgb(90, 200, 120))
-                : result.Score >= 50
-                    ? new SolidColorBrush(Color.FromRgb(230, 170, 60))
-                    : new SolidColorBrush(Color.FromRgb(220, 80, 80));
+                ? GoodScoreBrush
+                : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;
 
             TxtHealthScore.Foreground = scoreColor;
             TxtHealthLabel.Foreground = scoreColor;
@@ -1113,12 +1401,229 @@ namespace OptimizerWpf.Views
 
     // Bindable row for the ItemsControl in HomeView.xaml (Title + the dot color, matching the
     // score-colored dot per issue that Optimizer.ps1 draws next to each issue label).
-    public record HealthIssueRow(string Title, Brush DotColor);
+    public record HealthIssueRow(string Title, Brush DotColor)
+    {
+        // Snapshot, never a mutable Freezable shared with a realized visual.
+        public Brush DotColor { get; init; } = FrozenBrushSnapshot(DotColor);
+
+        internal static Brush FrozenBrushSnapshot(Brush brush)
+        {
+            if (brush.IsFrozen) return brush;
+            var snapshot = brush.CloneCurrentValue();
+            snapshot.Freeze();
+            return snapshot;
+        }
+    }
 
     // Bindable row for the Disk Analysis legend (WrapPanel below the single segmented bar).
     public record DiskLegendRow(string CategoryLabel, string LegendText, Brush BarColor, IReadOnlyList<string> Roots)
     {
         public IReadOnlyList<string> ExcludedRoots { get; init; } = Array.Empty<string>();
+    }
+
+    // Presentation-only severity from the readings already shown on the card.
+    // These are advisory display thresholds, not device-specific safety limits.
+    // Bounded presentation history, fed by the existing metric refreshes only.
+    // Unknown samples are gaps, never zeroes; no timer, sensor or persistence.
+    internal sealed class HardwareUsageHistory
+    {
+        internal const int Capacity = 24;
+        private readonly Queue<int?> _samples = new();
+        internal int Count => _samples.Count;
+        internal IEnumerable<int?> Samples => _samples;
+        internal static int? Normalize(int? value) => value is >= 0 and <= 100 ? value : null;
+        internal void Push(int? value, bool temperature = false, bool eventRate = false)
+        {
+            if (_samples.Count == Capacity) _samples.Dequeue();
+            _samples.Enqueue(eventRate ? NormalizeEventRate(value) : temperature ? NormalizeTemperature(value) : Normalize(value));
+        }
+        internal static int? NormalizeEventRate(int? value) => value is > 0 ? value : null;
+        internal double EventRateMaximum => Math.Max(60d, Math.Ceiling(_samples.Select(value => (double)(value ?? 0)).DefaultIfEmpty(0d).Max() / 30d) * 30d);
+        internal static int? NormalizeTemperature(int? value) => value.HasValue && SensorService.IsValidTemperature(value.Value) ? value : null;
+        internal void Clear() => _samples.Clear();
+    }
+
+    public sealed class HardwareSparkline : FrameworkElement
+    {
+        private readonly HardwareUsageHistory _history = new();
+        internal int SampleCount => _history.Count;
+
+        public static readonly DependencyProperty IsTemperatureProperty =
+            DependencyProperty.Register(nameof(IsTemperature), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, _) => ((HardwareSparkline)d).Clear()));
+
+        public bool IsTemperature
+        {
+            get => (bool)GetValue(IsTemperatureProperty);
+            set => SetValue(IsTemperatureProperty, value);
+        }
+
+        public static readonly DependencyProperty IsEventRateProperty =
+            DependencyProperty.Register(nameof(IsEventRate), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, _) => ((HardwareSparkline)d).Clear()));
+
+        public bool IsEventRate
+        {
+            get => (bool)GetValue(IsEventRateProperty);
+            set => SetValue(IsEventRateProperty, value);
+        }
+
+        internal double ScaleMaximum => IsEventRate ? _history.EventRateMaximum : IsTemperature ? 150d : 100d;
+
+        public static readonly DependencyProperty ShowAreaProperty =
+            DependencyProperty.Register(nameof(ShowArea), typeof(bool), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+        public bool ShowArea
+        {
+            get => (bool)GetValue(ShowAreaProperty);
+            set => SetValue(ShowAreaProperty, value);
+        }
+
+        public static readonly DependencyProperty ThermalDeviceProperty =
+            DependencyProperty.Register(nameof(ThermalDevice), typeof(string), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+        public string ThermalDevice
+        {
+            get => (string)GetValue(ThermalDeviceProperty);
+            set => SetValue(ThermalDeviceProperty, value);
+        }
+
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+            => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
+
+        public static readonly DependencyProperty LineBrushProperty =
+            DependencyProperty.Register(nameof(LineBrush), typeof(Brush), typeof(HardwareSparkline),
+                new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public Brush LineBrush
+        {
+            get => (Brush)GetValue(LineBrushProperty);
+            set => SetValue(LineBrushProperty, value);
+        }
+
+        internal void Push(int? value)
+        {
+            if (!IsVisible) return;
+            _history.Push(value, IsTemperature, IsEventRate);
+            InvalidateVisual();
+        }
+
+        internal void Clear()
+        {
+            if (_history.Count == 0) return;
+            _history.Clear();
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if (ActualWidth <= 4 || ActualHeight <= 4 || LineBrush == null) return;
+            bool contrast = SystemParameters.HighContrast;
+            Brush ink = contrast ? SystemColors.WindowTextBrush : LineBrush;
+            var pen = new Pen(ink, 1.7);
+            var baseline = new Pen(ink, contrast ? 1 : .6);
+            double bottom = ActualHeight - 2;
+            double maximum = ScaleMaximum;
+            double Y(double value) => 2 + (ActualHeight - 4) * (1 - Math.Clamp(value / maximum, 0, 1));
+            void Guide(double value, DashStyle style, double opacity)
+            {
+                var guide = new Pen(ink, 1) { DashStyle = style };
+                dc.PushOpacity(contrast ? 1 : opacity);
+                dc.DrawLine(guide, new Point(2, Y(value)), new Point(ActualWidth - 2, Y(value)));
+                dc.Pop();
+            }
+
+            dc.PushOpacity(contrast ? 1 : .18);
+            dc.DrawLine(baseline, new Point(2, bottom), new Point(ActualWidth - 2, bottom));
+            dc.Pop();
+            if (IsTemperature && HardwareCardSeverityConverter.ThermalThresholds(ThermalDevice) is { } limits)
+            {
+                // Same advisory thresholds as the card badge, distinct line
+                // patterns rather than relying on red/green discrimination.
+                Guide(limits.Warning, DashStyles.Dot, .37);
+                Guide(limits.Critical, DashStyles.Dash, .58);
+            }
+            else if (ShowArea && !IsEventRate && !IsTemperature)
+                Guide(50, DashStyles.Dot, .2);
+
+            var run = new List<Point>(HardwareUsageHistory.Capacity);
+            void PaintRun()
+            {
+                if (run.Count == 0) return;
+                if (ShowArea && !contrast && run.Count > 1)
+                {
+                    var fill = new StreamGeometry();
+                    using (var ctx = fill.Open())
+                    {
+                        ctx.BeginFigure(new Point(run[0].X, bottom), true, true);
+                        ctx.PolyLineTo(run, true, false);
+                        ctx.LineTo(new Point(run[^1].X, bottom), true, false);
+                    }
+                    fill.Freeze();
+                    dc.PushOpacity(.13);
+                    dc.DrawGeometry(ink, null, fill);
+                    dc.Pop();
+                }
+                if (run.Count == 1) dc.DrawEllipse(ink, null, run[0], 1.5, 1.5);
+                else for (int j = 1; j < run.Count; j++) dc.DrawLine(pen, run[j - 1], run[j]);
+                run.Clear();
+            }
+            int index = HardwareUsageHistory.Capacity - _history.Count;
+            Point? latest = null;
+            foreach (var sample in _history.Samples)
+            {
+                if (sample is int value)
+                {
+                    latest = new Point(2 + (ActualWidth - 4) * index / (HardwareUsageHistory.Capacity - 1), Y(value));
+                    run.Add(latest.Value);
+                }
+                else
+                {
+                    PaintRun();
+                    latest = null; // missing newest sample never receives a current-reading marker
+                }
+                index++;
+            }
+            PaintRun();
+            if (ShowArea && latest is Point point)
+                dc.DrawEllipse(ink, null, point, 2, 2);
+        }
+    }
+
+    public sealed class HardwareCardSeverityConverter : System.Windows.Data.IMultiValueConverter
+    {
+        private static int? Read(object? value, string suffix)
+        {
+            if (value is not string text || !text.EndsWith(suffix, StringComparison.Ordinal)) return null;
+            return int.TryParse(text[..^suffix.Length], out var number) ? number : null;
+        }
+
+        internal static (int Warning, int Critical)? ThermalThresholds(string device) => device switch
+        {
+            "CPU" => (70, 85), "GPU" => (75, 85),
+            "RAM" => (60, 75), "Disk" => (50, 60), _ => null
+        };
+
+        internal static string Severity(string device, int? temperature, int? usage)
+        {
+            var (warm, hot) = ThermalThresholds(device) ?? (int.MaxValue, int.MaxValue);
+            var validTemperature = temperature.HasValue && SensorService.IsValidTemperature(temperature.Value);
+            var validUsage = usage is >= 0 and <= 100;
+            var capacity = device is "RAM" or "Disk";
+            if ((validTemperature && temperature >= hot) || (capacity && validUsage && usage >= 95)) return "Critical";
+            if ((validTemperature && temperature >= warm) || (capacity && validUsage && usage >= 85)) return "Warning";
+            return "Neutral";
+        }
+
+        public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => Severity(parameter as string ?? "", values.Length > 0 ? Read(values[0], "°C") : null,
+                values.Length > 1 ? Read(values[1], "%") : null);
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture)
+            => throw new NotSupportedException();
     }
 
     internal static class NativeMethods
@@ -1155,12 +1660,14 @@ namespace OptimizerWpf.Views
         {
             Label = item.Label;
             Detail = item.Detail;
-            Dot = new System.Windows.Media.SolidColorBrush(item.Level switch
+            var dot = new System.Windows.Media.SolidColorBrush(item.Level switch
             {
                 SecurityLevel.Good => System.Windows.Media.Color.FromRgb(0x4C, 0xAF, 0x50),
                 SecurityLevel.Warning => System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B),
                 _ => System.Windows.Media.Color.FromRgb(0x9E, 0x9E, 0x9E),
             });
+            dot.Freeze();
+            Dot = dot;
         }
         public string Label { get; }
         public string Detail { get; }

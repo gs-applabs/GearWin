@@ -74,8 +74,16 @@ namespace OptimizerWpf.Views
             _gpuSubscription = null;
             _sensorSubscription?.Dispose();
             _sensorSubscription = null;
-            if (_currentGamePid != -1) GameOverlayService.Stop();
+            if (_currentGamePid != -1) GameOverlayService.RequestTarget(null);
             _currentGamePid = -1;
+            ClearPresentHistory();
+        }
+
+        private void ClearPresentHistory()
+        {
+            TrendPresentRate.Clear();
+            TxtPresentScale.Text = "0–60/s";
+            TxtFps.Text = "--";
         }
 
         private async System.Threading.Tasks.Task RefreshGpuAsync()
@@ -94,7 +102,7 @@ namespace OptimizerWpf.Views
 
         private bool _networkCheckInFlight;
 
-        private async void Refresh()
+        private void Refresh()
         {
             if (_closed || !IsVisible) return;
             int visibilityGeneration = _visibilityGeneration;
@@ -104,6 +112,13 @@ namespace OptimizerWpf.Views
             if (NativeMethods.GlobalMemoryStatusEx(out var mem) && mem.ullTotalPhys > 0)
                 TxtRam.Text = $"{mem.dwMemoryLoad}%";
 
+            // Network checks must not postpone overlay polling.
+            _ = RefreshNetworkAsync(visibilityGeneration);
+            RefreshGameOverlay();
+        }
+
+        private async System.Threading.Tasks.Task RefreshNetworkAsync(int visibilityGeneration)
+        {
             // 6.9.1: ποτέ επικαλυπτόμενα pings (αργό δίκτυο) και καμία εξαίρεση από async void (θα έφτανε στον global handler κάθε tick)
             if (!_networkCheckInFlight && (_lastNetworkCheck == 0 || Environment.TickCount64 - _lastNetworkCheck >= 20000))
             {
@@ -122,7 +137,6 @@ namespace OptimizerWpf.Views
                 finally { _networkCheckInFlight = false; }
             }
 
-            if (!_closed && IsVisible && visibilityGeneration == _visibilityGeneration) RefreshGameOverlay();
         }
 
         // ΝΕΟ - ρητό αίτημα χρήστη: "κάνε πάλι ως widget το FPS/in-game overlay που θα επεκτείνει το
@@ -152,7 +166,8 @@ namespace OptimizerWpf.Views
             if (_currentGamePid != game.Value.Pid)
             {
                 ++_overlayGeneration;
-                TxtGpu.Text = TxtGpuVoltage.Text = TxtFps.Text = "--";
+                TxtGpu.Text = TxtGpuVoltage.Text = "--";
+                ClearPresentHistory();
             }
             _gpuSubscription ??= SharedTelemetryService.SubscribeGpu();
             _sensorSubscription ??= SensorService.Subscribe();
@@ -163,10 +178,12 @@ namespace OptimizerWpf.Views
             {
                 _currentGamePid = game.Value.Pid;
                 _lastOverlayAttempt = Environment.TickCount64;
-                GameOverlayService.Start(game.Value.Pid);
+                GameOverlayService.RequestTarget(game.Value.Pid);
             }
-            var fps = GameOverlayService.SampleFps();
+            var fps = GameOverlayService.SampleFps(game.Value.Pid);
             TxtFps.Text = fps?.ToString() ?? "--";
+            TrendPresentRate.Push(fps);
+            TxtPresentScale.Text = $"0–{TrendPresentRate.ScaleMaximum:0}/s";
         }
 
         // ΝΕΟ - ρητό αίτημα χρήστη: "πρόσθεσε και το voltage της GPU" - SensorService.GetGpuVoltageVolts
@@ -205,8 +222,12 @@ namespace OptimizerWpf.Views
         // προεπιλεγμένη γωνία) στην επόμενη εκκίνηση της εφαρμογής.
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            AppSettingsService.Current.DesktopWidgetX = Left;
-            AppSettingsService.Current.DesktopWidgetY = Top;
+            // An unshown window reports NaN; never poison JSON settings.
+            if (double.IsFinite(Left) && double.IsFinite(Top))
+            {
+                AppSettingsService.Current.DesktopWidgetX = Left;
+                AppSettingsService.Current.DesktopWidgetY = Top;
+            }
             AppSettingsService.Save();
             _closed = true;
             _timer.Stop();

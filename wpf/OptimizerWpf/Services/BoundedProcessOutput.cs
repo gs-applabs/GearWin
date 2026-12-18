@@ -36,7 +36,10 @@ internal static class BoundedProcessOutput
 
     // Every launch without pipes is observed to its exit. Null means it did not start.
     // No deadline and no termination: these clients may be changing the system.
-    internal static async Task<int?> RunForExitAsync(ProcessStartInfo start)
+    internal static Task<int?> RunForExitAsync(ProcessStartInfo start) =>
+        Task.Run(() => RunForExitCoreAsync(start));
+
+    private static async Task<int?> RunForExitCoreAsync(ProcessStartInfo start)
     {
         try
         {
@@ -60,7 +63,10 @@ internal static class BoundedProcessOutput
     internal static bool MutationExitAccepted(int exitCode, (string Text, bool Exceeded) stderr) =>
         exitCode == 0 && !stderr.Exceeded && string.IsNullOrWhiteSpace(stderr.Text);
 
-    internal static async Task<bool> RunPowerShellMutationAsync(string command)
+    internal static Task<bool> RunPowerShellMutationAsync(string command) =>
+        Task.Run(() => RunPowerShellMutationCoreAsync(command));
+
+    private static async Task<bool> RunPowerShellMutationCoreAsync(string command)
     {
         try
         {

@@ -47,6 +47,36 @@ public class AutoGameProfileJournalTests
         Assert.False((plan with { DxAfter = new("string", "Other=other;VRROptimizeEnable=1;") }).IsValid);
     }
 
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(2, true, true)]
+    public void NewJournalOnlyRestoresDurablyAdmittedMembers(int prefix, bool mode, bool dx)
+    {
+        var data = new GameProfileData();
+        data.GlobalTweaks["GameMode"] = true;
+        data.GlobalTweaks["VrrOptimize"] = true;
+        var legacy = AutoGameProfileJournal.BuildPlan(Exe, data, Missing, Missing)!;
+        Assert.True(legacy.ModeAdmitted && legacy.DxAdmitted);
+        var plan = legacy with { Attempted = prefix };
+        Assert.True(plan.IsValid);
+        Assert.Equal(mode, plan.ModeAdmitted);
+        Assert.Equal(dx, plan.DxAdmitted);
+        Assert.False((plan with { Attempted = -1 }).IsValid);
+        Assert.False((plan with { Attempted = 3 }).IsValid);
+    }
+
+    [Fact]
+    public void SingleDirectXMemberHasOneCheckpoint()
+    {
+        var data = new GameProfileData();
+        data.GlobalTweaks["VrrOptimize"] = true;
+        var plan = AutoGameProfileJournal.BuildPlan(Exe, data, Missing, Missing)!;
+        Assert.False((plan with { Attempted = 0 }).DxAdmitted);
+        Assert.True((plan with { Attempted = 1 }).DxAdmitted);
+        Assert.False((plan with { Attempted = 2 }).IsValid);
+    }
+
     [Fact]
     public void RestoreRefusesExternalChanges()
     {
@@ -55,6 +85,29 @@ public class AutoGameProfileJournalTests
         Assert.True(AutoGameProfileJournal.CanRestoreValue(original, original, applied));
         Assert.True(AutoGameProfileJournal.CanRestoreValue(applied, original, applied));
         Assert.False(AutoGameProfileJournal.CanRestoreValue(new("dword", "0"), original, applied));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AdmittedRecoveryAttemptsBothMembersAndRetainsParentOnFailure(bool failDx)
+    {
+        var attempted = new System.Collections.Generic.List<string>();
+        bool completed = false;
+        void Restore(string name, bool fail)
+        {
+            attempted.Add(name);
+            if (fail) throw new System.IO.IOException("Injected member failure");
+        }
+        Assert.Throws<AggregateException>(() => AutoGameProfileJournal.RestoreAdmittedMembers(
+            () => Restore("mode", !failDx), () => Restore("dx", failDx), () => completed = true));
+        Assert.Equal(new[] { "dx", "mode" }, attempted);
+        Assert.False(completed);
+        attempted.Clear();
+        AutoGameProfileJournal.RestoreAdmittedMembers(
+            () => Restore("mode", false), () => Restore("dx", false), () => completed = true);
+        Assert.Equal(new[] { "dx", "mode" }, attempted);
+        Assert.True(completed);
     }
 
     [Fact]
@@ -141,4 +194,30 @@ public class AutoGameProfileJournalTests
     [InlineData("a", null, 2, 0)]
     public void ForegroundMustBeStableForTwoTicks(string? previous, string? current, int count, int expected) =>
         Assert.Equal(expected, AutoGamingModeService.NextStableTicks(previous, current, count));
+
+    [Theory]
+    [InlineData(1L, 1L, true, 5L, 5L, true)]
+    [InlineData(1L, 2L, true, 5L, 5L, false)]
+    [InlineData(1L, 1L, false, 5L, 5L, false)]
+    [InlineData(1L, 1L, true, 5L, 6L, false)]
+    public void DelayedAutoGamingReadCannotCrossDisableOrManualHandoff(long captured, long current,
+        bool enabled, long epoch, long currentEpoch, bool expected) =>
+        Assert.Equal(expected, AutoGamingModeService.IsCurrentProbe(captured, current, enabled, epoch, currentEpoch));
+
+    [Fact]
+    public void AutoGamingReadsDoNotHoldThreadAffineMutationLeaseAcrossAwait()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Services"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "AutoGamingModeService.cs"));
+        Assert.Contains("if (_tickInFlight || _timer == null) return;", source);
+        Assert.Contains("finally { _tickInFlight = false; }", source);
+        var read = source.IndexOf("await Task.Run(() => GameProfileService.Load(path))", StringComparison.Ordinal);
+        var lease = source.IndexOf("using var applyLease", StringComparison.Ordinal);
+        var confirm = source.IndexOf("var confirmed = ForegroundGame();", StringComparison.Ordinal);
+        Assert.True(read >= 0 && read < lease && lease < confirm);
+        Assert.Contains("if (!CanContinue(generation, manualEpoch)) return;", source[read..lease]);
+        Assert.DoesNotContain("await ", source[lease..source.IndexOf("catch (Exception ex)", lease, StringComparison.Ordinal)]);
+    }
+
 }

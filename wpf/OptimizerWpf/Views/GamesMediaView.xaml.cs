@@ -13,24 +13,255 @@ using OptimizerWpf.Services;
 namespace OptimizerWpf.Views
 {
     // Γραμμή λίστας παιχνιδιών (έτοιμη για binding).
-    public class GameRowVm
+    public sealed record GameContentAction(string Kind, string Label, GameEntry Entry);
+    public sealed record WorkshopRowVm(GameEntry Entry, string Id, string Summary, string OpenLabel);
+    public sealed record RegisteredModRow(string Package, string Details, string Status);
+    public sealed record ProviderHubRow(string Provider, string Label, bool Available, string Hint);
+    public sealed record DlcDepotRowVm(GameEntry Entry, string AppId, string Summary, string OpenLabel);
+
+    public sealed record GameDetailRow(string Label, string Value);
+
+    public class GameRowVm : System.ComponentModel.INotifyPropertyChanged
     {
-        public GameRowVm(GameEntry entry)
+        public GameRowVm(GameEntry entry, bool favorite = false)
         {
             Entry = entry;
+            IsFavorite = favorite;
             var size = entry.SizeBytes > 0 ? QuickCleanService.FormatSize(entry.SizeBytes) : "";
             var played = entry.LastPlayed is DateTime d
                 ? string.Format(LanguageService.T("Games_LastPlayed"), d.ToString("d"))
-                : (entry.Launcher == "Steam" ? LanguageService.T("Games_NeverPlayed") : "");
+                : "";
             Details = string.Join("  ·  ", new[] { size, played, entry.InstallDir }.Where(s => !string.IsNullOrEmpty(s)));
+            DlcPage.Reset(entry.Metadata?.DlcDepots, item => new DlcDepotRowVm(Entry, item.AppId,
+                $"Depot {item.DepotId} · {Size(item.Bytes)} · Manifest {item.ManifestId ?? Unknown}", GameContentCatalog.T("DlcPage")));
+            WorkshopPage.Reset(entry.WorkshopItems, item => new WorkshopRowVm(Entry, item.Id,
+                string.Join(" · ", new[] { Size(item.Bytes), item.ManifestId ?? Unknown, item.Updated?.ToString("g") ?? Unknown }), GameContentCatalog.T("ModPage")));
         }
 
         public GameEntry Entry { get; }
+        public string ProviderChoice => $"{Entry.Launcher} · {Entry.Id} · {Entry.InstallDir}";
+        public string InstallLabel => GameContentCatalog.Detail(15);
+        public bool CanRequestInstall => GameLibraryService.SteamInstallTarget(Entry) != null;
+        public string ProviderLibraryLabel => Entry.Launcher switch
+        {
+            "Epic" => GameContentCatalog.Detail(16),
+            "Xbox" => GameContentCatalog.T("StoreLibrary"),
+            _ => GameContentCatalog.F("OpenLauncher", Entry.Launcher)
+        };
+        public bool CanOpenProviderLibrary => GameLibraryService.ProviderLibraryTarget(Entry) != null;
+        public IReadOnlyList<GameContentAction> ContentActions
+        {
+            get
+            {
+                var labels = new (string Kind, string Label)[]
+                {
+                    ("library", GameContentCatalog.T("SteamLibrary")),
+                    ("downloads", GameContentCatalog.T("SteamDownloads")),
+                    ("dlc", GameContentCatalog.T("DlcCatalog")),
+                    ("mods", "Steam Workshop"),
+                    ("dlc-help", GameContentCatalog.T("DlcHelp")),
+                    ("store-updates", GameContentCatalog.T("StoreUpdates")),
+                    ("provider-dlc-help", GameContentCatalog.T("AddonsHelp")),
+                    ("provider-install-help", Entry.Launcher == "GOG" ? (GameContentCatalog.T("GogLibrary")) : (GameContentCatalog.T("InstallHelp"))),
+                    ("provider-remove-help", GameContentCatalog.T("RemoveHelp")),
+                    ("help", GameContentCatalog.T("ProviderHelp"))
+                };
+                return labels.Where(a => GameLibraryService.ContentManagementTarget(Entry, a.Kind) != null)
+                    .Select(a => new GameContentAction(a.Kind, a.Label, Entry)).ToArray();
+            }
+        }
+        public bool HasContentActions => ContentActions.Count > 0;
+        public string ContentActionsTitle => GameContentCatalog.T("ContentTitle");
+        public string ContentActionsHint => GameContentCatalog.T("ContentHint");
+        public string ModHostLabel => GameContentCatalog.T("ModHostLabel");
+        public string ModHostHint => GameContentCatalog.T("ModHostHint");
+        public string ModRegistryTitle => GameContentCatalog.T("RegistryTitle");
+        public string ModRegistryButton => GameContentCatalog.T("RegistryButton");
+        public string ModRegistryHint => GameContentCatalog.T("RegistryHint");
+        public GameDetailPage<RegisteredModRow> RegistryPage { get; } = new();
+        public GameDetailPage<string> PreviewPage { get; } = new();
+        public GameDetailPage<DlcDepotRowVm> DlcPage { get; } = new();
+        public GameDetailPage<WorkshopRowVm> WorkshopPage { get; } = new();
+        private string _registrySummary = "";
+        private bool _registryBusy;
+        public IReadOnlyList<RegisteredModRow> RegisteredMods => RegistryPage.Rows;
+        public string RegistrySummary => _registrySummary;
+        public Visibility RegistryProgress => _registryBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetRegistryState(bool busy, string? summary = null, bool clear = false)
+        {
+            _registryBusy = busy;
+            if (summary != null) _registrySummary = summary;
+            if (clear) RegistryPage.Clear();
+            PropertyChanged?.Invoke(this, new(nameof(RegistryProgress)));
+            PropertyChanged?.Invoke(this, new(nameof(RegistrySummary)));
+            PropertyChanged?.Invoke(this, new(nameof(RegisteredMods)));
+        }
+        internal void SetRegistryResult(ModRegistryCatalog.Result result)
+        {
+            RegistryPage.Reset(result.Rows, x => new RegisteredModRow(x.Package,
+                $"{x.Files:N0} · {Size(x.Bytes)} · {x.ReceiptId}" + (x.DeclaredVersion is { } v
+                    ? $" · {(GameContentCatalog.T("DeclaredVersion"))}: {v.PackageId} {v.Version}" : ""),
+                x.Duplicate ? (GameContentCatalog.T("Collision"))
+                    : (GameContentCatalog.T("Unverified"))));
+            string partial = result.Partial ? (" · " + GameContentCatalog.T("Partial")) : "";
+            SetRegistryState(false, GameContentCatalog.F("RegistrySummary", result.Rows.Count, result.Rows.Count(x => x.Duplicate), result.Rejected, result.OtherGame) + partial);
+        }
+        public string ModPreviewLabel => GameContentCatalog.T("PreviewLabel");
+        public string ModPreviewHint => GameContentCatalog.T("PreviewHint");
+        private string _modPreview = "";
+        private bool _modPreviewBusy;
+        public string ModPreview => _modPreview;
+        public Visibility ModPreviewProgress => _modPreviewBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetModPreview(bool busy, string? text = null)
+        {
+            _modPreviewBusy = busy;
+            if (text != null) _modPreview = text;
+            if (busy) PreviewPage.Clear();
+            PropertyChanged?.Invoke(this, new(nameof(ModPreview)));
+            PropertyChanged?.Invoke(this, new(nameof(ModPreviewProgress)));
+        }
+        internal void SetModPreviewResult(ModPackagePreflight.Result result)
+        {
+            var summary = GameContentCatalog.F("PreviewSummary", result.Files.Count, Size(result.Bytes), result.Conflicts, result.Blocked);
+            PreviewPage.Reset(result.Files, file =>
+            {
+                string state = file.State switch
+                {
+                    ModPackagePreflight.TargetState.New => GameContentCatalog.T("New"),
+                    ModPackagePreflight.TargetState.ExistingFile => GameContentCatalog.T("Existing"),
+                    _ => GameContentCatalog.T("Blocked")
+                };
+                return $"[{state}] {file.RelativePath}";
+            });
+            SetModPreview(false, summary);
+        }
+        public bool ShowDlcInventory => Entry.Launcher == "Steam";
+        public string DlcTitle => GameContentCatalog.T("DlcTitle");
+        public string DlcSummary
+        {
+            get
+            {
+                if (Entry.Metadata?.DlcDepots is not { } rows)
+                    return GameContentCatalog.T("DlcUnavailable");
+                var count = rows.Select(x => x.AppId).Distinct(StringComparer.Ordinal).Count();
+                return GameContentCatalog.F("DlcSummary", count, rows.Count);
+            }
+        }
+        public IReadOnlyList<DlcDepotRowVm> DlcRows => DlcPage.Rows;
+        public bool ShowWorkshopInventory => Entry.Launcher == "Steam";
+        public string WorkshopTitle => GameContentCatalog.T("WorkshopTitle");
+        public string WorkshopSummary
+        {
+            get
+            {
+                if (Entry.WorkshopItems is not { } items)
+                    return GameContentCatalog.T("WorkshopUnavailable");
+                return GameContentCatalog.F("WorkshopSummary", items.Count);
+            }
+        }
+        public IReadOnlyList<WorkshopRowVm> WorkshopRows => WorkshopPage.Rows;
         public string Details { get; }
+        public string ToolsTitle => GameContentCatalog.Detail(0);
+        public string MeasureLabel => GameContentCatalog.Detail(7);
+        private static string Unknown => LanguageService.T("Sys_NotAvailable");
+        private static string Size(long? bytes) => bytes is >= 0 ? QuickCleanService.FormatSize(bytes.Value) : Unknown;
+        public IReadOnlyList<GameDetailRow> MetadataRows
+        {
+            get
+            {
+                var m = Entry.Metadata;
+                var rows = new List<GameDetailRow>
+                {
+                    new(GameContentCatalog.Detail(11), Size(Entry.SizeBytes > 0 ? Entry.SizeBytes : null)),
+                    new(LanguageService.T("Opt_CurrentVersion").Trim().TrimEnd(':'), m?.Version ?? Unknown),
+                    new(GameContentCatalog.Detail(1), m?.BuildId ?? Unknown),
+                    new(GameContentCatalog.Detail(2), m?.TargetBuildId ?? Unknown),
+                    new(GameContentCatalog.Detail(12), m?.UpdateKnown == true ? LanguageService.T("Games_UpdatePending") :
+                        m?.UpdateKnown == false ? GameContentCatalog.Detail(10) : Unknown),
+                    new(GameContentCatalog.Detail(3), Size(m?.DownloadBytes)),
+                    new(GameContentCatalog.Detail(4), Size(m?.DownloadedBytes)),
+                    new(GameContentCatalog.Detail(5), m?.InstalledDepots?.ToString("N0") ?? Unknown),
+                    new(GameContentCatalog.Detail(13), m?.PlaytimeMinutes is long minutes ? $"{minutes / 60.0:0.#} h" : Unknown),
+                    new(GameContentCatalog.Detail(14), m?.DlcDepotAppIds ?? Unknown),
+                    new(LanguageService.T("Games_Folder"), string.IsNullOrWhiteSpace(Entry.InstallDir) ? Unknown : Entry.InstallDir),
+                    new(GameContentCatalog.Detail(6), m?.Source ?? Unknown)
+                };
+                if (m?.LastUpdated is DateTime updated)
+                    rows.Add(new(string.Format(LanguageService.T("Home_UpdatedAt"), "").Trim().TrimEnd(':'), updated.ToString("g")));
+                if (Entry.LastPlayed is DateTime played)
+                    rows.Add(new(string.Format(LanguageService.T("Games_LastPlayed"), "").Trim().TrimEnd(':'), played.ToString("g")));
+                return rows;
+            }
+        }
+        public Visibility DownloadVisibility => Entry.Metadata is { DownloadBytes: > 0, DownloadedBytes: >= 0 } m &&
+            m.DownloadedBytes <= m.DownloadBytes ? Visibility.Visible : Visibility.Collapsed;
+        public double DownloadPercent => DownloadVisibility == Visibility.Visible
+            ? 100.0 * Entry.Metadata!.DownloadedBytes!.Value / Entry.Metadata.DownloadBytes!.Value : 0;
+        public string DownloadPercentText => $"{DownloadPercent:0.#}%";
+        private string _inventorySummary = "";
+        private bool _inventoryBusy;
+        public string InventorySummary => _inventorySummary;
+        public Visibility InventoryProgress => _inventoryBusy ? Visibility.Visible : Visibility.Collapsed;
+        internal void SetInventoryState(bool busy, string? summary = null)
+        {
+            _inventoryBusy = busy;
+            if (summary != null) _inventorySummary = summary;
+            PropertyChanged?.Invoke(this, new(nameof(InventorySummary)));
+            PropertyChanged?.Invoke(this, new(nameof(InventoryProgress)));
+        }
+        internal void SetInventoryResult(GameLibraryService.GameInventory result)
+        {
+            var prefix = result.Complete ? "" : "≥ ";
+            SetInventoryState(false, $"{LanguageService.T("Drill_Files")}: {prefix}{result.Files:N0} · {GameContentCatalog.Detail(8)}: {prefix}{Size(result.Bytes)}" +
+                (result.Complete ? "" : " · " + GameContentCatalog.Detail(9)));
+        }
+        public bool IsFavorite { get; }
+        public string CoverActionLabel => LanguageService.T("Games_Cover");
+        public bool HasCustomCover => GameLibraryService.FavoriteKey(Entry) is string key &&
+            AppSettingsService.Current.GameCoverPaths?.ContainsKey(key) == true;
+        public bool CanFavorite => GameLibraryService.FavoriteKey(Entry) != null;
+        private ImageSource? _cover;
+        public ImageSource? Cover
+        {
+            get => _cover;
+            set
+            {
+                _cover = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Cover)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public bool UpdatePending => Entry.UpdatePending;
         public bool CanLaunch => !string.IsNullOrEmpty(Entry.LaunchTarget);
-        public bool CanVerify => Entry.VerifyTarget != null;
-        public bool CanUninstall => Entry.UninstallTarget != null;
+        public bool CanVerify => GameLibraryService.SteamRecordedAction(Entry, "verify") != null;
+        public bool CanUninstall => GameLibraryService.SteamRecordedAction(Entry, "uninstall") != null;
+    }
+
+    public sealed class GameProviderGroupVm : System.ComponentModel.INotifyPropertyChanged
+    {
+        public IReadOnlyList<GameRowVm> Choices { get; }
+        public Visibility ProviderVisibility => Choices.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        private GameRowVm _selected;
+        public GameRowVm Selected
+        {
+            get => _selected;
+            set
+            {
+                if (value == null || !Choices.Contains(value) || ReferenceEquals(value, _selected)) return;
+                _selected.Cover = null;
+                _selected = value;
+                PropertyChanged?.Invoke(this, new(nameof(Selected)));
+                SelectionChanged?.Invoke(this);
+            }
+        }
+        internal event Action<GameProviderGroupVm>? SelectionChanged;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public GameProviderGroupVm(IReadOnlyList<GameRowVm> choices, GameEntry? preferred = null)
+        {
+            Choices = choices;
+            _selected = choices.FirstOrDefault(c => preferred != null && c.Entry.Launcher == preferred.Launcher &&
+                c.Entry.Id == preferred.Id && string.Equals(c.Entry.InstallDir, preferred.InstallDir, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+        }
     }
 
     public class CodecRowVm
@@ -74,9 +305,15 @@ namespace OptimizerWpf.Views
         // ── Παιχνίδια ──────────────────────────────────────────────────────────────────────
 
         // Στατικό cache: η αλλαγή καρτέλας δημιουργεί νέο GamesMediaView - δεν ξανασαρώνουμε τους δίσκους κάθε φορά.
-        private static IReadOnlyList<GameEntry>? s_gamesCache;
+        private static GameLibraryService.LibraryScan? s_gamesCache;
         private IReadOnlyList<GameEntry> _allGames = Array.Empty<GameEntry>();
+        private IReadOnlyList<string> _incompleteProviders = Array.Empty<string>();
         private bool _gamesLoading = true;
+        private int _libraryPage;
+        private IReadOnlyList<GameProviderGroupVm> _visibleGroups = Array.Empty<GameProviderGroupVm>();
+        private CancellationTokenSource? _coverLoad;
+        private CancellationTokenSource? _inventoryLoad;
+        private static readonly SemaphoreSlim CoverGate = new(1, 1);
 
         // ── Πολυμέσα ───────────────────────────────────────────────────────────────────────
 
@@ -85,6 +322,8 @@ namespace OptimizerWpf.Views
         private List<TweakRowVm> _gameTweakRows = new();
 
         private readonly ViewLifetime _lifetime;
+        private bool _gameDetectionPending;
+        private bool _gameScanInFlight;
 
         public GamesMediaView()
         {
@@ -94,18 +333,51 @@ namespace OptimizerWpf.Views
             UpdateSaveRecoveryLabel();
             // Games init
             CmbLauncher.Items.Add(new ComboBoxItem { Content = LanguageService.T("Games_FilterAll"), Tag = "" });
-            foreach (var l in new[] { "Steam", "Epic", "GOG", "Ubisoft", "Xbox" })
+            foreach (var l in new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Xbox" })
                 CmbLauncher.Items.Add(new ComboBoxItem { Content = l, Tag = l });
             CmbLauncher.SelectedIndex = 0;
+            foreach (var (sort, key) in new[] {
+                (GameLibraryService.LibrarySort.Name, "Visual_GameSortName"),
+                (GameLibraryService.LibrarySort.LastPlayed, "Visual_GameSortPlayed"),
+                (GameLibraryService.LibrarySort.ReportedSize, "Visual_GameSortSize"),
+                (GameLibraryService.LibrarySort.UpdatePending, "Visual_GameSortUpdates") })
+                CmbGameSort.Items.Add(new ComboBoxItem { Content = LanguageService.T(key), Tag = sort });
+            CmbGameSort.SelectedIndex = 0;
+            RefreshProviderHub();
+            ChkGameGrid.IsChecked = AppSettingsService.Current.GameLibraryGrid;
+            ApplyLibraryLayout();
             CmbGpuPref.SelectedIndex = 0;
-            _gameTweakRows = GamingTweaksService.GlobalTweaks().Select(t => new TweakRowVm(t, "Gaming")).ToList();
+            _gameTweakRows = TweakRowVm.CreateDeferred(GamingTweaksService.GlobalTweaks(), "Gaming", startDetection: false);
             ListGameTweaks.ItemsSource = _gameTweakRows;
             _gamesLoading = false;
             ShowDriverFreshnessHint();
 
-            if (s_gamesCache != null) { _allGames = s_gamesCache; ApplyFilter(); }
+            if (s_gamesCache != null) { _allGames = s_gamesCache.Games; _incompleteProviders = s_gamesCache.IncompleteProviders; ApplyFilter(); Loaded += (_, _) => { if (ListGames.IsVisible) ApplyFilter(); }; }
             else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
 
+            Loaded += async (_, _) =>
+            {
+                // Composite navigation removes other sections before Loaded.
+                if (ListGameTweaks.IsVisible || BtnSaveGameProfile.IsVisible)
+                {
+                    var token = _lifetime.Token;
+                    _gameDetectionPending = true;
+                    ListGameTweaks.IsEnabled = false;
+                    BtnSaveGameProfile.IsEnabled = false;
+                    BtnChooseExe.IsEnabled = false;
+                    try { await TweakRowVm.DetectAllAsync(_gameTweakRows, token); }
+                    finally
+                    {
+                        if (!token.IsCancellationRequested)
+                        {
+                            _gameDetectionPending = false;
+                            ListGameTweaks.IsEnabled = true;
+                            BtnChooseExe.IsEnabled = true;
+                            BtnSaveGameProfile.IsEnabled = !string.IsNullOrEmpty(TxtGameExe.Text);
+                        }
+                    }
+                }
+            };
             Loaded += async (_, _) =>
             {
                 if (ListDisplays.IsVisible || ListCodecs.IsVisible)
@@ -124,6 +396,8 @@ namespace OptimizerWpf.Views
             {
                 LanguageService.Changed -= OnSaveRecoveryLanguageChanged;
                 _saveRecoveryCancellation?.Cancel();
+                _coverLoad?.Cancel();
+                _inventoryLoad?.Cancel();
             };
         }
 
@@ -131,64 +405,519 @@ namespace OptimizerWpf.Views
 
         private async System.Threading.Tasks.Task ScanGamesAsync()
         {
+            if (_gameScanInFlight) return;
+            _gameScanInFlight = true;
+            var token = _lifetime.Token;
             BtnScanGames.IsEnabled = false;
+            BarGameLibraryScan.IsIndeterminate = true;
+            BarGameLibraryScan.Visibility = Visibility.Visible;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
-            using var busy = StatusService.BeginScope(LanguageService.T("Games_Scanning"));
-            try { _allGames = s_gamesCache = await GameLibraryService.ScanAllAsync(); }
-            catch (Exception ex) { TxtGamesSummary.Text = UserError.Text(ex); }
-            finally { busy.End(LanguageService.T("Ready")); BtnScanGames.IsEnabled = true; }
-            ApplyFilter();
+            using var busy = StatusService.BeginKeyScope("Games_Scanning");
+            try
+            {
+                var scan = await GameLibraryService.ScanDetailedAsync().WaitAsync(token);
+                if (token.IsCancellationRequested) return;
+                s_gamesCache = scan;
+                _allGames = scan.Games;
+                _incompleteProviders = scan.IncompleteProviders;
+                ApplyFilter();
+                busy.EndKey(scan.Complete ? "Adv_Completed" : "Adv_OpNotConfirmed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex);
+            }
+            finally { _gameScanInFlight = false; BtnScanGames.IsEnabled = true; BarGameLibraryScan.IsIndeterminate = false; BarGameLibraryScan.Visibility = Visibility.Collapsed; }
         }
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
 
-        private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) ApplyFilter(); }
-        private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) ApplyFilter(); }
+        private async void BtnExportGameInventory_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || _gameScanInFlight || s_gamesCache == null) return;
+            var picker = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = "GearWin-Game-Inventory.json", Filter = "JSON (*.json)|*.json",
+                DefaultExt = ".json", AddExtension = true, OverwritePrompt = true
+            };
+            if (picker.ShowDialog() != true || !IsLoaded) return;
+            var games = _allGames.ToArray();
+            var incomplete = _incompleteProviders.ToArray();
+            var ct = _lifetime.Token;
+            using var busy = StatusService.BeginKeyScope("Games_ExportInventory");
+            button.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => GameLibraryExport.Save(picker.FileName, games, incomplete, ct), ct);
+                busy.EndKey("Games_InventoryExported");
+                if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Games_InventoryExported"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { button.IsEnabled = true; }
+        }
+
+        private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void Filter_TextChanged(object sender, TextChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void FavoriteFilter_Click(object sender, RoutedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
+        private void GameDetailPrevious_Click(object sender, RoutedEventArgs e)
+        { if (sender is Button { Tag: IGameDetailPage page }) page.Move(-1); }
+        private void GameDetailNext_Click(object sender, RoutedEventArgs e)
+        { if (sender is Button { Tag: IGameDetailPage page }) page.Move(1); }
+        private void ApplyLibraryLayout()
+        {
+            bool grid = ChkGameGrid.IsChecked == true;
+            ListGames.Tag = grid ? "True" : "False";
+            ListGames.ItemsPanel = (ItemsPanelTemplate)Resources[grid ? "GameGridPanel" : "GameListPanel"];
+        }
+
+        private void GameGrid_Click(object sender, RoutedEventArgs e)
+        {
+            if (_gamesLoading) return;
+            var settings = AppSettingsService.Current;
+            bool previous = settings.GameLibraryGrid;
+            settings.GameLibraryGrid = ChkGameGrid.IsChecked == true;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.GameLibraryGrid = previous;
+                ChkGameGrid.IsChecked = previous;
+                TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+            }
+            ApplyLibraryLayout();
+        }
+
+        private async void GameCover_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } button ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = LanguageService.T("Games_Cover"), Filter = "JPEG / PNG (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+                CheckFileExists = true, Multiselect = false
+            };
+            if (dlg.ShowDialog() != true) return;
+            var path = dlg.FileName;
+            var token = _lifetime.Token;
+            button.IsEnabled = false;
+            try
+            {
+                await CoverGate.WaitAsync(token);
+                ImageSource? image;
+                try { image = await System.Threading.Tasks.Task.Run(() => DecodeCover(path), token); }
+                finally { CoverGate.Release(); }
+                if (token.IsCancellationRequested || !IsLoaded) return;
+                if (image == null) { TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+                var settings = AppSettingsService.Current;
+                var previous = settings.GameCoverPaths;
+                var next = (previous ?? new Dictionary<string, string>()).Take(GameLibraryService.FavoriteLimit)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+                if (!next.ContainsKey(key) && next.Count >= GameLibraryService.FavoriteLimit)
+                { TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+                next[key] = path;
+                settings.GameCoverPaths = next;
+                if (!AppSettingsService.TrySave())
+                {
+                    settings.GameCoverPaths = previous;
+                    TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                    return;
+                }
+                ApplyFilter();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex); }
+            finally { button.IsEnabled = true; }
+        }
+
+        private void GameCoverReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.GameCoverPaths;
+            if (previous == null || !previous.ContainsKey(key)) return;
+            var next = new Dictionary<string, string>(previous, StringComparer.Ordinal);
+            next.Remove(key);
+            settings.GameCoverPaths = next;
+            if (!AppSettingsService.TrySave())
+            { settings.GameCoverPaths = previous; TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+            ApplyFilter();
+        }
+
+        private void GamePrev_Click(object sender, RoutedEventArgs e) { if (_libraryPage > 0) { _libraryPage--; ApplyFilter(); } }
+        private void GameNext_Click(object sender, RoutedEventArgs e) { _libraryPage++; ApplyFilter(); }
+
+        private void GameFavorite_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not CheckBox { Tag: GameRowVm row } check ||
+                GameLibraryService.FavoriteKey(row.Entry) is not string key) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.FavoriteGameKeys;
+            var next = (previous ?? new List<string>()).Take(GameLibraryService.FavoriteLimit)
+                .Where(k => k != key).Distinct(StringComparer.Ordinal).ToList();
+            if (check.IsChecked == true)
+            {
+                if (next.Count >= GameLibraryService.FavoriteLimit)
+                {
+                    check.IsChecked = row.IsFavorite;
+                    TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                    return;
+                }
+                next.Add(key);
+            }
+            settings.FavoriteGameKeys = next;
+            if (!AppSettingsService.TrySave())
+            {
+                settings.FavoriteGameKeys = previous;
+                check.IsChecked = row.IsFavorite;
+                TxtGamesSummary.Text = LanguageService.T("Adv_Failed");
+                return;
+            }
+            ApplyFilter();
+        }
 
         private void ApplyFilter()
         {
+            _inventoryLoad?.Cancel();
             var launcher = (CmbLauncher.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             var term = TxtGameSearch.Text.Trim();
-            var rows = _allGames
-                .Where(g => launcher.Length == 0 || g.Launcher == launcher)
-                .Where(g => term.Length == 0 || g.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
-                .Select(g => new GameRowVm(g)).ToList();
-            ListGames.ItemsSource = rows;
-            var total = rows.Sum(r => r.Entry.SizeBytes);
-            TxtGamesSummary.Text = _allGames.Count == 0
+            var favorites = new HashSet<string>((AppSettingsService.Current.FavoriteGameKeys ?? new List<string>())
+                .Take(GameLibraryService.FavoriteLimit), StringComparer.Ordinal);
+            var sort = (CmbGameSort.SelectedItem as ComboBoxItem)?.Tag is GameLibraryService.LibrarySort mode
+                ? mode : GameLibraryService.LibrarySort.Name;
+            var filtered = GameLibraryService.FilterLibrary(_allGames, favorites, launcher, term,
+                ChkFavoriteGames.IsChecked == true, ChkPendingGames.IsChecked == true, sort);
+            var groups = GameLibraryService.GroupProviderChoices(filtered);
+            int pages = Math.Max(1, (groups.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);
+            _libraryPage = Math.Clamp(_libraryPage, 0, pages - 1);
+            var prior = _visibleGroups.Select(g => g.Selected.Entry).ToArray();
+            foreach (var old in _visibleGroups) old.SelectionChanged -= ProviderSelectionChanged;
+            _visibleGroups = groups.Skip(_libraryPage * GameLibraryService.LibraryPageSize)
+                .Take(GameLibraryService.LibraryPageSize)
+                .Select(g => new GameProviderGroupVm(g.Select(entry => new GameRowVm(entry,
+                    GameLibraryService.FavoriteKey(entry) is string key && favorites.Contains(key))).ToArray(),
+                    prior.FirstOrDefault(p => string.Equals(p.Name.Trim(), g[0].Name.Trim(), StringComparison.CurrentCultureIgnoreCase)))).ToArray();
+            foreach (var group in _visibleGroups) group.SelectionChanged += ProviderSelectionChanged;
+            ListGames.ItemsSource = _visibleGroups;
+            BtnGamePrev.IsEnabled = _libraryPage > 0;
+            BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
+            TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
+            var size = GameLibraryService.SummarizeSize(filtered);
+            TxtGamesSummary.Text = _allGames.Count == 0 && _incompleteProviders.Count == 0
                 ? LanguageService.T("Games_NoGames")
-                : string.Format(LanguageService.T("Games_Summary"), rows.Count, QuickCleanService.FormatSize(total), rows.Count(r => r.UpdatePending));
+                : string.Format(LanguageService.T("Visual_GameEvidenceSummary"), filtered.Count, groups.Count,
+                    (size.Overflow ? "≥ " : "") + QuickCleanService.FormatSize(size.ReportedBytes), size.UnknownCount,
+                    filtered.Count(g => g.UpdatePending));
+            if (_incompleteProviders.Count != 0)
+                TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
+            _coverLoad?.Cancel();
+            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
+        }
+
+        private void ProviderSelectionChanged(GameProviderGroupVm group)
+        {
+            if (!_visibleGroups.Contains(group)) return;
+            _inventoryLoad?.Cancel();
+            _coverLoad?.Cancel();
+            if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());
+        }
+
+        // Decode only the visible page, on a single shared worker; no persistent
+        // cache, network requests or retained full-size images. Cancel on filter/unload.
+        private async void LoadCoversAsync(IReadOnlyList<GameRowVm> rows)
+        {
+            var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _coverLoad = load;
+            BarGameCoverProgress.Maximum = Math.Max(1, rows.Count);
+            BarGameCoverProgress.Value = 0;
+            BarGameCoverProgress.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var token = load.Token;
+            bool entered = false;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(150, token);
+                await CoverGate.WaitAsync(token);
+                entered = true;
+                var custom = (AppSettingsService.Current.GameCoverPaths ?? new Dictionary<string, string>())
+                    .Take(GameLibraryService.FavoriteLimit).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+                var root = await System.Threading.Tasks.Task.Run(GameLibraryService.SteamRoot, token);
+                foreach (var row in rows)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var cover = await System.Threading.Tasks.Task.Run(() =>
+                    {
+                        if (GameLibraryService.FavoriteKey(row.Entry) is string key && custom.TryGetValue(key, out var path))
+                        {
+                            var chosen = DecodeCover(path);
+                            if (chosen != null) return chosen;
+                        }
+                        var automatic = DecodeCover(GameLibraryService.FindLocalSteamCover(root, row.Entry));
+                        if (automatic != null) return automatic;
+                        foreach (var candidate in GameLibraryService.LocalCoverCandidates(row.Entry))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            automatic = DecodeCover(candidate);
+                            if (automatic != null) return automatic;
+                        }
+                        return null;
+                    }, token);
+                    if (token.IsCancellationRequested || !ReferenceEquals(_coverLoad, load) || !IsLoaded) return;
+                    row.Cover = cover;
+                    BarGameCoverProgress.Value++;
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Game cover: " + ex.GetType().Name); }
+            finally
+            {
+                if (entered) CoverGate.Release();
+                if (ReferenceEquals(_coverLoad, load))
+                {
+                    _coverLoad = null;
+                    BarGameCoverProgress.Visibility = Visibility.Collapsed;
+                }
+                load.Dispose();
+            }
+        }
+
+        internal static ImageSource? DecodeCover(string? path)
+        {
+            if (!GameLibraryService.IsCoverPath(path)) return null;
+            try
+            {
+                if (!MaintenancePaths.IsOrdinaryLocalPath(path!)) return null;
+                using var input = new FileStream(path!, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (input.Length is <= 0 or > 8 * 1024 * 1024) return null;
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(input,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.DelayCreation,
+                    System.Windows.Media.Imaging.BitmapCacheOption.OnDemand);
+                if (decoder is not (System.Windows.Media.Imaging.JpegBitmapDecoder or System.Windows.Media.Imaging.PngBitmapDecoder))
+                    return null;
+                if (decoder.Frames.Count != 1) return null;
+                var frame = decoder.Frames[0];
+                if (frame.PixelWidth is <= 0 or > 4096 || frame.PixelHeight is <= 0 or > 4096 ||
+                    (long)frame.PixelWidth * frame.PixelHeight > 8_000_000) return null;
+                input.Position = 0;
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = 144;
+                else image.DecodePixelHeight = 216;
+                image.StreamSource = input;
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+            catch { return null; }
         }
 
         private static void OpenUri(string target)
         {
-            if (!OptimizerWpf.Services.ShellLauncher.Open(target))
+            if (OptimizerWpf.Services.ShellLauncher.Open(target))
+                StatusService.ReportKey("Visual_GameHandoff");
+            else
+            {
+                StatusService.ReportKey("Shell_OpenFailed");
                 ThemedMessageBox.Show(LanguageService.T("Shell_OpenFailed") + "\n" + target, "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnLaunchGame_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: GameRowVm row } || row.Entry.LaunchTarget is not { } target) return;
-            // GOG δίνει σχετικό "exe" μέσα στον φάκελο - γίνεται πλήρης διαδρομή.
-            if (row.Entry.Launcher == "GOG" && !target.Contains("://") && !Path.IsPathRooted(target))
-                target = Path.Combine(row.Entry.InstallDir, target);
+            // Revalidate Steam identity and local registry-derived targets at click time.
+            if (row.Entry.Launcher == "Steam")
+            {
+                if (GameLibraryService.SteamRecordedAction(row.Entry, "play") is not string safeTarget)
+                {
+                    StatusService.ReportKey("Adv_OpNotConfirmed");
+                    return;
+                }
+                target = safeTarget;
+            }
+            else if (row.Entry.Launcher is "GOG" or "Ubisoft")
+            {
+                var verified = GameLibraryService.ParseRegistryGame(row.Entry.Launcher, row.Entry.Id,
+                    row.Entry.InstallDir, row.Entry.Name, target, row.Entry.Metadata?.Version,
+                    p => MaintenancePaths.IsOrdinaryLocalPath(p) && Directory.Exists(p),
+                    p => MaintenancePaths.IsOrdinaryLocalPath(p) && File.Exists(p));
+                if (verified?.LaunchTarget is not string safeTarget)
+                {
+                    ThemedMessageBox.Show(GameContentCatalog.T("LaunchUnavailable"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                target = safeTarget;
+            }
             OpenUri(target);
+        }
+
+        private async void GameMeasureFiles_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetInventoryState(true, LanguageService.T("Health_ScanInProgress"));
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(() => GameLibraryService.MeasureGameInventory(row.Entry, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetInventoryResult(result);
+            }
+            catch (OperationCanceledException) { row.SetInventoryState(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetInventoryState(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetInventoryState(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
         }
 
         private void BtnGameFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { Tag: GameRowVm row } && Directory.Exists(row.Entry.InstallDir)) OpenUri(row.Entry.InstallDir);
+            if (sender is not Button { Tag: GameRowVm row }) return;
+            if (GameLibraryService.CanOpenGameFolder(row.Entry)) OpenUri(row.Entry.InstallDir);
+            else StatusService.ReportKey("Drill_FolderUnavailable");
         }
 
         private void BtnVerifyGame_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button { Tag: GameRowVm { Entry.VerifyTarget: { } uri } }) OpenUri(uri);
+            if (sender is Button { Tag: GameRowVm row } &&
+                GameLibraryService.SteamRecordedAction(row.Entry, "verify") is string uri) OpenUri(uri);
+        }
+
+        private void BtnOpenModHost_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ModHostAccess.Open())
+                ThemedMessageBox.Show(GameContentCatalog.T("HostUnavailable"),
+                    "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        private async void BtnModRegistry_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Multiselect = false };
+            if (dialog.ShowDialog() != true || _inventoryLoad != null || _lifetime.Token.IsCancellationRequested) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetRegistryState(true, LanguageService.T("Health_ScanInProgress"), clear: true);
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(
+                    () => ModRegistryCatalog.ReadCatalog(row.Entry, dialog.FolderName, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetRegistryResult(result);
+            }
+            catch (OperationCanceledException) { row.SetRegistryState(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetRegistryState(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetRegistryState(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
+        }
+
+        private async void BtnModPreview_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inventoryLoad != null || sender is not Button { Tag: GameRowVm row } button) return;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true, Multiselect = false
+            };
+            if (dialog.ShowDialog() != true || _inventoryLoad != null || _lifetime.Token.IsCancellationRequested) return;
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _inventoryLoad = load;
+            button.IsEnabled = false;
+            row.SetModPreview(true, LanguageService.T("Health_ScanInProgress"));
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(
+                    () => ModPackagePreflight.InspectPackage(row.Entry, dialog.FileName, load.Token), load.Token);
+                if (!load.IsCancellationRequested && IsLoaded) row.SetModPreviewResult(result);
+            }
+            catch (OperationCanceledException) { row.SetModPreview(false, LanguageService.T("Cancel")); }
+            catch (Exception ex) { row.SetModPreview(false, UserError.Text(ex)); }
+            finally
+            {
+                row.SetModPreview(false);
+                button.IsEnabled = true;
+                if (ReferenceEquals(_inventoryLoad, load)) _inventoryLoad = null;
+            }
+        }
+
+        private void BtnDlcDepot_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: DlcDepotRowVm row } &&
+                GameLibraryService.DlcStoreTarget(row.Entry, row.AppId) is string target)
+                OpenUri(target);
+        }
+
+        private void BtnWorkshopItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: WorkshopRowVm row } &&
+                GameLibraryService.WorkshopItemTarget(row.Entry, row.Id) is string target)
+                OpenUri(target);
+        }
+
+        private void BtnContentManagement_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: GameContentAction action } &&
+                GameLibraryService.ContentManagementTarget(action.Entry, action.Kind) is string target)
+                OpenUri(target);
+        }
+
+        private void RefreshProviderHub()
+        {
+            TxtProviderHubTitle.Text = GameContentCatalog.T("HubTitle");
+            TxtProviderHubHint.Text = GameContentCatalog.T("HubHint");
+            ProviderHubItems.ItemsSource = new[] { "Steam", "Epic", "EA", "GOG", "Ubisoft", "Xbox" }.Select(provider =>
+            {
+                bool available = GameLibraryService.ProviderHubTarget(provider) != null;
+                string label = provider switch { "Epic" => "Epic Games", "EA" => "EA app",
+                    "GOG" => "GOG Galaxy", "Ubisoft" => "Ubisoft Connect", "Xbox" => "Microsoft Store / Xbox", _ => provider };
+                return new ProviderHubRow(provider, label, available, available
+                    ? (GameContentCatalog.T("OpenService"))
+                    : (GameContentCatalog.T("DefaultMissing")));
+            }).ToArray();
+        }
+
+        private void BtnProviderHub_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string provider }) return;
+            if (GameLibraryService.ProviderHubTarget(provider) is string target) OpenUri(target);
+            else
+            {
+                RefreshProviderHub();
+                ThemedMessageBox.Show(GameContentCatalog.T("LauncherMissing"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void BtnProviderLibrary_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: GameRowVm row } &&
+                GameLibraryService.ProviderLibraryTarget(row.Entry) is string uri) OpenUri(uri);
+        }
+
+        private void BtnInstallGame_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.SteamInstallTarget(row.Entry) is not string uri) return;
+            if (ThemedMessageBox.Show($"{row.InstallLabel}\n{row.Entry.Name} · {row.Entry.Launcher}",
+                "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            OpenUri(uri);
         }
 
         private void BtnUninstallGame_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: GameRowVm row } || row.Entry.UninstallTarget is not { } uri) return;
-            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Games_UninstallConfirm"), row.Entry.Name), "GearWin",
+            if (sender is not Button { Tag: GameRowVm row } ||
+                GameLibraryService.SteamRecordedAction(row.Entry, "uninstall") is not string uri) return;
+            if (ThemedMessageBox.Show(string.Format(LanguageService.T("Games_UninstallConfirm"), $"{row.Entry.Name} · {row.Entry.Launcher}"), "GearWin",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             OpenUri(uri); // το Steam ζητά το δικό του επιβεβαιωτικό παράθυρο
         }
@@ -204,7 +933,7 @@ namespace OptimizerWpf.Views
             CmbGpuPref.SelectedIndex = (int)pref;
             ChkDisableFso.IsChecked = GamingTweaksService.GetFullscreenOptimizationsDisabled(dlg.FileName);
             BtnApplyGameSettings.IsEnabled = true;
-            BtnSaveGameProfile.IsEnabled = true;
+            BtnSaveGameProfile.IsEnabled = !_gameDetectionPending;
             BtnLoadGameProfile.IsEnabled = GameProfileService.HasProfile(dlg.FileName);
             TxtGameSettingsStatus.Text = !BtnLoadGameProfile.IsEnabled && GameProfileService.HasLegacyProfile(dlg.FileName)
                 ? LanguageService.T("Game_LegacyProfile") : "";
@@ -216,6 +945,7 @@ namespace OptimizerWpf.Views
 
         private void BtnSaveGameProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_gameDetectionPending) return;
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
             var data = new GameProfileData
@@ -224,8 +954,11 @@ namespace OptimizerWpf.Views
                 DisableFullscreenOptimizations = ChkDisableFso.IsChecked == true,
                 GlobalTweaks = _gameTweakRows.Where(r => r.Tweak.Id != null && r.HasKnownState).ToDictionary(r => r.Tweak.Id!, r => r.IsOn),
             };
+            using var activity = StatusService.BeginKeyScope("Games_ProfileSave");
             var ok = GameProfileService.Save(exe, data);
-            TxtGameSettingsStatus.Text = LanguageService.T(ok ? "Games_ProfileSaved" : "Autostart_Failed");
+            var resultKey = ok ? "Games_ProfileSaved" : "Autostart_Failed";
+            activity.EndKey(resultKey);
+            TxtGameSettingsStatus.Text = LanguageService.T(resultKey);
             if (ok)
             {
                 BtnLoadGameProfile.IsEnabled = true;
@@ -235,10 +968,12 @@ namespace OptimizerWpf.Views
 
         private async void BtnLoadGameProfile_Click(object sender, RoutedEventArgs e)
         {
+            if (_gameDetectionPending) return;
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) return;
+            using var activity = StatusService.BeginKeyScope("Games_ProfileLoad");
             var data = GameProfileService.Load(exe);
-            if (data == null) { TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
+            if (data == null) { activity.EndKey("Games_ProfileNotFound"); TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
 
             if (data.GpuPreference is { } gpu) CmbGpuPref.SelectedIndex = (int)gpu;
             if (data.DisableFullscreenOptimizations is { } fso) ChkDisableFso.IsChecked = fso;
@@ -263,7 +998,9 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
             finally { BtnLoadGameProfile.IsEnabled = true; }
-            TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
+            if (failed == 0) activity.EndKey("Games_ProfileApplied");
+            else activity.EndFormat("Game_ProfilePartial", failed.ToString());
+            if (IsLoaded) TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :
                 string.Format(LanguageService.T("Game_ProfilePartial"), failed);
         }
 
@@ -289,13 +1026,16 @@ namespace OptimizerWpf.Views
         private async void BtnCleanLauncherCache_Click(object sender, RoutedEventArgs e)
         {
             BtnCleanLauncherCache.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Games_LauncherCacheClean");
             try
             {
                 var freed = await QuickCleanService.CleanAsync(new[] { "LauncherCache" });
                 ImpactTrackingService.RecordBytesFreed(freed);
-                TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), QuickCleanService.FormatSize(freed));
+                var size = QuickCleanService.FormatSize(freed);
+                activity.EndFormat("Games_LauncherCacheDone", size);
+                if (IsLoaded) TxtShaderStatus.Text = string.Format(LanguageService.T("Games_LauncherCacheDone"), size);
             }
-            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanLauncherCache.IsEnabled = true; }
         }
 
@@ -331,8 +1071,13 @@ namespace OptimizerWpf.Views
             try
             {
                 TxtSaveBackupStatus.Text = LanguageService.T("Game_Recovering");
-                var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
-                    GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                GearWin.Migration.TransferCopyResult result = default!;
+                await StatusService.RunOwnedAsync("Core_Backup", async () =>
+                {
+                    result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.ArchiveRecovery.ExtractToNewFolder(archive.FileName, folder.SelectedPath, cancellation.Token), cancellation.Token), ct: cancellation.Token);
+                    return result.Complete;
+                });
                 if (IsLoaded)
                     TxtSaveBackupStatus.Text = (result.Complete ? "✓ " : "⚠ ") + MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 if (IsLoaded && result.Complete && result.OutputDirectory is { } extracted)
@@ -379,30 +1124,48 @@ namespace OptimizerWpf.Views
             BtnBackupSaves.IsEnabled = false;
             BtnRecoverSaves.IsEnabled = false;
             TxtSaveBackupStatus.Text = LanguageService.T("Games_SaveBackupRunning");
+            using var activity = StatusService.BeginKeyScope("Games_SaveBackupRunning");
             try
             {
                 var ok = await GameSaveBackupService.BackupAsync(dlg.FileName);
-                TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
+                if (ok) activity.EndFormat("Games_SaveBackupDone", dlg.FileName);
+                else activity.EndKey("Games_SaveBackupFailed");
+                if (IsLoaded) TxtSaveBackupStatus.Text = ok ? string.Format(LanguageService.T("Games_SaveBackupDone"), dlg.FileName) : LanguageService.T("Games_SaveBackupFailed");
             }
-            catch (Exception ex) { TxtSaveBackupStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtSaveBackupStatus.Text = UserError.Text(ex); }
             finally { BtnBackupSaves.IsEnabled = true; BtnRecoverSaves.IsEnabled = true; }
         }
 
-        private void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
+        private async void BtnApplyGameSettings_Click(object sender, RoutedEventArgs e)
         {
             var exe = TxtGameExe.Text;
             if (string.IsNullOrEmpty(exe)) { TxtGameSettingsStatus.Text = LanguageService.T("Games_SelectGameFirst"); return; }
+            if (sender is not Button button) return;
             var pref = (GpuPreference)CmbGpuPref.SelectedIndex;
-            var before = (GamingTweaksService.GetGpuPreference(exe) ?? GpuPreference.Auto, GamingTweaksService.GetFullscreenOptimizationsDisabled(exe));
-            var ok = GamingTweaksService.SetGpuPreference(exe, pref)
-                     & GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, ChkDisableFso.IsChecked == true);
-            TxtGameSettingsStatus.Text = LanguageService.T(ok ? "Games_Applied" : "Autostart_Failed");
-            if (ok)
-                ChangeJournalService.Record($"{Path.GetFileName(exe)}: GPU/FSO", () =>
+            bool disabled = ChkDisableFso.IsChecked == true;
+            button.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Core_TweakChange");
+            try
+            {
+                var result = await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                    GamingTweaksService.ApplyPerGame(exe, pref, disabled)));
+                string key = result.CanUndo ? "Games_Applied" : "Adv_Completed";
+                if (result.Failed == 0) activity.EndKey(key);
+                else activity.EndFormat("Game_ProfilePartial", result.Failed.ToString());
+                if (IsLoaded) TxtGameSettingsStatus.Text = result.Failed == 0 ? LanguageService.T(key) :
+                    string.Format(LanguageService.T("Game_ProfilePartial"), result.Failed);
+                if (result.Changed > 0)
                 {
-                    GamingTweaksService.SetGpuPreference(exe, before.Item1);
-                    GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, before.Item2);
-                });
+                    string label = $"{Path.GetFileName(exe)}: GPU/FSO";
+                    if (result.CanUndo)
+                        ChangeJournalService.Record(label, (Func<System.Threading.Tasks.Task>)(() =>
+                            GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                                ManualGamingJournal.UndoPerGame(result.Receipts)))));
+                    else ChangeJournalService.Record(label, (Action?)null);
+                }
+            }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtGameSettingsStatus.Text = UserError.Text(ex); }
+            finally { button.IsEnabled = true; }
         }
 
         // ── Παιχνίδια: Καθολικά tweaks / shader cache ───────────────────────────────────
@@ -411,9 +1174,11 @@ namespace OptimizerWpf.Views
         {
             if (sender is not ToggleButton { Tag: TweakRowVm row } button) return;
             button.IsEnabled = false;
-            try { await row.ApplyRequestedAsync(row.IsOn); }
+            using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Core_TweakChange"), StatusService.Part.Literal(": " + row.Tweak.Label));
+            try { await row.ApplyRequestedAsync(row.IsOn); activity.EndKey("Adv_Completed"); }
             catch (Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 try { row.IsOn = await System.Threading.Tasks.Task.Run(() => row.Tweak.DetectState?.Invoke()) ?? !row.IsOn; }
                 catch { row.IsOn = !row.IsOn; }
                 ThemedMessageBox.Show(LanguageService.T("Net_ChangeFailed") + "\n" + UserError.Text(ex), LanguageService.T("Net_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -424,13 +1189,16 @@ namespace OptimizerWpf.Views
         private async void BtnCleanShader_Click(object sender, RoutedEventArgs e)
         {
             BtnCleanShader.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Games_ShaderClean");
             try
             {
                 var freed = await QuickCleanService.CleanAsync(new[] { "ShaderCache" });
                 ImpactTrackingService.RecordBytesFreed(freed);
-                TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), QuickCleanService.FormatSize(freed));
+                var size = QuickCleanService.FormatSize(freed);
+                activity.EndFormat("Games_ShaderDone", size);
+                if (IsLoaded) TxtShaderStatus.Text = string.Format(LanguageService.T("Games_ShaderDone"), size);
             }
-            catch (Exception ex) { TxtShaderStatus.Text = UserError.Text(ex); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtShaderStatus.Text = UserError.Text(ex); }
             finally { BtnCleanShader.IsEnabled = true; }
         }
 

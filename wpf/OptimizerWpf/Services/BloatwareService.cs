@@ -32,12 +32,50 @@ namespace OptimizerWpf.Services
     {
         // ===== Ενσωματωμένα Στοιχεία Windows =====
 
-        public static Task<bool> InstallAppxAsync(string namePattern, string wingetId) => RunPsForSuccessAsync(
-            $"try {{ Add-AppxPackage -Register \"$(Get-AppxPackage -AllUsers | Where {{$_.Name -like '*{namePattern}*'}} | Select -First 1 -ExpandProperty InstallLocation)\\AppxManifest.xml\" -DisableDevelopmentMode -ErrorAction Stop }} " +
-            $"catch {{ winget install --id {wingetId} --exact --silent --accept-source-agreements --accept-package-agreements }}");
+        // Only the four existing built-in package actions may use this path.
+        // Match exact package names, not an arbitrary wildcard over all packages.
+        internal static string? BuiltinPackageName(string key) => key switch
+        {
+            "Copilot" => "Microsoft.Copilot",
+            "XboxGamingOverlay" => "Microsoft.XboxGamingOverlay",
+            "BingNews" => "Microsoft.BingNews",
+            "HEVCVideoExtensions" => "Microsoft.HEVCVideoExtension",
+            _ => null
+        };
 
-        public static Task<bool> RemoveAppxAsync(string namePattern) => RunPsForSuccessAsync(
-            $"Get-AppxPackage -Name '*{namePattern}*' -AllUsers | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue");
+        public static Task<bool> InstallAppxAsync(string namePattern, string wingetId)
+        {
+            var name = BuiltinPackageName(namePattern);
+            var expectedId = namePattern switch
+            {
+                "Copilot" => "9NXTC3B7QF27",
+                "XboxGamingOverlay" => "9NZKPSTSNW4P",
+                "BingNews" => "9WZDNCRFHVFW",
+                "HEVCVideoExtensions" => "9N4WGH0Z6VHQ",
+                _ => null
+            };
+            if (name == null || wingetId != expectedId) return Task.FromResult(false);
+            return RunPsForSuccessAsync(
+                "$ErrorActionPreference='Stop'; $name='" + name + "'; " +
+                "if (@(Get-AppxPackage -Name $name).Count -gt 0) { exit 0 }; " +
+                "try { $p=Get-AppxPackage -AllUsers -Name $name | Where-Object { $_.InstallLocation } | Select-Object -First 1; " +
+                "if (-not $p) { throw 'Package not staged' }; Add-AppxPackage -Register (Join-Path $p.InstallLocation 'AppxManifest.xml') -DisableDevelopmentMode -ErrorAction Stop } " +
+                "catch { winget install --id " + wingetId + " --exact --source msstore --silent --accept-source-agreements --accept-package-agreements; if ($LASTEXITCODE -ne 0) { exit 1 } }; " +
+                "if (@(Get-AppxPackage -Name $name).Count -gt 0) { exit 0 }; exit 1");
+        }
+
+        public static Task<bool> RemoveAppxAsync(string namePattern)
+        {
+            var name = BuiltinPackageName(namePattern);
+            if (name == null) return Task.FromResult(false);
+            // Use current-user scope, like the reviewed UWP manager. Do not
+            // remove another user's package through a single-row action.
+            return RunPsForSuccessAsync("$ErrorActionPreference='Stop'; $name='" + name + "'; " +
+                "$p=@(Get-AppxPackage -Name $name); " +
+                "if (@($p | Where-Object { $_.NonRemovable -or $_.IsFramework -or $_.IsResourcePackage }).Count -gt 0) { exit 1 }; " +
+                "foreach ($item in $p) { Remove-AppxPackage -Package $item.PackageFullName -ErrorAction Stop }; " +
+                "if (@(Get-AppxPackage -Name $name).Count -eq 0) { exit 0 }; exit 1");
+        }
 
         // ΝΕΟ (εντοπίστηκε σε audit παλαιότητας WPF-έναντι-ps1 v2.8.2): το ps1 original δεν κάνει ΜΟΝΟ
         // enable του optional feature - ορίζει επίσης το WMP Legacy ως προεπιλογή για αρχεία μουσικής
@@ -47,8 +85,9 @@ namespace OptimizerWpf.Services
         public static async Task<bool> InstallWindowsMediaPlayerAsync()
         {
             var ok = await RunPsForSuccessAsync(
-                "Enable-WindowsOptionalFeature -Online -FeatureName MediaPlayback -All -NoRestart -ErrorAction SilentlyContinue; " +
-                "Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -ErrorAction SilentlyContinue");
+                "$ErrorActionPreference='Stop'; Enable-WindowsOptionalFeature -Online -FeatureName MediaPlayback -All -NoRestart -ErrorAction Stop | Out-Null; " +
+                "Enable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -All -NoRestart -ErrorAction Stop | Out-Null; " +
+                "if ((Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer).State -eq 'Enabled') { exit 0 }; exit 1");
             if (!ok) return false;
             await SetDefaultAppAssociationsAsync(new Dictionary<string, string>
             {
@@ -134,7 +173,8 @@ try {{
         }
 
         public static Task<bool> RemoveWindowsMediaPlayerAsync() => RunPsForSuccessAsync(
-            "Disable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -NoRestart -ErrorAction SilentlyContinue");
+            "$ErrorActionPreference='Stop'; Disable-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer -NoRestart -ErrorAction Stop | Out-Null; " +
+            "if ((Get-WindowsOptionalFeature -Online -FeatureName WindowsMediaPlayer).State -eq 'Disabled') { exit 0 }; exit 1");
 
         private const string PhotoViewerKey = @"SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations";
         private const string PhotoViewerExtension = ".jpg";
@@ -259,9 +299,10 @@ try {{
 
         // ===== Διαχείριση UWP (Store apps only) =====
 
-        public static async Task<IReadOnlyList<UwpAppInfo>> ScanUwpAppsAsync()
+        public static async Task<IReadOnlyList<UwpAppInfo>> ScanUwpAppsAsync(System.Threading.CancellationToken ct = default)
         {
-            var scan = await ScanPackagedAppsAsync(removableStoreOnly: true);
+            var scan = await ScanPackagedAppsAsync(removableStoreOnly: true, ct: ct);
+            if (scan.Incomplete) throw new InvalidDataException("Incomplete Store package inventory.");
             return scan.Apps.Where(a => a.IsStore).Select(a => new UwpAppInfo(a.Name, a.PackageFullName)).ToList();
         }
 
@@ -270,10 +311,10 @@ try {{
         internal static Task<PackagedInventoryScan> ScanPackagedAppsForInventoryAsync() =>
             ScanPackagedAppsAsync(removableStoreOnly: false);
 
-        private static async Task<PackagedInventoryScan> ScanPackagedAppsAsync(bool removableStoreOnly)
+        private static async Task<PackagedInventoryScan> ScanPackagedAppsAsync(bool removableStoreOnly, System.Threading.CancellationToken ct = default)
         {
-            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan);
-            return AdaptPackagedScan(await GearWin.Migration.WindowsPackagedInventory.ScanAsync(removableStoreOnly));
+            using var lease = await GearWinCore.EnterAsync(CoreWork.UpdateScan, ct: ct).ConfigureAwait(false);
+            return AdaptPackagedScan(await GearWin.Migration.WindowsPackagedInventory.ScanAsync(removableStoreOnly, ct).ConfigureAwait(false));
         }
 
         internal static string PackagedInventoryScript(bool removableStoreOnly) =>
@@ -290,7 +331,7 @@ try {{
 
         public static Task<bool> RemoveUwpAppAsync(string packageFullName)
         {
-            if (!IsValidUwpPackageIdentity(packageFullName)) return Task.FromResult(false);
+            if (!IsValidUwpPackageIdentity(packageFullName) || UwpRemovalReview.IsProtectedIdentity(packageFullName)) return Task.FromResult(false);
             // Revalidate exact current-user package and eligibility inside the mutation.
             var script = $"$ErrorActionPreference = 'Stop'; $id = '{packageFullName}'; " +
                 "$p = @(Get-AppxPackage | Where-Object { $_.PackageFullName -eq $id -and $_.SignatureKind -eq 'Store' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and -not $_.NonRemovable }); " +

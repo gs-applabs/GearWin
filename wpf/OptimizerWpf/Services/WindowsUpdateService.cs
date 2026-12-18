@@ -5,6 +5,7 @@ using System.Management;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Threading;
+using System.Runtime.InteropServices;
 
 namespace OptimizerWpf.Services
 {
@@ -14,6 +15,7 @@ namespace OptimizerWpf.Services
     {
         // Ίδιο αναγνωριστικό γραμμής με το WMT 6.7 ("UpdateID|Revision").
         public string RowId => $"{UpdateId}|{Revision}";
+        public bool? IsSecurityUpdate { get; init; }
     }
 
     public record WindowsUpdateScanResult(bool Success, IReadOnlyList<WindowsUpdateItem> Updates, int PendingRebootCount, string? Error);
@@ -28,15 +30,51 @@ namespace OptimizerWpf.Services
     // Η σάρωση ΔΕΝ κατεβάζει/εγκαθιστά τίποτα· το InstallAsync το κάνει μόνο όταν ο χρήστης το ζητήσει ρητά.
     public static class WindowsUpdateService
     {
+        private static readonly object SecurityEvidenceGate = new();
+        private static int? _securityUpdates;
+        private static long _securityEvidenceAt;
+        internal static int? ReadSecurityUpdateEvidence()
+        {
+            lock (SecurityEvidenceGate)
+                return _securityEvidenceAt != 0 && SharedTelemetryService.IsFresh(Environment.TickCount64, _securityEvidenceAt, 21600000)
+                    ? _securityUpdates : null;
+        }
+        private static void PublishSecurityEvidence(int? count)
+        {
+            bool changed;
+            lock (SecurityEvidenceGate)
+            {
+                changed = _securityUpdates != count || _securityEvidenceAt == 0 ||
+                    !SharedTelemetryService.IsFresh(Environment.TickCount64, _securityEvidenceAt, 21600000);
+                _securityUpdates = count;
+                _securityEvidenceAt = Environment.TickCount64;
+            }
+            if (changed) HealthScoreService.Invalidate();
+        }
+
         public static Task<(bool Success, IReadOnlyList<WindowsUpdateItem> Updates, string? Error)> ScanAsync() =>
             ScanDetailedAsync().ContinueWith(t => (t.Result.Success, t.Result.Updates, t.Result.Error));
 
         public static Task<WindowsUpdateScanResult> ScanDetailedAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<WindowsUpdateScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
-            GearWinCore.RunAsync(CoreWork.UpdateScan, ScanWithinLeaseAsync, priority, ct);
+            GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanWithinLeaseAsync(ct), priority, ct);
 
         // Only called by a caller that owns the UpdateScan lease or by the public wrapper.
-        internal static Task<WindowsUpdateScanResult> ScanWithinLeaseAsync() => Task.Run(() =>
+        internal static Task<WindowsUpdateScanResult> ScanWithinLeaseAsync(CancellationToken ct = default) => ScanCoreAsync(ct, null);
+
+        internal static async Task<(WindowsUpdateScanResult Windows, DriverScanResult Drivers)> ScanCombinedAsync(CorePriority priority, CancellationToken ct)
+        {
+            return await GearWinCore.RunAsync(CoreWork.UpdateScan, async () =>
+            {
+                bool? blocked = DriverService.ReadWindowsDriverPolicy();
+                var drivers = new List<DriverUpdate>();
+                var windows = await ScanCoreAsync(ct, blocked == false ? drivers : null).ConfigureAwait(false);
+                return (windows, new DriverScanResult(blocked == true, windows.Success && blocked == false ? drivers.ToArray() : Array.Empty<DriverUpdate>())
+                { ScanSucceeded = windows.Success && blocked == false });
+            }, priority, ct).ConfigureAwait(false);
+        }
+
+        private static Task<WindowsUpdateScanResult> ScanCoreAsync(CancellationToken ct, List<DriverUpdate>? drivers) => Task.Run(() =>
         {
             try
             {
@@ -46,21 +84,36 @@ namespace OptimizerWpf.Services
                 dynamic session = Activator.CreateInstance(sessionType)!;
                 dynamic searcher = session.CreateUpdateSearcher();
                 try { searcher.Online = true; } catch { }
-                dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0");
+                ct.ThrowIfCancellationRequested();
+                dynamic result = SearchReadOnly(searcher, SearchCriteria(drivers != null), ct);
+                ct.ThrowIfCancellationRequested();
+                int code = (int)result.ResultCode;
+                int warnings = (int)result.Warnings.Count;
+                if (!IsCompleteSearch(code, warnings)) return Fail($"Incomplete WUA search (result={code}, warnings={warnings})");
 
                 var completed = SuccessfulInstallIdsSinceBoot(searcher);
                 var list = new List<WindowsUpdateItem>();
                 var pendingReboot = 0;
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (dynamic update in result.Updates)
                 {
+                    ct.ThrowIfCancellationRequested();
                     string title = ((string)update.Title ?? "").Trim();
                     if (title.Length == 0) title = "Windows Update";
                     string updateId = "";
                     int revision = 0;
                     try { updateId = ((string)update.Identity.UpdateID).Trim(); revision = (int)update.Identity.RevisionNumber; } catch { }
-                    if (!TryParseRowId($"{updateId}|{revision}", out _, out _)) continue;
+                    if (!TryParseRowId($"{updateId}|{revision}", out _, out _) || !seen.Add($"{updateId}|{revision}")) return Fail("WUA returned an invalid or duplicate update identity");
 
                     // UpdateType is language-neutral: utSoftware=1, utDriver=2.
+                    if ((int)update.Type == 2 && drivers != null)
+                    {
+                        if (completed.Contains($"{updateId}|{revision}")) continue;
+                        drivers.Add(new DriverUpdate(updateId, title, (string?)update.DriverClass,
+                            (string?)update.DriverManufacturer, (string?)update.DriverModel,
+                            ((DateTime)update.DriverVerDate).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) { Revision = revision });
+                        continue;
+                    }
                     if ((int)update.Type != 1) continue;
                     if (completed.Contains($"{updateId}|{revision}")) { pendingReboot++; continue; }
                     var category = CategoryText(update);
@@ -74,10 +127,13 @@ namespace OptimizerWpf.Services
                     var downloaded = false;
                     try { downloaded = (bool)update.IsDownloaded; } catch { }
 
-                    list.Add(new WindowsUpdateItem(title, kb, downloaded, updateId, revision, optional, category, severity));
+                    list.Add(new WindowsUpdateItem(title, kb, downloaded, updateId, revision, optional, category, severity)
+                    { IsSecurityUpdate = ReadSecurityClassification(update) });
                 }
+                PublishSecurityEvidence(list.Any(u => !u.IsSecurityUpdate.HasValue) ? null : list.Count(u => u.IsSecurityUpdate == true));
                 return new WindowsUpdateScanResult(true, list, pendingReboot, null);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 // ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ: μπορεί να αποτύχει όταν η υπηρεσία wuauserv είναι απενεργοποιημένη ή διαχειρίζεται από
@@ -85,9 +141,87 @@ namespace OptimizerWpf.Services
                 return Fail(ex.Message);
             }
 
-            static WindowsUpdateScanResult Fail(string error) =>
-                new(false, Array.Empty<WindowsUpdateItem>(), 0, error);
+            static WindowsUpdateScanResult Fail(string error)
+            {
+                PublishSecurityEvidence(null);
+                return new(false, Array.Empty<WindowsUpdateItem>(), 0, error);
+            }
         });
+
+        internal static string SearchCriteria(bool includeDrivers) => includeDrivers
+            ? "IsInstalled=0 and IsHidden=0"
+            : "IsInstalled=0 and IsHidden=0 and Type='Software'";
+
+        // Native callback interface from wuapi.h. The callback never owns the job,
+        // invokes UI, or cleans up COM. The worker retains the core lease until cleanup.
+        [ComVisible(true), Guid("88AEE058-D4B0-4725-A2F1-814A67AE964C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        public interface ISearchCompletedCallback
+        {
+            void Invoke([MarshalAs(UnmanagedType.Interface)] object searchJob,
+                [MarshalAs(UnmanagedType.Interface)] object callbackArgs);
+        }
+
+        [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+        public sealed class SearchCompletedCallback : ISearchCompletedCallback
+        {
+            public void Invoke(object searchJob, object callbackArgs) { }
+        }
+
+        private static object SearchReadOnly(dynamic searcher, string criteria, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var callback = new SearchCompletedCallback();
+            dynamic? job = null;
+            bool ended = false;
+            try
+            {
+                job = searcher.BeginSearch(criteria, callback, null);
+                long started = Environment.TickCount64;
+                while (!(bool)job.IsCompleted)
+                {
+                    if (ct.IsCancellationRequested || Environment.TickCount64 - started >= 180000)
+                    {
+                        job.RequestAbort();
+                        ct.ThrowIfCancellationRequested();
+                        throw new TimeoutException("WUA search exceeded its deadline; abort requested.");
+                    }
+                    Thread.Sleep(150);
+                }
+                ct.ThrowIfCancellationRequested();
+                object result = searcher.EndSearch(job);
+                ended = true;
+                return result;
+            }
+            finally
+            {
+                if (job != null)
+                {
+                    try { if (!ended && !(bool)job.IsCompleted) job.RequestAbort(); }
+                    finally { job.CleanUp(); }
+                }
+                GC.KeepAlive(callback);
+            }
+        }
+
+        internal static bool IsSecurityCategory(string? id) =>
+            Guid.TryParse(id, out var value) && value == new Guid("0fa1201d-4330-4fa8-8ae9-b877473b6441");
+
+        private static bool? ReadSecurityClassification(dynamic update)
+        {
+            try
+            {
+                int count = (int)update.Categories.Count;
+                if (count < 1 || count > 256) return null;
+                for (int i = 0; i < count; i++)
+                {
+                    string id = (string)update.Categories.Item(i).CategoryID;
+                    if (!Guid.TryParse(id, out _)) return null;
+                    if (IsSecurityCategory(id)) return true;
+                }
+                return false;
+            }
+            catch { return null; }
+        }
 
         private static string CategoryText(dynamic update)
         {
@@ -168,6 +302,8 @@ namespace OptimizerWpf.Services
                 updateId != Guid.Empty && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out revision) && revision > 0;
         }
 
+        internal static bool IsCompleteSearch(int code, int warnings) => code == 2 && warnings == 0;
+
         internal static bool ExactOperationSuccess(int aggregate, int item, int hresult) =>
             aggregate == 2 && item == 2 && hresult == 0;
 
@@ -188,6 +324,8 @@ namespace OptimizerWpf.Services
                 try { searcher.Online = true; } catch { }
                 string criteria = $"IsInstalled=0 and IsHidden=0 and UpdateID='{updateId:D}' and Type='{(updateType == 1 ? "Software" : "Driver")}'";
                 dynamic result = searcher.Search(criteria);
+                if (!IsCompleteSearch((int)result.ResultCode, (int)result.Warnings.Count))
+                    return (false, false, "Incomplete WUA installation search");
 
                 dynamic? target = null;
                 foreach (dynamic u in result.Updates)
@@ -227,6 +365,8 @@ namespace OptimizerWpf.Services
                 installer.Updates = coll;
                 try { installer.AllowSourcePrompts = false; } catch { }
                 try { installer.ForceQuiet = true; } catch { }
+                // Servicing may partially change state even when the outcome is not successful.
+                if (updateType == 1) PublishSecurityEvidence(null);
                 dynamic ires = installer.Install();
                 int code = (int)ires.ResultCode;
                 var reboot = false;

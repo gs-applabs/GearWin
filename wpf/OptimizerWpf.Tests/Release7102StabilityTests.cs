@@ -134,6 +134,54 @@ public sealed class Release7102StabilityTests
     }
 
     [Fact]
+    public void ConfigurationObservationSeparatesStoresAndUserOverrides()
+    {
+        const string runtime = "[1234]\nPriority : Service (4)\nState : Enabled (2)";
+        const string boot = "[1234]\nPriority : User (8)\nState : Disabled (1)";
+        var observed = ViveToolService.ParseConfigurationObservation("1234", runtime, boot);
+        Assert.Equal(ViveFeatureState.Enabled, observed.Runtime);
+        Assert.Equal(ViveFeatureState.Disabled, observed.Boot);
+        Assert.Equal(ViveFeatureState.Unknown, observed.RuntimeUser);
+        Assert.Equal(ViveFeatureState.Disabled, observed.BootUser);
+        Assert.True(observed.StoreMismatch);
+        var partial = ViveToolService.ParseConfigurationObservation("1234", runtime, null);
+        Assert.Equal(ViveFeatureState.Unknown, partial.Boot);
+        Assert.False(partial.StoreMismatch);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task FeatureObservationsDeduplicateSharedIdsAndKeepMissingUnknown()
+    {
+        var calls = new System.Collections.Generic.List<string>();
+        var observed = await ViveToolService.ObserveIdsAsync(
+            new[] { "1234", "5678", "1234", "invalid" }, id =>
+            {
+                calls.Add(id);
+                return System.Threading.Tasks.Task.FromResult(id == "1234" ? ViveFeatureState.Enabled : ViveFeatureState.Disabled);
+            });
+        Assert.Equal(new[] { "1234", "5678" }, calls);
+        Assert.Equal(ViveFeatureState.Mixed, ViveToolService.GroupObservation(new[] { "1234", "5678" }, observed));
+        Assert.Equal(ViveFeatureState.Enabled, ViveToolService.GroupObservation(new[] { "1234", "1234" }, observed));
+        Assert.Equal(ViveFeatureState.Unknown, ViveToolService.GroupObservation(new[] { "1234", "9999" }, observed));
+        Assert.Equal(ViveFeatureState.Unknown, observed["invalid"]);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CancelledFeatureReadDoesNotQueryAnotherId()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        int calls = 0;
+        await Assert.ThrowsAnyAsync<System.OperationCanceledException>(() =>
+            ViveToolService.ObserveIdsAsync(new[] { "1234", "5678" }, _ =>
+            {
+                calls++;
+                cts.Cancel();
+                return System.Threading.Tasks.Task.FromResult(ViveFeatureState.Enabled);
+            }, cts.Token));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void ActiveLocalizedStatusUsesCurrentLabelWithoutReplacingLease()
     {
         var state = new StatusService.State();

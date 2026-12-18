@@ -37,6 +37,83 @@ namespace OptimizerWpf.Tests
 
 
         [Fact]
+        public void GameLibraryLabelsAreRegisteredForAllFourteenLanguages()
+        {
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var catalog in LanguageService.AllTranslations.Values)
+                foreach (var key in new[] { "Games_GridView", "Games_Cover", "Games_ResetCover" })
+                    Assert.True(catalog.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), key);
+            Assert.Equal("Grid view", LanguageService.AllTranslations["en"]["Games_GridView"]);
+            Assert.NotEqual(LanguageService.AllTranslations["el"]["Games_Cover"],
+                LanguageService.AllTranslations["en"]["Games_Cover"]);
+        }
+
+        [Fact]
+        public void VisualScopeDisclosuresExistInAllLocales()
+        {
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var catalog in LanguageService.AllTranslations.Values)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_HardwareScope"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_StorageScope"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardWide"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardStandard"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_CardLayout"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_SignatureGlass"]));
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_SignatureGlassDesc"]));
+                Assert.Contains("{0}", catalog["Visual_GameScanPartial"]);
+                Assert.False(string.IsNullOrWhiteSpace(catalog["Visual_PresentHistory"]));
+                foreach (var key in new[] { "Visual_GameSort", "Visual_GameSortName", "Visual_GameSortPlayed",
+                    "Visual_GameSortSize", "Visual_GameSortUpdates", "Visual_GameOnlyUpdates", "Visual_GameHandoff" })
+                    Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+                var formatted = string.Format(catalog["Visual_GameEvidenceSummary"], 12, 9, "42 GB", 3, 5);
+                Assert.Contains("42 GB", formatted);
+            }
+        }
+
+        [Fact]
+        public void GameContentCatalogHasAllSixtyTwoKeysAndMatchingFormatArguments()
+        {
+            var reference = LanguageService.AllTranslations["en"].Where(x => x.Key.StartsWith("GameExtra_", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(62, reference.Length);
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+            {
+                foreach (var (key, value) in reference)
+                {
+                    Assert.True(dictionary.TryGetValue(key, out var translated) && !string.IsNullOrWhiteSpace(translated), language + ":" + key);
+                    string Slots(string s) => string.Join(",", Regex.Matches(s, @"\{(\d+)[^}]*\}")
+                        .Select(m => m.Groups[1].Value).Distinct().OrderBy(x => x));
+                    Assert.Equal(Slots(value), Slots(translated!));
+                    // Formatting the representative slots catches malformed braces too.
+                    _ = string.Format(translated!, 1, 2, 3, 4);
+                }
+            }
+        }
+
+        [Fact]
+        public void PageFileUsageLabelsExistInEveryLanguage()
+        {
+            var keys = new[] { "Page_UsageCurrent", "Page_UsageAllocated", "Page_UsagePeak", "Page_UsageTemporary", "Page_UsageTitle" };
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), language + ":" + key);
+        }
+
+        [Fact]
+        public void StartupAndProcessEvidenceLabelsExistInEveryLanguage()
+        {
+            var keys = new[] { "StartupEvidence_Scope", "StartupEvidence_Run", "StartupEvidence_Parked",
+                "StartupEvidence_Timing", "StartupEvidence_Unknown", "ProcessEvidence_Session", "ProcessEvidence_Started",
+                "ProcessEvidence_Private", "ProcessEvidence_Cpu", "ProcessEvidence_Scope" };
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                    Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), language + ":" + key);
+        }
+
+        [Fact]
         public void HelpInstructionsFollowTheLiveSevenTabLayout()
         {
             var ns = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
@@ -97,6 +174,22 @@ namespace OptimizerWpf.Tests
                 ["MainWindow.xaml.cs"] = 6, ["Services/StoreGuiUpdateService.cs"] = 5, ["ThemeCatalog.cs"] = 3,
                 ["Services/DriverService.cs"] = 2, ["Services/NetworkService.cs"] = 2, ["ClassicMenuModel.cs"] = 1,
                 ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
+                // Reviewed 14-language catalog shard, registered in LanguageService once.
+                ["Services/UwpReviewCatalog.cs"] = 14,
+                // Reviewed three Greek labels in the registered 14-language game-library shard.
+                ["Services/GameLibraryCatalog.cs"] = 3,
+                // Reviewed scope disclosures and layout controls in all 14 registered locales.
+                ["Services/VisualEvidenceCatalog.cs"] = 16,
+                // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
+                ["Services/GameContentCatalog.cs"] = 62,
+                // Five translated page-file usage labels, registered for all supported languages.
+                ["Services/PageFileEvidenceCatalog.cs"] = 5,
+                // Ten reviewed startup/process evidence labels in the complete 14-language shard.
+                ["Services/StartupEvidenceCatalog.cs"] = 10,
+                // Reviewed eight Greek labels: four ordering, two layout and two timeline labels,
+                // each registered in the same complete 14-language catalog.
+                ["Services/DashboardOrderCatalog.cs"] = 8,
+                ["Services/RecoveryResultCatalog.cs"] = 4,
             };
             var root = ViewsDir();
             var problems = new List<string>();

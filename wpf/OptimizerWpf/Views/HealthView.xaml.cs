@@ -23,52 +23,100 @@ namespace OptimizerWpf.Views
         private static string? s_regCleanStatusCache;
         // Instance (ΟΧΙ static) - φορτώνεται αυτόματα ξανά κάθε φορά (RefreshRegBackupsAsync
         // παρακάτω), ο χρήστης θέλει το φρέσκο ιστορικό αντιγράφων ασφαλείας, όχι παλιό στιγμιότυπο.
-        private readonly ObservableCollection<RegistryBackupRow> _regBackups = new();
+        private ObservableCollection<RegistryBackupRow> _regBackups = new();
 
         private readonly ViewLifetime _lifetime;
 
-        public HealthView()
+        public HealthView() : this(false) { }
+
+        internal HealthView(bool deferNestedCards)
         {
             InitializeComponent();
+            if (!deferNestedCards) TabLayout.MaterializeAllDeferredCards(this);
             _lifetime = new ViewLifetime(this);
             ListRegFindings.ItemsSource = _findings;
+            RefreshRegistrySummary();
             ListRegBackups.ItemsSource = _regBackups;
             if (s_regCleanStatusCache != null) TxtRegCleanStatus.Text = s_regCleanStatusCache;
             Loaded += async (_, _) =>
             {
                 try
                 {
-                    if (ListBrowsers.IsVisible) ListBrowsers.ItemsSource = HealthCleanupService.DetectBrowsers().Select(BrowserRow.From).ToList();
-                    if (ListDiskTrend.IsVisible) LoadDiskTrend();
+                    var token = _lifetime.Token;
+                    if (ListBrowsers.IsVisible)
+                    {
+                        var browsers = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                            () => System.Threading.Tasks.Task.Run(() => HealthCleanupService.DetectBrowsers(), token), ct: token);
+                        if (token.IsCancellationRequested || !IsLoaded) return;
+                        ListBrowsers.ItemsSource = browsers.Select(BrowserRow.From).ToList();
+                    }
+                    if (ListDiskTrend.IsVisible) await LoadDiskTrendAsync(token);
+                    if (token.IsCancellationRequested || !IsLoaded) return;
                     if (TxtWinREStatus.IsVisible) await RefreshWinREAsync();
+                    if (token.IsCancellationRequested || !IsLoaded) return;
                     if (ListRegBackups.IsVisible) await RefreshRegBackupsAsync();
                 }
+                catch (OperationCanceledException) { /* navigation cancelled the read */ }
                 catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Health view inventory: " + ex.GetType().Name); }
             };
         }
 
+        // Read-only diagnostic entry: route to the existing owner instead of
+        // executing SFC/repair/update/cleanup automatically.
+        internal static string? DiagnosticRoute(string? symptom) => symptom switch
+        {
+            "performance" => "Health#1",
+            "startup" => "Health#3",
+            "network" => "Network#1",
+            "updates" => "Bloatware#0",
+            "storage" => "Health#2",
+            "devices" => "System#0",
+            _ => null
+        };
+
+        private void DiagnosticRoute_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: string symptom } &&
+                DiagnosticRoute(symptom) is string route)
+                (Window.GetWindow(this) as MainWindow)?.SelectTab(route);
+        }
+
+        private void DiagnosticScan_Click(object sender, RoutedEventArgs e) =>
+            new HealthCheckWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
+        private void DiagnosticTimeline_Click(object sender, RoutedEventArgs e) =>
+            new HealthTimelineWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
         // ΝΕΟ - roadmap "Τάση υγείας δίσκου (S.M.A.R.T.)" - δείχνει τα στιγμιότυπα που έχει ήδη
         // καταγράψει το SystemView (βλ. DiskHealthHistoryService) - αν ο χρήστης δεν έχει ανοίξει ποτέ
         // την καρτέλα Σύστημα, δεν υπάρχει ακόμα ιστορικό - honest empty state, όχι ψεύτικα δεδομένα.
-        private void LoadDiskTrend()
+        private async System.Threading.Tasks.Task LoadDiskTrendAsync(System.Threading.CancellationToken token)
         {
-            var all = DiskHealthHistoryService.GetAll();
+            var all = await GearWinCore.RunAsync(CoreWork.Diagnostics,
+                () => System.Threading.Tasks.Task.Run(DiskHealthHistoryService.GetAll, token), ct: token);
+            if (token.IsCancellationRequested || !IsLoaded || !ListDiskTrend.IsVisible) return;
             var rows = all.Where(kv => kv.Value.Count > 0).Select(kv =>
             {
-                var entries = kv.Value.TakeLast(10);
-                var summary = string.Join("\n", entries.Select(s =>
-                {
-                    var healthText = s.Health switch { "Healthy" => LanguageService.T("Sys_DriveHealthy"), "Warning" => LanguageService.T("Sys_DriveWarning"), _ => LanguageService.T("Sys_DriveHealthUnknown") };
-                    return $"{s.Date}  {healthText,-14}  {s.FreeGb:0.#}/{s.TotalGb:0.#} GB";
-                }));
-                return new DiskTrendRow(kv.Key, summary);
+                var entries = kv.Value.OrderBy(s => s.Date, StringComparer.Ordinal).TakeLast(10)
+                    .Select(s => new DiskTrendEntry(s.Date, s.Health switch
+                    {
+                        "Healthy" => LanguageService.T("Sys_DriveHealthy"),
+                        "Warning" => LanguageService.T("Sys_DriveWarning"),
+                        _ => LanguageService.T("Sys_DriveHealthUnknown")
+                    }, $"{s.FreeGb:0.#} / {s.TotalGb:0.#} GB", DiskFreePercent(s.FreeGb, s.TotalGb),
+                        s.TotalGb > 0 ? Visibility.Visible : Visibility.Hidden, s.Health == "Warning")).Reverse().ToArray();
+                return new DiskTrendRow(kv.Key, entries);
             }).ToList();
 
             ListDiskTrend.ItemsSource = rows;
             TxtNoDiskTrend.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private record DiskTrendRow(string Drive, string Summary);
+        internal static double DiskFreePercent(double free, double total) =>
+            double.IsFinite(free) && double.IsFinite(total) && total > 0 && free >= 0 && free <= total
+                ? Math.Clamp(100 * free / total, 0, 100) : 0;
+        private record DiskTrendEntry(string Date, string Health, string Capacity, double FreePercent, Visibility RailVisibility, bool Warning);
+        private record DiskTrendRow(string Drive, IReadOnlyList<DiskTrendEntry> Entries);
 
         // Ρητό αίτημα χρήστη: "στα κουμπιά βάλε τα logos των εφαρμογών" - πραγματικό εικονίδιο από το
         // ίδιο το εγκατεστημένο πρόγραμμα περιήγησης (βλ. AppIconService), γνωστές τοποθεσίες πρώτα
@@ -105,29 +153,45 @@ namespace OptimizerWpf.Views
 
         // ===== Εργαλεία Υγείας & Συντήρησης Συστήματος (ρητό αίτημα χρήστη - βλ. σχόλιο στο XAML) =====
 
+        private static void SetBusyBar(ProgressBar bar, bool busy)
+        {
+            bar.IsIndeterminate = busy;
+            bar.Value = 0;
+            bar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         private bool _toolRunning;
 
         private System.Threading.CancellationTokenSource? _toolCts;
 
-        private async void RunHealthToolAsync(string busyLabel, System.Func<System.Threading.CancellationToken, IProgress<int>, System.Threading.Tasks.Task<ServicingResult>> action)
+        private async void RunHealthToolAsync(string label, System.Func<System.Threading.CancellationToken, IProgress<int>, System.Threading.Tasks.Task<ServicingResult>> action, bool labelIsKey = true)
         {
             if (_toolRunning) return;
             _toolRunning = true;
-            TxtHealthToolsStatus.Text = $"{busyLabel}...";
+            SetBusyBar(BarHealthToolsProgress, true);
+            string BusyLabel() => labelIsKey ? LanguageService.T(label) : label;
+            TxtHealthToolsStatus.Text = $"{BusyLabel()}...";
             _toolCts = new System.Threading.CancellationTokenSource();
             BtnCancelHealthTool.Visibility = Visibility.Visible;
             BtnCancelHealthTool.IsEnabled = true;
             BtnCancelHealthTool.Content = LanguageService.T("Health_CancelPending");
             BtnCancelHealthTool.ToolTip = LanguageService.T("Health_CancelPendingTip");
-            using var busy = BusyScope.Begin(busyLabel);
+            using var busy = labelIsKey ? StatusService.BeginKeyScope(label) : StatusService.BeginScope(label);
             ServicingResult result;
             // A late progress report must not replace the final outcome.
             var running = true;
-            var progress = new Progress<int>(percent => { if (running) TxtHealthToolsStatus.Text = $"{busyLabel}... {percent}%"; });
+            var progress = new Progress<int>(percent =>
+            {
+                if (!running || _toolCts?.IsCancellationRequested == true || percent < 0 || percent > 100) return;
+                BarHealthToolsProgress.IsIndeterminate = false;
+                BarHealthToolsProgress.Value = percent;
+                TxtHealthToolsStatus.Text = $"{BusyLabel()}... {percent}%";
+            });
             try { result = await action(_toolCts.Token, progress); }
             catch (OperationCanceledException) when (_toolCts.IsCancellationRequested)
             {
-                TxtHealthToolsStatus.Text = $"{busyLabel}: {LanguageService.T("Health_ToolCancelled")}";
+                TxtHealthToolsStatus.Text = $"{BusyLabel()}: {LanguageService.T("Health_ToolCancelled")}";
+                busy.EndLabeledKey(label, labelIsKey, ": ", "Health_ToolCancelled");
                 return;
             }
             catch (Exception ex) { result = new ServicingResult(ServicingOutcome.Failed, UserError.Text(ex)); }
@@ -135,19 +199,23 @@ namespace OptimizerWpf.Views
             {
                 running = false;
                 _toolRunning = false;
+                SetBusyBar(BarHealthToolsProgress, false);
                 BtnCancelHealthTool.Visibility = Visibility.Collapsed;
                 _toolCts.Dispose(); _toolCts = null;
             }
-            TxtHealthToolsStatus.Text = result.Outcome switch
+            var resultKey = result.Outcome switch
             {
-                ServicingOutcome.Completed => busyLabel + LanguageService.T("Health_ToolCompletedSuffix"),
-                ServicingOutcome.RestartRequired => busyLabel + LanguageService.T("Vive_RestartNeededSuffix"),
-                ServicingOutcome.Unconfirmed => busyLabel + ": " + LanguageService.T("PcmHome_Unknown"),
-                _ => busyLabel + LanguageService.T("Health_ToolFailedSuffix")
+                ServicingOutcome.Completed => "Health_ToolCompletedSuffix",
+                ServicingOutcome.RestartRequired => "Vive_RestartNeededSuffix",
+                ServicingOutcome.Unconfirmed => "PcmHome_Unknown",
+                _ => "Health_ToolFailedSuffix"
             };
+            var separator = result.Outcome == ServicingOutcome.Unconfirmed ? ": " : "";
+            TxtHealthToolsStatus.Text = BusyLabel() + separator + LanguageService.T(resultKey);
+            busy.EndLabeledKey(label, labelIsKey, separator, resultKey);
             var output = result.Output;
             var shown = output.Length > 3000 ? output[..3000] + LanguageService.T("Health_OutputTruncatedSuffix") : output;
-            ThemedMessageBox.Show(string.IsNullOrWhiteSpace(shown) ? LanguageService.T("Health_NoOutput") : shown, busyLabel, MessageBoxButton.OK,
+            ThemedMessageBox.Show(string.IsNullOrWhiteSpace(shown) ? LanguageService.T("Health_NoOutput") : shown, BusyLabel(), MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
@@ -158,38 +226,48 @@ namespace OptimizerWpf.Views
             TxtHealthToolsStatus.Text = LanguageService.T("Health_CancelRequested");
         }
 
-        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_SfcBtn"), (ct, percent) => HealthCleanupService.RunSfcScanAsync(ct, percent));
-        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", (ct, percent) => HealthCleanupService.RunDismCheckHealthAsync(ct, percent));
+        private void BtnSfc_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("Health_SfcBtn", (ct, percent) => HealthCleanupService.RunSfcScanAsync(ct, percent));
+        private void BtnDismCheckHealth_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("DISM CheckHealth", (ct, percent) => HealthCleanupService.RunDismCheckHealthAsync(ct, percent), labelIsKey: false);
 
         private void BtnDismRestoreHealth_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_DismRestoreConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_DismRestoreFullBtn"), (ct, percent) => HealthCleanupService.RunDismRestoreHealthAsync(ct, percent));
+            RunHealthToolAsync("Health_DismRestoreFullBtn", (ct, percent) => HealthCleanupService.RunDismRestoreHealthAsync(ct, percent));
         }
 
         private void BtnChkdsk_Click(object sender, RoutedEventArgs e)
         {
             if (ThemedMessageBox.Show(LanguageService.T("Health_ChkdskConfirm"),
                     LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            RunHealthToolAsync(LanguageService.T("Health_ChkdskBtn"), (ct, percent) => HealthCleanupService.RunChkdskAsync(ct, percent));
+            RunHealthToolAsync("Health_ChkdskBtn", (ct, percent) => HealthCleanupService.RunChkdskAsync(ct, percent));
         }
 
-        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync(LanguageService.T("Health_WinSxsBtn"), (ct, percent) => HealthCleanupService.RunWinSxsCleanupAsync(ct, percent));
+        private void BtnWinSxsCleanup_Click(object sender, RoutedEventArgs e) => RunHealthToolAsync("Health_WinSxsBtn", (ct, percent) => HealthCleanupService.RunWinSxsCleanupAsync(ct, percent));
 
         private async void BtnRetrim_Click(object sender, RoutedEventArgs e)
         {
+            if (_toolRunning) return;
+            _toolRunning = true;
+            SetBusyBar(BarHealthToolsProgress, true);
             TxtHealthToolsStatus.Text = LanguageService.T("Health_RunningRetrim");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_OptimizingRetrim"));
-            var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
-            TxtHealthToolsStatus.Text = ok ? LanguageService.T("Health_RetrimDone") : LanguageService.T("Health_RetrimFailed");
+            using var busy = BusyScope.BeginKey("Health_OptimizingRetrim");
+            try
+            {
+                var ok = await HealthCleanupService.OptimizeSsdRetrimAsync();
+                TxtHealthToolsStatus.Text = LanguageService.T(ok ? "Health_RetrimDone" : "Health_RetrimFailed");
+            }
+            catch (Exception ex) { TxtHealthToolsStatus.Text = UserError.Text(ex); }
+            finally { _toolRunning = false; SetBusyBar(BarHealthToolsProgress, false); }
         }
 
         private async void BtnFixShortcuts_Click(object sender, RoutedEventArgs e)
         {
+            if (_toolRunning || sender is not Button button) return;
+            _toolRunning = true;
+            SetBusyBar(BarHealthToolsProgress, true);
             TxtHealthToolsStatus.Text = LanguageService.T("Health_ScanningShortcuts");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_FindingBrokenShortcuts"));
-            if (sender is not Button button) return;
+            using var busy = BusyScope.BeginKey("Health_FindingBrokenShortcuts");
             button.IsEnabled = false;
             try
             {
@@ -203,7 +281,7 @@ namespace OptimizerWpf.Views
             {
                 TxtHealthToolsStatus.Text = LanguageService.T("PcmHome_Unknown");
             }
-            finally { button.IsEnabled = true; }
+            finally { button.IsEnabled = true; _toolRunning = false; SetBusyBar(BarHealthToolsProgress, false); }
         }
 
         private void BtnDotNetVersion_Click(object sender, RoutedEventArgs e) =>
@@ -216,6 +294,11 @@ namespace OptimizerWpf.Views
         {
             if (s_registryActionRunning) return;
             s_registryActionRunning = true;
+            SetBusyBar(BarRegistryProgress, true);
+            BtnRegCleanScan.IsEnabled = false;
+            BtnRegCleanDelete.IsEnabled = false;
+            ListRegFindings.IsEnabled = false;
+            ListRegBackups.IsEnabled = false;
             try { await action(); }
             catch (Exception ex)
             {
@@ -224,7 +307,16 @@ namespace OptimizerWpf.Views
                 s_regCleanStatusCache = TxtRegCleanStatus.Text;
                 System.Diagnostics.Trace.TraceWarning("Registry action failed: " + ex.GetType().Name);
             }
-            finally { s_registryActionRunning = false; }
+            finally
+            {
+                s_registryActionRunning = false;
+                SetBusyBar(BarRegistryProgress, false);
+                BtnRegCleanScan.IsEnabled = true;
+                BtnRegCleanDelete.IsEnabled = true;
+                ListRegFindings.IsEnabled = true;
+                ListRegBackups.IsEnabled = true;
+                RefreshRegistrySummary();
+            }
         }
 
         private async void BtnRegCleanScan_Click(object sender, RoutedEventArgs e)
@@ -233,7 +325,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task ScanRegistryForViewAsync()
         {
             TxtRegCleanStatus.Text = LanguageService.T("Health_ScanInProgress");
-            using var busy = BusyScope.Begin(LanguageService.T("Health_ScanningRegistry"));
+            using var busy = BusyScope.BeginKey("Health_ScanningRegistry");
             _findings.Clear();
 
             var results = await HealthCleanupService.ScanRegistryAsync();
@@ -270,7 +362,7 @@ namespace OptimizerWpf.Views
             // flow). Τώρα χρησιμοποιεί το ΙΔΙΟ μόνιμο HealthCleanupService.RegistryBackupsDir - όλα τα
             // registry backups (από ΟΠΟΙΟΔΗΠΟΤΕ σημείο της εφαρμογής) καταλήγουν πλέον σε ΕΝΑ μέρος.
             var backupDir = HealthCleanupService.RegistryBackupsDir;
-            using var busy = BusyScope.Begin(LanguageService.T("Health_DeletingRegistryItems"));
+            using var busy = BusyScope.BeginKey("Health_DeletingRegistryItems");
             // A requested restore point must not silently fail before registry mutations.
             if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
             {
@@ -291,23 +383,36 @@ namespace OptimizerWpf.Views
             await RefreshRegBackupsAsync();
         }
 
+        private void RefreshRegistrySummary()
+        {
+            var total = _findings.Count;
+            var eligible = _findings.Count(f => f.CanDelete);
+            TxtRegistrySummary.Text = total == 0 ? "" : string.Format(LanguageService.T("Check_TraceCandidates"), eligible, total - eligible);
+            BarRegistryEligible.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BarRegistryEligible.Value = total > 0 ? 100.0 * eligible / total : 0;
+        }
+
         private int _registryBackupRefreshVersion;
 
         private async System.Threading.Tasks.Task RefreshRegBackupsAsync()
         {
             int version = ++_registryBackupRefreshVersion;
+            var token = _lifetime.Token;
+            SetBusyBar(BarRegistryBackupProgress, true);
             _regBackups.Clear(); // stale rows must not authorize restore during refresh
             TxtRegBackupStatus.Text = LanguageService.T("Health_ScanInProgress");
             IReadOnlyList<RegistryBackupEntry> backups;
             try { backups = await HealthCleanupService.ListRegistryBackupsAsync(); }
             catch
             {
-                if (version == _registryBackupRefreshVersion)
+                if (!token.IsCancellationRequested && version == _registryBackupRefreshVersion)
                     TxtRegBackupStatus.Text = LanguageService.T("Health_RegVerifyFailed");
                 return;
             }
-            if (version != _registryBackupRefreshVersion) return;
-            foreach (var b in backups) _regBackups.Add(new RegistryBackupRow(b));
+            finally { if (version == _registryBackupRefreshVersion) SetBusyBar(BarRegistryBackupProgress, false); }
+            if (token.IsCancellationRequested || version != _registryBackupRefreshVersion) return;
+            _regBackups = new ObservableCollection<RegistryBackupRow>(backups.Select(b => new RegistryBackupRow(b)));
+            ListRegBackups.ItemsSource = _regBackups;
             TxtRegBackupStatus.Text = backups.Count == 0
                 ? LanguageService.T("Health_RegBackupEmpty")
                 : $"{backups.Count} {LanguageService.T("Health_RegBackupCountSuffix")} · " +
@@ -340,7 +445,7 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_RestoringBackup"));
+            using var busy = BusyScope.BeginKey("Health_RestoringBackup");
             var ok = await HealthCleanupService.RestoreRegistryBackupAsync(row.FullPath);
             await RefreshRegBackupsAsync();
             TxtRegBackupStatus.Text = LanguageService.T(ok ? "Health_RestoreDone" : "Health_RestoreFailed") +
@@ -355,14 +460,18 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private bool _browserCleanupRunning;
         private async void BtnClearBrowserCache_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: BrowserRow row }) return;
+            if (_browserCleanupRunning || sender is not Button { Tag: BrowserRow row }) return;
+            _browserCleanupRunning = true;
+            ListBrowsers.IsEnabled = false;
+            SetBusyBar(BarBrowserProgress, true);
             var browser = row.Entry;
             // ΝΕΟ (roadmap: "σύγκριση πριν/μετά σε καθαρισμούς") - ελεύθερος χώρος στον δίσκο συστήματος
             // πριν/μετά τον καθαρισμό, ώστε ο χρήστης να βλέπει το πραγματικό όφελος, όχι μόνο "έγινε".
             TxtBrowserCacheStatus.Text = $"{LanguageService.T("Health_ClearingCacheForPrefix")}{browser.Label}...";
-            using var busy = BusyScope.Begin($"{LanguageService.T("Health_ClearingCachePrefix")}{browser.Label}...");
+            using var busy = BusyScope.BeginParts(StatusService.Part.Key("Health_ClearingCachePrefix"), StatusService.Part.Literal(browser.Label), StatusService.Part.Literal("..."));
             try
             {
                 var removed = await HealthCleanupService.ClearBrowserCacheAsync(browser);
@@ -375,6 +484,7 @@ namespace OptimizerWpf.Views
                 TxtBrowserCacheStatus.Text = partial.Message;
             }
             catch (Exception ex) { TxtBrowserCacheStatus.Text = UserError.Text(ex); }
+            finally { _browserCleanupRunning = false; ListBrowsers.IsEnabled = true; SetBusyBar(BarBrowserProgress, false); }
         }
 
         private async void BtnWinRERefresh_Click(object sender, RoutedEventArgs e) => await RefreshWinREAsync();
@@ -386,33 +496,40 @@ namespace OptimizerWpf.Views
                 LanguageService.T("Health_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
-            using var busy = BusyScope.Begin(LanguageService.T("Health_EnablingWinRE"));
+            using var busy = BusyScope.BeginKey("Health_EnablingWinRE");
             await HealthCleanupService.EnableWinREAsync();
             await RefreshWinREAsync();
         }
 
+        private int _winReRefreshVersion;
         private async System.Threading.Tasks.Task RefreshWinREAsync()
         {
+            int version = ++_winReRefreshVersion;
+            SetBusyBar(BarWinREProgress, true);
             WinREStatus result;
             var token = _lifetime.Token;
             try { result = await HealthCleanupService.GetWinREStatusAsync(token); }
             catch (OperationCanceledException) { return; }
             catch { result = new WinREStatus(false, false); }
-            if (token.IsCancellationRequested) return;
+            finally { if (version == _winReRefreshVersion) SetBusyBar(BarWinREProgress, false); }
+            if (token.IsCancellationRequested || version != _winReRefreshVersion) return;
             if (!result.Success)
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusUnknown");
-                TxtWinREStatus.Foreground = (Brush)FindResource("SubTextBrush");
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "SubTextBrush");
+                WinREStateMark.Text = "—";
             }
             else if (result.Enabled)
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusEnabled");
-                TxtWinREStatus.Foreground = new SolidColorBrush(Color.FromRgb(90, 200, 120));
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                WinREStateMark.Text = "✓";
             }
             else
             {
                 TxtWinREStatus.Text = LanguageService.T("Health_WinREStatusDisabled");
-                TxtWinREStatus.Foreground = new SolidColorBrush(Color.FromRgb(230, 90, 90));
+                TxtWinREStatus.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+                WinREStateMark.Text = "!";
             }
         }
     }
@@ -421,9 +538,11 @@ namespace OptimizerWpf.Views
     internal sealed class BusyScope : IDisposable
     {
         private readonly StatusService.Scope _scope;
-        private BusyScope(string label) { _scope = StatusService.BeginScope(label); }
-        public static BusyScope Begin(string label) => new BusyScope(label);
-        public void Dispose() => _scope.End(LanguageService.T("Ready"));
+        private BusyScope(StatusService.Scope scope) { _scope = scope; }
+        public static BusyScope Begin(string label) => new BusyScope(StatusService.BeginScope(label));
+        public static BusyScope BeginKey(string key) => new BusyScope(StatusService.BeginKeyScope(key));
+        public static BusyScope BeginParts(params StatusService.Part[] parts) => new BusyScope(StatusService.BeginPartsScope(parts));
+        public void Dispose() => _scope.Dispose();
     }
 
     public class RegistryFindingRow : INotifyPropertyChanged

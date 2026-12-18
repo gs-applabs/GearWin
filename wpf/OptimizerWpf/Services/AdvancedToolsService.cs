@@ -12,7 +12,10 @@ using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
-    public record WindowsFeatureInfo(string FeatureName, string DisplayName, bool Enabled);
+    public record WindowsFeatureInfo(string FeatureName, string DisplayName, bool Enabled)
+    {
+        public bool StateKnown { get; init; } = true;
+    }
     public record GhostDeviceInfo(string InstanceId, string FriendlyName, string Class);
     public record ScheduledTaskInfo(string TaskName, string TaskPath, string State, string Author);
 
@@ -68,7 +71,7 @@ namespace OptimizerWpf.Services
 
         public static void CollectGarbage() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
-        public static void OpenDeviceManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true });
+        public static void OpenDeviceManager() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("devmgmt.msc")) { UseShellExecute = true }); }
         public static void OpenWindowsUpdateTroubleshooter() => ShellLauncher.Open("ms-settings:troubleshoot");
 
         // One systeminfo capture for the report button and the diagnostics bundle.
@@ -154,12 +157,45 @@ namespace OptimizerWpf.Services
 
         // ===== Εργαλειοθήκη (launchers) =====
 
+        // Native diagnostic UI handoff. No free-form command or arguments, no
+        // changes to Windows settings merely by opening a diagnostic console.
+        public static bool OpenDiagnostic(string id)
+        {
+            string? file = id switch
+            {
+                "directx" => "dxdiag.exe",
+                "system-information" => "msinfo32.exe",
+                "resource-monitor" => "resmon.exe",
+                "performance-monitor" => "perfmon.exe",
+                "event-viewer" => "eventvwr.msc",
+                "reliability-monitor" => null,
+                _ => null
+            };
+            // Reliability Monitor is a Windows-owned Control Panel route;
+            // other entries use exact system file paths and the existing shell.
+            if (id == "reliability-monitor")
+            {
+                var control = SystemExecutables.System32("perfmon.exe");
+                if (!File.Exists(control)) return false;
+                try
+                {
+                    var start = new ProcessStartInfo(control) { UseShellExecute = false };
+                    start.ArgumentList.Add("/rel");
+                    using var process = Process.Start(start);
+                    return process != null;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+                { return false; }
+            }
+            return file != null && ShellLauncher.Open(SystemExecutables.System32(file));
+        }
+
         public static void OpenSnippingTool() => ShellLauncher.Open("ms-screenclip:");
-        public static void OpenNotepad() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true });
-        public static void OpenCalculator() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true });
-        public static void OpenControlPanel() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true });
-        public static void OpenTaskManager() => Process.Start(new ProcessStartInfo(SystemExecutables.System32("taskmgr.exe")) { UseShellExecute = true });
-        public static void OpenRegistryEditor() => Process.Start(new ProcessStartInfo(SystemExecutables.Windows("regedit.exe")) { UseShellExecute = true });
+        public static void OpenNotepad() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("notepad.exe")) { UseShellExecute = true }); }
+        public static void OpenCalculator() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("calc.exe")) { UseShellExecute = true }); }
+        public static void OpenControlPanel() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("control.exe")) { UseShellExecute = true }); }
+        public static void OpenTaskManager() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.System32("taskmgr.exe")) { UseShellExecute = true }); }
+        public static void OpenRegistryEditor() { using var process = Process.Start(new ProcessStartInfo(SystemExecutables.Windows("regedit.exe")) { UseShellExecute = true }); }
 
         [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);
         private const int VK_LWIN = 0x5B, VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_B = 0x42, KEYEVENTF_KEYUP = 0x2;
@@ -267,10 +303,28 @@ namespace OptimizerWpf.Services
                 : $"Disable-WindowsOptionalFeature -Online -FeatureName {literal} -NoRestart";
         }
 
-        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        internal static string? VerifiedFeatureMutationCommand(string featureName, bool enabled)
         {
             var command = FeatureMutationCommand(featureName, enabled);
-            return command == null ? Task.FromResult(false) : RunPsForSuccessAsync(command);
+            if (command == null) return null;
+            var literal = "'" + featureName.Replace("'", "''") + "'";
+            var target = enabled ? "Enabled" : "Disabled";
+            var targetCheck = enabled ? "$state -eq 'Enabled'" : "$state -in @('Disabled','DisabledWithPayloadRemoved')";
+            // A pending/unknown DISM state is not permission to change a feature.
+            var sourceCheck = enabled ? "$state -in @('Disabled','DisabledWithPayloadRemoved')" : "$state -eq 'Enabled'";
+            var read = $"$rows = @(Get-WindowsOptionalFeature -Online -FeatureName {literal} -ErrorAction Stop); " +
+                $"if ($rows.Count -ne 1 -or $rows[0].FeatureName -ne {literal}) {{ exit 1 }}; $state = $rows[0].State.ToString(); ";
+            return "$ErrorActionPreference='Stop'; " + read +
+                $"if ({targetCheck}) {{ exit 0 }}; if (-not ({sourceCheck})) {{ exit 1 }}; " +
+                command + " -ErrorAction Stop | Out-Null; " + read +
+                $"if ($state -eq '{target}') {{ exit 0 }}; exit 1";
+        }
+
+        public static Task<bool> SetFeatureEnabledAsync(string featureName, bool enabled)
+        {
+            var command = VerifiedFeatureMutationCommand(featureName, enabled);
+            return command == null ? Task.FromResult(false) :
+                GearWinCore.RunAsync(CoreWork.TweakChange, () => RunPsForSuccessAsync(command));
         }
 
         // ΔΙΟΡΘΩΣΗ (ρητό αίτημα χρήστη: "η λίστα και η από κάτω λειτουργία που είναι ακριβώς το ίδιο
@@ -308,7 +362,7 @@ namespace OptimizerWpf.Services
                 // Εξαιρεί ΜΟΝΟ το MediaPlayback/WindowsMediaPlayer - έχει τη δική του, ειδική λογική
                 // στο Bloatware tab (πραγματική διαφορετική καρτέλα, όχι εσωτερικός διπλότυπος κατάλογος).
                 var excluded = new[] { "MediaPlayback", "WindowsMediaPlayer" }.ToHashSet();
-                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, State)";
+                const string script = "$ErrorActionPreference='Stop'; ConvertTo-Json -Compress -InputObject @(Get-WindowsOptionalFeature -Online | Select-Object FeatureName, @{Name='State';Expression={$_.State.ToString()}})";
                 var (output, error) = await RunPsCaptureWithErrorAsync(script).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(output) || !string.IsNullOrWhiteSpace(error))
                     return (null, string.IsNullOrWhiteSpace(error) ? null : error.Trim());
@@ -316,12 +370,18 @@ namespace OptimizerWpf.Services
                 using var document = JsonDocument.Parse(output);
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Array) return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
-                var elements = root.EnumerateArray();
-                var list = elements
-                    .Select(e => (Name: e.GetProperty("FeatureName").GetString() ?? "", Enabled: IsFeatureStateEnabled(e)))
-                    .Where(x => x.Name != "" && !excluded.Contains(x.Name))
-                    .Select(x => new WindowsFeatureInfo(x.Name, x.Name, x.Enabled))
-                    .ToList();
+                var list = new System.Collections.Generic.List<WindowsFeatureInfo>();
+                var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in root.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("FeatureName", out var nameElement) ||
+                        nameElement.ValueKind != JsonValueKind.String || nameElement.GetString() is not string name ||
+                        string.IsNullOrWhiteSpace(name) || !names.Add(name))
+                        return (null, LanguageService.T("Svc_FeatureInventoryInvalid"));
+                    if (excluded.Contains(name)) continue;
+                    bool? state = ObservedFeatureState(entry);
+                    list.Add(new WindowsFeatureInfo(name, name, state == true) { StateKnown = state.HasValue });
+                }
                 return (list, null);
             }
             catch (Exception ex)
@@ -345,6 +405,19 @@ namespace OptimizerWpf.Services
         // λάθος προς τα "ασφαλέστερα" (ένα ήδη ενεργό feature που δείχνεται λάθος ως off οδηγεί ΤΟ ΠΟΛΥ
         // σε ένα αχρείαστο extra κλικ "ενεργοποίηση", ενώ το αντίστροφο θα μπορούσε να οδηγήσει τον
         // χρήστη να απενεργοποιήσει κάτι που δεν σκόπευε).
+        internal static bool? ObservedFeatureState(JsonElement entry)
+        {
+            if (!entry.TryGetProperty("State", out var state) || state.ValueKind != JsonValueKind.String) return null;
+            return state.GetString() switch
+            {
+                "Enabled" => true,
+                "Disabled" or "DisabledWithPayloadRemoved" => false,
+                _ => null
+            };
+        }
+
+        // Legacy parser contract for previously captured enum-valued fixtures.
+        // Live inventory uses explicit named states and never equates unknown with disabled.
         internal static bool IsFeatureStateEnabled(JsonElement featureElement)
         {
             if (!featureElement.TryGetProperty("State", out var s)) return false;
@@ -534,23 +607,50 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { exit = 2; log.AppendLine("Maintenance not admitted or opt-in withdrawn."); }
             catch (Exception ex) { exit = 1; log.AppendLine($"Error: {ex.GetType().Name}"); }
 
-            try
-            {
-                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-                var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
-                var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
-                SecureStorage.SecureDirectory(dir);
-                // One bounded, protected last-result file. Preserve old user-local logs;
-                // never append to a user-writable path from an elevated scheduled process.
-                var path = Path.Combine(dir, "ScheduledMaintenanceLog.txt");
-                if (File.Exists(path) && !SecureStorage.IsProtectedFile(path))
-                    throw new IOException("Untrusted maintenance log.");
-                AppSettingsService.WriteIfChanged(path, log.ToString(), null);
-                ProtectedOperationJournal.SetTrustedOwner(path);
-                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
-            }
+            try { WriteUnattendedLog("ScheduledMaintenanceLog.txt", log.ToString()); }
             catch { if (exit == 0) exit = 1; }
             return exit;
+        }
+
+        // Elevated unattended jobs must not write through links or paths controlled by
+        // an unelevated account. The same protected storage owns both maintenance logs.
+        internal static string WriteUnattendedLog(string fileName, string text, bool append = false)
+        {
+            if (fileName is not ("ScheduledMaintenanceLog.txt" or "auto-updates.log") &&
+                !(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                  Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" &&
+                  System.Text.RegularExpressions.Regex.IsMatch(fileName ?? "", @"\AGearWinFixture-[a-f0-9]{32}\.log\z")))
+                throw new ArgumentException("Unrecognized unattended log name.", nameof(fileName));
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value ?? throw new IOException("Cannot identify maintenance owner.");
+            var dir = Path.Combine(SecureStorage.RootDir, "MaintenanceLogs", sid);
+            SecureStorage.SecureDirectory(dir);
+            var path = Path.Combine(dir, fileName);
+            // Bound reading as well as writing. The protected directory cannot be
+            // replaced by a normal user; reject an unexpected or redirected log.
+            string earlier = "";
+            if (File.Exists(path))
+            {
+                if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
+                if (append)
+                {
+                    if (new FileInfo(path).Length > 4L * 256 * 1024) throw new IOException("Unexpected unattended log size.");
+                    earlier = File.ReadAllText(path);
+                }
+            }
+            text = BoundedLog(earlier, text);
+            AppSettingsService.WriteIfChanged(path, text, null);
+            ProtectedOperationJournal.SetTrustedOwner(path);
+            if (!SecureStorage.IsProtectedFile(path)) throw new IOException("Untrusted maintenance log.");
+            return path;
+        }
+
+        internal static string BoundedLog(string earlier, string added, int limit = 256 * 1024)
+        {
+            if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit));
+            if (added.Length >= limit) return added[^limit..];
+            int keep = Math.Min(earlier.Length, limit - added.Length);
+            return earlier[^keep..] + added;
         }
 
         // ===== Προγραμματισμένες Εργασίες (roadmap "Προβολή Προγραμματισμένων Εργασιών") =====

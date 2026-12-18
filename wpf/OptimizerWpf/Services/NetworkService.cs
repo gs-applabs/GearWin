@@ -32,7 +32,8 @@ namespace OptimizerWpf.Services
                 if (_connectivityTask != null && SharedTelemetryService.IsFresh(now, _connectivityStarted, 10000))
                     return _connectivityTask;
                 _connectivityStarted = now;
-                return _connectivityTask = CheckInternetCoreAsync();
+                // Native adapter enumeration must never execute under the caller's UI thread or gate.
+                return _connectivityTask = Task.Run(CheckInternetCoreAsync);
             }
         }
 
@@ -42,7 +43,7 @@ namespace OptimizerWpf.Services
             {
                 if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) return (false, null);
                 using var ping = new System.Net.NetworkInformation.Ping();
-                var reply = await ping.SendPingAsync("1.1.1.1", 1500);
+                var reply = await ping.SendPingAsync("1.1.1.1", 1500).ConfigureAwait(false);
                 return reply.Status == System.Net.NetworkInformation.IPStatus.Success
                     ? (true, (int)reply.RoundtripTime)
                     : (false, null);

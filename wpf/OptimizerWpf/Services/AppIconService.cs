@@ -19,7 +19,7 @@ namespace OptimizerWpf.Services
     // από το διαδίκτυο (εκτός εμβέλειας εδώ) - εμφανίζεται γενικό εικονίδιο πακέτου σε αυτή την περίπτωση.
     public static class AppIconService
     {
-        [StructLayout(LayoutKind.Sequential)]
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct SHFILEINFO
         {
             public IntPtr hIcon;
@@ -29,8 +29,38 @@ namespace OptimizerWpf.Services
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
         }
 
-        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern int SHParseDisplayName(string name, IntPtr bindingContext, out IntPtr pidl, uint attributesIn, out uint attributesOut);
+
+        [DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr SHGetFileInfoPidl(IntPtr pidl, uint attributes, ref SHFILEINFO info, uint size, uint flags);
+
+        // Call from the existing package metadata STA, using only an exact
+        // locally enumerated AUMID. The shell resolves the installed app icon.
+        internal static ImageSource? GetPackagedAppIcon(string appUserModelId)
+        {
+            IntPtr pidl = IntPtr.Zero;
+            try
+            {
+                if (!UwpRemovalReview.IsValidAppUserModelId(appUserModelId)) return null;
+                if (SHParseDisplayName(@"shell:AppsFolder\" + appUserModelId, IntPtr.Zero, out pidl, 0, out _) != 0 || pidl == IntPtr.Zero) return null;
+                var info = new SHFILEINFO();
+                var result = SHGetFileInfoPidl(pidl, 0, ref info, (uint)Marshal.SizeOf(info), SHGFI_ICON | SHGFI_LARGEICON | 0x8);
+                if (result == IntPtr.Zero || info.hIcon == IntPtr.Zero) return null;
+                try
+                {
+                    var image = Imaging.CreateBitmapSourceFromHIcon(info.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(32, 32));
+                    image.Freeze();
+                    return image;
+                }
+                finally { DestroyIcon(info.hIcon); }
+            }
+            catch { return null; }
+            finally { if (pidl != IntPtr.Zero) Marshal.FreeCoTaskMem(pidl); }
+        }
 
         [DllImport("user32.dll")]
         private static extern bool DestroyIcon(IntPtr hIcon);

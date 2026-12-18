@@ -25,6 +25,18 @@ public class BackupCatalogTests
     public void UnknownBaselineNeverProvesNewVersion(string? baseline) =>
         Assert.False(BackupService.HasNewCatalogVersion(baseline, New));
 
+    [Theory]
+    [InlineData(true, true, true, "Bkp_NewId")]
+    [InlineData(false, true, false, "Bkp_NoNewId")]
+    [InlineData(true, false, false, "Bkp_CatalogUnchecked")]
+    public void CompletedCommandKeepsCatalogEvidenceSeparateFromCommandFailure(bool baseline, bool catalog, bool verified, string key)
+    {
+        var result = BackupService.ClassifyCompletedBackup(baseline, Old, catalog, New);
+        Assert.Equal(verified, result.Success);
+        Assert.Equal(key, result.StatusKey);
+        Assert.Contains(New, result.Output);
+    }
+
     [Fact]
     public void LocalizedLabelWithCanonicalIdentifierCanBeRead() =>
         Assert.True(BackupService.HasNewCatalogVersion("Αναγνωριστικό έκδοσης: 01/01/2026-00:00",

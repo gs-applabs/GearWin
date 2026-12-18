@@ -41,9 +41,9 @@
          ενημερωμένα OptimizerWpf.dll/.exe - σιωπηλή αποτυχία ενημέρωσης. ΠΡΕΠΕΙ να ενημερώνεται σε
          ΚΑΘΕ έκδοση, μαζί με τα υπόλοιπα 3 σημεία (MainWindow.xaml/SplashWindow.xaml τίτλοι,
          installer/OptimizerWpf.iss's MyAppVersion) - βλ. HANDOFF.md/commit history για το μοτίβο. -->
-    <Version>7.1.0.3</Version>
-    <AssemblyVersion>7.1.0.3</AssemblyVersion>
-    <FileVersion>7.1.0.3</FileVersion>
+    <Version>7.5.0-dev.1</Version>
+    <AssemblyVersion>7.5.0.0</AssemblyVersion>
+    <FileVersion>7.5.0.0</FileVersion>
     <Authors>gs-applabs</Authors>
     <Company>gs-applabs</Company>
     <Product>GearWin - Complete PC Care</Product>
@@ -84,6 +84,7 @@
          OptimizerWpf.Tests project να βλέπει internal μέλη (π.χ. DriverService.IsDateNewer) χωρίς να
          χρειάζεται να γίνουν public μόνο για να είναι test-able. -->
     <InternalsVisibleTo Include="OptimizerWpf.Tests" />
+    <InternalsVisibleTo Include="GearWin.ModHost" />
   </ItemGroup>
 
   <ItemGroup>
@@ -110,6 +111,10 @@
          γενικό disk-icon.png). -->
     <Resource Include="Assets\nvme-icon.png" />
     <Resource Include="Assets\ssd-icon.png" />
+    <!-- The approved photo is a required build input. Low/high-contrast rendering
+         still uses the existing runtime fallback. -->
+    <EmbeddedResource Include="Assets\healthcheck\motherboard.png"
+                      LogicalName="GearWin.HealthCheck.Motherboard" />
     <PackageReference Include="System.Management" Version="11.0.0" />
     <!-- Approved per-app intro: H.264/AAC copy of the approved master (plays without codec add-ons), no new browser dependency. -->
     <None Update="Assets\intro\intro.mp4;Assets\intro\poster-clean.png;Assets\intro\README.txt"
@@ -176,5 +181,36 @@
     </GetFileHash>
     <Error Condition="'%(_PublishedIntroHash.FileHash)' != '982A11F4764321173E97D0E78ECB9EC6DA309CEEB545D004786555E034F798F6'"
            Text="The published installer intro differs from the approved master." />
+  </Target>
+  <!-- CI-only admission of the new unified 0.7.0 WPF provider. The existing
+       fallback remains available until an exact, certified new binary is promoted. -->
+  <PropertyGroup Condition="'$(OpsisWpfCertification)' == 'true'">
+    <DefineConstants>$(DefineConstants);OPSIS_WPF_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+  <!-- Shared Directory.Build.targets owns the only WPF reference and admitted hash metadata. -->
+  <Target Name="AdmitOpsisWpf070Candidate" BeforeTargets="ResolveReferences" Condition="'$(OpsisWpfCertification)' == 'true'">
+    <Error Condition="'$(GITHUB_ACTIONS)' != 'true'" Text="Candidate admission requires GitHub Actions." />
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the exact OPSIS.UI 0.7.0 WPF candidate." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisWpfExpectedSha256)', '^[A-Fa-f0-9]{64}$'))" Text="Expected SHA-256 required." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash"/></GetFileHash>
+    <Error Condition="'$(_OpsisWpfActualHash)' != '$(OpsisWpfExpectedSha256)'" Text="Wrong WPF candidate SHA-256." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF ABI." />
+  </Target>
+  <Target Name="VerifyOpsisWpf070CandidateOutput" AfterTargets="Build" Condition="'$(OpsisWpfCertification)' == 'true' And '$(DesignTimeBuild)' != 'true'">
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfOutputHash"/></GetFileHash>
+    <Error Condition="'$(_OpsisWpfOutputHash)' != '$(OpsisWpfExpectedSha256)'" Text="Deployed candidate differs from admitted DLL." />
+  </Target>
+  <Target Name="RejectUnpromotedOpsisWpf070Publish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisWpfCertification)' == 'true'">
+    <Error Text="Candidate certification does not authorize distribution." />
+  </Target>
+  <!-- Validate the actual product version in candidate mode; ABI and exact
+       SHA-256 admission remain separate. Existing certified production pins stay intact. -->
+  <Target Name="VerifyOpsisWpf070ProductVersion" BeforeTargets="ResolveReferences"
+          Condition="'$(OpsisWpfCertification)' == 'true'">
+    <Error Condition="'$(GITHUB_ACTIONS)' != 'true'" Text="Candidate version admission requires GitHub Actions." />
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="OPSIS.UI 0.7.0 candidate missing." />
+    <Exec EnvironmentVariables="OPSIS_WPF_CANDIDATE=$(OpsisWpfDll)"
+          Command="powershell.exe -NoProfile -NonInteractive -Command &quot;if ([Diagnostics.FileVersionInfo]::GetVersionInfo($env:OPSIS_WPF_CANDIDATE).FileVersion -ne '0.7.0.0') { throw 'Expected OPSIS.UI.Wpf product file version 0.7.0.0' }&quot;" />
   </Target>
 </Project>

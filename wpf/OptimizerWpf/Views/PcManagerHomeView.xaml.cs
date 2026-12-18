@@ -13,12 +13,179 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _scoreLifetime;
         private int _scoreGeneration;
+        internal bool IsCompactHero { get; private set; }
+
+        internal static bool UseCompactHero(double width) => width < 600;
+
+        private void HeroLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged || HeroScoreColumn == null || HeroDetailsPanel == null) return;
+            bool compact = UseCompactHero(e.NewSize.Width);
+            if (IsCompactHero == compact) return;
+            IsCompactHero = compact;
+            HeroScoreColumn.Width = compact ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            HeroDetailColumn.Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetRow(HeroDetailsPanel, compact ? 1 : 0);
+            Grid.SetColumn(HeroDetailsPanel, compact ? 0 : 1);
+            HeroScorePanel.Margin = compact ? new Thickness(0, 0, 0, 16) : new Thickness(0, 0, 32, 0);
+        }
+
+        // Presentation only; both Home variants use the same bounded sensor provider.
+        private readonly System.Windows.Threading.DispatcherTimer _thermalTimer = new()
+        {
+            Interval = TimeSpan.FromSeconds(20)
+        };
+        private System.Threading.CancellationTokenSource? _thermalLifetime;
+        private IDisposable? _thermalDemand;
+        private IDisposable? _thermalGpuDemand;
+        private Window? _thermalHost;
+        private bool _thermalReading;
+        internal bool IsThermalRefreshActive => _thermalTimer.IsEnabled;
+
+        private void AttachThermalHost()
+        {
+            DetachThermalHost();
+            _thermalHost = Window.GetWindow(this);
+            if (_thermalHost != null)
+            {
+                _thermalHost.StateChanged += ThermalHostStateChanged;
+                _thermalHost.IsVisibleChanged += ThermalVisibilityChanged;
+            }
+            SynchronizeThermals();
+        }
+
+        private void DetachThermalHost()
+        {
+            if (_thermalHost != null)
+            {
+                _thermalHost.StateChanged -= ThermalHostStateChanged;
+                _thermalHost.IsVisibleChanged -= ThermalVisibilityChanged;
+            }
+            _thermalHost = null;
+            StopThermals();
+        }
+
+        private void ThermalHostStateChanged(object? sender, EventArgs e) => SynchronizeThermals();
+        private void ThermalVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => SynchronizeThermals();
+
+        private void ClearThermals()
+        {
+            foreach (var target in new[] { TxtCpuTemp, TxtGpuTemp, TxtRamTemp, TxtDiskTemp })
+            {
+                target.Text = "—";
+                target.ToolTip = null;
+            }
+            TrendCpu.Clear(); TrendGpu.Clear(); TrendRam.Clear(); TrendDisk.Clear();
+            ThermalCpu.Clear(); ThermalGpu.Clear(); ThermalRam.Clear(); ThermalDisk.Clear();
+            SetUsage(TxtCpuPercent, BarCpu, null);
+            SetUsage(TxtGpuPercent, BarGpu, null);
+            SetUsage(TxtRamPercent, BarRam, null);
+            SetUsage(TxtDiskPercent, BarDisk, null);
+        }
+
+        private void StopThermals()
+        {
+            _thermalTimer.Stop();
+            _thermalLifetime?.Cancel();
+            _thermalLifetime?.Dispose();
+            _thermalLifetime = null;
+            _thermalDemand?.Dispose();
+            _thermalDemand = null;
+            _thermalGpuDemand?.Dispose();
+            _thermalGpuDemand = null;
+            _thermalReading = false;
+            ClearThermals();
+        }
+
+        private void SynchronizeThermals()
+        {
+            if (!IsLoaded || !IsVisible || _thermalHost == null ||
+                !_thermalHost.IsVisible || _thermalHost.WindowState == WindowState.Minimized)
+            {
+                StopThermals();
+                return;
+            }
+            if (_thermalLifetime != null) return;
+            _thermalLifetime = new System.Threading.CancellationTokenSource();
+            _thermalDemand = SensorService.Subscribe();
+            _thermalGpuDemand = SharedTelemetryService.SubscribeGpu();
+            _thermalTimer.Start();
+            _ = RefreshThermalsAsync();
+        }
+
+        private static void SetUsage(TextBlock text, ProgressBar bar, int? value, HardwareSparkline? trend = null)
+        {
+            bool valid = value is >= 0 and <= 100;
+            text.Text = valid ? $"{value}%" : "—";
+            bar.Value = valid ? value!.Value : 0;
+            bar.Visibility = valid ? Visibility.Visible : Visibility.Hidden;
+            trend?.Push(value);
+        }
+
+        private async System.Threading.Tasks.Task RefreshThermalsAsync()
+        {
+            var lifetime = _thermalLifetime;
+            if (lifetime == null || _thermalReading || !_thermalTimer.IsEnabled) return;
+            _thermalReading = true;
+            var ct = lifetime.Token;
+            var topology = HomeDiskMetadataService.TopologyGeneration;
+            bool Current() => ReferenceEquals(_thermalLifetime, lifetime) && !ct.IsCancellationRequested &&
+                IsLoaded && IsVisible && _thermalHost?.IsVisible == true &&
+                _thermalHost.WindowState != WindowState.Minimized;
+            try
+            {
+                var drive = HomeDiskMetadataService.NormalizeDrive(System.IO.Path.GetPathRoot(Environment.SystemDirectory));
+                TxtThermalDrive.Text = drive ?? "—";
+                var cpu = PerformanceProfileService.SampleCpu();
+                SetUsage(TxtCpuPercent, BarCpu, double.IsFinite(cpu) && cpu >= 0 && cpu <= 100 ? (int)Math.Round(cpu) : null, TrendCpu);
+                SetUsage(TxtRamPercent, BarRam, NativeMethods.GlobalMemoryStatusEx(out var mem) ? (int)mem.dwMemoryLoad : null, TrendRam);
+                var sampleTask = SensorService.ReadHomeTemperaturesAsync();
+                var sample = await sampleTask.WaitAsync(ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                HomeView.SetTempText(TxtCpuTemp, sample.Cpu, "CPU", sample.Pawn, ThermalCpu);
+                HomeView.SetTempText(TxtGpuTemp, sample.Gpu, "GPU", sample.Pawn, ThermalGpu);
+                HomeView.SetTempText(TxtRamTemp, sample.Ram, "RAM", sample.Pawn, ThermalRam);
+                var disk = drive == null ? null : await SensorService.ReadHomeDiskAsync(drive).WaitAsync(ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                HomeView.SetTempText(TxtDiskTemp, disk, "Disk", null, ThermalDisk);
+                var capacity = drive == null ? null : await HomeView.ReadSharedDiskCapacityAsync(drive, ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                SetUsage(TxtDiskPercent, BarDisk, capacity is { } data ? HomeView.DiskUsedPercent(data.Total, data.Free) : null, TrendDisk);
+                var gpu = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ct);
+                if (!Current()) return;
+                if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
+                SetUsage(TxtGpuPercent, BarGpu, gpu, TrendGpu);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (Current()) ClearThermals();
+                System.Diagnostics.Trace.TraceWarning("Thermal presentation: " + ex.GetType().Name);
+            }
+            finally
+            {
+                if (ReferenceEquals(_thermalLifetime, lifetime)) _thermalReading = false;
+            }
+        }
+
+        private HardwareDashboardLayout? _hardwareLayout;
+        internal void RefreshHardwareLayout() => _hardwareLayout?.RefreshHardwareLayout();
 
         public PcManagerHomeView()
         {
             InitializeComponent();
+            _hardwareLayout = new HardwareDashboardLayout(HardwareCardsGrid, BtnHardwareLayout);
+            _thermalTimer.Tick += (_, _) => _ = RefreshThermalsAsync();
+            Loaded += (_, _) => AttachThermalHost();
+            Unloaded += (_, _) => DetachThermalHost();
+            IsVisibleChanged += ThermalVisibilityChanged;
             Loaded += async (_, _) =>
             {
+                HealthScoreService.SnapshotAvailable -= OnSnapshot;
+                HealthScoreService.SnapshotAvailable += OnSnapshot;
                 _scoreLifetime?.Cancel();
                 _scoreLifetime?.Dispose();
                 _scoreLifetime = new System.Threading.CancellationTokenSource();
@@ -27,6 +194,7 @@ namespace OptimizerWpf.Views
             };
             Unloaded += (_, _) =>
             {
+                HealthScoreService.SnapshotAvailable -= OnSnapshot;
                 ++_scoreGeneration;
                 _scoreLifetime?.Cancel();
                 _scoreLifetime?.Dispose();
@@ -56,16 +224,27 @@ namespace OptimizerWpf.Views
             }
         }
 
+        private void OnSnapshot(HealthResult result)
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsLoaded && _scoreLifetime is { IsCancellationRequested: false } && HealthScoreService.IsCurrent(result)) ShowScore(result);
+            }));
+        }
+
         private void ShowScore(HealthResult result)
         {
             TxtScore.Text = result.DisplayScore;
             ScoreArc.Data = BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 100, 93);
-            ScoreArc.Stroke = result.Score >= 80 ? (Brush)FindResource("AccentBrush")
-                : new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
+            if (result.Score >= 80)
+                ScoreArc.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+            else
+                ScoreArc.Stroke = new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtHeadline.Text = LanguageService.T(!result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
             TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
-                : string.Join("  •  ", result.Issues.Select(i => i.Title));
+                : string.Join("  •  ", result.Issues.Select(i => i.TitleFor(LanguageService.Current)));
         }
 
         // Τόξο που ξεκινά από την κορυφή και προχωρά δεξιόστροφα· fraction 1.0 = σχεδόν πλήρης κύκλος.
@@ -92,18 +271,23 @@ namespace OptimizerWpf.Views
         {
             BtnBoost.IsEnabled = false;
             TxtBoostResult.Text = LanguageService.T("PcmHome_Boosting");
-            using var activity = StatusService.BeginScope(LanguageService.T("PcmHome_Boosting"));
+            using var activity = StatusService.BeginKeyScope("PcmHome_Boosting");
             try
             {
-                TxtBoostResult.Text = MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync());
-                (Window.GetWindow(this) as MainWindow)?.ShowToast(TxtBoostResult.Text);
+                var parts = MemoryCleanerService.DescribeParts(await MemoryCleanerService.CleanAsync());
+                activity.EndParts(parts);
+                if (IsLoaded)
+                {
+                    TxtBoostResult.Text = StatusService.RenderParts(parts);
+                    (Window.GetWindow(this) as MainWindow)?.ShowToast(TxtBoostResult.Text);
+                }
             }
-            catch (Exception ex) { TxtBoostResult.Text = UserError.Text(ex); }
-            finally
+            catch (Exception ex)
             {
-                activity.End(LanguageService.T("Ready"));
-                BtnBoost.IsEnabled = true;
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded) TxtBoostResult.Text = UserError.Text(ex);
             }
+            finally { BtnBoost.IsEnabled = true; }
         }
 
         private async void BtnFixAllHealth_Click(object sender, RoutedEventArgs e)

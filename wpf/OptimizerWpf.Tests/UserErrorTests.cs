@@ -24,6 +24,30 @@ public class UserErrorTests
     }
 
     [Fact]
+    public void RetainedErrorPartsRenderInCurrentLanguageWithoutChangingTechnicalDetail()
+    {
+        var original = LanguageService.Current;
+        try
+        {
+            LanguageService.SetLanguage("el");
+            var parts = UserError.StatusParts(new AggregateException(new UnauthorizedAccessException("fixture-denied-4731")));
+            var scan = new ScanState();
+            scan.SetStatusParts(parts);
+            var state = new StatusService.State();
+            using (var scope = state.BeginScope("fixture")) scope.EndParts(parts);
+            foreach (var language in new[] { "en", "fr", "el" })
+            {
+                LanguageService.SetLanguage(language);
+                var expected = LanguageService.T("Err_Access") + " (fixture-denied-4731)";
+                Assert.Equal(expected, scan.Status);
+                Assert.Equal(expected, state.Capture().Completion);
+            }
+            Assert.Equal("native-detail", StatusService.RenderParts(UserError.StatusParts(new System.ComponentModel.Win32Exception(5, "native-detail"))));
+        }
+        finally { LanguageService.SetLanguage(original); }
+    }
+
+    [Fact]
     public void ViewsDoNotPutRawExceptionTextOnScreen()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

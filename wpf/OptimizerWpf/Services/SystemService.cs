@@ -5,17 +5,38 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace OptimizerWpf.Services
 {
     public record StartupItem(string Name, string Command, string Location, bool IsDisabled);
-    public record ProcessRow(int Pid, string Name, double WorkingSetMb, bool IsCritical);
+    public record ProcessRow(int Pid, string Name, double WorkingSetMb, bool IsCritical)
+    {
+        public int? SessionId { get; init; }
+        public DateTime? StartedUtc { get; init; }
+        public double? PrivateMemoryMb { get; init; }
+        public TimeSpan? CpuTime { get; init; }
+        public bool CanTerminate { get; init; }
+    }
     public record FileGroup(string Label, IReadOnlyList<(string Path, double SizeMb)> Files);
     public record RestorePointInfo(int SequenceNumber, string Description, DateTime CreationTime);
-    public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode);
+    public record ServiceRow(string ServiceName, string DisplayName, string Description, string StartMode)
+    {
+        public string RuntimeState { get; init; } = "";
+        public uint? ProcessId { get; init; }
+        public bool? DelayedAutoStart { get; init; }
+        public bool CanChangeStartMode { get; init; }
+    }
     public record BenchmarkResult(double WriteMbps, double ReadMbps, string? Error);
+    internal enum BenchmarkPhase { Write, Flush, Read }
+    internal sealed record BenchmarkProgress(BenchmarkPhase Phase, long Bytes, long Total)
+    {
+        internal double Percent => Total <= 0 ? 0 :
+            Phase == BenchmarkPhase.Flush ? 50 :
+            Math.Clamp((Phase == BenchmarkPhase.Read ? 50 : 0) + 50d * Bytes / Total, 0, 100);
+    }
 
     // Port του Optimizer.ps1's Σύστημα καρτέλα (~15622-16518): Εκκίνηση/Διεργασίες/Αποθηκευτικός
     // Χώρος/Σημεία Επαναφοράς/Υπηρεσίες/Δοκιμή Ταχύτητας Δίσκου. Βλ. HANDOFF.md §0.4ιβ.
@@ -168,9 +189,7 @@ namespace OptimizerWpf.Services
         // μόνο ό,τι πραγματικά καταγράφηκε τώρα. null όταν η διεργασία δεν βρέθηκε τρέχουσα.
         public static Dictionary<string, TimeSpan?> GetStartupDelayEstimates(IReadOnlyList<StartupItem> items)
         {
-            var result = new Dictionary<string, TimeSpan?>();
-            DateTime? explorerStart = null;
-            var snapshot = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            var snapshot = new List<(string Name, DateTime Started)>();
             using var self = Process.GetCurrentProcess();
             int session = self.SessionId;
             var processes = Process.GetProcesses();
@@ -180,37 +199,49 @@ namespace OptimizerWpf.Services
                 {
                     try
                     {
-                        if (p.SessionId != session) continue;
-                        string name = p.ProcessName;
-                        DateTime start = p.StartTime;
-                        if (!snapshot.TryGetValue(name, out var previous) || start < previous)
-                            snapshot[name] = start;
+                        if (p.SessionId == session) snapshot.Add((p.ProcessName, p.StartTime));
                     }
                     catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-                    { /* process unavailable; continue observing other processes */ }
+                    { /* no evidence for inaccessible/exited process */ }
                 }
-                if (snapshot.TryGetValue("explorer", out var explorer)) explorerStart = explorer;
             }
             finally
             {
                 foreach (var p in processes) p.Dispose();
             }
+            return MatchStartupObservations(items, snapshot);
+        }
 
-            foreach (var item in items)
+        // A process name match is only a session observation, not proof that
+        // a Run registration launched the process or delayed sign-in.
+        internal static Dictionary<string, TimeSpan?> MatchStartupObservations(IReadOnlyList<StartupItem> items,
+            IEnumerable<(string Name, DateTime Started)> observations)
+        {
+            var result = new Dictionary<string, TimeSpan?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in items) result[item.Name] = null;
+            var processes = observations.ToLookup(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            var explorers = processes["explorer"].Take(2).ToArray();
+            if (explorers.Length != 1) return result;
+            var names = items.ToLookup(i => i.Name, StringComparer.OrdinalIgnoreCase);
+            var active = items.Where(i => !i.IsDisabled)
+                .Select(i => (Item: i, Exe: ExtractExeName(i.Command))).ToArray();
+            var targets = active.Where(i => i.Exe != null).ToLookup(i => i.Exe!, StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in active)
             {
-                result[item.Name] = null;
-                if (explorerStart == null) continue;
-                var exeName = ExtractExeName(item.Command);
-                if (exeName == null || !snapshot.TryGetValue(exeName, out var started)) continue;
-                var delta = started - explorerStart.Value;
-                if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(5)) result[item.Name] = delta;
+                if (entry.Exe == null || names[entry.Item.Name].Count() != 1 ||
+                    targets[entry.Exe].Count() != 1) continue;
+                var matches = processes[entry.Exe].Take(2).ToArray();
+                if (matches.Length != 1) continue;
+                var elapsed = matches[0].Started - explorers[0].Started;
+                if (elapsed > TimeSpan.Zero && elapsed < TimeSpan.FromMinutes(5))
+                    result[entry.Item.Name] = elapsed;
             }
             return result;
         }
 
         private static string? ExtractExeName(string command)
         {
-            if (string.IsNullOrWhiteSpace(command)) return null;
+            if (string.IsNullOrWhiteSpace(command) || command.Length > 32767) return null;
             var trimmed = command.Trim();
             string path;
             if (trimmed.StartsWith("\""))
@@ -222,7 +253,19 @@ namespace OptimizerWpf.Services
             {
                 path = trimmed.Split(' ')[0];
             }
-            try { return Path.GetFileNameWithoutExtension(path); }
+            try
+            {
+                // Refuse ambiguous unquoted paths/launch wrappers, scripts or
+                // commands without a concrete fully qualified executable.
+                if (!Path.IsPathFullyQualified(path) || !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                var name = Path.GetFileNameWithoutExtension(path);
+                return name.Equals("explorer", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("cmd", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("powershell", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("pwsh", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("rundll32", StringComparison.OrdinalIgnoreCase) ? null : name;
+            }
             catch { return null; }
         }
 
@@ -249,6 +292,8 @@ namespace OptimizerWpf.Services
         private static IReadOnlyList<ProcessRow> ReadProcesses()
         {
             var rows = new List<ProcessRow>();
+            using var self = Process.GetCurrentProcess();
+            int currentSession = self.SessionId;
             var all = Process.GetProcesses();
             try
             {
@@ -259,7 +304,17 @@ namespace OptimizerWpf.Services
                     try
                     {
                         var name = p.ProcessName;
-                        rows.Add(new ProcessRow(p.Id, name, Math.Round(ws / 1024.0 / 1024.0, 1), CriticalProcessNames.Contains(name)));
+                        int? session = ReadProcessValue(() => p.SessionId);
+                        DateTime? started = ReadProcessValue(() => p.StartTime.ToUniversalTime());
+                        long? privateBytes = ReadProcessValue(() => p.PrivateMemorySize64);
+                        bool critical = CriticalProcessNames.Contains(name) || p.Id == Environment.ProcessId || session == 0;
+                        rows.Add(new ProcessRow(p.Id, name, Math.Round(ws / 1024.0 / 1024.0, 1), critical)
+                        {
+                            SessionId = session, StartedUtc = started,
+                            PrivateMemoryMb = privateBytes.HasValue ? Math.Round(privateBytes.Value / 1048576d, 1) : null,
+                            CpuTime = ReadProcessValue(() => p.TotalProcessorTime),
+                            CanTerminate = !critical && session.HasValue && started.HasValue && session == currentSession
+                        });
                     }
                     catch (InvalidOperationException) { /* process exited during snapshot */ }
                     catch (System.ComponentModel.Win32Exception) { /* process inaccessible */ }
@@ -270,6 +325,37 @@ namespace OptimizerWpf.Services
             {
                 foreach (var p in all) { try { p.Dispose(); } catch { } }
             }
+        }
+
+        private static T? ReadProcessValue<T>(Func<T> read) where T : struct
+        {
+            try { return read(); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            { return null; }
+        }
+
+        internal static bool MatchesProcessIdentity(ProcessRow expected, int pid, string name, int session, DateTime startedUtc, int ownSession)
+            => expected.CanTerminate && !expected.IsCritical && expected.Pid == pid &&
+               pid > 0 && pid != Environment.ProcessId && !CriticalProcessNames.Contains(name) &&
+               string.Equals(expected.Name, name, StringComparison.OrdinalIgnoreCase) &&
+               session != 0 && session == ownSession && expected.SessionId == session && expected.StartedUtc == startedUtc;
+
+        // Keep the process handle open across identity verification and the
+        // existing explicit termination action; a stale PID is not sufficient.
+        internal static bool TerminateObservedProcess(ProcessRow expected)
+        {
+            if (!expected.CanTerminate || expected.IsCritical || !expected.StartedUtc.HasValue) return false;
+            try
+            {
+                using var self = Process.GetCurrentProcess();
+                using var target = Process.GetProcessById(expected.Pid);
+                _ = target.Handle;
+                if (target.HasExited || !MatchesProcessIdentity(expected, target.Id, target.ProcessName,
+                    target.SessionId, target.StartTime.ToUniversalTime(), self.SessionId)) return false;
+                target.Kill();
+                return target.WaitForExit(3000);
+            }
+            catch { return false; }
         }
 
         private static long SafeWorkingSet(Process p) { try { return p.WorkingSet64; } catch { return 0; } }
@@ -626,17 +712,39 @@ namespace OptimizerWpf.Services
             // 6.9.8: ΕΝΑ WMI query για όλες τις υπηρεσίες αντί για ένα ανά υπηρεσία
             try
             {
-                var byName = new Dictionary<string, (string Display, string Mode)>(StringComparer.OrdinalIgnoreCase);
-                using (var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, StartMode FROM Win32_Service"))
+                var byName = new Dictionary<string, (string Display, string Mode, string State, uint? Pid)>(StringComparer.OrdinalIgnoreCase);
+                using (var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, StartMode, State, ProcessId FROM Win32_Service"))
                 using (var found = searcher.Get())
                     foreach (ManagementBaseObject svc in found)
                     {
-                        using (svc) { var n = svc["Name"]?.ToString(); if (n != null) byName[n] = (svc["DisplayName"]?.ToString() ?? n, svc["StartMode"]?.ToString() ?? ""); }
+                        using (svc)
+                        {
+                            var n = svc["Name"]?.ToString();
+                            if (n != null) byName[n] = (svc["DisplayName"]?.ToString() ?? n,
+                                svc["StartMode"]?.ToString() ?? "", svc["State"]?.ToString() ?? "",
+                                svc["ProcessId"] is uint pid && pid > 0 ? pid : null);
+                        }
                     }
                 foreach (var (name, description) in SafeServicesToOptimize)
-                    if (byName.TryGetValue(name, out var v)) rows.Add(new ServiceRow(name, v.Display, description, v.Mode));
+                    if (byName.TryGetValue(name, out var v))
+                    {
+                        var observed = ServiceStartJournal.ObserveForUi(name);
+                        var mode = observed?.Mode switch
+                        {
+                            ServiceStartJournal.Automatic => "Auto",
+                            ServiceStartJournal.Manual => "Manual",
+                            ServiceStartJournal.Disabled => "Disabled",
+                            _ => v.Mode
+                        };
+                        rows.Add(new ServiceRow(name, v.Display, description, mode)
+                        {
+                            RuntimeState = v.State, ProcessId = v.Pid,
+                            DelayedAutoStart = observed?.Delayed,
+                            CanChangeStartMode = observed?.CanChange == true
+                        });
+                    }
             }
-            catch { }
+            catch { throw; }
             return (IReadOnlyList<ServiceRow>)rows;
         });
 
@@ -669,10 +777,16 @@ namespace OptimizerWpf.Services
             new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize,
                 FileOptions.WriteThrough | FileOptions.DeleteOnClose);
 
-        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) => GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
+        public static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter) =>
+            RunBenchmarkAsync(driveLetter, null, default);
+
+        internal static Task<BenchmarkResult> RunBenchmarkAsync(string driveLetter,
+            IProgress<BenchmarkProgress>? progress, CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.Benchmark, () => Task.Run(() =>
         {
             try
             {
+                ct.ThrowIfCancellationRequested();
                 var root = BenchmarkRoot(driveLetter);
                 if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
                     throw new IOException("Benchmark requires a ready ordinary local drive.");
@@ -687,8 +801,17 @@ namespace OptimizerWpf.Services
 
                 using var fs = OpenBenchmarkFile(testFile, chunk);
                 var sw = Stopwatch.StartNew();
-                for (var written = 0; written < size; written += chunk) fs.Write(buffer, 0, chunk);
+                progress?.Report(new(BenchmarkPhase.Write, 0, size));
+                for (var written = 0; written < size; written += chunk)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    fs.Write(buffer, 0, chunk);
+                    progress?.Report(new(BenchmarkPhase.Write, written + chunk, size));
+                }
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new(BenchmarkPhase.Flush, size, size));
                 fs.Flush(true);
+                ct.ThrowIfCancellationRequested();
                 sw.Stop();
                 var writeMbps = size / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
 
@@ -698,17 +821,27 @@ namespace OptimizerWpf.Services
                 long readTotal = 0;
                 sw.Restart();
                 int read;
-                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0) readTotal += read;
+                progress?.Report(new(BenchmarkPhase.Read, 0, size));
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    read = fs.Read(buffer, 0, buffer.Length);
+                    if (read == 0) break;
+                    readTotal += read;
+                    progress?.Report(new(BenchmarkPhase.Read, readTotal, size));
+                }
+                ct.ThrowIfCancellationRequested();
                 sw.Stop();
                 if (readTotal != size) throw new IOException("Incomplete benchmark readback.");
                 var readMbps = readTotal / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
                 return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 return new BenchmarkResult(0, 0, ex.Message);
             }
-        }));
+        }, ct), ct: ct);
 
         // ===== κοινά PowerShell helpers =====
 

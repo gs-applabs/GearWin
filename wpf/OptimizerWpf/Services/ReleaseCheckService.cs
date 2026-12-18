@@ -40,6 +40,12 @@ namespace OptimizerWpf.Services
         {
             var cached = store.Snapshot();
             cached.TryGetValue(KeyEtag, out var etag);
+            cached.TryGetValue(KeyTag, out var cachedTag);
+            if (ReleaseVersion.ParseOrNull(cachedTag) is not { IsPrerelease: false } ||
+                !cached.ContainsKey(KeyPage) ||
+                !cached.TryGetValue(KeyCan, out var cachedInstallability) ||
+                cachedInstallability is not ("0" or "1")) etag = null;
+            if (!System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var parsedEtag) || parsedEtag.Tag == "*") etag = null;
             var res = await GitHubReleaseClient.GetLatestAsync(SelfUpdateService.Owner, SelfUpdateService.Repo, etag, handler, ct: ct);
             ct.ThrowIfCancellationRequested();
             string? tag; string page; bool can;
@@ -48,24 +54,58 @@ namespace OptimizerWpf.Services
                 case ReleaseFetchStatus.Ok when res.Release != null:
                     tag = res.Release.Tag;
                     page = res.Release.PageUrl;
-                    var info = SelfUpdateService.ParseRelease(res.Release.Json);
+                    var info = SelfUpdateService.SelectRelease(res.Release);
                     can = info?.Sha256 != null;   // χωρίς digest το SelfUpdateService δεν θα εγκαταστήσει τίποτα
-                    store.SetRawBatch((KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0"));
+                    if (!store.TrySetRawBatchIf(now => CacheMatchesRequest(cached, now),
+                        (KeyEtag, res.ETag), (KeyTag, tag), (KeyPage, page), (KeyCan, can ? "1" : "0")))
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
                     break;
                 case ReleaseFetchStatus.NotModified:
-                    cached.TryGetValue(KeyTag, out tag);
-                    page = cached.TryGetValue(KeyPage, out var cachedPage) && cachedPage != null ? cachedPage : $"https://github.com/{SelfUpdateService.Owner}/{SelfUpdateService.Repo}/releases";
-                    can = cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
+                    if (etag == null || cachedTag == null || !CacheMatchesRequest(cached, store.Snapshot()))
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
+                    tag = cachedTag;
+                    cached.TryGetValue(KeyPage, out var cachedPage);
+                    page = GitHubReleaseClient.ExactReleasePage(SelfUpdateService.Owner, SelfUpdateService.Repo, tag, cachedPage);
+                    can = SelfUpdateService.TryParseTag(tag, out _) && cached.TryGetValue(KeyCan, out var cachedCan) && cachedCan == "1";
                     break;
+                case ReleaseFetchStatus.NoStableRelease:
+                    // Only an actual no-release response can invalidate old
+                    // conditional metadata. Keep unrelated user notification
+                    // and skip preferences, and never overwrite a newer check.
+                    if (!store.TrySetRawBatchIf(now => CacheMatchesRequest(cached, now),
+                        (KeyEtag, null), (KeyTag, null), (KeyPage, null), (KeyCan, null)))
+                        return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
+                    return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);
                 default:
                     return new ReleaseCheckOutcome(res.Status, null, null, "", false, false);
             }
             var latest = ReleaseVersion.ParseOrNull(tag);
             if (latest == null) return new ReleaseCheckOutcome(res.Status, tag, null, page, can, false);
             var notificationState = store.Snapshot();
+            // The final notification decision must refer to the metadata
+            // that actually remains current after the response was admitted.
+            if (!notificationState.TryGetValue(KeyTag, out var finalTag) ||
+                !string.Equals(finalTag, tag, StringComparison.Ordinal) ||
+                !notificationState.TryGetValue(KeyCan, out var finalCan) ||
+                finalCan != (can ? "1" : "0") ||
+                !notificationState.TryGetValue(KeyPage, out var finalPage) ||
+                GitHubReleaseClient.ExactReleasePage(SelfUpdateService.Owner, SelfUpdateService.Repo, tag!, finalPage) != page)
+                return new ReleaseCheckOutcome(ReleaseFetchStatus.Failed, null, null, "", false, false);
             notificationState.TryGetValue(KeyBalloon, out var notified);
             notificationState.TryGetValue(Views.UpdateAnnounceWindow.SkippedKey, out var skipped);
             return new ReleaseCheckOutcome(res.Status, tag, latest, page, can, ShouldNotify(current, latest, notified, skipped));
+        }
+
+        internal static bool CacheMatchesRequest(System.Collections.Generic.Dictionary<string, string> requested,
+            System.Collections.Generic.Dictionary<string, string> current)
+        {
+            foreach (var key in new[] { KeyEtag, KeyTag, KeyPage, KeyCan })
+            {
+                requested.TryGetValue(key, out var before);
+                current.TryGetValue(key, out var after);
+                if (!string.Equals(before, after, StringComparison.Ordinal)) return false;
+            }
+            return true;
         }
 
         public static void Start()

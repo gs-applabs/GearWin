@@ -59,15 +59,24 @@ namespace OptimizerWpf.Views
             var path = SelectMigrationOutput("gearwin-target-profile.json");
             if (path == null) return;
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
+            BarMigrationActivity.IsIndeterminate = true;
+            BarMigrationActivity.Visibility = Visibility.Visible;
+            int generation = _viewGeneration;
+            using var activity = StatusService.BeginKeyScope("Mig_ReadingProfile");
             try
             {
                 TxtMigrationPlanStatus.Text = LanguageService.T("Mig_ReadingProfile");
                 var profile = await GearWinCore.RunAsync(CoreWork.TransferScan, () => Task.Run(PackageDiscovery.InspectHost));
                 await WriteMigrationDocumentAsync(path, new ProfileDocument(PackagePlanner.SchemaVersion, profile));
-                TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_ProfileExported"), path);
+                activity.EndFormat("Mig_ProfileExported", path);
+                if (IsLoaded && generation == _viewGeneration) TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_ProfileExported"), path);
             }
-            catch (Exception ex) { TxtMigrationPlanStatus.Text = UserError.Text(ex); }
-            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && generation == _viewGeneration) TxtMigrationPlanStatus.Text = UserError.Text(ex);
+            }
+            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; BarMigrationActivity.IsIndeterminate = false; BarMigrationActivity.Visibility = Visibility.Collapsed; }
         }
 
         private async void CreateMigrationPlan_Click(object sender, RoutedEventArgs e)
@@ -91,6 +100,8 @@ namespace OptimizerWpf.Views
             if (output == null) return;
 
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = false;
+            BarMigrationActivity.IsIndeterminate = true;
+            BarMigrationActivity.Visibility = Visibility.Visible;
             ListMigrationPreview.ItemsSource = null;
             ListMigrationPreview.Visibility = Visibility.Collapsed;
             _migrationInstallGeneration = -1;
@@ -99,6 +110,7 @@ namespace OptimizerWpf.Views
             ListMigrationInstallResults.ItemsSource = null;
             BtnInstallMigrationSelected.IsEnabled = false;
             int planGeneration = _viewGeneration;
+            using var activity = StatusService.BeginKeyScope("Mig_CreatingPreview");
             try
             {
                 var fullOutput = Path.GetFullPath(output);
@@ -125,6 +137,8 @@ namespace OptimizerWpf.Views
                 var manual = report.Applications.Count(a => a.Status == PlanStatus.Manual);
                 var unresolved = report.Applications.Count(a => a.Status == PlanStatus.Unresolved);
                 var warnings = (report.InventoryWarnings?.Count ?? 0) + (report.DestinationInventoryWarnings?.Count ?? 0);
+                activity.EndFormat("Mig_PlanSummary", previews.ToString(), manual.ToString(), unresolved.ToString(), warnings.ToString(), fullOutput);
+                if (!IsLoaded || planGeneration != _viewGeneration) return;
                 TxtMigrationPlanStatus.Text = string.Format(LanguageService.T("Mig_PlanSummary"), previews, manual, unresolved, warnings, fullOutput);
                 // Keep the visual tree bounded; the saved JSON contains every entry.
                 const int limit = 200;
@@ -173,8 +187,12 @@ namespace OptimizerWpf.Views
                         TxtMigrationPlanStatus.Text += LanguageService.T("Mig_CandidateLimit");
                 }
             }
-            catch (Exception ex) { TxtMigrationPlanStatus.Text = UserError.Text(ex); }
-            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && planGeneration == _viewGeneration) TxtMigrationPlanStatus.Text = UserError.Text(ex);
+            }
+            finally { BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true; BarMigrationActivity.IsIndeterminate = false; BarMigrationActivity.Visibility = Visibility.Collapsed; }
         }
 
         private void StopMigrationInstall_Click(object sender, RoutedEventArgs e) => _migrationInstallStop?.Cancel();
@@ -195,45 +213,67 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var stop = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _migrationInstallStop = stop;
+            BarMigrationActivity.IsIndeterminate = false;
+            BarMigrationActivity.Maximum = selected.Length;
+            BarMigrationActivity.Value = 0;
+            BarMigrationActivity.Visibility = Visibility.Visible;
             BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
             ListMigrationInstall.IsEnabled = false;
             BtnStopMigrationInstall.IsEnabled = true;
             var results = new System.Collections.ObjectModel.ObservableCollection<string>();
             ListMigrationInstallResults.ItemsSource = results;
             ListMigrationInstallResults.Visibility = Visibility.Visible;
-            int next = 0;
+            int next = 0, confirmed = 0;
+            string lastKey = "Mig_ResultNotStarted";
+            using var activity = StatusService.BeginKeyScope("Mig_InstallSelected");
             try
             {
-                if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed &&
+                var guard = await RestoreGuardService.EnsureRecentAsync();
+                if (stop.IsCancellationRequested || generation != _viewGeneration) { lastKey = "Err_Cancelled"; return; }
+                if (guard == RestoreGuardResult.Failed &&
                     ThemedMessageBox.Show(LanguageService.T("Mig_NoRestorePoint"),
                         "GearWin — Migration", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                 for (; next < selected.Length;)
                 {
-                    if (stop.IsCancellationRequested || generation != _viewGeneration) break;
+                    if (stop.IsCancellationRequested || generation != _viewGeneration) { lastKey = "Err_Cancelled"; break; }
                     var item = selected[next];
                     TxtMigrationPlanStatus.Text = $"{next + 1}/{selected.Length}: {item.Label}";
+                    activity.UpdateParts(StatusService.Part.Key("Mig_InstallSelected"), StatusService.Part.Literal($" {next + 1}/{selected.Length}: {item.Label}"));
                     var result = await WingetService.InstallMigrationPackageAsync(item.Plan, stop.Token);
-                    var label = result.Outcome switch
+                    lastKey = result.Outcome switch
                     {
-                        WingetService.MigrationInstallOutcome.Installed => LanguageService.T("Mig_ResultInstalled"),
-                        WingetService.MigrationInstallOutcome.AlreadyInstalled => LanguageService.T("Mig_ResultAlready"),
-                        WingetService.MigrationInstallOutcome.RestartRequired => LanguageService.T("Mig_ResultRestart"),
-                        WingetService.MigrationInstallOutcome.Rejected => LanguageService.T("Mig_ResultRejected"),
-                        WingetService.MigrationInstallOutcome.NotStarted => LanguageService.T("Mig_ResultNotStarted"),
-                        _ => LanguageService.T("Mig_ResultUnconfirmed")
+                        WingetService.MigrationInstallOutcome.Installed => "Mig_ResultInstalled",
+                        WingetService.MigrationInstallOutcome.AlreadyInstalled => "Mig_ResultAlready",
+                        WingetService.MigrationInstallOutcome.RestartRequired => "Mig_ResultRestart",
+                        WingetService.MigrationInstallOutcome.Rejected => "Mig_ResultRejected",
+                        WingetService.MigrationInstallOutcome.NotStarted => "Mig_ResultNotStarted",
+                        _ => "Mig_ResultUnconfirmed"
                     };
-                    results.Add($"{item.Label}: {label}" + (result.ExitCode.HasValue ? $" (0x{unchecked((uint)result.ExitCode.Value):X8})" : ""));
+                    if (result.Outcome is WingetService.MigrationInstallOutcome.Installed or WingetService.MigrationInstallOutcome.AlreadyInstalled) confirmed++;
+                    if (IsLoaded && generation == _viewGeneration)
+                        results.Add($"{item.Label}: {LanguageService.T(lastKey)}" + (result.ExitCode.HasValue ? $" (0x{unchecked((uint)result.ExitCode.Value):X8})" : ""));
                     next++;
+                    BarMigrationActivity.Value = next;
                     // Uncertain mutation and restart stop the batch. No blind retries.
                     if (result.Outcome is not (WingetService.MigrationInstallOutcome.Installed or WingetService.MigrationInstallOutcome.AlreadyInstalled)) break;
                 }
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception ex) { results.Add(UserError.Text(ex)); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { lastKey = "Err_Cancelled"; }
+            catch (Exception ex)
+            {
+                lastKey = "Mig_ResultUnconfirmed";
+                activity.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && generation == _viewGeneration) results.Add(UserError.Text(ex));
+            }
             finally
             {
-                for (; next < selected.Length; next++)
-                    results.Add($"{selected[next].Label}: " + LanguageService.T("Mig_ResultNotAttempted"));
+                var resultParts = new[] { StatusService.Part.Key("Mig_BatchEnded"), StatusService.Part.Literal($" {confirmed}/{selected.Length} · "),
+                    StatusService.Part.Key(confirmed == selected.Length ? "Adv_Completed" : lastKey) };
+                activity.EndParts(resultParts);
+                if (IsLoaded && generation == _viewGeneration)
+                    for (; next < selected.Length; next++)
+                        results.Add($"{selected[next].Label}: " + LanguageService.T("Mig_ResultNotAttempted"));
+                BarMigrationActivity.Visibility = Visibility.Collapsed;
                 _migrationInstallStop = null;
                 _migrationInstallGeneration = -1;
                 ListMigrationInstall.ItemsSource = null;
@@ -241,7 +281,7 @@ namespace OptimizerWpf.Views
                 ListMigrationInstall.Visibility = Visibility.Collapsed;
                 BtnStopMigrationInstall.IsEnabled = BtnInstallMigrationSelected.IsEnabled = false;
                 BtnExportTargetProfile.IsEnabled = BtnCreateMigrationPlan.IsEnabled = true;
-                TxtMigrationPlanStatus.Text = LanguageService.T("Mig_BatchEnded");
+                if (IsLoaded && generation == _viewGeneration) TxtMigrationPlanStatus.Text = StatusService.RenderParts(resultParts);
             }
         }
     }

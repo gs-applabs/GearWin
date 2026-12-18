@@ -18,6 +18,21 @@ namespace OptimizerWpf.Tests
 
         // 6.9.9: το in-app update ξεκινά τον installer ως παιδί του GearWin.exe: το taskkill /T του installer θα τον σκότωνε μαζί με την εφαρμογή
         [Fact]
+        public void InstallerNumericMetadataMatchesApplicationFileVersion()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = project.Descendants("FileVersion").Single().Value;
+            var version = project.Descendants("Version").Single().Value;
+            var lines = Iss().Split('\n').Select(line => line.Trim()).ToArray();
+            Assert.Contains("VersionInfoVersion=" + fileVersion, lines);
+            Assert.Contains("VersionInfoProductVersion=" + fileVersion, lines);
+            Assert.Contains("#define MyAppVersion \"" + version + "\"", lines);
+        }
+
+        [Fact]
         public void SilentSetupClosesTheAppWithoutKillingItsOwnProcessTree()
         {
             var iss = Iss();
@@ -36,6 +51,39 @@ namespace OptimizerWpf.Tests
             Assert.Contains("/LOG=", src);
             Assert.Contains("/RELAUNCH=1", src);
             Assert.Contains("/CLOSEAPPLICATIONS", src);
+        }
+
+        [Fact]
+        public void LocalInstallerUsesSharedPayloadBuildWithoutKillingTheApplication()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var root = dir!.FullName;
+            var local = File.ReadAllText(Path.Combine(root, "installer", "build-installer.ps1"));
+            var shared = File.ReadAllText(Path.Combine(root, "tools", "build-setup-ci.ps1"));
+            Assert.Contains("build-setup-ci.ps1", local);
+            Assert.Contains("-LocalCandidate", local);
+            Assert.DoesNotContain("Stop-Process", local);
+            Assert.DoesNotContain("Stop-Process", shared);
+            Assert.Contains("migration/GearWin.Migration.Cli", shared);
+            Assert.Contains("New-GearWinReleaseManifest $output $version $commit $run -LocalCandidate", shared);
+        }
+
+        [Fact]
+        public void RequestedResetMustSucceedBeforeUninstallContinues()
+        {
+            var iss = Iss();
+            var start = iss.IndexOf("function InitializeUninstall", StringComparison.Ordinal);
+            var end = iss.IndexOf("function WantsRelaunch", start, StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var reset = iss[start..end];
+            Assert.Contains("if ResetTweaksOnUninstall then", reset);
+            Assert.Contains("'--reset-tweaks'", reset);
+            Assert.Contains("ewWaitUntilTerminated", reset);
+            Assert.Contains("ResetExitCode <> 0", reset);
+            Assert.Contains("Result := False", reset);
+            Assert.DoesNotContain("RunOnceId: \"ResetTweaks\"", iss);
         }
 
         [Fact]
@@ -135,6 +183,73 @@ namespace OptimizerWpf.Tests
                 Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, bytes.Take(8).ToArray());
                 Assert.True(bytes.Length > 100);
             }
+        }
+
+        [Fact]
+        public void IntroExitCodeDistinguishesCompletePlaybackAndFallback()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var app = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "App.xaml.cs"));
+            var player = File.ReadAllText(Path.Combine(dir.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            var opened = player.IndexOf("media.MediaOpened +=", StringComparison.Ordinal);
+            var ended = player.IndexOf("media.MediaEnded +=", StringComparison.Ordinal);
+            Assert.True(opened >= 0 && ended > opened);
+            Assert.DoesNotContain("Outcome = Played", player[opened..ended]);
+            Assert.Contains("if (_mediaOpened) Outcome = Played;", player[ended..]);
+            Assert.Contains("Outcome = Skipped;", player);
+            Assert.Contains("Outcome { get; private set; } = Incomplete;", player);
+            Assert.Contains("Shutdown(introWindow.Outcome)", app);
+            Assert.Contains("if (!IntroWindow.WaitWhilePlaying", app);
+        }
+
+        [Fact]
+        public void InstallerAcceptanceChecksTheDownloadedArtifactBeforeExecution()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var workflow = File.ReadAllText(Path.Combine(dir!.FullName, ".github", "workflows", "installer-e2e.yml"));
+            var verify = workflow.IndexOf("Verify the exact installer before running it", StringComparison.Ordinal);
+            var execute = workflow.IndexOf("run: ./tools/e2e-installer.ps1", StringComparison.Ordinal);
+            Assert.True(verify >= 0 && execute > verify);
+            Assert.Contains("Get-FileHash -LiteralPath $installer -Algorithm SHA256", workflow[verify..execute]);
+            Assert.Contains("throw \"Installer SHA-256 mismatch", workflow[verify..execute]);
+            Assert.Contains("$provenance.commit -ne $env:GITHUB_SHA", workflow[verify..execute]);
+            Assert.Contains("$provenance.version -ne $versions[0].InnerText", workflow[verify..execute]);
+            Assert.Contains("$provenance.bytes -ne (Get-Item -LiteralPath $installer).Length", workflow[verify..execute]);
+            Assert.Contains("[string]$provenance.runId -ne $env:GITHUB_RUN_ID", workflow[verify..execute]);
+            Assert.Contains("installer/Output/GearWin-Setup.provenance.json", workflow);
+            Assert.DoesNotContain("7.1.0-candidate", workflow);
+        }
+
+        [Fact]
+        public void InstallerAcceptanceRejectsMissingBaselineAndFailedUninstall()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("Missing or ambiguous verified upgrade baseline", script);
+            Assert.Contains("Published upgrade baseline hash mismatch", script);
+            Assert.Contains("Check ($code -eq 0) \"the uninstaller completed successfully", script);
+            Assert.Contains("$displayVersion -ceq $expected", script);
+            Assert.DoesNotContain("skipUninstallChecks", script);
+        }
+
+        [Fact]
+        public void E2eVerifiesInstalledIntroPayloadAfterInstallAndSelfUpdate()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var script = File.ReadAllText(Path.Combine(dir!.FullName, "tools", "e2e-installer.ps1"));
+            Assert.Contains("foreach ($name in 'intro.mp4', 'poster-clean.png')", script);
+            Assert.Contains("Get-FileHash -LiteralPath $master -Algorithm SHA256", script);
+            Assert.Contains("Get-FileHash -LiteralPath $actual -Algorithm SHA256", script);
+            Assert.Contains("legacy WebM intro is absent", script);
+            Assert.Equal(2, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
         }
 
         [Fact]

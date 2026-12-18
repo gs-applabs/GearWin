@@ -76,6 +76,42 @@ public class TweakRegistryJournalTests
     }
 
     [Fact]
+    public void OversizedStreamCannotBeParsedAsJournal()
+    {
+        using var stream = new MemoryStream(new byte[TweakRegistryJournal.MaxBytes + 1]);
+        Assert.Throws<InvalidDataException>(() => TweakRegistrySnapshot.Parse(stream));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedSingleMutationOnlyRestoresStillOwnedValue(bool externalConflict)
+    {
+        var before = TweakValue.Missing;
+        var target = TweakValue.Capture(1, RegistryValueKind.DWord);
+        var external = TweakValue.Capture(7, RegistryValueKind.DWord);
+        var live = before;
+        bool cleared = false;
+        int writes = 0;
+        var failure = new IOException("injected write failure");
+        var result = Record.Exception(() => TweakRegistryJournal.ApplyWithRecovery(before, target, () => live, value =>
+        {
+            writes++;
+            if (writes == 1)
+            {
+                live = externalConflict ? external : target;
+                throw failure;
+            }
+            live = value;
+        }, () => cleared = true));
+        Assert.Equal(externalConflict ? external : before, live);
+        Assert.Equal(!externalConflict, cleared);
+        Assert.Equal(externalConflict ? 1 : 2, writes);
+        if (externalConflict) Assert.Same(failure, Assert.IsType<AggregateException>(result).InnerExceptions[0]);
+        else Assert.Same(failure, result);
+    }
+
+    [Fact]
     public void ValidJournalRoundTripsExplicitAbsence()
     {
         var original = new TweakRegistrySnapshot(TweakValue.Missing, TweakValue.Capture(1, RegistryValueKind.DWord));

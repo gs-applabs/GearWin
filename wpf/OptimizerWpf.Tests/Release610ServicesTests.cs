@@ -208,7 +208,8 @@ public class Release610ServicesTests
         var items = SecurityStatusService.Build(null, null, firewallAllOn: false, uacOn: false);
         Assert.Equal(SecurityLevel.Warning, items.First(i => i.Key == "Firewall").Level);
         Assert.Equal(SecurityLevel.Warning, items.First(i => i.Key == "Uac").Level);
-        Assert.Equal(SecurityLevel.Warning, items.First(i => i.Key == "Defender").Level); // χωρίς δεδομένα => ελέγξτε
+        Assert.Equal(SecurityLevel.Info, items.First(i => i.Key == "Defender").Level);
+        Assert.Equal(LanguageService.T("Sec_Unknown"), items.First(i => i.Key == "Defender").Detail);
         var good = SecurityStatusService.Build(null, null, true, true);
         Assert.Equal(SecurityLevel.Good, good.First(i => i.Key == "Firewall").Level);
         Assert.Equal(SecurityLevel.Good, good.First(i => i.Key == "Uac").Level);

@@ -24,6 +24,7 @@ namespace OptimizerWpf.Services
         private const int HeaderBytes = 8 + SaltSize + NonceSize + TagSize;
         private const long MaxVaultBytes = MaxPlainBytes + 8L * 1024 * 1024 + HeaderBytes;
 
+        // Progress carries catalog keys; the UI translates at delivery, not on the worker thread.
         public static Task LockFolderAsync(string folderPath, string password, IProgress<string>? progress = null) =>
             GearWinCore.RunAsync(CoreWork.FileProtection, () => Task.Run(() => CreateVaultAsync(folderPath, password, progress)));
 
@@ -38,7 +39,7 @@ namespace OptimizerWpf.Services
             byte[]? plain = null, key = null;
             try
             {
-                progress?.Report(LanguageService.T("FolderLock_Compressing"));
+                progress?.Report("FolderLock_Compressing");
                 using (var ms = new MemoryStream())
                 {
                     var buffer = new byte[81920];
@@ -82,7 +83,7 @@ namespace OptimizerWpf.Services
                     if (ms.TryGetBuffer(out var segment)) CryptographicOperations.ZeroMemory(segment.AsSpan());
                 }
 
-                progress?.Report(LanguageService.T("FolderLock_Encrypting"));
+                progress?.Report("FolderLock_Encrypting");
                 var salt = RandomNumberGenerator.GetBytes(SaltSize);
                 var nonce = RandomNumberGenerator.GetBytes(NonceSize);
                 key = Rfc2898DeriveBytes.Pbkdf2(password, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256, 32);
@@ -154,7 +155,7 @@ namespace OptimizerWpf.Services
                 if (parent == null || !MaintenancePaths.IsOrdinaryLocalPath(parent) || IsProtectedFolder(destinationFolder) ||
                     Directory.Exists(destinationFolder) || File.Exists(destinationFolder))
                     throw new IOException("Restore requires a new folder in a safe local location.");
-                progress?.Report(LanguageService.T("FolderLock_Decrypting"));
+                progress?.Report("FolderLock_Decrypting");
                 // Older vaults may exceed the new creation limit. Preserve format compatibility
                 // and allow restoration when sufficient physical RAM is available.
                 var available = MemoryCleanerService.Snapshot().AvailableBytes;
@@ -163,7 +164,7 @@ namespace OptimizerWpf.Services
                 var staged = destinationFolder + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    progress?.Report(LanguageService.T("FolderLock_Extracting"));
+                    progress?.Report("FolderLock_Extracting");
                     using var ms = new MemoryStream(plain);
                     using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
                     var free = new DriveInfo(Path.GetPathRoot(destinationFolder)!).AvailableFreeSpace;

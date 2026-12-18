@@ -6,11 +6,40 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## 7.1.0.3 — 2026-12-11
-- Help > Version History: this release is no longer described as a development candidate under certification (14 languages).
-- Password manager: a wrong password no longer freezes the window during the retry pause.
+## Unreleased — 7.5.0-dev.1
+- Keep .NET 11 across the application, migration, existing CI and shared WPF candidate per owner instruction; retain reviewed 7.1.0.3 functionality. Native verification pending.
+- Target version advanced from 7.3.0 to 7.5.0; development only, not a published or fully certified release.
+- Skin-specific shortcuts support persisted hide/restore and ordering; disk drilldown supports keyboard Enter. Native acceptance remains pending.
+- Security overview distinguishes unavailable antivirus observations from confirmed active or disabled protection.
+- Development candidate, not a published release. Inherits reviewed 7.1.0.2 and 7.1.0.3 maintenance fixes.
+- Password manager: responsive rejected-password delay without accepting input or closing the dialog to bypass the pause; preserves existing verification and retry policy.
+- Retire Home timer handlers and explicit value-animation clocks when leaving the view.
+- Distinct responsive Home quick-action panels for all five existing skins, using shared canonical navigation and current palette; PC Manager gains Security and Repair.
+- Local skin presentation tokens vary card, button, tab and menu spacing and semantic vector glyphs across primary and secondary windows; existing shared Opsis resources remain pinned.
+- Responsive PC Manager health hero, horizontal Classic/Settings action rows, wide Office Ribbon shortcut layout, and shared button alignment. Reconcile independently tested Full Health Check board-aura prototype and grouped thermal read into the responsiveness candidate; no physical slot mapping claim.
+- Integrate focused-tested shared frozen semantic glyph geometry, opt-in button icons and board region loader; preserve skin-specific theme tokens and responsive layouts.
+- Stage approved embedded motherboard photo, native board audit, wrapped action glyph templates and secondary-window improvements; fix glyph foreground precedence and weakly reuse frozen board decode.
+- Retain localized Boost completion in both Home layouts, reuse frozen health colors and skip unchanged health rows; explicitly require zero surviving retired HomeView samples in focused performance acceptance.
+- Redesign UWP management as a compact sortable app review list with local Windows titles/icons, exact identity protection, explicit selection and preview, and verified current-user removal.
+- Responsive navigation and shortcut menus, synchronized status frame, per-ID ViVeTool boot/runtime/user observations.
+- Optional schematic hardware visualization with existing telemetry and accessible text fallback.
+- Shared accent action adapter, explicit intro outcome reporting, installer SHA256 provenance and version metadata.
+- Reject invalid GPU counters and voltage readings; build the exact versioned installer and attach its source commit and SHA256 to the development artifact.
+- Cancellable ViVeTool read refresh with actual distinct-ID progress; canonical ID validation and both-store checks before mutation. Shared skin radius and responsive refresh controls; isolated status renderer failures; disclose omitted GPU inventory. Automatic development installer E2E matrix.
+- Read-only research ID observations, responsive hardware schematic with live high-contrast/render-tier fallback, and strict verified upgrade/uninstall acceptance.
+- Catalog-backed status results survive language changes, bounded status messages, exact version ordering and hashing, and automatic development UI sweep.
+- Live status translation across existing maintenance views and exact installed intro payload verification before and after in-app update.
+- Preserve explicit status results while automatic health reads run; foreground work has presentation priority and background work remains visible in details.
+- ViVeTool user-store transactions capture prior overrides, verify every write, roll back attempted changes on failure and retain protected recovery evidence when restoration cannot be verified.
+- ViVeTool interrupted-transaction recovery uses durable pre-write attempt checkpoints, explicit confirmation, exact build and journal review, and verified restoration of admitted members only.
+- Distinguish new zero-attempt journals from legacy records; retain consent checks for all mutation paths. Coalesce hardware scene refresh, release hidden visuals, add native lifecycle/accessible inventory sweep and restore navigation focus when a menu closes.
+- Preserve the last meaningful status completion across transient scope admission, Ready callbacks and language rebuilds; only foreground work defers non-Home page translation.
+- Strict candidate security workflow adds a disposable standard-user test of actual protected operation journal access and integrity.
 
-## 7.1.0.2 — 2026-12-10 (7.1.0 maintenance history)
+## v7.1.0.3 — 2026-12-11 (maintenance branch changes)
+- Reviewed source 33acdc4d: responsive password rejection wait and corrected maintenance history label; UI stall probe added. No claim of release certification from this development backport.
+
+## v7.1.0.2 — 2026-12-10 (7.1.0 maintenance release)
 - Installer intro: MP4 (H.264/AAC) instead of WebM; where the Windows media player is missing, the poster is now shown instead of the window closing at once; the program does not open while the intro runs and then starts with its splash screen.
 - Setup: uninstall also removes the nightly-update scheduled task; an upgrade removes the old intro file; licence pages no longer break lines in odd places (14 languages).
 - Setup: starting GearWin from the last page no longer fails with "requires elevation" (error 740).
@@ -27,7 +56,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Installer: the approved intro starts automatically without a checkbox after copying files, before relaunch; silent updates skip it. Added publish-time SHA256 verification and foreground playback handling. Full version 7.1.0.2 is used by application, installer and updater.
 - In-app version history supplements the existing 7.1.0 entry in all 14 supported languages. Native video/audio, physical hardware and final candidate certification remain pending.
 
-## 7.1.0 refresh (build 7.1.0.2)
+## v7.1.0 — Published release (refresh build 7.1.0.2)
 - New installer branding: centred GearWin product artwork (light and dark), small header logos and GS App Labs mark.
 - The GearWin introduction now plays automatically after an interactive installation (Skip or Esc closes it); silent and in-app updates never show it.
 - New application icon, filled vector glyphs and transparent hardware icons.

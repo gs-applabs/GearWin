@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Security;
 using Microsoft.Win32;
 
@@ -11,6 +12,10 @@ namespace OptimizerWpf.Services;
 internal enum PageFileMode { Unknown, Automatic, SystemSized, Custom, None }
 
 internal sealed record PageFileReport(PageFileMode Mode, IReadOnlyList<string> Entries);
+internal sealed record PageFileUsageRow(string Path, uint Allocated, uint Current, uint Peak, bool Temporary)
+{
+    internal double? Percent => Allocated == 0 ? null : 100d * Current / Allocated;
+}
 
 // Read only. The page file is changed in Windows' own dialog, which validates the sizes and asks
 // for the restart; GearWin never writes these values.
@@ -47,6 +52,39 @@ internal static class PageFileStatus
             else shown.Add(path);
         }
         return new(custom ? PageFileMode.Custom : automatic ? PageFileMode.Automatic : PageFileMode.SystemSized, shown);
+    }
+
+    internal static PageFileUsageRow? ParseUsage(string? path, object? allocated, object? current, object? peak, object? temporary)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 1024 || path.Any(char.IsControl) ||
+            allocated is not uint a || current is not uint c || peak is not uint p ||
+            temporary is not bool t || c > a || p < c) return null;
+        return new(path, a, c, p, t);
+    }
+
+    // Runtime measurements are separate from next-boot configuration.
+    // Null means the provider could not give a complete observation; empty is valid.
+    internal static IReadOnlyList<PageFileUsageRow>? ReadUsage()
+    {
+        try
+        {
+            var rows = new List<PageFileUsageRow>();
+            using var searcher = new ManagementObjectSearcher("SELECT Name, AllocatedBaseSize, CurrentUsage, PeakUsage, TempPageFile FROM Win32_PageFileUsage");
+            searcher.Options.Timeout = TimeSpan.FromSeconds(10);
+            using var found = searcher.Get();
+            foreach (ManagementBaseObject item in found)
+            {
+                using (item)
+                {
+                    var row = ParseUsage(item["Name"] as string, item["AllocatedBaseSize"], item["CurrentUsage"], item["PeakUsage"], item["TempPageFile"]);
+                    if (row == null || rows.Count >= 64 ||
+                        rows.Any(x => string.Equals(x.Path, row.Path, StringComparison.OrdinalIgnoreCase))) return null;
+                    rows.Add(row);
+                }
+            }
+            return rows;
+        }
+        catch { return null; }
     }
 
     internal static PageFileReport Read()

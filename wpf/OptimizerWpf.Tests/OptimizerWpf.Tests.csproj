@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OptimizerWpf\OptimizerWpf.csproj" />
+    <!-- Compile the separate read-only host in the existing regression build; do not reference or launch it in tests. -->
+    <ProjectReference Include="..\GearWin.ModHost\GearWin.ModHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

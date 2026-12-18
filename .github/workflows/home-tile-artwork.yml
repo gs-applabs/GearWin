@@ -1,0 +1,39 @@
+name: HOME tile artwork acceptance
+on:
+  push:
+    branches: [feature/gearwin-7.3-home-tile-artwork]
+    paths:
+      - 'wpf/OptimizerWpf.Tests/HomeTileArtworkTests.cs'
+      - '.github/workflows/home-tile-artwork.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: home-tile-artwork-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  artwork:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Native embedded artwork and existing icon contract
+        shell: pwsh
+        env:
+          GEARWIN_HOME_ARTWORK_AUDIT: ${{ runner.temp }}/home-artwork
+        run: |
+          New-Item -ItemType Directory -Force $env:GEARWIN_HOME_ARTWORK_AUDIT | Out-Null
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter 'FullyQualifiedName~HomeTileArtworkTests|FullyQualifiedName~IconDesignTests' --logger 'console;verbosity=normal' --logger 'trx;LogFileName=home-artwork.trx' --results-directory $env:GEARWIN_HOME_ARTWORK_AUDIT --blame-hang-timeout 4m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'HOME artwork gate failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-artwork-${{ matrix.os }}
+          path: ${{ runner.temp }}/home-artwork

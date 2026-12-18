@@ -7,6 +7,34 @@ namespace OptimizerWpf.Tests;
 public class ProcessBoundaryTests
 {
     [Fact]
+    public void ProcessTerminationRequiresSamePidNameSessionAndCreationTime()
+    {
+        int pid = Environment.ProcessId == 4242 ? 4243 : 4242;
+        var started = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var row = new ProcessRow(pid, "Example", 20, false)
+        { StartedUtc = started, SessionId = 1, CanTerminate = true };
+        Assert.True(SystemService.MatchesProcessIdentity(row, pid, "example", 1, started, 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row, pid + 1, "example", 1, started, 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row, pid, "other", 1, started, 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row, pid, "example", 1, started.AddTicks(1), 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row, pid, "example", 1, started, 2));
+        Assert.False(SystemService.MatchesProcessIdentity(row with { StartedUtc = null }, pid, "example", 1, started, 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row with { IsCritical = true }, pid, "example", 1, started, 1));
+        Assert.False(SystemService.MatchesProcessIdentity(row with { Name = "lsass" }, pid, "lsass", 1, started, 1));
+    }
+
+    [Fact]
+    public void ProcessRowWithoutIdentityEvidenceCannotEnableTermination()
+    {
+        var row = new ProcessRow(42, "Example", 20, false);
+        var vm = new OptimizerWpf.Views.ProcessRowVm(row);
+        Assert.False(vm.CanKill);
+        Assert.False(SystemService.TerminateObservedProcess(row));
+        Assert.Contains(LanguageService.T("Opt_Unknown"), vm.IdentityEvidence);
+        Assert.Contains(LanguageService.T("Opt_Unknown"), vm.ResourceEvidence);
+    }
+
+    [Fact]
     public void NoWindowsToolIsStartedByBareName()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -206,4 +234,23 @@ public class ProcessBoundaryTests
             _ => throw new InvalidOperationException("must not delete"));
         Assert.Equal(new AdvancedToolsService.CredentialCleanupResult(false, 0, 0), result);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task BackgroundLaunchRetainsExitEvidence(int code)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(SystemExecutables.System32("cmd.exe"), $"/d /c exit /b {code}")
+        { UseShellExecute = false, CreateNoWindow = true };
+        Assert.Equal(code, await BoundedProcessOutput.RunForExitAsync(info));
+    }
+
+    [Fact]
+    public async Task BackgroundPowerShellMutationClientRetainsExitAndErrorEvidence()
+    {
+        // Read-only fixtures exercise the mutation-client transport, not Windows settings.
+        Assert.True(await BoundedProcessOutput.RunPowerShellMutationAsync("Write-Output 'fixture'"));
+        Assert.False(await BoundedProcessOutput.RunPowerShellMutationAsync("throw 'fixture error'"));
+    }
+
 }

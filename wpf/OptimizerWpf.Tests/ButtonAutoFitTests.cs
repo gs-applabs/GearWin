@@ -130,5 +130,21 @@ namespace OptimizerWpf.Tests
                 return true;
             });
         }
+        [Fact]
+        public void ActionGlyphReservesItsWidthWithoutReplacingTextContent()
+        {
+            RunOnSta(() =>
+            {
+                var plain = MakeButton("Refresh");
+                var decorated = MakeButton("Refresh");
+                OptimizerWpf.Views.HeaderGlyphIcon.SetActionKind(decorated, OptimizerWpf.Views.GlyphKind.Refresh);
+                ButtonAutoFit.ApplyMinWidth(plain);
+                ButtonAutoFit.ApplyMinWidth(decorated);
+                Assert.Equal(20, decorated.MinWidth - plain.MinWidth, 5);
+                Assert.Equal("Refresh", decorated.Content);
+                Assert.True(OptimizerWpf.Views.HeaderGlyphIcon.GetHasActionGlyph(decorated));
+                return true;
+            });
+        }
     }
 }

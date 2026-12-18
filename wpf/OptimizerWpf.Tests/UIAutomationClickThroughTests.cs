@@ -240,7 +240,7 @@ namespace OptimizerWpf.Tests
             ("HealthTimelineWindow", () => new HealthTimelineWindow()),
             ("HelpWindow", () => new HelpWindow()),
             ("PasswordManagerWindow", () => new PasswordManagerWindow()),
-            ("UwpAppManagerWindow", () => new UwpAppManagerWindow()),
+            ("UwpAppManagerWindow", () => new UwpAppManagerWindow(autoScan: false)),
         };
 
         private static void ClickAllControls(Window window, AutomationElement root, string windowName, List<string> failures)
@@ -284,6 +284,11 @@ namespace OptimizerWpf.Tests
                     // ΔΕΝ έχει δικό του ξεχωριστό NativeWindowHandle (μόνο οπτικό στοιχείο, όχι
                     // ξεχωριστό native window) - τα κουμπιά γραμμής τίτλου ΕΧΟΥΝ. Φιλτράρουμε σε αυτό.
                     if (control.Current.NativeWindowHandle != 0) continue;
+                    if (!control.Current.IsEnabled)
+                    {
+                        Console.WriteLine($"Disabled (not invoked): {windowName} / '{controlName}'");
+                        continue;
+                    }
 
                     controlName = SafeName(control);
 

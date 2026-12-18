@@ -6,7 +6,7 @@
         xmlns:views="clr-namespace:OptimizerWpf.Views"
         xmlns:tr="clr-namespace:OptimizerWpf"
         mc:Ignorable="d"
-        Title="{tr:Tr ActionLog_Title}" Height="500" Width="600"
+        Title="{tr:Tr ActionLog_Title}" Height="560" Width="740" MinHeight="360" MinWidth="420"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource MainBgBrush}"
         Closed="Window_Closed">
@@ -17,13 +17,18 @@
     <Grid>
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBox Grid.Row="0" x:Name="TxtLog" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="{tr:Tr ActionLog_Title}" Style="{StaticResource CardTitleStyle}" FontSize="20" Margin="0,0,0,8"/>
+            <TextBox x:Name="TxtFilter" MinHeight="34" Padding="8,4" TextChanged="Filter_Changed" AutomationProperties.Name="{tr:Tr Drill_Filter}" ToolTip="{tr:Tr Drill_Filter}" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
+        </StackPanel>
+        <TextBox Grid.Row="1" x:Name="TxtLog" AutomationProperties.Name="{tr:Tr ActionLog_Title}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
                   VerticalScrollBarVisibility="Auto" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}"
                   BorderBrush="{DynamicResource CardBorderBrush}" Padding="8" FontFamily="Consolas"/>
-        <Button Grid.Row="1" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Row="2" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
     </Grid>
     </Grid>
 </Window>

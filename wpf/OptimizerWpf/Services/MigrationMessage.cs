@@ -62,6 +62,30 @@ internal static class MigrationMessage
             RegexOptions.CultureInvariant)))
         .ToArray();
 
+    // Retain catalog keys and literal technical detail, not the current
+    // rendered language or a delegate capturing the originating view.
+    internal static StatusService.Part[] StatusParts(string message)
+    {
+        var parts = new List<StatusService.Part>();
+        var rest = message ?? "";
+        while (rest.Length > 0 && parts.Count < 120)
+        {
+            var found = Patterns.Select(p => (p.Key, Match: p.Pattern.Match(rest))).FirstOrDefault(p => p.Match.Success);
+            if (found.Key == null) break;
+            if (parts.Count > 0) parts.Add(StatusService.Part.Literal(" "));
+            parts.Add(found.Match.Groups.Count > 1
+                ? StatusService.Part.Format(found.Key, found.Match.Groups[1].Value)
+                : StatusService.Part.Key(found.Key));
+            rest = rest[found.Match.Length..].TrimStart();
+        }
+        if (rest.Length > 0)
+        {
+            if (parts.Count > 0) parts.Add(StatusService.Part.Literal(" "));
+            parts.Add(StatusService.Part.Literal(rest));
+        }
+        return StatusService.CopyParts(parts);
+    }
+
     internal static string Text(string message) => Text(message, LanguageService.Current, LanguageService.T);
 
     internal static string Text(string message, string language, Func<string, string> translate)

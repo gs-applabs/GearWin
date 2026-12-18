@@ -89,9 +89,11 @@ internal static class BackgroundAppJournal
         catch { return null; }
     }
 
+    internal static bool HasJournal() => Read() != null;
+
     internal static bool CanRestore()
     {
-        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestore(Values(plan.Packages)); }
+        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan.Packages)); }
         catch { return false; }
     }
 
@@ -104,9 +106,8 @@ internal static class BackgroundAppJournal
         {
             if (plan == null) throw new InvalidOperationException("No verified original background app settings; use Windows Settings for manual review.");
             var values = Values(plan.Packages);
-            var owned = GroupedRegistryTweaks.SelectOwned(values, t => TweakRegistryJournal.Preflight(t, true));
-            foreach (var t in owned) TweakRegistryJournal.Restore(t);
-            File.Delete(path);
+            GroupedRegistryTweaks.RestorePlan(values, t => TweakRegistryJournal.Preflight(t, true),
+                TweakRegistryJournal.Restore, () => File.Delete(path));
             return;
         }
         if (plan == null)

@@ -222,44 +222,95 @@ namespace OptimizerWpf.Services
         // Bulk reset/uninstall restores only verified originals. Presence of an
         // old CLSID, shell verb, hosts block or policy is NOT ownership evidence.
         // Legacy unjournaled settings remain for manual review.
-        public static int RestoreAllTrackedTweaks()
+        internal sealed record BulkRestoreOutcome(int Restored, int Unresolved)
         {
-            int reverted = 0;
-            foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
-            {
-                if (!TweakRegistryJournal.CanRestore(t)) continue;
-                try { ApplyOff(t); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Tweak restore: " + ex.Message); }
-            }
-            foreach (var group in GroupedRegistryTweaks.Groups())
-            {
-                if (!GroupedRegistryTweaks.CanRestore(group.Values)) continue;
-                try { GroupedRegistryTweaks.Change(group.Values, group.Id, true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Grouped tweak restore: " + ex.Message); }
-            }
-            if (BackgroundAppJournal.CanRestore())
-            {
-                try { BackgroundAppJournal.Change(true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Background app restore: " + ex.Message); }
-            }
-            if (ServiceStartJournal.CanRestoreSysMain())
-            {
-                try { if (ServiceStartJournal.ChangeSysMain(true)) reverted++; }
-                catch (Exception ex) { Trace.TraceError("SysMain restore: " + ex.Message); }
-            }
-            if (VisualEffectsJournal.CanRestore())
-            {
-                try { VisualEffectsJournal.Restore(); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Visual preset restore: " + ex.Message); }
-            }
-            foreach (var kind in new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open })
-            {
-                if (!BuiltInShellJournal.CanRestore(kind)) continue;
-                try { BuiltInShellJournal.Change(kind, "", true); reverted++; }
-                catch (Exception ex) { Trace.TraceError("Shell action restore: " + ex.Message); }
-            }
-            return reverted;
+            internal bool Complete => Unresolved == 0;
         }
+
+        // All independent owned units are attempted. A rejected ownership
+        // probe, failed native readback or retained journal is unresolved,
+        // never silently counted as an absent change.
+        internal static BulkRestoreOutcome RestoreUnits(
+            IEnumerable<(string Id, Func<bool> Pending, Action Restore)> units)
+        {
+            int restored = 0, unresolved = 0;
+            foreach (var unit in units)
+            {
+                try
+                {
+                    if (!unit.Pending()) continue;
+                    unit.Restore();
+                    if (unit.Pending()) throw new System.IO.IOException("Recovery journal retained.");
+                    restored++;
+                }
+                catch (Exception ex)
+                {
+                    unresolved++;
+                    Trace.TraceWarning("Tracked recovery incomplete: " + unit.Id + " (" + ex.GetType().Name + ")");
+                }
+            }
+            return new(restored, unresolved);
+        }
+
+        internal static BulkRestoreOutcome RestoreAllTrackedTweaksWithEvidence()
+        {
+            var units = new List<(string Id, Func<bool> Pending, Action Restore)>();
+            // Recover automatic game overlays before the manual power layer.
+            units.Add(("AutoGameProfile", () => AutoGameProfileJournal.HasPending, AutoGameProfileJournal.Restore));
+            units.Add(("PowerIndices", PowerIndexJournal.HasAnyJournal, PowerIndexJournal.RestoreAllOwned));
+            units.Add(("PowerProfiles", PowerRestore.HasPendingTracked, PowerRestore.RestoreTrackedStrict));
+            units.Add(("ManualGaming", () => ManualGamingJournal.HasPending, ManualGamingJournal.RestoreAll));
+            units.Add(("StartupDelays", () => StartupDelayService.HasTrackedOrLegacy, () =>
+                System.Threading.Tasks.Task.Run(StartupDelayService.RestoreTrackedUnderCoreAsync).GetAwaiter().GetResult()));
+            units.Add(("ViVeReviewedRecovery", () => ViveToolService.ReadPendingRecovery() != null, () =>
+                throw new System.IO.IOException("Pending build-bound ViVe recovery requires its existing explicit reviewed recovery flow.")));
+            foreach (var name in SystemService.SafeServicesToOptimize.Keys)
+            {
+                // Both SysMain modes use the dedicated schema-dispatch unit.
+                if (string.Equals(name, "SysMain", StringComparison.OrdinalIgnoreCase)) continue;
+                var service = name;
+                units.Add(("Service:" + service, () => ServiceStartJournal.HasJournal(service), () =>
+                {
+                    if (!ServiceStartJournal.Change(service, true))
+                        throw new System.IO.IOException("Service restoration not verified.");
+                }));
+            }
+            // Static address before DNS. Do not retry or overwrite an adapter
+            // that has been independently reconfigured since the journal.
+            var ip = StaticAddressRestore.WindowsHost();
+            var dns = DnsRestore.WindowsHost();
+            units.Add(("StaticIPv4", () => ip.Load() != null, () =>
+            {
+                var result = System.Threading.Tasks.Task.Run(() => StaticAddressRestore.RestoreAsync(ip, retainConflicts: true)).GetAwaiter().GetResult();
+                if (result == null || !result.Complete || result.Changed != 0)
+                    throw new System.IO.IOException("Static address recovery incomplete.");
+            }));
+            units.Add(("DNS", () => dns.Load() != null, () =>
+            {
+                var result = System.Threading.Tasks.Task.Run(() => DnsRestore.RestoreAsync(dns, retainConflicts: true)).GetAwaiter().GetResult();
+                if (result == null || !result.Complete || result.Changed != 0)
+                    throw new System.IO.IOException("DNS recovery incomplete.");
+            }));
+            foreach (var t in MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks))
+                units.Add((t.BackupKey, () => TweakRegistryJournal.HasJournal(t), () => ApplyOff(t)));
+            foreach (var group in GroupedRegistryTweaks.Groups())
+                units.Add((group.Id, () => group.Values.Any(TweakRegistryJournal.HasJournal),
+                    () => GroupedRegistryTweaks.Change(group.Values, group.Id, true)));
+            units.Add(("BackgroundApps", BackgroundAppJournal.HasJournal, () => BackgroundAppJournal.Change(true)));
+            units.Add(("SysMain", ServiceStartJournal.HasSysMainJournal, () =>
+            {
+                if (!ServiceStartJournal.RestoreSysMainTracked())
+                    throw new System.IO.IOException("SysMain restoration not verified.");
+            }));
+            units.Add(("VisualEffects", VisualEffectsJournal.HasJournal, VisualEffectsJournal.Restore));
+            foreach (var kind in new[] { BuiltInShellJournal.Own, BuiltInShellJournal.Open })
+                units.Add((kind, () => BuiltInShellJournal.HasJournal(kind),
+                    () => BuiltInShellJournal.Change(kind, "", true)));
+            return RestoreUnits(units);
+        }
+
+        // Compatibility count is not evidence that every attempted restore completed.
+        public static int RestoreAllTrackedTweaks() => RestoreAllTrackedTweaksWithEvidence().Restored;
 
         public static int CountRestorableTweaks() =>
             MainTweaks.Concat(AiCopilotTweaks).Concat(PerfRegTweaks).Count(TweakRegistryJournal.CanRestore)

@@ -27,11 +27,59 @@ namespace OptimizerWpf.Services
         private static TraceEventSession? _session;
         private static Thread? _thread;
         private static int _targetPid;
-        private static long _frameCount;
-        private static DateTime _windowStart = DateTime.UtcNow;
+        private sealed class FrameWindow
+        {
+            internal long Count;
+            internal long Started = Environment.TickCount64;
+        }
+        private static FrameWindow? _frames;
         private static readonly object Lock = new();
 
-        public static bool IsRunning { get; private set; }
+        // One worker owns native transitions. Replace desired demand rather
+        // than queueing a task per tick; never hold RequestGate during native I/O.
+        private static readonly object RequestGate = new();
+        private static int? _desiredPid;
+        private static long _requestRevision;
+        private static bool _workerActive;
+        private static volatile bool _shutdown;
+
+        internal static void RequestTarget(int? pid)
+        {
+            lock (RequestGate)
+            {
+                if (_shutdown) return;
+                _desiredPid = pid;
+                _requestRevision++;
+                if (_workerActive) return;
+                _workerActive = true;
+                _ = System.Threading.Tasks.Task.Run(ApplyRequestedTarget);
+            }
+        }
+
+        private static void ApplyRequestedTarget()
+        {
+            while (true)
+            {
+                int? pid;
+                long revision;
+                lock (RequestGate) { pid = _desiredPid; revision = _requestRevision; }
+                try
+                {
+                    if (pid is int target) Start(target);
+                    else Stop();
+                }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("ETW transition: " + ex.GetType().Name); }
+                lock (RequestGate)
+                {
+                    if (revision != _requestRevision) continue;
+                    _workerActive = false;
+                    return;
+                }
+            }
+        }
+
+        private static volatile bool _isRunning;
+        public static bool IsRunning { get => _isRunning; private set => _isRunning = value; }
         public static string? LastError { get; private set; }
         public static int? LastFps { get; private set; }
 
@@ -84,12 +132,13 @@ namespace OptimizerWpf.Services
         {
             lock (Lock)
             {
+                if (_shutdown) return false;
                 if (IsRunning && _targetPid == targetPid) return true;
                 if (IsRunning) StopInternal();
 
                 _targetPid = targetPid;
-                _frameCount = 0;
-                _windowStart = DateTime.UtcNow;
+                var frames = new FrameWindow();
+                _frames = frames;
                 LastFps = null;
 
                 try
@@ -98,7 +147,7 @@ namespace OptimizerWpf.Services
                     var session = new TraceEventSession(SessionName, TraceEventSessionOptions.Create | TraceEventSessionOptions.NoRestartOnCreate) { StopOnDispose = true };
                     _session = session;
                     session.EnableProvider(DxgiProviderName);
-                    session.Source.Dynamic.All += OnEvent;
+                    session.Source.Dynamic.All += data => OnEvent(data, targetPid, frames);
 
                     _session = session;
                     _thread = new Thread(() =>
@@ -136,7 +185,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static void OnEvent(Microsoft.Diagnostics.Tracing.TraceEvent data)
+        private static void OnEvent(Microsoft.Diagnostics.Tracing.TraceEvent data, int targetPid, FrameWindow frames)
         {
             // ΔΙΟΡΘΩΣΗ - ένα μεμονωμένο event με απρόσμενο/ασύμβατο schema (π.χ. σε νεότερη/παλαιότερη
             // έκδοση του DXGI manifest από αυτή που αναμένεται) θα πετούσε exception ΕΔΩ, το οποίο θα
@@ -145,9 +194,9 @@ namespace OptimizerWpf.Services
             // ξαναρχίζει) - μόνιμη, σιωπηλή παύση της μέτρησης FPS από το πρώτο τέτοιο event και μετά.
             try
             {
-                if (data.ProcessID != _targetPid) return;
+                if (data.ProcessID != targetPid) return;
                 if (data.EventName.IndexOf("Present", StringComparison.OrdinalIgnoreCase) < 0) return;
-                Interlocked.Increment(ref _frameCount);
+                Interlocked.Increment(ref frames.Count);
             }
             catch { }
         }
@@ -155,16 +204,32 @@ namespace OptimizerWpf.Services
         // Καλείται από τον DispatcherTimer του widget κάθε ~1s - μετατρέπει το τρέχον πλήθος frames σε
         // FPS και μηδενίζει το παράθυρο μέτρησης, ίδιο μοτίβο "sample and reset" με το
         // GpuInfoService.SampleUsagePercent.
-        public static int? SampleFps()
+        public static int? SampleFps() => SampleFps(null);
+
+        internal static int? SampleFps(int? expectedPid)
         {
-            if (!IsRunning) return null;
-            var now = DateTime.UtcNow;
-            var elapsed = (now - _windowStart).TotalSeconds;
-            if (elapsed < 0.5) return LastFps;
-            var count = Interlocked.Exchange(ref _frameCount, 0);
-            _windowStart = now;
-            LastFps = elapsed > 0 && count > 0 ? (int)Math.Round(count / elapsed) : null;
-            return LastFps;
+            // Never wait on EnableProvider/Dispose from a dispatcher tick.
+            if (!Monitor.TryEnter(Lock)) return null;
+            try
+            {
+                if (!IsRunning || _frames is not { } frames ||
+                    (expectedPid.HasValue && expectedPid.Value != _targetPid)) return null;
+                var now = Environment.TickCount64;
+                var elapsed = now - frames.Started;
+                if (elapsed < 500) return LastFps;
+                var count = Interlocked.Exchange(ref frames.Count, 0);
+                frames.Started = now;
+                LastFps = Rate(count, elapsed);
+                return LastFps;
+            }
+            finally { Monitor.Exit(Lock); }
+        }
+
+        internal static int? Rate(long count, long elapsedMs)
+        {
+            if (count <= 0 || elapsedMs <= 0) return null;
+            double rate = count * 1000.0 / elapsedMs;
+            return rate <= int.MaxValue ? (int)Math.Round(rate) : null;
         }
 
         public static void Stop()
@@ -172,11 +237,20 @@ namespace OptimizerWpf.Services
             lock (Lock) { StopInternal(); }
         }
 
+        // Final process exit is the sole synchronous teardown boundary. Prevent
+        // queued start requests from resurrecting an ETW session after shutdown.
+        internal static void Shutdown()
+        {
+            lock (RequestGate) { _shutdown = true; _desiredPid = null; _requestRevision++; }
+            Stop();
+        }
+
         private static void StopInternal()
         {
             try { _session?.Dispose(); } catch { }
             _session = null;
             _thread = null;
+            _frames = null;
             IsRunning = false;
             LastFps = null;
         }

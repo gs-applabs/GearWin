@@ -4,6 +4,36 @@ namespace OptimizerWpf.Tests;
 
 public class ServiceStartJournalTests
 {
+    [Fact]
+    public void UnsupportedServiceNeverReceivesUiAdmission()
+        => Assert.Null(ServiceStartJournal.ObserveForUi("GearWinUnsupportedFixture"));
+
+    [Fact]
+    public void ServiceRowWithoutNativeEvidenceIsNotActionable()
+    {
+        var row = new ServiceRow("WSearch", "Windows Search", "", "Auto");
+        Assert.False(row.CanChangeStartMode);
+        Assert.Null(row.ProcessId);
+        Assert.Null(row.DelayedAutoStart);
+        var vm = new OptimizerWpf.Views.ServiceRowVm(row);
+        Assert.True(vm.IsAutomatic);
+        Assert.DoesNotContain("PID", vm.ServiceEvidence);
+        Assert.Contains(LanguageService.T("Opt_Unknown"), vm.ServiceEvidence);
+    }
+
+
+    [Theory]
+    [InlineData(2u, 3u, true)]
+    [InlineData(2u, 4u, true)]
+    [InlineData(3u, 4u, true)]
+    [InlineData(3u, 2u, false)]
+    [InlineData(4u, 3u, false)]
+    public void SharedSysMainJournalDispatchAcceptsOnlyOwnedSchemas(uint original, uint applied, bool valid)
+    {
+        Assert.Equal(valid, ServiceStartJournal.ValidSysMainTracked(new ServiceStartSnapshot("SysMain", original, applied)));
+        Assert.False(ServiceStartJournal.ValidSysMainTracked(new ServiceStartSnapshot("WSearch", original, applied)));
+    }
+
     [Theory]
     [InlineData(2u, false, true)]
     [InlineData(2u, true, false)]

@@ -155,8 +155,14 @@ internal static class RecoveryMetadataProbe
         return (success, (stdout.Text + "\n" + stderr.Text).Trim());
     }
 
-    private static async Task<(bool Success, string Output)> ReadAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
-        CancellationToken ct = default, bool stdoutOnly = false, int? errorLimit = null, bool includeError = false)
+    private static Task<(bool Success, string Output)> ReadAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
+        CancellationToken ct = default, bool stdoutOnly = false, int? errorLimit = null, bool includeError = false) =>
+        // Process.Start and pipe setup can block on executable/AV I/O. Use the
+        // existing query owner, keeping its cancellation and bounded output.
+        Task.Run(() => ReadCoreAsync(start, deadline, limit, ct, stdoutOnly, errorLimit, includeError));
+
+    private static async Task<(bool Success, string Output)> ReadCoreAsync(ProcessStartInfo start, TimeSpan deadline, int limit,
+        CancellationToken ct, bool stdoutOnly, int? errorLimit, bool includeError)
     {
         try
         {

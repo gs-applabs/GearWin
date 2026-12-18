@@ -39,6 +39,9 @@ namespace OptimizerWpf.Tests
             var current = ProjectVersion();
             var parsed = ReleaseVersion.ParseOrNull(current)!;
             Assert.Equal(parsed, SelfUpdateService.CurrentReleaseVersion);
+            Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.2"));
+            Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel("7.1.0.3"));
+            Assert.Contains("## v7.1.0.2 ", File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md")));
             if (parsed.IsPrerelease)
             {
                 // Prereleases are displayed separately, not falsely recorded as published history.
@@ -56,12 +59,11 @@ namespace OptimizerWpf.Tests
             }
             else
             {
-                // A published build is never presented as a candidate. A fourth number is a
-                // maintenance build, recorded under its three-number history entry.
+                // A published maintenance build belongs to its three-number history entry.
                 Assert.Null(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(current));
                 Assert.Equal(string.Concat(current.Split('.').Take(3)), keys[0]);
                 var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
-                Assert.Contains("## " + current + " ", changelog);
+                Assert.Contains("## v" + current + " ", changelog);
                 Assert.DoesNotContain("## Unreleased — " + current, changelog);
             }
             // η παλιά μπλε σύνοψη "6.9.0 (6.7 - 6.9)" δεν υπάρχει πια πάνω από τις εκδόσεις
@@ -76,7 +78,7 @@ namespace OptimizerWpf.Tests
             {
                 var notes = VersionHistory7102.ForLanguage(language);
                 Assert.Contains("7.1.0.2", notes);
-                Assert.Contains(ProjectVersion(), notes.Split('\n')[0]);
+                Assert.Contains("7.1.0.3", notes.Split('\n')[0]);
                 Assert.Contains("ViVeTool", notes);
                 Assert.Contains("SHA256", notes);
                 Assert.Equal(5, notes.Count(c => c == '•'));
@@ -110,13 +112,41 @@ namespace OptimizerWpf.Tests
             Assert.Equal(expected, SelfUpdateService.IsPublishedUpdateNewer(tag, ReleaseVersion.ParseOrNull(current)!));
 
         [Fact]
+        public void FourPartFallbackAndDevelopmentVersionPreserveUpdateOrdering()
+        {
+            var maintenance = ReleaseVersion.FromVersion(new Version(7, 1, 0, 2));
+            Assert.Equal("7.1.0.2", maintenance.ToString());
+            Assert.True(maintenance > ReleaseVersion.ParseOrNull("7.1.0")!);
+            var candidate = ReleaseVersion.ParseOrNull("7.3.0-dev.1")!;
+            Assert.True(candidate > maintenance);
+            Assert.True(SelfUpdateService.IsPublishedUpdateNewer("v7.3.0", candidate));
+        }
+
+        [Fact]
+        public void DevelopmentInstallerFileVersionMatchesAssemblyAndVisibleVersion()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "OptimizerWpf", "OptimizerWpf.csproj"));
+            var fileVersion = Assert.Single(project.Descendants("FileVersion")).Value;
+            var assemblyVersion = Assert.Single(project.Descendants("AssemblyVersion")).Value;
+            Assert.Equal(fileVersion, assemblyVersion);
+            var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
+            Assert.Contains("VersionInfoVersion=" + fileVersion, installer);
+            Assert.Equal("v" + ProjectVersion(), OptimizerWpf.App.DisplayVersion);
+        }
+
+        [Fact]
         public void LatestHistoryEntryMatchesTheProjectVersion()
         {
             var ver = ProjectVersion();
             var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
             var installer = File.ReadAllText(Path.Combine(Root(), "installer", "OptimizerWpf.iss"));
             Assert.Contains($"#define MyAppVersion \"{ver}\"", installer);
-            Assert.True(changelog.Contains($"## v{ver} ") || (ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ") && changelog.Contains(ver)) || (!ReleaseVersion.ParseOrNull(ver)!.IsPrerelease && changelog.Contains("## Unreleased ")));
+            var heading = changelog.Split('\n').Select(line => line.Trim()).First(line => line.StartsWith("## ", StringComparison.Ordinal));
+            var isPrerelease = ReleaseVersion.ParseOrNull(ver)!.IsPrerelease;
+            Assert.True(heading.StartsWith($"## v{ver} ", StringComparison.Ordinal) ||
+                (heading.StartsWith("## Unreleased ", StringComparison.Ordinal) &&
+                 (!isPrerelease || heading.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(ver, StringComparer.Ordinal))),
+                $"Latest changelog heading '{heading}' does not match project version '{ver}'.");
         }
 
         [Fact]

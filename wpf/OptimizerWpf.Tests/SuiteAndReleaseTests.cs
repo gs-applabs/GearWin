@@ -264,6 +264,38 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void RejectsAmbiguousOrNonCanonicalCatalogueIdentity()
+        {
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"schema\": 1", "\"schema\": 1, \"schema\": 1"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"id\": \"a\"", "\"id\": \"a\", \"id\": \"b\""), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"owner\": \"gs-applabs\"", "\"owner\": 1"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("2026-10-23", "not-a-date"), out _));
+            Assert.Null(SuiteCatalogService.Parse(Good.Replace("\"Aapp\"", "\"Aapp\\n\""), out _));
+        }
+
+        [Fact]
+        public async Task DelayedCatalogueCannotReplaceNewerCache()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gwcat_race_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var path = Path.Combine(dir, "suite-apps.cache.json");
+                var newer = Good.Replace("2026-10-23", "2099-01-02");
+                var older = Good.Replace("2026-10-23", "2099-01-01");
+                var handler = new FakeHandler(_ =>
+                {
+                    File.WriteAllText(path, newer);
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(older) };
+                });
+                var result = await SuiteCatalogService.LoadAsync(dir, handler);
+                Assert.Equal("2099-01-02", result.Catalog.Updated);
+                Assert.Equal(newer, File.ReadAllText(path));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
         public void RejectsOversize()
         {
             var big = Good.Replace("\"t\"", "\"" + new string('x', SuiteCatalogService.MaxBytes + 10) + "\"");
@@ -311,6 +343,35 @@ namespace OptimizerWpf.Tests
             Assert.Null(await SuiteCatalogService.FetchAsync(SuiteCatalogService.CatalogUrl, h, TimeSpan.FromSeconds(2)));
             var h404 = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
             Assert.Null(await SuiteCatalogService.FetchAsync(SuiteCatalogService.CatalogUrl, h404, TimeSpan.FromSeconds(2)));
+        }
+
+        [Fact]
+        public async Task CorruptFreshCacheDoesNotSuppressNetworkRefresh()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "gwcat_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "suite-apps.cache.json"), "{bad");
+                var live = Good.Replace("2026-10-23", "2099-01-01");
+                var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(live) });
+                var result = await SuiteCatalogService.LoadAsync(dir, handler);
+                Assert.True(result.Live);
+                Assert.Equal("live", result.Source);
+                Assert.Single(handler.Requests);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public async Task CancelledCatalogueAndReleaseRequestsDoNotMasqueradeAsOffline()
+        {
+            using var cancel = new CancellationTokenSource();
+            cancel.Cancel();
+            var handler = new FakeHandler(_ => throw new InvalidOperationException("request should not start"));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuiteCatalogService.LoadAsync(handler: handler, ct: cancel.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitHubReleaseClient.GetLatestAsync("gs-applabs", "GearWin", handler: handler, ct: cancel.Token));
+            Assert.Empty(handler.Requests);
         }
 
         [Fact]
@@ -458,6 +519,19 @@ namespace OptimizerWpf.Tests
     public class ReleaseAndInstallerTests
     {
 
+        [Fact]
+        public void ConfirmedSuiteInstallerRejectsChangedBytesNameOrUrl()
+        {
+            var asset = new ReleaseAsset("Setup.exe", "https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/Setup.exe", 100, new string('a', 64));
+            var confirmed = new VerifiedInstaller(asset, new string('a', 64));
+            Assert.True(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Size = 101 } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Name = "Other.exe" } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { Asset = asset with { Url = asset.Url + "?changed" } }));
+            Assert.False(SuiteInstallerService.SameConfirmedInstaller(confirmed, confirmed with { ExpectedSha256 = new string('b', 64) }));
+        }
+
+
         [Theory]
         [InlineData("null")]
         [InlineData("42")]
@@ -511,6 +585,108 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void AmbiguousReleaseMetadataCannotAuthorizeAnInstaller()
+        {
+            var json = ReleaseJson("v9.9.9", new string('a', 64));
+            Assert.Null(GitHubReleaseClient.Parse(json.Insert(json.IndexOf('{') + 1, "\"tag_name\":\"v8.8.8\","), Owner, "GearWin"));
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var assets = root["assets"]!.AsArray();
+            assets.Add(assets[0]!.DeepClone());
+            Assert.Null(GitHubReleaseClient.Parse(root.ToJsonString(), Owner, "GearWin"));
+        }
+
+        [Theory]
+        [InlineData("not json")]
+        [InlineData("{\"tag_name\":\"nightly\"}")]
+        [InlineData("{\"tag_name\":\"v9.9.9\",\"tag_name\":\"v1.0.0\"}")]
+        public async Task InvalidSuccessfulMetadataDoesNotAdoptValidator(string body)
+        {
+            var handler = new FakeHandler(_ =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+                response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"untrusted\"");
+                return response;
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", "\"known\"", handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+            Assert.Equal("\"known\"", result.ETag);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("*")]
+        public async Task UnsolicitedNotModifiedIsNotReleaseEvidence(string? etag)
+        {
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", etag, handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+            Assert.Null(result.ETag);
+        }
+
+        [Fact]
+        public async Task RedirectedUnconditional304CannotValidatePreviousMetadata()
+        {
+            int calls = 0;
+            var handler = new FakeHandler(req =>
+            {
+                if (++calls == 1)
+                {
+                    Assert.True(req.Headers.Contains("If-None-Match"));
+                    var redirect = new HttpResponseMessage(HttpStatusCode.Redirect);
+                    redirect.Headers.Location = new Uri("https://api.github.com/repos/gs-applabs/GearWin/releases/latest");
+                    return redirect;
+                }
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", "\"known\"", handler);
+            Assert.Equal(2, calls);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+        }
+
+        [Fact]
+        public async Task MissingStableReleaseRetiresConditionalStateButKeepsNotificationPreference()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            var current = ReleaseVersion.ParseOrNull("6.6.0")!;
+            var first = new FakeHandler(_ =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('c', 64))) };
+                response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"known\"");
+                return response;
+            });
+            Assert.Equal(ReleaseFetchStatus.Ok, (await ReleaseCheckService.CheckAsync(store, current, first)).Status);
+            store.SetRaw("gearwin.balloon", "9.9.9");
+            var gone = await ReleaseCheckService.CheckAsync(store, current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            Assert.Equal(ReleaseFetchStatus.NoStableRelease, gone.Status);
+            Assert.False(gone.CanInstallInApp);
+            Assert.Null(store.Get("gearwin.etag"));
+            Assert.Null(store.Get("gearwin.latest"));
+            Assert.Equal("9.9.9", store.Get("gearwin.balloon"));
+            var stale = await ReleaseCheckService.CheckAsync(store, current, new FakeHandler(req =>
+            {
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            }));
+            Assert.Equal(ReleaseFetchStatus.Failed, stale.Status);
+        }
+
+        [Fact]
+        public async Task InvalidUtf8CannotBecomeReleaseMetadata()
+        {
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(new byte[] { 0x7b, 0x22, 0xff, 0x22, 0x3a, 0x30, 0x7d })
+            });
+            var result = await GitHubReleaseClient.GetLatestAsync(Owner, "GearWin", handler: handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, result.Status);
+            Assert.Null(result.Release);
+        }
+
+        [Fact]
         public async Task EtagIsSentAndNotModifiedIsHandled()
         {
             var h = new FakeHandler(req =>
@@ -548,6 +724,36 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void ConditionalReleaseResponseCannotReuseChangedCache()
+        {
+            var requested = new System.Collections.Generic.Dictionary<string, string> { ["gearwin.etag"] = "\"old\"", ["gearwin.latest"] = "v7.1.0", ["gearwin.cani"] = "1" };
+            var current = new System.Collections.Generic.Dictionary<string, string>(requested);
+            current["gearwin.balloon"] = "7.0.0";
+            Assert.True(ReleaseCheckService.CacheMatchesRequest(requested, current));
+            current["gearwin.cani"] = "0";
+            Assert.False(ReleaseCheckService.CacheMatchesRequest(requested, current));
+            current["gearwin.cani"] = "1";
+            current["gearwin.latest"] = "v7.2.0";
+            Assert.False(ReleaseCheckService.CacheMatchesRequest(requested, current));
+        }
+
+        [Fact]
+        public async Task DelayedReleaseResponseCannotReplaceNewerStoreState()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            var h = new FakeHandler(_ =>
+            {
+                store.SetRawBatch(("gearwin.latest", "v10.0.0"), ("gearwin.etag", "\"new\""));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('c', 64))) };
+            });
+            var outcome = await ReleaseCheckService.CheckAsync(store, ReleaseVersion.ParseOrNull("6.6.0")!, h);
+            Assert.Equal(ReleaseFetchStatus.Failed, outcome.Status);
+            Assert.False(outcome.ShouldNotify);
+            Assert.Equal("v10.0.0", store.Get("gearwin.latest"));
+            Assert.Equal("\"new\"", store.Get("gearwin.etag"));
+        }
+
+        [Fact]
         public async Task CheckAsyncRemembersEtagAndUsesStoredTagOn304()
         {
             var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
@@ -568,6 +774,37 @@ namespace OptimizerWpf.Tests
             Assert.True(b.ShouldNotify);   // not marked as notified until the balloon is really shown
             store.MarkSeen("gearwin.balloon", b.Latest!);
             Assert.False((await ReleaseCheckService.CheckAsync(store, cur, h)).ShouldNotify);
+        }
+
+        [Fact]
+        public async Task OrphanedEtagAndUntrustedCachedReleasePageAreNotAccepted()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            store.SetRaw("gearwin.etag", "\"orphan\"");
+            var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
+            var current = ReleaseVersion.ParseOrNull("6.6.0")!;
+            var invalid = await ReleaseCheckService.CheckAsync(store, current, handler);
+            Assert.Equal(ReleaseFetchStatus.Failed, invalid.Status);
+            Assert.False(handler.Requests.Single().Headers.Contains("If-None-Match"));
+            store.SetRawBatch(("gearwin.latest", "v9.9.9"), ("gearwin.page", "https://github.com/other/repo/releases/tag/v9.9.9"), ("gearwin.cani", "1"));
+            var cached = await ReleaseCheckService.CheckAsync(store, current, handler);
+            Assert.Equal("https://github.com/gs-applabs/GearWin/releases/tag/v9.9.9", cached.PageUrl);
+            Assert.True(cached.ShouldNotify);
+        }
+
+        [Fact]
+        public async Task PartialConditionalMetadataForcesFullRefresh()
+        {
+            var store = new OncePerVersionStore(Path.Combine(Path.GetTempPath(), "gwrc_" + Guid.NewGuid().ToString("N"), "s.json"));
+            store.SetRawBatch(("gearwin.latest", "v9.9.9"), ("gearwin.etag", "\"partial\""));
+            var handler = new FakeHandler(req =>
+            {
+                Assert.False(req.Headers.Contains("If-None-Match"));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ReleaseJson("v9.9.9", new string('a', 64))) };
+            });
+            var outcome = await ReleaseCheckService.CheckAsync(store, ReleaseVersion.ParseOrNull("6.6.0")!, handler);
+            Assert.Equal(ReleaseFetchStatus.Ok, outcome.Status);
+            Assert.True(outcome.CanInstallInApp);
         }
 
         [Fact]
@@ -611,6 +848,7 @@ namespace OptimizerWpf.Tests
             var app = new SuiteApp("kombos", "Kombos", "Kombos", @"^KombosSetup-.*\.exe$", null, "Kombos", Array.Empty<string>(),
                 new Dictionary<string, string>(), new Dictionary<string, IReadOnlyList<string>>());
             var json = ReleaseJson("v1.0.0", sha ?? real, assetUrl: $"https://github.com/{Owner}/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe", assetName: "KombosSetup-1.0.0.exe");
+            json = json.Replace("\"size\":5", "\"size\":" + bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return (app, GitHubReleaseClient.Parse(json, Owner, "Kombos")!, bytes);
         }
 
@@ -693,6 +931,132 @@ namespace OptimizerWpf.Tests
                 Assert.Equal("existing", File.ReadAllText(old));
             }
             finally { Directory.Delete(dir, true); }
+        }
+
+        [Theory]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v2.0.0/KombosSetup-1.0.0.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/Other.exe")]
+        [InlineData("https://github.com/gs-applabs/Kombos/releases/download/v1.0.0/KombosSetup-1.0.0.exe?download=1")]
+        public void ReleaseAssetMustMatchExactTagAndName(string url)
+        {
+            var json = ReleaseJson("v1.0.0", new string('a',64), assetUrl: url, assetName: "KombosSetup-1.0.0.exe");
+            Assert.Empty(GitHubReleaseClient.Parse(json, Owner, "Kombos")!.Assets);
+        }
+
+        [Fact]
+        public void MultipleMatchingInstallersFailClosed()
+        {
+            var (app, release, _) = Fixture();
+            var first = release.Assets.Single();
+            var second = first with { Name = "KombosSetup-2.0.0.exe",
+                Url = first.Url.Replace("KombosSetup-1.0.0.exe", "KombosSetup-2.0.0.exe") };
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, second } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { second } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first, first } }));
+            Assert.Null(SuiteInstallerService.PickInstaller(app, release with { Assets = new[] { first with { Size = 0 } } }));
+        }
+
+        [Theory]
+        [InlineData("  Setup.exe", true)]
+        [InlineData(" *Setup.exe", true)]
+        [InlineData("", true)]
+        [InlineData("  Other.exe", false)]
+        [InlineData("  Setup.exe\ncomment", false)]
+        public void SidecarDigestMustNameTheInstaller(string suffix, bool accepted)
+        {
+            var hash = new string('a', 64);
+            Assert.Equal(accepted ? hash : null, SuiteInstallerService.ParseInstallerChecksum(hash + suffix, "Setup.exe"));
+            Assert.Equal(hash, SuiteInstallerService.ParseInstallerChecksum("SHA256 (Setup.exe) = " + hash, "Setup.exe"));
+        }
+
+        private sealed class UnknownLengthStream : MemoryStream
+        {
+            public UnknownLengthStream(byte[] bytes) : base(bytes) { }
+            public override bool CanSeek => false;
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(1)]
+        public async Task EvenMatchingHashCannotPublishWrongLength(int delta)
+        {
+            var (app, release, bytes) = Fixture();
+            var asset = release.Assets.Single() with { Size = bytes.Length + delta };
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-size-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // Both known Content-Length and streamed bodies are rejected.
+                foreach (bool streaming in new[] { false, true })
+                {
+                    var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = streaming ? new StreamContent(new UnknownLengthStream(bytes)) : new ByteArrayContent(bytes)
+                    });
+                    await Assert.ThrowsAsync<InvalidDataException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                    Assert.Empty(Directory.GetFiles(dir));
+                }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        [Theory]
+        [InlineData("GearWin-Setup-7.5.0.exe", true)]
+        [InlineData("ViVeTool.exe", true)]
+        [InlineData("CON.exe", false)]
+        [InlineData("COM1.exe", false)]
+        [InlineData("LPT².dll", false)]
+        [InlineData("NUL .exe", false)]
+        [InlineData("file.exe.", false)]
+        [InlineData("file.exe ", false)]
+        public void WindowsDeviceAliasesAndNormalizedNamesAreNotInstallable(string name, bool expected) =>
+            Assert.Equal(expected, SuiteInstallerService.IsPlainFileName(name));
+
+        [Fact]
+        public async Task CancelledAndOfflineTransferDoNotPublishExecutable()
+        {
+            var (_, release, _) = Fixture();
+            var asset = release.Assets.Single();
+            var item = new VerifiedInstaller(asset, asset.Sha256!);
+            var dir = Path.Combine(Path.GetTempPath(), "gw-offline-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var cts = new CancellationTokenSource();
+                cts.Cancel();
+                var handler = new FakeHandler(_ => throw new HttpRequestException("offline"));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler, ct: cts.Token));
+                Assert.Empty(handler.Requests);
+                await Assert.ThrowsAsync<HttpRequestException>(() => SuiteInstallerService.DownloadAsync(item, dir, handler));
+                Assert.Empty(Directory.GetFiles(dir));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        // Frozen public metadata only, not a network or install acceptance test.
+        [Theory]
+        [InlineData("opsis", "v3.0.1.3645", "OpsisSetup.exe", 133054326L, "4058f3b1c2b7b051f465ee964a90a3c8012bcbb906b03b14b8538cf12080375b")]
+        [InlineData("newscrawler", "v0.31.0", "OpsisNewsCrawler-Setup.exe", 13527888L, "4718cb73af484d9728e9dfe63a2d240fa1745858cad998c85fdcf660d3cf71e3")]
+        [InlineData("chronikologio", "v1.2.1", "ChronikologioSetup.exe", 416112442L, "5eb58e0e668388b20cf31b7776dd55410583c207df3126b86c0001ebdc52f178")]
+        [InlineData("gearwin", "v7.1.0.2", "GearWin-Setup-7.1.0.2.exe", 101403953L, "56119d1091e9d5fc43cf5615dda2c717fc23ed7ce16972e8ac0988b9e4cb007a")]
+        [InlineData("gearwin", "v7.1.0.3", "GearWin-Setup-7.1.0.3.exe", 101424041L, "f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b")]
+        [InlineData("chronikologio", "v2.0.0", "ChronikologioSetup.exe", 226745720L, "21df61f7e16f0e27e1576b36d2da36116171c944a8ee4d3f2dc0ae7a56ab90c6")]
+        [InlineData("kombos", "v4.9.9", "KombosSetup-4.9.9.exe", 3304703L, "2fac2d8132c5115a6475d5ce2fde598142a57cf6f2380113505ec75b1009f39c")]
+        [InlineData("mediasuite", "v2.4.2", "OpsisMediaSuite-Setup-2.4.2.exe", 83905997L, "2e82a1b3bcf5bdc2e80c88bff29b691fda03a6d2f288ba1cde3bc419cbe5ad6c")]
+        public async Task PublishedSuiteAssetContractsResolveThroughExistingCatalogue(
+            string id, string tag, string name, long size, string digest)
+        {
+            var app = SuiteCatalogService.LoadEmbedded().Apps.Single(a => a.Id == id);
+            var assetUrl = $"https://github.com/{Owner}/{app.Repo}/releases/download/{tag}/{name}";
+            var json = ReleaseJson(tag, digest, assetUrl: assetUrl, assetName: name)
+                .Replace("\"size\":5", "\"size\":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var release = GitHubReleaseClient.Parse(json, Owner, app.Repo)!;
+            var noNetwork = new FakeHandler(_ => throw new InvalidOperationException("Digest requires no sidecar request"));
+            var item = await SuiteInstallerService.ResolveAsync(app, release, noNetwork);
+            Assert.NotNull(item);
+            Assert.Equal(name, item!.Asset.Name);
+            Assert.Equal(size, item.Asset.Size);
+            Assert.Equal(digest, item.ExpectedSha256);
+            Assert.Empty(noNetwork.Requests);
         }
     }
 }

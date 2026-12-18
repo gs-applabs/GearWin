@@ -29,6 +29,7 @@ namespace OptimizerWpf.Tests
                 Console.WriteLine("SKIPPED (opt-in only - set GEARWIN_UI_STALL=<folder>).");
                 return;
             }
+            Assert.Equal("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
             Directory.CreateDirectory(output);
 
             var stalls = new ConcurrentQueue<(string Where, long Ms)>();
@@ -39,6 +40,9 @@ namespace OptimizerWpf.Tests
 
             var thread = new Thread(() =>
             {
+                bool stop = false;
+                Thread? watchdog = null;
+                MainWindow? window = null;
                 try
                 {
                     if (Application.Current == null) { var app = new OptimizerWpf.App(); app.InitializeComponent(); }
@@ -52,22 +56,23 @@ namespace OptimizerWpf.Tests
                         e.Handled = true;
                     };
 
-                    var stop = false;
-                    var watchdog = new Thread(() =>
+                    watchdog = new Thread(() =>
                     {
                         var watch = new Stopwatch();
                         while (!Volatile.Read(ref stop))
                         {
                             var label = Volatile.Read(ref where);
                             watch.Restart();
-                            dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => { })).Wait(TimeSpan.FromSeconds(30));
+                            var operation = dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => { }));
+                            if (operation.Wait(TimeSpan.FromSeconds(30)) == DispatcherOperationStatus.Pending) operation.Abort();
                             if (watch.ElapsedMilliseconds >= StallMs) stalls.Enqueue((label, watch.ElapsedMilliseconds));
                             Thread.Sleep(15);
                         }
                     }) { IsBackground = true };
                     watchdog.Start();
 
-                    var window = new MainWindow { Width = 1400, Height = 850 };
+                    window = new MainWindow { Width = 1400, Height = 850 };
+                    window.Closing += (_, e) => e.Cancel = false;
                     window.Show();
                     Pump(5000);
 
@@ -85,7 +90,7 @@ namespace OptimizerWpf.Tests
                         Volatile.Write(ref where, $"idle/{tag}");
                         window.SelectTab(tag + "#0");
                         Pump(5000);
-                        var process = Process.GetCurrentProcess();
+                        using var process = Process.GetCurrentProcess();
                         var before = process.TotalProcessorTime;
                         var clock = Stopwatch.StartNew();
                         Pump(30000);
@@ -123,9 +128,16 @@ namespace OptimizerWpf.Tests
                     LanguageService.SetLanguage(language); Pump(3000);
                     Volatile.Write(ref where, "close");
                     Volatile.Write(ref stop, true);
-                    window.Close();
                 }
                 catch (Exception ex) { error = ex; }
+                finally
+                {
+                    Volatile.Write(ref stop, true);
+                    try { window?.Close(); }
+                    catch (Exception ex) { error ??= ex; }
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    watchdog?.Join(TimeSpan.FromSeconds(2));
+                }
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
@@ -142,6 +154,7 @@ namespace OptimizerWpf.Tests
 
             Assert.True(finished, "stall probe timed out");
             if (error != null) throw new Exception("stall probe failed", error);
+            Assert.Empty(errors);
         }
 
         private static System.Collections.Generic.IEnumerable<System.Windows.Controls.ScrollViewer> ScrollViewers(DependencyObject root)

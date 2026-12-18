@@ -27,6 +27,34 @@ internal static class UserError
         return string.IsNullOrWhiteSpace(message) ? lead : lead + " (" + message + ")";
     }
 
+    // Retained status needs live catalog keys; OS/tool details are literal.
+    // Only an unambiguous exact catalog match may recover a legacy message key.
+    internal static StatusService.Part[] StatusParts(Exception ex, string? prefixKey = null)
+    {
+        if (ex is AggregateException { InnerExceptions.Count: 1 } aggregate) ex = aggregate.InnerExceptions[0];
+        var parts = new System.Collections.Generic.List<StatusService.Part>();
+        if (prefixKey != null) parts.Add(StatusService.Part.Key(prefixKey));
+        var message = ex.Message;
+        if (ex is Win32Exception or COMException)
+        {
+            parts.Add(StatusService.Part.Literal(message));
+            return parts.ToArray();
+        }
+        if (LanguageService.AllTranslations.TryGetValue(LanguageService.Current, out var catalog))
+        {
+            var keys = catalog.Where(pair => pair.Value.Length != 0 && pair.Value == message).Select(pair => pair.Key).Take(2).ToArray();
+            if (keys.Length == 1)
+            {
+                parts.Add(StatusService.Part.Key(keys[0]));
+                return parts.ToArray();
+            }
+        }
+        parts.Add(StatusService.Part.Key(KeyFor(ex)));
+        if (!string.IsNullOrWhiteSpace(message))
+            parts.Add(StatusService.Part.Literal(" (" + message + ")"));
+        return parts.ToArray();
+    }
+
     internal static string KeyFor(Exception ex) => ex switch
     {
         UnauthorizedAccessException or SecurityException => "Err_Access",

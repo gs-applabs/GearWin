@@ -24,7 +24,10 @@ public partial class App : Application
     // τα δύο σημεία (ο installer/VerHist ενημερώνονταν σωστά, αυτά όχι). Τώρα διαβάζεται μία φορά εδώ,
     // από το πραγματικό AssemblyVersion (που ΠΑΝΤΑ ταιριάζει με το <Version>, βλ. csproj) - αδύνατο να
     // ξαναμείνει stale σε μελλοντικά version bumps.
-    public static string DisplayVersion { get; } = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!}";
+    public static string DisplayVersion { get; } = "v" +
+        (Services.ReleaseVersion.ParseOrNull(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(
+            System.Reflection.Assembly.GetExecutingAssembly())?.InformationalVersion)?.ToString()
+         ?? System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!.ToString());
 
     // 6.9.1 - προσβασιμότητα: οι διακόπτες (ToggleSwitchStyle) δεν έχουν δικό τους κείμενο· τους δίνουμε όνομα από την ετικέτα της ίδιας γραμμής
     // (πρώτο μη-κενό TextBlock σε κάποιον από τους 4 πρώτους γονείς), εκτός αν ο προγραμματιστής όρισε ήδη AutomationProperties.Name.
@@ -98,19 +101,22 @@ public partial class App : Application
         {
             try
             {
-                ShutdownMode = ShutdownMode.OnMainWindowClose;
-                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName); // held until this process ends
-                MainWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
-                MainWindow.Show();
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                _introMutex = new System.Threading.Mutex(true, IntroWindow.RunningMutexName, out bool firstIntro);
+                if (!firstIntro) { Shutdown(IntroWindow.Incomplete); return; }
+                var introWindow = new IntroWindow(intro + 1 < e.Args.Length ? e.Args[intro + 1] : null);
+                MainWindow = introWindow;
+                introWindow.Closed += (_, _) => Shutdown(introWindow.Outcome);
+                introWindow.Show();
             }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Installer intro startup: " + ex.GetType().Name); Shutdown(IntroWindow.Rejected); }
             return;
         }
         Services.ElevatedToolGate.Current.Ask = Services.ElevatedToolGate.AskInWindow;
         Services.PowerShellModulePath.RestrictForElevatedProcess();
         Services.CrashLogService.Install();
 
-        // ΝΕΟ - headless λειτουργία, καλείται ΜΟΝΟ από τον installer's [UninstallRun] (βλ.
+        // Headless tracked recovery, invoked by the installer's InitializeUninstall (βλ.
         // installer/OptimizerWpf.iss, TweakService.RestoreAllTrackedTweaks) - ρητό αίτημα χρήστη:
         // "επαναφορά όλων των ρυθμίσεων των windows στα προεπιλεγμένα αν το θέλει ο χρήστης" κατά την
         // απεγκατάσταση. Καμία οθόνη/παράθυρο - επαναφέρει ό,τι έχει καταγεγραμμένη προηγούμενη τιμή
@@ -142,8 +148,21 @@ public partial class App : Application
 
         if (e.Args.Contains("--reset-tweaks"))
         {
-            try { Services.TweakService.RestoreAllTrackedTweaks(); } catch { }
-            Shutdown();
+            int exitCode = 1;
+            try
+            {
+                // Same cross-process maintenance exclusion as ordinary mutations.
+                using var lease = Services.CoreProcessLease.TryAcquire(Services.CoreProcessLease.Name);
+                if (lease != null)
+                {
+                    var outcome = Services.TweakService.RestoreAllTrackedTweaksWithEvidence();
+                    exitCode = outcome.Complete ? 0 : 1;
+                    System.Diagnostics.Trace.TraceInformation("Tracked recovery: restored=" + outcome.Restored +
+                        ", unresolved=" + outcome.Unresolved);
+                }
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Tracked recovery failed: " + ex.GetType().Name); }
+            Shutdown(exitCode);
             return;
         }
 
@@ -187,7 +206,21 @@ public partial class App : Application
         // Single-instance: η αυτόματη εκκίνηση με τα Windows (--tray) + μια χειροκίνητη εκκίνηση έδιναν ΔΥΟ
         // διεργασίες — διπλά tray icons, διπλά timers/ειδοποιήσεις, και σύγκρουση στο ETW "NT Kernel Logger".
         // Τα headless modes παραπάνω (--reset-tweaks/--auto-maintenance) δεν επηρεάζονται — έχουν ήδη επιστρέψει.
-        IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30));
+        try
+        {
+            if (!IntroWindow.WaitWhilePlaying(TimeSpan.FromSeconds(30)))
+            {
+                System.Diagnostics.Trace.TraceWarning("Installer intro still active; application start deferred.");
+                Shutdown(IntroWindow.Incomplete);
+                return;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Installer intro gate unavailable.");
+            Shutdown(IntroWindow.Rejected);
+            return;
+        }
         _singleInstanceMutex = new System.Threading.Mutex(true, @"Local\GearWin.SingleInstance", out bool isFirstInstance);
         if (!isFirstInstance)
         {
@@ -210,6 +243,7 @@ public partial class App : Application
         // every DynamicResource binding in its XAML already has a real value on the very first
         // frame instead of resolving to nothing until the first theme change.
         ThemeManager.LoadPersisted();
+        Services.VisualMotion.Attach(this);
         Services.LanguageService.LoadPersisted();
         Services.ActionLogService.EnsureStarted();
 
@@ -265,7 +299,7 @@ public partial class App : Application
         // εκκίνησης (θα ήταν παράλογο ένα εφέ "προσγείωσης" προς ένα παράθυρο που δεν φαίνεται ποτέ) -
         // Hide() σε ένα ποτέ-μη-Show()-αρισμένο Window είναι ασφαλές στο WPF, ίδιο μοτίβο με κάθε
         // "ξεκίνα ελαχιστοποιημένο στο tray" εφαρμογή.
-        var main = new MainWindow();
+        var main = new MainWindow(deferInitialPage: startToTray);
         MainWindow = main;
         if (startToTray)
         {
@@ -307,6 +341,7 @@ public partial class App : Application
                 _ = Services.SystemService.EnsureLaunchTaskAsync();
         }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Exit += (_, _) => Services.CoreFeatureLifecycle.Stop();
+        Exit += (_, _) => Services.GameOverlayService.Shutdown();
         Services.SystemLifecycleService.Start(this);
         Exit += (_, _) => Services.SystemLifecycleService.Stop();
     }

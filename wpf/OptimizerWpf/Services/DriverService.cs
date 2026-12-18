@@ -33,12 +33,14 @@ namespace OptimizerWpf.Services
     {
         public string PnpClass { get; init; } = "";
         public string DeviceInstanceId { get; init; } = "";
+        public IReadOnlyList<string> AdditionalHardwareIds { get; init; } = Array.Empty<string>();
     }
 
     public record CatalogCandidate(string DeviceName, string HardwareId, string UpdateId, string Title, Version Version, DateTime ReleaseDate, bool IsWhql)
     {
         public string ResultClass { get; init; } = "";
         public string DeviceInstanceId { get; init; } = "";
+        public bool SecondaryIdReviewOnly { get; init; }
     }
 
     // Port των 4 πρόσθετων πηγών του Optimizer.ps1's Start-DriverScan (~11977-12289, βλ. HANDOFF.md
@@ -57,7 +59,10 @@ namespace OptimizerWpf.Services
     public record DellUpdateInfo(string? Name, string? Version, string? Date, string? Urgency, string? Type, string? Category);
     public record DellScanResult(bool Installed, IReadOnlyList<DellUpdateInfo> Updates, string? Error);
     public record SdioScanResult(bool Installed, bool TimedOut, bool ReportFound, bool HasDriverPacks, string? ReportPath, string? Error);
-    public record OemInfo(string OemName, int? LenovoPackageCount = null);
+    public record OemInfo(string OemName, int? LenovoPackageCount = null)
+    {
+        public string Model { get; init; } = "";
+    }
     public record VendorScanResult(IReadOnlyList<AmdDriverInfo> Amd, IReadOnlyList<NvidiaDriverInfo> Nvidia, DellScanResult? Dell, SdioScanResult? Sdio, OemInfo? Oem)
     {
         public bool ResponseParsed { get; init; }
@@ -177,7 +182,10 @@ namespace OptimizerWpf.Services
                         !ValidDeviceIdentity(deviceId) || !ValidDeviceIdentity(hwIds[0])) continue;
                     installed.TryGetValue(deviceId!, out var driver);
                     devices.Add(new PnpDeviceInfo(name, hwIds[0], driver.Version ?? new Version(0, 0, 0, 0), driver.Date)
-                    { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId! });
+                    { PnpClass = entity["PNPClass"] as string ?? "", DeviceInstanceId = deviceId!,
+                        AdditionalHardwareIds = hwIds.Skip(1).Where(ValidDeviceIdentity)
+                            .Where(id => !string.Equals(id, hwIds[0], StringComparison.OrdinalIgnoreCase))
+                            .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray() });
                 }
             }
             ct.ThrowIfCancellationRequested();
@@ -249,6 +257,21 @@ namespace OptimizerWpf.Services
             var devicesScanned = 0;
             var rnd = new Random();
             var requestFailed = false;
+            int secondaryBudget = 96;
+
+            async Task<List<CatalogCandidate>> ReadOrSearchAsync(PnpDeviceInfo device)
+            {
+                ct.ThrowIfCancellationRequested();
+                var cached = ReadCatalogCache(device);
+                if (cached != null) return cached;
+                try
+                {
+                    var found = await SearchCatalogForDeviceWithRetryAsync(device, ct);
+                    CacheCatalogRows(device, found);
+                    return found;
+                }
+                finally { await Task.Delay(350 + rnd.Next(0, 250), ct); }
+            }
 
             foreach (var device in devices)
             {
@@ -259,26 +282,34 @@ namespace OptimizerWpf.Services
                 if (!KnownDriverVersion(device.CurrentVersion) || !ValidDeviceIdentity(device.HardwareId) ||
                     !ValidDeviceIdentity(device.DeviceInstanceId)) { requestFailed = true; continue; }
 
-                var cachedCandidates = ReadCatalogCache(device);
-                if (cachedCandidates != null)
-                {
-                    if (cachedCandidates.Count > 0) devicesWithAnyResult++;
-                    var bestCached = PickBest(device, cachedCandidates);
-                    if (bestCached != null) results.Add(bestCached);
-                    continue;
-                }
-
                 try
                 {
-                    var candidates = await SearchCatalogForDeviceWithRetryAsync(device, ct);
-                    if (candidates.Count > 0) devicesWithAnyResult++;
-                    CacheCatalogRows(device, candidates);
-                    var best = PickBest(device, candidates);
+                    var primary = await ReadOrSearchAsync(device);
+                    bool any = primary.Count > 0;
+                    var best = PickBest(device, primary);
                     if (best != null) results.Add(best);
+                    else
+                    {
+                        // Only the most specific ID can enter the existing install path.
+                        // Less-specific IDs expand discovery, never installation authority.
+                        foreach (var id in device.AdditionalHardwareIds.Take(3))
+                        {
+                            if (secondaryBudget == 0) { requestFailed = true; break; }
+                            secondaryBudget--;
+                            var alternative = device with { HardwareId = id };
+                            var rows = await ReadOrSearchAsync(alternative);
+                            any |= rows.Count > 0;
+                            var suggestion = PickBest(alternative, rows);
+                            if (suggestion == null) continue;
+                            results.Add(suggestion with { SecondaryIdReviewOnly = true });
+                            break; // retain the device's reported hardware-ID order
+                        }
+                    }
+                    if (any) devicesWithAnyResult++;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch { requestFailed = true; /* do not cache failed requests as empty successes */ }
-                await Task.Delay(350 + rnd.Next(0, 250), ct);
+                catch { requestFailed = true; }
+
             }
 
             var looksBlocked = CatalogScanIncomplete(requestFailed, devicesScanned, devicesWithAnyResult);
@@ -338,14 +369,19 @@ namespace OptimizerWpf.Services
             foreach (var c in candidates)
             {
                 if (!KnownDriverVersion(device.CurrentVersion) || !ValidCatalogRow(c) ||
-                    !string.Equals(c.HardwareId, device.HardwareId, StringComparison.OrdinalIgnoreCase) || c.Version <= device.CurrentVersion) continue;
+                    !string.Equals(c.HardwareId, device.HardwareId, StringComparison.OrdinalIgnoreCase) ||
+                    !ValidDeviceIdentity(device.DeviceInstanceId) || !string.Equals(c.DeviceInstanceId, device.DeviceInstanceId, StringComparison.OrdinalIgnoreCase) ||
+                    c.Version <= device.CurrentVersion) continue;
                 if (!string.IsNullOrEmpty(device.PnpClass) && !string.IsNullOrEmpty(c.ResultClass) &&
                     !c.ResultClass.Contains(device.PnpClass, StringComparison.OrdinalIgnoreCase) &&
                     !device.PnpClass.Contains(c.ResultClass, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var score = (c.IsWhql ? 40 : 0) + 30 + (c.ReleaseDate > device.CurrentDate ? 20 : 0);
-                if (score > bestScore || (score == bestScore && best != null && c.Version > best.Version)) { bestScore = score; best = c; }
+                if (score > bestScore || (score == bestScore && best != null &&
+                    (c.Version > best.Version || (c.Version == best.Version &&
+                     (c.ReleaseDate > best.ReleaseDate || (c.ReleaseDate == best.ReleaseDate &&
+                      StringComparer.OrdinalIgnoreCase.Compare(c.UpdateId, best.UpdateId) < 0)))))) { bestScore = score; best = c; }
             }
             return best;
         }
@@ -364,8 +400,8 @@ namespace OptimizerWpf.Services
             string? tempDir = null;
             try
             {
-                if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
-                    throw new InvalidDataException("Rescan devices before installing this driver.");
+                if (candidate.SecondaryIdReviewOnly || !ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId))
+                    throw new InvalidDataException("Review-only result or invalid device; rescan before installing.");
                 var downloadUrl = CatalogPackage.Normalize(await ResolveCatalogDownloadUrlAsync(candidate.UpdateId), fromCatalog: true);
                 if (downloadUrl == null) { LastInstallLog = "Unsupported or ambiguous Catalog package (CAB required)."; return InstallFailed("Drv_FailPackage", null); }
                 tempDir = SecureStorage.NewPrivateTempDir("DriverCatalog");
@@ -430,7 +466,7 @@ namespace OptimizerWpf.Services
 
         internal static bool CatalogTargetStillEligible(CatalogCandidate candidate, IReadOnlyList<PnpDeviceInfo> devices)
         {
-            if (!ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId)) return false;
+            if (candidate.SecondaryIdReviewOnly || !ValidCatalogRow(candidate) || !ValidDeviceIdentity(candidate.DeviceInstanceId)) return false;
             var matching = devices.Where(d => string.Equals(d.HardwareId, candidate.HardwareId,
                 StringComparison.OrdinalIgnoreCase)).ToArray();
             // PnPUtil can affect several matching devices. Refuse ambiguous
@@ -527,6 +563,31 @@ namespace OptimizerWpf.Services
             return query.Success && IsTrustedMicrosoftSignature(query.Output);
         }
 
+        // Same policy locations as the existing standalone driver scanner.
+        // Unknown access or malformed policy is not permission to include drivers.
+        internal static bool? ReadWindowsDriverPolicy()
+        {
+            try
+            {
+                using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine,
+                    Microsoft.Win32.RegistryView.Registry64);
+                foreach (var path in new[] {
+                    @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate",
+                    @"SOFTWARE\Microsoft\PolicyManager\current\device\Update",
+                    @"SOFTWARE\Microsoft\PolicyManager\default\Update",
+                    @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings" })
+                {
+                    using var key = hive.OpenSubKey(path);
+                    var value = key?.GetValue("ExcludeWUDriversInQualityUpdate");
+                    if (value == null) continue;
+                    if (value is not int flag || flag is not (0 or 1)) return null;
+                    if (flag == 1) return true;
+                }
+                return false;
+            }
+            catch { return null; }
+        }
+
         public static Task<DriverScanResult> ScanAsync() => ScanCoordinatedAsync(CorePriority.User);
         internal static Task<DriverScanResult> ScanCoordinatedAsync(CorePriority priority, System.Threading.CancellationToken ct = default) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct), priority, ct);
@@ -566,7 +627,7 @@ if (-not $policyBlocked) {
                 Date         = if ($u.DriverVerDate) { $u.DriverVerDate.ToString('yyyy-MM-dd') } else { $null }
             }
         }
-        $scanSucceeded = ($result.ResultCode -eq 2)
+        $scanSucceeded = ($result.ResultCode -eq 2 -and $result.Warnings.Count -eq 0)
     } catch {}
 }
 
@@ -846,9 +907,17 @@ try {
             [xml]$lenovoXml = $lenovoContent
             $lenovoPkgCount = @($lenovoXml.packages.package).Count
         } catch {}
-        $oemResult = [PSCustomObject]@{ OemName = 'Lenovo'; LenovoPackageCount = $lenovoPkgCount }
+        $oemResult = [PSCustomObject]@{ OemName = 'Lenovo'; LenovoPackageCount = $lenovoPkgCount; Model = [string]$csOem.Model }
     }
-    elseif ($csOem.Manufacturer -match 'HP|Hewlett-Packard') { $oemResult = [PSCustomObject]@{ OemName = 'HP'; LenovoPackageCount = $null } }
+    else {
+        $oemName = $null
+        if ($csOem.Manufacturer -match 'HP|Hewlett-Packard') { $oemName = 'HP' }
+        elseif ($csOem.Manufacturer -match 'Dell') { $oemName = 'Dell' }
+        elseif ($csOem.Manufacturer -match 'ASUS|ASUSTeK') { $oemName = 'ASUS' }
+        elseif ($csOem.Manufacturer -match 'Acer') { $oemName = 'Acer' }
+        elseif ($csOem.Manufacturer -match 'Micro-Star|^MSI$') { $oemName = 'MSI' }
+        if ($oemName) { $oemResult = [PSCustomObject]@{ OemName = $oemName; LenovoPackageCount = $null; Model = [string]$csOem.Model } }
+    }
 } catch {}
 
 [PSCustomObject]@{ AmdResults = @($amdResults); NvidiaResults = @($nvidiaResults); DellResult = $dellResult; SdioResult = $sdioResult; OemResult = $oemResult } | ConvertTo-Json -Depth 6 -Compress
@@ -930,7 +999,8 @@ try {
                 if (root.TryGetProperty("OemResult", out var or) && or.ValueKind != JsonValueKind.Null)
                     oem = new OemInfo(
                         or.GetProperty("OemName").GetString() ?? "",
-                        or.TryGetProperty("LenovoPackageCount", out var lpc) && lpc.ValueKind == JsonValueKind.Number ? lpc.GetInt32() : null);
+                        or.TryGetProperty("LenovoPackageCount", out var lpc) && lpc.ValueKind == JsonValueKind.Number ? lpc.GetInt32() : null)
+                    { Model = OemSupportCatalog.ModelLabel(or.TryGetProperty("Model", out var model) && model.ValueKind == JsonValueKind.String ? model.GetString() : null) };
 
                 return new VendorScanResult(amd, nvidia, dell, sdio, oem) { ResponseParsed = true };
             }

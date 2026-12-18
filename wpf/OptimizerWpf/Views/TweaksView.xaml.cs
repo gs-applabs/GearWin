@@ -195,7 +195,12 @@ namespace OptimizerWpf.Views
                     row.IsOn = true;
                     return;
                 }
-                await row.ApplyRequestedAsync(row.IsOn, allowHibernateOff: true);
+                var desired = row.IsOn;
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await row.ApplyRequestedAsync(desired, allowHibernateOff: true);
+                    return row.HasKnownState && row.IsOn == desired;
+                });
             }
             catch (Exception ex)
             {
@@ -229,7 +234,7 @@ namespace OptimizerWpf.Views
             BtnBitLockerKeys.IsEnabled = false;
             TxtBitLockerStatus.Visibility = Visibility.Visible;
             TxtBitLockerStatus.Text = LanguageService.T("BitLocker_Scanning");
-            using var activity = StatusService.BeginScope(LanguageService.T("BitLocker_Scanning"));
+            using var activity = StatusService.BeginKeyScope("BitLocker_Scanning");
             try
             {
                 var drives = await BitLockerKeyService.GetDrivesAsync();
@@ -238,10 +243,16 @@ namespace OptimizerWpf.Views
                     ? LanguageService.T("BitLocker_NoneFound")
                     : "";
                 TxtBitLockerStatus.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                activity.EndKey(drives.Count == 0 ? "BitLocker_NoneFound" : drives.Any(d => d.ProtectionStatus == "Unknown") ? "Sys_DiagnosticIncomplete" : "Sys_Completed");
+            }
+            catch (Exception)
+            {
+                activity.EndKey("Opt_ScanFailed");
+                TxtBitLockerStatus.Text = LanguageService.T("Opt_ScanFailed");
+                TxtBitLockerStatus.Visibility = Visibility.Visible;
             }
             finally
             {
-                activity.End(LanguageService.T("Ready"));
                 BtnBitLockerKeys.IsEnabled = true;
             }
         }
@@ -256,7 +267,11 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(TweakService.ApplyLowResourceProfile));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(TweakService.ApplyLowResourceProfile));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -285,7 +300,11 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(enabled ? install : remove));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(enabled ? install : remove));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -318,8 +337,12 @@ namespace OptimizerWpf.Views
                     LanguageService.T("Tweaks_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    TweakService.SetVisualEffectsPreset(visualFx, onOff)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        TweakService.SetVisualEffectsPreset(visualFx, onOff)));
+                    return true;
+                });
                 ThemedMessageBox.Show(LanguageService.T("Tweak_SavedRelogin"), LanguageService.T("Tweaks_ConfirmTitle"),
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -336,8 +359,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    CustomContextMenuService.Add(dialog.MenuTextValue, dialog.CommandValue, dialog.ScopeValue)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        CustomContextMenuService.Add(dialog.MenuTextValue, dialog.CommandValue, dialog.ScopeValue)));
+                    return true;
+                });
             }
             catch (Exception ex)
             {
@@ -357,8 +384,12 @@ namespace OptimizerWpf.Views
             button.IsEnabled = false;
             try
             {
-                await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
-                    CustomContextMenuService.Remove(item)));
+                await StatusService.RunOwnedAsync("Core_TweakChange", async () =>
+                {
+                    await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        CustomContextMenuService.Remove(item)));
+                    return true;
+                });
                 _customMenuItems.Remove(item);
             }
             catch (Exception ex)
@@ -587,7 +618,9 @@ namespace OptimizerWpf.Views
                 var (pending, _, unknown) = TweakPresets.Plan(preset, rows, row => row.Tweak.Id, row => states[row]);
                 if (pending.Count == 0)
                 {
-                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, 0, 0, unknown.Count);
+                    TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), LanguageService.T(preset.NameKey), 0, 0, unknown.Count);
+                    StatusService.ReportFormatParts("Preset_Result", StatusService.Part.Key(preset.NameKey),
+                        StatusService.Part.Literal("0"), StatusService.Part.Literal("0"), StatusService.Part.Literal(unknown.Count.ToString()));
                     return;
                 }
                 var list = string.Join("\n", pending.Select(row => "• " + row.Tweak.Label + (row.Tweak.RequiresAdmin ? " 🛡" : "")));
@@ -599,8 +632,10 @@ namespace OptimizerWpf.Views
                     try { await row.ApplyRequestedAsync(true); applied++; }
                     catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Preset " + row.Tweak.Id + ": " + ex.Message); failed++; }
                 }
-                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), name, applied, failed, unknown.Count);
-                StatusService.Report(TxtTweakProfileStatus.Text);
+                TxtTweakProfileStatus.Text = string.Format(LanguageService.T("Preset_Result"), LanguageService.T(preset.NameKey), applied, failed, unknown.Count);
+                StatusService.ReportFormatParts("Preset_Result", StatusService.Part.Key(preset.NameKey),
+                    StatusService.Part.Literal(applied.ToString()), StatusService.Part.Literal(failed.ToString()),
+                    StatusService.Part.Literal(unknown.Count.ToString()));
             }
             catch (Exception ex) { TxtTweakProfileStatus.Text = name + ": " + UserError.Text(ex); }
             finally { PanelTweakPresets.IsEnabled = true; }
@@ -735,6 +770,13 @@ namespace OptimizerWpf.Views
         {
             // Journal retains the model and weak view reference, not the detached row/view.
             var tweak = Tweak;
+            // Manual gaming's protected journal owns the exact original.
+            // A boolean inverse is not a valid session undo receipt.
+            if (ManualGamingJournal.IsManualTweak(tweak.Id))
+            {
+                ChangeJournalService.Record($"{tweak.Label}: {LanguageService.T(turnedOn ? "Journal_On" : "Journal_Off")}", (Action?)null);
+                return;
+            }
             var row = new WeakReference<TweakRowVm>(this);
             ChangeJournalService.Record(
                 $"{tweak.Label}: {LanguageService.T(turnedOn ? "Journal_On" : "Journal_Off")}",

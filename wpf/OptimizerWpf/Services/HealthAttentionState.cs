@@ -17,6 +17,8 @@ public sealed class HealthAttentionState : INotifyPropertyChanged
     private IReadOnlyDictionary<string, HealthAttentionHint> _hints =
         new Dictionary<string, HealthAttentionHint>(StringComparer.Ordinal);
 
+    private HealthResult? _lastResult;
+
     public event PropertyChangedEventHandler? PropertyChanged;
     public HealthAttentionHint this[string key] => _hints.TryGetValue(key, out var hint) ? hint : Empty;
 
@@ -74,8 +76,9 @@ public sealed class HealthAttentionState : INotifyPropertyChanged
         _ => null
     };
 
-    internal static IReadOnlyDictionary<string, HealthAttentionHint> Build(HealthResult result)
+    internal static IReadOnlyDictionary<string, HealthAttentionHint> Build(HealthResult result, string? language = null)
     {
+        language ??= LanguageService.Current;
         var messages = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         void Add(string key, string title)
         {
@@ -85,9 +88,10 @@ public sealed class HealthAttentionState : INotifyPropertyChanged
         foreach (var issue in result.Issues)
         {
             if (Leaf(issue) is not string leaf || Route(leaf) is not string route) continue;
-            Add(leaf, issue.Title);
-            Add(route, issue.Title);
-            Add(route[..route.IndexOf('#')], issue.Title);
+            var title = issue.TitleFor(language);
+            Add(leaf, title);
+            Add(route, title);
+            Add(route[..route.IndexOf('#')], title);
         }
         return messages.ToDictionary(pair => pair.Key,
             pair => new HealthAttentionHint(Visibility.Visible, string.Join(Environment.NewLine, pair.Value)),
@@ -98,7 +102,15 @@ public sealed class HealthAttentionState : INotifyPropertyChanged
     // currently mounted views; future pages read the same retained snapshot.
     internal void Apply(HealthResult result)
     {
-        var next = Build(result);
+        _lastResult = result;
+        Relocalize(LanguageService.Current);
+    }
+
+    // Preserve the last observed findings while a new native scan is pending.
+    internal void Relocalize(string language)
+    {
+        if (_lastResult == null) return;
+        var next = Build(_lastResult, language);
         if (_hints.Count == next.Count && next.All(pair =>
             _hints.TryGetValue(pair.Key, out var old) && old == pair.Value)) return;
         _hints = next;

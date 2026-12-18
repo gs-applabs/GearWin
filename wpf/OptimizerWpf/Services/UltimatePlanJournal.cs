@@ -83,6 +83,8 @@ internal static class UltimatePlanJournal
     }
 
     // True only while the duplicate made by GearWin is the active plan and its origin is known.
+    internal static bool HasPendingRestore() => Load()?.Previous != null;
+
     internal static bool OwnsActivePlan()
     {
         var state = Load();

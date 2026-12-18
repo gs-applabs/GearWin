@@ -24,6 +24,29 @@ public class BenchmarkSafetyTests
     public void RejectsNonDrivePaths(string input)
         => Assert.Throws<ArgumentException>(() => SystemService.BenchmarkRoot(input));
 
+    [Theory]
+    [InlineData("Write", 0, 0)]
+    [InlineData("Write", 128, 25)]
+    [InlineData("Write", 256, 50)]
+    [InlineData("Flush", 256, 50)]
+    [InlineData("Read", 0, 50)]
+    [InlineData("Read", 128, 75)]
+    [InlineData("Read", 256, 100)]
+    public void ProgressIsBasedOnActualPhaseBytes(string phase, long bytes, double percent)
+    {
+        var report = new BenchmarkProgress(Enum.Parse<BenchmarkPhase>(phase), bytes, 256);
+        Assert.Equal(percent, report.Percent);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CancelledBenchmarkDoesNotAdmitDiskWork()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            SystemService.RunBenchmarkAsync("invalid drive", null, cts.Token));
+    }
+
     [Fact]
     public void ExistingFileIsNeverTruncatedOrDeleted()
     {

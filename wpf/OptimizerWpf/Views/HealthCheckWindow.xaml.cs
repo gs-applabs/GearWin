@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using OptimizerWpf.Services;
 
@@ -28,11 +29,12 @@ namespace OptimizerWpf.Views
         private bool _cleanupInventoryComplete;
         private CancellationTokenSource? _scanCancellation;
         private CancellationToken ScanToken => _scanCancellation?.Token ?? CancellationToken.None;
-        private bool CanOptimize => _hasCompleteScan && _results.Any(r => r.CanSelect);
+        private bool CanOptimize => _hasCompleteScan && !_applying && !_scanning && _results.Any(r => r.CanSelect && r.IsSelected);
         internal static bool IsMemoryInventoryComplete(MemoryCleanerService.MemoryStats memory) =>
             memory.TotalBytes > 0 && memory.AvailableBytes >= 0 && memory.AvailableBytes <= memory.TotalBytes;
         private int _eligibleTraceCount;
         private MemoryCleanerService.MemoryStats _memory;
+        private (int? Cpu, int? Gpu, int? Ram) _thermalSnapshot;
 
         // Ευρήματα από τη σάρωση - διατηρούνται για να τα εφαρμόσει το BtnOptimizeNow_Click.
         private IReadOnlyList<QuickCleanItem> _spaceItems = Array.Empty<QuickCleanItem>();
@@ -48,27 +50,54 @@ namespace OptimizerWpf.Views
         // ευρήματα που δεν καλύπτονται ήδη από τα 5 στάδια σάρωσης (π.χ. Defender off, reboot pending).
         private HealthResult? _scoreResult;
 
-        public HealthCheckWindow()
+        public HealthCheckWindow() : this(true) { }
+
+        // Native visual acceptance can host this window without running any inventory or cleanup.
+        internal HealthCheckWindow(bool autoScan)
         {
             InitializeComponent();
+            BarScanProgress.ValueChanged += (_, _) => TxtScanProgress.Text = $"{ScanProgressPercent(BarScanProgress.Value, BarScanProgress.Maximum)}%";
             ThemeManager.AttachWindow(this);
             ListScanChecklist.ItemsSource = _checklist;
             ListResultCards.ItemsSource = _results;
             Loaded += async (_, _) =>
             {
-                if (_initialScanStarted) return;
+                if (!autoScan || _initialScanStarted) return;
                 _initialScanStarted = true;
                 await RunScanAsync();
             };
             // Κλείσιμο με το X (όχι μόνο το Ακύρωση) πρέπει επίσης να σταματά τη σάρωση/ενημέρωση UI.
-            Closed += (_, _) => { _cancelled = true; _scanCancellation?.Cancel(); };
+            Closed += (_, _) => { _cancelled = true; BoardScan.SetActive(BoardScanRegion.None); _scanCancellation?.Cancel(); };
             Closing += (_, e) => { if (_applying) e.Cancel = true; };
+        }
+
+        internal static int ScanProgressPercent(double completed, double maximum) =>
+            double.IsFinite(completed) && double.IsFinite(maximum) && maximum > 0
+                ? (int)Math.Clamp(Math.Floor(100 * (completed / maximum)), 0, 100) : 0;
+
+        internal static bool CompactHeaderFor(double width) => !double.IsFinite(width) || width < 900;
+
+        internal static void ReflowHeader(FrameworkElement actions, double width)
+        {
+            if (!double.IsFinite(width) || width <= 0) return;
+            bool compact = CompactHeaderFor(width);
+            Grid.SetRow(actions, compact ? 1 : 0);
+            Grid.SetColumn(actions, compact ? 0 : 2);
+            Grid.SetColumnSpan(actions, compact ? 3 : 1);
+            actions.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0);
+        }
+
+        private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged || sender is not Grid grid) return;
+            var actions = grid == ScanHeader ? ScanHeaderActions : grid == ResultHeader ? ResultHeaderActions : null;
+            if (actions != null) ReflowHeader(actions, e.NewSize.Width);
         }
 
         private void SetPillState(FrameworkElement pill, bool active)
         {
             var border = (System.Windows.Controls.Border)pill;
-            border.BorderBrush = active ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("CardBorderBrush");
+            border.SetResourceReference(Border.BorderBrushProperty, active ? "AccentBrush" : "CardBorderBrush");
             border.BorderThickness = new Thickness(active ? 2.5 : 1.5);
         }
 
@@ -76,6 +105,11 @@ namespace OptimizerWpf.Views
         {
             if (_scanning || _applying || _cancelled) return;
             _hasCompleteScan = false;
+            _cleanupReceipt = null;
+            CleanupReceiptPanel.Visibility = Visibility.Collapsed;
+            ResultReviewBody.Visibility = Visibility.Visible;
+            BtnExportReport.IsEnabled = false;
+            BtnRescanResult.IsEnabled = false;
             _cleanupInventoryComplete = false;
             _spaceFreeableBytes = _browserCacheBytes = 0;
             _tracesCount = _eligibleTraceCount = _restorableCount = _appsCount = 0;
@@ -84,15 +118,32 @@ namespace OptimizerWpf.Views
             ScanPanel.Visibility = Visibility.Visible;
             ResultPanel.Visibility = Visibility.Collapsed;
             _scoreResult = null;
+            _memory = default;
+            _thermalSnapshot = default;
+            ListDiagnosticCoverage.ItemsSource = null;
+            TxtDiagnosticCoverage.Text = "";
             _spaceItems = Array.Empty<QuickCleanItem>();
+            ClearResultCards();
+            ListCleanupReview.ItemsSource = null;
+            TxtOptimizeResult.Text = "";
             _traceFindings = Array.Empty<RegistryFinding>();
             _scanning = true;
             using var cancellation = new CancellationTokenSource();
             _scanCancellation = cancellation;
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Scanning"));
-            try { await RunScanCoreAsync(); }
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Scanning");
+            try
+            {
+                await RunScanCoreAsync();
+                busy.EndKey(_cancelled ? "Err_Cancelled" :
+                    !_hasCompleteScan || !IsDiagnosticComplete ? "Check_Incomplete" : "Adv_Completed");
+            }
+            catch (OperationCanceledException) when (_cancelled || ScanToken.IsCancellationRequested)
+            {
+                busy.EndKey("Err_Cancelled");
+            }
             catch (Exception ex)
             {
+                busy.EndParts(UserError.StatusParts(ex));
                 if (!_cancelled)
                 {
                     TxtCurrentStage.Text = UserError.Text(ex);
@@ -103,9 +154,16 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                BoardScan.SetActive(BoardScanRegion.None);
                 _scanCancellation = null;
                 _scanning = false;
-                if (!_cancelled) BtnOptimizeNow.IsEnabled = CanOptimize;
+                if (!_cancelled)
+                {
+                    BtnOptimizeNow.IsEnabled = CanOptimize;
+                    BtnExportReport.IsEnabled = _hasCompleteScan;
+                    BtnRescanResult.IsEnabled = true;
+                    ListResultCards.IsEnabled = _hasCompleteScan;
+                }
             }
         }
 
@@ -128,14 +186,16 @@ namespace OptimizerWpf.Views
             foreach (var stage in stages)
                 _checklist.Add(new ScanChecklistRow(LanguageService.T(stage.TitleKey), LanguageService.T(stage.DescKey)));
 
-            BarScanProgress.Maximum = stages.Length;
+            BarScanProgress.Maximum = stages.Length + 3;
             BarScanProgress.Value = 0;
+            TxtScanProgress.Text = "0%";
             for (var i = 0; i < stages.Length; i++)
             {
                 if (_cancelled) return;
                 var stage = stages[i];
                 TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_Scanning")}{LanguageService.T(stage.TitleKey)}...";
                 SetPillState(stage.Pill, true);
+                BoardScan.SetActive(BoardScanVisual.RegionForStage(stage.TitleKey));
 
 
                 // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": πριν, μια εξαίρεση
@@ -149,6 +209,7 @@ namespace OptimizerWpf.Views
                 }
                 catch (Exception ex)
                 {
+                    BoardScan.SetActive(BoardScanRegion.None);
                     if (_cancelled) return;
                     SetPillState(stage.Pill, false);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{UserError.Text(ex)}";
@@ -156,6 +217,7 @@ namespace OptimizerWpf.Views
                     return;
                 }
 
+                BoardScan.SetActive(BoardScanRegion.None);
                 if (_cancelled) return;
                 SetPillState(stage.Pill, false);
                 _checklist[i].MarkDone();
@@ -163,17 +225,33 @@ namespace OptimizerWpf.Views
             }
 
             if (_cancelled) return;
-            try { _scoreResult = await HealthScoreService.ComputeAsync(fresh: true); }
+            TxtCurrentStage.Text = LanguageService.T("Home_HealthScore");
+            try
+            {
+                var score = await HealthScoreService.ComputeAsync(fresh: true).WaitAsync(ScanToken);
+                _scoreResult = HealthScoreService.IsCurrent(score) ? score : null;
+            }
+            catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { throw; }
             catch { _scoreResult = null; }
             if (_cancelled) return;
+            BarScanProgress.Value = stages.Length + 1;
             // ΝΕΟ - roadmap ιδέα #7 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - βλ.
             // Services/HealthScoreDailyHistoryService.cs (ΞΕΧΩΡΙΣΤΟ από το ήδη υπάρχον, in-memory
             // HealthScoreHistoryService που τροφοδοτεί το sparkline της Αρχικής), ίδιο μοτίβο με το
             // Disk Trend (Health tab).
-            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete) HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues?.Count ?? 0);
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
+            // Persist only after the remaining probes and the generation check complete.
+            TxtCurrentStage.Text = LanguageService.T("Sys_RamTitle");
+            BoardScan.SetActive(BoardScanRegion.Memory);
+            try { _memory = await Task.Run(MemoryCleanerService.Snapshot).WaitAsync(ScanToken); }
+            catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { throw; }
+            catch { _memory = default; }
+            finally { BoardScan.SetActive(BoardScanRegion.None); }
             if (_cancelled) return;
-            _results.Clear();
+            BarScanProgress.Value = stages.Length + 2;
+            await ReadThermalSnapshotAsync();
+            if (_cancelled) return;
+            BarScanProgress.Value = stages.Length + 3;
+            ClearResultCards();
             BuildResults();
             ScanPanel.Visibility = Visibility.Collapsed;
             ResultPanel.Visibility = Visibility.Visible;
@@ -181,11 +259,42 @@ namespace OptimizerWpf.Views
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
             _hasCompleteScan = true;
-            if (_scoreResult?.IsComplete == true && _cleanupInventoryComplete && IsMemoryInventoryComplete(_memory))
+            if (IsDiagnosticComplete)
             {
-                AppSettingsService.Current.LastHealthCheckRunAt = DateTime.Now;
-                AppSettingsService.Save();
+                HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult!.Score, _scoreResult.Issues.Count);
+                var settings = AppSettingsService.Current;
+                var previous = settings.LastHealthCheckRunAt;
+                settings.LastHealthCheckRunAt = DateTime.Now;
+                if (!AppSettingsService.TrySave()) settings.LastHealthCheckRunAt = previous;
             }
+        }
+
+        // The Home temperature provider already coalesces overlapping reads,
+        // owns the demand lease and handles unavailable sensors. Cancellation
+        // stops this window's wait, not the shared native operation.
+        private async Task ReadThermalSnapshotAsync()
+        {
+            TxtCurrentStage.Text = string.Join(" / ", LanguageService.T("Sys_CpuTitle"),
+                LanguageService.T("Sys_GpuTitle"), LanguageService.T("Sys_RamTitle"));
+            BoardScan.SetActive(BoardScanVisual.ThermalSnapshotRegions);
+            try
+            {
+                var reading = await SensorService.ReadHomeTemperaturesAsync().WaitAsync(ScanToken);
+                _thermalSnapshot = (reading.Cpu, reading.Gpu, reading.Ram);
+            }
+            catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { }
+            catch (Exception ex) { Trace.TraceWarning("Health check thermal snapshot: " + ex.GetType().Name); }
+            finally { BoardScan.SetActive(BoardScanRegion.None); }
+        }
+
+        private string ThermalSummary()
+        {
+            string Format(int? value) => value.HasValue && SensorService.IsValidTemperature(value.Value)
+                ? $"{value.Value} °C" : LanguageService.T("Sys_NotAvailable");
+            return string.Join("  ·  ",
+                LanguageService.T("Sys_CpuTitle") + ": " + Format(_thermalSnapshot.Cpu),
+                LanguageService.T("Sys_GpuTitle") + ": " + Format(_thermalSnapshot.Gpu),
+                LanguageService.T("Sys_RamTitle") + ": " + Format(_thermalSnapshot.Ram));
         }
 
         private async void BtnRetryScan_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
@@ -197,12 +306,12 @@ namespace OptimizerWpf.Views
         private int _restorableCount;
         private int _appsCount;
 
-        private async Task ScanNetworkAsync() => _networkStatus = await NetworkService.CheckInternetAsync();
+        private async Task ScanNetworkAsync() => _networkStatus = await NetworkService.CheckInternetAsync().WaitAsync(ScanToken);
 
         private async Task ScanSpaceAsync()
         {
             _spaceItems = await QuickCleanService.ScanHealthCheckAsync(ScanToken);
-            _cleanupInventoryComplete = _spaceItems.All(i => i.IsComplete);
+            _cleanupInventoryComplete = IsCleanupInventoryComplete(_spaceItems);
             _browserCacheBytes = _spaceItems.FirstOrDefault(i => i.Key == "BrowserCache")?.SizeBytes ?? 0;
             _spaceFreeableBytes = _spaceItems.Where(i => SystemMaintenanceService.BuildCleanupPlan(new[] { i }, true, false).Count > 0).Sum(i => i.SizeBytes);
         }
@@ -214,16 +323,97 @@ namespace OptimizerWpf.Views
             _eligibleTraceCount = _traceFindings.Count(HealthCleanupService.CanDeleteFinding);
         }
 
-        private async Task ScanRestoreAsync() => _restorableCount = await Task.Run(TweakService.CountRestorableTweaks);
+        private async Task ScanRestoreAsync() => _restorableCount = await Task.Run(TweakService.CountRestorableTweaks).WaitAsync(ScanToken);
 
         private async Task ScanAppsAsync()
         {
-            var apps = await BloatwareService.ScanUwpAppsAsync();
+            var apps = await BloatwareService.ScanUwpAppsAsync().WaitAsync(ScanToken);
             _appsCount = apps.Count;
+        }
+
+        // Read-only view of the existing execution policy. The two cleanup groups
+        // remain the sole selection controls; no additional categories become eligible.
+        internal sealed record CleanupReviewRow(string Label, string Size, double Share, string Mark, Visibility ShareVisibility);
+        internal sealed record CleanupReview(IReadOnlyList<CleanupReviewRow> Rows, long? Available, long? Selected);
+
+        internal static CleanupReview BuildCleanupReview(IReadOnlyList<QuickCleanItem> items, bool space, bool browser, bool complete)
+        {
+            var allowed = SystemMaintenanceService.BuildCleanupPlan(items, true, true).ToHashSet(StringComparer.Ordinal);
+            var chosen = SystemMaintenanceService.BuildCleanupPlan(items, space, browser).ToHashSet(StringComparer.Ordinal);
+            bool known = complete && items.Count > 0 && items.All(i => i.IsComplete && i.SizeBytes >= 0);
+            long? total = known ? items.Where(i => allowed.Contains(i.Key)).Sum(i => i.SizeBytes) : null;
+            long? selected = known ? items.Where(i => chosen.Contains(i.Key)).Sum(i => i.SizeBytes) : null;
+            var rows = items.OrderByDescending(i => i.SizeBytes).Select(i => new CleanupReviewRow(
+                i.Label,
+                i.IsComplete && i.SizeBytes >= 0 ? QuickCleanService.FormatSize(i.SizeBytes) : "—",
+                total is > 0 && allowed.Contains(i.Key) ? Math.Clamp(100.0 * i.SizeBytes / total.Value, 0, 100) : 0,
+                known && chosen.Contains(i.Key) ? "✓" : "—",
+                known && allowed.Contains(i.Key) ? Visibility.Visible : Visibility.Hidden)).ToArray();
+            return new(rows, total, selected);
+        }
+
+        private CleanupReview CurrentCleanupReview() => BuildCleanupReview(_spaceItems,
+            _results.Any(r => r.Key == "Space" && r.CanSelect && r.IsSelected),
+            _results.Any(r => r.Key == "Browser" && r.CanSelect && r.IsSelected), _cleanupInventoryComplete);
+
+        private void RefreshCleanupReview()
+        {
+            var review = CurrentCleanupReview();
+            TxtCleanupAvailable.Text = review.Available is long total ? QuickCleanService.FormatSize(total) : "—";
+            TxtCleanupSelected.Text = review.Selected is long selected ? QuickCleanService.FormatSize(selected) : "—";
+            TxtCleanupScope.Text = review.Available.HasValue ? LanguageService.T("HealthCheck_CardSpaceDesc")
+                : LanguageService.T("Check_CleanupInventoryIncomplete").Trim();
+            BarSelectedCleanup.Visibility = review.Available.HasValue && review.Selected.HasValue ? Visibility.Visible : Visibility.Hidden;
+            BarSelectedCleanup.Value = review.Available is > 0 && review.Selected is long chosen
+                ? Math.Clamp(100.0 * chosen / review.Available.Value, 0, 100) : 0;
+            ListCleanupReview.ItemsSource = review.Rows;
+            BtnOptimizeNow.IsEnabled = CanOptimize;
+        }
+
+        private void ResultSelectionChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ResultCardVm.IsSelected)) RefreshCleanupReview();
+        }
+
+        private void ClearResultCards()
+        {
+            foreach (var card in _results) card.PropertyChanged -= ResultSelectionChanged;
+            _results.Clear();
+        }
+
+        internal static bool IsCleanupInventoryComplete(IReadOnlyList<QuickCleanItem> items)
+        {
+            var required = QuickCleanService.HealthCheckCategories();
+            return required.Count > 0 && items.Count == required.Count &&
+                items.Select(item => item.Key).ToHashSet(StringComparer.Ordinal).SetEquals(required) &&
+                items.All(item => item.IsComplete && item.SizeBytes >= 0);
+        }
+
+        private bool IsDiagnosticComplete => _scoreResult?.IsComplete == true &&
+            HealthScoreService.IsCurrent(_scoreResult) && _cleanupInventoryComplete && IsMemoryInventoryComplete(_memory);
+
+        internal sealed record DiagnosticRow(string Label, string Points, double Percent, Visibility BarVisibility);
+
+        internal static IReadOnlyList<DiagnosticRow> DiagnosticRows(HealthResult? result)
+        {
+            if (result == null) return Array.Empty<DiagnosticRow>();
+            return result.Components.Select(component => new DiagnosticRow(
+                LanguageService.T(component.SubjectKey),
+                component.Points is int points ? $"{points}/{component.Maximum}" : "—",
+                component.Points is int value && component.Maximum > 0 ? Math.Clamp(100d * value / component.Maximum, 0, 100) : 0,
+                component.Points.HasValue && component.Maximum > 0 ? Visibility.Visible : Visibility.Hidden)).ToArray();
         }
 
         private void BuildResults()
         {
+            if (_scoreResult != null && !HealthScoreService.IsCurrent(_scoreResult)) _scoreResult = null;
+            TxtThermalSnapshot.Text = ThermalSummary();
+            ListDiagnosticCoverage.ItemsSource = DiagnosticRows(_scoreResult);
+            TxtDiagnosticCoverage.Text = _scoreResult == null || _scoreResult.Components.Count == 0
+                ? LanguageService.T("Check_NoCompleteData")
+                : string.Format(LanguageService.T("Visual_DiagnosticCoverageSummary"),
+                    _scoreResult.Components.Count(component => component.Points.HasValue),
+                    _scoreResult.Components.Count, _scoreResult.EvidenceRange);
             bool memoryKnown = IsMemoryInventoryComplete(_memory);
             bool memoryPressure = memoryKnown && MemoryCleanerService.NeedsMaintenance(_memory);
             var anyIssue = _spaceFreeableBytes > 1024 * 1024 || _tracesCount > 0 || memoryPressure || (_scoreResult?.Issues.Count ?? 0) > 0;
@@ -231,9 +421,9 @@ namespace OptimizerWpf.Views
 
             var score = _scoreResult?.Score ?? 0;
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
-            ScoreBadge.Background = new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
+            ScoreBadge.BorderBrush = _scoreResult?.IsComplete != true ? (Brush)FindResource("CardBorderBrush") : new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtScoreLine.Text = _scoreResult?.IsComplete != true ? LanguageService.T("Check_ScoreUnavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
-            if (_scoreResult?.IsComplete != true || !_cleanupInventoryComplete || !memoryKnown) TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
+            if (!IsDiagnosticComplete) TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
 
             _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
                 LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? LanguageService.T("Check_CleanupInventoryIncomplete") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
@@ -284,6 +474,8 @@ namespace OptimizerWpf.Views
             _results.Add(new ResultCardVm("Score", $"{extraIssues.Count} {LanguageService.T("HealthCheck_CardScoreTitleSuffix")}",
                 scoreDesc, extraIssues.Count > 0, canSelect: false, isSelected: false,
                 actionLabel: extraIssues.Count > 0 ? LanguageService.T("HealthCheck_CardScoreAction") : null));
+            foreach (var card in _results) card.PropertyChanged += ResultSelectionChanged;
+            RefreshCleanupReview();
         }
 
         private async void BtnExportReport_Click(object sender, RoutedEventArgs e)
@@ -294,6 +486,21 @@ namespace OptimizerWpf.Views
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine($"{LanguageService.T("HealthCheck_ScorePrefix")}{(_scoreResult?.IsComplete != true ? "—" : _scoreResult.Score + "/100")}");
                 sb.AppendLine();
+                sb.AppendLine(ThermalSummary());
+                sb.AppendLine();
+                sb.AppendLine(LanguageService.T("Visual_DiagnosticCoverage"));
+                sb.AppendLine(TxtDiagnosticCoverage.Text);
+                foreach (var row in DiagnosticRows(_scoreResult))
+                    sb.AppendLine($"{row.Label}: {row.Points}");
+                sb.AppendLine();
+                if (_cleanupReceipt != null)
+                {
+                    sb.AppendLine(TxtReceiptStatus.Text);
+                    sb.AppendLine($"{LanguageService.T("DryRun_Title")}: {TxtReceiptEstimate.Text}");
+                    sb.AppendLine(TxtReceiptRemoved.Text);
+                    sb.AppendLine($"{LanguageService.T("Opt_Rescan")}: {TxtReceiptRemaining.Text}");
+                    sb.AppendLine();
+                }
                 foreach (var card in _results)
                 {
                     sb.AppendLine($"=== {card.Headline} ===");
@@ -329,65 +536,141 @@ namespace OptimizerWpf.Views
             }
         }
 
+        // Receipt tracks confirmed logical bytes independently of estimated inventory.
+        // A later failure must not erase a successful earlier cleanup.
+        internal sealed record CleanupReceiptState(long? Estimated, long? Removed, long? Remaining, bool Complete)
+        {
+            internal static double Share(long? value, long? maximum) =>
+                value is >= 0 && maximum is > 0 ? Math.Clamp(100.0 * value.Value / maximum.Value, 0, 100) : 0;
+            internal long? Scale => Estimated.HasValue && Remaining.HasValue
+                ? Math.Max(Estimated.Value, Remaining.Value) : null;
+        }
+        private CleanupReceiptState? _cleanupReceipt;
+
+        internal void ShowCleanupReceipt(CleanupReceiptState receipt)
+        {
+            _cleanupReceipt = receipt;
+            CleanupReceiptPanel.Visibility = Visibility.Visible;
+            TxtReceiptStatus.Text = LanguageService.T(receipt.Complete ? "Sys_Completed" : "Check_Incomplete");
+            ReceiptStatusMark.Text = receipt.Complete ? "✓" : "!";
+            CleanupReceiptPanel.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty,
+                receipt.Complete ? "AccentBrush" : "CardBorderBrush");
+            if (!receipt.Complete) CleanupReceiptPanel.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x06));
+            TxtReceiptEstimate.Text = receipt.Estimated is long estimate ? QuickCleanService.FormatSize(estimate) : "—";
+            TxtReceiptRemoved.Text = receipt.Removed is long removed
+                ? string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(removed))
+                : LanguageService.T("Adv_OpNotConfirmed");
+            TxtReceiptRemaining.Text = receipt.Remaining is long remaining ? QuickCleanService.FormatSize(remaining) : "—";
+            var scale = receipt.Scale;
+            BarReceiptBefore.Visibility = BarReceiptAfter.Visibility = scale is > 0 ? Visibility.Visible : Visibility.Hidden;
+            BarReceiptBefore.Value = CleanupReceiptState.Share(receipt.Estimated, scale);
+            BarReceiptAfter.Value = CleanupReceiptState.Share(receipt.Remaining, scale);
+        }
+
+        internal void InvalidateResultReview()
+        {
+            _hasCompleteScan = false;
+            BtnOptimizeNow.IsEnabled = false;
+            BtnExportReport.IsEnabled = false;
+            ResultReviewBody.Visibility = Visibility.Collapsed;
+            TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
+            TxtScoreBadge.Text = "—";
+            ScoreBadge.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "CardBorderBrush");
+            TxtScoreLine.Text = LanguageService.T("Check_ScoreUnavailable");
+            TxtThermalSnapshot.Text = "";
+        }
+
+        private async void BtnRescanResult_Click(object sender, RoutedEventArgs e) => await RunScanAsync();
+
         private async void BtnOptimizeNow_Click(object sender, RoutedEventArgs e)
         {
-            // ΝΕΟ (6.1.0) - dry-run/προεπισκόπηση: πριν αλλάξει οτιδήποτε, ο χρήστης βλέπει ακριβώς τι θα
-            // γίνει (επιλεγμένες κάρτες + μεγέθη/πλήθη από την ήδη ολοκληρωμένη σάρωση) και επιβεβαιώνει.
             if (_applying || _scanning || _cancelled || !CanOptimize) return;
             var planned = _results.Where(r => r.IsSelected && r.CanSelect && r.Key is "Space" or "Browser" or "Memory").ToList();
             if (planned.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("HealthCheck_NothingSelected"); return; }
-            if (planned.Count > 0)
-            {
-                var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
-                foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
-                preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
-                if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            }
+            var review = CurrentCleanupReview();
+            var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
+            foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
+            foreach (var row in review.Rows.Where(r => r.Mark == "✓"))
+                preview.AppendLine($"   {row.Label}: {row.Size}");
+            if (review.Selected is long bytes && bytes > 0)
+                preview.AppendLine($"{LanguageService.T("HealthCheck_CardSpaceTitlePrefix")}{QuickCleanService.FormatSize(bytes)}");
+            preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
+            if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
-            _applying = true;
-            BtnOptimizeNow.IsEnabled = false;
-            TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
-            using var busy = StatusService.BeginScope(LanguageService.T("HealthCheck_Optimizing"));
-
-            try
-            {
-            // UMP02: this entry point must never mutate registry/tweaks. Dedicated tools retain explicit review.
-            var summary = new List<string>();
             bool space = planned.Any(r => r.Key == "Space");
             bool browser = planned.Any(r => r.Key == "Browser");
             bool memory = planned.Any(r => r.Key == "Memory");
-            if (space || browser)
-            {
-                var freed = await SystemMaintenanceService.CleanSelectedAsync(_spaceItems, space, browser);
-                summary.Add(string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(freed)));
-                await ScanSpaceAsync();
-            }
-            if (memory) summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
-            _memory = await Task.Run(MemoryCleanerService.Snapshot);
-            _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
-            _results.Clear();
-            BuildResults();
-            foreach (var card in _results) card.IsSelected = false;
+            bool files = space || browser;
+            long? estimate = files ? review.Selected : null;
+            long? confirmed = null, remaining = null;
+            bool cleanupInFlight = false;
+            var summary = new List<string>();
 
-            TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
-            BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
+            _applying = true;
+            _cleanupReceipt = null;
+            CleanupReceiptPanel.Visibility = Visibility.Collapsed;
+            ListResultCards.IsEnabled = false;
+            BtnExportReport.IsEnabled = false;
+            BtnRescanResult.IsEnabled = false;
+            BarApplyProgress.Visibility = Visibility.Visible;
+            BarApplyProgress.IsIndeterminate = true;
+            BtnOptimizeNow.IsEnabled = false;
+            TxtOptimizeResult.Text = LanguageService.T("HealthCheck_Optimizing");
+            using var busy = StatusService.BeginKeyScope("HealthCheck_Optimizing");
+            try
+            {
+                // Preserve the existing deletion policy and the confirmation boundary.
+                if (files)
+                {
+                    cleanupInFlight = true;
+                    confirmed = await SystemMaintenanceService.CleanSelectedAsync(_spaceItems, space, browser);
+                    cleanupInFlight = false;
+                    summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
+                    TxtOptimizeResult.Text = LanguageService.T("Core_CleanupScan");
+                    await ScanSpaceAsync();
+                    remaining = BuildCleanupReview(_spaceItems, space, browser, _cleanupInventoryComplete).Selected;
+                    if (!remaining.HasValue)
+                        throw new InvalidOperationException(LanguageService.T("Check_CleanupInventoryIncomplete").Trim());
+                }
+                if (memory)
+                {
+                    TxtOptimizeResult.Text = LanguageService.T("Sys_RamTitle");
+                    summary.Add(MemoryCleanerService.Describe(await MemoryCleanerService.CleanAsync()));
+                }
+                TxtOptimizeResult.Text = LanguageService.T("Home_HealthScore");
+                _memory = await Task.Run(MemoryCleanerService.Snapshot);
+                _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
+                ClearResultCards();
+                BuildResults();
+                foreach (var card in _results) card.IsSelected = false;
+                TxtOptimizeResult.Text = summary.Count > 0 ? string.Join("  •  ", summary) : LanguageService.T("HealthCheck_NothingSelected");
+                if (files) ShowCleanupReceipt(new(estimate, confirmed, remaining, true));
+                busy.EndKey(IsDiagnosticComplete ? "Adv_Completed" : "Check_Incomplete");
+                BtnOptimizeNow.Content = LanguageService.T("HealthCheck_OptimizeNow");
             }
             catch (Exception ex)
             {
-                var partial = ex is PartialCleanupException p
-                    ? " · " + string.Format(LanguageService.T("HealthCheck_SummarySpace"), QuickCleanService.FormatSize(p.BytesRemoved))
-                    : "";
-                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), UserError.Text(ex)) + partial;
-                _hasCompleteScan = false;
-                ScanPanel.Visibility = Visibility.Visible;
-                ResultPanel.Visibility = Visibility.Collapsed;
-                TxtCurrentStage.Text = TxtOptimizeResult.Text;
-                BtnRetryScan.Visibility = Visibility.Visible;
+                if (cleanupInFlight && ex is PartialCleanupException p) confirmed = p.BytesRemoved;
+                if (confirmed.HasValue && !summary.Any() && files)
+                    summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
+                TxtOptimizeResult.Text = string.Format(LanguageService.T("Check_OptimizeIncomplete"), UserError.Text(ex)) +
+                    (summary.Count > 0 ? " · " + string.Join("  •  ", summary) : "");
+                busy.EndParts(UserError.StatusParts(ex));
+                InvalidateResultReview();
+                if (files) ShowCleanupReceipt(new(estimate, confirmed, remaining, false));
+                // Keep the receipt and actual failure visible, rather than returning to a stale 100% scan.
+                ScanPanel.Visibility = Visibility.Collapsed;
+                ResultPanel.Visibility = Visibility.Visible;
             }
             finally
             {
                 _applying = false;
-                BtnOptimizeNow.IsEnabled = CanOptimize;
+                BarApplyProgress.IsIndeterminate = false;
+                BarApplyProgress.Visibility = Visibility.Collapsed;
+                ListResultCards.IsEnabled = _hasCompleteScan;
+                BtnExportReport.IsEnabled = _hasCompleteScan;
+                BtnRescanResult.IsEnabled = true;
+                if (_hasCompleteScan) RefreshCleanupReview();
             }
         }
 
@@ -449,10 +732,24 @@ namespace OptimizerWpf.Views
     public class ResultCardVm : INotifyPropertyChanged
     {
         public string Key { get; }
+        public GlyphKind IconKind => Key switch
+        {
+            "Space" => GlyphKind.Disk,
+            "Browser" => GlyphKind.Globe,
+            "Memory" => GlyphKind.Memory,
+            "Traces" => GlyphKind.Broom,
+            "Restore" => GlyphKind.Restore,
+            "Apps" => GlyphKind.Package,
+            "Network" => GlyphKind.Wifi,
+            "Score" => GlyphKind.Heart,
+            _ => GlyphKind.Info
+        };
         public string Headline { get; }
         public Brush HeadlineColor { get; }
         public string Description { get; }
         public bool CanSelect { get; }
+        public bool HasIssue { get; }
+        public Visibility SelectionVisibility => CanSelect ? Visibility.Visible : Visibility.Hidden;
         public string? ActionLabel { get; }
         public Visibility ActionVisibility => string.IsNullOrEmpty(ActionLabel) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -466,6 +763,7 @@ namespace OptimizerWpf.Views
             Headline = headline;
             Description = description;
             CanSelect = canSelect;
+            HasIssue = hasIssue;
             _isSelected = isSelected;
             ActionLabel = actionLabel;
             HeadlineColor = hasIssue ? new SolidColorBrush(Color.FromRgb(0xFF, 0x98, 0x00)) : new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));

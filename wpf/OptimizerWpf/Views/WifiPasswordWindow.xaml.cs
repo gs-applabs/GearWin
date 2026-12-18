@@ -41,24 +41,25 @@ namespace OptimizerWpf.Views
         private async Task ScanAsync()
         {
             TxtStatus.Text = LanguageService.T("WifiPwd_Scanning");
-            using var busy = StatusService.BeginScope(LanguageService.T("WifiPwd_Scanning"));
+            using var busy = StatusService.BeginKeyScope("WifiPwd_Scanning");
             try
             {
                 var profiles = await WifiPasswordService.GetProfilesAsync(_lifetime.Token);
-                if (_closed) return;
+                if (_closed) { busy.EndKey("Err_Cancelled"); return; }
                 _rows.Clear();
                 foreach (var p in profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
                     _rows.Add(new WifiPasswordRow(p.Name, p.Password));
                 TxtStatus.Text = _rows.Count == 0
                     ? LanguageService.T("WifiPwd_NoneFound")
                     : string.Format(LanguageService.T("WifiPwd_FoundFormat"), _rows.Count);
-                busy.End(LanguageService.T("Ready"));
+                if (profiles.Count == 0) busy.EndKey("WifiPwd_NoneFound");
+                else busy.EndFormat("WifiPwd_FoundFormat", profiles.Count.ToString());
             }
-            catch (OperationCanceledException) { busy.End(LanguageService.T("Ready")); }
+            catch (OperationCanceledException) { busy.EndKey("Err_Cancelled"); }
             catch (Exception)
             {
                 if (!_closed) TxtStatus.Text = LanguageService.T("Opt_ScanFailed");
-                busy.End(LanguageService.T("Opt_ScanFailed"));
+                busy.EndKey("Opt_ScanFailed");
             }
         }
 
@@ -71,7 +72,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not System.Windows.Controls.Button { Tag: WifiPasswordRow row } || !row.HasPassword || row.Password is null) return;
             SecureClipboardService.SetSensitiveText(row.Password);
-            StatusService.Report(LanguageService.T("PwdMgr_Copied"));
+            StatusService.ReportKey("PwdMgr_Copied");
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();

@@ -12,8 +12,16 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source);
-    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed);
+    public record WingetUpdate(string Name, string Id, string CurrentVersion, string AvailableVersion, string Source)
+    {
+        public bool ReviewOnly { get; init; }
+        public bool IsOptionalWindowsUpdate { get; init; }
+    }
+    internal sealed record UpdateScanEvidence(IReadOnlyList<WingetUpdate> Rows, bool AppSourcesConfirmed, bool WindowsConfirmed)
+    {
+        internal WingetComComparison? ComComparison { get; init; }
+        internal int? WindowsRequiredCount { get; init; }
+    }
 
     // Πλήρης C# port του Optimizer.ps1's Complete-WingetListLoad/Get-UpgradeCommandForSource
     // (~11112-11760): πέρα από το βασικό "winget upgrade", σαρώνει ΚΑΙ το επίσημο Microsoft Store CLI
@@ -38,6 +46,65 @@ namespace OptimizerWpf.Services
         internal static Task<UpdateScanEvidence> ScanWithEvidenceAsync(CancellationToken ct, bool includeWindows, CorePriority priority) =>
             GearWinCore.RunAsync(CoreWork.UpdateScan, () => ScanCoreAsync(ct, includeWindows), priority, ct);
 
+        // A bounded, read-only audit of the actual CLI, not an alternate installer.
+        internal static Task<IReadOnlyList<WingetUpdate>?> ReadWingetCliEvidenceAsync(CancellationToken ct) =>
+            GearWinCore.RunAsync(CoreWork.UpdateScan, async () =>
+            {
+                var prior = ActiveScanToken.Value;
+                try
+                {
+                    ActiveScanToken.Value = ct;
+                    return await ReadScopedWingetOffersWithinLeaseAsync(ct);
+                }
+                finally { ActiveScanToken.Value = prior; }
+            }, CorePriority.User, ct);
+
+        // A successful process is not sufficient evidence of a complete table.
+        // Never reinterpret a missing/blank source cell as an explicit identity.
+        internal static IReadOnlyList<WingetUpdate>? InterpretScopedWingetOffers(string output, int exitCode, bool started)
+        {
+            if (!started || exitCode != 0) return null;
+            var clean = Regex.Replace(output, @"\x1B\[[0-9;?]*[a-zA-Z]", "").Replace('\r', '\n');
+            var rows = ParseWingetTable(clean, requireExplicitSource: true, scopedSource: "winget");
+            // A permissive parse exposes rows discarded because their source is absent or foreign.
+            // Do not certify a partial table even when the CLI omits a total line.
+            if (ParseWingetTable(clean).Count != rows.Count) return null;
+            var explicitEmpty = Regex.IsMatch(clean, @"(?im)^\s*(No applicable upgrade found\.?|No available upgrade found\.?|0 upgrades? available\.?)\s*$");
+            if (rows.Any(row => row.Source != "winget" || !IsSafePackageId(row.Id, row.Source) ||
+                string.IsNullOrWhiteSpace(row.CurrentVersion) || !IsExactWingetVersion(row.AvailableVersion) ||
+                row.Id.Contains('…') || row.CurrentVersion.Contains('…') || row.AvailableVersion.Contains('…'))) return null;
+            if (rows.Select(row => row.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count) return null;
+            var totals = Regex.Matches(clean, @"(?im)^\s*(\d+) upgrades? available\.?\s*$");
+            if (totals.Count > 1 || (totals.Count == 1 &&
+                (!int.TryParse(totals[0].Groups[1].Value, out int count) || count != rows.Count))) return null;
+            if (rows.Count > 0) return explicitEmpty ? null : rows;
+            // An empty marker must not mask a malformed table.
+            if (Regex.IsMatch(clean, @"(?im)^\s*Name\s+Id\s+Version")) return null;
+            return explicitEmpty ? Array.Empty<WingetUpdate>() : null;
+        }
+
+        private static async Task<IReadOnlyList<WingetUpdate>?> ReadScopedWingetOffersWithinLeaseAsync(CancellationToken ct)
+        {
+            IReadOnlyList<WingetUpdate>? confirmedEmpty = null;
+            foreach (var verb in new[] { "list --upgrade-available", "upgrade" })
+            {
+                ct.ThrowIfCancellationRequested();
+                var result = await RunToolAsync("winget.exe",
+                    verb + " --source winget --accept-source-agreements --disable-interactivity",
+                    TimeSpan.FromSeconds(90), closeInput: true);
+                var rows = InterpretScopedWingetOffers(result.Output, result.ExitCode, result.Started);
+                if (Environment.GetEnvironmentVariable("GEARWIN_LIVE_WINGET_AUDIT") == "1")
+                {
+                    var diagnostic = new string(result.Output.Take(5000).Select(c =>
+                        char.IsControl(c) && c is not ('\r' or '\n' or '\t') ? ' ' : c).ToArray());
+                    Console.WriteLine($"WinGet CLI audit {verb}: started={result.Started}, code={result.ExitCode}, chars={result.Output.Length}, parsed={rows?.Count.ToString() ?? "unknown"}\n{diagnostic}");
+                }
+                if (rows is { Count: > 0 }) return rows;
+                if (rows != null) confirmedEmpty = rows;
+            }
+            return confirmedEmpty;
+        }
+
         private static async Task<UpdateScanEvidence> ScanCoreAsync(CancellationToken ct, bool includeWindows)
         {
             ActiveScanToken.Value = ct;
@@ -45,10 +112,11 @@ namespace OptimizerWpf.Services
             var results = new List<WingetUpdate>();
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool appConfirmed = true, windowsConfirmed = !includeWindows;
+            int? windowsRequiredCount = null;
 
             // Windows Update (μηχανισμός WMT 6.7, βλ. WindowsUpdateService): ανεξάρτητο από το winget - πριν, οι ενημερώσεις
             // Windows δεν εμφανίζονταν ΠΟΥΘΕΝΑ στη λίστα (μόνο ένας αριθμός στην Αρχική από το background check).
-            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync(ok => windowsConfirmed = ok))
+            if (includeWindows) foreach (var wu in await ScanWindowsUpdatesAsync((ok, count) => { windowsConfirmed = ok; windowsRequiredCount = count; }))
                 if (seenIds.Add($"windowsupdate:{wu.Id}")) results.Add(wu);
 
             var (wingetOutput, wingetExitCode, wingetStarted) = await RunToolAsync("winget.exe",
@@ -65,6 +133,33 @@ namespace OptimizerWpf.Services
                 }
             }
             else appConfirmed = false;
+
+            // Recover a missing winget-source table through a source-scoped read-only query.
+            // Do not turn a failed aggregate scan into a complete result.
+            if (!results.Any(row => row.Source == "winget"))
+            {
+                var scoped = await ReadScopedWingetOffersWithinLeaseAsync(ct);
+                if (scoped == null) appConfirmed = false;
+                else foreach (var row in scoped)
+                    if (seenIds.Add($"{row.Source}:{row.Id}")) results.Add(row);
+            }
+
+            // The official optional COM-backed module is read-only here. CLI remains
+            // authoritative for actionable targets and pins; disagreement is evidence,
+            // not permission to install an unverified version.
+            WingetComComparison? comparison = null;
+            // App-only retries must retain the same hybrid reconciliation semantics as full scans.
+            {
+                var com = await WingetComInventory.ReadAsync(ct);
+                if (com != null)
+                {
+                    comparison = WingetComInventory.Compare(results, com);
+                    results = WingetComInventory.Reconcile(results, com).ToList();
+                    foreach (var row in results) seenIds.Add($"{row.Source}:{row.Id}");
+                    if (comparison.Conflicts > 0 || comparison.ComOnly > 0) appConfirmed = false;
+                    Trace.TraceInformation($"WinGet COM comparison: matched={comparison.Matched}, cliOnly={comparison.CliOnly}, comOnly={comparison.ComOnly}, conflicts={comparison.Conflicts}");
+                }
+            }
 
             // Microsoft Store CLI ("store updates") - αντικατέστησε το παλιό "winget upgrade --source
             // msstore" στο ps1 (v1.9.6): τεκμηριωμένα πιο αξιόπιστο, το ΙΔΙΟ εργαλείο που χρησιμοποιεί
@@ -114,16 +209,16 @@ namespace OptimizerWpf.Services
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { appConfirmed = false; System.Diagnostics.Debug.WriteLine("git repo scan failed: " + ex.Message); }
             ct.ThrowIfCancellationRequested();
-            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed);
+            return new UpdateScanEvidence(results, appConfirmed, windowsConfirmed) { ComComparison = comparison, WindowsRequiredCount = windowsRequiredCount };
         }
 
-        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool> report)
+        private static async Task<List<WingetUpdate>> ScanWindowsUpdatesAsync(Action<bool, int?> report)
         {
             var list = new List<WingetUpdate>();
             try
             {
-                var scan = await WindowsUpdateService.ScanWithinLeaseAsync();
-                report(scan.Success);
+                var scan = await WindowsUpdateService.ScanWithinLeaseAsync(ActiveScanToken.Value);
+                report(scan.Success, scan.Success ? scan.Updates.Count(u => !u.IsOptional) : null);
                 if (!scan.Success) return list;
                 foreach (var u in scan.Updates)
                 {
@@ -132,11 +227,11 @@ namespace OptimizerWpf.Services
                     var kind = u.IsOptional ? LanguageService.T("WU_Optional")
                         : u.Severity != null ? $"{LanguageService.T("WU_Security")}: {u.Severity}"
                         : LanguageService.T("WU_Important");
-                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate"));
+                    list.Add(new WingetUpdate(name, u.RowId, string.IsNullOrEmpty(u.Category) ? "Windows Update" : u.Category.Split(',')[0].Trim(), kind, "windowsupdate") { IsOptionalWindowsUpdate = u.IsOptional });
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { report(false); }
+            catch { report(false, null); }
             return list;
         }
 
@@ -200,7 +295,8 @@ namespace OptimizerWpf.Services
             UpgradeDetailedCoreAsync(id, source, null, CancellationToken.None);
 
         internal static Task<(bool Ok, string? Reason)> UpgradeDetailedAsync(WingetUpdate update, CancellationToken ct) =>
-            UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
+            update.ReviewOnly ? Task.FromResult<(bool Ok, string? Reason)>((false, LanguageService.T("Mig_ResultUnconfirmed"))) :
+                UpgradeDetailedCoreAsync(update.Id, update.Source, update.AvailableVersion, ct);
 
         private static async Task<(bool Ok, string? Reason)> UpgradeDetailedCoreAsync(string id, string source, string? selectedVersion, CancellationToken ct)
         {
@@ -227,10 +323,47 @@ namespace OptimizerWpf.Services
             ct.ThrowIfCancellationRequested();
             if (source == "psmodule") return await UpgradePsModuleWithinLeaseAsync(id, selectedVersion!);
             if (source == GitRepoUpdateService.Source) return await GitRepoUpdateService.PullAsync(id, ct);
+            if (source == "winget" && selectedVersion != null)
+                return await UpgradeExactWingetWithinLeaseAsync(id, selectedVersion, ct);
             var (fileName, arguments) = GetUpgradeCommandForSource(source, id);
             var (_, exitCode, started) = await RunToolAsync(fileName, arguments, TimeSpan.FromMinutes(5), userAction: true);
             if (!started) return (false, null);
             return exitCode == 0 ? (true, null) : (false, DescribeRunFailure(exitCode));
+        }
+
+        internal static bool IsExactWingetVersion(string? version) =>
+            version != null && version.Length <= 128 &&
+            Regex.IsMatch(version, @"\A[A-Za-z0-9][A-Za-z0-9._+~:-]*\z") &&
+            !string.Equals(version, "Unknown", StringComparison.OrdinalIgnoreCase);
+
+        internal static bool VerifyWingetVersion(string id, string version, string output, int exitCode, bool started)
+        {
+            if (!started || exitCode != 0 || !IsExactWingetVersion(version)) return false;
+            var rows = ParseWingetTable(output, requireExplicitSource: true, scopedSource: "winget");
+            return rows.Count == 1 && string.Equals(rows[0].Id, id, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(rows[0].CurrentVersion, version, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static async Task<(bool Ok, string? Reason)> UpgradeExactWingetWithinLeaseAsync(string id, string version, CancellationToken ct)
+        {
+            if (!IsExactWingetVersion(version)) return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            string list = $"list --id \"{id}\" --exact --source winget --accept-source-agreements --disable-interactivity";
+            ct.ThrowIfCancellationRequested();
+            var before = await RunToolAsync("winget.exe", list, TimeSpan.FromSeconds(60), closeInput: true);
+            if (VerifyWingetVersion(id, version, before.Output, before.ExitCode, before.Started)) return (true, null);
+            if (InterpretMigrationPresence(id, before.Output, before.ExitCode, before.Started) != MigrationPresence.Present)
+                return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            // Confirm the same target is still advertised; never downgrade a newer install.
+            var rows = ParseWingetTable(before.Output, requireExplicitSource: true, scopedSource: "winget");
+            if (rows.Count != 1 || !string.Equals(rows[0].AvailableVersion, version, StringComparison.OrdinalIgnoreCase))
+                return (false, LanguageService.T("Mig_ResultUnconfirmed"));
+            ct.ThrowIfCancellationRequested();
+            var (fileName, arguments) = GetUpgradeCommandForSource("winget", id);
+            var result = await RunToolAsync(fileName, arguments + $" --version \"{version}\"", TimeSpan.FromMinutes(5), userAction: true);
+            if (!result.Started || result.ExitCode != 0) return (false, DescribeRunFailure(result.ExitCode));
+            var after = await RunToolAsync("winget.exe", list, TimeSpan.FromSeconds(60), closeInput: true);
+            return VerifyWingetVersion(id, version, after.Output, after.ExitCode, after.Started)
+                ? (true, null) : (false, LanguageService.T("Mig_ResultUnconfirmed"));
         }
 
         // ΑΣΦΑΛΕΙΑ: τα ids των npm/pnpm/scoop/gem/composer/pip/cargo/dotnet/choco προέρχονται από την ΕΞΟΔΟ εξωτερικών
@@ -549,7 +682,7 @@ namespace OptimizerWpf.Services
         internal static async Task<StoreUpdateOutcome> UpgradeStoreAsync(WingetUpdate update, CancellationToken ct,
             bool allowUiFallback = true, Action<string>? log = null)
         {
-            if (!IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
+            if (update.ReviewOnly || !IsSafePackageId(update.Id, "msstore")) return StoreUpdateOutcome.Failed;
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct);
             var prior = ActiveScanToken.Value;
             ActiveScanToken.Value = ct;
@@ -566,6 +699,7 @@ namespace OptimizerWpf.Services
                     var storeCli = StoreCliAlias();
                     var before = await ReadStoreVersionAsync(update.Id, storeCli);
                     if (StoreVersionAtLeast(before, update.AvailableVersion)) return StoreUpdateOutcome.AlreadyCurrent;
+                    if (!Version.TryParse(before, out _)) return StoreUpdateOutcome.Unconfirmed; // no verified installed baseline
                     ct.ThrowIfCancellationRequested();
 
                     // The dedicated end-user Store CLI is the primary route on

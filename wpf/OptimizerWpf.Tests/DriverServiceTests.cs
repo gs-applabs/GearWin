@@ -119,8 +119,10 @@ public class DriverServiceTests
     {
         var device = Device("a", "1.0");
         var wrong = Candidate("a", "9.0") with { HardwareId = "other" };
+        var wrongInstance = Candidate("b", "10.0");
         Assert.Equal(new Version(3, 0), DriverService.PickBest(device,
-            new() { Candidate("a", "2.0"), wrong, Candidate("a", "3.0") })!.Version);
+            new() { Candidate("a", "2.0"), wrong, wrongInstance, Candidate("a", "3.0") })!.Version);
+        Assert.Null(DriverService.PickBest(device, new() { wrongInstance }));
     }
 
     [Theory]

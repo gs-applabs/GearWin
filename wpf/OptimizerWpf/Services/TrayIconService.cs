@@ -48,7 +48,7 @@ namespace OptimizerWpf.Services
             if (!GearWinCore.TryStopWhenSafe())
             {
                 var message = LanguageService.T("Tray_ExitBusy");
-                StatusService.Report(message);
+                StatusService.ReportKey("Tray_ExitBusy");
                 ShowNotificationBalloon("GearWin", message);
                 return;
             }

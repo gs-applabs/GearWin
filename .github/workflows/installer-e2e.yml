@@ -7,9 +7,18 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
-  # Full certification runs only when a frozen candidate is promoted.
+  pull_request:
+    branches: [dev/gearwin-7.3.0, feature/gearwin-7.3-ux-quick-wins, claude/gearwin-7.5-sync01]
+    paths:
+      - '.github/workflows/installer-e2e.yml'
+      - 'tools/installer-release-manifest.ps1'
+      - 'tools/build-setup-ci.ps1'
+      - 'tools/e2e-installer.ps1'
+      - 'installer/**'
+  # Run development installer acceptance on the real dev SHA as well;
+  # this does not promote or publish a candidate.
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, feature/gearwin-7.3-release-engineering]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
@@ -39,18 +48,28 @@ jobs:
           path: ${{ runner.temp }}/gearwin-test-results
           retention-days: 30
           if-no-files-found: warn
+      - name: Offline release manifest tamper fixtures
+        shell: powershell
+        run: ./tools/test-installer-release-manifest.ps1
       - name: Inno Setup (free)
         shell: pwsh
         run: ./tools/ci-install-inno.ps1
       - name: Build the setup
+        id: candidate
         shell: pwsh
-        run: ./tools/build-setup-ci.ps1
+        run: |
+          ./tools/build-setup-ci.ps1
+          $m = Get-Content -LiteralPath 'installer/Output/GearWin-release-manifest.json' -Raw | ConvertFrom-Json
+          "name=$($m.installer.name)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
       - name: Package complete source and all Markdown for code audit
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          git archive --format=zip --output=dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-source.zip HEAD
+          $provenance = Get-Content -LiteralPath 'installer/Output/GearWin-Setup.provenance.json' -Raw | ConvertFrom-Json
+          $version = $provenance.version
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$' -or $provenance.commit -ne $env:GITHUB_SHA) { throw 'Invalid build provenance' }
+          git archive --format=zip --output="dist/GearWin-$version-source.zip" HEAD
           if ($LASTEXITCODE -ne 0) { throw 'git archive source failed' }
           New-Item -ItemType Directory -Force -Path dist/markdown | Out-Null
           $markdownFiles = @(git ls-files -- '*.md' '*.MD')
@@ -60,7 +79,7 @@ jobs:
             New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
             Copy-Item -LiteralPath $relative -Destination $path
           }
-          Compress-Archive -Path dist/markdown/* -DestinationPath dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-markdown.zip -CompressionLevel Optimal
+          Compress-Archive -Path dist/markdown/* -DestinationPath "dist/GearWin-$version-markdown.zip" -CompressionLevel Optimal
           @(
             "Branch: $env:GITHUB_REF_NAME",
             "Git commit: $(git rev-parse HEAD)",
@@ -75,10 +94,19 @@ jobs:
         with:
           name: gearwin-source-${{ github.sha }}
           path: |
-            dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-source.zip
-            dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-markdown.zip
+            dist/GearWin-*-source.zip
+            dist/GearWin-*-markdown.zip
             dist/PACKAGE_PROVENANCE.txt
             dist/SOURCE_SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-distribution-${{ github.sha }}
+          path: |
+            installer/Output/${{ steps.candidate.outputs.name }}
+            installer/Output/${{ steps.candidate.outputs.name }}.sha256
+            installer/Output/GearWin-release-manifest.json
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +114,9 @@ jobs:
           path: |
             installer/Output/GearWin-Setup.exe
             installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
+            installer/Output/GearWin-release-manifest.json
+            installer/Output/${{ steps.candidate.outputs.name }}.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -114,6 +145,44 @@ jobs:
         with:
           name: setup
           path: setup
+      - name: Verify the exact installer before running it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = 'setup/GearWin-Setup.exe'
+          $checksum = (Get-Content -LiteralPath "$installer.sha256" -Raw).Trim()
+          if ($checksum -notmatch '^(?<hash>[0-9a-fA-F]{64})  GearWin-Setup\.exe$') {
+            throw 'Invalid installer checksum manifest.'
+          }
+          $expected = $Matches.hash
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Installer SHA-256 mismatch. Expected $expected but found $actual."
+          }
+          $provenance = Get-Content -LiteralPath 'setup/GearWin-Setup.provenance.json' -Raw | ConvertFrom-Json
+          [xml]$project = Get-Content -LiteralPath 'wpf/OptimizerWpf/OptimizerWpf.csproj' -Raw
+          $versions = @($project.SelectNodes('/Project/PropertyGroup/Version'))
+          if ($versions.Count -ne 1 -or $provenance.version -ne $versions[0].InnerText -or
+              $provenance.commit -ne $env:GITHUB_SHA -or $provenance.sha256 -ne $actual -or
+              $provenance.file -ne 'GearWin-Setup.exe' -or $provenance.bytes -ne (Get-Item -LiteralPath $installer).Length -or
+              [string]$provenance.runId -ne $env:GITHUB_RUN_ID) {
+            throw 'Installer provenance does not match the tested version, commit, run or file.'
+          }
+          . ./tools/installer-release-manifest.ps1
+          $name = Get-GearWinCandidateName $versions[0].InnerText
+          # Reuse the already downloaded CI alias; verify the distribution identity
+          # without fetching a second copy of the large installer on every runner.
+          Copy-Item -LiteralPath $installer -Destination (Join-Path 'setup' $name)
+          $candidate = Assert-GearWinReleaseManifest 'setup' $versions[0].InnerText $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($candidate.installer.sha256 -ne $actual) { throw 'Distribution differs from tested installer' }
+          Remove-Item -LiteralPath (Join-Path 'setup' $name)
+          $windows = Get-CimInstance Win32_OperatingSystem
+          @(
+            "Installer SHA-256: $actual"
+            "Version: $($provenance.version); source commit: $($provenance.commit); build run: $($provenance.runId)"
+            "Windows: $($windows.Caption) ($($windows.Version), build $($windows.BuildNumber))"
+            "Architecture: $($windows.OSArchitecture)"
+          ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - name: Install, upgrade, smoke test, uninstall (${{ matrix.scenario }} on ${{ matrix.os }})
         shell: pwsh
         run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/GearWin-Setup.exe" -Repository '${{ github.repository }}' -Out "${{ runner.temp }}/e2e"

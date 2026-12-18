@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -69,10 +68,7 @@ namespace OptimizerWpf.Services
             var assetVersion = name["GearWin-Setup-".Length..^4];
             if (!Version.TryParse(assetVersion, out var parsed) ||
                 parsed != version) return false;
-            var uri = new Uri(url);
-            string suffix = "/releases/download/" + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name);
-            return uri.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) &&
-                string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
+            return GitHubReleaseClient.IsExactAssetUrl(url, Owner, Repo, tag, name);
         }
 
         public static string? ParseDigest(string? digest)
@@ -86,11 +82,15 @@ namespace OptimizerWpf.Services
         public static SelfUpdateInfo? ParseRelease(string json)
         {
             var release = GitHubReleaseClient.Parse(json, Owner, Repo);
-            if (release == null || !TryParseTag(release.Tag, out var version)) return null;
+            return release == null ? null : SelectRelease(release);
+        }
+
+        internal static SelfUpdateInfo? SelectRelease(ReleaseData release)
+        {
+            if (!TryParseTag(release.Tag, out var version)) return null;
             var candidates = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(release.Assets,
-                asset => MatchesAsset(release.Tag, asset.Name, asset.Url) && asset.Size >= 0 &&
-                    asset.Size <= 600L * 1024 * 1024));
-            if (candidates.Length != 1) return null;
+                asset => MatchesAsset(release.Tag, asset.Name, asset.Url)));
+            if (candidates.Length != 1 || !SuiteInstallerService.ValidInstallerSize(candidates[0].Size)) return null;
             var a = candidates[0];
             return new SelfUpdateInfo(version, release.Tag, release.Notes, release.PageUrl,
                 a.Name, a.Url, a.Size, a.Sha256);
@@ -98,12 +98,18 @@ namespace OptimizerWpf.Services
 
         public static async Task<(SelfUpdateInfo? Info, string? Error)> CheckAsync(CancellationToken ct = default)
         {
+            var (info, key) = await CheckWithStatusAsync(ct);
+            return (info, key == null ? null : LanguageService.T(key));
+        }
+
+        internal static async Task<(SelfUpdateInfo? Info, string? ErrorKey)> CheckWithStatusAsync(CancellationToken ct = default)
+        {
             var result = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, ct: ct);
             ct.ThrowIfCancellationRequested();
             if (result.Status != ReleaseFetchStatus.Ok || result.Release == null)
-                return (null, LanguageService.T("Upd_MetaUnavailable"));
-            var info = ParseRelease(result.Release.Json);
-            if (info == null) return (null, LanguageService.T("Upd_NoInstaller"));
+                return (null, "Upd_MetaUnavailable");
+            var info = SelectRelease(result.Release);
+            if (info == null) return (null, "Upd_NoInstaller");
             return IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) ? (info, null) : (null, null);
         }
 
@@ -114,13 +120,54 @@ namespace OptimizerWpf.Services
         {
             if (!CanDownload(info)) throw new InvalidOperationException("untrusted-update");
             using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange, ct: ct).ConfigureAwait(false);
+            // Revalidate after queue admission, not merely when the settings
+            // page was opened. Revoked/replaced assets are not downloaded.
+            await RevalidateConfirmedAsync(info, ct).ConfigureAwait(false);
             SecureStorage.SecureDirectory(UpdateDir);
             var dir = Path.Combine(UpdateDir, "release-" + Guid.NewGuid().ToString("N"));
             SecureStorage.SecureDirectory(dir);
             var asset = new ReleaseAsset(info.AssetName, info.AssetUrl, info.Size, info.Sha256);
-            return await SuiteInstallerService.DownloadAsync(new VerifiedInstaller(asset, info.Sha256!), dir,
-                progress: progress, ct: ct).ConfigureAwait(false);
+            try
+            {
+                return await SuiteInstallerService.DownloadAsync(new VerifiedInstaller(asset, info.Sha256!), dir,
+                    progress: progress, ct: ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Remove only this attempt's empty protected staging directory.
+                // Never recursively delete an unknown or successfully staged file.
+                try { Directory.Delete(dir, recursive: false); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
         }
+
+        internal static async Task RevalidateConfirmedAsync(SelfUpdateInfo confirmed, CancellationToken ct,
+            HttpMessageHandler? handler = null)
+        {
+            var fetch = await GitHubReleaseClient.GetLatestAsync(Owner, Repo, handler: handler, ct: ct).ConfigureAwait(false);
+            var fresh = fetch.Status == ReleaseFetchStatus.Ok && fetch.Release != null ? SelectRelease(fetch.Release) : null;
+            if (fresh == null || !CanDownload(fresh) || !SameConfirmedUpdate(confirmed, fresh))
+                throw new InvalidOperationException("Confirmed update changed or is no longer available; check again.");
+        }
+
+        // A release can be revoked while a large installer is downloading.
+        // Reuse the same official release check after verified staging, before
+        // asking the application to stop. Launch still checks the locked file.
+        internal static async Task RevalidateBeforeLaunchAsync(SelfUpdateInfo confirmed, CancellationToken ct,
+            HttpMessageHandler? handler = null)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!CanDownload(confirmed)) throw new InvalidOperationException("untrusted-update");
+            await RevalidateConfirmedAsync(confirmed, ct, handler).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+        }
+
+        internal static bool SameConfirmedUpdate(SelfUpdateInfo expected, SelfUpdateInfo actual) =>
+            expected.Version == actual.Version && string.Equals(expected.Tag, actual.Tag, StringComparison.Ordinal) &&
+            expected.Sha256 != null && actual.Sha256 != null &&
+            SuiteInstallerService.SameConfirmedInstaller(
+                new VerifiedInstaller(new ReleaseAsset(expected.AssetName, expected.AssetUrl, expected.Size, expected.Sha256), expected.Sha256),
+                new VerifiedInstaller(new ReleaseAsset(actual.AssetName, actual.AssetUrl, actual.Size, actual.Sha256), actual.Sha256));
 
         internal static bool CanDownload(SelfUpdateInfo info) =>
             info.Sha256 != null && info.Sha256.Length == 64 &&
@@ -128,7 +175,7 @@ namespace OptimizerWpf.Services
             MatchesAsset(info.Tag, info.AssetName, info.AssetUrl) &&
             TryParseTag(info.Tag, out var version) && version == info.Version &&
             IsPublishedUpdateNewer(info.Tag, CurrentReleaseVersion) &&
-            info.Size >= 0 && info.Size <= 600L * 1024 * 1024;
+            SuiteInstallerService.ValidInstallerSize(info.Size);
 
         // 6.9.7: ο installer ξεκινά ΑΠΕΥΘΕΙΑΣ (όχι κρυφό PowerShell με -ExecutionPolicy Bypass). Ο installer κλείνει μόνος του την εφαρμογή που τρέχει
         // (σιωπηλή εγκατάσταση: InitializeSetup + /CLOSEAPPLICATIONS) και, με /RELAUNCH=1, την ξανανοίγει όταν τελειώσει. Μετά το κάλεσμα η εφαρμογή πρέπει να τερματίσει.
@@ -137,7 +184,7 @@ namespace OptimizerWpf.Services
             if (!CanDownload(info) ||
                 !string.Equals(Path.GetFileName(installerPath), info.AssetName, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("untrusted-installer");
-            LaunchVerifiedInstaller(installerPath, info.Sha256!);
+            LaunchVerifiedInstaller(installerPath, info.Sha256!, info.Size);
         }
 
         // Test harness uses a locally built fixture, not a published release.
@@ -152,7 +199,7 @@ namespace OptimizerWpf.Services
             LaunchVerifiedInstaller(installerPath, expectedHash);
         }
 
-        private static void LaunchVerifiedInstaller(string installerPath, string expectedHash)
+        private static void LaunchVerifiedInstaller(string installerPath, string expectedHash, long? expectedBytes = null)
         {
             if (!MaintenancePaths.IsWithin(UpdateDir, installerPath) ||
                 !SecureStorage.IsDirectoryAdminOnlyWritable(UpdateDir) ||
@@ -162,9 +209,7 @@ namespace OptimizerWpf.Services
             if (File.Exists(log) && !SecureStorage.IsProtectedFile(log))
                 throw new IOException("untrusted-update-log");
             using var file = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var actual = Convert.ToHexString(SHA256.HashData(file));
-            if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("hash-mismatch");
+            SuiteInstallerService.VerifyInstallerIdentity(file, expectedBytes ?? file.Length, expectedHash);
             var psi = new ProcessStartInfo(installerPath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installerPath)! };
             foreach (var arg in new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH=1", "/LOG=" + log })
                 psi.ArgumentList.Add(arg);

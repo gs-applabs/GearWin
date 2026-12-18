@@ -36,6 +36,17 @@ namespace OptimizerWpf.Services
 
         public static event Action? Changed;
 
+        private static void NotifyChanged()
+        {
+            var handlers = Changed;
+            if (handlers == null) return;
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try { handler(); }
+                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Change journal observer failed: " + ex.GetType().Name); }
+            }
+        }
+
         // Νεότερο πρώτο.
         public static IReadOnlyList<ChangeEntry> Entries
         {
@@ -51,34 +62,52 @@ namespace OptimizerWpf.Services
             lock (_gate)
             {
                 _entries.Add(entry);
-                if (_entries.Count > MaxEntries) _entries.RemoveAt(0);
+                if (_entries.Count > MaxEntries)
+                {
+                    _entries[0].UndoAction = null;
+                    _entries.RemoveAt(0);
+                }
             }
-            Changed?.Invoke();
+            NotifyChanged();
             return entry;
         }
 
         // true αν η αναίρεση ολοκληρώθηκε χωρίς σφάλμα. Η ίδια η αναίρεση ΔΕΝ καταγράφεται ως νέα αλλαγή.
         public static async Task<bool> UndoAsync(ChangeEntry entry)
         {
-            if (!entry.CanUndo || System.Threading.Interlocked.CompareExchange(ref entry.UndoInFlight, 1, 0) != 0) return false;
+            Func<Task> undo;
+            lock (_gate)
+            {
+                if (!_entries.Contains(entry) || !entry.CanUndo || entry.UndoAction is not { } action) return false;
+                if (System.Threading.Interlocked.CompareExchange(ref entry.UndoInFlight, 1, 0) != 0) return false;
+                undo = action;
+            }
             try
             {
-                var undo = entry.UndoAction;
-                if (undo == null || entry.IsUndone) return false;
                 await undo();
-                entry.IsUndone = true;
-                entry.UndoAction = null;
-                Changed?.Invoke();
+                lock (_gate)
+                {
+                    entry.IsUndone = true;
+                    entry.UndoAction = null;
+                }
                 return true;
             }
             catch { return false; }
-            finally { System.Threading.Volatile.Write(ref entry.UndoInFlight, 0); }
+            finally
+            {
+                System.Threading.Volatile.Write(ref entry.UndoInFlight, 0);
+                NotifyChanged();
+            }
         }
 
         public static void Clear()
         {
-            lock (_gate) _entries.Clear();
-            Changed?.Invoke();
+            lock (_gate)
+            {
+                foreach (var entry in _entries) entry.UndoAction = null;
+                _entries.Clear();
+            }
+            NotifyChanged();
         }
     }
 }

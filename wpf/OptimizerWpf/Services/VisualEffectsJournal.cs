@@ -51,9 +51,8 @@ internal static class VisualEffectsJournal
 
     private static void RestoreOwned(VisualPresetPlan plan)
     {
-        var owned = GroupedRegistryTweaks.SelectOwned(Values(plan), t => TweakRegistryJournal.Preflight(t, true));
-        foreach (var t in owned) TweakRegistryJournal.Restore(t);
-        File.Delete(PlanPath);
+        GroupedRegistryTweaks.RestorePlan(Values(plan), t => TweakRegistryJournal.Preflight(t, true),
+            TweakRegistryJournal.Restore, () => File.Delete(PlanPath));
     }
 
     internal static void Apply(int mode, int enabled)
@@ -81,9 +80,11 @@ internal static class VisualEffectsJournal
         // Windows may cache these settings until sign-out. No Explorer kill.
     }
 
+    internal static bool HasJournal() => Read() != null;
+
     internal static bool CanRestore()
     {
-        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestore(Values(plan)); }
+        try { var plan = Read(); return plan != null && GroupedRegistryTweaks.CanRestorePlan(Values(plan)); }
         catch { return false; }
     }
 

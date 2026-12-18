@@ -45,7 +45,7 @@ namespace OptimizerWpf.Tests
                 var theme = ThemeManager.CurrentTheme;
                 Assert.Equal(theme.CardBg, Assert.IsType<System.Windows.Media.SolidColorBrush>(actual.Background).Color);
                 Assert.Equal(theme.CardBorder, Assert.IsType<System.Windows.Media.SolidColorBrush>(actual.BorderBrush).Color);
-                Assert.Equal(new Thickness(16), actual.Padding);
+                Assert.Equal(new Thickness(SkinCatalog.Presentation(ThemeManager.CurrentSkin?.ThemeName).CardPadding), actual.Padding);
                 Assert.Equal(new Thickness(1), actual.BorderThickness);
                 Assert.Equal(new CornerRadius(ThemeManager.CurrentSkin?.CornerRadius ?? 8), actual.CornerRadius);
             });
@@ -90,6 +90,32 @@ namespace OptimizerWpf.Tests
                     }
                 }
                 Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+            });
+        }
+
+        [Fact]
+        public void CompositeNavigationCanWrapWithoutDroppingAnyRoute()
+        {
+            RunSta(() =>
+            {
+                foreach (var tag in TabLayout.CompositeTags)
+                {
+                    var pages = TabLayout.SubPages(tag)!;
+                    var view = new CompositeTabView(tag);
+                    var strip = Assert.IsType<WrapPanel>(view.FindName("SubStrip"));
+                    if (pages.Count <= 1) continue;
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                    foreach (var chip in strip.Children.OfType<RadioButton>())
+                    {
+                        var content = Assert.IsType<Grid>(chip.Content);
+                        Assert.Equal(TextWrapping.Wrap, Assert.IsType<TextBlock>(content.Children[0]).TextWrapping);
+                        Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(chip)));
+                    }
+                    // Measure a compact row, retaining all actual route controls.
+                    strip.Measure(new Size(260, double.PositiveInfinity));
+                    Assert.True(strip.DesiredSize.Height > 0);
+                    Assert.Equal(pages.Count, strip.Children.Count);
+                }
             });
         }
 
@@ -529,19 +555,167 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void HeroHomeHealthScoreResolvesWithoutInventingMissingCards()
+        public void HomeImmutableHealthAndSecurityRowsUseOneTimeBindingsAndFrozenBrushes()
+        {
+            RunSta(() =>
+            {
+                var source = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Green);
+                var health = new HealthIssueRow("fixture", source);
+                Assert.True(health.DotColor.IsFrozen);
+                Assert.False(source.IsFrozen);
+                Assert.NotSame(source, health.DotColor);
+                Assert.Equal(source.Color, Assert.IsType<System.Windows.Media.SolidColorBrush>(health.DotColor).Color);
+                source.Color = System.Windows.Media.Colors.Red;
+                Assert.Equal(System.Windows.Media.Colors.Green, Assert.IsType<System.Windows.Media.SolidColorBrush>(health.DotColor).Color);
+                var security = new SecurityRowVm(new OptimizerWpf.Services.SecurityItem("fixture", "label",
+                    OptimizerWpf.Services.SecurityLevel.Good, "detail"));
+                Assert.True(security.Dot.IsFrozen);
+
+                var home = new HomeView();
+                foreach (var (name, keys) in new[]
+                {
+                    ("ListHealthIssues", new[] { "DotColor", "Title" }),
+                    ("ListSecurity", new[] { "Dot", "Label", "Detail" })
+                })
+                {
+                    var items = Assert.IsType<ItemsControl>(home.FindName(name));
+                    var template = items.ItemTemplate.LoadContent();
+                    // Security rows now use a decorative Border for spacing and contrast.
+                    // Keep the exact immutable binding checks on the content grid.
+                    var grid = name == "ListSecurity"
+                        ? Assert.IsType<Grid>(Assert.IsType<Border>(template).Child)
+                        : Assert.IsType<Grid>(template);
+                    var bindings = grid.Children.Cast<UIElement>().Select(child => child switch
+                    {
+                        System.Windows.Shapes.Ellipse ellipse => System.Windows.Data.BindingOperations.GetBinding(ellipse, System.Windows.Shapes.Shape.FillProperty),
+                        TextBlock text => System.Windows.Data.BindingOperations.GetBinding(text, TextBlock.TextProperty),
+                        _ => null
+                    }).Where(binding => binding != null).ToArray();
+                    Assert.Equal(keys.Length, bindings.Length);
+                    Assert.Equal(keys.OrderBy(x => x), bindings.Select(b => b!.Path.Path).OrderBy(x => x));
+                    Assert.All(bindings, b => Assert.Equal(System.Windows.Data.BindingMode.OneTime, b!.Mode));
+                }
+            });
+        }
+
+        [Fact]
+        public void HeroHomeHealthAndMonitoringResolveWithoutInventingMissingCards()
         {
             RunSta(() =>
             {
                 var home = new PcManagerHomeView();
                 Assert.Equal("TxtScore", MainWindow.FindSearchAnchor(home, "Home_HealthScore", visibleOnly: false)?.Name);
-                Assert.Null(MainWindow.FindSearchAnchor(home, "Home_PerfMonitoring", visibleOnly: false));
+                var monitoring = Assert.IsType<TextBlock>(MainWindow.FindSearchAnchor(home, "Home_PerfMonitoring", visibleOnly: false));
+                var binding = System.Windows.Data.BindingOperations.GetBinding(monitoring, TextBlock.TextProperty);
+                Assert.Equal("[Home_PerfMonitoring]", binding?.Path.Path);
                 var row = new SearchResultRow("", "Monitoring", "Home",
                     new MenuLeaf("", "Monitoring", new MenuAction("Home", null))) { SettingKey = "Home_PerfMonitoring" };
                 Assert.True(MainWindow.IsSearchRowAvailable(row, false));
-                Assert.False(MainWindow.IsSearchRowAvailable(row, true));
+                Assert.True(MainWindow.IsSearchRowAvailable(row, true));
                 Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = "Home_HealthScore" }, true));
+                foreach (var absent in new[] { "Home_Pinned", "Home_UpdatesTitle", "Home_SecurityTitle", "Home_DiskAnalysis", "Home_RecentActivity" })
+                {
+                    Assert.Null(MainWindow.FindSearchAnchor(home, absent, visibleOnly: false));
+                    Assert.False(MainWindow.IsSearchRowAvailable(row with { SettingKey = absent }, true));
+                    Assert.True(MainWindow.IsSearchRowAvailable(row with { SettingKey = absent }, false));
+                }
             });
         }
+
+        [Fact]
+        public void CompositeConstructionInstantiatesOnlyRequestedNestedCards()
+        {
+            RunSta(() =>
+            {
+                var repair = TabLayout.CreateView("Health", deferNestedCards: true);
+                var root = TabLayout.RootPanel(repair)!;
+                Assert.Equal(2, root.Children.OfType<DeferredSectionCard>().Count());
+                Assert.Empty(root.Children.OfType<RecoveryCards>());
+                Assert.Empty(root.Children.OfType<ReportsCard>());
+                Assert.True(TabLayout.ApplySections(repair, "Health", new HashSet<string> { "Repair" }));
+                Assert.Empty(root.Children.OfType<DeferredSectionCard>());
+                Assert.Empty(root.Children.OfType<RecoveryCards>());
+                Assert.Empty(root.Children.OfType<ReportsCard>());
+
+                var tools = TabLayout.CreateView("Health", deferNestedCards: true);
+                Assert.True(TabLayout.ApplySections(tools, "Health", new HashSet<string> { "Reports", "Backups" }));
+                var toolRoot = TabLayout.RootPanel(tools)!;
+                Assert.Single(toolRoot.Children.OfType<ReportsCard>());
+                var recovery = Assert.Single(toolRoot.Children.OfType<RecoveryCards>());
+                Assert.Equal(3, TabLayout.RootPanel(recovery)!.Children.Count);
+
+                var advanced = TabLayout.CreateView("Advanced", deferNestedCards: true);
+                Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
+                Assert.True(TabLayout.ApplySections(advanced, "Advanced", new HashSet<string> { "Benchmark" }));
+                var power = Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
+                Assert.Equal(2, TabLayout.RootPanel(power)!.Children.Count);
+                Assert.Empty(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
+            });
+        }
+
+        [Fact]
+        public void FullViewConstructionKeepsOriginalNestedControlsAndMalformedMarkerFailsClosed()
+        {
+            RunSta(() =>
+            {
+                var health = new HealthView();
+                var root = TabLayout.RootPanel(health)!;
+                Assert.Single(root.Children.OfType<RecoveryCards>());
+                Assert.Single(root.Children.OfType<ReportsCard>());
+                Assert.Empty(root.Children.OfType<DeferredSectionCard>());
+                var advanced = new AdvancedView();
+                Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
+
+                var bad = TabLayout.CreateView("Health", deferNestedCards: true);
+                var panel = TabLayout.RootPanel(bad)!;
+                panel.Children.OfType<DeferredSectionCard>().First().CardKey = "unexpected";
+                var original = panel.Children.Cast<UIElement>().ToArray();
+                Assert.False(TabLayout.ApplySections(bad, "Health", new HashSet<string> { "Repair" }));
+                Assert.Equal(original, panel.Children.Cast<UIElement>().ToArray());
+            });
+        }
+
+
+        [Fact]
+        public void TrayShellDefersHomeAndAllowsExplicitRouteBeforeShowing()
+        {
+            RunSta(() =>
+            {
+                var window = new MainWindow(deferInitialPage: true);
+                // The normal close handler hides to tray. This test owns the
+                // otherwise unshown window and must release its subscriptions.
+                window.Closing += (_, e) => e.Cancel = false;
+                try
+                {
+                    var host = Assert.IsType<ContentControl>(window.FindName("ContentHost"));
+                    Assert.Null(host.Content);
+                    window.SelectTab("System#1");
+                    var page = Assert.IsType<CompositeTabView>(host.Content);
+                    Assert.Equal("System", page.TabTag);
+                    Assert.Equal(1, page.CurrentPage);
+                }
+                finally { window.Close(); }
+            });
+        }
+
+        [Fact]
+        public void LargeBoundedListsReuseVirtualizedContainers()
+        {
+            RunSta(() =>
+            {
+                var apps = new BloatwareView();
+                var system = new SystemView();
+                foreach (var list in new[] {
+                    Assert.IsType<ListBox>(apps.FindName("ListAllFeatures")),
+                    Assert.IsType<ListBox>(apps.FindName("ListInstalledApps")),
+                    Assert.IsType<ListBox>(system.FindName("ListStorageResults")) })
+                {
+                    Assert.True(VirtualizingPanel.GetIsVirtualizing(list));
+                    Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(list));
+                    Assert.True(ScrollViewer.GetCanContentScroll(list));
+                }
+            });
+        }
+
     }
 }

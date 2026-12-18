@@ -100,6 +100,34 @@ namespace OptimizerWpf.Services
             return changed;
         });
 
+        // Compare and publish under the same store lock; a delayed response must
+        // not replace a more recent request's release metadata.
+        internal bool TrySetRawBatchIf(Func<Dictionary<string, string>, bool> predicate,
+            params (string Key, string? Value)[] values)
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    var data = Load();
+                    if (!predicate(data)) return false;
+                    foreach (var (key, value) in values)
+                    {
+                        if (value == null) data.Remove(key);
+                        else data[key] = value;
+                    }
+                    var json = JsonSerializer.Serialize(data);
+                    if (Encoding.UTF8.GetByteCount(json) > MaxBytes) return false;
+                    AppSettingsService.WriteIfChanged(_path, json, null);
+                    var actual = Load();
+                    foreach (var (key, value) in values)
+                        if (actual.TryGetValue(key, out var saved) ? saved != value : value != null) return false;
+                    return true;
+                }
+                catch { return false; }
+            }
+        }
+
         public void Forget(string key) => SetRaw(key, null);
     }
 }

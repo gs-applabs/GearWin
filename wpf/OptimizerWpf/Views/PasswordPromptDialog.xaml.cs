@@ -12,8 +12,6 @@ namespace OptimizerWpf.Views
 
         public string Value { get; private set; } = "";
 
-        // Pause after a rejected password. The dialog stays responsive (it repaints and moves) but accepts
-        // no input and cannot be closed to skip the pause.
         public Func<TimeSpan>? RejectionDelay { get; init; }
         private bool _waiting;
 
@@ -36,13 +34,18 @@ namespace OptimizerWpf.Views
             Loaded += (_, _) => Pwd1.Focus();
         }
 
-        private void Pwd_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) BtnOk_Click(sender, e); }
-        private void BtnCancel_Click(object sender, RoutedEventArgs e) { DialogResult = false; }
+        private void Pwd_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (!_waiting) BtnOk_Click(sender, e);
+        }
+        private void BtnCancel_Click(object sender, RoutedEventArgs e) { if (!_waiting) DialogResult = false; }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
-            if (_waiting) e.Cancel = true;
             base.OnClosing(e);
+            if (_waiting) e.Cancel = true;
         }
 
         private async void BtnOk_Click(object sender, RoutedEventArgs e)
@@ -52,7 +55,9 @@ namespace OptimizerWpf.Views
             var error = _validate(Pwd1.Password);
             if (error != null)
             {
-                Show(error); Pwd1.Clear(); Pwd2.Clear();
+                Show(error);
+                Pwd1.Clear();
+                Pwd2.Clear();
                 if (RejectionDelay?.Invoke() is { } delay && delay > TimeSpan.Zero)
                 {
                     var content = (UIElement)Content;

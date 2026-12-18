@@ -95,7 +95,7 @@ namespace OptimizerWpf
             bool attached = false;
             void UpdateAnimation()
             {
-                if (attached && AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled && control.IsLoaded && control.IsVisible &&
+                if (attached && AnimatedBackgrounds && VisualMotion.IsAllowed && control.IsLoaded && control.IsVisible &&
                     owner is { IsActive: true, WindowState: not WindowState.Minimized })
                     control.Resume();
                 else control.Pause();
@@ -111,10 +111,15 @@ namespace OptimizerWpf
                 if (flat) { control.Pause(); return; }
                 var overrideStyle = AppSettingsService.Current.AnimationStyleOverride;
                 var style = overrideStyle == "Theme" ? ThemeBackgroundStyles.For(CurrentPair.DisplayName) : overrideStyle;
-                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds && PerformanceProfileService.Current.AnimationsEnabled);
+                control.ApplyTheme(style, IsDarkMode, AnimatedBackgrounds && VisualMotion.IsAllowed);
                 UpdateAnimation();
             }
             void OnThemeChanged() => OnWindowThread(control, Apply);
+            void OnSystemMotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.ClientAreaAnimation) ||
+                    e.PropertyName == nameof(SystemParameters.HighContrast)) OnThemeChanged();
+            }
             void Bind()
             {
                 if (attached) return;
@@ -131,6 +136,7 @@ namespace OptimizerWpf
                 control.IsVisibleChanged += OnVisibility;
                 Changed += OnThemeChanged;
                 PerformanceProfileService.Changed += OnThemeChanged;
+                SystemParameters.StaticPropertyChanged += OnSystemMotionChanged;
                 Apply();
             }
             void Unbind()
@@ -139,6 +145,7 @@ namespace OptimizerWpf
                 attached = false;
                 Changed -= OnThemeChanged;
                 PerformanceProfileService.Changed -= OnThemeChanged;
+                SystemParameters.StaticPropertyChanged -= OnSystemMotionChanged;
                 control.IsVisibleChanged -= OnVisibility;
                 if (owner != null)
                 {
@@ -267,6 +274,28 @@ namespace OptimizerWpf
             Set("HoverSurfaceTextBrush", theme.Text, theme.BtnHover);
             Set("SelectedSurfaceTextBrush", theme.Text, theme.TabSelect);
             Set("AccentSurfaceTextBrush", Colors.White, theme.Accent);
+            Set("WarningCardTextBrush", Color.FromRgb(217, 119, 6), theme.CardBg);
+            Set("DangerCardTextBrush", Color.FromRgb(229, 57, 53), theme.CardBg);
+            Set("DangerButtonTextBrush", Color.FromRgb(229, 57, 53), theme.BtnDefault);
+        }
+
+        internal static void ApplySkinPresentationResources(ResourceDictionary res, ThemeColors theme, SkinInfo? skin)
+        {
+            var profile = SkinCatalog.Presentation(skin?.ThemeName);
+            res["GearWinCardPadding"] = new Thickness(profile.CardPadding);
+            res["GearWinButtonPadding"] = new Thickness(profile.ButtonX, profile.ButtonY, profile.ButtonX, profile.ButtonY);
+            res["GearWinTabPadding"] = new Thickness(profile.TabX, profile.TabY, profile.TabX, profile.TabY);
+            res["GearWinChipPadding"] = new Thickness(profile.ChipX, profile.ChipY, profile.ChipX, profile.ChipY);
+            res["GearWinMenuPadding"] = new Thickness(profile.MenuX, profile.MenuY, profile.MenuX, profile.MenuY);
+            res["GearWinMenuItemMargin"] = new Thickness(4, profile.MenuY, 4, profile.MenuY);
+            res["GearWinQuickGlyphSize"] = profile.GlyphSize;
+            // Keep the existing accent for plain themes. For skins, use the
+            // existing readable surface text algorithm on card backgrounds.
+            var color = skin == null ? theme.Accent : OpsisThemeBridge.ReadableText(
+                profile.NeutralGlyphs ? theme.Text : theme.Accent, theme.CardBg);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            res["GearWinHeaderGlyphBrush"] = brush;
         }
 
         private static void Apply()
@@ -289,6 +318,7 @@ namespace OptimizerWpf
             res["AppCornerRadius"] = new CornerRadius(skin?.CornerRadius ?? 8);
             res["AppButtonBorderThickness"] = new Thickness(skin?.ButtonBorder ?? 0);
             OpsisThemeBridge.Apply(res, theme, skin);
+            ApplySkinPresentationResources(res, theme, skin);
             res["AppButtonBorderBrush"] = res["OpsisBorderBrush"];
         }
     }

@@ -110,9 +110,21 @@ namespace OptimizerWpf.Services
             var otherBytes = Math.Max(0, totalUsedBytes - categorizedBytes);
             categories.Add(new DiskCategory("Other", otherBytes / 1_073_741_824.0, Array.Empty<string>()));
 
-            return new DiskAnalysisResult(Math.Round(totalUsedBytes / 1_073_741_824.0, 2), categories)
+            return new DiskAnalysisResult(totalUsedBytes / 1_073_741_824.0, categories)
                 { SkippedFolders = tally.Skipped };
         }
+
+        // A live volume can change during the read-only scan. Do not inflate
+        // small segments or silently pretend that an over-count reconciles.
+        internal static double PresentationTotal(DiskAnalysisResult result)
+        {
+            var observed = result.Categories.Where(c => double.IsFinite(c.SizeGb) && c.SizeGb > 0).Sum(c => c.SizeGb);
+            return Math.Max(double.IsFinite(result.TotalUsedGb) ? Math.Max(0, result.TotalUsedGb) : 0, observed);
+        }
+
+        internal static double CategoryPercent(double sizeGb, double denominator) =>
+            double.IsFinite(sizeGb) && double.IsFinite(denominator) && sizeGb > 0 && denominator > 0
+                ? Math.Clamp(sizeGb / denominator * 100, 0, 100) : 0;
 
         private static string? UserFolderOnDrive(string? folderPath, string driveRoot)
         {

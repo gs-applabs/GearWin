@@ -100,7 +100,37 @@ public class ServicingAndConsentTests
     public void HiddenFeatureChangesAskFirst()
     {
         var source = Source("Views/ViveToolWindow.xaml.cs");
-        Assert.Equal(2, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
+        // Three independent mutation paths, each must obtain consent before
+        // calling the actual service and must return on refusal.
+        foreach (var (handler, action) in new[]
+        {
+            ("private async void FeatureToggle_Click(", "RunOwnedMutationAsync(row.Feature.Ids, enable, activity)"),
+            ("private async System.Threading.Tasks.Task CustomToggleAsync(", "RunOwnedMutationAsync(new[] { id }, enable, activity)"),
+            ("private async void BtnRecoverPending_Click(", "ViveToolService.RecoverPendingAsync(reviewed)")
+        })
+        {
+            int start = source.IndexOf(handler, StringComparison.Ordinal);
+            Assert.True(start >= 0, handler);
+            int next = source.IndexOf("\n        private ", start + handler.Length, StringComparison.Ordinal);
+            var body = next < 0 ? source[start..] : source[start..next];
+            int ask = body.IndexOf("if (!ConfirmFeatureChange(", StringComparison.Ordinal);
+            int act = body.IndexOf(action, StringComparison.Ordinal);
+            Assert.True(ask >= 0 && act > ask, handler);
+            Assert.Contains("return;", body[ask..act]);
+        }
+        Assert.Equal(3, Regex.Matches(source, @"if \(!ConfirmFeatureChange\(").Count);
+        // Follow the shared helper all the way to the real mutation. No
+        // alternative direct caller can bypass the two consent-checked handlers.
+        const string helper = "private static async System.Threading.Tasks.Task<ViveMutationOutcome> RunOwnedMutationAsync(";
+        int helperStart = source.IndexOf(helper, StringComparison.Ordinal);
+        Assert.True(helperStart >= 0);
+        int helperEnd = source.IndexOf("\n        private ", helperStart + helper.Length, StringComparison.Ordinal);
+        Assert.True(helperEnd > helperStart);
+        var helperBody = source[helperStart..helperEnd];
+        Assert.Contains("await ViveToolService.ChangeWithResultAsync(ids, enable)", helperBody);
+        Assert.Equal(1, Regex.Matches(source, @"ViveToolService\.ChangeWithResultAsync\(").Count);
+        Assert.Equal(3, Regex.Matches(source, @"\bRunOwnedMutationAsync\(").Count);
+        Assert.Equal(1, Regex.Matches(source, @"ViveToolService\.RecoverPendingAsync\(").Count);
     }
 
     // E07: one-click cleanup and boost never change firewall, antivirus or DNS settings.

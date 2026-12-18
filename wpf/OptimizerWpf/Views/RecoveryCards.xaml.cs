@@ -84,6 +84,8 @@ namespace OptimizerWpf.Views
         {
             if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
+            BarImageBackupProgress.IsIndeterminate = true;
+            BarImageBackupProgress.Visibility = Visibility.Visible;
             int generation = _viewGeneration;
             try
             {
@@ -97,13 +99,16 @@ namespace OptimizerWpf.Views
                 if (!IsLoaded || generation != _viewGeneration) return;
                 ListBackupVersions.ItemsSource = null;
                 TxtBackupStatus.Text = LanguageService.T("Backup_Running");
-                using var scope = StatusService.BeginScope(LanguageService.T("Backup_Running"));
-                var (success, output) = await BackupService.StartSystemImageBackupAsync(target);
+                using var scope = StatusService.BeginKeyScope("Backup_Running");
+                BackupService.BackupOutcome result;
+                try { result = await BackupService.StartSystemImageBackupWithEvidenceAsync(target); }
+                catch (System.Exception ex) { scope.EndParts(UserError.StatusParts(ex)); throw; }
+                var output = result.Output;
+                scope.EndKey(result.StatusKey);
                 if (!IsLoaded || generation != _viewGeneration) return;
-                TxtBackupStatus.Text = LanguageService.T(success ? "Backup_Success" : "Backup_Failed");
+                TxtBackupStatus.Text = LanguageService.T(result.StatusKey);
                 // Even success must show the catalog and its verification limitations.
                 if (!string.IsNullOrWhiteSpace(output)) ListBackupVersions.ItemsSource = new[] { output };
-                scope.End(LanguageService.T("Ready"));
             }
             catch (System.Exception ex)
             {
@@ -113,18 +118,24 @@ namespace OptimizerWpf.Views
                     ListBackupVersions.ItemsSource = new[] { UserError.Text(ex) };
                 }
             }
-            finally { BackupControls.IsEnabled = true; }
+            finally { BackupControls.IsEnabled = true;
+                BarImageBackupProgress.IsIndeterminate = false;
+                BarImageBackupProgress.Visibility = Visibility.Collapsed; }
         }
 
         private async void BtnViewBackupVersions_Click(object sender, RoutedEventArgs e)
         {
             if (!BackupControls.IsEnabled || _driveRead || ListBackupTargetDrives.SelectedItem is not string targetDrive) return;
             BackupControls.IsEnabled = false;
+            BarImageBackupProgress.IsIndeterminate = true;
+            BarImageBackupProgress.Visibility = Visibility.Visible;
             TxtBackupStatus.Text = "";
             int generation = _viewGeneration;
+            using var activity = StatusService.BeginKeyScope("Backup_ViewVersionsButton");
             try
             {
                 var (success, output) = await BackupService.GetBackupVersionsAsync(targetDrive);
+                activity.EndKey(!success ? "Backup_Failed" : string.IsNullOrWhiteSpace(output) ? "Backup_NoVersionsFound" : "Recovery_BackupCatalogRead");
                 if (!IsLoaded || generation != _viewGeneration) return;
                 if (!success) TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
                 ListBackupVersions.ItemsSource = new[] { string.IsNullOrWhiteSpace(output)
@@ -132,6 +143,7 @@ namespace OptimizerWpf.Views
             }
             catch (System.Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded && generation == _viewGeneration)
                 {
                     TxtBackupStatus.Text = LanguageService.T("Backup_Failed");
@@ -141,6 +153,8 @@ namespace OptimizerWpf.Views
             finally
             {
                 BackupControls.IsEnabled = true;
+                BarImageBackupProgress.IsIndeterminate = false;
+                BarImageBackupProgress.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -165,20 +179,59 @@ namespace OptimizerWpf.Views
                 Filter = "ZIP (*.zip)|*.zip",
                 DefaultExt = ".zip", AddExtension = true, OverwritePrompt = true
             };
-            if (picker.ShowDialog() != true) return;
+            if (picker.ShowDialog() != true || !IsLoaded || _viewLifetime == null) return;
+            int generation = _viewGeneration;
+            var ct = _viewLifetime.Token;
+            using var busy = StatusService.BeginKeyScope("Recovery_ExportingKit");
             try
             {
                 button.IsEnabled = false;
-                using var busy = StatusService.BeginScope(LanguageService.T("Recovery_ExportingKit"));
                 string destination = picker.FileName;
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
-                    RecoveryKitExporter.Export(folder, destination)));
-                TxtBackupStatus.Text = "Offline recovery kit exported: " + picker.FileName +
-                    ". Boot Linux Live separately; read the included README for clone, partition image and experimental restore.";
+                    RecoveryKitExporter.Export(folder, destination, ct), ct), ct: ct);
+                busy.EndFormat("Recovery_KitExported", destination);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtBackupStatus.Text = string.Format(LanguageService.T("Recovery_KitExported"), destination);
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                busy.EndKey("Err_Cancelled");
             }
             catch (System.Exception ex)
             {
-                ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+                busy.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && generation == _viewGeneration)
+                    ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally { button.IsEnabled = true; }
+        }
+
+        private async void BtnInspectOfflineKit_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || !button.IsEnabled) return;
+            var picker = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP (*.zip)|*.zip", CheckFileExists = true };
+            if (picker.ShowDialog() != true || !IsLoaded || _viewLifetime == null) return;
+            var ct = _viewLifetime.Token;
+            var generation = _viewGeneration;
+            using var busy = StatusService.BeginKeyScope("Recovery_InspectKit");
+            button.IsEnabled = false;
+            try
+            {
+                var result = await System.Threading.Tasks.Task.Run(() =>
+                    RecoveryKitExporter.Inspect(Path.Combine(System.AppContext.BaseDirectory, "Recovery"), picker.FileName, ct), ct);
+                string key = result.AllMatchInstalled ? "Recovery_KitMatchesInstalled" : "Recovery_KitDiffersInstalled";
+                busy.EndKey(key);
+                if (IsLoaded && generation == _viewGeneration)
+                    TxtBackupStatus.Text = LanguageService.T(key) + "\n" +
+                        string.Join("\n", result.Entries.Select(row => row.Name + " · " + row.Bytes + " B · SHA256 " + row.Sha256 +
+                            " · " + LanguageService.T(row.MatchesInstalled ? "Recovery_KitEntryMatch" : "Recovery_KitEntryDifferent")));
+            }
+            catch (System.OperationCanceledException) when (ct.IsCancellationRequested) { busy.EndKey("Err_Cancelled"); }
+            catch (System.Exception ex)
+            {
+                busy.EndParts(UserError.StatusParts(ex));
+                if (IsLoaded && generation == _viewGeneration)
+                    ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally { button.IsEnabled = true; }
         }
@@ -187,17 +240,20 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button button) return;
             button.IsEnabled = false;
-            TxtBackupStatus.Text = "Checking WinRE (read-only)...";
+            TxtBackupStatus.Text = LanguageService.T("Recovery_WinReStatusTip");
+            using var activity = StatusService.BeginKeyScope("Recovery_WinReStatus");
             try
             {
                 var result = await RecoveryMetadataProbe.WinReAsync();
-                string output = result.Success ? result.Output : "WinRE status unavailable: " + result.Output;
+                activity.EndKey(result.Success ? "Recovery_WinReRead" : "Health_WinREStatusUnknown");
+                string output = result.Success ? result.Output : LanguageService.T("Health_WinREStatusUnknown") + " " + result.Output;
                 TxtBackupStatus.Text = output;
             }
             catch (System.Exception ex) when (ex is IOException or UnauthorizedAccessException
                                                   or System.ComponentModel.Win32Exception)
             {
-                TxtBackupStatus.Text = "Unable to check WinRE: " + UserError.Text(ex);
+                activity.EndParts(UserError.StatusParts(ex));
+                TxtBackupStatus.Text = LanguageService.T("Health_WinREStatusUnknown") + " " + UserError.Text(ex);
             }
             finally { button.IsEnabled = true; }
         }
@@ -209,32 +265,40 @@ namespace OptimizerWpf.Views
                     MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
-        private async System.Threading.Tasks.Task LoadRestorePointsAsync()
+        private async System.Threading.Tasks.Task LoadRestorePointsAsync(bool userInitiated = false)
         {
             if (!IsLoaded || _viewLifetime == null) return;
             if (_restoreMutation) { _restoreReadPending = true; return; }
             if (_restoreRead) { _restoreReadPending = true; return; }
             _restoreRead = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             int generation = _viewGeneration;
             var ct = _viewLifetime.Token;
             TxtRestorePointsStatus.Text = LanguageService.T("Sys_LoadingEllipsis");
             _restorePoints.Clear();
+            using var activity = userInitiated ? StatusService.BeginKeyScope("Sys_LoadingEllipsis") : null;
             try
             {
                 var points = await GearWinCore.RunAsync(CoreWork.Diagnostics, () => SystemService.ListRestorePointsAsync(ct), ct: ct);
-                if (ct.IsCancellationRequested || !IsLoaded || generation != _viewGeneration) return;
+                if (ct.IsCancellationRequested) { activity?.EndKey("Err_Cancelled"); return; }
+                activity?.EndParts(new[] { StatusService.Part.Literal(points.Count.ToString()), StatusService.Part.Key("Sys_RestorePointsSuffix") });
+                if (!IsLoaded || generation != _viewGeneration) return;
                 _restorePoints.Clear();
                 foreach (var point in points) _restorePoints.Add(point);
                 TxtRestorePointsStatus.Text = $"{_restorePoints.Count}{LanguageService.T("Sys_RestorePointsSuffix")}";
             }
             catch (System.Exception ex)
             {
+                activity?.EndParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
                 if (IsLoaded && generation == _viewGeneration)
                     TxtRestorePointsStatus.Text = LanguageService.T("Opt_ScanFailed") + UserError.Text(ex);
             }
             finally
             {
                 _restoreRead = false;
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
                 if (_restoreReadPending)
                 {
                     _restoreReadPending = false;
@@ -243,14 +307,16 @@ namespace OptimizerWpf.Views
             }
         }
 
-        private async void BtnRefreshRestorePoints_Click(object sender, RoutedEventArgs e) => await LoadRestorePointsAsync();
+        private async void BtnRefreshRestorePoints_Click(object sender, RoutedEventArgs e) => await LoadRestorePointsAsync(userInitiated: true);
 
         private async void BtnCreateRestorePoint_Click(object sender, RoutedEventArgs e)
         {
             if (_restoreMutation || _restoreRead) return;
             _restoreMutation = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             bool ok = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_CreatingRestorePoint"));
+            using var busy = StatusService.BeginKeyScope("Sys_CreatingRestorePoint");
             try
             {
                 ok = await GearWinCore.RunAsync(CoreWork.Repair, RestoreGuardService.CreateVerifiedPointAsync);
@@ -259,7 +325,9 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
-                busy.End(LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed"));
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
+                busy.EndKey(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
                 TxtRestorePointsStatus.Text = LanguageService.T(ok ? "Sys_RestorePointCreated" : "Sys_RestorePointFailed");
             }
             if (ok || _restoreReadPending)
@@ -279,8 +347,10 @@ namespace OptimizerWpf.Views
             if (ThemedMessageBox.Show($"{LanguageService.T("Sys_RestoreConfirmPrefix")}{point.Description}{LanguageService.T("Sys_RestoreConfirmSuffix")}",
                     LanguageService.T("Sys_RestoreWarningTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             _restoreMutation = true;
+            BarRestoreProgress.IsIndeterminate = true;
+            BarRestoreProgress.Visibility = Visibility.Visible;
             bool ok = false;
-            using var busy = StatusService.BeginScope(LanguageService.T("Sys_RestoringSystem"));
+            using var busy = StatusService.BeginKeyScope("Sys_RestoringSystem");
             try
             {
                 ok = await GearWinCore.RunAsync(CoreWork.Repair, async () =>
@@ -294,7 +364,10 @@ namespace OptimizerWpf.Views
             finally
             {
                 _restoreMutation = false;
-                busy.End(LanguageService.T(ok ? "Ready" : "Sys_RestoreFailed"));
+                BarRestoreProgress.IsIndeterminate = false;
+                BarRestoreProgress.Visibility = Visibility.Collapsed;
+                busy.EndKey(ok ? "Recovery_RestoreRequested" : "Sys_RestoreFailed");
+                if (ok && IsLoaded) TxtRestorePointsStatus.Text = LanguageService.T("Recovery_RestoreRequested");
             }
             if (!ok)
             {
@@ -372,8 +445,11 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Xfer_CheckingFolders");
             try
             {
                 var from = TxtTransferFrom.Text;
@@ -381,18 +457,21 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = LanguageService.T("Xfer_CheckingFolders");
                 var result = await TransferPreflight.InspectAsync(from, to, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Ready ? "Xfer_PreflightPassed" : "Xfer_PreflightBlocked"),
                     result.FileCount, result.ByteCount, result.SkippedLinks, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
+            { activity.EndKey("Xfer_PreflightCanceled");
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_PreflightCanceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
             }
@@ -417,25 +496,31 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _transferCopyActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Xfer_Copying");
             try
             {
                 TxtTransferStatus.Text = LanguageService.T("Xfer_Copying");
                 var result = await TransferPreflight.CopyAsync(TxtTransferFrom.Text, TxtTransferTo.Text, cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (!IsLoaded || generation != _viewGeneration) return;
                 TxtTransferStatus.Text = string.Format(LanguageService.T(result.Complete ? "Xfer_Completed" : "Xfer_Incomplete"),
                     result.CopiedFiles, result.CopiedBytes, result.OutputDirectory, OptimizerWpf.Services.MigrationMessage.Text(result.Message));
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
+            { activity.EndKey("Xfer_Canceled");
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Xfer_Canceled");
             }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _transferCopyActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -465,22 +550,28 @@ namespace OptimizerWpf.Views
             int generation = _viewGeneration;
             using var cancel = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_viewLifetime.Token);
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _profileBundleActive = true;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("Bundle_Creating");
             try
             {
                 TxtTransferStatus.Text = LanguageService.T("Bundle_Creating");
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.ProfileBundle.CopySelectedFolders(sources.FolderNames, target.FolderName, cancel.Token), cancel.Token), ct: cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
-            catch (System.Exception ex) { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _profileBundleActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -514,11 +605,14 @@ namespace OptimizerWpf.Views
             if (!IsLoaded || _transferCheck != null) return;
             using var cancel = new System.Threading.CancellationTokenSource();
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _profileVerifyActive = !stage;
             _profileStageActive = stage;
             int generation = _viewGeneration;
             BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = false;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope(stage ? "TransferUi_Staging" : "TransferUi_Verifying");
             try
             {
                 TxtTransferStatus.Text = TransferLocalization.T(stage ? TransferText.Staging : TransferText.Verifying);
@@ -526,6 +620,7 @@ namespace OptimizerWpf.Views
                 {
                     var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileBundle.StageVerifiedBundle(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
+                    activity.EndParts(MigrationMessage.StatusParts(result.Message));
                     if (IsLoaded && generation == _viewGeneration)
                         TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputDirectory;
                 }
@@ -533,17 +628,20 @@ namespace OptimizerWpf.Views
                 {
                     var result = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileIntegrity.Verify(source, cancel.Token), cancel.Token), ct: cancel.Token);
+                    activity.EndParts(MigrationMessage.StatusParts(result.Message));
                     if (IsLoaded && generation == _viewGeneration)
                         TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + $" ({result.Files:N0} / {result.Bytes:N0} bytes)";
                 }
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 _profileVerifyActive = _profileStageActive = false;
                 BtnChooseFrom.IsEnabled = BtnChooseTo.IsEnabled = true;
                 TranslateTransferUi();
@@ -569,33 +667,51 @@ namespace OptimizerWpf.Views
             string relative = Path.GetRelativePath(bundle.FolderName, settings.FileName).Replace(Path.DirectorySeparatorChar, '/');
             using var cancel = new System.Threading.CancellationTokenSource();
             _transferCheck = cancel;
+            BarTransferActivity.IsIndeterminate = true;
+            BarTransferActivity.Visibility = Visibility.Visible;
             _editorImportActive = true;
             int generation = _viewGeneration;
             TranslateTransferUi();
+            using var activity = StatusService.BeginKeyScope("TransferUi_EditorImport");
             try
             {
                 var preview = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, ct: cancel.Token, mergeExisting: true), cancel.Token), ct: cancel.Token);
-                if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested) return;
+                if (!IsLoaded || generation != _viewGeneration || cancel.IsCancellationRequested)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 TxtTransferStatus.Text = OptimizerWpf.Services.MigrationMessage.Text(preview.Message);
-                if (!preview.Complete) return;
+                if (!preview.Complete)
+                {
+                    activity.EndParts(MigrationMessage.StatusParts(preview.Message));
+                    return;
+                }
                 var message = (preview.Merges ? LanguageService.T("Editor_MergeConfirm") : TransferLocalization.T(TransferText.ConfirmEditorImport))
                     + $"\n\n{preview.Imported} / {preview.Skipped} (import / skip)\n{preview.OutputPath}";
-                if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (ThemedMessageBox.Show(message, "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 cancel.Token.ThrowIfCancellationRequested();
                 var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Import(bundle.FolderName, relative, editor, previewOnly: false, ct: cancel.Token, expectedPreviewSha256: preview.PreviewSha256, mergeExisting: preview.Merges), cancel.Token), ct: cancel.Token);
+                activity.EndParts(MigrationMessage.StatusParts(result.Message));
                 if (IsLoaded && generation == _viewGeneration)
                     TxtTransferStatus.Text = (result.Complete ? "✓ " : "⚠ ") + OptimizerWpf.Services.MigrationMessage.Text(result.Message) + " " + result.OutputPath;
             }
             catch (System.OperationCanceledException) when (cancel.IsCancellationRequested)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = LanguageService.T("Cancel"); }
             catch (System.Exception ex)
-            { if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
+            { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded && generation == _viewGeneration) TxtTransferStatus.Text = UserError.Text(ex); }
             finally
             {
                 _editorImportActive = false;
                 _transferCheck = null;
+                BarTransferActivity.IsIndeterminate = false;
+                BarTransferActivity.Visibility = Visibility.Collapsed;
                 TranslateTransferUi();
             }
         }
@@ -605,13 +721,15 @@ namespace OptimizerWpf.Views
             if (_transferCheck != null || ComboEditorImport.SelectedItem is not ComboBoxItem { Tag: string editor }) return;
             if (ThemedMessageBox.Show(LanguageService.T("Editor_RestoreConfirm"), "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             BtnEditorRestore.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Editor_RestoreButton");
             try
             {
                 var status = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     GearWin.Migration.EditorPreferences.Restore(editor)));
+                activity.EndKey("Editor_Restore" + status);
                 if (IsLoaded) TxtTransferStatus.Text = LanguageService.T("Editor_Restore" + status);
             }
-            catch (System.Exception ex) { if (IsLoaded) TxtTransferStatus.Text = UserError.Text(ex); }
+            catch (System.Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtTransferStatus.Text = UserError.Text(ex); }
             finally { BtnEditorRestore.IsEnabled = true; }
         }
 
@@ -666,6 +784,7 @@ namespace OptimizerWpf.Views
             if (picker.ShowDialog() != true) return;
 
             BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Apps_Reading");
             try
             {
                 TxtAppsExportStatus.Text = LanguageService.T("Apps_Reading");
@@ -707,10 +826,12 @@ namespace OptimizerWpf.Views
                 string json = GearWin.Migration.MigrationDocuments.SerializeFile(inventory);
                 await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                     AppSettingsService.WriteIfChanged(Path.GetFullPath(picker.FileName), json, null)));
+                activity.EndFormat("Apps_Exported", inventory.Applications.Count.ToString(), inventory.Warnings.Count.ToString(), picker.FileName);
                 TxtAppsExportStatus.Text = string.Format(LanguageService.T("Apps_Exported"), inventory.Applications.Count, inventory.Warnings.Count, picker.FileName);
             }
             catch (System.Exception ex)
             {
+                activity.EndParts(UserError.StatusParts(ex));
                 TxtAppsExportStatus.Text = UserError.Text(ex);
             }
             finally { BtnAppsExport.IsEnabled = BtnAppsExportPortable.IsEnabled = BtnAppsExportFolder.IsEnabled = true; }

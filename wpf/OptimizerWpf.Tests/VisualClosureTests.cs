@@ -1,0 +1,234 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using OptimizerWpf.Views;
+using OptimizerWpf.Services;
+
+namespace OptimizerWpf.Tests;
+
+public class VisualClosureTests
+{
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        return Path.Combine(dir!.FullName, "OptimizerWpf");
+    }
+
+    [Theory]
+    [InlineData("HomeView.xaml")]
+    [InlineData("PcManagerHomeView.xaml")]
+    [InlineData("HealthView.xaml")]
+    [InlineData("HealthCheckWindow.xaml")]
+    [InlineData("RecoveryCards.xaml")]
+    [InlineData("ReportsCard.xaml")]
+    [InlineData("SystemView.xaml")]
+    [InlineData("PowerToolsCards.xaml")]
+    [InlineData("OptimizationView.xaml")]
+    [InlineData("BloatwareView.xaml")]
+    [InlineData("GamesMediaView.xaml")]
+    [InlineData("AppearanceSettingsWindow.xaml")]
+    public void ExistingProgressBarsHaveSkinAwareTrackAndCrispLayout(string file)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", file));
+        var bars = doc.Descendants().Where(x => x.Name.LocalName == "ProgressBar").ToArray();
+        Assert.NotEmpty(bars);
+        foreach (var bar in bars)
+        {
+            Assert.Equal("{DynamicResource CardBorderBrush}", (string?)bar.Attribute("Background"));
+            Assert.False(string.IsNullOrEmpty((string?)bar.Attribute("Foreground")));
+            Assert.Equal("True", (string?)bar.Attribute("SnapsToDevicePixels"));
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true, false, true)]
+    [InlineData(false, true, true, true, true, false, false)]
+    [InlineData(true, false, true, true, true, false, false)]
+    [InlineData(true, true, false, true, true, false, false)]
+    [InlineData(true, true, true, false, true, false, false)]
+    [InlineData(true, true, true, true, false, false, false)]
+    [InlineData(true, true, true, true, true, true, false)]
+    public void IconFeedbackRespectsVisibilityAccessibilityAndMotionPolicy(bool active, bool loaded, bool visible,
+        bool enabled, bool motion, bool highContrast, bool expected) =>
+        Assert.Equal(expected, HeaderGlyphIcon.ShouldPulse(active, loaded, visible, enabled, motion, highContrast));
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    public void SharedMotionPolicyRespectsHighContrastAndSystemSettings(
+        bool systemAnimation, bool profileAnimation, bool highContrast, bool expected) =>
+        Assert.Equal(expected, VisualMotion.Allows(systemAnimation, profileAnimation, highContrast));
+
+    [Theory]
+    [InlineData(320, 1)]
+    [InlineData(419, 1)]
+    [InlineData(420, 2)]
+    [InlineData(839, 2)]
+    [InlineData(840, 4)]
+    [InlineData(3840, 4)]
+    public void HardwareCardsChooseReadableResponsiveColumns(double width, int expected) =>
+        Assert.Equal(expected, HomeView.HardwareColumnsFor(width));
+
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(899, true)]
+    [InlineData(900, false)]
+    [InlineData(1600, false)]
+    public void HealthHeadersKeepActionsBelowLongLabelsAtCompactWidths(double width, bool expected) =>
+        Assert.Equal(expected, HealthCheckWindow.CompactHeaderFor(width));
+
+    [Fact]
+    public void HardwareCardSizingPacksWideCardsWithoutOverlapOrExtraRows()
+    {
+        foreach (int columns in new[] { 1, 2, 4 })
+        for (int mask = 0; mask < 16; mask++)
+        {
+            var keys = new[] { "cpu", "gpu", "ram", "disk" };
+            var wide = keys.Where((key, index) => (mask & (1 << index)) != 0).ToArray();
+            var plan = HomeView.PlanHardwareCards(columns, wide);
+            var occupied = new System.Collections.Generic.HashSet<(int, int)>();
+            Assert.Equal(4, plan.Count);
+            foreach (var position in plan)
+            {
+                Assert.InRange(position.Row, 0, 3);
+                Assert.InRange(position.Column + position.Span, 1, columns);
+                for (int column = position.Column; column < position.Column + position.Span; column++)
+                    Assert.True(occupied.Add((position.Row, column)));
+            }
+        }
+        Assert.Equal(new[] { "cpu", "disk" }, HomeView.NormalizeWideCards(new[] { "disk", "unknown", "cpu", "cpu" }));
+    }
+
+    [Fact]
+    public void HardwareLayoutRetainsUserOrderAndAlwaysLeavesOneVisibleCard()
+    {
+        Assert.Equal(new[] { "disk", "gpu", "cpu", "ram" },
+            HomeView.NormalizeHardwareOrder(new[] { "disk", "unknown", "gpu", "disk" }));
+        Assert.Equal(3, HomeView.NormalizeHardwareHidden(new[] { "cpu", "gpu", "ram", "disk" }).Count);
+        var plan = HomeView.PlanHardwareCards(2, new[] { "disk" },
+            new[] { "disk", "ram", "cpu", "gpu" }, new[] { "gpu" });
+        Assert.Equal(new[] { "disk", "ram", "cpu" }, plan.Select(item => item.Key));
+        Assert.Equal((0, 0, 2), (plan[0].Row, plan[0].Column, plan[0].Span));
+        Assert.Equal((1, 0, 1), (plan[1].Row, plan[1].Column, plan[1].Span));
+        Assert.Equal((1, 1, 1), (plan[2].Row, plan[2].Column, plan[2].Span));
+        var settings = new AppSettings();
+        settings.HardwareWideCards["Windows 11 Settings"] = new() { "disk" };
+        settings.HardwareCardOrder["Windows 11 Settings"] = new() { "disk", "ram" };
+        settings.HardwareHiddenCards["Windows 11 Settings"] = new() { "gpu" };
+        var restored = AppSettingsService.ParseSettings(System.Text.Json.JsonSerializer.Serialize(settings));
+        Assert.Equal(new[] { "disk" }, restored.HardwareWideCards["Windows 11 Settings"]);
+        Assert.Equal(new[] { "disk", "ram" }, restored.HardwareCardOrder["Windows 11 Settings"]);
+        Assert.Equal(new[] { "gpu" }, restored.HardwareHiddenCards["Windows 11 Settings"]);
+        Assert.False(restored.HardwareWideCards.ContainsKey("Windows Classic"));
+    }
+
+    [Theory]
+    [InlineData("HomeView.xaml", false)]
+    [InlineData("PcManagerHomeView.xaml", true)]
+    public void HardwareGridDeclaresAllResponsiveRowsAndColumns(string fileName, bool hero)
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", fileName));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var grid = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "HardwareCardsGrid"));
+        Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count());
+        Assert.Equal(7, grid.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Count());
+        var expected = hero ? new[] { "CardCpu", "CardGpu", "CardRam", "CardDisk" }
+            : new[] { "CardCpu", "CardRam", "CardDisk", "CardGpu" };
+        Assert.Equal(expected, grid.Elements().Where(e => e.Name.LocalName == "Border").Select(e => (string?)e.Attribute(x + "Name")).ToArray());
+        Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "BtnHardwareLayout"));
+        Assert.Null(grid.Attribute("SizeChanged")); // one shared controller owns reflow
+        var code = File.ReadAllText(Path.Combine(Root(), "Views", fileName + ".cs"));
+        Assert.Contains("new HardwareDashboardLayout(HardwareCardsGrid, BtnHardwareLayout)", code);
+    }
+
+    [Fact]
+    public void UpdateCardsUseWrappingActionsAndPaletteContrast()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "OptimizationView.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var app = Assert.Single(doc.Descendants().Where(e => e.Name.LocalName == "DataTemplate" &&
+            ((string?)e.Attribute("DataType"))?.Contains("WingetUpdateRow", StringComparison.Ordinal) == true));
+        var wrap = Assert.Single(app.Descendants().Where(e => e.Name.LocalName == "WrapPanel"));
+        Assert.Equal("1", (string?)wrap.Attribute("Grid.Row"));
+        Assert.Equal(3, wrap.Elements().Count(e => e.Name.LocalName == "Button"));
+        Assert.Contains(wrap.Elements(), e => (string?)e.Attribute("Style") == "{StaticResource DangerButtonStyle}");
+        Assert.All(doc.Descendants().Where(e => (string?)e.Attribute("Text") == "{Binding SourceBadge}"),
+            e => Assert.Equal("{DynamicResource AccentSurfaceTextBrush}", (string?)e.Attribute("Foreground")));
+    }
+
+    [Theory]
+    [InlineData(25L, 100d, 0.25)]
+    [InlineData(1L, 1000d, 0.001)]
+    [InlineData(0L, 100d, 0)]
+    [InlineData(-1L, 100d, 0)]
+    [InlineData(101L, 100d, 0)]
+    [InlineData(1L, 0d, 0)]
+    public void StorageMapUsesExactDisplayedByteShares(long bytes, double total, double expected) =>
+        Assert.Equal(expected, DiskDrilldownWindow.DisplayedShare(bytes, total), 9);
+
+    [Fact]
+    public void StorageMapTextRemainsReadableAcrossAllThemeVariants()
+    {
+        foreach (var pair in ThemeCatalog.AllIncludingSkins)
+        foreach (bool dark in new[] { false, true })
+        {
+            var palette = pair.Get(dark);
+            for (int i = 0; i < 4; i++)
+            {
+                var fill = DiskDrilldownWindow.MapFill(palette.CardBg, palette.Accent, i);
+                var foreground = OpsisThemeBridge.ReadableText(palette.Text, fill);
+                Assert.Equal(255, fill.A);
+                Assert.True(OpsisThemeBridge.ContrastRatio(foreground, fill) >= 4.5,
+                    pair.DisplayName + "/" + dark + "/" + i);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, true, false, false, true, false, true)]
+    [InlineData(false, true, true, false, false, true, false, false)]
+    [InlineData(true, false, true, false, false, true, false, false)]
+    [InlineData(true, true, false, false, false, true, false, false)]
+    [InlineData(true, true, true, true, false, true, false, false)]
+    [InlineData(true, true, true, false, true, true, false, false)]
+    [InlineData(true, true, true, false, false, false, false, false)]
+    [InlineData(true, true, true, false, false, true, true, false)]
+    public void SignatureGlassNativeAdmissionRequiresAnIndependentCompatibleSurface(
+        bool enabled, bool windows11, bool x64, bool layered, bool highContrast,
+        bool active, bool lowTier, bool expected) =>
+        Assert.Equal(expected, SignatureGlassSurface.NativeAllowed(enabled, windows11, x64, layered,
+            highContrast, active, lowTier));
+
+    [Fact]
+    public void SignatureGlassIsOptInAndHasItsOwnShellRow()
+    {
+        Assert.False(new AppSettings().SignatureGlassEnabled);
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var doc = XDocument.Load(Path.Combine(Root(), "MainWindow.xaml"));
+        var glass = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "SignatureGlassAccent"));
+        var content = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "ContentRow"));
+        Assert.Equal("Collapsed", (string?)glass.Attribute("Visibility"));
+        Assert.NotEqual((string?)content.Attribute("Grid.Row"), (string?)glass.Attribute("Grid.Row"));
+        Assert.Equal(glass.Parent, content.Parent);
+        var appearance = XDocument.Load(Path.Combine(Root(), "Views", "AppearanceSettingsWindow.xaml"));
+        Assert.Single(appearance.Descendants().Where(e => (string?)e.Attribute(x + "Name") == "ChkSignatureGlass"));
+    }
+
+    [Fact]
+    public void SharedSurfacesUseThemeTokensInsteadOfHardcodedRadius()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Themes", "Styles.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        foreach (var key in new[] { "GearWinSectionGlyphStyle", "GearWinInsetPanelStyle" })
+        {
+            var style = Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Key") == key));
+            Assert.Contains(style.Elements(), e => (string?)e.Attribute("Property") == "CornerRadius" &&
+                (string?)e.Attribute("Value") == "{DynamicResource AppCornerRadius}");
+        }
+    }
+}
