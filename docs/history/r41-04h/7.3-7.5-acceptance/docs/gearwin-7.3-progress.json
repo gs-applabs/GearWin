@@ -1,0 +1,2097 @@
+{
+  "schema": 1,
+  "date": "2026-12-14",
+  "sourceCandidate": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
+  "lastTestedBaseline": "7751deb08bc5a55a8a99f415ea9203d5fddccd82",
+  "method": "56 equal bounded criteria; 43 implemented and verified (76.79%), 13 open. Exact frozen automated native/release/VM gate GW73-07-07 closed after full acceptance 9/9 and recovery VM 4/4; exact security retry success. Separate responsiveness PASS12 1f556b97 unmerged; PASS13 checked active CI and evidence, no new criterion closed. No final release/publication, physical hardware or shared production WPF credit. FINAL VISUAL ACCEPTANCE (2026-12-11): PASS03 48708272731 success; PASS04 efee075 focused job 149731247706 success (2163 desktop,117 migration,1 icon), recovery queued. Exact PNG SHA256/alpha/dimensions and 5 mask bounds passed. Native 48709735409 Windows2025 job 149729720239 failed semantic action glyph audit in all 50 palette variants; secondary click-through success. 1100 contrast checks, 921 ordinary/compact screenshots plus 15 board raster captures, zero distinct binding errors; 12 board cycles 889ms/312ms process CPU/+53673984 private bytes/0 handles. No reported photo/fallback/lifecycle assertion failure; not isolated GPU/RAM budget or visual approval. Windows2022 job 149729720804 UI sweep step failed, remaining step active; exact logs not yet available. PASS05 4fa1673 CIs 48711701008/031 not complete. Latest parallel PASS19 bf388927 has style-level foreground fallback, explicit ContentPresenter forwarding and weak-only photo reuse, plus SOS diagnostic fixes; source reviewed, exact CIs 48712185192/146 pending. Tree comparison with PASS05 shows 13 differing files (workflow/docs/diagnostics and corrected visual files), all other blobs identical. Use existing PASS19 exact candidate as combined validation lane, avoid redundant CI/ref moves. No promotion or new criterion credit. Physical multi-monitor/GPU, isolated resource budgets and native glyph acceptance remain open. HOME hardware artwork acceptance 2026-12-11: exact test commit ad166fe4fa2cbe1814fbcbf50d19d8694b0f74f8, CI 48734199077 SUCCESS, Windows 2022 and 2025 each 4/4 tests, 6 embedded PNGs (87615 bytes), 50 palette backgrounds and 54 native raster sheets per runner. Reviewed all 50 96-DPI compositions in Windows 2025 artifact 16494924457; no obvious opaque rectangular background or clipping in these contact sheets. Assets identical to the already-integrated Performance PASS25 f14077a992fd9ff83886e64d0a31d1e8d9a38c1e. Combined focused/root/recovery 48733915893 SUCCESS; combined native/resource 48733915847 active at observation. Close artwork-specific source/resource/palette raster verification, not whole live HomeView, physical monitor/GPU, isolated RAM or final release gate. Historical 43/56 unchanged; no duplicate criterion credit. FUNCTIONAL PASS02: exact updater CI successful, new installer CI active; 43/56 unchanged, no duplicate criterion credit. FUNCTIONAL PASS03: installer scoped acceptance verified, group recovery source staged; 43/56 unchanged. FUNCTIONAL PASS04: PASS03 exact CI SUCCESS; two opt-in native registry cases staged and running 48753434553. Latest SU PASS04 a38be9ea inspected: 13 changed paths since bab81822, overlap only roadmap/docs with Functional candidate. Its active development changes remain independent until exact acceptance; do not restart either lane. 43/56 unchanged. FINAL FUNCTIONAL ACCEPTANCE: four planned functional passes scoped CI successful; integration source staged at cc33aaf9cb8eedd3410eafd2020ead44f18c2787 combining exact Functional PASS04 and Smart Update PASS05 ed492534. Compared complete Git trees, no unexplained blob differences, only roadmap/docs and fixture workflow reconciliation. Smart Update PASS04 actual layout test failure in 12 languages already addressed by parallel PASS05; 48755139642 in_progress/pending; 48755139663 in_progress/pending; 48753653403 in_progress/pending. Combined candidate untested; no production promotion or duplicated active CI. Historical 43/56 unchanged. ROADMAP CLOSURE PASS01: source patch 8f58613d, reconciled with Smart Update fb091dcf into d294ed9a, no overlapping product changes; exact CI 48768992138 queued. Historical 43/56 unchanged, target 45/56 not yet reached. 2026-12-13 GW73-R2-UX: owner-approved scope expansion. Original 43/56 unchanged; latest closure focused CI 48768992138 success, not full audit/recovery. Expanded total 43/98 (43.88%), 42 new open criteria; see expandedRoadmap and ROADMAP.md.",
+  "totals": {
+    "implemented": 43,
+    "verified": 43,
+    "total": 56,
+    "fullyAcceptedPackages": 0
+  },
+  "packages": [
+    {
+      "id": "GW73-01",
+      "title": "UI/navigation",
+      "implemented": 7,
+      "verified": 7,
+      "total": 8
+    },
+    {
+      "id": "GW73-02",
+      "title": "StatusService/UI",
+      "implemented": 7,
+      "verified": 7,
+      "total": 8
+    },
+    {
+      "id": "GW73-03",
+      "title": "Hardware health",
+      "implemented": 6,
+      "verified": 6,
+      "total": 8
+    },
+    {
+      "id": "GW73-04",
+      "title": "ViVeTool",
+      "implemented": 6,
+      "verified": 6,
+      "total": 8
+    },
+    {
+      "id": "GW73-05",
+      "title": "Reliability/security",
+      "implemented": 6,
+      "verified": 6,
+      "total": 8
+    },
+    {
+      "id": "GW73-06",
+      "title": "Common integrations",
+      "implemented": 5,
+      "verified": 5,
+      "total": 8
+    },
+    {
+      "id": "GW73-07",
+      "title": "Packaging/release",
+      "implemented": 6,
+      "verified": 6,
+      "total": 8
+    }
+  ],
+  "items": [
+    {
+      "id": "GW73-01-01",
+      "package": "GW73-01",
+      "task": "Responsive composite tabs and scroll active tab",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused 48485570466; TabLayout regression"
+    },
+    {
+      "id": "GW73-01-02",
+      "package": "GW73-01",
+      "task": "Adaptive horizontal shortcut strip and sidebar",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; accessibility and compact layout fixtures"
+    },
+    {
+      "id": "GW73-01-03",
+      "package": "GW73-01",
+      "task": "All 25 theme pairs, both palettes, retained menu modes",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). All 25 theme pairs, both palettes, four menu/position configurations."
+    },
+    {
+      "id": "GW73-01-04",
+      "package": "GW73-01",
+      "task": "Keyboard and accessible control names",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + both click-through jobs passed"
+    },
+    {
+      "id": "GW73-01-05",
+      "package": "GW73-01",
+      "task": "RTL and all 14 language page navigation",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). All 14 languages exercised."
+    },
+    {
+      "id": "GW73-01-06",
+      "package": "GW73-01",
+      "task": "Per-layout persistence and focus restoration",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "PASS22 exact native 48507808906 Windows2022 succeeded; Windows2025 had zero functional failures including expanded actual sidebar left/right/horizontal focus, editor focus retention, isolated disk roundtrips; only unrelated Greek history failed. PASS24 exact QA 48509481823 Windows2025 native passed all these tests with zero functional/binding/language failures. Certified bounded navigation criterion."
+    },
+    {
+      "id": "GW73-01-07",
+      "package": "GW73-01",
+      "task": "Complete native screenshot, contrast and compact matrix",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "PASS 19 exact native 48503979159 SUCCESS both Windows runners: each 364 pages, 221 page screenshots, 800 status layout and contrast cases, 50 compact theme screenshots, zero binding/functional/Greek spill errors. Broader all-control contrast and compact coverage remain open. PASS29 expands native sweep to all compact page routes in all 50 palette/skin modes (650 expected page screenshots), plus 300 semantic surface contrast checks, preserving original 800-case status matrix; new native results required. This is not manual physical DPI or universal arbitrary brush contrast acceptance. PASS30 verifies exact PASS29 6a72ae3e native CI 48521419200: both Windows2022/2025 jobs succeeded; each 650 compact page captures, 50 compact theme captures, 300 semantic surface checks, 800 status contrast cases, 221 regular screenshots; zero binding and Greek spill, passing functional assertions. Bounded automated native matrix accepted; physical multi-monitor/DPI and arbitrary per-control brush coverage are not claimed."
+    },
+    {
+      "id": "GW73-01-08",
+      "package": "GW73-01",
+      "task": "Physical multi-monitor and DPI acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No physical evidence\nLatest parallel evidence: No physical evidence\nNative glyph matrix failed; physical DPI not established. Corrected PASS19 pending."
+    },
+    {
+      "id": "GW73-02-01",
+      "package": "GW73-02",
+      "task": "Single owned scope/frame and deterministic lifecycle",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused lifecycle/concurrency fixtures"
+    },
+    {
+      "id": "GW73-02-02",
+      "package": "GW73-02",
+      "task": "Bounded messages, recent results and expanded details",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; 20-entry and length fixtures"
+    },
+    {
+      "id": "GW73-02-03",
+      "package": "GW73-02",
+      "task": "Catalog-key completion/notice and live scope translation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; key-backed lifecycle fixtures"
+    },
+    {
+      "id": "GW73-02-04",
+      "package": "GW73-02",
+      "task": "Migrate maintenance view catalog call sites",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; 14 view changes"
+    },
+    {
+      "id": "GW73-02-05",
+      "package": "GW73-02",
+      "task": "Cancellable read progress and scope visibility",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; ViVe cancellation/progress fixtures"
+    },
+    {
+      "id": "GW73-02-06",
+      "package": "GW73-02",
+      "task": "Foreground results survive automatic page refresh",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Both original completion assertions retained and passed; focused CI 48494778665 2124 desktop tests."
+    },
+    {
+      "id": "GW73-02-07",
+      "package": "GW73-02",
+      "task": "All user-facing operation results audited for language/ownership",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "PASS 18 migrates remaining directly identified key-only calls in optimization, advanced, password, Wi-Fi, clipboard, UWP and maintenance windows; formatted result records retain copied bounded literal arguments and translate catalog templates on capture. Dynamic composed diagnostics and remaining application-wide audit still open; exact new CI pending. PASS 19 localizes driver progress and completion prefix without retaining result closures; native formatted completion assertion added. PASS 18 focused 2128/2128 passed. Full app audit remains open. PASS 20 closes identified ReportsCard operation-result paths (localized key/suffix and owned disposal, caught ZIP/battery exceptions), deep-uninstall result keys and duplicate-scan admission. Full application audit and exact tests pending. PASS 21 health servicing operations now retain translated action and result keys, including cancellation, with literal DISM label preserved, and regression. Full audit and exact new tests pending. PASS 22 represents update-run summaries as immutable catalog/literal fragments in the same bounded result store, preserving literal names and re-rendering keys on language change; startup toggle result uses same mechanism. Added regression. Remaining audit open. PASS 24 WPF native 48506369322 found stale Greek activity history in en/Home#0; QA candidate patch stores immutable active catalog keys and localized template arguments, omits idle/completion from action history, re-renders on language switch. Unstructured literal history and full audit remain open. PASS25 exact WPF QA native passed 48509481823 with zero Greek spill. Transfer certified activity-history repair to development branch without WPF adoption. Full app result audit still open. PASS26 staged driver-scan results and update summaries in immutable catalog/literal parts in ScanState and StatusService; tweak preset arguments retain their catalog identity, including no-op result. Regression tests cache and result language switch. Remaining full audit open. PASS27 transfers PASS26 scan/preset results from QA and migrates composed live scopes and formatted progress to immutable catalog/literal result storage (no history closures); vault progress now carries catalog keys and owned final success/failure, with late UI callbacks ignored and regression. Full audit and new dev CI remain open. PASS28 app scan owns final success/partial/cancellation/failure rather than Ready overwrite; all direct catalog scan cache writes migrated, ViVeTool live progress uses structured keys, source-wide direct literal API regression added. Full indirect producer audit and new CI remain open. PASS29 repairs actual PASS28 source-wide regression in ClipboardManagerService and UpdateNotificationService; automatic checks are background owned catalog scopes. Git elevation refusal scan notices preserve catalog/literal parts. Bound retained result/history payload and structurally deduplicate history; regression. New exact CI and indirect full audit remain open. PASS30 exact PASS29 focused 48521418644 passes 2139 desktop tests including both direct ownership/source gates. Further audit found GhostScan and ScheduledScan retained eager translated strings and replaced successful global result with Ready; migrate both caches and owned completion to immutable key/literal parts, broaden direct source gate to all SetStatus receiver names and add language-switch regression. New exact CI and remaining indirect audit pending. PASS31 exact PASS30 focused 48527329483 succeeded (2140 desktop, 117 migration, 1 icon), including inventory result and broadened source gate. PASS31 retains key-backed exception classification and literal OS/tool data in global status and update-scan cache; convert direct report/owned result consumers and add language-switch test. Ambiguous legacy catalog messages and other indirect producers remain open. PASS32 verifies PASS30 exact 4/4 CI and PASS31 focused 48528645107 (2144 desktop, 117 migration, 1 icon), including all four new regressions. Further audit: deep uninstall progress retained a row/view closure and restore refusal omitted status outcome; convert to immutable key/literal parts and owned refusal. Manual profile recovery reports typed error parts, not raw Exception.Message. Add source guard. Other indirect producer paths remain open. PASS33 exact PASS32 focused 48530252201 passed 2146 desktop, 117 migration, 1 icon and recovery fixtures, including new checkpoint and status ownership tests. ViVeTool now completes owned structured mutation outcome before window close or follow-up refresh; exceptions complete the same scope; ordinary refresh no longer reports Ready. Regression covers outcome keys. Further indirect producer audit and new CI pending. PASS34 confirms PASS31 native and all other CI passed; PASS32 focused/security/installer passed, native cancelled while queued. PASS33 all three new result/undo fixtures passed but focused/installer failed existing consent source assertion after refactor. PASS34 follows the two consent-checked callers into the actual single shared mutation helper, retains three refusal-return checks and counts all helper/direct/recovery calls. Exact rerun pending. PASS35 exact PASS34 focused 48533471626 still active at observation; prior PASS33 native still active. No new failure observed, no product changes. PASS13: PASS11 focused localization cases pass; native 48704007130 not completed. Full application-wide result ownership audit remains open. ULTRA ROADMAP CLOSURE PASS01: inspected Network, Recovery, Health, Advanced, System, Tweaks, Games and status API source. Network firewall/ports retain immutable catalog parts, real count/error; DNS reset key instead of translated label; DNS/IP restore publishes counts, Defender scan uses owned scope, backup emits actual completion before view generation guard. Added language-switch regression. Full indirect application-wide audit remains open. CORE PASS12: DiskDrilldownWindow now owns catalog-backed status scope with explicit cancellation, failure, skipped-folder partial result and observed-count summary. Source regression added; full indirect audit and exact tests pending. CORE PASS13: PASS12 disk status regression verified in 49121856771 focused (2331/2331 desktop, 117/117 migration, 1/1 icon). MigrationMessage.StatusParts retains existing translated sentence keys, formatted count and bounded technical remainder; RecoveryCards transfer preflight/copy, bundle, verify/stage, editor import/undo and application export now report owned outcomes before view guards. New language-switch regression; exact PASS13 CI pending; full indirect application-wide audit remains open. CORE PASS14: all four PASS12 focused runs success; new RecoveryCards backup catalog, verified kit export, WinRE and restore request use retained catalog results in 14 languages; do not imply disk restore or reboot completion. Full indirect application audit and exact PASS13/14 CI remain open. PASS15 owned manual restore point refresh and suite download result (success/failure/cancellation before consent/lifetime guards), without overwriting foreground completion for automatic restore list loads. Full indirect audit still incomplete. PASS16: UWP inventory returns explicit JSON arrays; missing output is incomplete; duplicate package identity rejected; canceled/retired scan reports owned cancellation. Latest PASS14 49122991284 focused passed 2338 desktop/117 migration/1 icon, Windows2025 native passed; full indirect audit and current code tests pending. PASS17: shared Bloatware built-in/recommended/group operations now retain keyed outcomes, localized app labels, actual observed recommended state and group counts, with exception/cancellation results and serialized per-view work. Optimization scheduled maintenance, measured memory, Winget export/import, SDIO, driver install/readback/backup/restore/store scan; System storage and cloud read, OneDrive, external cleanup and browser DB maintenance now own completion rather than generic Ready. Existing mutation consent preserved and cancellation checked before admitted cleanup. Source regression guards no literal EndKey(Ready) on those three views. Full indirect application audit and exact candidate compile/native proof still pending. PASS18: Home disk analysis owns cancellation/error, topology invalidation and observed total/skipped folders; BitLocker unknown/failure explicit; service and disk benchmark owned completion; Wi-Fi and password scan report aggregate-only completion/cancellation; password export status excludes credentials and destination. Source guard extended to eight views. Full indirect application audit and exact compilation remain pending. CORE PASS19: found remaining generic Ready completions in optional-feature inventory/mutation and manual update check, retained translated reports and health-fix summaries as structured status parts; unknown optional-feature states stay indeterminate and disabled until explicit observation; source guard covers all view files. Direct-view review complete for searched status patterns, full indirect producer audit and exact compilation/native evidence not claimed. CORE PASS20: direct StatusService producer pattern inventory across all 166 Services C# files, plus MainWindow/App (PASS19 reviewed 55 direct view files). Converted raw AutoGaming/feature lifecycle/clipboard errors to structured bounded background history without displacing foreground completion; tray/session exit use catalog key; elevated Git scan refusal no longer displaces other work. Source guard and background ownership fixture authored. Manual update scan returns actual outcome. Direct/indirect pattern review complete for Services; not exhaustive semantic dataflow/other root/UI result review or compiled/native acceptance. CORE PASS21: Self Update check now returns catalog error identity internally and owns completion, cancellation, progress, failure, busy-exit refusal and verified installer process launch (not installed success). Saved report/bundle status is recorded before optional Explorer reveal; reveal/toast exceptions do not turn completed writes into reported failure. Targeted semantic review, no repeated 166-service static scan; full semantic coverage and compile/native evidence not established. CORE PASS22: Health Fix retained manual-action result now records actual issue titles rather than a count, keeps immutable localized title/suffix/subject-key parts through language changes using existing StatusService, and stops admission of subsequent mutations if the initiating view closes (does not interrupt admitted mutations). Backup card retains actual localized evidence outcome rather than generic success/failure. Suite installer requests share existing window lifetime cancellation and report cancellation separately. Targeted language-change fixture authored; semantic coverage of all remaining user operations and compile/native acceptance not established. CORE PASS23: Retired AsyncLocal legacy ownership cannot overwrite newer completion/history; unmatched idle cannot hide retained completion. Regression authored; complete all-producer semantic coverage and final native acceptance remain open. CORE PASS24: Common key and catalog scope admission/update now uses immutable structured ResultText instead of live rendering delegates, including all existing Core admission/progress consumers and action-history re-render. Existing API signatures retained; language-switch regression authored. Full semantic producer coverage and final native acceptance remain open. CORE PASS25: Suite user operation now distinguishes metadata failure from confirmed absence, rechecks installed version after queue admission, retains owned cancellation/outcome, and does not download changed confirmed identity. Bulk headless reset exposes actual verified/unresolved counts and a nonzero exit instead of false success. Full indirect application producer semantic audit remains unestablished; no new native evidence. PASS26: Owned completion added for memory cleaning, duplicate scan complete/partial/limit/cancel/failure, file removal confirmed/unconfirmed/failed, manual power restoration and app uninstall success/failure. Passive device/process diagnostics separated from user results. Remaining semantic audit and native regression open. PASS27: Added owned firewall export/import/reset/recovery and Wi-Fi exception completion, migration export/plan and selected-package batch completion with confirmed counts, explicit incomplete/cancel/restart outcomes and stale-view guards. Other producer groups still require exhaustive semantic audit and final runtime regression. PASS28: Owned results added in Maintenance Center security diagnostics (background and incomplete), undo, restore point, startup delay and report export; PowerTools startup toggle result and exception; gaming profile save/apply, cache/shader cleanup, backup, per-game apply/partial and toggle. Updater final check stops late progress and invalidates failed offer. Existing owner scopes reused. Remaining semantic audit of other action/callback paths (including broader diagnostics/advanced tools, transfer/save recovery, settings and updates) is not exhaustive; native regression pending."
+    },
+    {
+      "id": "GW73-02-08",
+      "package": "GW73-02",
+      "task": "Native status language-switch and layout acceptance",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Catalog and literal completion survive language switch; accessible expanded/collapsed status layout checked."
+    },
+    {
+      "id": "GW73-03-01",
+      "package": "GW73-03",
+      "task": "Opt-in WPF schematic using existing DeviceSummary",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused HardwareScene tests"
+    },
+    {
+      "id": "GW73-03-02",
+      "package": "GW73-03",
+      "task": "Matched telemetry and unavailable-value handling",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused invalid/unmatched GPU fixtures"
+    },
+    {
+      "id": "GW73-03-03",
+      "package": "GW73-03",
+      "task": "Bounded display and omitted adapters disclosure",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-03-04",
+      "package": "GW73-03",
+      "task": "High contrast and render-tier text fallback",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused fallback fixtures"
+    },
+    {
+      "id": "GW73-03-05",
+      "package": "GW73-03",
+      "task": "Responsive sizing and loaded/unloaded event lifetime",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused viewport sizing; lifecycle source"
+    },
+    {
+      "id": "GW73-03-06",
+      "package": "GW73-03",
+      "task": "Native VM rendering and accessibility evidence",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 native CI 48494778660: both Windows 2022 and 2025 succeeded, 364 page visits, 221 screenshots and 800 status layouts each, zero functional failures or Greek spill; two MenuItem alignment binding diagnostics remain (tracked separately under GW73-01-07). Actual WPF tier 2, 3D viewport, four accessible rows, hidden/unloaded cleanup and language refresh passed with fixture inventory. Physical GPU not claimed."
+    },
+    {
+      "id": "GW73-03-07",
+      "package": "GW73-03",
+      "task": "Physical GPU sensor mapping and multi-adapter validation",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No physical evidence\nLatest parallel evidence: No physical evidence PASS16: e00a4e71 grouped thermal board aura prototype focused 2156 desktop tests passed; staged combined candidate, no physical GPU mapping evidence. PASS18: 55f34bef focused 2162 desktop,117 migration and recovery success; board masks and optional image loader staged, actual photo/native audit on newer efee075 not yet merged. PASS19: approved 894756-byte motherboard PNG blob verified in combined candidate tree, 50 palette visits and 15 raster captures on feature runner; native glyph audit failed, physical mapping absent.\nPASS04 exact embedded PNG and mask test passed; physical mapping remains unverified."
+    },
+    {
+      "id": "GW73-03-08",
+      "package": "GW73-03",
+      "task": "Measure hidden/idle CPU GPU memory budgets",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open. PASS08 follow-through: exact frozen installed normal/tray five-hour endurance passed. Normal CPU 2.757%, private median 115.06 to 115.78 MiB, handles 943 to 923. Tray CPU 0.007%, private median 53.30 to 58.95 MiB, handles 696 to 798. Existing endurance budgets passed; GPU idle/hidden physical measurement absent, keep criterion open. PASS13: PASS09 15-minute installed normal/tray diagnostics both pass; tray CPU 0.039%, private median +3.09 MiB and handles +21 (GDI unchanged, USER +3), normal CPU 3.017%, private median -0.13 MiB and handles -13. PASS12 SOS/stall diagnostics still active, no actual GC-root chain or physical GPU budget evidence. Keep open.\nLatest parallel evidence: PASS 17 native both runners: 12 hide/show cycles passed; process CPU 422/812 ms, elapsed 1303/1046 ms, private bytes delta 2478080/7487488 (not isolated idle/GPU measurement). No budget acceptance. PASS 22 detaches theme/language/tier/high-contrast subscriptions while hidden and clears queued work. Native lifecycle assertions check no hidden or unloaded subscriptions or pending refresh. Physical GPU/idle budget still open. PASS08 follow-through: exact frozen installed normal/tray five-hour endurance passed. Normal CPU 2.757%, private median 115.06 to 115.78 MiB, handles 943 to 923. Tray CPU 0.007%, private median 53.30 to 58.95 MiB, handles 696 to 798. Existing endurance budgets passed; GPU idle/hidden physical measurement absent, keep criterion open. PASS13: PASS09 15-minute installed normal/tray diagnostics both pass; tray CPU 0.039%, private median +3.09 MiB and handles +21 (GDI unchanged, USER +3), normal CPU 3.017%, private median -0.13 MiB and handles -13. PASS12 SOS/stall diagnostics still active, no actual GC-root chain or physical GPU budget evidence. Keep open. PASS16 follow-through: SOS artifact 16483473948 proves HealthIssueRow/SecurityRowVm mutable brush/descriptor retention paths. Targeted immutable snapshot/OneTime/unload fix staged; exact release and physical budget evidence pending. PASS18: PASS11 installed normal/tray 61 samples each success; normal handles flat 966, tray +21; PASS16 root-fix CI and physical budget remain pending. PASS19: feature 12 cycles 889ms elapsed,312ms process CPU,+53673984 private bytes,0 handles. Weak-only frozen decode reuse and decode-count diagnostic added; exact resource/physical budget pending.\nPASS04 board cycles 889ms/312ms process CPU/+53673984 private bytes/0 handles; weak-only reuse in PASS19, exact budgets unverified. CORE PASS12 rechecked 48768557287: resource-diagnostics normal/tray succeeded, both native UI sweeps failed (Windows2022 empty real UWP inventory, Windows2025 updater summary binding); board diagnostics 836/848ms, CPU125/141ms, private bytes +884736/0, handles +0/+0, no new decodes. Not isolated GPU budget. PASS15 caches null GPU observations during counter failure backoff to avoid repeated worker admission, clears retired telemetry on stop, suppresses new temperature sampling when sensor subscription is stopped. Exact idle/hidden CPU/GPU/memory evidence pending. PASS16: GPU counter retry admission now checks the failure generation/deadline before scheduling a worker; no repeated native task during backoff. Exact physical/hidden resource budgets still pending. PASS18: GPU counter creation failure now permits renewal immediately after existing generation-aware five-second backoff rather than waiting for the 30-second renewal period; four parameterized regression cases authored. No physical or idle measurement. CORE PASS19: unexpected GPU provider/sample exceptions now dispose counters and return unknown through the existing generation-aware retry backoff instead of faulting consumers. No new timer or polling path; physical isolated CPU/GPU/memory budget still unmeasured. CORE PASS20: reviewed existing demand-driven GPU sampling/backoff and governor; no identified additional source fix for this measurement criterion. Reclassify as evidence-only for current candidate (hidden/idle CPU GPU memory measurement), with no credit until measured. If evidence fails, reopen implementation."
+    },
+    {
+      "id": "GW73-04-01",
+      "package": "GW73-04",
+      "task": "Research catalog with source references and blocked activation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused candidate mutation refusal"
+    },
+    {
+      "id": "GW73-04-02",
+      "package": "GW73-04",
+      "task": "Canonical ID validation and deduplicated reads",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-03",
+      "package": "GW73-04",
+      "task": "Boot/runtime/user observations and conservative parsing",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-04",
+      "package": "GW73-04",
+      "task": "Read-only research observations with bounded cancel/progress",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-04-05",
+      "package": "GW73-04",
+      "task": "Both-store preflight, shared-ID guard and post-write readback",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused source/fixture evidence"
+    },
+    {
+      "id": "GW73-04-06",
+      "package": "GW73-04",
+      "task": "Build-scoped curated compatibility and dependency validation",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Native per-build provenance incomplete PASS 18 rejects noncanonical/zero IDs in full user-store parsing; exact build provenance remains open. PASS 19 preserves valid unrelated small canonical store IDs while rejecting zero/leading-zero aliases; mutation admission unchanged. Exact build compatibility remains open. PASS28 adds native registry build+UBR+BuildLabEx fingerprint, validates identity through preflight/checkpoint/write/readback/recovery, refuses legacy attempted journals without fingerprint in production, adds changed-UBR and post-checkpoint regression. Curated per-build feature provenance still unverified. PASS28 changed-UBR and post-checkpoint tests passed on Windows; PASS29 build-pinned mutation requires durable checkpoint callback before any query/write. Curated compatibility provenance remains open. PASS30 verifies exact PASS29 focused 48521418644 including all 17 ViveMutationTransactionTests cases; build/UBR change and durable checkpoint refusal passed. No per-build curated feature provenance or native mutation matrix inferred. PASS31 adds uncertain journal save/cleanup outcome handling; per-build feature provenance still unverified. PASS32 verifies PASS31 journal uncertainty fixtures; checkpoint callback uncertainty now retains recovery record and stops all further writes; new fixture covers second checkpoint failure after durable save and actual simulated recovery. Native build provenance remains open. PASS33 exact PASS32 checkpoint retention tests passed; distinct applied/readback, refused, rolled-back and recovery-required results remain visible even after window close. Per-build provenance and native mutation evidence remain open. PASS34 same actual consent assertion failure on both PASS33 runners (2148/2149 desktop); consent still present in three handlers. Source test now follows actual helper and rejects bypass calls; per-build provenance/native matrix still open. CORE PASS14: service-level curated group admission refuses partial known groups via custom IDs, preserves existing shared-ID disable refusal, leaves unrelated custom IDs subject to existing observed-store/fingerprint safeguards. Regression staged; no per-build provenance or real activation certification. PASS15 canonical native UBR fingerprint rejects aliases/out-of-range values and checks identity before/after each preflight store read for mutation and recovery; retains group admission guard. Curated per-build feature provenance still unverified. PASS16: ViVe download pinned to v0.3.4 protocol, exact repo/tag/asset and matching architecture; bounded metadata and streaming archive, existing independent architecture hash plus optional published digest, guarded redirects. No new feature compatibility claims; per-build provenance remains open. PASS17: installed ViVe manifest now requires pinned 0.3.4 protocol, matching native architecture, known independent archive SHA256, distinct exact extracted files, protected manifest and per-file readback. Legacy installation retained untouched but excluded from execution; new exact-version directory published by same engine. Real per-feature build provenance and native activation/rollback matrix not established. PASS18: raw ViVe request enumeration bounded to 65 inputs before deduplication (reject above 64); exact Windows fingerprint checked before and after each feature preflight. Existing group and community-ID guards preserved. Curated feature-by-build evidence remains unavailable. CORE PASS19: pinned ViVe v0.3.4 asset names now exact and architecture specific, confirmed actual upstream release metadata; lookalike names rejected. Existing group/fingerprint and archive digest guards preserved. Curated feature-by-build provenance and native activation/rollback still absent; no invented compatibility matrix. CORE PASS20: reviewed current exact v0.3.4 architecture pin, curated grouping, runtime fingerprint and transaction admission. No new compatibility claim or unverified build data added. Actual per-feature/build evidence is prerequisite for a curated compatibility matrix; remaining data/integration work is external-evidence-blocked. CORE PASS21: reviewed existing exact build fingerprint, group admission and architecture pin; no new independently verified per-build compatibility or dependency evidence obtained. Do not invent compatibility rows; native validation and curated matrix integration remain blocked."
+    },
+    {
+      "id": "GW73-04-07",
+      "package": "GW73-04",
+      "task": "Transactional exact prior user override rollback",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 15 6448acbc exact focused CI 48493504963 SUCCESS 2122/2122 desktop; all 13 ViveMutationTransactionTests cases passed, including zero-attempt format, partial write rollback, interrupted-prefix recovery, invalid build, unverified readback, failure retention, consent test. No change to transaction code in PASS 16. Bounded supported-scope criterion verified; native build/crash matrix GW73-04-08 remains open."
+    },
+    {
+      "id": "GW73-04-08",
+      "package": "GW73-04",
+      "task": "Native feature activation/rollback build matrix",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No native evidence"
+    },
+    {
+      "id": "GW73-05-01",
+      "package": "GW73-05",
+      "task": "Owned status lifetime and subscriber/renderer fault isolation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-05-02",
+      "package": "GW73-05",
+      "task": "Bounded read admission and safe cancellation",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-05-03",
+      "package": "GW73-05",
+      "task": "Protected updater staging and candidate integrity",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + E2E"
+    },
+    {
+      "id": "GW73-05-04",
+      "package": "GW73-05",
+      "task": "Intro exit outcomes, pinned assets and startup gate",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + installed hash E2E"
+    },
+    {
+      "id": "GW73-05-05",
+      "package": "GW73-05",
+      "task": "Installer upgrade, in-app and uninstall acceptance",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461 six scenarios"
+    },
+    {
+      "id": "GW73-05-06",
+      "package": "GW73-05",
+      "task": "Cross-feature rollback and repair coverage",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "PASS 15 adds safe zero-attempt journal clearing without mutation; legacy uncheckpointed journals stay blocked. Full cross-feature repair and crash validation not accepted. PASS27 vault status regression preserves protected original/restore flow, validates only catalog keys are reported without password/path. Full cross-feature repair still open. PASS28 ViVeTool retains journal and refuses further writes/rollback on Windows revision change. Full cross-feature recovery gate still open. PASS29 adds fail-closed missing-checkpoint regression for build-pinned mutation and retained history payload limit. Full cross-feature repair still open. PASS30 exact PASS29 focused and recovery fixtures, installer six E2E and offline clone, security passed; full cross-feature repair still open. PASS31 adds ScanState subscriber fault isolation, ViVeTool fail-closed uncertain journal save and cleanup, regression fixtures; exact new CI and cross-feature recovery gate still open. PASS32 PASS31 focused/recovery fixtures, security and installer six scenarios passed. Uncertain checkpoint retention with replay regression; exact new CI and full cross-feature repair still open. PASS33 fixes ChangeJournal observer failure falsely reporting failed undo after successful reversal; observers isolated and retry state notified after in-flight release. Two fixtures cover success despite observer exception and failed undo retry. Full cross-feature repair still open. PASS34 PASS33 both undo regression fixtures passed, overall focused/installer blocked by stale consent-source assertion. Existing full recovery-vm workflow enabled for isolated 7.3 acceptance ref, no physical restoration inference. PASS35 exact frozen 7751deb0 recovery-vm 48533491564 Ubuntu 22.04 job 149106666138 SUCCESS: 38 unit and 5 real disposable loop-device tests, including verified copy, partclone image check/restore/tamper and whole-disk layout. Windows 2022/2025 and Ubuntu 24.04 pending at observation. Not physical restore or full cross-feature acceptance. PASS35 follow-through: recovery-vm 3/4 jobs successful (windows (windows-2022) success; linux (ubuntu-22.04) success; linux (ubuntu-24.04) success; windows (windows-2025) in_progress). PASS03 extends existing GroupedRegistryTweaks, BackgroundAppJournal and VisualEffectsJournal; preserve complete preflight and per-member lease, reverse restore already-admitted independent members, retain failed journals and parent plan, allow safe empty-parent cleanup/retry. Six tests staged in 45b361d21acb17af08286d3757b2310a3c119623, CI 48748721883 active. Parallel SU PASS03 bab81822 reconciled, no duplicate ViVeTool/disk/StatusService work. Frozen recovery-vm 48533491564 completed/success; scoped prior evidence only. Full cross-feature native and physical acceptance remain open. PASS04 exact PASS03 focused 48748721883 SUCCESS (2277 desktop,117 migration,1 icon; all six group rollback regression cases passed) and recovery fixtures SUCCESS. Added two opt-in hosted-Windows cases using actual typed HKCU fixture values and protected product journal/parent readback, injected member failure and external conflict, verified original type/absence and durable cleanup. No real Windows settings altered. Exact new native fixture run pending; full cross-feature native recovery remains open. Native fixture CI 48753434553 active on 9400e448. FINAL FUNCTIONAL ACCEPTANCE: 48753434553 SUCCESS exact 9400e448; 2279 desktop,117 migration,1 icon and recovery fixtures. Both opt-in native cases executed (90/87ms) and passed with actual synthetic HKCU typed values and protected member/parent journals, partial failure retry and external conflict refusal. Scoped registry recovery accepted; not a process crash, all cross-feature repair or physical restore. Closure PASS01: BuiltInShellJournal adopts already-certified RestorePlan for partial retries and empty parent cleanup; retain existing unowned applied-value guard, add final cleanup refusal fixture. Exact focused CI 48768992138 on d294ed9a queued. Full cross-feature native coverage remains open. CORE PASS12: auto-game and manual power profile restorations reuse GroupedRegistryTweaks.RestoreAll to attempt independent owned members, retain parent on failure, preserve both apply/recovery exceptions; power plan outer layer restored only after members reconcile. Three fault-injection regression cases. Existing opt-in native registry fixtures enabled for current UX branch; exact CI pending. No new criterion credit. CORE PASS13: 49121856771 native group fixtures explicitly executed both externalConflict false/true and passed; verifies typed HKCU originals, absence and durable member/parent cleanup in synthetic fixture scope. PowerIndexJournal now attempts rollback to admitted pre-call state on activation failure with exact scheme/current validation, preserves both failures and journal on uncertainty; two fault cases staged. Full cross-feature native coverage remains open. CORE PASS14: exact 49121918752 (2333 desktop), 49121990876/49122076420 (2334 desktop each), each 117 migration and 1 icon pass, and both opt-in native synthetic registry recovery cases executed. Automatic game and layered power member fault cases passed. PASS13 PowerIndex exact test pending; no full cross-feature native closure. PASS15 strict bounded PowerMode snapshot parsing and actual structural persistence readback, typed missing value validation, durable registry flush. Evicted/cleared undo entries release closures and cannot execute stale actions; admitted undo may finish. Earlier rollback work retained; full cross-feature native coverage still open. PASS16: single registry transaction rollback to verified pre-call state; external conflicts never overwritten; newly created journal cleared only after verified rollback, previous ownership retained; bounded journal parse. Five prior Recovery CI jobs passed including latest opt-in native synthetic registry recovery. Full native cross-feature acceptance remains open. PASS17: PowerMode requires explicit original registry fields, rejects missing/unreadable data and changed pre-call values, durable attempted-prefix checkpoints before plan and each registry member, structural checkpoint readback and recover only durable admitted prefix. Existing journals remain readable, new ones require accurate prefix; no full native cross-feature acceptance. Built-in AppX narrowed to four known exact identities and current-user removal; native package/feature readback instead of silent success, WMP feature state explicitly verified. Source fixtures written, not executed. PASS18: ViVe transaction rechecks each store member after durable checkpoint, rewinds the admitted prefix before earlier rollback when a known external change is observed; uncertain rewind/read retains recovery and issues no new write. Two fault fixtures authored. Full cross-feature native recovery remains pending. CORE PASS19: PowerMode durable step admission verifies original state after checkpoint, rewinds only the unwritten conflicting step, and retains uncertain checkpoints for explicit recovery without automatic restoration. Optional Windows feature mutation uses existing core lease, verified preflight and final state, refuses unknown/pending state and disables unconfirmed rows until fresh inventory; no claim of general rollback for DISM. Fault and source fixtures added, full cross-feature native/crash acceptance open. CORE PASS20: automatic game profile journal now stores bounded admitted prefix with legacy compatibility; rechecks after persistence, excludes unwritten members on confirmed conflict, keeps uncertain checkpoint and verifies final applied values. Newly created service-start snapshots removed on confirmed pre-write conflict, without touching preexisting journals. Added focused regression cases. Full cross-feature repair coverage and native crash/rollback verification remain open. CORE PASS21: PowerIndex snapshots add backward-compatible durable AC/DC admission prefix, deny recovery of external applied-looking values on unwritten members, verify original observation after backup, recheck after each checkpoint, preserve uncertain journals and rewind prefix after verified rollback. Typed registry tweak deletes only newly created unwritten journal on confirmed pre-write conflict. Added AC/DC regression cases. Broader cross-feature/native fault acceptance and remaining semantic recovery coverage open. CORE PASS22: system image backup exposes structured evidence outcome with backward-compatible existing tuple wrapper; separates command failure, changed target, unreadable catalog, missing new ID and verified new catalog ID, including exceptions after successful command. No claim of restorable image/boot; first-backup unknown baseline remains inconclusive. Health Fix does not admit new repairs after view closes. Focused catalog classification fixture authored. Cross-feature crash and repair coverage remains unverified. CORE PASS23: Shared protected operation journal verifies staged durable content and typed value before replacing previous checkpoint; cleanup failure cannot mask original I/O error. Existing native ACL fixture exercises replacement. Full cross-feature crash/repair coverage and execution remain open. CORE PASS24: PowerMode and typed registry durable writers now delegate to the same ProtectedOperationJournal verified staging protocol, with structural array equality for existing PowerMode format and original strict typed registry parser/256 KiB budget retained. No path/schema/lease changes; failed stage validation preserves last good checkpoint. Existing opt-in ACL fixture extended for array replacement/failure. Full cross-feature native crash/repair execution remains open. CORE PASS25: Bulk tracked reset distinguishes absent journals from corrupt/retained ones, attempts independent units, verifies absence after existing owned restore, and uses the cross-process maintenance lease at headless entry. Explicit requested reset must succeed before Inno proceeds with removal. Current supported registry/groups/background/SysMain/visual/shell reset scope is preserved. Remaining broader power, service, network and game/profile recovery scope needs explicit assessment; no guessed originals or full cross-feature native acceptance. PASS26: Bulk explicit tracked reset integrates automatic gaming journal, layered power profiles, all canonical saved power-index schemes (including inactive by GUID without changing selected plan), curated service startup journals (SysMain manual/disable schema dispatched once), static IPv4 and DNS using existing owners and leases. Strict external conflicts/missing or unreadable adapters retain journals; strict profile checks preserve unknown/external settings; static IP structural equality fixes verified persistence. Manual gaming/hibernation, ViVe/migration scope and native crash/repair remain open. PASS27: Added protected manual gaming recovery for Game Mode, HAGS, DirectX global, per-game GPU and FSO, with fixed registry targets, canonical local executable names, first original, durable previous/applied checkpoint and committed ownership; unknown/external values retained. Integrated after automatic gaming and layered power recovery. ViVe pending journal blocks a false generic reset success and remains in explicit reviewed build-bound recovery. Hibernation is explicit on/off, not prior file/type/size or Fast Startup reconstruction; firewall whole-policy and migration/irreversible operations remain separately reviewed. Native replay and safe ownership still need final acceptance. PASS28: Delayed startup now checkpoints actual HKCU raw value/type, command, user SID and delay before task creation; verifies exact least-privilege logon policy, task action and registry move; recovery restores original registration before deleting only an exact verified task, preserves uncertainty and legacy records. Integrated into explicit tracked bulk reset. Per-game gaming session undo now uses exact raw value and durable committed revision receipt; stale receipts rejected, partial operations keep journal, global gaming no longer exposes an unsafe inverse-boolean session undo. Existing hibernation/firewall/migration/ViVe explicit safety boundaries unchanged. Native ownership/replay, legacy/unknown state and separate scopes remain unresolved."
+    },
+    {
+      "id": "GW73-05-07",
+      "package": "GW73-05",
+      "task": "Current exact development security audit and non-admin tests",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 7152b619 security CI 48494778546 SUCCESS: two Defender scans clean, checksum, trace, gitleaks and NuGet checks passed. Actual standard-user fixture read allowed; overwrite/rename/delete/plant denied; journal intact. PASS35 exact frozen security 48533471548 first attempt failed before Defender scan because signature update completed with errors; checksum passed. Prior criterion evidence remains historical; current candidate security gate NOT VERIFIED. Retry failed job only, no scan bypass. PASS08 follow-through: exact security 48533471548 attempt 2 job 149109815967 SUCCESS, fresh Defender signatures and actual scan, candidate hash, portable trace, gitleaks, protected journal ACL as standard user and vulnerable NuGet checks all successful. First attempt infrastructure failure resolved, not waived."
+    },
+    {
+      "id": "GW73-05-08",
+      "package": "GW73-05",
+      "task": "Physical recovery/restore acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "No exact physical acceptance"
+    },
+    {
+      "id": "GW73-06-01",
+      "package": "GW73-06",
+      "task": "Reuse shared OpsisUI token dictionary",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused; pinned dictionary 2007d82f"
+    },
+    {
+      "id": "GW73-06-02",
+      "package": "GW73-06",
+      "task": "Existing shared accent adapter and skin resource use",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused"
+    },
+    {
+      "id": "GW73-06-03",
+      "package": "GW73-06",
+      "task": "Single updater/status/navigation ownership, no duplicate engine",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused existing contracts"
+    },
+    {
+      "id": "GW73-06-04",
+      "package": "GW73-06",
+      "task": "Retain GearWin settings and product identity",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused + exact version E2E"
+    },
+    {
+      "id": "GW73-06-05",
+      "package": "GW73-06",
+      "task": "Verify upstream WPF contract/version compatibility",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Frozen public 48509481823 passed all five consumers with exact .NET11 WPF 0.6.1. GearWin QA 4c4b3204 passed 2131 desktop tests and native 364 pages / 800 contrast cases, zero binding/functional/Greek spill errors. This verifies upstream binary contract/version compatibility only; private independent release workflow 47690070801 failed, log expired (BlobNotFound); adoption and production pin remain separate open criteria."
+    },
+    {
+      "id": "GW73-06-06",
+      "package": "GW73-06",
+      "task": "Integrate certified shared binary",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Frozen public 48509481823 passed 5/5, private independent 47690070801 remains failed with unavailable logs; WPF package is still prerelease. Keep production reference unchanged until independent release acceptance; no substitute DLL. Private 47690070801 attempt 2 failed in about 5 seconds with no step list, logs return BlobNotFound and no artifacts; consumer jobs skipped. Cannot diagnose runner/startup cause from returned evidence; do not promote binary. Private attempt2 confirmed runner_name empty, steps empty, one check annotation not retrievable via available API; no evidence of code failure or safe way to promote. Public QA exact artifact acceptance remains separate. PASS26 public 48516225233 succeeded 5/5, private runner allocation still blocked; no code or secret/policy change to bypass independent gate. Private independent runner still unavailable; no further blind rerun or promotion. PASS31 rechecked private 47690070801: wpf job failed with no runner/steps; no waiver or production substitution. PASS32 public frozen WPF 48516225233 success for prior exact consumer 7977618c; private 47690070801 still failed before steps with no runner. No production binary promotion. PASS33 public frozen WPF 48530352569 5/6 jobs succeeded including frozen DLL and all four other public consumers; GearWin native in progress. Independent private branch still has no runner evidence. No production adoption. PASS35 public frozen WPF 48530352569 completed SUCCESS (6/6 jobs: freeze plus five consumers). GearWin exact QA e6b9c3b9 passed against pinned DLL SHA256 12a60d9dd46d019bd58b94a79abc26e16524ad84f10e5371d4fa015cda51db70. Private independent 47690070801 still failed before runner/steps; no production adoption or waiver. PASS16: exact prior public QA e6b9c3b9 reconciliation adds opt-in OpsisWpfCandidate mode in shared Directory.Build.targets for app and test host; input/resolved/copied hash fixed to frozen 0.6.1 candidate, assembly identity and QA publish guard. Resource bridge aliases reconciled. Binary not copied or adopted by default; independent private release/native exact current candidate evidence still missing. PASS18: WPF QA candidate input, resolved and copied hashes independently compared with immutable exact approved QA hash; explicit reference-required mode cannot publish. Production binary not adopted, independent acceptance still unavailable. CORE PASS19: explicit QA candidate mode cannot be overridden into ordinary builds via the reference-required property; normal publish refuses stale QA DLL in build output. Production pin unchanged, no independent release or binary approval. CORE PASS20: public Opsis.UI releases endpoint returned an empty list; no new independently approved public binary found, and earlier run IDs were not accessible through GearWin run endpoint (404, not new failure evidence). Existing frozen QA-only reference/publish guards unchanged; actual approved binary integration blocked. CORE PASS21: public Opsis.UI releases endpoint still returned zero releases; no independently approved production binary located. Existing QA-only hash/publish guards unchanged; production integration blocked. PASS26: Public Opsis.UI Unified candidate 86e34e3 has 3/3 existing successful CI including WPF 0.6.1 NET11. Development candidate readiness verified; published WPF asset is still prerelease, delivery is development-only; approved production binary/pin not established. PASS27: Shared WPF resource integration now uses actual Opsis.UI.Wpf dictionaries on the PASS27 core in explicit QA/certification mode; normal builds retain local fallback. Local QA retains frozen DLL SHA-256; existing producer certification protocol checks exact supplied digest and assembly identity, resolved/copied DLL and runtime test host. Prior unified candidate run 49213215909 GearWin job 151424644800 used 7fa9681 and passed 1971/1971. No new build, current artifact DLL byte verification or approved production binary pin. Remains partial. PASS28: Downloaded exact successful OPSIS.UI Unified artifact 16716909385, verified archive, package and DLL SHA256 plus byte-identical manifests/checksums. Exact DLL hash now local QA default, legacy QA opt-in; production fallback and publish guard retained. Offline verifier executed (positive, tampered rejection, no-overwrite rejection), script Git blob matches. Assembly identity from producer manifest; no native MSBuild or current consumer test. Independently approved production binary/pin still pending."
+    },
+    {
+      "id": "GW73-06-07",
+      "package": "GW73-06",
+      "task": "Shared updater contract regression across applications",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Cross-app verification outstanding PASS32 cross-app exact readback: OPSIS 3750 4e05ac01 core/plugin/installer 48527526116/141/389 pass; Kombos 7135b378 build/installer 48502609561/298 pass; Crawler main f405e945 build/installer 48515779295/603 pass; Chronikologio 2.0 b34296bb candidate 48502458184 pass; ENFIA 5c3310ae regular/WPF 48501584891/830 pass; Media A3 fe9a6d36 CI 48498929825 pass; HELLENIKA updater 4a2c3556 fixture installer 48465024122 pass; PGK updater e3afd6ae no push runs. These are scoped app evidence, not proof of every updater gate under APP-UPDATE-STANDARD.md; offline/private channels and full visual, tamper, upgrade/rollback matrix not fully established. No closure. FUNCTIONAL PASS01 exact CI 48736766540 SUCCESS (focused + recovery), 48737064588 SUCCESS (349 focused tests; six published metadata contract fixtures, checksum binding, wrong lengths and ambiguity passed; recovery skipped in this run). Source cef557503601ed7ff93b34fc6454b24c219879eb reconciled onto Performance 119d9a638159dd98653b33f37f399d299c94992e in PASS02 candidate c36b1347622beefb1b79e8df38675e7dc0bf2979. Cross-app native upgrade/rollback and data retention matrix remains open. Exact GearWin installer acceptance succeeded in PASS02; cross-app full upgrade/rollback matrix remains open. PASS04 readback: exact six published suite fixtures pass in 48748721883. Latest external scoped evidence: Opsis 48748803966 installer upgrade success, Kombos 48752988561 build success/48752988503 installer active (prior 48734730875 success), Media 48748140720 installer lifecycle success (48748140692 native playback failed outside scope), Crawler 48748598094 installer E2E success, Calendar 48701562607 candidate success, ENFIA 48713574009 CI success, Hellenika 48713736989 installer success, PGK 48715860637 Windows CI success. These do not prove all cross-app updater/rollback/private-channel gates; no criterion closure. All Functional PASS01-04 scoped CIs successful; six official suite metadata regression cases and actual GearWin upgrade/reinstall evidence retained. Full native other-app upgrade/rollback/private-channel matrix still open. CORE PASS12: corrected existing optimization updater review-summary border namescope binding from exact Windows2025 native failure (149926502066); visibility now set on named panel. Native evidence pending; not cross-app acceptance. PASS15 shared GitHub release and suite catalogue cancellation propagates rather than reporting offline; invalid/future-dated cache does not suppress refresh, stale server response not chosen to overwrite known newer cache, atomic cache publication, progress observer isolation, suite installer download rechecks installed version and serializes via existing core lease, retains localized completion. Cross-app native upgrade/rollback still open. PASS16: cached ETag must correspond to a stable version, rejects orphan 304 and wildcard ETag; exact release page identity, cache foreign URL repaired to official repo tag. Prior binding fix verified in four later Windows2025 native runs. Other-app upgrade/rollback acceptance remains open. PASS17: shared GitHub release metadata parser rejects duplicate root/asset JSON fields and ambiguous duplicate exact asset names, preventing ambiguous installer admission; Winget and application result flows now reflect observation/command failure rather than generic success. Cross-app native upgrade/rollback matrix still outstanding. PASS18: 304 release response rejected when exact conditional request cache (ETag/tag/page/installability) changes while awaiting response; unrelated notification state ignored. Regression authored; cross-app native upgrade/rollback remains open. CORE PASS19: conditional release cache compare-and-publish uses the same store lock and verifies persistence; delayed successful responses cannot replace a changed request snapshot or notify from stale state. Manual scan reports incomplete provider coverage. Cross-app native upgrade/rollback remains unverified. CORE PASS20: coordinated update scan returns Completed/Incomplete/Cancelled based on actual per-provider result rather than stale cache; background failures contained, flags reset on exceptions. Existing shared downloader validates exact size and SHA256 by reading actual staged bytes through the exclusive handle before promotion, rejects Windows device aliases and normalized names, and self-update cleans only empty failed staging directories. Source fixtures written. Cross-app adoption and upgrade/rollback matrix not verified. CORE PASS21: compared GearWin embedded suite-apps.json byte-for-byte against Opsis main suite/apps.json; identical six-app catalogue. Queried actual latest release metadata for all six; expected installer filenames, sizes and SHA256 digest present; GearWin v7.1.0.3 and Chronikologio v2.0.0 added to offline fixtures, historical fixtures retained. Catalogue rejects duplicate fields/IDs, noncanonical identities/dates and invalid checksum filenames; bounded cache reads and re-read on delayed response preserve newer cache. Equal accepted content refreshes age without replacing divergent equal-date data. Cross-app metadata evidence only, not binary download, installer/rollback execution or producer adoption proof. CORE PASS22: suite download passes existing window lifetime token through metadata, checksum resolution, shared core admission and download, without new cancellation UI. Release notification rejects superseded final cache metadata and forces full fetch for incomplete conditional cache. Reconciled actual existing parser/test contract for non-object asset entries (skip rows without identity; ambiguous object fields still fail closed). New partial-cache fixture; six verified published metadata contracts from PASS21 preserved, no repeated lookup. Producer adoption and actual cross-app install/rollback remain unverified. CORE PASS23: Shared catalogue/release transport rejects invalid UTF-8, unsolicited/redirected 304 and invalid conditional validators; malformed 200 preserves prior evidence; confirmed 404 retires conditional metadata atomically without touching user preferences. Regression fixtures authored. Existing six published metadata contracts retained; other-app adoption/native upgrade and rollback remain open. CORE PASS24: Suite installer download and elevated SelfUpdate launch now share the same exact length/SHA256 readback protocol on the locked handle; launch passes admitted metadata size and fixture retains bounded actual length. Existing ACL, consent, host/tag and version restrictions retained. Shared core source integration advanced; other-app adoption/native upgrade and rollback remain open. No external repositories altered. CORE PASS25: Self-update manual and notification paths consume typed parsed release; suite/self-update revalidate exact consented release tag/name/URL/size/digest after queue admission. Suite rechecks installed version. Revocation/changed identity refuses download. Six prior published metadata contracts reused. Other-app producer adoption and native upgrade/rollback remain unverified; canonical organization standard unavailable at attempted path (404); no other repository modified. PASS26: Canonical standard retrieved at gs-applabs/gs-applabs/docs/APP-UPDATE-STANDARD.md. Source owner and no duplicate updater policy confirmed. Actual other-app producer adoption and native upgrade/rollback remain unverified. No other repository modified. PASS27: Read-only active-source audit of eight other app lanes, exact refs and owner paths. Existing owner code confirmed in several, open cross-branch reconciliation findings and runtime gaps recorded. No cross-repo modifications or legacy promotion. Native upgrade/rollback matrix not executed. PASS28: Self-update reuses official fresh-release admission after verified download, before shutdown/locked installer launch; revoked/replaced offer or cancellation fails closed and clears failed offer. Tests authored for revoked/replaced/cancelled final admission. PASS27 eight-lane audit reused; cross-repository owner adoption differences and cross-app native upgrade/rollback remain open, no other repo edits."
+    },
+    {
+      "id": "GW73-06-08",
+      "package": "GW73-06",
+      "task": "Full native integration and version pin acceptance",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Exact public QA 48509481823 native passed; development production binary integration and exact independent release gates pending. PASS26 QA reconciles PASS25 and staged StatusService changes without modifying dev or publishing. PASS33 QA e6b9c3b9 exact PASS32 plus six existing WPF contract files tested by 48530352569. GearWin native job active; production binary remains unchanged. PASS34 public frozen WPF 48530352569 5/6 jobs passed; GearWin native still active. No repin or restart of active workflow. PASS35 public QA GearWin job 149095942583 completed SUCCESS: 2147/2147 desktop, native UiSweepTests 1/1, 800 status and 300 semantic contrast, 650 compact page and 50 compact theme screenshots, 221 regular screenshots, zero binding errors. Exact QA e6b9c3b9 reconciles PASS32, not frozen PASS34 production pin. Full production acceptance remains open. PASS16: opt-in exact QA build pin prepared as above, source dictionary remains byte-identical to prior QA; no exact current native integration result and no production promotion. PASS18: same fail-closed QA reference and output validation closes the identified hash comparison gap, publication guard also covers explicit reference-required mode. Source preparation only; full production/native acceptance remains open. CORE PASS19: QA publication refusal preserved and ordinary GearWin publish also rejects an unapproved shared DLL in final publish directory; no binary included or promoted. Native exact build and independent release still required. CORE PASS20: exact QA pin and publish isolation retained without promotion. No approved production binary located in public Opsis.UI releases; native integration/pin acceptance remains blocked by independent release and physical evidence. CORE PASS21: no production binary admitted; public Opsis.UI release list empty. Native production integration/pin still requires independent approval. PASS26: Existing GearWin exact-candidate integration branch e6b9c3b has fail-closed assembly/hash checks. Current PASS26 core is not that branch; no production pin substitution or integration certification. Approval and adoption remain pending. PASS27: Reconciled PASS26 source with existing WPF candidate and exact prior producer-tested consumer. Actual shared resource path, identity tests and fail-closed candidate publishing guard integrated on core; no stable pin or publication. Native integration/version pin acceptance remains open. PASS28: Exact actual shared WPF binary candidate bytes now verified, local QA pin and offline extraction path prepared, no production approval or publication. Native current core integration/identity/version pin acceptance remains open."
+    },
+    {
+      "id": "GW73-07-01",
+      "package": "GW73-07",
+      "task": "Coordinated development assembly and installer version",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused and E2E 7.3.0-dev.1"
+    },
+    {
+      "id": "GW73-07-02",
+      "package": "GW73-07",
+      "task": "Published maintenance history and development changelog",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 focused history fixtures"
+    },
+    {
+      "id": "GW73-07-03",
+      "package": "GW73-07",
+      "task": "Exact SHA artifact and provenance",
+      "implementation": "done",
+      "evidence": "focused",
+      "proof": "PASS 11 artifact 16372583519"
+    },
+    {
+      "id": "GW73-07-04",
+      "package": "GW73-07",
+      "task": "Verified baseline upgrade and uninstall matrix",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461 six scenarios"
+    },
+    {
+      "id": "GW73-07-05",
+      "package": "GW73-07",
+      "task": "Installed R6 bytes and obsolete WebM cleanup",
+      "implementation": "done",
+      "evidence": "e2e",
+      "proof": "PASS 11 48485570461; in-app verified"
+    },
+    {
+      "id": "GW73-07-06",
+      "package": "GW73-07",
+      "task": "Release manifests, final version and final distribution assets",
+      "implementation": "partial",
+      "evidence": "open",
+      "proof": "Development candidate only PASS34 full certification setup artifact retains existing provenance JSON and SHA256 sidecar; checks checkout commit, CI run, declared version, bytes and SHA256 before all downstream scenarios. Dev.1 retained, not final release version or assets. PASS02 candidate c36b1347 adds versioned distribution manifest, SHA256/size/source/run gates, no-publication flag, local exact-output selection, eight offline rejection fixtures, actual persisted language/palette/onboarding and user-file retention checks in existing upgrade/reinstall scenarios. Installer-e2e 48738532532 active; stable release identity and final distribution assets not certified. No publication. PASS03 exact PASS02 installer-e2e 48738532532 SUCCESS 8/8 jobs; 2262 desktop,117 migration,1 icon and eight manifest rejection cases; Windows 2022 and 2025 fresh/upgrade/in-app all passed, persisted German language/light palette/onboarding and byte-identical synthetic user file verified after upgrade/restart. Final stable release identity and distribution still open; cross-app native rollback not certified. PASS04 exact PASS03 focused also builds candidate installer; previous PASS02 distribution artifact 16498217698 present and not expired, exact SHA c36b1347 only. Final stable identity and final release distribution not created or authorized. Preserve candidate-only flags; do not promote. Candidate distribution artifact 16498217698 from PASS02 still available; exact tested candidate not final stable version. Final distribution assets and publication authorization remain open. PASS15 bounded ordinary manifest/checksum inputs, canonical run ID, refusal of reparse point sidecars, version 7.5.0-dev.1 candidate fixture, no publication authorization; final stable distribution still pending. PASS18: discovered malformed installer-release-manifest.ps1 (duplicated function bodies and broken run-ID regex from earlier pass). Reconstructed from c36b1347 accepted source, preserving candidate-only flag, canonical run ID, bounded sidecar reads and ordinary-file guards; added invalid/oversize/directory-sidecar fixtures. Source repair only; no build, test, stable release, distribution or authorization. CORE PASS19: candidate manifest rejects coerced schema, run ID and byte-count types plus array/string substitutions, with regression fixtures compatible with existing Windows PowerShell route. Previous malformed script repair retained. Stable build, signed/authorized distribution if applicable, and final actual assets remain open; no publication. CORE PASS20: candidate manifest version/commit/run/checksum regex now uses absolute anchors, rejects trailing newline, bounds version length, with Windows PowerShell fixture updates. Shared installer staged-file readback strengthened. No final stable version or distribution assets authorized/generated. CORE PASS21: candidate manifest generation and validation now derive byte length and SHA256 from one read handle with ordinary-file checks and reject empty installer; fixtures authored. Existing candidate-only publishAuthorized=false retained. Stable 7.5.0 distribution not built or authorized. CORE PASS22: closed candidate manifest schema checks original raw JSON for exact known key multiplicity, rejects escaped keys/values outside canonical ASCII contract and checks root/installer object shape before existing strict typed identity and same-handle SHA256 verification; duplicate flag and escaped runId fixtures. Corrected key pattern to admit numeric suffix sha256. Candidate-only publishAuthorized=false unchanged. No final stable installer or authorized distribution assets generated. CORE PASS23: Candidate manifest/checksum input bounded by actual bytes and strict UTF-8; per-sidecar staged flushed atomic replacement, manifest last, identity validation retained. Fixtures authored. Stable version/build/actual distribution assets remain unauthorized and ungenerated. CORE PASS24: Existing build script generates alias only from the verified versioned candidate, uses staged copy/readback and strict same-run provenance with atomic sidecar replacement; existing certification consumer uses same strict validator, no workflow changes. Existing E2E independent verification retained. Extended offline fixture. Stable version/build/actual distribution assets remain unauthorized and ungenerated. CORE PASS25: Fixed broken local build empty run ID; local wrapper shares hosted payload/recovery/migration/icon checks, refuses running GearWin rather than terminating it, requires clean committed source, creates distinct local-candidate ID/channel/output without CI alias, and rejects local identity in hosted validator. Explicit reset failure prevents uninstall. Offline fixtures authored, not executed. Stable authorized version/build/distribution remains pending. PASS26: No installer build/version/distribution edits. Existing explicit reset/uninstall consumes extended tracked recovery outcome. Stable approved distribution and native verification remain pending. PASS27: No repeated installer build changes. Stable version, final assets and authorized distribution remain pending; QA-only WPF build cannot publish. PASS28: No repeated installer build changes or stable version promotion. New verified WPF QA package remains excluded from production; stable authorized build/distribution and native tests pending."
+    },
+    {
+      "id": "GW73-07-07",
+      "package": "GW73-07",
+      "task": "Full native release and VM gates",
+      "implementation": "done",
+      "evidence": "native",
+      "proof": "Exact PASS 16 native UI 48494778660 and installer 48494778572 passed. Endurance/setup/boot-clone/startup/reinstall release-only jobs skipped in native workflow; full VM/release acceptance remains open. PASS 19 exact installer 48503979270 all six E2E and offline clone passed; release-only gates remain open. PASS22 installer 48507808935 all six E2E and offline clone passed; release-only native gates skipped. PASS25 all four dev workflows succeeded, installer six E2E, native both runners 364 pages / 800 contrast cases each and zero functional/binding/language errors. Release-only gates still skipped. PASS27 development 2133 desktop /117 migration /1 icon, security and installer E2E succeeded; native Windows2025 success, Windows2022 still active at staging. PASS30 exact PASS29 4/4 dev workflows passed; full release-only startup, boot-clone, reinstall and endurance remained skipped. PASS32 exact PASS30 4/4 success, PASS31 focused/security/installer success, native active. Release-only jobs remain unexecuted. PASS33 exact PASS32 focused/security success; installer E2E and native active, PASS31 native active. No full release-only gates claimed. PASS34 opens explicit isolated acceptance/gearwin-7.3.0 ref at exact corrected source, reuses existing full certification and recovery-vm workflows. Includes boot clone, reinstall, startup, five-hour normal/tray endurance, native UI and VM. No publication or changes to prior certification refs. New exact gates pending. PASS35 verified both development and isolated acceptance refs remain exactly 7751deb0. Full 48533491744 setup/boot-clone running, native UI queued, dependent reinstall/startup/endurance not yet admitted. Recovery VM first Linux job succeeded; remaining jobs pending. Development installer offline clone passed; remaining active. No rerun or ref movement. PASS35 follow-through: recovery-vm 3/4 jobs successful (windows (windows-2022) success; linux (ubuntu-22.04) success; linux (ubuntu-24.04) success; windows (windows-2025) in_progress); exact security 48533471548 failed first attempt during Update-MpSignature before scan, checksum passed and service running. Failed job only retry accepted on identical 7751deb0, current queued, attempt 2. No actual detection result, no waiver. PASS08 follow-through (2026-12-11): exact frozen 7751deb08bc5a55a8a99f415ea9203d5fddccd82 full acceptance 48533491744 9/9 SUCCESS, including verified installer provenance, both Windows native UI and reinstall, BIOS/UEFI boot clone, startup and normal/tray five-hour endurance (1201 samples each). Recovery VM 48533491564 4/4 SUCCESS (Windows 2022/2025, Ubuntu 22.04/24.04). Exact focused 48533471626, native 48533471615, installer 48533471690, security 48533471548 attempt 2 all SUCCESS. Bounded automated native/VM gates closed for this frozen development candidate only; final release asset, interactive/physical and shared WPF production gates remain open. No publication."
+    },
+    {
+      "id": "GW73-07-08",
+      "package": "GW73-07",
+      "task": "Interactive playback/audio, UAC, SmartScreen and publication",
+      "implementation": "open",
+      "evidence": "open",
+      "proof": "Not verified; no publication authorization"
+    }
+  ],
+  "expandedRoadmap": {
+    "date": "2026-12-13",
+    "revision": "GW73-R2-UX",
+    "status": "approved scope; implementation and acceptance pending",
+    "baselineRef": "b38e074590687cae561f4c210f8c0a9e007fa196",
+    "latestScopedCandidate": "d294ed9a760fae1afc9dd0e85b4deaae59b6962f",
+    "latestScopedCI": {
+      "run": 48768992138,
+      "conclusion": "success",
+      "scope": "focused regression/security and recovery fixtures; performance jobs skipped; does not close either original criterion"
+    },
+    "method": "Equal bounded criteria, no fractional credit. Original schema-1 totals/packages/items remain original 56 for legacy tooling. Expanded total is authoritative for the full enlarged scope; every criterion has one owner. New UX criteria measure incremental behavior only; existing Bloatware, Smart Update, Performance and base release gates keep their original owners and are not double-counted. Only exact evidence for the defined scope can move a criterion to verified. Preserve original 14-language support and existing layouts, themes, performance, safety, and no new competing engines. No release/promotion from this documentation change.",
+    "totals": {
+      "implemented": 0,
+      "verified": 0,
+      "total": 42,
+      "fullyAcceptedPackages": 0
+    },
+    "combinedTotals": {
+      "implemented": 43,
+      "verified": 43,
+      "total": 98,
+      "fullyAcceptedPackages": 0
+    },
+    "packages": [
+      {
+        "id": "UX01",
+        "title": "Adaptive Dashboard",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX02",
+        "title": "Storage Analyzer 2.0",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX03",
+        "title": "Hardware Explorer 3D",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX04",
+        "title": "Smart Diagnostics",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX05",
+        "title": "Gaming Center 2.0",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX06",
+        "title": "Visual Tweaks & ViVeTool",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX07",
+        "title": "Security Center 2.0",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX08",
+        "title": "Performance & Startup Analyzer",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX09",
+        "title": "Network Doctor",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX10",
+        "title": "Recovery & Undo Center",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX11",
+        "title": "Smart Search & Navigation",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX12",
+        "title": "Unified Visual Design",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX13",
+        "title": "Smart Profiles & Automation",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      },
+      {
+        "id": "UX14",
+        "title": "Reports & Reliability Center",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "implemented": 0,
+        "verified": 0,
+        "total": 3
+      }
+    ],
+    "items": [
+      {
+        "id": "UX01-01",
+        "package": "UX01",
+        "task": "Personalized dashboard: favorites, reorder/hide/resize cards, compact/Basic layout, role-based defaults",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 adds per-skin persisted reorder and reset of existing six QuickActions, canonical allowlist, duplicate/invalid rejection, rollback on save failure and keyboard-accessible context menu; roundtrip test across five skins. Full dashboard card hide/resize, Basic/compact layout, plain themes and native keyboard acceptance still open. PASS10 implements per-skin hide/restore of shortcuts, visible-only reordering, save rollback, one reachable shortcut minimum, canonical persisted settings and 14-language labels; full dashboard resizing/Basic and native acceptance remain open. PASS11: focused suite on PASS10 had only unrelated version-history failure (2329/2330 desktop); native matrix active, no full acceptance.",
+        "acceptance": "Round-trip persisted order/size/visibility per layout; reset restores defaults; keyboard reorder, both menus; no duplicate cards."
+      },
+      {
+        "id": "UX01-02",
+        "package": "UX01",
+        "task": "Actionable health overview: categorized findings, priority, click-through and safe proposed actions",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Real source-backed findings route to exact controls; unknown/stale data labeled; consented preview; score uses existing HealthScoreService only."
+      },
+      {
+        "id": "UX01-03",
+        "package": "UX01",
+        "task": "Responsive trends and dashboard metrics, with recent activity and update summary links",
+        "owner": "HomeView, HealthScoreService, existing dashboard customization; SU01–SU12 own update facts",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual time-stamped bounded series, pause hidden sampling, distinguish missing data; link to existing Smart Update state and history; no duplicate provider queries."
+      },
+      {
+        "id": "UX02-01",
+        "package": "UX02",
+        "task": "Storage summary and category bars, drive selection and safe cleanup preview",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS05 fixes existing Home category graph: unrounded used bytes converted to GiB, true segment weights without 0.5 minimum, denominator handles live mismatch, Other/unknown label and explicit existing cleanup navigation; no new scanner or deletion. Added pure proportion fixtures; full drive fixture and all skin layout validation pending.",
+        "acceptance": "Known-size fixtures agree with displayed totals; unknown/unclassified bytes separate; no deletion by preview; open exact existing cleanup route."
+      },
+      {
+        "id": "UX02-02",
+        "package": "UX02",
+        "task": "Interactive treemap and folder drill-down, size/date filters, large files and duplicates",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS10 keyboard Enter invokes existing guarded folder navigation, no new scanner or mutation; size/date filters and full acceptance remain open.",
+        "acceptance": "Cancellable bounded scan; hardlinks/reparse/access-denied safe; keyboard/list equivalent; duplicates use existing engine and explicit selection."
+      },
+      {
+        "id": "UX02-03",
+        "package": "UX02",
+        "task": "Storage growth history, downloads and uninstall remnants review",
+        "owner": "SystemView, DiskDrilldownWindow, cleanup/duplicate finder",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Timestamped local bounded snapshots; no invented growth; explicit exclusion of system/user-sensitive paths; recycle where possible, deletion preview and result readback."
+      },
+      {
+        "id": "UX03-01",
+        "package": "UX03",
+        "task": "Component detail panels, source/availability labels, BIOS/RAM timings and Windows compatibility",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Known/unknown labels and model provenance; no fabricated slots or sensors; supported fields read-only; compatibility report gives reasons."
+      },
+      {
+        "id": "UX03-02",
+        "package": "UX03",
+        "task": "Component selection and visual topology with real/generic distinction",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Clickable and keyboard-accessible CPU/RAM/GPU/drives/board; actual mapping when evidenced; generic fallback labeled; no duplicate rendering engine."
+      },
+      {
+        "id": "UX03-03",
+        "package": "UX03",
+        "task": "SMART and temperature trends, battery health/cycles and usage, multi-device display",
+        "owner": "Hardware health, SystemView, HealthCheckWindow; GW73-03 owns base 3D/sensors",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Bounded histories, unit/timestamp and unsupported fields; laptop absence handled; verify real sensors where available and measure hidden resource budget; base physical gate remains separate."
+      },
+      {
+        "id": "UX04-01",
+        "package": "UX04",
+        "task": "Symptom-based read-only diagnostic entry: slow PC/startup, network, update, space, crashes, heat, audio",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS05 adds safe entry routes to existing performance, startup, network, update, storage and device pages; existing HealthCheck and reliability timeline dialogs, no auto repair. Added canonical route tests; symptom-specific read-only results and native UI validation pending.",
+        "acceptance": "Each symptom maps to existing diagnostic commands or explicitly unsupported; user-readable result and exact route; no automatic mutations."
+      },
+      {
+        "id": "UX04-02",
+        "package": "UX04",
+        "task": "Guided repair plan, findings and explicit consent",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Per-step risks, privilege, estimated effects and reversibility; existing repair APIs, cancellation/partial failure; no unsafe default actions."
+      },
+      {
+        "id": "UX04-03",
+        "package": "UX04",
+        "task": "Post-repair verification and reusable diagnostic outcome",
+        "owner": "HealthView, HealthCheckWindow, existing repair and network services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Re-run relevant checks, preserve unknowns/failure, link history and undo where available; tests verify outcome is not inferred from exit code alone."
+      },
+      {
+        "id": "UX05-01",
+        "package": "UX05",
+        "task": "Cover-based library, favorites and launcher filters",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS05 adds explicit per-provider local JPG/PNG cover selection and reset with stable ID, existing atomic settings and bounded one-worker decode. Automatic Steam covers retained; automatic artwork of other providers and native UI/measurement pending. Epic official release notes list 0.134.0 2026-12-11, user reports no Preview label; format-based legacy+JSONL detection is independent of branding. Exact 0.134 local fixture not provided. PASS04 grid/list CI failed LocalizationCoverageTests.CodeHasNoNewGreekLiteralsOrTwoLanguageBranches. PASS05 final candidate relocates three labels to registered 14-language GameLibraryCatalog following existing shard pattern; explicit reviewed catalog-only Greek count and all-language test, no view exception. New CI pending. PASS06 auto fallback for all five providers: four exact conventional local image names within registered game root, after custom and Steam cache; same bounded worker/decoder, no recursion/network, five provider path fixtures. Not official provider-specific automatic artwork; actual installed game fixtures, native 0.134 and resource/visual proof pending.",
+        "acceptance": "Existing launcher inventory, lawful local/authorized covers with fallback; no telemetry; searchable keyboard-accessible list/grid."
+      },
+      {
+        "id": "UX05-02",
+        "package": "UX05",
+        "task": "Game sessions, saves and profile lifecycle",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing backup and profile mechanisms; local bounded playtime, explicit profile opt-in, restoration on exit/crash/restart where supported; no silent cloud upload."
+      },
+      {
+        "id": "UX05-03",
+        "package": "UX05",
+        "task": "FPS and performance history on supported hardware",
+        "owner": "GamesMediaView, existing launchers, game profiles and overlay",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing overlay/ETW only; unavailable metrics clearly labeled, session-level comparisons and privacy retention; test resource overhead and real supported game."
+      },
+      {
+        "id": "UX06-01",
+        "package": "UX06",
+        "task": "Visual catalog, categories, current state, risk/restart labels and before/after previews",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual or illustrative previews labeled, searchable categories incl. Explorer/Start/Taskbar/Settings/AI/Gaming/Experimental; existing catalog IDs; no unsupported activation."
+      },
+      {
+        "id": "UX06-02",
+        "package": "UX06",
+        "task": "Context Menu Manager and safe preview of supported shell changes",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Enumerate owner/scope and show exact reversible change; preserve system handlers; protected entries read-only; journal/readback and explicit consent."
+      },
+      {
+        "id": "UX06-03",
+        "package": "UX06",
+        "task": "Build-aware ViVeTool feature details and dependency presentation",
+        "owner": "TweaksView, ViveToolWindow; GW73-04 owns compatibility/activation matrix",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Use existing verified build/dependency data, show unknown as unsupported; no invented feature IDs; preview rollback/restart and use existing transaction; base matrix credited only under GW73-04."
+      },
+      {
+        "id": "UX07-01",
+        "package": "UX07",
+        "task": "Unified protection status: Defender, firewall, TPM, Secure Boot, disk encryption, updates, ransomware",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta. PASS06 reuses SecurityStatusService; missing Defender, TPM, BitLocker and Secure Boot evidence remains visible as unknown; explicit registry Secure Boot observation separates unknown from off. Added evidence fixtures. Effective firewall policy, updates/ransomware, managed states and native acceptance remain open. PASS07: both PASS06 focused runs failed only legacy Defender missing-evidence severity expectation (Warning vs Info); updated legacy assertion to Info and explicit unknown detail, preserving confirmed-off firewall/UAC assertions. New exact CI 49116046919 active; no credit. PASS08: production MyDevice probe no longer assumes null realtime protection is true or failed third-party enumeration means disabled; SecurityStatusService requires recognized enabled/third-party label rather than treating arbitrary unavailable text as good. Five regression cases staged. Effective policy and remaining coverage/native acceptance open. PASS09 verifies PASS07 and PASS08 focused/recovery success; PASS08 2327 desktop,117 migration,1 icon tests. Full criterion remains open.",
+        "acceptance": "Read-only evidence source, unavailable/managed/unknown distinct from disabled; direct safe routes; no weakening of security defaults."
+      },
+      {
+        "id": "UX07-02",
+        "package": "UX07",
+        "task": "Startup and scheduled-task review, publisher/signature checks",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Distinguish unsigned/untrusted from malicious; bounded local scan, no secret collection, no default removal; explicit scope and safe review."
+      },
+      {
+        "id": "UX07-03",
+        "package": "UX07",
+        "task": "Protection alerts and connections review with actionable guidance",
+        "owner": "NetworkView, Defender/firewall/privacy and existing health attention",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Link existing port/firewall/process inventory; actionable priority and consent, no automatic firewall changes; preserve policy and audit record."
+      },
+      {
+        "id": "UX08-01",
+        "package": "UX08",
+        "task": "Startup inventory with measured impact and sortable status",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Use available OS evidence; unavailable impact not guessed; app/publisher/path and existing enable/disable consent; read-only default."
+      },
+      {
+        "id": "UX08-02",
+        "package": "UX08",
+        "task": "Before/after CPU, RAM, disk, process and boot comparison",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Comparable sampling windows and conditions, raw values with timestamps and exclusions; no unmeasured improvement claims; local report."
+      },
+      {
+        "id": "UX08-03",
+        "package": "UX08",
+        "task": "Performance bottleneck recommendations and history",
+        "owner": "Existing startup manager, performance services, SystemView",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Evidence-based CPU/RAM/disk/process guidance; no automatic process killing or RAM placebo; bounded background collection, measured overhead and undo when applicable."
+      },
+      {
+        "id": "UX09-01",
+        "package": "UX09",
+        "task": "Network overview and read-only DNS/IP/gateway/adapter/connectivity checks",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Separate local vs external failure, explicit probe endpoints, bounded timeout/cancellation; offline state meaningful; no external probes by default without notice."
+      },
+      {
+        "id": "UX09-02",
+        "package": "UX09",
+        "task": "Latency/packet-loss history and per-app traffic/connection visualization",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Actual measured samples and missing data; reuse existing network telemetry; pause hidden collection; privacy-safe local storage."
+      },
+      {
+        "id": "UX09-03",
+        "package": "UX09",
+        "task": "Guided network fixes and verified recovery",
+        "owner": "NetworkView, network diagnostics and reset services",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing backup-guarded reset, show change scope, require confirmation and rerun checks; failure stops unsafe follow-up; no silent DNS/firewall modifications."
+      },
+      {
+        "id": "UX10-01",
+        "package": "UX10",
+        "task": "Central undo history and reversible-action inspector",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Show only actual journal entries, exact scope and status; unsupported actions labeled; route through existing verified undo, no second journal."
+      },
+      {
+        "id": "UX10-02",
+        "package": "UX10",
+        "task": "Guided backup/restore and Windows Migration Assistant",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing recovery/migration workflows, source/destination summary, verification, capacity and encryption warnings; safe dry-run; destructive restore requires explicit consent."
+      },
+      {
+        "id": "UX10-03",
+        "package": "UX10",
+        "task": "Driver Recovery export/restore and recovery readiness",
+        "owner": "ChangeJournal, recovery cards, existing backup/migration/driver services; GW73-05 owns cross-feature rollback",
+        "wave": "C",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing signed-package validation, manifest and staging, version/compatibility checks; verify safe export/restore on disposable system; physical restore remains original gate."
+      },
+      {
+        "id": "UX11-01",
+        "package": "UX11",
+        "task": "Ctrl+K global command palette and unified search",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS05 restores prior valid keyboard focus on Escape via weak reference; no additional search engine or automatic privileged action. Native keyboard/UIA acceptance pending.",
+        "acceptance": "Search bilingual/current catalogs, commands, pages and keywords; keyboard focus/Escape; navigation only by default; exact route, no automatic privileged action."
+      },
+      {
+        "id": "UX11-02",
+        "package": "UX11",
+        "task": "Favorites, recent tools and Basic/Advanced discoverability",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS02 adds up to 5 distinct canonical recent routes from existing bounded navigation history; no duplicate store. Favorites and Basic/Advanced remain open.",
+        "acceptance": "Reuse existing pins and layout persistence; hide advanced presentation only, never remove capabilities; stable route IDs and both menu modes."
+      },
+      {
+        "id": "UX11-03",
+        "package": "UX11",
+        "task": "Context help, empty states and keyboard/accessibility navigation",
+        "owner": "MainWindow, SidebarNav, existing navigation/search and pins",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Consistent back/deep links, explanations, focus restoration, UIA names and no dead ends; native keyboard checks across theme/menu/compact modes."
+      },
+      {
+        "id": "UX12-01",
+        "package": "UX12",
+        "task": "Shared semantic icons, card templates, tooltips and visual hierarchy",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "A",
+        "implementation": "partial",
+        "evidence": "open",
+        "proof": "PASS01 first-run Windows 11 Settings and all-pair preference tests passed. PASS02 search result foreground and glyph bind to existing item state and flexible width; all 25 theme pairs retain existing tokens. Full native matrix and app-wide remaining controls not verified. PASS05 uses existing shared catalog registration for three gaming labels; full native theme audit pending. PASS06 fixes historical layout test assumption by explicitly selecting horizontal Fluent theme for existing 14-language layout assertions, also checks Windows 11 Settings default rail/hidden strip. No default change. Full all-skin native audit remains open. PASS10 wires existing full UiSweepTests and secondary click-through to focused UX branch on Windows 2022 and 2025, no endurance restart; exact results pending.",
+        "acceptance": "Reuse existing glyphs and theme tokens; no opaque asset backgrounds or emoji-only controls; high contrast and semantic focus; no duplication of previously certified assets."
+      },
+      {
+        "id": "UX12-02",
+        "package": "UX12",
+        "task": "Adaptive secondary windows, compact/wide/4K, both menus and light/dark",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "New UI changes respect all 25 theme pairs, both palettes, retained languages/RTL, text scaling and DPI; native matrix plus physical gate separate."
+      },
+      {
+        "id": "UX12-03",
+        "package": "UX12",
+        "task": "Content-rich update/application rows and consistent motion",
+        "owner": "OpsisUI themes, HeaderGlyphIcon, all views and secondary windows; existing SU lane owns update logic",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Coordinate SU lane: icons, publisher/version/source, available changelog link and risk/priority, review-only state; no fabricated metadata or parallel updater. Reduced-motion, lazy creation and hidden pause; existing CI reused."
+      },
+      {
+        "id": "UX13-01",
+        "package": "UX13",
+        "task": "Profile overview and difference preview (Gaming/Office/Privacy/Laptop/Custom)",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Existing settings and profile engines; preview exact changes, import validation, no default security weakening; unsupported values excluded."
+      },
+      {
+        "id": "UX13-02",
+        "package": "UX13",
+        "task": "Maintenance Scheduler with calendar/history and explicit task selection",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse existing scheduler, show actual tasks/next run and result; privilege and overlap guard, cancel/delete, no silent destructive changes."
+      },
+      {
+        "id": "UX13-03",
+        "package": "UX13",
+        "task": "Reversible profile automation and notification center",
+        "owner": "Existing named tweak/game profiles, maintenance scheduler and status infrastructure",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Opt-in triggers, owned status and bounded local notifications, conflict detection/rollback, quiet settings; never override foreground work."
+      },
+      {
+        "id": "UX14-01",
+        "package": "UX14",
+        "task": "Reliability timeline and crash/BSOD/application error summaries",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Read-only OS events, source/time/error grouping; distinguish correlation from cause, redact sensitive details; no fabricated causes."
+      },
+      {
+        "id": "UX14-02",
+        "package": "UX14",
+        "task": "Software Inventory and USB Device Manager",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "A",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Publisher/version/signature where available, connected/historical USB distinction, search/filter/export; no default removal or secret/serial exposure in shared reports."
+      },
+      {
+        "id": "UX14-03",
+        "package": "UX14",
+        "task": "Unified PC Health Report and interactive activity/history timeline",
+        "owner": "ReportsCard, ActionLogWindow, SystemView, installed app/USB inventory",
+        "wave": "B",
+        "implementation": "open",
+        "evidence": "open",
+        "proof": "New delta; existing functionality is not credited without acceptance of this delta.",
+        "acceptance": "Reuse reports/action log, filter and export with redaction, data timestamps/coverage, before/after references and real outcomes; local export, no telemetry."
+      }
+    ],
+    "execution": {
+      "first": [
+        "GW73-02-07",
+        "GW73-05-06",
+        "UX11-01",
+        "UX11-02",
+        "UX12-01",
+        "UX01-01",
+        "UX04-01",
+        "UX07-01",
+        "UX08-01",
+        "UX02-01",
+        "UX14-01",
+        "UX14-02",
+        "UX09-01",
+        "UX10-01",
+        "UX06-01",
+        "UX13-01",
+        "UX03-01",
+        "UX05-01",
+        "UX12-02"
+      ],
+      "waveB": [
+        "UX01-02",
+        "UX01-03",
+        "UX02-02",
+        "UX02-03",
+        "UX03-02",
+        "UX04-02",
+        "UX04-03",
+        "UX05-02",
+        "UX06-02",
+        "UX07-02",
+        "UX07-03",
+        "UX08-02",
+        "UX09-02",
+        "UX09-03",
+        "UX10-02",
+        "UX11-03",
+        "UX12-03",
+        "UX13-02",
+        "UX13-03",
+        "UX14-03"
+      ],
+      "waveC": [
+        "UX03-03",
+        "UX05-03",
+        "UX06-03",
+        "UX08-03",
+        "UX10-03"
+      ],
+      "parallelOriginal": [
+        "GW73-03-08",
+        "GW73-04-06",
+        "GW73-04-08",
+        "GW73-06-06",
+        "GW73-06-07",
+        "GW73-06-08",
+        "GW73-07-06"
+      ],
+      "externalOriginal": [
+        "GW73-01-08",
+        "GW73-03-07",
+        "GW73-05-08",
+        "GW73-07-08"
+      ],
+      "rules": "Start with completed-evidence review and the two near-close original criteria; while their CI runs, implement independent wave A in listed order. Recheck exact heads and active CI before each batch; skip blocked task to next ready task, never cancel active runs. Batch related deltas and prefer full acceptance over fragments; dependencies and safety gates override speed. Existing feature lanes remain owners; integrate via non-overlapping changes and tree comparisons. Wave B after required shared UX and read-only foundations; C after hardware/native prerequisites. Release only with all applicable original and expanded gates plus owner authorization. OWNER CORE PASS12: suspend new UX/UI functionality; focus original 13 open gates first, do not erase or reweight expanded criteria. OWNER 2026-12-13: no new per-commit CI on active core lane; finish existing queue without cancellation; implement remaining core code in consolidated batches, then manually dispatch existing full checks against frozen candidate. No criterion credit without evidence.",
+      "coreFirst": true,
+      "testingPolicy": {
+        "mode": "implementation-first",
+        "branch": "feature/gearwin-7.3-ux-quick-wins",
+        "workflowCommit": "9a23624626d84b9a7f215adf1abfa01e40a0d1ea",
+        "existingRuns": [],
+        "manualFinal": [
+          "development-checks.yml",
+          "certification.yml",
+          "installer-e2e.yml",
+          "gearwin-endurance.yml",
+          "recovery-vm.yml",
+          "live-update-audit.yml",
+          "live-winget-com-audit.yml",
+          "opsis-ui6-smoke.yml"
+        ],
+        "externalGatesPreserved": true,
+        "lastImplementationCandidate": "9660e79eed7cebb6dae8435f759bc00b6d0fbf88"
+      }
+    },
+    "latestUxPass": {
+      "candidate": "5adb72ed6f974f9feccc74bed56d31da6e5dbe2a",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "697a27100befa6134306c88504cbfb78b74c4c74",
+      "runs": [
+        {
+          "id": 49121511248,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "5adb72ed6f974f9feccc74bed56d31da6e5dbe2a"
+        }
+      ],
+      "credit": 0
+    },
+    "previousUxPass": {
+      "candidate": "697a27100befa6134306c88504cbfb78b74c4c74",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "base": "73f61ac38accbb209e58baa10fc01322d93bfa1c",
+      "runs": [
+        {
+          "id": 49121187983,
+          "status": "in_progress",
+          "conclusion": null,
+          "head": "697a27100befa6134306c88504cbfb78b74c4c74",
+          "focusedConclusion": "failure",
+          "failure": "LatestHistoryEntryMatchesTheProjectVersion"
+        }
+      ],
+      "credit": 0
+    },
+    "patchbackReuse": {
+      "version": "0.30.0",
+      "archiveSha256": "b0117c05b651e033e50d5ce446c811a50682419ff69f0486e2a124dd44990e73",
+      "scope": "source review + independent GearWin implementation of provider-scoped favorites, bounded local cover presentation, grid/list and Epic Preview inventory; no imported third-party code",
+      "gearwinRef": "51ff9cc83579f672e0de817d7f7820e0d79de263",
+      "crosswalk": "docs/GEARWIN-7.3-PATCHBACK-GAMING-REUSE.md",
+      "criteria": [
+        "UX05-01",
+        "UX05-02",
+        "UX05-03"
+      ],
+      "credit": 0,
+      "references": [
+        "https://github.com/JosefNemec/Playnite/blob/master/source/PlayniteSDK/Models/Game.cs",
+        "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/main/src/backend/storeManagers/legendary/library.ts",
+        "https://github.com/Nonary/Vibepollo/issues/554"
+      ],
+      "wmtReview": "ios12checker/Windows-Maintenance-Tool main; authoritative local provider registration, offline cache, explicit import, no forged manifests; no WMT code or binaries imported"
+    },
+    "targetVersion": "7.5.0",
+    "branchPolicy": "Owner directive: retain existing development branch names and history; version change only, no new version-specific branch or branch rename. Existing UX lane remains feature/gearwin-7.3-ux-quick-wins; do not move frozen acceptance refs.",
+    "latestCorePass": {
+      "candidate": "9660e79eed7cebb6dae8435f759bc00b6d0fbf88",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "commits": [
+        "e502f8cffccf9699ac2ca670c6940618bd035d67",
+        "615137d203d9247585333bf5038d162d115078ff",
+        "02e6bdbf31f2fab5447378ae673cc212c4b28517",
+        "0e18dcb547ecc2c33235ea89551556ff984c6b1e",
+        "9660e79eed7cebb6dae8435f759bc00b6d0fbf88"
+      ],
+      "runs": [],
+      "credit": 0,
+      "testingDeferred": true,
+      "implementationTouched": [
+        "GW73-02-07",
+        "GW73-05-06",
+        "GW73-06-06",
+        "GW73-06-07",
+        "GW73-06-08"
+      ],
+      "reviewedWithoutSourceChanges": [
+        "GW73-07-06"
+      ],
+      "externalBlocked": [
+        "GW73-04-06",
+        "GW73-06-06",
+        "GW73-06-08"
+      ],
+      "sourceFiles": [
+        "docs/OPSIS-UI6-ADOPTION.md",
+        "tools/verify-opsis-wpf-candidate.py",
+        "wpf/Directory.Build.targets",
+        "wpf/OptimizerWpf.Tests/ManualGamingJournalTests.cs",
+        "wpf/OptimizerWpf.Tests/SelfUpdateTests.cs",
+        "wpf/OptimizerWpf.Tests/StartupAndProfileRecoveryTests.cs",
+        "wpf/OptimizerWpf.Tests/StatusOwnershipTests.cs",
+        "wpf/OptimizerWpf/Services/GamingTweaksService.cs",
+        "wpf/OptimizerWpf/Services/ManualGamingJournal.cs",
+        "wpf/OptimizerWpf/Services/SelfUpdateService.cs",
+        "wpf/OptimizerWpf/Services/StartupDelayService.cs",
+        "wpf/OptimizerWpf/Services/TaskSchedulerService.cs",
+        "wpf/OptimizerWpf/Services/TweakService.cs",
+        "wpf/OptimizerWpf/Views/AppearanceSettingsWindow.xaml.cs",
+        "wpf/OptimizerWpf/Views/GamesMediaView.xaml.cs",
+        "wpf/OptimizerWpf/Views/MaintenanceCenterWindow.xaml.cs",
+        "wpf/OptimizerWpf/Views/PowerToolsCards.xaml.cs",
+        "wpf/OptimizerWpf/Views/TweaksView.xaml.cs"
+      ],
+      "crossAppMetadata": {
+        "observed": "2026-12-14",
+        "source": "GitHub API releases/latest for each gs-applabs repository",
+        "catalogue": "GearWin embedded asset exactly matches Opsis main suite/apps.json",
+        "contracts": [
+          {
+            "repo": "Opsis",
+            "tag": "v3.0.1.3645",
+            "asset": "OpsisSetup.exe",
+            "bytes": 133054326,
+            "sha256": "4058f3b1c2b7b051f465ee964a90a3c8012bcbb906b03b14b8538cf12080375b"
+          },
+          {
+            "repo": "OpsisNewsCrawler",
+            "tag": "v0.31.0",
+            "asset": "OpsisNewsCrawler-Setup.exe",
+            "bytes": 13527888,
+            "sha256": "4718cb73af484d9728e9dfe63a2d240fa1745858cad998c85fdcf660d3cf71e3"
+          },
+          {
+            "repo": "san-shmera",
+            "tag": "v2.0.0",
+            "asset": "ChronikologioSetup.exe",
+            "bytes": 226745720,
+            "sha256": "21df61f7e16f0e27e1576b36d2da36116171c944a8ee4d3f2dc0ae7a56ab90c6"
+          },
+          {
+            "repo": "GearWin",
+            "tag": "v7.1.0.3",
+            "asset": "GearWin-Setup-7.1.0.3.exe",
+            "bytes": 101424041,
+            "sha256": "f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b"
+          },
+          {
+            "repo": "Kombos",
+            "tag": "v4.9.9",
+            "asset": "KombosSetup-4.9.9.exe",
+            "bytes": 3304703,
+            "sha256": "2fac2d8132c5115a6475d5ce2fde598142a57cf6f2380113505ec75b1009f39c"
+          },
+          {
+            "repo": "OpsisMediaSuite",
+            "tag": "v2.4.2",
+            "asset": "OpsisMediaSuite-Setup-2.4.2.exe",
+            "bytes": 83905997,
+            "sha256": "2e82a1b3bcf5bdc2e80c88bff29b691fda03a6d2f288ba1cde3bc419cbe5ad6c"
+          }
+        ],
+        "binaryOrNativeTested": false
+      },
+      "standard": {
+        "repository": "gs-applabs/gs-applabs",
+        "path": "docs/APP-UPDATE-STANDARD.md",
+        "commit": "71c6c8d64aaf56fd881f8edd1f80350b2233c4b6",
+        "blob": "14ed1e09b6c3f2bab26e42bcc0b10c20bd30877a",
+        "retrieved": true
+      },
+      "wpf": {
+        "repository": "gs-applabs/Opsis.UI-public",
+        "candidate": "86e34e326175d818b8e9de756c2bc2a84fe741b6",
+        "checks": [
+          49213215998,
+          49213215909,
+          49213215915
+        ],
+        "result": "3/3 success",
+        "deliveryManifestStatus": "certified-development-candidate-not-release",
+        "deliveryCommit": "eeef4920ebf569e3d5433bda35e8f9c0d7d0b75d",
+        "existingGearWinCandidate": "e6b9c3b9283a0dd3da6078336b8dff4cc40a0e00",
+        "publishedWpf": "wpf-v0.6.1-rc-c5f73a7c01d9 (prerelease)",
+        "productionPinChanged": false,
+        "exactPriorConsumer": "7fa9681146288964c4a278c073f776856b500a87",
+        "priorConsumerRun": 49213215909,
+        "priorConsumerJob": 151424644800,
+        "priorConsumerTests": {
+          "passed": 1971,
+          "failed": 0,
+          "skipped": 0
+        },
+        "verifiedCandidateArtifact": {
+          "id": 16716909385,
+          "source": "86e34e326175d818b8e9de756c2bc2a84fe741b6",
+          "run": 49213215909,
+          "artifactBytes": 11172,
+          "archiveSha256": "96b0c25755cf5659c062092a1e33f2c341167ae5afde2db5ee0dfbbe550ddc96",
+          "innerSha256": "0f8445a9d2038a1624bea73cf06ec4ed3649fb0537621efb5acb58d5de8fb271",
+          "dllBytes": 43520,
+          "dllSha256": "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab",
+          "assemblyName": "Opsis.UI.Wpf",
+          "assemblyVersion": "0.6.1.0",
+          "targetFramework": "net11.0-windows",
+          "identitySource": "producer manifest; native identity readback pending",
+          "outerAndInnerManifestsByteIdentical": true,
+          "verifiedArchiveBytes": true,
+          "productionApproved": false,
+          "scriptBlob": "21c0ee8282730c9a0235ed1c1547fa5748323a4c",
+          "offlineChecks": {
+            "positiveArtifact": "pass",
+            "tamperedArchiveRejected": "pass",
+            "existingExtractDestinationRejected": "pass"
+          }
+        },
+        "reconciledSource": "9660e79eed7cebb6dae8435f759bc00b6d0fbf88",
+        "sourceMode": "actual shared dictionaries in explicit QA/producer-certification mode",
+        "localQaFrozenDllSha256": "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab",
+        "newCandidateBuilt": false,
+        "legacyQaFrozenDllSha256": "12a60d9dd46d019bd58b94a79abc26e16524ad84f10e5371d4fa015cda51db70",
+        "localQaDefault": "unified-0.7.0"
+      },
+      "crossAppAudit": [
+        {
+          "repo": "Opsis",
+          "ref": "dd9f9b04ee74128feceab56cb8e37d6d448ad16d",
+          "branch": "develop/3.6.0.3800",
+          "priorPR": 76,
+          "priorPRState": "merged into 3750",
+          "paths": [
+            "src/Services/UpdateCheckService.cs",
+            "src/Services/UpdateInstallerService.cs"
+          ],
+          "finding": "Active 3800 has exact official-release checks, digest/sidecar, bounded verified staging and previous installer archive; no current native regression proof."
+        },
+        {
+          "repo": "OpsisNewsCrawler",
+          "ref": "0637e7bc311dade8446d779e4eef931678e3e99a",
+          "branch": "integration/post-0301-pass61",
+          "priorPR": 57,
+          "priorPRState": "merged into main",
+          "paths": [
+            "src/OpsisNewsCrawler.Core/UpdateChecker.cs",
+            "src/OpsisNewsCrawler.Windows/UpdateInstaller.cs"
+          ],
+          "finding": "Active integration has checker, digest and verified launch. Check parity with merged main (contract document not found on active tree; checker/installer requirements differ)."
+        },
+        {
+          "repo": "san-shmera",
+          "ref": "7e533d7a3b6736a0451b71b1c9dbe3df5caf756d",
+          "branch": "integration/2.0.0-r3-next15",
+          "priorPR": 38,
+          "priorPRState": "open on main-target fix",
+          "paths": [
+            "src/Chronikologio.Core/Updates.cs",
+            "src/Chronikologio.Wpf/UpdateWorkspace.cs"
+          ],
+          "finding": "WPF owner exists, with verified download, cancellation and install consent. Heritage preview channel and legacy PR must be assessed separately; no merge or promotion."
+        },
+        {
+          "repo": "OpsisMediaSuite",
+          "ref": "7c70758216ef2725105cf79acd50a29a317efb47",
+          "branch": "integration/collage-advanced-a3",
+          "priorPR": 53,
+          "priorPRState": "merged",
+          "paths": [
+            "docs/UPDATE-CONTRACT.md",
+            "provider-update-source.js"
+          ],
+          "finding": "Contract and provider source located; IPC/helper and full runtime adoption not independently audited."
+        },
+        {
+          "repo": "EnfiaPro",
+          "ref": "5c3310aea586c3341247d455f585e963bbcc7952",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 2,
+          "priorPRState": "merged",
+          "paths": [
+            "Services/AppUpdate.cs"
+          ],
+          "finding": "Existing owner contains official source, digest, bounded reads and verified installer handle. Legal refresh remains separate."
+        },
+        {
+          "repo": "Kombos",
+          "ref": "6190eb6fab543fd78623f942f9d84e289f1bbae2",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 6,
+          "priorPRState": "merged",
+          "paths": [
+            "Services/UpdateInstaller.cs"
+          ],
+          "finding": "Existing owner checks asset, tag, digest and source. Review legacy owner allowance against official-only policy; no change outside GearWin."
+        },
+        {
+          "repo": "HELLENIKA",
+          "ref": "aec48809de5bcfcc6dbb5a16476be4c5175455f3",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 6,
+          "priorPRState": "merged into main",
+          "paths": [],
+          "finding": "Current inspected WPF integration tree has no updater-named C# source or UPDATE-CONTRACT.md; reconcile main PR with active line before certifying. No claim that all updater logic is absent."
+        },
+        {
+          "repo": "Pagkosmia-Logotechnia-App",
+          "ref": "980742d0a2a22b3cdbb1e303ee23bb90ec8808fe",
+          "branch": "integration/full-public-corpus",
+          "priorPR": 4,
+          "priorPRState": "open",
+          "paths": [
+            "PGK.Desktop.Wpf/ReleaseUpdateWindow.cs",
+            "docs/UPDATE-CONTRACT.md"
+          ],
+          "finding": "Active reader has bounded verified update owner and stable parsing. No published installer established and private/offline channel remains separate."
+        }
+      ],
+      "sourceVerification": {
+        "changedFilesReadBack": 18,
+        "conflictMarkersFound": 0,
+        "xmlStructureChecked": true,
+        "compilerOrRuntimeExecuted": false,
+        "offlinePythonVerifierExecuted": true,
+        "offlinePythonChecks": {
+          "positiveArtifact": "pass",
+          "tamperedArchiveRejected": "pass",
+          "existingExtractDestinationRejected": "pass"
+        },
+        "priorMetadataReused": true,
+        "additions": 640,
+        "deletions": 92
+      }
+    },
+    "previousCorePass": {
+      "candidate": "406ab529b2b8a6eca0709de0f148e3825565dfbd",
+      "branch": "feature/gearwin-7.3-ux-quick-wins",
+      "commits": [
+        "96b84b5bc61641b259d8250be0e8b6aa3748748c",
+        "92605f58fe1b2ca26c9a76d7f2992c38587d54e7",
+        "0f8caf365205a872385a25e13d39949213555588",
+        "877f55a6045619d55c30870d1475770f2de732c2",
+        "406ab529b2b8a6eca0709de0f148e3825565dfbd"
+      ],
+      "runs": [],
+      "credit": 0,
+      "testingDeferred": true,
+      "implementationTouched": [
+        "GW73-02-07",
+        "GW73-05-06",
+        "GW73-06-06",
+        "GW73-06-08"
+      ],
+      "reviewedWithoutSourceChanges": [
+        "GW73-06-07",
+        "GW73-07-06"
+      ],
+      "externalBlocked": [
+        "GW73-04-06",
+        "GW73-06-06",
+        "GW73-06-08"
+      ],
+      "sourceFiles": [
+        "wpf/Directory.Build.targets",
+        "wpf/OptimizerWpf.Tests/ManualGamingJournalTests.cs",
+        "wpf/OptimizerWpf.Tests/SharedWpfIdentityTests.cs",
+        "wpf/OptimizerWpf.Tests/StatusOwnershipTests.cs",
+        "wpf/OptimizerWpf/OpsisSharedResources.cs",
+        "wpf/OptimizerWpf/Services/GamingTweaksService.cs",
+        "wpf/OptimizerWpf/Services/ManualGamingJournal.cs",
+        "wpf/OptimizerWpf/Services/TweakService.cs",
+        "wpf/OptimizerWpf/Themes/Styles.xaml",
+        "wpf/OptimizerWpf/Views/NetworkView.xaml.cs",
+        "wpf/OptimizerWpf/Views/RecoveryCards.Migration.cs"
+      ],
+      "crossAppMetadata": {
+        "observed": "2026-12-14",
+        "source": "GitHub API releases/latest for each gs-applabs repository",
+        "catalogue": "GearWin embedded asset exactly matches Opsis main suite/apps.json",
+        "contracts": [
+          {
+            "repo": "Opsis",
+            "tag": "v3.0.1.3645",
+            "asset": "OpsisSetup.exe",
+            "bytes": 133054326,
+            "sha256": "4058f3b1c2b7b051f465ee964a90a3c8012bcbb906b03b14b8538cf12080375b"
+          },
+          {
+            "repo": "OpsisNewsCrawler",
+            "tag": "v0.31.0",
+            "asset": "OpsisNewsCrawler-Setup.exe",
+            "bytes": 13527888,
+            "sha256": "4718cb73af484d9728e9dfe63a2d240fa1745858cad998c85fdcf660d3cf71e3"
+          },
+          {
+            "repo": "san-shmera",
+            "tag": "v2.0.0",
+            "asset": "ChronikologioSetup.exe",
+            "bytes": 226745720,
+            "sha256": "21df61f7e16f0e27e1576b36d2da36116171c944a8ee4d3f2dc0ae7a56ab90c6"
+          },
+          {
+            "repo": "GearWin",
+            "tag": "v7.1.0.3",
+            "asset": "GearWin-Setup-7.1.0.3.exe",
+            "bytes": 101424041,
+            "sha256": "f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b"
+          },
+          {
+            "repo": "Kombos",
+            "tag": "v4.9.9",
+            "asset": "KombosSetup-4.9.9.exe",
+            "bytes": 3304703,
+            "sha256": "2fac2d8132c5115a6475d5ce2fde598142a57cf6f2380113505ec75b1009f39c"
+          },
+          {
+            "repo": "OpsisMediaSuite",
+            "tag": "v2.4.2",
+            "asset": "OpsisMediaSuite-Setup-2.4.2.exe",
+            "bytes": 83905997,
+            "sha256": "2e82a1b3bcf5bdc2e80c88bff29b691fda03a6d2f288ba1cde3bc419cbe5ad6c"
+          }
+        ],
+        "binaryOrNativeTested": false
+      },
+      "standard": {
+        "repository": "gs-applabs/gs-applabs",
+        "path": "docs/APP-UPDATE-STANDARD.md",
+        "commit": "71c6c8d64aaf56fd881f8edd1f80350b2233c4b6",
+        "blob": "14ed1e09b6c3f2bab26e42bcc0b10c20bd30877a",
+        "retrieved": true
+      },
+      "wpf": {
+        "repository": "gs-applabs/Opsis.UI-public",
+        "candidate": "86e34e326175d818b8e9de756c2bc2a84fe741b6",
+        "checks": [
+          49213215998,
+          49213215909,
+          49213215915
+        ],
+        "result": "3/3 success",
+        "deliveryManifestStatus": "certified-development-candidate-not-release",
+        "deliveryCommit": "eeef4920ebf569e3d5433bda35e8f9c0d7d0b75d",
+        "existingGearWinCandidate": "e6b9c3b9283a0dd3da6078336b8dff4cc40a0e00",
+        "publishedWpf": "wpf-v0.6.1-rc-c5f73a7c01d9 (prerelease)",
+        "productionPinChanged": false,
+        "exactPriorConsumer": "7fa9681146288964c4a278c073f776856b500a87",
+        "priorConsumerRun": 49213215909,
+        "priorConsumerJob": 151424644800,
+        "priorConsumerTests": {
+          "passed": 1971,
+          "failed": 0,
+          "skipped": 0
+        },
+        "verifiedCandidateArtifact": {
+          "id": 16716909385,
+          "zipSha256": "96b0c25755cf5659c062092a1e33f2c341167ae5afde2db5ee0dfbbe550ddc96",
+          "note": "Artifact archive digest, not DLL digest"
+        },
+        "reconciledSource": "406ab529b2b8a6eca0709de0f148e3825565dfbd",
+        "sourceMode": "actual shared dictionaries in explicit QA/producer-certification mode",
+        "localQaFrozenDllSha256": "12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70",
+        "newCandidateBuilt": false
+      },
+      "crossAppAudit": [
+        {
+          "repo": "Opsis",
+          "ref": "dd9f9b04ee74128feceab56cb8e37d6d448ad16d",
+          "branch": "develop/3.6.0.3800",
+          "priorPR": 76,
+          "priorPRState": "merged into 3750",
+          "paths": [
+            "src/Services/UpdateCheckService.cs",
+            "src/Services/UpdateInstallerService.cs"
+          ],
+          "finding": "Active 3800 has exact official-release checks, digest/sidecar, bounded verified staging and previous installer archive; no current native regression proof."
+        },
+        {
+          "repo": "OpsisNewsCrawler",
+          "ref": "0637e7bc311dade8446d779e4eef931678e3e99a",
+          "branch": "integration/post-0301-pass61",
+          "priorPR": 57,
+          "priorPRState": "merged into main",
+          "paths": [
+            "src/OpsisNewsCrawler.Core/UpdateChecker.cs",
+            "src/OpsisNewsCrawler.Windows/UpdateInstaller.cs"
+          ],
+          "finding": "Active integration has checker, digest and verified launch. Check parity with merged main (contract document not found on active tree; checker/installer requirements differ)."
+        },
+        {
+          "repo": "san-shmera",
+          "ref": "7e533d7a3b6736a0451b71b1c9dbe3df5caf756d",
+          "branch": "integration/2.0.0-r3-next15",
+          "priorPR": 38,
+          "priorPRState": "open on main-target fix",
+          "paths": [
+            "src/Chronikologio.Core/Updates.cs",
+            "src/Chronikologio.Wpf/UpdateWorkspace.cs"
+          ],
+          "finding": "WPF owner exists, with verified download, cancellation and install consent. Heritage preview channel and legacy PR must be assessed separately; no merge or promotion."
+        },
+        {
+          "repo": "OpsisMediaSuite",
+          "ref": "7c70758216ef2725105cf79acd50a29a317efb47",
+          "branch": "integration/collage-advanced-a3",
+          "priorPR": 53,
+          "priorPRState": "merged",
+          "paths": [
+            "docs/UPDATE-CONTRACT.md",
+            "provider-update-source.js"
+          ],
+          "finding": "Contract and provider source located; IPC/helper and full runtime adoption not independently audited."
+        },
+        {
+          "repo": "EnfiaPro",
+          "ref": "5c3310aea586c3341247d455f585e963bbcc7952",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 2,
+          "priorPRState": "merged",
+          "paths": [
+            "Services/AppUpdate.cs"
+          ],
+          "finding": "Existing owner contains official source, digest, bounded reads and verified installer handle. Legal refresh remains separate."
+        },
+        {
+          "repo": "Kombos",
+          "ref": "6190eb6fab543fd78623f942f9d84e289f1bbae2",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 6,
+          "priorPRState": "merged",
+          "paths": [
+            "Services/UpdateInstaller.cs"
+          ],
+          "finding": "Existing owner checks asset, tag, digest and source. Review legacy owner allowance against official-only policy; no change outside GearWin."
+        },
+        {
+          "repo": "HELLENIKA",
+          "ref": "aec48809de5bcfcc6dbb5a16476be4c5175455f3",
+          "branch": "integration/opsis-wpf061-net11",
+          "priorPR": 6,
+          "priorPRState": "merged into main",
+          "paths": [],
+          "finding": "Current inspected WPF integration tree has no updater-named C# source or UPDATE-CONTRACT.md; reconcile main PR with active line before certifying. No claim that all updater logic is absent."
+        },
+        {
+          "repo": "Pagkosmia-Logotechnia-App",
+          "ref": "980742d0a2a22b3cdbb1e303ee23bb90ec8808fe",
+          "branch": "integration/full-public-corpus",
+          "priorPR": 4,
+          "priorPRState": "open",
+          "paths": [
+            "PGK.Desktop.Wpf/ReleaseUpdateWindow.cs",
+            "docs/UPDATE-CONTRACT.md"
+          ],
+          "finding": "Active reader has bounded verified update owner and stable parsing. No published installer established and private/offline channel remains separate."
+        }
+      ],
+      "sourceVerification": {
+        "changedFilesReadBack": 11,
+        "conflictMarkersFound": 0,
+        "xmlStructureChecked": true,
+        "compilerOrRuntimeExecuted": false,
+        "priorMetadataReused": true,
+        "additions": 505,
+        "deletions": 111
+      }
+    }
+  },
+  "targetVersion": "7.5.0",
+  "executionPriority": "CORE FIRST / IMPLEMENTATION FIRST: let all already queued/running CI finish unchanged; defer new CI on active development lane until full code batch is complete and candidate frozen. No acceptance gate waived; record implementation separately from certification.",
+  "implementationBreakdown": {
+    "method": "Count only items marked done as fully implemented; partial and open are separate; no arbitrary weighting.",
+    "original": {
+      "done": 43,
+      "open": 6,
+      "partial": 7,
+      "total": 56
+    },
+    "expanded": {
+      "partial": 8,
+      "open": 34
+    }
+  },
+  "finalCoreSourceTriage": {
+    "candidate": "2c392e85d7919bb64eef4055280e1f3832b04c65",
+    "method": "Separate pure external evidence gates from incomplete source/integration work, without changing original acceptance denominator.",
+    "evidenceOnly": [
+      "GW73-01-08",
+      "GW73-03-07",
+      "GW73-04-08",
+      "GW73-05-08",
+      "GW73-07-08",
+      "GW73-03-08"
+    ],
+    "pendingSourceOrIntegration": [
+      "GW73-02-07",
+      "GW73-04-06",
+      "GW73-05-06",
+      "GW73-06-06",
+      "GW73-06-07",
+      "GW73-06-08",
+      "GW73-07-06"
+    ],
+    "note": "PASS29 parallel OPSIS.UI/ViVe: exact immutable public delivery package and all five manifest payloads independently SHA-256 matched; verifier accepts exact inner package as well as prior CI archive; ViVe observations invalidated if exact build fingerprint changes or is unknown. Source regression authored, not executed. No new native evidence, production approval or criterion credit. Four mixed, three external-blocked and six evidence-only unchanged.",
+    "pass20Disposition": {
+      "GW73-02-07": "targeted producer inventory complete; semantic audit and acceptance still open",
+      "GW73-03-08": "evidence-only measurement; reopen source if budget fails",
+      "GW73-04-06": "external build evidence prerequisite, then curated compatibility data/integration",
+      "GW73-05-06": "source recovery improvements; coverage review and native fault acceptance still open",
+      "GW73-06-06": "independent binary release/approval prerequisite, then production integration",
+      "GW73-06-07": "existing source engine strengthened; cross-app adoption/regression verification, fixes if discrepancies",
+      "GW73-06-08": "production pin and native integration blocked pending independent release/approval",
+      "GW73-07-06": "candidate manifest hardened; final version and real distribution assets require authorized release/build"
+    },
+    "pass21Disposition": {
+      "GW73-02-07": "targeted self-update and report result semantics corrected; broader semantic coverage and acceptance remain",
+      "GW73-04-06": "blocked by actual per-build compatibility evidence; integration after verified data",
+      "GW73-05-06": "durable AC/DC ownership and typed registry pre-write conflict corrected; full cross-feature coverage and fault acceptance remain",
+      "GW73-06-06": "independent approved production binary prerequisite",
+      "GW73-06-07": "6/6 published asset metadata contracts verified; actual cross-app installation/rollback and producer adoption remain",
+      "GW73-06-08": "independent approved production binary then native integration",
+      "GW73-07-06": "candidate identity hardened; stable authorized build and real assets remain"
+    },
+    "pass22Disposition": {
+      "GW73-02-07": "health issue title localization, backup result and suite lifetime source gaps corrected; complete semantic coverage and final acceptance remain",
+      "GW73-05-06": "backup evidence classification and remaining repair admission safety corrected; full cross-feature native crash/rollback/repair coverage remains",
+      "GW73-06-07": "suite lifetime cancellation, conditional cache consistency and parser regression corrected; existing 6/6 published metadata preserved; actual cross-app producer adoption/upgrade/rollback remains",
+      "GW73-07-06": "candidate manifest closed schema duplicate/escape rejection implemented; stable authorized build and distribution assets remain",
+      "GW73-04-06": "external per-build compatibility evidence then curated matrix integration; unchanged",
+      "GW73-06-06": "independently approved production binary prerequisite; unchanged",
+      "GW73-06-08": "approved binary then native production integration; unchanged"
+    },
+    "pass23Disposition": {
+      "GW73-02-07": "Retired AsyncLocal legacy ownership cannot overwrite newer completion/history; unmatched idle cannot hide retained completion. Regression authored; complete all-producer semantic coverage and final native acceptance remain open.",
+      "GW73-05-06": "Shared protected operation journal verifies staged durable content and typed value before replacing previous checkpoint; cleanup failure cannot mask original I/O error. Existing native ACL fixture exercises replacement. Full cross-feature crash/repair coverage and execution remain open.",
+      "GW73-06-07": "Shared catalogue/release transport rejects invalid UTF-8, unsolicited/redirected 304 and invalid conditional validators; malformed 200 preserves prior evidence; confirmed 404 retires conditional metadata atomically without touching user preferences. Regression fixtures authored. Existing six published metadata contracts retained; other-app adoption/native upgrade and rollback remain open.",
+      "GW73-07-06": "Candidate manifest/checksum input bounded by actual bytes and strict UTF-8; per-sidecar staged flushed atomic replacement, manifest last, identity validation retained. Fixtures authored. Stable version/build/actual distribution assets remain unauthorized and ungenerated.",
+      "GW73-04-06": "Unchanged: actual per-build ViVe evidence prerequisite.",
+      "GW73-06-06": "Unchanged: independently approved production WPF binary prerequisite.",
+      "GW73-06-08": "Unchanged: approved binary and native production integration prerequisite."
+    },
+    "pass24Disposition": {
+      "GW73-02-07": "Common key and catalog scope admission/update now uses immutable structured ResultText instead of live rendering delegates, including all existing Core admission/progress consumers and action-history re-render. Existing API signatures retained; language-switch regression authored. Full semantic producer coverage and final native acceptance remain open.",
+      "GW73-05-06": "PowerMode and typed registry durable writers now delegate to the same ProtectedOperationJournal verified staging protocol, with structural array equality for existing PowerMode format and original strict typed registry parser/256 KiB budget retained. No path/schema/lease changes; failed stage validation preserves last good checkpoint. Existing opt-in ACL fixture extended for array replacement/failure. Full cross-feature native crash/repair execution remains open.",
+      "GW73-06-07": "Suite installer download and elevated SelfUpdate launch now share the same exact length/SHA256 readback protocol on the locked handle; launch passes admitted metadata size and fixture retains bounded actual length. Existing ACL, consent, host/tag and version restrictions retained. Shared core source integration advanced; other-app adoption/native upgrade and rollback remain open. No external repositories altered.",
+      "GW73-07-06": "Existing build script generates alias only from the verified versioned candidate, uses staged copy/readback and strict same-run provenance with atomic sidecar replacement; existing certification consumer uses same strict validator, no workflow changes. Existing E2E independent verification retained. Extended offline fixture. Stable version/build/actual distribution assets remain unauthorized and ungenerated.",
+      "GW73-04-06": "Unchanged: actual per-build ViVe evidence prerequisite.",
+      "GW73-06-06": "Unchanged: independently approved production WPF binary prerequisite.",
+      "GW73-06-08": "Unchanged: approved binary and native production integration prerequisite."
+    },
+    "pass25Disposition": {
+      "GW73-02-07": "Suite user operation now distinguishes metadata failure from confirmed absence, rechecks installed version after queue admission, retains owned cancellation/outcome, and does not download changed confirmed identity. Bulk headless reset exposes actual verified/unresolved counts and a nonzero exit instead of false success. Full indirect application producer semantic audit remains unestablished; no new native evidence.",
+      "GW73-05-06": "Bulk tracked reset distinguishes absent journals from corrupt/retained ones, attempts independent units, verifies absence after existing owned restore, and uses the cross-process maintenance lease at headless entry. Explicit requested reset must succeed before Inno proceeds with removal. Current supported registry/groups/background/SysMain/visual/shell reset scope is preserved. Remaining broader power, service, network and game/profile recovery scope needs explicit assessment; no guessed originals or full cross-feature native acceptance.",
+      "GW73-06-07": "Self-update manual and notification paths consume typed parsed release; suite/self-update revalidate exact consented release tag/name/URL/size/digest after queue admission. Suite rechecks installed version. Revocation/changed identity refuses download. Six prior published metadata contracts reused. Other-app producer adoption and native upgrade/rollback remain unverified; canonical organization standard unavailable at attempted path (404); no other repository modified.",
+      "GW73-07-06": "Fixed broken local build empty run ID; local wrapper shares hosted payload/recovery/migration/icon checks, refuses running GearWin rather than terminating it, requires clean committed source, creates distinct local-candidate ID/channel/output without CI alias, and rejects local identity in hosted validator. Explicit reset failure prevents uninstall. Offline fixtures authored, not executed. Stable authorized version/build/distribution remains pending.",
+      "GW73-04-06": "Unchanged: actual per-build ViVe evidence prerequisite.",
+      "GW73-06-06": "Unchanged: independently approved production WPF binary prerequisite.",
+      "GW73-06-08": "Unchanged: approved binary and native production integration prerequisite."
+    },
+    "pass25Residuals": [
+      {
+        "criterion": "GW73-02-07",
+        "source": [
+          "Verify indirect result producers and retained activity semantics in cleanup, diagnostics, hardware/process inventories, maintenance, gaming, network/security, startup, migration, backup/restore, software/driver/Windows update, shell and settings flows. Earlier direct pattern audit is not exhaustive semantic dataflow proof.",
+          "For each remaining producer verify explicit completion, partial/failure, cancellation, stale callback/language switching and safe literal detail; only modify confirmed discrepancies."
+        ],
+        "evidence": [
+          "Exact candidate compilation and StatusLifecycle/StatusOwnership/native navigation tests."
+        ]
+      },
+      {
+        "criterion": "GW73-05-06",
+        "source": [
+          "Bulk reset covers typed registry, registry groups, background apps, SysMain, visual effects and built-in shell journals. Assess recovery scope for PowerIndex per scheme, layered PowerMode/UltimatePlan, AutoGameProfile, other service-start journals, DNS/static address, ViVe and migration repair, preserving each existing owner/lease and external-conflict refusal.",
+          "Explicit manual gaming and hibernation mutations are not demonstrated to have durable original-value coverage; determine supported rollback versus deliberately non-reversible scope. Legacy unowned settings, destructive cleanup/uninstall and actual disk restore must not be presented as automatically reversible.",
+          "Review old/unknown journals, ownership conflicts and partial failures; never infer original values."
+        ],
+        "evidence": [
+          "Native crash/restart replay, cross-feature recovery and explicit uninstall-reset success/failure matrix; disposable VM/physical disk restore only where applicable."
+        ]
+      },
+      {
+        "criterion": "GW73-06-07",
+        "source": [
+          "Review canonical organization update standard and current producer implementations for Opsis, Crawler, Chronikologio, GearWin, Kombos and Media Suite, plus other apps covered by original criterion; reconcile actual adoption gaps in their owning repositories, not duplicate updater implementations.",
+          "Current GearWin consumer has exact admitted asset revalidation; source adoption in other apps and private/offline channels is not established."
+        ],
+        "evidence": [
+          "Actual cross-app fresh/upgrade/rollback, data retention, tamper, revoked release and channel tests on frozen candidates."
+        ]
+      },
+      {
+        "criterion": "GW73-07-06",
+        "source": [
+          "Candidate local/hosted build and alias paths now share payload validation; check real output on Windows/Inno with PowerShell 7 and both local and hosted routes.",
+          "Stable 7.5.0 versioning and final distribution must be prepared only at authorized freeze; do not generate fake stable assets or switch candidate-only publication flags."
+        ],
+        "evidence": [
+          "Build actual frozen installer, verify manifest/checksum/source identity, fresh/upgrade/reinstall/uninstall/repair and recovery payload, then owner release approval."
+        ]
+      }
+    ],
+    "pass26Disposition": {
+      "GW73-02-07": "Owned completion added for memory cleaning, duplicate scan complete/partial/limit/cancel/failure, file removal confirmed/unconfirmed/failed, manual power restoration and app uninstall success/failure. Passive device/process diagnostics separated from user results. Remaining semantic audit and native regression open.",
+      "GW73-05-06": "Bulk explicit tracked reset integrates automatic gaming journal, layered power profiles, all canonical saved power-index schemes (including inactive by GUID without changing selected plan), curated service startup journals (SysMain manual/disable schema dispatched once), static IPv4 and DNS using existing owners and leases. Strict external conflicts/missing or unreadable adapters retain journals; strict profile checks preserve unknown/external settings; static IP structural equality fixes verified persistence. Manual gaming/hibernation, ViVe/migration scope and native crash/repair remain open.",
+      "GW73-06-07": "Canonical standard retrieved at gs-applabs/gs-applabs/docs/APP-UPDATE-STANDARD.md. Source owner and no duplicate updater policy confirmed. Actual other-app producer adoption and native upgrade/rollback remain unverified. No other repository modified.",
+      "GW73-07-06": "No installer build/version/distribution edits. Existing explicit reset/uninstall consumes extended tracked recovery outcome. Stable approved distribution and native verification remain pending.",
+      "GW73-04-06": "Actual per-build ViVe evidence prerequisite unchanged.",
+      "GW73-06-06": "Public Opsis.UI Unified candidate 86e34e3 has 3/3 existing successful CI including WPF 0.6.1 NET11. Development candidate readiness verified; published WPF asset is still prerelease, delivery is development-only; approved production binary/pin not established.",
+      "GW73-06-08": "Existing GearWin exact-candidate integration branch e6b9c3b has fail-closed assembly/hash checks. Current PASS26 core is not that branch; no production pin substitution or integration certification. Approval and adoption remain pending."
+    },
+    "pass26Residuals": [
+      {
+        "criterion": "GW73-02-07",
+        "source": "Targeted SystemView/OptimizationView gaps addressed. Continue remaining diagnostics, startup, network/security, gaming, migration/backup and update/settings callbacks. No exhaustive semantic audit.",
+        "evidence": "Exact compilation and StatusLifecycle/StatusOwnership/native navigation tests."
+      },
+      {
+        "criterion": "GW73-05-06",
+        "source": "Existing owned PowerIndex per scheme, PowerMode/UltimatePlan, AutoGameProfile, curated services and DNS/static address integrated. Assess manual gaming/hibernation, ViVe/migration and unknown or legacy journals; no invented originals. Native inactive scheme writes and strict network conflicts unexecuted.",
+        "evidence": "Native crash/restart replay, cross-feature recovery and explicit uninstall-reset success/failure matrix; disposable VM/physical disk restore only where applicable."
+      },
+      {
+        "criterion": "GW73-06-07",
+        "source": "Standard retrieval blocker resolved. Review exact active owner candidates across apps; reconcile actual adoption gaps in owning repositories, private channels separately approved.",
+        "evidence": "Cross-app fresh/upgrade/rollback, data retention, tamper, revoked release and channel tests."
+      },
+      {
+        "criterion": "GW73-07-06",
+        "source": "No repetition of local/hosted build work. Stable 7.5.0 version/build/distribution only at authorized freeze.",
+        "evidence": "Frozen installer, manifest/checksum/source identity, fresh/upgrade/reinstall/uninstall/repair, recovery payload and release approval."
+      }
+    ],
+    "pass27Disposition": {
+      "GW73-02-07": "Added owned firewall export/import/reset/recovery and Wi-Fi exception completion, migration export/plan and selected-package batch completion with confirmed counts, explicit incomplete/cancel/restart outcomes and stale-view guards. Other producer groups still require exhaustive semantic audit and final runtime regression.",
+      "GW73-05-06": "Added protected manual gaming recovery for Game Mode, HAGS, DirectX global, per-game GPU and FSO, with fixed registry targets, canonical local executable names, first original, durable previous/applied checkpoint and committed ownership; unknown/external values retained. Integrated after automatic gaming and layered power recovery. ViVe pending journal blocks a false generic reset success and remains in explicit reviewed build-bound recovery. Hibernation is explicit on/off, not prior file/type/size or Fast Startup reconstruction; firewall whole-policy and migration/irreversible operations remain separately reviewed. Native replay and safe ownership still need final acceptance.",
+      "GW73-06-06": "Shared WPF resource integration now uses actual Opsis.UI.Wpf dictionaries on the PASS27 core in explicit QA/certification mode; normal builds retain local fallback. Local QA retains frozen DLL SHA-256; existing producer certification protocol checks exact supplied digest and assembly identity, resolved/copied DLL and runtime test host. Prior unified candidate run 49213215909 GearWin job 151424644800 used 7fa9681 and passed 1971/1971. No new build, current artifact DLL byte verification or approved production binary pin. Remains partial.",
+      "GW73-06-07": "Read-only active-source audit of eight other app lanes, exact refs and owner paths. Existing owner code confirmed in several, open cross-branch reconciliation findings and runtime gaps recorded. No cross-repo modifications or legacy promotion. Native upgrade/rollback matrix not executed.",
+      "GW73-06-08": "Reconciled PASS26 source with existing WPF candidate and exact prior producer-tested consumer. Actual shared resource path, identity tests and fail-closed candidate publishing guard integrated on core; no stable pin or publication. Native integration/version pin acceptance remains open.",
+      "GW73-07-06": "No repeated installer build changes. Stable version, final assets and authorized distribution remain pending; QA-only WPF build cannot publish.",
+      "GW73-04-06": "Actual per-build ViVe evidence prerequisite unchanged; pending recovery requires existing reviewed flow."
+    },
+    "pass27Residuals": [
+      {
+        "criterion": "GW73-02-07",
+        "source": "Network/firewall and migration producer groups addressed, in addition to PASS26 SystemView/OptimizationView. Continue remaining diagnostics/startup/gaming/security/settings and update callbacks where actual gaps remain; not an exhaustive audit.",
+        "evidence": "Exact candidate compilation and StatusLifecycle/StatusOwnership/native navigation tests."
+      },
+      {
+        "criterion": "GW73-05-06",
+        "source": "Manual gaming protected recovery added; ViVe build-bound recovery stays explicit, pending guard blocks false success. Hibernation and whole firewall policy are explicit commands, not automatic restoration of unknown or externally changed settings. Migration repair and remaining unknown/legacy ownership scope need assessment; never guess originals.",
+        "evidence": "Native crash/restart replay, cross-feature recovery and explicit uninstall-reset success/failure matrix; disposable VM/physical disk restore only where applicable."
+      },
+      {
+        "criterion": "GW73-06-06",
+        "source": "Actual shared resources and QA controls reconciled onto core. Independent producer candidate success is existing evidence; production pin requires approval.",
+        "evidence": "Exact new core build and shared DLL identity/hash/STA/resource-churn acceptance; independently approved production package."
+      },
+      {
+        "criterion": "GW73-06-07",
+        "source": "Eight exact observed app lanes audited at source/contract level. Resolve actual cross-branch adoption differences in owning repositories; inspect other app owner paths without duplicate updater.",
+        "evidence": "Cross-app fresh/upgrade/rollback, data retention, tamper, revoked release and channel tests."
+      },
+      {
+        "criterion": "GW73-06-08",
+        "source": "Candidate integration source reconciled. Native integration and approved version pin still required; no release promotion.",
+        "evidence": "Native full integration, approved version identity, exact byte proof on new core, physical acceptance."
+      },
+      {
+        "criterion": "GW73-07-06",
+        "source": "Stable 7.5.0 version/build/distribution only at authorized freeze; no repeated local/hosted build work.",
+        "evidence": "Frozen installer, manifest/checksum/source identity, fresh/upgrade/reinstall/uninstall/repair, recovery payload and release approval."
+      }
+    ],
+    "pass28Disposition": {
+      "GW73-02-07": "Owned results added in Maintenance Center security diagnostics (background and incomplete), undo, restore point, startup delay and report export; PowerTools startup toggle result and exception; gaming profile save/apply, cache/shader cleanup, backup, per-game apply/partial and toggle. Updater final check stops late progress and invalidates failed offer. Existing owner scopes reused. Remaining semantic audit of other action/callback paths (including broader diagnostics/advanced tools, transfer/save recovery, settings and updates) is not exhaustive; native regression pending.",
+      "GW73-05-06": "Delayed startup now checkpoints actual HKCU raw value/type, command, user SID and delay before task creation; verifies exact least-privilege logon policy, task action and registry move; recovery restores original registration before deleting only an exact verified task, preserves uncertainty and legacy records. Integrated into explicit tracked bulk reset. Per-game gaming session undo now uses exact raw value and durable committed revision receipt; stale receipts rejected, partial operations keep journal, global gaming no longer exposes an unsafe inverse-boolean session undo. Existing hibernation/firewall/migration/ViVe explicit safety boundaries unchanged. Native ownership/replay, legacy/unknown state and separate scopes remain unresolved.",
+      "GW73-06-06": "Downloaded exact successful OPSIS.UI Unified artifact 16716909385, verified archive, package and DLL SHA256 plus byte-identical manifests/checksums. Exact DLL hash now local QA default, legacy QA opt-in; production fallback and publish guard retained. Offline verifier executed (positive, tampered rejection, no-overwrite rejection), script Git blob matches. Assembly identity from producer manifest; no native MSBuild or current consumer test. Independently approved production binary/pin still pending.",
+      "GW73-06-07": "Self-update reuses official fresh-release admission after verified download, before shutdown/locked installer launch; revoked/replaced offer or cancellation fails closed and clears failed offer. Tests authored for revoked/replaced/cancelled final admission. PASS27 eight-lane audit reused; cross-repository owner adoption differences and cross-app native upgrade/rollback remain open, no other repo edits.",
+      "GW73-06-08": "Exact actual shared WPF binary candidate bytes now verified, local QA pin and offline extraction path prepared, no production approval or publication. Native current core integration/identity/version pin acceptance remains open.",
+      "GW73-07-06": "No repeated installer build changes or stable version promotion. New verified WPF QA package remains excluded from production; stable authorized build/distribution and native tests pending.",
+      "GW73-04-06": "Per-build ViVe evidence prerequisite and explicit reviewed recovery boundary unchanged."
+    },
+    "pass28Residuals": [
+      {
+        "criterion": "GW73-02-07",
+        "source": "Targeted producer groups closed at source for changed callbacks; remaining advanced tools, transfer/save recovery, settings and other producer paths require semantic audit only where actual gaps exist. No claim of exhaustive coverage.",
+        "evidence": "Exact candidate compilation and StatusLifecycle/StatusOwnership/native navigation tests."
+      },
+      {
+        "criterion": "GW73-05-06",
+        "source": "Startup-delay protected checkpoint/restore and exact per-game undo added. Legacy delay records require explicit review; uncertain scheduler state or external conflict retained. Other-user and unknown/legacy ownership, migration repair and explicit non-reversible hibernation/firewall/ViVe boundaries remain separately assessed; never guess originals. No guarantee that all prior unknown or irreversible settings can be reconstructed.",
+        "evidence": "Native task XML normalization/least privilege, registry readback, crash/restart replay, per-game receipt checks, cross-feature recovery and explicit uninstall-reset success/failure matrix."
+      },
+      {
+        "criterion": "GW73-06-06",
+        "source": "Exact Unified WPF QA bytes and offline verifier complete for frozen candidate, actual resource integration from PASS27. No producer rebuild needed for this artifact; production approval and final pin transition remain.",
+        "evidence": "Native assembly identity and exact new core build/resolved/copied hash/STA/resource churn; independent production approval."
+      },
+      {
+        "criterion": "GW73-06-07",
+        "source": "GearWin self-update final release admission added. PASS27 owner audit cross-branch adoption differences in other app repos remain; do not duplicate owner or silently merge unrelated branches.",
+        "evidence": "Native cross-app fresh/upgrade/rollback, data retention, tamper, revoked release and channel tests."
+      },
+      {
+        "criterion": "GW73-06-08",
+        "source": "QA exact binary preparation complete; no production version pin or promotion without approval.",
+        "evidence": "Native full integration, approved version identity, exact byte proof on new core, physical acceptance."
+      },
+      {
+        "criterion": "GW73-07-06",
+        "source": "Stable 7.5.0 version/build/distribution only at authorized freeze; no repeated local/hosted build work.",
+        "evidence": "Frozen installer, manifest/checksum/source identity, fresh/upgrade/reinstall/uninstall/repair, recovery payload and release approval."
+      }
+    ],
+    "pass29Disposition": {
+      "GW73-04-06": "Build-bound read-only observation batch implemented; unknown/changed build invalidates entire batch and stops subsequent native queries. Stable and changed build fixtures authored. Candidate research IDs remain blocked from mutation. Actual curated per-build functional evidence and compatibility data integration remain open.",
+      "GW73-06-06": "Existing public delivery 55271412 exact WPF package and all five manifest payloads independently hashed, 6/6 match. Offline verifier now accepts exact pinned inner package without temporary CI artifact. No stable producer release or physical acceptance.",
+      "GW73-06-08": "Current core still QA-only, exact package available permanently; native compilation and approved production pin remain open."
+    },
+    "platformCorrection": {
+      "candidate": "a3d3330eecd264a9ab585669ae1fa454e858c781",
+      "targetFramework": "net11.0-windows",
+      "migrationFramework": "net11.0",
+      "sdk": "11.0.100",
+      "publishedBaseline": "7.1.0.3",
+      "status": "source-restored-not-tested",
+      "note": "Final owner instruction supersedes temporary .NET 10 retarget. 22 source/workflow/installer files restored; parallel visual commits preserved; README and changelog updated. Current .NET 11 OPSIS.UI QA package retained. No CI or release acceptance."
+    },
+    "pass30Disposition": {
+      "GW73-02-07": "ViVe refresh completion now reports incomplete for any unknown store/priority read; cancellation respected before results are displayed. Regression authored, not run; other owner coverage remains open.",
+      "GW73-04-06": "Same build-bound read-only policy retained; no functional activation/rollback evidence added.",
+      "GW73-06-06": "Existing vendored .NET 11 WPF candidate and manifest Git blob IDs match public delivery exactly. Added provenance/identity/hash regression, not executed. No production approval.",
+      "GW73-06-08": "Added loaded .NET 11 framework assertion; native current-candidate integration and production pin still pending."
+    },
+    "uiViveClosure": {
+      "target": ".NET 11",
+      "scope": [
+        "OPSIS.UI",
+        "ViVeTool"
+      ],
+      "targetSessions": 6,
+      "source": "2c392e85d7919bb64eef4055280e1f3832b04c65",
+      "session": 3,
+      "plan": [
+        {
+          "session": 1,
+          "scope": "Runtime WPF identity admission, ViVe user-priority observation and localized absence",
+          "state": "source committed; tests authored not executed"
+        },
+        {
+          "session": 2,
+          "scope": "OPSIS.UI resource and mode contract, ViVe compatibility catalog and fail-closed build admission",
+          "state": "source committed; static public/local key parity verified; native tests not executed"
+        },
+        {
+          "session": 3,
+          "scope": "OPSIS.UI integration lifecycle and production-ready reference, ViVe dependency group and transaction integrity",
+          "state": "source committed; static dependency parity verified; production preparation build mode; native tests not executed"
+        },
+        {
+          "session": 4,
+          "scope": "OPSIS.UI installer packaging/pin readiness and ViVe exact recovery, fault and stale consent handling",
+          "state": "open"
+        },
+        {
+          "session": 5,
+          "scope": "Consolidate both packages, reconcile current parallel source, audit all remaining software residuals",
+          "state": "open"
+        },
+        {
+          "session": 6,
+          "scope": "Freeze exact .NET 11 candidate, run available acceptance gates; record separate physical and approval evidence",
+          "state": "open"
+        }
+      ],
+      "productionApproved": false,
+      "nativeTestsExecuted": false,
+      "session02": {
+        "commits": [
+          "d07c2a7ce70e2c85b4def6d55d4498203c6e1f75",
+          "5262def243eeea13c32046675eb6e560eee7ed10",
+          "a90505c685b25417519bce094a94e0142b98aaf3"
+        ],
+        "resourceContract": {
+          "publicPalette": 22,
+          "sharedControls": 37,
+          "publicTotal": 59,
+          "localPalette": 19,
+          "sourceContractExact": true
+        },
+        "compatibility": "Exact build+UBR+lab mutation preflight; reject unavailable/unknown/mixed effective or unrestorable user state; research never authorizes mutations; view labels and batches bound to exact fingerprint.",
+        "nativeTestsExecuted": false
+      },
+      "session03": {
+        "commits": [
+          "dc56914d7fb420b92fa00231a23d2005c8d6b33b",
+          "5a0a1df3b3a4507cb528fb3f60239ddbdf6e8da2",
+          "2c392e85d7919bb64eef4055280e1f3832b04c65"
+        ],
+        "dependencyGroups": {
+          "count": 15,
+          "exactParity": true,
+          "transactionGate": true
+        },
+        "transaction": "Authoritative complete runtime/boot user snapshots reviewed before mutation and compared at transaction admission; group readback before/after checkpoints and after writes, no-op verification, external process check before writer. Shared IDs remain protected.",
+        "opsis": "Explicit production preparation build mode, exact vendored reference only, integration mode metadata, pre-resolution file SHA256 and application-local assembly location checks. Unconditional publication gate retained.",
+        "nativeTestsExecuted": false
+      }
+    }
+  }
+}
