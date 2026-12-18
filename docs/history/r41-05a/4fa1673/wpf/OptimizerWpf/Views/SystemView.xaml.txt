@@ -1,0 +1,414 @@
+<UserControl x:Class="OptimizerWpf.Views.SystemView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:tr="clr-namespace:OptimizerWpf"
+             xmlns:views="clr-namespace:OptimizerWpf.Views"
+             xmlns:svc="clr-namespace:OptimizerWpf.Services"
+             mc:Ignorable="d">
+    <!-- Σύστημα - port του Optimizer.ps1's $tabSystem (~15622-16518). Βλ. SystemService.cs. -->
+    <UserControl.Resources>
+        <!-- ΝΕΟ v3.3.0 - κοινό template "Ετικέτα: Τιμή" για όλες τις κάρτες του "Η Συσκευή Μου"
+             section, ώστε κάθε κάρτα να γεμίζει από ένα απλό ItemsControl αντί για δεκάδες
+             χειροκίνητα named TextBlocks (βλ. SystemView.xaml.cs's InfoRow). -->
+        <DataTemplate x:Key="DeviceInfoRowTemplate">
+            <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,3">
+                <Run Text="{Binding Label}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                <Run Text=": "/>
+                <Run Text="{Binding Value}"/>
+            </TextBlock>
+        </DataTemplate>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+        <StackPanel Margin="0,8,0,24">
+
+            <!-- ΝΕΟ v3.3.0 (χρήστης έδειξε screenshots από το "My Device" tab του WMT, ζήτησε: "να
+                 συμπεριλάβεις όλες τις πληροφορίες όπως το WMT, όχι τόσο μικρό πλαίσιο") - πλήρες,
+                 πολυκάρτο section (Motherboard/Storage/OS/Network/CPU/Battery/RAM/GPU, ίδια δομή με
+                 το WMT) στην κορυφή της καρτέλας - βλ. MyDeviceService.cs. Καθαρά πληροφοριακό - ΚΑΝΕΝΑ
+                 κουμπί ενέργειας πουθενά εδώ, όπως ρητά ζητήθηκε. Κάθε κάρτα γεμίζει από ένα
+                 ItemsControl δεμένο σε λίστα (Label,Value) ζευγών από το code-behind, αντί για
+                 δεκάδες χειροκίνητα named TextBlocks.
+                 ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ: μερικά πεδία του WMT (π.χ. ακριβής αριθμός τοπικών admins,
+                 detailed firmware mode) δεν έχουν απλό, αξιόπιστο .NET/WMI ισοδύναμο σε κάθε Windows
+                 build - δείχνουν "?" αντί για εικασία όταν δεν μπορούν να επιβεβαιωθούν σίγουρα. -->
+            <!-- ΝΕΟ - ρητό αίτημα χρήστη: "στο σύστημα βάλε επικεφαλίδα Πληροφορίες Συστήματος" - έλειπε
+                 εντελώς μια επικεφαλίδα πάνω από την ενότητα "Η Συσκευή Μου" (μητρική/δίσκοι/CPU/κ.λπ.),
+                 ίδιο μοτίβο με τα υπόλοιπα section headers της καρτέλας (Εκκίνηση/Διεργασίες/κ.λπ.). -->
+            <!-- Keep this header and optional preview in the existing Info section slot. -->
+            <StackPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Column="1" Text="{tr:Tr Sys_InfoHeader}" Style="{StaticResource CardTitleStyle}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα οι πληροφοριες
+                         συστηματος" - το MyDeviceService πλέον cache-άρει ολόκληρο το DeviceSummary (βλ.
+                         σχόλιο εκεί), οπότε αυτό το κουμπί είναι η ρητή διέξοδος για να ζητήσει ο χρήστης
+                         μια πραγματικά φρέσκια σάρωση (π.χ. μετά τη σύνδεση νέου δίσκου). -->
+                    <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="130" Margin="0,0,8,0" Click="BtnRefreshDevice_Click"/>
+                    <!-- ΝΕΟ - roadmap "Εξαγωγή Η Συσκευή Μου" - βλ. BtnExportDevice_Click. -->
+                    <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="3" Content="{tr:Tr Sys_ExportDevice}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" MinWidth="120" Click="BtnExportDevice_Click"/>
+                </Grid>
+                <Expander x:Name="HardwareSceneExpander" Margin="0,0,0,12"
+                          Header="{tr:Tr Core_SystemSnapshot}" AutomationProperties.Name="{tr:Tr Core_SystemSnapshot}"
+                          ToolTip="3D" Expanded="HardwareScene_Expanded" Collapsed="HardwareScene_Collapsed">
+                    <ContentControl x:Name="HardwareSceneHost" Margin="0,8,0,0"/>
+                </Expander>
+            </StackPanel>
+
+            <UniformGrid Columns="2" Margin="0,0,0,16">
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_MbTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListMotherboard" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="8,0,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_DrivesTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListDrivesInfo">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Text="{Binding Header}"/>
+                                            <TextBlock Grid.Column="1" Foreground="{Binding HealthColor}" Text="{Binding Health}"/>
+                                        </Grid>
+                                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{Binding Details}"/>
+                                        <ProgressBar Height="5" Margin="0,4,0,2" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneTime}" Foreground="{DynamicResource AccentBrush}"/>
+                                        <TextBlock Style="{StaticResource SubTextStyle}" Text="{Binding SpaceLine}"/>
+                                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding ReliabilityDetails}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <UniformGrid Columns="3" Margin="0,0,0,16">
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <DockPanel Grid.Column="1" LastChildFill="True">
+                                <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}"/>
+                                <TextBlock Text="{tr:Tr Sys_OsTitle}" Style="{StaticResource CardTitleStyle}"/>
+                            </DockPanel>
+                        </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Restart].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ItemsControl x:Name="ListOsInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="8,0,8,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="SignalBars" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_NetTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListNetInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="8,0,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_CpuTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListCpuInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <UniformGrid Columns="3" Margin="0,0,0,16">
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Battery" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_BatteryTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListBatteryInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                        <!-- ΝΕΟ - roadmap "κατανάλωση ενέργειας ανά εφαρμογή": δεν υπάρχει αξιόπιστο
+                             δημόσιο API για πραγματικά ανά-εφαρμογή νούμερα ενέργειας, οπότε αντί να
+                             κατασκευαστούν αναξιόπιστα ψευδο-νούμερα, η κάρτα παραπέμπει στην ΙΔΙΑ
+                             την επίσημη οθόνη ανάλυσης μπαταρίας ανά εφαρμογή των Windows. -->
+                        <Button views:HeaderGlyphIcon.ActionKind="Info" Content="{tr:Tr Sys_OpenBatteryUsageButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,10,0,0" HorizontalAlignment="Left" Click="BtnOpenBatteryUsage_Click"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="8,0,8,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_RamTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListRamInfo" ItemTemplate="{StaticResource DeviceInfoRowTemplate}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="8,0,0,0">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <views:HeaderGlyphIcon Grid.Column="0" Kind="Monitor" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{tr:Tr Sys_GpuTitle}" Style="{StaticResource CardTitleStyle}"/>
+                        </Grid>
+                        <ItemsControl x:Name="ListGpuInfo">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Text="{Binding Name}"/>
+                                        <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{Binding Details}"/>
+                                        <!-- ΝΕΟ - roadmap "Σήμανση ξεπερασμένων drivers". -->
+                                        <TextBlock Text="{Binding OutdatedHint}" Foreground="#FFE0A030" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Visibility="{Binding IsOutdated, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+
+            <!-- Διεργασίες -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Brain" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr System_Processes}" Style="{StaticResource CardTitleStyle}"/>
+                        <!-- ΝΕΟ v3.2.0 (χρήστης ζήτησε: "sleep mode αναστολή background apps για
+                             ελευθέρωση RAM, στυλ AVG TuneUp") - βλ. SystemService.
+                             FreeBackgroundMemoryAsync για το πλήρες σκεπτικό (EmptyWorkingSet, ΟΧΙ
+                             πραγματική αναστολή διεργασιών - ασφαλέστερο). -->
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Grid.Column="2" Content="{tr:Tr System_FreeMemoryBtn}" Style="{StaticResource AccentButtonStyle}" Width="200" Margin="0,0,10,0" Click="BtnFreeMemory_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="3" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshProcesses_Click"/>
+                    </Grid>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
+                        <ListBox x:Name="ListProcesses" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="6,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <!-- ΝΕΟ - roadmap "Ιστορικό χρήσης πόρων" - sparkline μνήμης (τελευταία 20
+                                                 δείγματα, ανά "Ανανέωση") - βλ. ProcessHistoryService. -->
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="80"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding MemoryTrend}" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding WorkingSetMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
+                                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Column="3" Content="{tr:Tr System_Kill}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2"
+                                                IsEnabled="{Binding CanKill}" Click="BtnKillProcess_Click" Tag="{Binding}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Αποθηκευτικός Χώρος + Εύρεση Διπλότυπων Αρχείων - ρητό αίτημα χρήστη: "αποθηκευτικός
+                 χώρος διπλότυπα και εύρεση διπλότυπων βάλε τα στο ίδιο πλαίσιο" - πρώην 2 ξεχωριστές,
+                 διαδοχικές κάρτες (CardStyle Border η καθεμία) ενοποιήθηκαν σε ΜΙΑ κάρτα με τα δύο
+                 υπο-τμήματα χωρισμένα από μια λεπτή διαχωριστική γραμμή (ίδιο μοτίβο με το Άδεια
+                 Χρήσης/Ιστορικό Εκδόσεων tab στο HelpWindow) - όλα τα x:Name/click handlers παρέμειναν
+                 ακριβώς τα ίδια, άλλαξε ΜΟΝΟ η δομή του container. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <DockPanel Grid.Column="1" LastChildFill="True">
+                            <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="#FFE53935" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" ToolTip="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}"/>
+                            <TextBlock Text="{tr:Tr System_Storage}" Style="{StaticResource CardTitleStyle}"/>
+                        </DockPanel>
+                    </Grid>
+<TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>
+                        <!-- ΝΕΑ v3.2.0 (χρήστης ζήτησε: "cloud cleanup για Google Drive/Dropbox") - το
+                             OneDrive έχει το ΔΙΚΟ ΤΟΥ, ειδικό μηχανισμό (attrib +U placeholder) - αυτά
+                             τα δύο επαναχρησιμοποιούν τα ήδη υπάρχοντα εργαλεία εύρεσης μεγάλων αρχείων,
+                             με πεδίο σάρωσης τον τοπικό φάκελο συγχρονισμού (βλ. SystemService.
+                             Find*Folder). Κρυμμένα από προεπιλογή - εμφανίζονται μόνο αν εντοπιστεί
+                             πραγματικά εγκατεστημένος ο αντίστοιχος client (βλ. code-behind constructor). -->
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
+                    </WrapPanel>
+                    <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindDuplicates" Content="{tr:Tr System_FindDuplicates}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnFindDuplicates_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelDuplicates" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCancelDuplicates_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnCopyDuplicatePaths" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" IsEnabled="False" Click="BtnCopyDuplicatePaths_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtDuplicateStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ListBox x:Name="ListDuplicateGroups" MaxHeight="270" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Sys_DuplicateGroupList}"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Header}" FontWeight="SemiBold"/>
+                                    <ItemsControl ItemsSource="{Binding Files}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate><TextBlock Text="{Binding Path}" TextWrapping="Wrap" FontSize="11"/></DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="TxtKeepDuplicate" Style="{StaticResource SubTextStyle}" Margin="0,4,0,2"/>
+                    <ComboBox x:Name="CmbKeepDuplicate" ItemsSource="{Binding SelectedItem.Files, ElementName=ListDuplicateGroups}"
+                              DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtKeepDuplicate}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtReviewDuplicate" Style="{StaticResource SubTextStyle}" Margin="0,4,0,2"/>
+                    <ComboBox x:Name="CmbReviewDuplicate" ItemsSource="{Binding SelectedItem.Files, ElementName=ListDuplicateGroups}"
+                              DisplayMemberPath="Path" AutomationProperties.LabeledBy="{Binding ElementName=TxtReviewDuplicate}" Margin="0,0,0,6"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnReviewDuplicate" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                            HorizontalAlignment="Left" IsEnabled="False" Click="BtnReviewDuplicate_Click"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnRecycleReviewed" Content="{tr:Tr Sys_DupRecycle}" Style="{StaticResource FlatButtonStyle}" Padding="12,8"
+                            HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="False" Click="BtnRecycleReviewed_Click"/>
+                    <TextBlock x:Name="TxtReviewHelp" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                    <TextBlock x:Name="TxtDiagnosticTitle" Text="{tr:Tr Sys_DiagnosticCleanupTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,10,0,4"/>
+                    <TextBlock x:Name="TxtDiagnosticHelp" Text="{tr:Tr Sys_DiagnosticCleanupHelp}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnScanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticPreviewAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnScanDiagnosticDumps_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="BtnCleanDiagnosticDumps" Content="{tr:Tr Sys_DiagnosticDeleteAction}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" IsEnabled="False" Click="BtnCleanDiagnosticDumps_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtDiagnosticStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                    <ListBox x:Name="ListDiagnosticDumps" MaxHeight="180" AutomationProperties.Name="{tr:Tr Sys_DiagnosticPreviewList}"
+                             VirtualizingPanel.IsVirtualizing="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Path}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Size}" FontSize="11"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <WrapPanel Margin="0,10,0,6">
+                        <Button views:HeaderGlyphIcon.ActionKind="Folder" x:Name="BtnRuleFile" Content="{tr:Tr Sys_RuleFile}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnRuleFile_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" x:Name="BtnCompactDatabases" Content="{tr:Tr Sys_DbCompact}" Style="{StaticResource FlatButtonStyle}" Padding="12,8" Margin="0,0,8,4" Click="BtnCompactDatabases_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="280" Padding="4">
+                        <ListBox x:Name="ListStorageResults" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="6,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="80"/>
+                                                <!-- ΝΕΟ - roadmap ""AI"-στυλ έξυπνες προτάσεις καθαρισμού" - πιθανότητα ασφαλούς διαγραφής (βλ. StorageResultRow.Score). -->
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="100"/>
+                                                <ColumnDefinition Width="90"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding SizeMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="10" VerticalAlignment="Center" ToolTip="{tr:Tr Sys_SafetyTooltip}"/>
+                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="150" Margin="0,0,4,0" Click="BtnRecycleFile_Click" Tag="{Binding}"/>
+                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Foreground="#FFE53935" Click="BtnShredFile_Click" Tag="{Binding}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                    </Border>
+
+                </StackPanel>
+            </Border>
+
+
+
+
+
+
+                        <!-- REQ-590-04 - χρονολόγιο υγείας συστήματος (Event Log: crashes/BSOD + πρόσφατες εγκαταστάσεις) -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="{tr:Tr Timeline_Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6"/>
+                    <TextBlock Text="{tr:Tr Timeline_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Timeline_Title}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" Height="34" HorizontalAlignment="Left" Click="BtnHealthTimeline_Click"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - REQ-580-02 follow-up (ρητό αίτημα χρήστη: "τα fonts να μην είναι στις ρυθμίσεις
+                 της εφαρμογής αλλά σε καποια από τις καρτέλες") - μεταφέρθηκε εδώ από το tab
+                 Ρυθμίσεων: οι εγκατεστημένες γραμματοσειρές είναι απογραφή του συστήματος (ίδιο
+                 πνεύμα με τις Διεργασίες/Υπηρεσίες/Εκκίνηση παραπάνω σε αυτό το tab), όχι προτίμηση
+                 της ίδιας της εφαρμογής. Οι προτεινόμενες γραμματοσειρές ανοίγουν στο επίσημο Google
+                 Fonts (OFL/Apache 2.0 όλες) αντί να τις hostάρουμε/διανέμουμε εμείς. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Document" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Appr_FontsInstalledTitle}" Style="{StaticResource CardTitleStyle}"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Appr_FontsPreviewHint}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBox x:Name="TxtFontPreviewText" Height="34" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,10"
+                             Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
+                    <Border Background="{DynamicResource MainBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4" Height="260">
+                        <ListBox x:Name="ListInstalledFonts" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="8,6">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        <TextBlock Text="{Binding Text, ElementName=TxtFontPreviewText}" FontFamily="{Binding FontFamily}"
+                                                   FontSize="17" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+
+                    <Separator Margin="0,20,0,14"/>
+
+                    <TextBlock Text="{tr:Tr Appr_FontsSuggestedTitle}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8"/>
+                    <TextBlock Text="{tr:Tr Appr_FontsSuggestedDesc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <ItemsControl x:Name="ListSuggestedFonts">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" Margin="0,0,0,10" Padding="12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Foreground="{DynamicResource SubTextBrush}" FontSize="11">
+                                                <Run Text="{Binding Category, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding License, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button views:HeaderGlyphIcon.ActionKind="Download" Grid.Column="1" Content="{tr:Tr Appr_FontsPreviewDownloadBtn}" Style="{StaticResource AccentButtonStyle}"
+                                                MinWidth="170" Padding="16,6" Click="BtnPreviewDownloadFont_Click" Tag="{Binding}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

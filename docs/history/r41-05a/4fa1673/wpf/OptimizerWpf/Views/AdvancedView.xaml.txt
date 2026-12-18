@@ -1,0 +1,279 @@
+<UserControl x:Class="OptimizerWpf.Views.AdvancedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:tr="clr-namespace:OptimizerWpf"
+             xmlns:views="clr-namespace:OptimizerWpf.Views"
+             mc:Ignorable="d">
+    <!-- Προηγμένα Εργαλεία - port του $tabAdvancedTools (~15001-15621). Βλ. AdvancedToolsService.cs. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+        <StackPanel Margin="0,8,0,24">
+
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <views:HeaderGlyphIcon Grid.Column="0" Kind="Tools" Width="18" Height="18" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_Header}" Style="{StaticResource CardTitleStyle}" FontSize="16"/>
+            </Grid>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Wrench" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_Maintenance}" Style="{StaticResource CardTitleStyle}"/>
+                    </Grid>
+                    <!-- Ρητό αίτημα χρήστη: "κάνε τα στο μέγεθος των κουμπιών winget" - ενιαίο, ρητό
+                         Height (36, ίδιο με τα primary-action κουμπιά αλλού στην εφαρμογή) + κείμενο
+                         που τυλίγεται (Wrap) αντί να στριμώχνεται σε ένα πλάτος - πριν, χωρίς ρητό
+                         Height, τα κουμπιά συρρικνώνονταν γύρω από το κείμενό τους. -->
+                    <!-- Ρητό αίτημα χρήστη ("tooltips είναι παρόντα σε όλα τα παράθυρα και μενού;") -
+                         ToolTip σε ΚΑΘΕ κουμπί αυτής της κάρτας, κείμενο βασισμένο στις πραγματικές
+                         περιγραφές του Show-HelpWindow (Optimizer.ps1 ~9132-9138). -->
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_FullMaintenance}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnFullMaintenance_Click" ToolTip="{tr:Tr Advanced_FullMaintenanceTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Shield" Content="{tr:Tr Advanced_EnablePrivileges}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnEnablePrivileges_Click" ToolTip="{tr:Tr Advanced_EnablePrivilegesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_NetworkReset}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnNetworkReset_Click" ToolTip="{tr:Tr Advanced_NetworkResetTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Broom" Content="{tr:Tr Advanced_ClearEventLogs}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnClearEventLogs_Click" ToolTip="{tr:Tr Advanced_ClearEventLogsTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Memory" Content="{tr:Tr Advanced_GcOptimize}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnGc_Click" ToolTip="{tr:Tr Advanced_GcOptimizeTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Monitor" Content="{tr:Tr Advanced_DeviceManager}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnDeviceManager_Click" ToolTip="{tr:Tr Advanced_DeviceManagerTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Wrench" Content="{tr:Tr Advanced_WuTroubleshoot}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnWuTroubleshoot_Click" ToolTip="{tr:Tr Advanced_WuTroubleshootTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Restore" Content="{tr:Tr Advanced_ResetWuServices}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnResetWuServices_Click" ToolTip="{tr:Tr Advanced_ResetWuServicesTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gamepad" Content="{tr:Tr Advanced_CleanXbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnCleanXbox_Click" ToolTip="{tr:Tr Advanced_CleanXboxTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Advanced_InstallGpedit}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="44" Margin="0,0,10,10" Click="BtnInstallGpedit_Click" ToolTip="{tr:Tr Advanced_InstallGpeditTip}" ContentTemplate="{StaticResource GearWinWrappedActionGlyphTemplate}"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtMaintenanceStatus" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Tools" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_Toolbox}" Style="{StaticResource CardTitleStyle}"/>
+                    </Grid>
+                    <WrapPanel>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Content="Snipping Tool" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnSnip_Click" ToolTip="{tr:Tr Advanced_SnippingTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Advanced_Notepad}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnNotepad_Click" ToolTip="{tr:Tr Advanced_NotepadTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_Calculator}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnCalc_Click" ToolTip="{tr:Tr Advanced_CalculatorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_ControlPanel}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnControlPanel_Click" ToolTip="{tr:Tr Advanced_ControlPanelTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Tools" Content="{tr:Tr Advanced_TaskManager}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnTaskMgr_Click" ToolTip="{tr:Tr Advanced_TaskManagerTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Advanced_RegistryEditor}" Style="{StaticResource FlatButtonStyle}" Width="150" Height="44" Margin="0,0,10,10" Click="BtnRegedit_Click" ToolTip="{tr:Tr Advanced_RegistryEditorTip}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Advanced_GpuReset}" Style="{StaticResource FlatButtonStyle}" Width="180" Height="44" Margin="0,0,10,10" Click="BtnGpuReset_Click" ToolTip="{tr:Tr Advanced_GpuResetTip}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Wrench" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_GhostDevices}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanGhostDevices_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="TxtGhostStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
+                    <ItemsControl x:Name="ListGhostDevices">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding FriendlyName}" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Text="{Binding Class}" Style="{StaticResource SubTextStyle}"/>
+                                    </StackPanel>
+                                    <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Remove}" Style="{StaticResource FlatButtonStyle}" Click="BtnRemoveGhostDevice_Click" Tag="{Binding}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "ιστορικό συσκευών USB" (από έρευνα ανταγωνιστικών εργαλείων) - καθαρά
+                 ενημερωτικό (βλ. UsbHistoryService), καμία ενέργεια/διαγραφή εδώ. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr UsbHistory_Title}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshUsbHistory" Click="BtnRefreshUsbHistory_Click"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr UsbHistory_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtUsbHistoryStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" Visibility="Collapsed"/>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="220" Padding="4">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                            <ItemsControl x:Name="ListUsbHistory">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="6,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding FriendlyName}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding LastConnected}" Style="{StaticResource SubTextStyle}" FontSize="11"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "WSL2 manager" - GUI wrapper γύρω από το ενσωματωμένο wsl.exe (λίστα/
+                 εκκίνηση/προεπιλογή/τερματισμός/κατάργηση διανομών), βλ. WslService.cs. Ολόκληρη η
+                 κάρτα εμφανίζεται μόνο αν το WSL είναι πραγματικά εγκατεστημένο (LoadWslAsync). -->
+            <Border x:Name="BorderWsl" Style="{StaticResource CardStyle}" Margin="0,16,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Disk" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Wsl_Title}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" Click="BtnRefreshWsl_Click"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Wsl_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="260" Padding="4" Margin="0,0,0,10">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                            <ItemsControl x:Name="ListWslDistros">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource CardBgBrush}" CornerRadius="4" Margin="4" Padding="10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold">
+                                                        <Run Text="{Binding Name, Mode=OneWay}"/>
+                                                        <Run Text=" " />
+                                                        <Run Text="{Binding DefaultBadge, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/>
+                                                    </TextBlock>
+                                                    <TextBlock Style="{StaticResource SubTextStyle}">
+                                                        <Run Text="{Binding State, Mode=OneWay}"/>
+                                                        <Run Text=" &#x00B7; WSL"/>
+                                                        <Run Text="{Binding Version, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Terminal" Content="{tr:Tr Wsl_OpenShellButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslOpenShell_Click" Tag="{Binding}"/>
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr Wsl_SetDefaultButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslSetDefault_Click" Tag="{Binding}"/>
+                                                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Wsl_TerminateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,5" Margin="0,0,6,0" Click="BtnWslTerminate_Click" Tag="{Binding}"/>
+                                                    <Button Content="🗑" Style="{StaticResource FlatButtonStyle}" Width="36" Padding="0" Click="BtnWslUnregister_Click" Tag="{Binding}" AutomationProperties.Name="{tr:Tr Wsl_UnregisterButton}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                    <StackPanel Orientation="Horizontal">
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnWslShutdownAll" Content="{tr:Tr Wsl_ShutdownAllButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,10,0" Click="BtnWslShutdownAll_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnWslUpdate" Content="{tr:Tr Wsl_UpdateButton}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Click="BtnWslUpdate_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtWslStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "RGB conflict detector" - βλ. σχόλιο ειλικρίνειας στο RgbConflictService.cs:
+                 ανίχνευση διεργασιών γνωστών εργαλείων RGB ελέγχου εν εξελίξει, ΟΧΙ ανίχνευση σε
+                 επίπεδο υλικού (δεν υπάρχει δημόσιο API για αυτό). -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Shield" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Rgb_Title}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Rgb_CheckButton}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnCheckRgbConflicts_Click"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Rgb_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtRgbResult" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "Προβολή Προγραμματισμένων Εργασιών" - μόνο εργασίες ΤΡΙΤΩΝ (όχι κάτω
+                 από \Microsoft\Windows\, εκεί είναι εκατοντάδες επίσημες εργασίες Windows - θόρυβος) -
+                 βλ. AdvancedToolsService.ScanScheduledTasksAsync. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_ScheduledTasks}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Scan" Grid.Column="2" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" Width="140" Click="BtnScanScheduledTasks_Click"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Advanced_ScheduledTasksDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtScheduledTasksStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
+                    <!-- ΝΕΟ - roadmap "Virtualization σε μεγάλες λίστες" - βλ. VirtualizedListStyle.
+                         Πριν ήταν ΧΩΡΙΣ όριο ύψους (γεμίζει τη σελίδα ανεξαρτήτως πλήθους) - τώρα
+                         φραγμένη σε 320px με δικό της scroll, ίδιο μοτίβο με τις Διεργασίες/Υπηρεσίες. -->
+                    <Border Background="{DynamicResource MainBgBrush}" CornerRadius="6" MaxHeight="320" Padding="4">
+                        <ListBox x:Name="ListScheduledTasks" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="6,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding Task.TaskName}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Task.TaskPath}" Style="{StaticResource SubTextStyle}" FontSize="10"/>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" IsChecked="{Binding IsEnabled}" Style="{StaticResource ToggleSwitchStyle}" Click="ToggleScheduledTask_Click" Tag="{Binding}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "Χρονοδιάγραμμα εκκίνησης" - πραγματικός συνολικός χρόνος εκκίνησης ανά
+                 εκκίνηση (Event ID 100, Diagnostics-Performance log - το ίδιο event που τροφοδοτεί το
+                 Reliability Monitor), τελευταίες N φορές ώστε να φαίνεται τάση. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Clock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_BootTimeline}" Style="{StaticResource CardTitleStyle}"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Refresh}" Style="{StaticResource FlatButtonStyle}" Width="120" x:Name="BtnRefreshBootTimeline" Click="BtnRefreshBootTimeline_Click"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Advanced_BootTimelineDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <ItemsControl x:Name="ListBootTimeline">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding When}" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Seconds}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="TxtNoBootTimeline" Text="{tr:Tr Advanced_BootTimelineEmpty}" Style="{StaticResource SubTextStyle}" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ΝΕΟ - roadmap "Βοηθός ρύθμισης Autologon" - ρητή, έντονη προειδοποίηση ότι ο κωδικός
+                 αποθηκεύεται σε ΚΑΘΑΡΟ ΚΕΙΜΕΝΟ στο μητρώο (γνωστός, τεκμηριωμένος περιορισμός του
+                 ίδιου του μηχανισμού των Windows, όχι κάτι που μπορούμε να αποφύγουμε) - καμία
+                 απόκρυψη αυτού του ρίσκου, ίδιο πνεύμα ειλικρίνειας με το υπόλοιπο εφαρμογής. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Lock" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_Autologon}" Style="{StaticResource CardTitleStyle}"/>
+                    </Grid>
+                    <TextBlock Text="{tr:Tr Advanced_AutologonWarning}" Style="{StaticResource SubTextStyle}" Foreground="#FFE53935" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="TxtAutologonStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button views:HeaderGlyphIcon.ActionKind="Key" Content="Microsoft Sysinternals Autologon" Style="{StaticResource AccentButtonStyle}" MinWidth="200" Padding="12,8" Margin="0,0,10,0" Click="BtnEnableAutologon_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Advanced_AutologonDisable}" Style="{StaticResource FlatButtonStyle}" Width="200" Click="BtnDisableAutologon_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <views:DeferredSectionCard CardKey="@PowerTools" Margin="0,16,0,0"/>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,214 @@
+name: GearWin focused development checks
+on:
+  push:
+    branches: [release/7.1.0-final, integration/gearwin-7.1.0.2-stability, release/7.1.0.2-certification, dev/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, integration/gearwin-7.3-visual-performance]
+    # Keep ordinary documentation changes inexpensive, but certify changes to the 7.3 acceptance plan.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/GEARWIN-7.3.0-IMPLEMENTATION-PLAN.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: gearwin-dev-focused-${{ github.ref }}${{ github.ref_name == 'fix/gearwin-7.3-responsiveness' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: false
+jobs:
+  focused:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    outputs:
+      recovery_required: ${{ steps.regression.outputs.recovery_required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Compile and run focused regression and security tests
+        id: regression
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'gearwin-focused'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $base = $null
+          try {
+            $branch = [Uri]::EscapeDataString($env:GITHUB_REF_NAME)
+            $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/workflows/development-checks.yml/runs?branch=$branch&status=success&per_page=30"
+            $runs = Invoke-RestMethod -Uri $url -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            foreach ($run in $runs.workflow_runs) {
+              if ($run.head_sha -notmatch '^[0-9a-f]{40}$') { continue }
+              git merge-base --is-ancestor $run.head_sha HEAD
+              if ($LASTEXITCODE -eq 0) { $base = $run.head_sha; break }
+            }
+          } catch { Write-Warning 'No verified successful focused baseline; select all regression groups.' }
+          $fallback = -not $base
+          if ($fallback) {
+            $base = $env:BEFORE
+            if (-not $base -or $base -match '^0+$') { $base = 'HEAD^' }
+          }
+          $changed = @(git diff --no-renames --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot determine changed files' }
+          "Baseline: $base; fallback: $fallback" | Set-Content (Join-Path $out 'baseline.txt')
+          $changed | Set-Content (Join-Path $out 'changed.txt')
+          # A successful ancestor plus an exact allowlist proves that this push
+          # changes only audit infrastructure, not any application/build input.
+          # Explicit dispatch and missing baseline still force full validation.
+          $auditOnlyPaths = @(
+            '.github/workflows/development-checks.yml',
+            '.github/workflows/gearwin-endurance.yml',
+            '.github/workflows/product-snapshots.yml',
+            'tools/e2e-installer.ps1',
+            'tools/audit/MainTabAutomationAuditTests.cs'
+          )
+          $auditOnly = $env:GITHUB_REF_NAME -notin @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0') -and -not $fallback -and $env:GITHUB_EVENT_NAME -eq 'push' -and
+            @($changed | Where-Object { $_ -notin $auditOnlyPaths -and $_ -notmatch '^docs/|\.md$' }).Count -eq 0
+          if ($auditOnly) {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/e2e-installer.ps1').Path,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -gt 0) { throw ('Installer audit script syntax error: ' + ($errors -join '; ')) }
+            [ordered]@{ commit = (git rev-parse HEAD); baseline = $base; mode = 'audit-infrastructure-only'; changed = $changed; filter = 'NO_PRODUCT_TESTS'; runId = $env:GITHUB_RUN_ID } |
+              ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'scope.json')
+            'recovery_required=false' | Add-Content $env:GITHUB_OUTPUT
+            Write-Host 'No product inputs changed; retain existing application evidence. Audit workflow runtime evidence remains separate.'
+            return
+          }
+          # Explicit baseline, missing successful ancestor or workflow change.
+          $full = ($env:GITHUB_REF_NAME -in @('integration/gearwin-7.1.0.2-stability','release/7.1.0.2-certification','dev/gearwin-7.3.0')) -or $fallback -or ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') -or
+            ($changed -contains '.github/workflows/development-checks.yml')
+          $classes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          foreach ($name in @('GearWinCoreTests','SecurityHardeningTests','MaintenanceSafetyTests','SafePersistenceAndRepairTests','SafeUninstallTests')) {
+            [void]$classes.Add($name)
+          }
+          $groups = [ordered]@{
+            'MainWindow|TabLayout|PowerToolsCards|SystemView' = @('TabLayoutTests','AccessibleNamesTests')
+            'LogoCacheService' = @('RecommendedIconTests')
+            'RecoveryCards.*Migration' = @('WingetServiceTests','UpdateFlowTests','AccessibleNamesTests')
+            'ProtectedOperationJournal' = @('SafePersistenceAndRepairTests','AutoGameProfileJournalTests','BackgroundAppJournalTests','BuiltInShellJournalTests','PowerIndexJournalTests','ServiceStartJournalTests','TweakRegistryJournalTests','UltimatePlanJournalTests')
+            'Health|Restore|RecoveryMetadata|MemoryCleaner' = @('HealthTimelineTests','RestorePointVerificationTests','RecoveryMetadataProbeTests','MemoryCleanerTests')
+            'Driver|CatalogPackage' = @('DriverStoreCleanupTests','DriverServiceTests','DriverSignatureTests','CatalogPackageTests')
+            'Winget|Store|Update' = @('StoreUpdateRoutingTests','UpdateFlowTests','WingetServiceTests','WingetExitCodeTests','UpdaterStateTests','GitRepoUpdateTests')
+            'Suite|InstalledAppDetector|ReleaseHygiene' = @('RegistryTraversalTests','InstalledAppDetectorTests','SuiteCatalogTests','ReleaseAndInstallerTests','ReleaseHygieneTests')
+            'Bloatware|RecommendedInventory|AppIconService|InstalledAppDetector|WindowsRegistrationInventory|ApplicationInventory' = @('RecommendedIconTests','PackagedInventoryTests','SafeUninstallTests','RegistryTraversalTests','UpdateFlowTests')
+            'Disk|Storage|Duplicate|SystemService' = @('StorageResultRowTests','UpdateFlowTests','DriveTypeServiceTests')
+            'FileShredder|MaintenancePaths' = @('FileShredderServiceTests','UpdateFlowTests','MaintenanceSafetyTests')
+            'Sensor|GpuInfo|MyDevice|SharedTelemetry|HomeDiskMetadata|HomeView|SystemView' = @('SensorFallbackTests','SharedTelemetryTests','DriveMetadataSlotTests','DriveTypeServiceTests')
+            'Settings|LogoCache|Performance|Resource|Lifecycle' = @('PerformanceProfileTests','ResourceDemandTests','FeatureReconciliationTests','StatusLifecycleTests')
+            'MainWindow|ClassicMenu|AppearanceSettings' = @('CustomMenuSafetyTests','TabLayoutTests','HeaderLayoutTests','AccessibleNamesTests')
+            'Clean|Registry|Tweak' = @('QuickCleanServiceTests','RecycleBinInventoryRegressionTests','TweakRegistryJournalTests')
+            'installer/|build-setup|ci-install-inno' = @('InstallerScriptTests','SelfUpdateTests')
+          }
+          foreach ($path in $changed) {
+            $mapped = $false
+            if ($path -match '^wpf/OptimizerWpf.Tests/([A-Za-z0-9_]+Tests)\.cs$') { [void]$classes.Add($Matches[1]); $mapped = $true }
+            foreach ($pattern in $groups.Keys) {
+              if ($path -match $pattern) { foreach ($name in $groups[$pattern]) { [void]$classes.Add($name) }; $mapped = $true }
+            }
+            if ($path -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|global\.json$|^wpf/OptimizerWpf/(App\.xaml|Services/GearWinCore\.cs)') { $full = $true }
+            if (-not $mapped -and $path -notmatch '^docs/|\.md$|^migration/|^tools/recovery/') { $full = $true }
+          }
+          $recoveryRequired = $full -or [bool]($changed -match '^tools/recovery/')
+          "recovery_required=$($recoveryRequired.ToString().ToLowerInvariant())" | Add-Content $env:GITHUB_OUTPUT
+          $filter = ($classes | Sort-Object | ForEach-Object { "FullyQualifiedName~OptimizerWpf.Tests.$_." }) -join '|'
+          $mode = if ($full) { 'full' } else { 'focused' }
+          $filterEvidence = if ($full) { 'UNFILTERED' } else { $filter }
+          $filterEvidence | Set-Content (Join-Path $out 'filter.txt')
+          [ordered]@{ commit = (git rev-parse HEAD); baseline = $base; mode = $mode; changed = $changed; filter = $filterEvidence; runId = $env:GITHUB_RUN_ID } |
+            ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out 'scope.json')
+          if ($full) {
+            ./tools/ci-test-dotnet.ps1 -ResultsDirectory $out
+          } else {
+            dotnet test wpf/OptimizerWpf.Tests -c Release --filter $filter --logger 'console;verbosity=normal' --logger 'trx;LogFileName=focused.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+            if ($LASTEXITCODE -ne 0) { throw 'Focused regression failure' }
+            if ($full -or $changed -match '^migration/') {
+              dotnet test migration/GearWin.Migration.Tests -c Release --logger 'trx;LogFileName=migration.trx' --results-directory $out --blame-hang-timeout 4m --blame-hang-dump-type none
+              if ($LASTEXITCODE -ne 0) { throw 'Migration regression failure' }
+            }
+          }
+          if ($full -or $changed -match '\.csproj$|\.props$|\.targets$|packages\.lock\.json$|NuGet\.Config$|^\.github/workflows/development-checks\.yml$') {
+            foreach ($project in @('wpf/OptimizerWpf/OptimizerWpf.csproj','migration/GearWin.Migration.Cli/GearWin.Migration.Cli.csproj')) {
+              $report = & dotnet list $project package --vulnerable --include-transitive 2>&1
+              $code = $LASTEXITCODE
+              $report | Out-String | Add-Content (Join-Path $out 'dependency-audit.txt')
+              if ($code -ne 0 -or ($report -match '\bHigh\b|\bCritical\b|NU1900|NU1903|NU1904')) { throw "Dependency audit failed: $project" }
+            }
+          }
+          if ($full -or $changed -match '^installer/|^tools/(build-setup-ci|ci-install-inno)\.ps1$') {
+            ./tools/ci-install-inno.ps1
+            ./tools/build-setup-ci.ps1
+          }
+      - name: Measure exact responsiveness candidate navigation and process resources
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/fix/gearwin-7.3-responsiveness' || github.ref == 'refs/heads/integration/gearwin-7.3-visual-performance') }}
+        shell: pwsh
+        run: |
+          $env:GEARWIN_NAV_PERF = Join-Path $env:RUNNER_TEMP 'gearwin-focused/navigation-performance.json'
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter 'FullyQualifiedName~NavigationPerformanceTests.MeasureNavigationAndResources' --logger 'console;verbosity=normal' --blame-hang-timeout 4m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $env:GEARWIN_NAV_PERF)) { throw 'Navigation measurement incomplete' }
+          Get-Content $env:GEARWIN_NAV_PERF
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        with:
+          name: gearwin-dev-setup-${{ github.sha }}
+          path: |
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+            installer/Output/GearWin-Setup.provenance.json
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-development-evidence
+          path: ${{ runner.temp }}/gearwin-focused
+          retention-days: 30
+          if-no-files-found: error
+  performance-root-diagnostics:
+    if: github.ref_name == 'fix/gearwin-7.3-responsiveness' || github.ref_name == 'integration/gearwin-7.3-visual-performance'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Trace managed roots in isolated navigation host
+        shell: pwsh
+        run: ./tools/ci/measure-home-gc-roots.ps1
+      - name: Measure input priority delay, scroll, resize and idle CPU
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          GEARWIN_UI_STALL: ${{ runner.temp }}/gearwin-root-evidence/stall
+        run: |
+          dotnet test wpf/OptimizerWpf.Tests -c Release --filter FullyQualifiedName~UiStallProbeTests.MeasureInputDelayOnEveryPage --blame-hang-timeout 15m --blame-hang-dump-type none
+          if ($LASTEXITCODE -ne 0) { throw 'Input-delay diagnostic failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-root-and-stall-evidence
+          path: ${{ runner.temp }}/gearwin-root-evidence
+          if-no-files-found: warn
+  recovery-fixtures:
+    needs: focused
+    if: needs.focused.outputs.recovery_required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux-only offline recovery unit fixtures
+        run: python3 -m unittest discover -s tools/recovery/tests -v
+      - name: Source inventory
+        run: python3 tools/audit/source_inventory.py "${{ runner.temp }}/inventory"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: development-source-inventory
+          path: ${{ runner.temp }}/inventory
+          retention-days: 30

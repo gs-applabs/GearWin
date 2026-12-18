@@ -1,0 +1,558 @@
+using System;
+using System.Linq;
+using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32;
+
+namespace OptimizerWpf.Services
+{
+    // Θερμοκρασίες CPU/GPU/Δίσκου μέσω LibreHardwareMonitorLib (ρητό αίτημα χρήστη μετά από
+    // διαδικτυακή έρευνα - βλ. HANDOFF.md): οι προηγούμενες προσπάθειες μέσω καθαρού WMI
+    // (MSFT_PhysicalDisk.GetStorageReliabilityCounter/MSAcpi_ThermalZoneTemperature) επιβεβαιώθηκαν
+    // ζωντανά ότι δεν επιστρέφουν τίποτα σε συνηθισμένο σύγχρονο hardware (π.χ. NVMe δίσκους), και
+    // ΔΕΝ υπάρχει καμία WMI κλάση για GPU θερμοκρασία χωρίς vendor SDK (NVIDIA NVML/AMD ADL). Το
+    // LibreHardwareMonitorLib διαβάζει αισθητήρες απευθείας (ίδια τεχνική με το ίδιο το Task Manager/
+    // HWiNFO/κ.λπ.) - χρειάζεται Administrator, το οποίο η εφαρμογή ήδη απαιτεί (app.manifest).
+    //
+    // Ο `Computer` είναι "βαρύ" αντικείμενο (φορτώνει kernel driver πρόσβαση σε αισθητήρες στο
+    // Open()) - κρατιέται ως ΕΝΑ, process-wide singleton, ΠΟΤΕ per-query. Update() σε κάθε κλήση
+    // είναι σχετικά φθηνό μετά το αρχικό Open() - καλείται από τον καλούντα (HomeView) όχι πιο συχνά
+    // από 1 φορά ανά μερικά δευτερόλεπτα, αφού οι θερμοκρασίες δεν αλλάζουν αισθητά μέσα σε 1s.
+    public static class SensorService
+    {
+        private static Computer? _computer;
+        private static long _openFailedAt;
+        private static readonly System.Collections.Generic.HashSet<string> FailedHardware = new();
+        private static readonly object SensorGate = new();
+        private static long _lastRefresh;
+        private static bool _closed;
+        private static int _releasePending;
+        private static readonly ResourceDemand Demand = new(ScheduleIdleRelease);
+
+        internal static IDisposable? Subscribe() => Demand.Acquire();
+
+        private static readonly object SnapshotGate = new();
+        private static System.Threading.Tasks.Task<(int? Cpu, int? Gpu, int? Ram, string? Pawn)>? _temperatureTask;
+        private static System.Threading.Tasks.Task<int?>? _diskTask;
+        private static string? _diskTaskDrive;
+        private static long _diskTaskGeneration;
+
+        internal static System.Threading.Tasks.Task<(int? Cpu, int? Gpu, int? Ram, string? Pawn)> ReadHomeTemperaturesAsync()
+        {
+            lock (SnapshotGate)
+            {
+                if (_temperatureTask is { IsCompleted: false }) return _temperatureTask;
+                return _temperatureTask = System.Threading.Tasks.Task.Run(() =>
+                {
+                    using var demand = Subscribe();
+                    return (GetCpuTemperatureCelsius(), GetGpuTemperatureCelsius(),
+                        GetRamTemperatureCelsius(), GetPawnIoVersion());
+                });
+            }
+        }
+
+        internal static System.Threading.Tasks.Task<int?> ReadHomeDiskAsync(string drive)
+        {
+            lock (SnapshotGate)
+            {
+                // A slow native request is not canceled by starting more native requests.
+                // Different selections retry on their existing UI refresh tick.
+                var generation = HomeDiskMetadataService.TopologyGeneration;
+                if (_diskTask is { IsCompleted: false })
+                    return _diskTaskGeneration == generation && string.Equals(_diskTaskDrive, drive, StringComparison.OrdinalIgnoreCase)
+                        ? _diskTask : System.Threading.Tasks.Task.FromResult<int?>(null);
+                _diskTaskDrive = drive;
+                _diskTaskGeneration = generation;
+                return _diskTask = System.Threading.Tasks.Task.Run(() =>
+                {
+                    var value = StorageTemperatureService.Read(drive);
+                    return generation == HomeDiskMetadataService.TopologyGeneration ? value : null;
+                });
+            }
+        }
+
+        internal static bool RefreshDue(long now, long last) => last == 0 || now < last || now - last >= 3000;
+
+        public static void Close()
+        {
+            Demand.Stop();
+            lock (SensorGate)
+            {
+                _closed = true;
+                ReleaseComputer();
+            }
+        }
+
+        private static void ReleaseComputer()
+        {
+            try { _computer?.Close(); } catch { }
+            _computer = null;
+            _lastRefresh = 0;
+            FailedHardware.Clear();
+            _gpuTemperature = null;
+            _gpuTemperatureAt = 0;
+        }
+
+        private static void ScheduleIdleRelease()
+        {
+            if (System.Threading.Volatile.Read(ref _computer) == null ||
+                System.Threading.Interlocked.CompareExchange(ref _releasePending, 1, 0) != 0) return;
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    lock (SensorGate)
+                        if (Demand.IsIdle) ReleaseComputer();
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref _releasePending, 0);
+                    // Recheck after resetting the gate; at most one close worker
+                    // waits behind a slow hardware query.
+                    if (Demand.IsIdle && System.Threading.Volatile.Read(ref _computer) != null)
+                        ScheduleIdleRelease();
+                }
+            });
+        }
+
+        private static Computer? GetComputer()
+        {
+            if (_closed || (_openFailedAt != 0 && Environment.TickCount64 - _openFailedAt < 60000)) return null;
+            if (_computer != null) return _computer;
+            try
+            {
+                _computer = new Computer
+                {
+                    IsCpuEnabled = true,
+                    IsGpuEnabled = true,
+                    IsStorageEnabled = true,
+                    IsMemoryEnabled = true,
+                };
+                _computer.Open();
+                return _computer;
+            }
+            catch
+            {
+                // Ο kernel driver του LibreHardwareMonitor μπορεί να αποτύχει να φορτώσει (π.χ.
+                // πολιτική antivirus/Group Policy που μπλοκάρει drivers, ή απουσία elevation σε
+                // ασυνήθιστη περίπτωση) - υποβαθμίζεται σε "καμία θερμοκρασία διαθέσιμη" αντί να
+                // ρίξει την εφαρμογή.
+                _openFailedAt = Environment.TickCount64;
+                try { _computer?.Close(); } catch { }
+                _computer = null;
+                return null;
+            }
+        }
+
+        private static void RefreshAll(Computer computer)
+        {
+            var now = Environment.TickCount64;
+            if (!RefreshDue(now, _lastRefresh)) return;
+            FailedHardware.Clear();
+            foreach (var hw in computer.Hardware) UpdateTree(hw);
+            _lastRefresh = Environment.TickCount64;
+        }
+
+        // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "η θερμοκρασία... φαίνεται η ίδια σε CPU/GPU"): "Package" από
+        // μόνο του είναι Intel-στυλ ονομασία - στο AMD ο αντίστοιχος αισθητήρας λέγεται "Tctl/Tdie"
+        // ή "Core (Tctl/Tdie)", ΔΕΝ ταίριαζε ποτέ σε AMD σύστημα, οπότε έπεφτε σε
+        // `sensors.FirstOrDefault()` (ΟΠΟΙΟΣΔΗΠΟΤΕ αισθητήρας θερμοκρασίας βρεθεί πρώτος, μπορεί να
+        // είναι ασήμαντος - π.χ. VRM/SoC αντί για τον πυρήνα). Τώρα δοκιμάζει πολλαπλά γνωστά
+        // ονόματα (Intel ΚΑΙ AMD) με τη σειρά.
+        private static void UpdateTree(IHardware hardware)
+        {
+            try { hardware.Update(); } catch { FailedHardware.Add(hardware.Identifier.ToString()); }
+            foreach (var child in hardware.SubHardware) UpdateTree(child);
+        }
+
+        private static System.Collections.Generic.IEnumerable<IHardware> HardwareTree(IHardware hardware)
+        {
+            yield return hardware;
+            foreach (var child in hardware.SubHardware)
+                foreach (var item in HardwareTree(child)) yield return item;
+        }
+
+        internal static bool IsValidTemperature(double value) => double.IsFinite(value) && value > 1 && value <= 150;
+
+        // DIMM thermal limits, VRM, SOC and other unrelated readings are never a substitute.
+        internal static bool IsLiveTemperatureName(string name) =>
+            !name.Contains("limit", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("threshold", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("resolution", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("maximum", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("critical", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("warning", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("distance", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("TjMax", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("offset", StringComparison.OrdinalIgnoreCase) &&
+            !name.Contains("target", StringComparison.OrdinalIgnoreCase);
+
+        private static readonly string[] CpuPackageNames = { "CPU Package", "Package", "CPU Die", "Tdie", "Tctl", "Core Average", "Core Max", "Core #" };
+        private static readonly string[] GpuCoreNames = { "GPU Core", "Core", "Hot Spot", "Junction" };
+        private static readonly string[] GpuVoltageNames = { "GPU Core", "Core Voltage", "VDDC" };
+
+        // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "CPU temp δεν φαίνεται, η Gigabyte έχει εφαρμογή που τη μετράει") -
+        // επιβεβαιώθηκε ζωντανά ότι το Memory Integrity/VBS/HVCI είναι ενεργό σε αυτό το μηχάνημα
+        // (SecurityServicesRunning=2, ίδιο registry key με το ήδη υπάρχον Gaming Mode toggle). Το VBS
+        // μπλοκάρει ΑΚΡΙΒΩΣ την απευθείας MSR/IO port πρόσβαση που χρειάζεται το LibreHardwareMonitorLib
+        // (ο κύριος, τεκμηριωμένος λόγος που εργαλεία σαν αυτό αποτυγχάνουν σιωπηλά σε πολλά σύγχρονα
+        // Windows 11 συστήματα με VBS - ανεξάρτητα από elevation). Vendor εργαλεία (Gigabyte SIV/Control
+        // Center κ.λπ.) συχνά έχουν το ΔΙΚΟ ΤΟΥΣ signed driver με διαφορετικό, εγκεκριμένο μονοπάτι.
+        internal static string? GetPawnIoVersion()
+        {
+            try
+            {
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO");
+                    if (Version.TryParse(key?.GetValue("DisplayVersion") as string, out var version))
+                        return version.ToString();
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        public static bool IsHvciActive()
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity");
+                return Convert.ToInt32(key?.GetValue("Enabled") ?? 0) == 1;
+            }
+            catch { return false; }
+        }
+
+        public static int? GetCpuTemperatureCelsius() => GetTemperature(HardwareType.Cpu, CpuPackageNames);
+
+        // ΔΙΟΡΘΩΣΗ (χρήστης ζήτησε: "ψάξε όλο το νετ για λύση για τις θερμοκρασίες" όταν είναι ενεργό
+        // το VBS/Memory Integrity) - το LibreHardwareMonitorLib χρειάζεται τον ίδιο μπλοκαρισμένο
+        // τύπο πρόσβασης (ring-0 driver) ανεξαρτήτως κατασκευαστή GPU, άρα αποτυγχάνει το ίδιο και για
+        // τις 3 κάρτες. Η NVIDIA όμως εκθέτει την ΕΠΙΣΗΜΗ, υπογεγραμμένη βιβλιοθήκη NVML
+        // (nvml.dll - εγκαθίσταται ΗΔΗ μαζί με τον driver της, καμία επιπλέον εξάρτηση) που ΔΕΝ
+        // χρειάζεται τον μπλοκαρισμένο τρόπο πρόσβασης - λειτουργεί ΚΑΙ με ενεργό VBS/HVCI (ίδια
+        // τεχνική με ανεξάρτητα HVCI-safe εργαλεία, π.χ. WRCX/SidebarMonitor). ΣΗΜΕΙΩΣΗ ΕΙΛΙΚΡΙΝΕΙΑΣ:
+        // καμία αντίστοιχη απλή, δωρεάν-για-ενσωμάτωση λύση δεν βρέθηκε για AMD/Intel - το AMD Ryzen
+        // Master Monitoring SDK (CPU) και το ADLX (AMD GPU) υπάρχουν αλλά απαιτούν bundling ενός
+        // μεγάλου, ξεχωριστού SDK κατασκευαστή + native (C++) bridge - πολύ μεγαλύτερη αλλαγή, εκτός
+        // πεδίου εδώ. Δοκιμάζεται ΠΡΩΤΑ το ήδη υπάρχον LibreHardwareMonitorLib (πιάνει AMD/Intel όταν
+        // το VBS είναι ανενεργό), μετά το NVML ως fallback ΜΟΝΟ για NVIDIA.
+        // ΕΝΗΜΕΡΩΣΗ (χρήστης ζήτησε να συνεχιστεί η έρευνα): βρέθηκε ΚΑΙ για AMD μια αντίστοιχη λύση
+        // χωρίς bundling - το atiadlxx.dll (AMD Display Library, το ΠΑΛΙΟ "ADL"/Overdrive API, ΟΧΙ το
+        // νεότερο ADLX που πράγματι θα χρειαζόταν C++ bridge) εγκαθίσταται ΗΔΗ με ΚΑΘΕ driver AMD GPU
+        // στο System32 - flat, τεκμηριωμένο C API, P/Invoke-able απευθείας όπως το NVML. Το Ryzen
+        // Master Monitoring SDK (CPU AMD) ΠΑΡΑΜΕΝΕΙ εκτός πεδίου - αυτό ΔΕΝ εγκαθίσταται αυτόματα με
+        // κανέναν οδηγό, χρειάζεται πραγματικά ξεχωριστό bundling/εγκατάσταση.
+        private static long _gpuTemperatureAt;
+        private static int? _gpuTemperature;
+
+        public static int? GetGpuTemperatureCelsius()
+        {
+            using var demand = Subscribe();
+            if (demand == null) return null;
+            lock (SensorGate)
+            {
+                if (_closed) return null;
+                long now = Environment.TickCount64;
+                if (_gpuTemperatureAt != 0 && !RefreshDue(now, _gpuTemperatureAt)) return _gpuTemperature;
+                var nvidia = GetTemperature(HardwareType.GpuNvidia, GpuCoreNames);
+                var amd = GetTemperature(HardwareType.GpuAmd, GpuCoreNames);
+                var intel = GetTemperature(HardwareType.GpuIntel, GpuCoreNames);
+                // A reading from one vendor must not suppress a fallback for
+                // another vendor on a hybrid GPU system.
+                _gpuTemperature = HighestTemperature(nvidia ?? GetNvidiaTemperatureViaNvml(),
+                    amd ?? GetAmdTemperatureViaAdl(), intel);
+                _gpuTemperatureAt = Environment.TickCount64;
+                return _gpuTemperature;
+            }
+        }
+
+        // ΝΕΟ - ρητό αίτημα χρήστη: "πρόσθεσε και το voltage της GPU" (στο Widget Επιφάνειας Εργασίας) -
+        // ίδιο μοτίβο/αισθητήρες ονόματα με το GetGpuTemperatureCelsius παραπάνω, απλά SensorType.Voltage
+        // αντί για Temperature. ΧΩΡΙΣ NVML/ADL fallback (σε αντίθεση με τη θερμοκρασία) - το NVML API
+        // δεν εκθέτει άμεσα GPU core voltage, και το αντίστοιχο ADL call θα χρειαζόταν ξεχωριστό δομημένο
+        // P/Invoke (ADL_Overdrive5_CurrentActivity_Get) εκτός πεδίου εδώ - όταν το VBS/HVCI μπλοκάρει το
+        // LibreHardwareMonitorLib, δείχνει τίμια "--" (ίδιο σκεπτικό ειλικρίνειας με όλα τα sensors εδώ).
+        internal static int? HighestTemperature(params int?[] readings) => readings.Where(v => v.HasValue && IsValidTemperature(v.Value)).Max();
+
+        public static double? GetGpuVoltageVolts() =>
+            GetVoltage(HardwareType.GpuNvidia, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuAmd, GpuVoltageNames) ??
+            GetVoltage(HardwareType.GpuIntel, GpuVoltageNames);
+
+        private static double? GetVoltage(HardwareType type, string[]? preferredNames)
+        {
+            using var demand = Subscribe();
+            if (demand == null) return null;
+            lock (SensorGate)
+            {
+                var computer = GetComputer();
+                if (computer == null) return null;
+                try
+                {
+                    RefreshAll(computer);
+                    var hw = computer.Hardware.FirstOrDefault(h => h.HardwareType == type);
+                    if (hw == null) return null;
+                    return PickVoltage(hw, preferredNames);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        private static double? PickVoltage(IHardware hw, string[]? preferredNames)
+        {
+            if (FailedHardware.Contains(hw.Identifier.ToString())) return null;
+            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Voltage && s.Value.HasValue && float.IsFinite(s.Value.Value) && s.Value.Value > 0 && IsLiveTemperatureName(s.Name)).ToList();
+            if (sensors.Count == 0) return null;
+
+            if (preferredNames != null)
+            {
+                foreach (var name in preferredNames)
+                {
+                    var match = sensors.FirstOrDefault(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+                    if (match != null) return Math.Round(match.Value!.Value, 3);
+                }
+            }
+
+            return preferredNames == null ? Math.Round(sensors[0].Value!.Value, 3) : null;
+        }
+
+        private static int? GetAmdTemperatureViaAdl()
+        {
+            try
+            {
+                if (Adl.ADL_Main_Control_Create(AdlAlloc, 1) != 0) return null;
+                try
+                {
+                    if (Adl.ADL_Adapter_NumberOfAdapters_Get(out var count) != 0 || count <= 0) return null;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var temp = new AdlTemperature { iSize = System.Runtime.InteropServices.Marshal.SizeOf<AdlTemperature>() };
+                        if (Adl.ADL_Overdrive5_Temperature_Get(i, 0, ref temp) == 0 && IsValidTemperature(temp.iTemperature / 1000.0))
+                            return temp.iTemperature / 1000; // millidegrees -> whole °C
+                    }
+                    return null;
+                }
+                finally
+                {
+                    Adl.ADL_Main_Control_Destroy();
+                }
+            }
+            catch (DllNotFoundException)
+            {
+                return null; // Δεν υπάρχει κάρτα/driver AMD εγκατεστημένο - καμία επίδραση σε NVIDIA/Intel μηχανήματα.
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // ADL_MAIN_MALLOC_CALLBACK - το ADL απαιτεί ένα callback για δέσμευση μνήμης εσωτερικά·
+        // χρησιμοποιεί το ίδιο το .NET marshaling (AllocHGlobal) αντί για native malloc.
+        private delegate IntPtr AdlMainMallocCallback(int size);
+        private static readonly AdlMainMallocCallback AdlAlloc = size => System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct AdlTemperature { public int iSize; public int iTemperature; }
+
+        // Ελάχιστο P/Invoke wrapper για το atiadlxx.dll (AMD Display Library) - δημόσιο, τεκμηριωμένο
+        // API, εγκαθίσταται μαζί με κάθε driver AMD GPU (Catalyst/Adrenalin).
+        private static class Adl
+        {
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
+            public static extern int ADL_Main_Control_Create(AdlMainMallocCallback callback, int enumConnectedAdapters);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
+            public static extern int ADL_Main_Control_Destroy();
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
+            public static extern int ADL_Adapter_NumberOfAdapters_Get(out int numAdapters);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("atiadlxx.dll")]
+            public static extern int ADL_Overdrive5_Temperature_Get(int adapterIndex, int thermalControllerIndex, ref AdlTemperature temperature);
+        }
+
+        private static int? GetNvidiaTemperatureViaNvml()
+        {
+            try
+            {
+                if (Nvml.nvmlInit_v2() != 0) return null;
+                try
+                {
+                    if (Nvml.nvmlDeviceGetCount_v2(out uint count) != 0) return null;
+                    int? highest = null;
+                    for (uint index = 0; index < Math.Min(count, 64u); index++)
+                    {
+                        if (Nvml.nvmlDeviceGetHandleByIndex_v2(index, out var device) != 0 ||
+                            Nvml.nvmlDeviceGetTemperature(device, 0, out var temp) != 0 ||
+                            !IsValidTemperature(temp)) continue;
+                        highest = Math.Max(highest ?? 0, (int)temp);
+                    }
+                    return highest;
+                }
+                finally
+                {
+                    Nvml.nvmlShutdown();
+                }
+            }
+            catch (DllNotFoundException)
+            {
+                return null; // Δεν υπάρχει κάρτα NVIDIA / driver εγκατεστημένο - καμία επίδραση σε AMD/Intel μηχανήματα.
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // Ελάχιστο P/Invoke wrapper για το nvml.dll (NVIDIA Management Library) - δημόσια,
+        // τεκμηριωμένη επίσημη βιβλιοθήκη, εγκαθίσταται μαζί με κάθε πρόσφατο NVIDIA driver.
+        private static class Nvml
+        {
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("nvml.dll")]
+            public static extern int nvmlInit_v2();
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("nvml.dll")]
+            public static extern int nvmlDeviceGetCount_v2(out uint count);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("nvml.dll")]
+            public static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr device);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("nvml.dll")]
+            public static extern int nvmlDeviceGetTemperature(IntPtr device, int sensorType, out uint temp);
+
+            [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+            [System.Runtime.InteropServices.DllImport("nvml.dll")]
+            public static extern int nvmlShutdown();
+        }
+
+        // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "στη RAM δεν φαίνεται τπτ") - καμία τυπική/καθολικά προσβάσιμη
+        // πηγή θερμοκρασίας RAM υπάρχει σε commodity hardware (μόνο συγκεκριμένα SPD hub chips σε
+        // RGB RAM kits) - ΑΥΤΟ παραμένει αλήθεια, αλλά το tile δεν είχε καν ΓΡΑΜΜΗ θερμοκρασίας
+        // (ούτε καν "—"), ασυνεπές με τα άλλα 3 tiles. Τώρα δοκιμάζεται ΚΙ αυτό μέσω
+        // HardwareType.Memory (σπάνια θα βρει κάτι, αλλά αν το hardware το υποστηρίζει θα
+        // εμφανιστεί) - αλλιώς δείχνει τίμια "—" σαν τα υπόλοιπα, όχι πια τίποτα.
+        public static int? GetRamTemperatureCelsius() => GetTemperature(HardwareType.Memory, null);
+
+        // Δεν υπάρχει άμεση αντιστοίχιση "γράμμα δίσκου -> LibreHardwareMonitor storage hardware" -
+        // ταιριάζει με βάση το ήδη γνωστό μοντέλο δίσκου (DriveTypeService.GetDiskModel), ίδιο μοτίβο
+        // με το πώς ο ίδιος ο Task Manager/CrystalDiskInfo συσχετίζουν οθόνη <-> φυσικό δίσκο (μέσω
+        // ονόματος μοντέλου, όχι γράμματος - τα Windows δεν εκθέτουν άμεσα drive-letter -> sensor
+        // αντιστοίχιση σε κανένα επίπεδο). Αν δεν βρεθεί ταίριασμα μοντέλου (π.χ. άγνωστο μοντέλο),
+        // επιστρέφει τη θερμοκρασία του ΠΡΩΤΟΥ δίσκου που βρέθηκε - σωστό στη συνηθέστερη περίπτωση
+        // (ένας μόνο φυσικός δίσκος στο σύστημα).
+        public static int? GetDiskTemperatureCelsius(string? modelHint)
+        {
+            using var demand = Subscribe();
+            if (demand == null) return null;
+            lock (SensorGate)
+            {
+                var computer = GetComputer();
+                if (computer == null) return null;
+                try
+                {
+                    RefreshAll(computer);
+                    var storageHw = computer.Hardware.SelectMany(HardwareTree).Where(h => h.HardwareType == HardwareType.Storage).ToList();
+                    if (storageHw.Count == 0) return null;
+    
+                    if (string.IsNullOrWhiteSpace(modelHint)) return null;
+                    var matches = storageHw.Where(h => string.Equals(h.Name.Trim(), modelHint.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (matches.Length != 1) return null;
+                    var match = matches[0];
+                    return PickTemperature(match, null);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        // LibreHardwareMonitor 0.9.6 StorageDevice identifiers end with the actual
+        // DiskInfoToolkit DriveNumber (verified upstream at tag v0.9.6).
+        internal static int? GetDiskTemperatureByNumber(uint number)
+        {
+            using var demand = Subscribe();
+            if (demand == null) return null;
+            lock (SensorGate)
+            {
+                var computer = GetComputer();
+                if (computer == null) return null;
+                try
+                {
+                    RefreshAll(computer);
+                    var suffix = "/" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var matches = computer.Hardware.SelectMany(HardwareTree)
+                        .Where(h => h.HardwareType == HardwareType.Storage &&
+                            h.Identifier.ToString().EndsWith(suffix, StringComparison.Ordinal)).ToArray();
+                    return matches.Length == 1 ? PickTemperature(matches[0], new[] { "Composite Temperature", "Temperature" }) : null;
+                }
+                catch { return null; }
+            }
+        }
+
+        private static int? GetTemperature(HardwareType type, string[]? preferredNames)
+        {
+            using var demand = Subscribe();
+            if (demand == null) return null;
+            lock (SensorGate)
+            {
+                var computer = GetComputer();
+                if (computer == null) return null;
+                try
+                {
+                    RefreshAll(computer);
+                    return computer.Hardware.SelectMany(HardwareTree).Where(h => h.HardwareType == type)
+                        .Select(h => PickTemperature(h, preferredNames)).Max();
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        // Δοκιμάζει κάθε προτιμώμενο όνομα ΜΕ ΤΗ ΣΕΙΡΑ (πρώτο match κερδίζει) πριν καταλήξει σε
+        // "οποιοσδήποτε αισθητήρας θερμοκρασίας βρεθεί πρώτος" - αποφεύγει να πιάσει τυχαία έναν
+        // ασήμαντο αισθητήρα (π.χ. VRM/SoC) όταν το προτιμώμενο όνομα δεν ταιριάζει στη
+        // συγκεκριμένη ονοματολογία του κατασκευαστή (Intel vs AMD κ.λπ.).
+        // ΔΙΟΡΘΩΣΗ (χρήστης ζήτησε: "θέλω λύση για τη θερμοκρασία της CPU οπωσδήποτε") - επιβεβαιώθηκε
+        // ΖΩΝΤΑΝΑ σε αυτό το μηχάνημα (elevated test, IsHvciActive=True): η CPU temp επέστρεφε 0°C
+        // αντί για null/"—". Αιτία: με μπλοκαρισμένη MSR πρόσβαση (VBS/HVCI) το LibreHardwareMonitorLib
+        // εξακολουθεί να δημιουργεί sensor objects με "ονόματα-ταίριασμα" (π.χ. "Core Max") αλλά ΧΩΡΙΣ
+        // πραγματική τιμή από το hardware - Value.HasValue=true, Value=0 (αντί για null). Το 0°C είναι
+        // ΠΟΤΕ ρεαλιστικό για CPU/GPU/δίσκο υπό λειτουργία (ημιαγωγοί σε τάση αυτοθερμαίνονται πάντα
+        // αισθητά πάνω από 0°C) - φιλτράρεται ως "καμία πραγματική τιμή" εδώ, αντί να εμφανίζεται ένα
+        // παραπλανητικό ψεύτικο 0°C στον χρήστη.
+        private static int? PickTemperature(IHardware hw, string[]? preferredNames)
+        {
+            if (FailedHardware.Contains(hw.Identifier.ToString())) return null;
+            var sensors = hw.Sensors.Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && IsValidTemperature(s.Value.Value) && IsLiveTemperatureName(s.Name)).ToList();
+            if (sensors.Count == 0) return null;
+
+            if (preferredNames != null)
+            {
+                foreach (var name in preferredNames)
+                {
+                    var matches = sensors.Where(s => s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (matches.Length != 0) return (int)Math.Round(matches.Max(s => s.Value!.Value));
+                }
+            }
+
+            if (preferredNames != null) return null;
+            return (int)Math.Round(sensors.Max(s => s.Value!.Value));
+        }
+    }
+}

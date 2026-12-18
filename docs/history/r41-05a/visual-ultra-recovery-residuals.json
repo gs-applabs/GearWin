@@ -1,0 +1,936 @@
+{
+  "base": "31a28d2a83aac0c506b0c26dd5e764dffb844711",
+  "scope": "Visual performance, recovery validation and two related Ultra historical lines. All incoming paths exist in current tree. Same blobs exact. Divergent paths retained with exact identities, explicitly OPEN for semantic disposition; not overwritten or certified. SharedTelemetry, QuickClean, SensorFallback and package boundary test method inventories preserve all prior methods, with newer coverage. Transfer preflight older Windows naming/FAT32 tests now have shared migration owner; remaining conflict/copy behavior requires review. Recovery partclone tests already expanded. Preserve live safety and current UI, no release or old workflow activation. Ancestry completion does not close these residuals.",
+  "branches": [
+    {
+      "head": "4fa1673c478f3e81a7c6fcfd5f2941a1555efeac",
+      "files": [
+        {
+          "path": ".github/workflows/certification.yml",
+          "incoming": "58b9cc51037c31a15d80f66f5605e44282ad8c83",
+          "current": "8506090ecc2c4d339774ced88ffe289d643fe124",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/github/workflows/certification.yml.txt"
+        },
+        {
+          "path": ".github/workflows/development-checks.yml",
+          "incoming": "410eaa835273d43d803a6244417c878942c87e99",
+          "current": "a2d5ed21c12fa0d2e86ca89ea9d090fa08ed9503",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/github/workflows/development-checks.yml.txt"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "incoming": "0e61003adfcf56f5fd4fb19dfd1341b98b8b09a7",
+          "current": "90c11bdf15d61109bbb2d1be50afac8338426d87",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/CHANGELOG.md.txt"
+        },
+        {
+          "path": "docs/GEARWIN-7.3-RESPONSIVENESS-AUDIT.md",
+          "incoming": "9ca9bc8e482a2715d730d0907deb11f8143eba35",
+          "current": "8b8d947dfbb4c906eec822f74eb065cd799959b7",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/docs/GEARWIN-7.3-RESPONSIVENESS-AUDIT.md.txt"
+        },
+        {
+          "path": "docs/GEARWIN-7.3.0-IMPLEMENTATION-PLAN.md",
+          "incoming": "41287ffae5fbd5a94c51da7fd05550b284f59064",
+          "current": "6a638e2814f019a16005a49dcfea87f8a4b12915",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/docs/GEARWIN-7.3.0-IMPLEMENTATION-PLAN.md.txt"
+        },
+        {
+          "path": "docs/gearwin-7.3-progress.json",
+          "incoming": "493d14483e6d2f7618048ee7a8ab3e48365eea27",
+          "current": "12ad342a8d10e9f477afaaae77ce7fbf3a3221ba",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/docs/gearwin-7.3-progress.json.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/BoardScanVisualTests.cs",
+          "incoming": "5ebfec1eba4ec301e62c12d01ded4e8e11a17497",
+          "current": "5ebfec1eba4ec301e62c12d01ded4e8e11a17497",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/BoardVisualNativeAudit.cs",
+          "incoming": "6b0f02939ac6beef95d3c8d1b6b1e4790415f18a",
+          "current": "74d8a47b12624e2426d05545a22386fe37280426",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf.Tests/BoardVisualNativeAudit.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/IconDesignTests.cs",
+          "incoming": "4bd3052a0b9bbf2aeb72bb21688576195719b358",
+          "current": "b894b99dcd609d539f6691c94a8deecb08c859c2",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf.Tests/IconDesignTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/UiSweepTests.cs",
+          "incoming": "fe8964dace7a162d0153091a2c78889ee50137ae",
+          "current": "3fdf7db5168be3e2c3fe80a1858c27dafa6fc73e",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf.Tests/UiSweepTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Assets/healthcheck/motherboard-regions.json",
+          "incoming": "9f6f2f510fa143ba9812cb7fd018c7b2c0af8c16",
+          "current": "9f6f2f510fa143ba9812cb7fd018c7b2c0af8c16",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Assets/healthcheck/motherboard.png",
+          "incoming": "e946e12fab1ecc57d1aa576e67ea9b103856d947",
+          "current": "e946e12fab1ecc57d1aa576e67ea9b103856d947",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "a363a9db3c1f51e3652aa0d28bf500904f411b1f",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/ThemedMessageBox.xaml",
+          "incoming": "81823426e2b4fbdee619db550d31e93aa15d4382",
+          "current": "81823426e2b4fbdee619db550d31e93aa15d4382",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Themes/Styles.xaml",
+          "incoming": "c92ef8128e054e0ab5356aa5a36eb95833ed6d01",
+          "current": "d6565df2b845efb334530e9b5b1ec66a4605fba7",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Themes/Styles.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/AdvancedView.xaml",
+          "incoming": "86fca740d80d0a4ec0b9c96fb38e55d7d1121bcb",
+          "current": "f5bc36e3e45639e6691caf08942afa649f46e9d3",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/AdvancedView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/BloatwareView.xaml",
+          "incoming": "6820b19eed5340201b4505ad5fb2b141cd4be153",
+          "current": "9fdd3afef6ff071c1027ae5ad4c5b46b10c66bba",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/BloatwareView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/BoardScanVisual.cs",
+          "incoming": "57e3a07ad5283d08668a1f13140e6b1d19c9a483",
+          "current": "ef31a65359531d53223344cffcd61168cbc8636f",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/BoardScanVisual.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/DiskDrilldownWindow.xaml",
+          "incoming": "dd4f0b0e12e513950409307e58c2139d713f0321",
+          "current": "ba25de2f80873e1ec5671f47ed672700ebf55c7b",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/DiskDrilldownWindow.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/GamesMediaView.xaml",
+          "incoming": "8187e0a0d207bbcf574fbe4be91c57c460721f66",
+          "current": "71811b0d5271bf9d6efce1db013f1675e6926851",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/GamesMediaView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HealthView.xaml",
+          "incoming": "d50ce085c63e14c53174884fc6f879417d49d743",
+          "current": "bf5fdf1a57df48b88ce5c82777a437bb0c26685a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/HealthView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HelpWindow.xaml",
+          "incoming": "21c9ef969a238b7b7706b3dbb63ac8029c223e3c",
+          "current": "21c9ef969a238b7b7706b3dbb63ac8029c223e3c",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/NetworkView.xaml",
+          "incoming": "ff62410355a5882ff8669476e97457f718847b46",
+          "current": "9abe9062d6173531512a720b58821c486621d8ce",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/NetworkView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/OptimizationView.xaml",
+          "incoming": "409e2bfd1c5e8c0a59ff0c68ca350f4a68953577",
+          "current": "2b983a3ee9cd563da759b5ad3ff233e20066c3d0",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/OptimizationView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/PasswordManagerWindow.xaml",
+          "incoming": "16191c8031df260dbdeec54dac20286bce21e371",
+          "current": "16191c8031df260dbdeec54dac20286bce21e371",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml",
+          "incoming": "b4307861bf0f9a2227e4178c617c3fefb6a8f554",
+          "current": "039bc546f0ef3a2eefefb439d82cc96507f80651",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/RecoveryCards.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/SystemView.xaml",
+          "incoming": "b35671724058716b5f221ddaa7e6f69cc9016a69",
+          "current": "2c99a56105bbdc970fd50fa0598a814f97cb231a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/SystemView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/TrayPopupWindow.xaml",
+          "incoming": "8aa99a2517c1202b3e5e5e57d03ae1de09c7cbda",
+          "current": "8aa99a2517c1202b3e5e5e57d03ae1de09c7cbda",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/WelcomeGuideWindow.xaml",
+          "incoming": "3957cd96f2a0532fb87cdaadfb17dce13f864928",
+          "current": "aeaa2cc8eb2e67962b582872f6cdba24be52d766",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/4fa1673/wpf/OptimizerWpf/Views/WelcomeGuideWindow.xaml.txt"
+        }
+      ]
+    },
+    {
+      "head": "80ca071092c2613a489b5160cd709d36b9d444b0",
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "incoming": "b1b9c84d8fe25161f9a2d0f8c77b171e2ad27a0d",
+          "current": "90c11bdf15d61109bbb2d1be50afac8338426d87",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/CHANGELOG.md.txt"
+        },
+        {
+          "path": "docs/CLAUDE_CODE_HANDOFF_7.0.0.md",
+          "incoming": "37beec75caa0702e1733218962026fe69b7025f4",
+          "current": "20a71442db7c86b6ed3e84029718a337ba4a87b9",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/docs/CLAUDE_CODE_HANDOFF_7.0.0.md.txt"
+        },
+        {
+          "path": "docs/GEARWIN_BACKUP_CLONING_GITHUB_REFERENCE_AUDIT.md",
+          "incoming": "e66a5b98a9a98d8f762f3b610e28482c6766a84d",
+          "current": "e66a5b98a9a98d8f762f3b610e28482c6766a84d",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "docs/disk-backup-and-recovery.md",
+          "incoming": "c2a7a713b3e5a1b76aeaa2e3705c1c4b2bf5bcc7",
+          "current": "cd14288fbb629b65e66157caab7d2a7e01a48530",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/docs/disk-backup-and-recovery.md.txt"
+        },
+        {
+          "path": "tools/build-setup-ci.ps1",
+          "incoming": "58aacce5fd9d64e7e41077dd2a86188846c4fe7b",
+          "current": "afd19fbf009974b3710bb5d6f1b50e9ef057f25c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/build-setup-ci.ps1.txt"
+        },
+        {
+          "path": "tools/e2e-installer.ps1",
+          "incoming": "394b77cdc69729ac94a7f5c7c92206e45d2af055",
+          "current": "3063dd5460a5444fbd8d9344361074a930ca381a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/e2e-installer.ps1.txt"
+        },
+        {
+          "path": "tools/recovery/README.md",
+          "incoming": "bd5188d54c31c07b1c8aee5c4c5fa6233207b10b",
+          "current": "a27d9218322264585283bc376e73ee4ef017527c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/recovery/README.md.txt"
+        },
+        {
+          "path": "tools/recovery/gearwin_clone.py",
+          "incoming": "1e12a4679bf32880815ea36f335a424b7d514cca",
+          "current": "23eda5777a13a8c7c5074d4cdc105350273cbbde",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/recovery/gearwin_clone.py.txt"
+        },
+        {
+          "path": "tools/recovery/partclone_adapter.py",
+          "incoming": "037d5454789575d2765a424e025126d8c0a23614",
+          "current": "f75cf9c6e0d5bfa17cdd62bbd9df09696716be03",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/recovery/partclone_adapter.py.txt"
+        },
+        {
+          "path": "tools/recovery/tests/test_clone.py",
+          "incoming": "f6a0faec04837479d9dde5048cb105ab5362bb8b",
+          "current": "e6995cc07a21d0226f190bb038801311bdeae997",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/recovery/tests/test_clone.py.txt"
+        },
+        {
+          "path": "tools/recovery/tests/test_partclone_adapter.py",
+          "incoming": "e2a38d624f480d8de87e66f0414cc64cd8a125c9",
+          "current": "727d5d02e83e8f7b486d719c86cedb375074802a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/tools/recovery/tests/test_partclone_adapter.py.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/BackupCatalogTests.cs",
+          "incoming": "1a398c98d3501fcc1a1a82ce501957f968d5117e",
+          "current": "6474324a7c16f18c334b0d91b7055f2b192eef39",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/wpf/OptimizerWpf.Tests/BackupCatalogTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "d31db65f265752c9d4133bf0bbe9866bc14a24c6",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/BackupService.cs",
+          "incoming": "fd535f14ff89a05cdbfaf69a8365069601920816",
+          "current": "0fe7ad93b0e6edf7de67207512cd37dfff1da4f6",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/wpf/OptimizerWpf/Services/BackupService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs",
+          "incoming": "e1d028d74c5c58b376e81c35198fa0b7b60862ca",
+          "current": "00c6a61882638b13df6149002280c550234e2e93",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/80ca071/wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs.txt"
+        }
+      ]
+    },
+    {
+      "head": "c1f84ad9978be233da2a6e3a3229fadc88a63c76",
+      "files": [
+        {
+          "path": "ROADMAP.md",
+          "incoming": "8cb2384dc2a492f3b22be8e945bb20b3e29b7585",
+          "current": "a72b5280c476cd6abb25030094f74fc873043aac",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/ROADMAP.md.txt"
+        },
+        {
+          "path": "START_HERE.md",
+          "incoming": "140de64ca47cba4d271032c0269d6a9371db304e",
+          "current": "d2b4a38b579750fa5982f9671b8f0ab307dbd10e",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/START_HERE.md.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackagePlanner.cs",
+          "incoming": "ac395ca8f63f6b141fca69e766802d22e51f95ab",
+          "current": "0b433d0b0cace7bf9754ef01c08d88b58ed18511",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/migration/GearWin.Migration.Core/PackagePlanner.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackageVerification.cs",
+          "incoming": "fb746ac0faf60a71c88525f0413d80c3c8f8e3eb",
+          "current": "c0e5efe3f111cab7192b25ae740f438b4bd7cb78",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/migration/GearWin.Migration.Core/PackageVerification.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs",
+          "incoming": "4a9c7026a9a0d22952e2e66b9cf3d10d87148160",
+          "current": "1a94ba2bf9bb054723febac02a2ef934db48612d",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/PackageVerificationTests.cs",
+          "incoming": "9eefcee8a5d92b6f97f6384e316097bf071837c3",
+          "current": "a21d8deb9ae7c49fd983be7e5b04325717ec8cdf",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/migration/GearWin.Migration.Tests/PackageVerificationTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/DriveTypeServiceTests.cs",
+          "incoming": "bd9ef5764ef0e3191b72bfba708632cc075cc7a4",
+          "current": "bd9ef5764ef0e3191b72bfba708632cc075cc7a4",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/PackageProviderBoundaryRegressionTests.cs",
+          "incoming": "8f65599840f7705103b16f8b02a760dd393d597c",
+          "current": "d697b459d099bbf33714b3b25592b37150f176f3",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf.Tests/PackageProviderBoundaryRegressionTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/QuickCleanServiceTests.cs",
+          "incoming": "670d438285df02f6dd569caa4b3d108b4a641df7",
+          "current": "77c8449c009ca5dc95083823a90e01c2f10b6148",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf.Tests/QuickCleanServiceTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/RecycleBinInventoryRegressionTests.cs",
+          "incoming": "7b66e3af681ad9c7a6c8cace76e57edb53d34c5d",
+          "current": "7b66e3af681ad9c7a6c8cace76e57edb53d34c5d",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/SensorFallbackTests.cs",
+          "incoming": "45168281ee51f203582fd2f923660e08f3971d98",
+          "current": "51b60f6e4a1cb853e32ab1ecbcdf177730d068ce",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf.Tests/SensorFallbackTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/SharedTelemetryTests.cs",
+          "incoming": "f1a287cee2617d719f73402d59a753c407afe8a6",
+          "current": "b3840893ef2318a5b98f888a1b6f7fbdacc523ef",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf.Tests/SharedTelemetryTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/TransferPreflightTests.cs",
+          "incoming": "c6d7e868fa34b7005ecf5c557121643c4e615034",
+          "current": "df6aaf5cc0ca13d2de3d901b004cc9cab53d26cd",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf.Tests/TransferPreflightTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/AppSettingsService.cs",
+          "incoming": "6f416be70c6eac07ffe5a43df69bae9afd8b9bf3",
+          "current": "30b7086778d55899ae3db0f6c0addf60f555e3cc",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/AppSettingsService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/DriveTypeService.cs",
+          "incoming": "a55d48197d7e8e63ce38771f8de51abd528fca7f",
+          "current": "194100a89bb38ac4f1f43497ef0ab0dac1a0e276",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/DriveTypeService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/DriverService.cs",
+          "incoming": "779600dfe56bff1da9faa73c2ba2b1c1904b09a1",
+          "current": "bf578e5baad7b11be18b1709b1e56193b93e9d33",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/DriverService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/GpuInfoService.cs",
+          "incoming": "6ca2b3481dbb085a5872dd7ff138acf0382b702a",
+          "current": "6ca2b3481dbb085a5872dd7ff138acf0382b702a",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/HealthCleanupService.cs",
+          "incoming": "08c95e30a44276ab0519fe48856106dff4c5df11",
+          "current": "6097116a9930d436d351cefa26a44d9bbd71242b",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/HealthCleanupService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/HealthScoreService.cs",
+          "incoming": "6397683927fef01f6e6226816de463199511f688",
+          "current": "2fffe331a33777223e198d60ae99491bb8e2f547",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/HealthScoreService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/MaintenancePaths.cs",
+          "incoming": "c6f68867f95573c6fe29254aa9e8cb786afb63a0",
+          "current": "c938c83e8d9f24e9f264b450eadd4824c238163f",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/MaintenancePaths.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/MyDeviceService.cs",
+          "incoming": "e401d6165fbab3ae5fbdf49a4a02140b7ce64377",
+          "current": "d4ca7a77b90e27739fe73f75aff808df56201901",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/MyDeviceService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/PerformanceProfileService.cs",
+          "incoming": "936291a89587de5d0955841e909a8255b4698254",
+          "current": "8b7fb02bab58a659095d4c2472e1fab101df0a12",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/PerformanceProfileService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/QuickCleanService.cs",
+          "incoming": "e84846d54869715542398774a0790f2fd5297365",
+          "current": "2ba1b4f13ba374aed98e9619a4902b3d269eab35",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/QuickCleanService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SensorService.cs",
+          "incoming": "944b1dd0957090fd9a4e0782d419ad7bb299b7c7",
+          "current": "57433bbf989efb61a2348dd0ff0d9b0856a28d54",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/SensorService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SharedTelemetryService.cs",
+          "incoming": "816107ca682785adf3a4c1a1df8fab053c231d1b",
+          "current": "3bc25c6282cd910c8ddf6764ec488f7ca8b71e9a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/SharedTelemetryService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/StorageTemperatureService.cs",
+          "incoming": "f5eec297419042b2d40f1bc8abcb745a668da309",
+          "current": "4ef3b703632cd9786031c222b63fdfcef389c88c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/StorageTemperatureService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SystemMaintenanceService.cs",
+          "incoming": "c2f68dc8e89417468764b9e6ae78b6ee4746d36a",
+          "current": "18e3a3eeade25703142f24a5f63f00b52808e8f9",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/SystemMaintenanceService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/TransferPreflight.cs",
+          "incoming": "b15056f8d717b9b406dfc788880dbf26b96937ba",
+          "current": "257179fc63603fbf290861bc14705949eb134beb",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/TransferPreflight.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/TrayIconService.cs",
+          "incoming": "bb865c64e45526e64b7c47f0501ab6b73316ab70",
+          "current": "b830fdeec61b3cbe9916b3560daeee65c4e2bb4a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/TrayIconService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/UpdateNotificationService.cs",
+          "incoming": "03cc4384e22f81b0504d875b93600c077523e5a6",
+          "current": "e2eb32e5a8e916a62fbcb2d1dae3c8ba6a428270",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/UpdateNotificationService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/UpdatesHubService.cs",
+          "incoming": "4b9d485abab6749f9293c717d6010200f1b1421c",
+          "current": "f0fa7bb8fc86c301276ff126921742838bfb68e0",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/UpdatesHubService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/WindowsUpdateService.cs",
+          "incoming": "7fe1bbc663453dcf215109aa6b5f4614e4697e36",
+          "current": "2ede101a826ef33640f591c41dd169a11846b9cd",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/WindowsUpdateService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/WingetService.cs",
+          "incoming": "2fbb244e3fc3802cb595eb80aa05a9650bde0b02",
+          "current": "05e9ba70cec3ba65ff10e8e9176a72d24d371607",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Services/WingetService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HealthCheckWindow.xaml.cs",
+          "incoming": "3ee0eff8f0140dc93ff1a81f842e698ae735e2ff",
+          "current": "3fe6113d3fc2c026a670359902763b64f84e2981",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/HealthCheckWindow.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HealthView.xaml.cs",
+          "incoming": "0663de41d294cbbb68d09f17438361714e739587",
+          "current": "dcc7a243f6043c80eb0c72af74048e49e0d9d1fa",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/HealthView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HomeView.xaml.cs",
+          "incoming": "5accdd354e6f7d411fc96663df949c65bb6c2c35",
+          "current": "e2617d8a2d507f8967cd980ab05a532af67de7ce",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/HomeView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/MaintenanceCenterWindow.xaml.cs",
+          "incoming": "66a20c2000d28ca76f5414d82efaf5e08f8fd9d1",
+          "current": "bd65a65b26d5e109ffe1d364cc1e29278c9b6e1c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/MaintenanceCenterWindow.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/OptimizationView.xaml",
+          "incoming": "0fcfab57d0403f13988e2f1048fe77f4b2549256",
+          "current": "2b983a3ee9cd563da759b5ad3ff233e20066c3d0",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/OptimizationView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/OptimizationView.xaml.cs",
+          "incoming": "1b409889d9c91ed351a64566a71d8fa739174926",
+          "current": "d96c489a09befea32da0c63bd52c04358d1fb210",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/OptimizationView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml",
+          "incoming": "7e75eac5393db2790587236d2d20269103ca9768",
+          "current": "039bc546f0ef3a2eefefb439d82cc96507f80651",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/RecoveryCards.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs",
+          "incoming": "51645ccbf133b324c74887872beb82773d53c6cd",
+          "current": "00c6a61882638b13df6149002280c550234e2e93",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/SystemView.xaml",
+          "incoming": "21bf50fe8a835fb50ce43c02d615ad27f567b111",
+          "current": "2c99a56105bbdc970fd50fa0598a814f97cb231a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/SystemView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/SystemView.xaml.cs",
+          "incoming": "8d1123b4407f96f5bc9db72289588fc5e4e346af",
+          "current": "5599b563e85eef0431238fbcf30e76deaa6e8a2a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/c1f84ad/wpf/OptimizerWpf/Views/SystemView.xaml.cs.txt"
+        }
+      ]
+    },
+    {
+      "head": "e3588ac4e52cc2c9ad924cd55a3cec8bfeea8116",
+      "files": [
+        {
+          "path": "ROADMAP.md",
+          "incoming": "8cb2384dc2a492f3b22be8e945bb20b3e29b7585",
+          "current": "a72b5280c476cd6abb25030094f74fc873043aac",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/ROADMAP.md.txt"
+        },
+        {
+          "path": "START_HERE.md",
+          "incoming": "140de64ca47cba4d271032c0269d6a9371db304e",
+          "current": "d2b4a38b579750fa5982f9671b8f0ab307dbd10e",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/START_HERE.md.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackagePlanner.cs",
+          "incoming": "ac395ca8f63f6b141fca69e766802d22e51f95ab",
+          "current": "0b433d0b0cace7bf9754ef01c08d88b58ed18511",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/migration/GearWin.Migration.Core/PackagePlanner.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Core/PackageVerification.cs",
+          "incoming": "fb746ac0faf60a71c88525f0413d80c3c8f8e3eb",
+          "current": "c0e5efe3f111cab7192b25ae740f438b4bd7cb78",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/migration/GearWin.Migration.Core/PackageVerification.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs",
+          "incoming": "4a9c7026a9a0d22952e2e66b9cf3d10d87148160",
+          "current": "1a94ba2bf9bb054723febac02a2ef934db48612d",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/migration/GearWin.Migration.Tests/ApplicationInventoryTests.cs.txt"
+        },
+        {
+          "path": "migration/GearWin.Migration.Tests/PackageVerificationTests.cs",
+          "incoming": "9eefcee8a5d92b6f97f6384e316097bf071837c3",
+          "current": "a21d8deb9ae7c49fd983be7e5b04325717ec8cdf",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/migration/GearWin.Migration.Tests/PackageVerificationTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/DriveTypeServiceTests.cs",
+          "incoming": "bd9ef5764ef0e3191b72bfba708632cc075cc7a4",
+          "current": "bd9ef5764ef0e3191b72bfba708632cc075cc7a4",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/PackageProviderBoundaryRegressionTests.cs",
+          "incoming": "de599bf0c30c847c4a8df3fb7fe65933ddea2fc4",
+          "current": "d697b459d099bbf33714b3b25592b37150f176f3",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf.Tests/PackageProviderBoundaryRegressionTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/QuickCleanServiceTests.cs",
+          "incoming": "670d438285df02f6dd569caa4b3d108b4a641df7",
+          "current": "77c8449c009ca5dc95083823a90e01c2f10b6148",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf.Tests/QuickCleanServiceTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/RecycleBinInventoryRegressionTests.cs",
+          "incoming": "7b66e3af681ad9c7a6c8cace76e57edb53d34c5d",
+          "current": "7b66e3af681ad9c7a6c8cace76e57edb53d34c5d",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/SensorFallbackTests.cs",
+          "incoming": "45168281ee51f203582fd2f923660e08f3971d98",
+          "current": "51b60f6e4a1cb853e32ab1ecbcdf177730d068ce",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf.Tests/SensorFallbackTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/SharedTelemetryTests.cs",
+          "incoming": "f1a287cee2617d719f73402d59a753c407afe8a6",
+          "current": "b3840893ef2318a5b98f888a1b6f7fbdacc523ef",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf.Tests/SharedTelemetryTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/TransferPreflightTests.cs",
+          "incoming": "c6d7e868fa34b7005ecf5c557121643c4e615034",
+          "current": "df6aaf5cc0ca13d2de3d901b004cc9cab53d26cd",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf.Tests/TransferPreflightTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/AppSettingsService.cs",
+          "incoming": "6f416be70c6eac07ffe5a43df69bae9afd8b9bf3",
+          "current": "30b7086778d55899ae3db0f6c0addf60f555e3cc",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/AppSettingsService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/DriveTypeService.cs",
+          "incoming": "a55d48197d7e8e63ce38771f8de51abd528fca7f",
+          "current": "194100a89bb38ac4f1f43497ef0ab0dac1a0e276",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/DriveTypeService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/DriverService.cs",
+          "incoming": "779600dfe56bff1da9faa73c2ba2b1c1904b09a1",
+          "current": "bf578e5baad7b11be18b1709b1e56193b93e9d33",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/DriverService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/GpuInfoService.cs",
+          "incoming": "6ca2b3481dbb085a5872dd7ff138acf0382b702a",
+          "current": "6ca2b3481dbb085a5872dd7ff138acf0382b702a",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/HealthCleanupService.cs",
+          "incoming": "08c95e30a44276ab0519fe48856106dff4c5df11",
+          "current": "6097116a9930d436d351cefa26a44d9bbd71242b",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/HealthCleanupService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/HealthScoreService.cs",
+          "incoming": "6397683927fef01f6e6226816de463199511f688",
+          "current": "2fffe331a33777223e198d60ae99491bb8e2f547",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/HealthScoreService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/MaintenancePaths.cs",
+          "incoming": "c6f68867f95573c6fe29254aa9e8cb786afb63a0",
+          "current": "c938c83e8d9f24e9f264b450eadd4824c238163f",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/MaintenancePaths.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/MyDeviceService.cs",
+          "incoming": "e401d6165fbab3ae5fbdf49a4a02140b7ce64377",
+          "current": "d4ca7a77b90e27739fe73f75aff808df56201901",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/MyDeviceService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/PerformanceProfileService.cs",
+          "incoming": "936291a89587de5d0955841e909a8255b4698254",
+          "current": "8b7fb02bab58a659095d4c2472e1fab101df0a12",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/PerformanceProfileService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/QuickCleanService.cs",
+          "incoming": "e84846d54869715542398774a0790f2fd5297365",
+          "current": "2ba1b4f13ba374aed98e9619a4902b3d269eab35",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/QuickCleanService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SensorService.cs",
+          "incoming": "944b1dd0957090fd9a4e0782d419ad7bb299b7c7",
+          "current": "57433bbf989efb61a2348dd0ff0d9b0856a28d54",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/SensorService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SharedTelemetryService.cs",
+          "incoming": "816107ca682785adf3a4c1a1df8fab053c231d1b",
+          "current": "3bc25c6282cd910c8ddf6764ec488f7ca8b71e9a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/SharedTelemetryService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/StorageTemperatureService.cs",
+          "incoming": "f5eec297419042b2d40f1bc8abcb745a668da309",
+          "current": "4ef3b703632cd9786031c222b63fdfcef389c88c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/StorageTemperatureService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/SystemMaintenanceService.cs",
+          "incoming": "c2f68dc8e89417468764b9e6ae78b6ee4746d36a",
+          "current": "18e3a3eeade25703142f24a5f63f00b52808e8f9",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/SystemMaintenanceService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/TransferPreflight.cs",
+          "incoming": "b15056f8d717b9b406dfc788880dbf26b96937ba",
+          "current": "257179fc63603fbf290861bc14705949eb134beb",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/TransferPreflight.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/TrayIconService.cs",
+          "incoming": "bb865c64e45526e64b7c47f0501ab6b73316ab70",
+          "current": "b830fdeec61b3cbe9916b3560daeee65c4e2bb4a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/TrayIconService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/UpdateNotificationService.cs",
+          "incoming": "03cc4384e22f81b0504d875b93600c077523e5a6",
+          "current": "e2eb32e5a8e916a62fbcb2d1dae3c8ba6a428270",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/UpdateNotificationService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/UpdatesHubService.cs",
+          "incoming": "4b9d485abab6749f9293c717d6010200f1b1421c",
+          "current": "f0fa7bb8fc86c301276ff126921742838bfb68e0",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/UpdatesHubService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/WindowsUpdateService.cs",
+          "incoming": "7fe1bbc663453dcf215109aa6b5f4614e4697e36",
+          "current": "2ede101a826ef33640f591c41dd169a11846b9cd",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/WindowsUpdateService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/WingetService.cs",
+          "incoming": "2fbb244e3fc3802cb595eb80aa05a9650bde0b02",
+          "current": "05e9ba70cec3ba65ff10e8e9176a72d24d371607",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Services/WingetService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HealthCheckWindow.xaml.cs",
+          "incoming": "3ee0eff8f0140dc93ff1a81f842e698ae735e2ff",
+          "current": "3fe6113d3fc2c026a670359902763b64f84e2981",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/HealthCheckWindow.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HealthView.xaml.cs",
+          "incoming": "0663de41d294cbbb68d09f17438361714e739587",
+          "current": "dcc7a243f6043c80eb0c72af74048e49e0d9d1fa",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/HealthView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HomeView.xaml.cs",
+          "incoming": "5accdd354e6f7d411fc96663df949c65bb6c2c35",
+          "current": "e2617d8a2d507f8967cd980ab05a532af67de7ce",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/HomeView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/MaintenanceCenterWindow.xaml.cs",
+          "incoming": "66a20c2000d28ca76f5414d82efaf5e08f8fd9d1",
+          "current": "bd65a65b26d5e109ffe1d364cc1e29278c9b6e1c",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/MaintenanceCenterWindow.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/OptimizationView.xaml",
+          "incoming": "0fcfab57d0403f13988e2f1048fe77f4b2549256",
+          "current": "2b983a3ee9cd563da759b5ad3ff233e20066c3d0",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/OptimizationView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/OptimizationView.xaml.cs",
+          "incoming": "1b409889d9c91ed351a64566a71d8fa739174926",
+          "current": "d96c489a09befea32da0c63bd52c04358d1fb210",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/OptimizationView.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml",
+          "incoming": "7e75eac5393db2790587236d2d20269103ca9768",
+          "current": "039bc546f0ef3a2eefefb439d82cc96507f80651",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/RecoveryCards.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs",
+          "incoming": "51645ccbf133b324c74887872beb82773d53c6cd",
+          "current": "00c6a61882638b13df6149002280c550234e2e93",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/RecoveryCards.xaml.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/SystemView.xaml",
+          "incoming": "21bf50fe8a835fb50ce43c02d615ad27f567b111",
+          "current": "2c99a56105bbdc970fd50fa0598a814f97cb231a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/SystemView.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/SystemView.xaml.cs",
+          "incoming": "8d1123b4407f96f5bc9db72289588fc5e4e346af",
+          "current": "5599b563e85eef0431238fbcf30e76deaa6e8a2a",
+          "disposition": "semantic-review-open-current-retained",
+          "archive": "docs/history/r41-05a/e3588ac/wpf/OptimizerWpf/Views/SystemView.xaml.cs.txt"
+        }
+      ]
+    }
+  ]
+}
