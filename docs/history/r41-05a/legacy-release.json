@@ -1,0 +1,283 @@
+{
+  "base": "4a4a6302a32ef72aeed643f10f1509afd65c0926",
+  "scope": "Legacy RC2/7.1, R5 intro QA. Historical retention, not current semantic closure. Do not replay old version constants or obsolete CI/publish steps. File-level differences remain available for current harness adaptation.",
+  "branches": [
+    {
+      "head": "2ef24ef444c76895c909b761b85c37659a6acf86",
+      "files": [
+        {
+          "path": ".github/workflows/import-verified-r5.yml",
+          "incoming": "2bfc5fdae45a8b41c9869e55d76dbce58dd65ef6",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/2ef24ef/github/workflows/import-verified-r5.yml.txt"
+        }
+      ]
+    },
+    {
+      "head": "6d2b47296caed150fc6c55b39aabc114c6f8d6cb",
+      "files": [
+        {
+          "path": ".github/workflows/intro-candidate-qa.yml",
+          "incoming": "9691ec5cba3998509f9ff3547a01a866a8989dd6",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/6d2b472/github/workflows/intro-candidate-qa.yml.txt"
+        },
+        {
+          "path": ".github/workflows/ui-candidate-qa.yml",
+          "incoming": "70f9a36e13ffdac68f91c3836ac2d5991086fbb3",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/6d2b472/github/workflows/ui-candidate-qa.yml.txt"
+        },
+        {
+          "path": "tools/ci/interactive-intro-test.ps1",
+          "incoming": "99c2885ac396351b79d59a3fd9a1bc052c083bc6",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/6d2b472/tools/ci/interactive-intro-test.ps1.txt"
+        }
+      ]
+    },
+    {
+      "head": "5e2af8942905da88473b214fd2295c3a6de8889c",
+      "files": [
+        {
+          "path": ".github/workflows/gearwin-endurance.yml",
+          "incoming": "3c7fd1ec25dbf41fd01320d65ee920e51b4f5ad1",
+          "current": "39d8ec578c3f7d97b37bc5d8bec1e342c4bf3377",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/gearwin-endurance.yml.txt"
+        },
+        {
+          "path": ".github/workflows/installer-e2e.yml",
+          "incoming": "2c5ef6e795a1b32e48b9fc1ec4e01e5762621cc1",
+          "current": "5a30ae57b1d97d5755ee9fda7970dd2b9a64bd54",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/installer-e2e.yml.txt"
+        },
+        {
+          "path": ".github/workflows/linux-distros.yml",
+          "incoming": "2d4ac12f36f4199d4664247cc02cc18cc44b57d8",
+          "current": "86ebb8bcd83940cd2206d702169740ec764fe4b8",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/linux-distros.yml.txt"
+        },
+        {
+          "path": ".github/workflows/opsis-ui6-smoke.yml",
+          "incoming": "259626e1e6dfb31371dc1dedf71f94852b28c8b8",
+          "current": "74693fc6ba9ebb8d3059f23792f15984043e1cbe",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/opsis-ui6-smoke.yml.txt"
+        },
+        {
+          "path": ".github/workflows/product-snapshots.yml",
+          "incoming": "fcd4bc6bf24e06b99326985d223e9d18b3ff2f2f",
+          "current": "c0a1a967c01c95e7c74200adc3d05ebb1215689f",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/product-snapshots.yml.txt"
+        },
+        {
+          "path": ".github/workflows/recovery-vm.yml",
+          "incoming": "2da48fa6d0ca3ab5dfb4fc55bb5a0908a43eaa81",
+          "current": "2cd59d1084677d579abe11017288a48bd1591dc0",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/recovery-vm.yml.txt"
+        },
+        {
+          "path": ".github/workflows/ump01-audit.yml",
+          "incoming": "ce559d19d8a20df0cd6d5024a447f9f8cb504bf0",
+          "current": "53a87c24957235d8004a06d5a0c03fe0ac16de0a",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/github/workflows/ump01-audit.yml.txt"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "incoming": "19bb0496ec7f764e1afb511c376782cd31b1f325",
+          "current": "90c11bdf15d61109bbb2d1be50afac8338426d87",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/CHANGELOG.md.txt"
+        },
+        {
+          "path": "docs/RC2-HANDOFF.md",
+          "incoming": "ee7952c7ced429dacdd3b4da114eaf15d43085a8",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/docs/RC2-HANDOFF.md.txt"
+        },
+        {
+          "path": "installer/OptimizerWpf.iss",
+          "incoming": "7eff6e6335cc136ea8e483555a536c4fc60ad858",
+          "current": "15583c4ccc232c761f6e929d9dbd650cacb03597",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/installer/OptimizerWpf.iss.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/Release6911Tests.cs",
+          "incoming": "f1d35b682b660c607c92bf4e4c5537937490f30b",
+          "current": "92f3b05d7fdcc7e8900780833145068e23e5b5d9",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf.Tests/Release6911Tests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/ReleaseHygieneTests.cs",
+          "incoming": "66234ebb32bb10db78fda55e196b7f14fbbc6d66",
+          "current": "6acf35d50293d9d97f4094ab39fb4b4b7a2cafa4",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf.Tests/ReleaseHygieneTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/RestorePointVerificationTests.cs",
+          "incoming": "f31735b8a5e1382f7d8b342a9f3d02e4ee4c8564",
+          "current": "b5b54978d08b05b1b43b46c0a763f49cb3509cf6",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf.Tests/RestorePointVerificationTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "1e8b4dd0d50a0f0b8365aebf5dcc07c9f972556e",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/LanguageService.cs",
+          "incoming": "efae221eab8ae720fc05f5c38f8992873732a59d",
+          "current": "343272fe6d622d57d5a693f30ba9084e967976c8",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf/Services/LanguageService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HelpWindow.xaml",
+          "incoming": "ee59614f8d7a7fea3ff649465bd018562abc8062",
+          "current": "21c9ef969a238b7b7706b3dbb63ac8029c223e3c",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf/Views/HelpWindow.xaml.txt"
+        }
+      ]
+    },
+    {
+      "head": "392567db685d84002f87f7bdb947ba92056a3e87",
+      "files": [
+        {
+          "path": "ROADMAP.md",
+          "incoming": "4273b112367d7eb1d3ee709a6c50366539e71f62",
+          "current": "a72b5280c476cd6abb25030094f74fc873043aac",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/392567d/ROADMAP.md.txt"
+        }
+      ]
+    },
+    {
+      "head": "9b104ee8934afcb50951f76501771d4ae375ffcf",
+      "files": [
+        {
+          "path": ".github/workflows/gearwin-endurance.yml",
+          "incoming": "3c7fd1ec25dbf41fd01320d65ee920e51b4f5ad1",
+          "current": "39d8ec578c3f7d97b37bc5d8bec1e342c4bf3377",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/gearwin-endurance.yml.txt"
+        },
+        {
+          "path": ".github/workflows/installer-e2e.yml",
+          "incoming": "2c5ef6e795a1b32e48b9fc1ec4e01e5762621cc1",
+          "current": "5a30ae57b1d97d5755ee9fda7970dd2b9a64bd54",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/installer-e2e.yml.txt"
+        },
+        {
+          "path": ".github/workflows/linux-distros.yml",
+          "incoming": "2d4ac12f36f4199d4664247cc02cc18cc44b57d8",
+          "current": "86ebb8bcd83940cd2206d702169740ec764fe4b8",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/linux-distros.yml.txt"
+        },
+        {
+          "path": ".github/workflows/opsis-ui6-smoke.yml",
+          "incoming": "259626e1e6dfb31371dc1dedf71f94852b28c8b8",
+          "current": "74693fc6ba9ebb8d3059f23792f15984043e1cbe",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/opsis-ui6-smoke.yml.txt"
+        },
+        {
+          "path": ".github/workflows/product-snapshots.yml",
+          "incoming": "fcd4bc6bf24e06b99326985d223e9d18b3ff2f2f",
+          "current": "c0a1a967c01c95e7c74200adc3d05ebb1215689f",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/product-snapshots.yml.txt"
+        },
+        {
+          "path": ".github/workflows/recovery-vm.yml",
+          "incoming": "2da48fa6d0ca3ab5dfb4fc55bb5a0908a43eaa81",
+          "current": "2cd59d1084677d579abe11017288a48bd1591dc0",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/recovery-vm.yml.txt"
+        },
+        {
+          "path": ".github/workflows/ump01-audit.yml",
+          "incoming": "ce559d19d8a20df0cd6d5024a447f9f8cb504bf0",
+          "current": "53a87c24957235d8004a06d5a0c03fe0ac16de0a",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/github/workflows/ump01-audit.yml.txt"
+        },
+        {
+          "path": "CHANGELOG.md",
+          "incoming": "19bb0496ec7f764e1afb511c376782cd31b1f325",
+          "current": "90c11bdf15d61109bbb2d1be50afac8338426d87",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/CHANGELOG.md.txt"
+        },
+        {
+          "path": "docs/RC2-HANDOFF.md",
+          "incoming": "ee7952c7ced429dacdd3b4da114eaf15d43085a8",
+          "current": null,
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/docs/RC2-HANDOFF.md.txt"
+        },
+        {
+          "path": "installer/OptimizerWpf.iss",
+          "incoming": "7eff6e6335cc136ea8e483555a536c4fc60ad858",
+          "current": "15583c4ccc232c761f6e929d9dbd650cacb03597",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/installer/OptimizerWpf.iss.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/Release6911Tests.cs",
+          "incoming": "f1d35b682b660c607c92bf4e4c5537937490f30b",
+          "current": "92f3b05d7fdcc7e8900780833145068e23e5b5d9",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf.Tests/Release6911Tests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/RestorePointVerificationTests.cs",
+          "incoming": "f31735b8a5e1382f7d8b342a9f3d02e4ee4c8564",
+          "current": "b5b54978d08b05b1b43b46c0a763f49cb3509cf6",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf.Tests/RestorePointVerificationTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "1e8b4dd0d50a0f0b8365aebf5dcc07c9f972556e",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Services/LanguageService.cs",
+          "incoming": "efae221eab8ae720fc05f5c38f8992873732a59d",
+          "current": "343272fe6d622d57d5a693f30ba9084e967976c8",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf/Services/LanguageService.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Views/HelpWindow.xaml",
+          "incoming": "ee59614f8d7a7fea3ff649465bd018562abc8062",
+          "current": "21c9ef969a238b7b7706b3dbb63ac8029c223e3c",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf/Views/HelpWindow.xaml.txt"
+        }
+      ]
+    }
+  ]
+}
