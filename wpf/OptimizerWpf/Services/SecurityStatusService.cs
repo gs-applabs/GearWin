@@ -119,7 +119,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static Task<IReadOnlyList<SecurityItem>> GetCoreAsync() => Task.Run(async () =>
+        private static Task<IReadOnlyList<SecurityItem>> GetCoreAsync() => Task.Run<IReadOnlyList<SecurityItem>>(async () =>
         {
             OsInfo? os = null; string? tpm = null;
             try

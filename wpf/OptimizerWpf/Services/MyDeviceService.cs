@@ -592,7 +592,7 @@ namespace OptimizerWpf.Services
                 using var s = new ManagementObjectSearcher(
                     new ManagementScope(@"root\CIMV2"),
                     new ObjectQuery("SELECT Capacity, Speed, ConfiguredClockSpeed, SMBIOSMemoryType, Manufacturer, DeviceLocator, BankLabel, PartNumber FROM Win32_PhysicalMemory"),
-                    new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
+                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), ReturnImmediately = true, Rewindable = false });
                 using var rows = s.Get();
                 foreach (ManagementBaseObject m in rows)
                 {
