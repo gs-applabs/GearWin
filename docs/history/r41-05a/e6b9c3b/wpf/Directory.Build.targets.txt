@@ -1,0 +1,28 @@
+<Project>
+  <!-- Shared fail-closed check for the app and its test host. Other projects do not opt in. -->
+  <Target Name="ValidateResolvedOpsisWpf" AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <ItemGroup>
+      <_OpsisWpfResolved Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Opsis.UI.Wpf'" />
+    </ItemGroup>
+    <Error Condition="'@(_OpsisWpfResolved->Count())' != '1'" Text="Expected exactly one resolved Opsis.UI.Wpf reference: @(_OpsisWpfResolved)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" />
+    </GetFileHash>
+    <GetFileHash Files="@(_OpsisWpfResolved)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_ResolvedWpfHash" />
+    </GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_ResolvedWpfHash)'" Text="MSBuild resolved a different shared WPF DLL: @(_OpsisWpfResolved)" />
+  </Target>
+  <Target Name="ValidateCopiedOpsisWpf" AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(OpsisWpfReferenceRequired)' == 'true'">
+    <Error Condition="!Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="Missing shared WPF DLL in output: $(TargetDir)" />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SelectedWpfHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_CopiedWpfHash" />
+    </GetFileHash>
+    <Error Condition="'$(_SelectedWpfHash)' != '$(_CopiedWpfHash)'" Text="Output shared WPF DLL differs from explicitly selected binary: $(TargetDir)" />
+  </Target>
+</Project>

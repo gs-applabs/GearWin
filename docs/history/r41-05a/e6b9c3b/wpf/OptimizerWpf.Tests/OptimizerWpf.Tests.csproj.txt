@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- REQ-580-01: χρειάζεται για το νέο WindowSmokeTests.cs (κατασκευάζει πραγματικά WPF Window
+         αντικείμενα σε STA thread) - System.Windows/PresentationFramework types δεν είναι αλλιώς
+         άμεσα διαθέσιμα σε αυτό το project, μόνο μεταβατικά μέσω του ProjectReference. -->
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OptimizerWpf\OptimizerWpf.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OpsisWpfReferenceRequired>true</OpsisWpfReferenceRequired>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/../OptimizerWpf/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>

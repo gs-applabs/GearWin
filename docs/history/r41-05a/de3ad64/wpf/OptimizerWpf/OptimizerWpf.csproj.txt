@@ -1,0 +1,183 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- ΝΕΟ - roadmap "Mini widget / system tray live view" - το System.Windows.Forms.NotifyIcon
+         παραμένει το καθιερωμένο, απλό API για system tray icon σε WPF (καμία ενσωματωμένη WPF
+         εναλλακτική υπάρχει) - βλ. Services/TrayIconService.cs. ΔΕΝ προσθέτει WinForms UI πουθενά
+         αλλού στην εφαρμογή, μόνο το ίδιο το tray icon. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- ΔΙΟΡΘΩΣΗ - το UseWindowsForms=true προσθέτει ΑΥΤΟΜΑΤΑ global implicit usings για
+         System.Windows.Forms/System.Drawing σε ΚΑΘΕ αρχείο του project (μέσω GlobalUsings.g.cs) -
+         συγκρούεται με δεκάδες ήδη υπάρχοντα WPF types (UserControl/Brush/Color/Point/
+         KeyEventArgs/RadioButton/Application, βλ. live αποτέλεσμα: 41 CS0104 ambiguous-reference
+         errors σε 20+ αρχεία στην πρώτη δοκιμή). Αφαιρούνται ρητά εδώ - τα ΜΟΝΑ 2 αρχεία που
+         χρειάζονται πραγματικά WinForms types (TrayIconService.cs/TrayPopupWindow.xaml.cs) έχουν
+         ήδη τη δική τους τοπική "using System.Windows.Forms;" γραμμή, καμία απώλεια λειτουργίας. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
+    <!-- ΔΙΟΡΘΩΣΗ - ρητό αίτημα χρήστη: μετονομασία της εφαρμογής σε "GearWin" (υπότιτλος "Complete
+         PC Care") - το AssemblyName ελέγχει ΜΟΝΟ το όνομα του παραγόμενου .exe/.dll
+         (PCPerformanceMaintenanceSuite.exe/.dll -> GearWin.exe/.dll), ΧΩΡΙΣ να επηρεάζει το
+         namespace του κώδικα (OptimizerWpf, παραμένει ίδιο σε κάθε .cs/.xaml αρχείο - μια
+         μετονομασία namespace θα ήταν πολύ μεγαλύτερη, ασύνδετη αλλαγή σε εκατοντάδες αρχεία) ούτε
+         τον φάκελο δεδομένων χρήστη (%LocalAppData%\OptimizerWpf\... παραμένει ΙΔΙΟΣ επίτηδες -
+         μετονομασία θα "ορφάνευε" τις ήδη αποθηκευμένες ρυθμίσεις/backups κάθε υπάρχοντος χρήστη σε
+         μια ενημέρωση). Βλ. ΚΑΙ installer/OptimizerWpf.iss's MyAppExeName (πρέπει να ταιριάζει
+         ΑΚΡΙΒΩΣ) και AutoGamingModeService.IsSelfOrShell/GameOverlayService.GetForegroundFullscreenProcess
+         (ελέγχουν το process name για να αγνοούν το ίδιο το παράθυρο της εφαρμογής). -->
+    <AssemblyName>GearWin</AssemblyName>
+    <!-- ΝΕΟ - ρητό αίτημα χρήστη: ο installer να ενημερώνει ΜΟΝΟ τα αρχεία που άλλαξαν σε μια
+         επανεγκατάσταση πάνω από ήδη υπάρχουσα έκδοση, αντί να ξαναγράφει τα πάντα. Το Inno Setup
+         (installer/OptimizerWpf.iss) κάνει ΑΚΡΙΒΩΣ αυτό εγγενώς όταν ΔΕΝ υπάρχει το flag
+         "ignoreversion" - συγκρίνει το FileVersion του νέου αρχείου με το ήδη εγκατεστημένο και
+         παραλείπει την αντιγραφή αν δεν είναι νεότερο. Αυτό ΔΕΝ λειτουργεί καθόλου χωρίς αυτό εδώ το
+         <Version> - χωρίς ρητή τιμή, ΚΑΘΕ build παίρνει το ίδιο προεπιλεγμένο FileVersion
+         (1.0.0.0), οπότε το Inno θα έβλεπε "καμία αλλαγή" ΠΑΝΤΑ και θα παρέλειπε ΚΑΙ τα πραγματικά
+         ενημερωμένα OptimizerWpf.dll/.exe - σιωπηλή αποτυχία ενημέρωσης. ΠΡΕΠΕΙ να ενημερώνεται σε
+         ΚΑΘΕ έκδοση, μαζί με τα υπόλοιπα 3 σημεία (MainWindow.xaml/SplashWindow.xaml τίτλοι,
+         installer/OptimizerWpf.iss's MyAppVersion) - βλ. HANDOFF.md/commit history για το μοτίβο. -->
+    <Version>7.1.0</Version>
+    <AssemblyVersion>7.1.0.1</AssemblyVersion>
+    <FileVersion>7.1.0.1</FileVersion>
+    <Authors>gs-applabs</Authors>
+    <Company>gs-applabs</Company>
+    <Product>GearWin - Complete PC Care</Product>
+    <Description>GearWin - Complete PC Care: Windows maintenance, updates, drivers and tweaks in one app.</Description>
+    <Copyright>Copyright (c) 2026 gs-applabs</Copyright>
+    <RepositoryUrl>https://github.com/gs-applabs/GearWin</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- 6.9.7: αναπαραγώγιμο build χωρίς προσωπικές διαδρομές (PathMap) και χωρίς PDB στα δημοσιευμένα αρχεία -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <SourceRevisionId>release</SourceRevisionId>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- ΝΕΟ - βελτίωση απόδοσης: ReadyToRun προ-μεταγλωττίζει τη native εικόνα κατά το publish αντί
+         να αφήνει τα πάντα στο JIT κατά την πρώτη εκκίνηση - πιο γρήγορο cold start, χωρίς κανένα
+         ρίσκο διαγραφής κώδικα (σε αντίθεση με το trimming, το οποίο ΔΕΝ ενεργοποιείται εδώ σκόπιμα -
+         οι WPF εφαρμογές δεν είναι ακόμα πλήρως trim-safe, και η εφαρμογή στηρίζεται σε WMI/reflection
+         σε αρκετά σημεία που δεν θα μπορούσαν να επαληθευτούν ζωντανά χωρίς ρίσκο σιωπηλής αποτυχίας
+         μετά το trim). Ενεργοποιείται ΜΟΝΟ σε publish με RuntimeIdentifier (π.χ. -r win-x64), όχι σε
+         απλό dotnet build. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Πρόταση βελτίωσης που εγκρίθηκε ("κάνε τα όλα" - βασικά unit tests) - επιτρέπει στο νέο
+         OptimizerWpf.Tests project να βλέπει internal μέλη (π.χ. DriverService.IsDateNewer) χωρίς να
+         χρειάζεται να γίνουν public μόνο για να είναι test-able. -->
+    <InternalsVisibleTo Include="OptimizerWpf.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Εικονίδιο εφαρμογής (ρητό αίτημα χρήστη: "στο παράθυρο της εφαρμογής δεν εμφανίζεται
+         εικονίδιο") - Resource ώστε το Window.Icon="AppIcon.ico" να το βρίσκει μέσω pack URI, ΚΑΙ
+         ApplicationIcon παραπάνω για το ίδιο το exe/taskbar. -->
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <Resource Include="AppIcon.ico" />
+    <EmbeddedResource Include="Assets\recommended-icons.json" LogicalName="recommended-icons.json" />
+    <EmbeddedResource Include="Assets\recommended-icons\*.png" LogicalName="recommended-icon.%(Filename)%(Extension)" />
+    <!-- 6.6.0: εικονίδια της σουίτας για το SuiteShowcaseWindow + ενσωματωμένο αντίγραφο του καταλόγου (fallback όταν δεν υπάρχει δίκτυο). -->
+    <Resource Include="Assets\suite\*.ico" />
+    <EmbeddedResource Include="Assets\suite-apps.json" LogicalName="suite-apps.json" />
+    <!-- Ρητό αίτημα χρήστη - πραγματικές εικόνες CPU/RAM/GPU/Δίσκου στα αντίστοιχα πλακίδια της
+         Αρχικής (αντικαθιστούν το διανυσματικό HardwareChipIcon και στα 4 πλακίδια). -->
+    <Resource Include="Assets\cpu-icon.png" />
+    <Resource Include="Assets\ram-icon.png" />
+    <Resource Include="Assets\gpu-icon.png" />
+    <Resource Include="Assets\disk-icon.png" />
+    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "όπου ο δίσκος είναι SSD ή NVMe χρησιμοποίησε το αντίστοιχο
+         εικονίδιο" - ξεχωριστά branded εικονίδια, εναλλάσσονται στο Home tile μέσω UpdateDiskIconAsync
+         ανάλογα με το PhysicalDriveKind που ανιχνεύεται (HDD/USB/Unknown συνεχίζουν να δείχνουν το
+         γενικό disk-icon.png). -->
+    <Resource Include="Assets\nvme-icon.png" />
+    <Resource Include="Assets\ssd-icon.png" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
+    <!-- Approved per-app intro: unchanged binary master, no new browser dependency. -->
+    <None Update="Assets\intro\intro.webm;Assets\intro\poster-clean.png;Assets\intro\README.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Θερμοκρασίες CPU/GPU/Δίσκου (ρητό αίτημα χρήστη, μετά από έρευνα - βλ. HANDOFF.md): καμία
+         WMI κλάση δεν είναι αξιόπιστη σε όλο το hardware (επιβεβαιώθηκε ζωντανά - το
+         MSFT_PhysicalDisk.GetStorageReliabilityCounter επέστρεψε τίποτα για NVMe δίσκο σε αυτό το
+         μηχάνημα, καμία WMI λύση δεν υπάρχει καθόλου για GPU χωρίς vendor SDK). Το LibreHardwareMonitorLib
+         είναι το καθιερωμένο, ανοιχτού κώδικα (MPL-2.0, upstream v0.9.6 LICENSE) εργαλείο που όλη η βιομηχανία χρησιμοποιεί γι'
+         αυτό ακριβώς - διαβάζει αισθητήρες απευθείας (χρειάζεται Administrator, το οποίο η εφαρμογή
+         ήδη απαιτεί από το app.manifest). -->
+    <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "στους δίσκους δεν φαίνεται τπτ") - αναβαθμίστηκε σε 0.9.6 (από
+         0.9.4): επιβεβαιωμένο από το ίδιο το project ότι πρόσφατα διορθώθηκαν ακριβώς NVMe
+         θερμοκρασία sensors (ο δίσκος σε αυτό το μηχάνημα είναι NVMe - "WD Blue SN580"). -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "κίνηση δικτύου ανά εφαρμογή" στο Δίκτυο &amp; Ασφάλεια. Δεν υπάρχει
+         WMI/perf-counter API για bytes ανά διεργασία στα Windows (το ίδιο API που χρησιμοποιεί
+         εσωτερικά η στήλη "Δίκτυο" του Task Manager) - το μόνο αξιόπιστο, επίσημα τεκμηριωμένο μονοπάτι
+         είναι ETW (Event Tracing for Windows), μέσω του NT Kernel Logger's Network TCP/IP provider. Το
+         TraceEvent είναι η καθιερωμένη, ανοιχτού κώδικα (MIT, Microsoft/dotnet org) βιβλιοθήκη γι' αυτό
+         ακριβώς - καταναλώνει τα ίδια kernel ETW events, χωρίς custom driver. Απαιτεί Administrator
+         (η εφαρμογή το έχει ήδη). Το NetworkTrafficService διαχειρίζεται τη διάρκεια ζωής της
+         TraceEventSession με προσοχή (Dispose σε κάθε περίπτωση, ακόμα και σε exception) ώστε να μην
+         μείνει "κολλημένο" ένα kernel session μετά το κλείσιμο της εφαρμογής. -->
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.13" />
+    <!-- ΝΕΟ - ρητό αίτημα χρήστη: "η εξαγωγή των πληροφοριών συστήματος να γίνεται σε αρχείο PDF"
+         (πριν ήταν απλό .txt - βλ. SystemView.xaml.cs's BtnExportDevice_Click). Το PDFsharp (empira,
+         MIT από την v6) είναι το καθιερωμένο, ανοιχτού κώδικα εργαλείο για απευθείας δημιουργία PDF
+         από .NET χωρίς εξωτερικό PDF εκτυπωτή/driver (π.χ. "Microsoft Print to PDF", που δεν είναι
+         εγγυημένο ότι υπάρχει σε κάθε σύστημα) - απλό, imperative XGraphics API κατάλληλο για το ήδη
+         υπάρχον "=== Τίτλος ===" + γραμμές κειμένου format που παράγει το SystemView. -->
+    <PackageReference Include="PdfSharp" Version="6.2.4" />
+    <!-- REQ-570-06: unified browser password manager (Δίκτυο & Ασφάλεια). Το "Login Data" αρχείο
+         κάθε Chromium-based browser (Chrome/Edge/Brave/Vivaldi/Opera/Opera GX) είναι SQLite - δεν
+         υπάρχει τρόπος να διαβαστεί χωρίς πραγματικό SQLite reader (το format της σελίδας δεν είναι
+         hand-parseable αξιόπιστα). Το Microsoft.Data.Sqlite είναι η επίσημη, ελαφριά βιβλιοθήκη της
+         Microsoft γι' αυτό ακριβώς (φέρνει το δικό της native e_sqlite3, καμία εξωτερική εξάρτηση). -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\\..\\migration\\GearWin.Migration.Core\\GearWin.Migration.Core.csproj" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Content Include="..\..\tools\shell\ShellContextHelper.ps1" Link="Shell\ShellContextHelper.ps1"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\recovery\gearwin_clone.py" Link="Recovery\gearwin_clone.py"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\recovery\partclone_adapter.py" Link="Recovery\partclone_adapter.py"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\recovery\disk_layout.py" Link="Recovery\disk_layout.py"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\recovery\README.md" Link="Recovery\README.md"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Opsis.UI.Wpf"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <Target Name="RequireOpsisWpf061" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(OpsisWpfDll)')" Text="Supply the certified .NET 11 Opsis.UI.Wpf 0.6.1 DLL using -p:OpsisWpfDll=path. No WinForms or .NET 10 DLL substitution." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_OpsisWpfActualHash"/></GetFileHash>
+    <Error Condition="'$(_OpsisWpfActualHash)' != '12A60D9DD46D019BD58B94A79ABC26E16524AD84F10E5371D4FA015CDA51DB70'" Text="WPF candidate binary differs from the certified 0.6.1 package." />
+    <GetAssemblyIdentity AssemblyFiles="$(OpsisWpfDll)"><Output TaskParameter="Assemblies" ItemName="_OpsisWpfIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'%(_OpsisWpfIdentity.Name)' != 'Opsis.UI.Wpf' Or '%(_OpsisWpfIdentity.Version)' != '0.6.1.0'" Text="Wrong WPF assembly identity." />
+  </Target>
+</Project>

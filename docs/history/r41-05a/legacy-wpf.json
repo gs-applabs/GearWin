@@ -1,0 +1,194 @@
+{
+  "base": "23070d4cd0e8a9a3056a39a1e71a5f72182b99c0",
+  "scope": "Legacy WPF 0.6.1 and UI6 token branches. Preserve historical binaries and theme files outside build inputs. Current WPF 0.7.0 candidate qualification and functional theme delta audit remain separate; no old binary or version rollback.",
+  "branches": [
+    {
+      "head": "e6b9c3b9283a0dd3da6078336b8dff4cc40a0e00",
+      "files": [
+        {
+          "path": "wpf/Directory.Build.targets",
+          "incoming": "0e358b1a5a84bbf2ab6de6a94cec72f585353e9f",
+          "current": "0c7e2edc5a19f8487a1e183c0d6a45bdd11c4b6d",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/e6b9c3b/wpf/Directory.Build.targets.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj",
+          "incoming": "7392ac64ff4b31d83823e941832f0aa27cdd68d3",
+          "current": "86c92fbd35a43293ede3b015208d44ea58cc3194",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/e6b9c3b/wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf.Tests/SharedWpfIdentityTests.cs",
+          "incoming": "8c5c59b25834eca235fe46283a80d82d31b8114a",
+          "current": "eda99aed92882496bdd25fff48d391d3a7b66735",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/e6b9c3b/wpf/OptimizerWpf.Tests/SharedWpfIdentityTests.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OpsisThemeBridge.cs",
+          "incoming": "8d9646b1ef805c01b8718a2e5a47ad09267c1de7",
+          "current": "8d9646b1ef805c01b8718a2e5a47ad09267c1de7",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "9a1d9d07216ec9c903ed1517206552bef974887c",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/e6b9c3b/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Themes/Styles.xaml",
+          "incoming": "03555d3b9ee86b23c81e5f059dceeeb85aae44f0",
+          "current": "d6565df2b845efb334530e9b5b1ec66a4605fba7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/e6b9c3b/wpf/OptimizerWpf/Themes/Styles.xaml.txt"
+        }
+      ]
+    },
+    {
+      "head": "348f1e68882468a762dbc19b130b35f09876ece8",
+      "files": [
+        {
+          "path": ".github/workflows/opsis-ui6-smoke.yml",
+          "incoming": "ef44808eee8851df057601e789d998b02e744d6f",
+          "current": "74693fc6ba9ebb8d3059f23792f15984043e1cbe",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/348f1e6/github/workflows/opsis-ui6-smoke.yml.txt"
+        },
+        {
+          "path": "docs/OPSIS-UI6-ADOPTION.md",
+          "incoming": "bf80f89a8144fcd6d6fa32eee69d587b490794a6",
+          "current": "306bce40aae267bfc215f438c8797e2142034df4",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/348f1e6/docs/OPSIS-UI6-ADOPTION.md.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/App.xaml",
+          "incoming": "2922903422d5ff8bdc27375ee6e598d7087d0e55",
+          "current": "13e999b88234baa61c2dfa33b6730dd447e93481",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/348f1e6/wpf/OptimizerWpf/App.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Themes/OpsisUI6Midnight.xaml",
+          "incoming": "0bb5eb68eb69baa4e0a9395eb9f37c61e901e1cf",
+          "current": "14c8d4e6e3cd6520f5504a1e616f37a734ade90f",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/348f1e6/wpf/OptimizerWpf/Themes/OpsisUI6Midnight.xaml.txt"
+        }
+      ]
+    },
+    {
+      "head": "de3ad64c099738bd3a7656f219c59d7b7da2632c",
+      "files": [
+        {
+          "path": "wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj",
+          "incoming": "4eb78543abde6ff94f28fd2d1e007e9c690dd351",
+          "current": "86c92fbd35a43293ede3b015208d44ea58cc3194",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OpsisThemeBridge.cs",
+          "incoming": "b07cf9c6b56f129d816eb67a2923a7298c806910",
+          "current": "8d9646b1ef805c01b8718a2e5a47ad09267c1de7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf/OpsisThemeBridge.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "46037dcb1659bcff824b4b3907c0d4db87f388e1",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Themes/Styles.xaml",
+          "incoming": "7ef961b8fa826252c8d44c226b540cd3ef517eff",
+          "current": "d6565df2b845efb334530e9b5b1ec66a4605fba7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf/Themes/Styles.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.LICENSE.txt",
+          "incoming": "6a9cf496a1a6e5047a738afdc64e44dd31a3b31d",
+          "current": "6a9cf496a1a6e5047a738afdc64e44dd31a3b31d",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll",
+          "incoming": "b2b667253bf627f267f94ff802232539252801ef",
+          "current": "98dffb9006d9075bab9b2983c9d951feae027ab4",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.manifest.json",
+          "incoming": "fa71f5614bd7fc2e11133daaa0fe0a8179b63bb8",
+          "current": "ca241acea72270b7e85ddcaf5ea490495dace4ad",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/de3ad64/wpf/OptimizerWpf/libs/Opsis.UI.Wpf.manifest.json.txt"
+        }
+      ]
+    },
+    {
+      "head": "b1cf7f52c629475f9e3cf76aca64fda2a5978421",
+      "files": [
+        {
+          "path": "wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj",
+          "incoming": "4eb78543abde6ff94f28fd2d1e007e9c690dd351",
+          "current": "86c92fbd35a43293ede3b015208d44ea58cc3194",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf.Tests/OptimizerWpf.Tests.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OpsisThemeBridge.cs",
+          "incoming": "b07cf9c6b56f129d816eb67a2923a7298c806910",
+          "current": "8d9646b1ef805c01b8718a2e5a47ad09267c1de7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf/OpsisThemeBridge.cs.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/OptimizerWpf.csproj",
+          "incoming": "69505c1e1e5acb5655b808eb35348d01c7ed08f4",
+          "current": "fe3b425a8f6a25b47f6c0511f81b29533ec75970",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf/OptimizerWpf.csproj.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/Themes/Styles.xaml",
+          "incoming": "7ef961b8fa826252c8d44c226b540cd3ef517eff",
+          "current": "d6565df2b845efb334530e9b5b1ec66a4605fba7",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf/Themes/Styles.xaml.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.LICENSE.txt",
+          "incoming": "6a9cf496a1a6e5047a738afdc64e44dd31a3b31d",
+          "current": "6a9cf496a1a6e5047a738afdc64e44dd31a3b31d",
+          "disposition": "identical-active",
+          "archive": null
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll",
+          "incoming": "b2b667253bf627f267f94ff802232539252801ef",
+          "current": "98dffb9006d9075bab9b2983c9d951feae027ab4",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf/libs/Opsis.UI.Wpf.dll.txt"
+        },
+        {
+          "path": "wpf/OptimizerWpf/libs/Opsis.UI.Wpf.manifest.json",
+          "incoming": "fa71f5614bd7fc2e11133daaa0fe0a8179b63bb8",
+          "current": "ca241acea72270b7e85ddcaf5ea490495dace4ad",
+          "disposition": "historical-retained",
+          "archive": "docs/history/r41-05a/b1cf7f5/wpf/OptimizerWpf/libs/Opsis.UI.Wpf.manifest.json.txt"
+        }
+      ]
+    }
+  ]
+}

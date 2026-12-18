@@ -1,0 +1,16 @@
+﻿<Application x:Class="OptimizerWpf.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:OptimizerWpf">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Theme color brushes (MainBgBrush, CardBgBrush, etc.) are set at runtime by
+                     ThemeManager.ApplyTheme - see App.xaml.cs OnStartup - not defined here anymore. -->
+                <ResourceDictionary Source="Themes/Styles.xaml"/>
+                <!-- Opt-in Opsis.UI 6 styles; unique Opsis* keys do not replace existing themes. -->
+                <ResourceDictionary Source="Themes/OpsisUI6Midnight.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
