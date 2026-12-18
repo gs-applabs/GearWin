@@ -1,0 +1,229 @@
+name: installer-e2e
+
+# End-to-end test of the setup on clean, FREE GitHub-hosted Windows runners (public repository: standard runners only, never larger / GPU / paid ones).
+# build the setup once -> on a clean machine: install the newest published version, upgrade to the new one while it runs, check registry / Program Files /
+# shortcuts, start the program (detected tier and every forced GEARWIN_FORCE_TIER), uninstall, check leftovers.
+# NOT checked here (a runner cannot): the UAC prompt, SmartScreen, a real graphics card, several monitors, per-monitor DPI.
+
+on:
+  workflow_dispatch:
+  # Full certification runs only when a frozen candidate is promoted.
+  push:
+    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202, audit/7.1.0-inapp-retry-20261202]
+
+concurrency:
+  group: installer-e2e-${{ github.ref }}
+  # Preserve active installer acceptance evidence; supersede queued candidates only.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-setup:
+    if: github.ref_name != 'audit/7.1.0-inapp-retry-20261202'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify unchanged tested application baseline for audit-only run
+        if: github.ref_name == 'audit/7.1.0-stability-20261202'
+        shell: pwsh
+        run: |
+          $base = 'f4b3396688618681667cdb4c8d9356b56ff40027'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline is not an ancestor' }
+          $allowed = @('.github/workflows/installer-e2e.yml', '.github/workflows/gearwin-endurance.yml', '.github/workflows/product-snapshots.yml', '.github/workflows/recovery-vm.yml', '.github/workflows/linux-distros.yml')
+          $changes = @(git diff --no-renames --name-only $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or @($changes | Where-Object { $_ -notin $allowed }).Count -ne 0) {
+            throw 'Audit branch changed tested application inputs; full tests required'
+          }
+          Write-Host "Application inputs unchanged from $base (full CI 46821724540 PASS)"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Test Windows desktop and migration
+        if: github.ref_name != 'audit/7.1.0-stability-20261202'
+        shell: pwsh
+        run: |
+          ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.ref_name != 'audit/7.1.0-stability-20261202'
+        with:
+          name: installer-test-results
+          path: ${{ runner.temp }}/gearwin-test-results
+          retention-days: 30
+          if-no-files-found: warn
+      - name: Inno Setup (free)
+        shell: pwsh
+        run: ./tools/ci-install-inno.ps1
+      - name: Build the setup
+        shell: pwsh
+        run: ./tools/build-setup-ci.ps1
+      - name: Package complete source and all Markdown for code audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          git archive --format=zip --output=dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-source.zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git archive source failed' }
+          New-Item -ItemType Directory -Force -Path dist/markdown | Out-Null
+          $markdownFiles = @(git ls-files -- '*.md' '*.MD')
+          if ($LASTEXITCODE -ne 0 -or $markdownFiles.Count -eq 0) { throw 'No tracked Markdown files found' }
+          foreach ($relative in $markdownFiles) {
+            $path = Join-Path 'dist/markdown' $relative
+            New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+            Copy-Item -LiteralPath $relative -Destination $path
+          }
+          Compress-Archive -Path dist/markdown/* -DestinationPath dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-markdown.zip -CompressionLevel Optimal
+          @(
+            "Branch: $env:GITHUB_REF_NAME",
+            "Git commit: $(git rev-parse HEAD)",
+            'Source is from tracked Git files. No binaries or build outputs are included.',
+            "Markdown count: $($markdownFiles.Count)",
+            'Installer is a separate artifact from the same GitHub Actions run.'
+          ) | Set-Content dist/PACKAGE_PROVENANCE.txt
+          Get-FileHash -Algorithm SHA256 dist/*.zip | ForEach-Object {
+            "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content dist/SOURCE_SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gearwin-source-${{ github.sha }}
+          path: |
+            dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-source.zip
+            dist/GearWin-${{ github.ref_name == 'release/7.1.0-rc1' && '7.1.0-rc1' || '7.1.0-candidate' }}-markdown.zip
+            dist/PACKAGE_PROVENANCE.txt
+            dist/SOURCE_SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: |
+            installer/Output/GearWin-Setup.exe
+            installer/Output/GearWin-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  offline-clone-tests:
+    if: github.ref_name != 'audit/7.1.0-stability-20261202' && github.ref_name != 'audit/7.1.0-inapp-retry-20261202'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test offline cloning safeguards and virtual disk images (no physical drives)
+        run: python3 -m unittest discover -s tools/recovery/tests -v
+
+  e2e:
+    needs: build-setup
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        scenario: [fresh, from-latest, in-app]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+      - name: Install, upgrade, smoke test, uninstall (${{ matrix.scenario }} on ${{ matrix.os }})
+        shell: pwsh
+        run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/GearWin-Setup.exe" -Repository '${{ github.repository }}' -Out "${{ runner.temp }}/e2e"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.os }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
+  stability-endurance:
+    if: github.ref_name == 'audit/7.1.0-stability-20261202'
+    needs: build-setup
+    uses: ./.github/workflows/gearwin-endurance.yml
+    with:
+      reuse_setup: true
+
+  candidate-security:
+    if: github.ref_name == 'audit/7.1.0-stability-20261202'
+    needs: build-setup
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+      - name: Verify exact candidate SHA256 and scan with Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'candidate-security'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $file = (Resolve-Path 'setup/GearWin-Setup.exe').Path
+          $want = ((Get-Content 'setup/GearWin-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $got = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want -notmatch '^[0-9a-f]{64}$' -or $want -ne $got) { throw 'Candidate hash mismatch' }
+          "Commit: $env:GITHUB_SHA; SHA256: $got" | Set-Content (Join-Path $out 'hash.txt')
+          try {
+            Start-Service WinDefend -ErrorAction Stop
+            Update-MpSignature -ErrorAction Stop
+            $status = Get-MpComputerStatus -ErrorAction Stop
+            if (-not $status.AntivirusEnabled) { throw 'Defender disabled' }
+            $status | Select-Object AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated |
+              ConvertTo-Json | Set-Content (Join-Path $out 'defender-status.json')
+            $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+            if (-not (Test-Path $mp)) { throw 'Defender command unavailable' }
+            $scan = & $mp -Scan -ScanType 3 -File $file -DisableRemediation 2>&1
+            $code = $LASTEXITCODE
+            $scan | Out-String | Set-Content (Join-Path $out 'defender-scan.txt')
+            if ($code -ne 0) { throw "Defender scan exit $code; detection or scan error" }
+          } catch {
+            $_ | Out-String | Set-Content (Join-Path $out 'failure.txt')
+            throw
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-security
+          path: ${{ runner.temp }}/candidate-security
+          retention-days: 30
+
+  inapp-fixture-retry:
+    if: github.ref_name == 'audit/7.1.0-inapp-retry-20261202'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+          run-id: 46823563400
+          github-token: ${{ github.token }}
+      - name: Verify the original installer checksum
+        shell: pwsh
+        run: |
+          $want = ((Get-Content 'setup/GearWin-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $got = (Get-FileHash 'setup/GearWin-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want.Length -ne 64 -or $want -ne $got) { throw 'Setup integrity check failed' }
+      - name: Retry only failed in-app scenario
+        shell: pwsh
+        run: ./tools/e2e-installer.ps1 -Scenario in-app -NewSetup "$PWD/setup/GearWin-Setup.exe" -Out "${{ runner.temp }}/e2e"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inapp-retry-${{ matrix.os }}
+          path: ${{ runner.temp }}/e2e
+          retention-days: 30

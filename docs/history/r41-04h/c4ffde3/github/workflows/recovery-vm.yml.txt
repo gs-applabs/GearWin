@@ -1,0 +1,46 @@
+name: recovery-vm
+on:
+  workflow_dispatch:
+  # Full certification runs only when a frozen candidate is promoted.
+  push:
+    branches: [release/7.1.0-certification, audit/7.1.0-stability-20261202]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y partclone e2fsprogs util-linux
+      - if: github.ref_name != 'audit/7.1.0-stability-20261202' || matrix.os != 'ubuntu-24.04'
+        run: python3 -m unittest discover -s tools/recovery/tests -v
+      - name: Disposable loop devices only
+        run: sudo env GITHUB_ACTIONS=true python3 tools/recovery/ci_loop_device_test.py
+  windows:
+    if: github.ref_name != 'audit/7.1.0-stability-20261202'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - shell: pwsh
+        run: |
+          ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-test-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/gearwin-test-results
+          retention-days: 30
+          if-no-files-found: warn
