@@ -252,6 +252,44 @@ namespace OptimizerWpf.Tests
             Assert.Equal(2, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
         }
 
+        [Theory]
+        [InlineData("greek", "Ένταση ήχου")]
+        [InlineData("german", "Lautstärke")]
+        [InlineData("french", "Volume")]
+        [InlineData("spanish", "Volumen")]
+        [InlineData("italian", "Volume")]
+        [InlineData("russian", "Громкость")]
+        [InlineData("chinese", "音量")]
+        [InlineData("japanese", "音量")]
+        [InlineData("portuguese", "Volume")]
+        [InlineData("korean", "음량")]
+        [InlineData("turkish", "Ses düzeyi")]
+        [InlineData("arabic", "مستوى الصوت")]
+        [InlineData("hindi", "ध्वनि स्तर")]
+        [InlineData("english", "Volume")]
+        [InlineData("unknown", "Volume")]
+        public void IntroVolumeLabelIsLocalized(string language, string expected)
+        {
+            Assert.Equal(expected, OptimizerWpf.IntroWindow.VolumeLabel(language));
+            Assert.NotEqual(OptimizerWpf.IntroWindow.SoundLabel(language, true),
+                OptimizerWpf.IntroWindow.SoundLabel(language, false));
+        }
+
+        [Fact]
+        public void IntroAudioControlsStayHiddenUntilPlaybackAndRespectFallback()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "installer", "OptimizerWpf.iss"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var player = File.ReadAllText(Path.Combine(dir!.FullName, "wpf", "OptimizerWpf", "IntroWindow.cs"));
+            Assert.Contains("Minimum = 0, Maximum = 100", player);
+            Assert.Contains("AutomationProperties.SetName(_volume, volumeLabel)", player);
+            Assert.Contains("if (_level == 0) { _volume.Value = 72; }", player);
+            Assert.Contains("_audioControls.Visibility = Visibility.Collapsed;", player);
+            Assert.Contains("_audioControls.Visibility = Visibility.Visible;", player);
+            Assert.Contains("if (!SystemParameters.ClientAreaAnimation) { ShowPosterOnly(); return; }", player);
+        }
+
         [Fact]
         public void IntroIsAutomaticInteractiveOnlyAndUsesThePinnedMaster()
         {
