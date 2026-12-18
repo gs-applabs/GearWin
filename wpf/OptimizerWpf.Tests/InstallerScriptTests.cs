@@ -276,6 +276,55 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void IntroActualWpfControlsSynchronizeMuteAndVolumeWithoutStartingDecoder()
+        {
+            Exception? failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                OptimizerWpf.IntroWindow? window = null;
+                try
+                {
+                    window = new OptimizerWpf.IntroWindow("greek");
+                    var root = Assert.IsType<System.Windows.Controls.Grid>(window.Content);
+                    var group = Assert.Single(root.Children.OfType<System.Windows.Controls.StackPanel>());
+                    var sound = Assert.Single(group.Children.OfType<System.Windows.Controls.Button>());
+                    var volume = Assert.Single(group.Children.OfType<System.Windows.Controls.Slider>());
+                    Assert.Equal(System.Windows.Visibility.Collapsed, group.Visibility);
+                    Assert.Equal(0d, volume.Minimum);
+                    Assert.Equal(100d, volume.Maximum);
+                    Assert.Equal(72d, volume.Value, 6);
+                    Assert.Equal("Ένταση ήχου", System.Windows.Automation.AutomationProperties.GetName(volume));
+                    Assert.Equal("Σίγαση", System.Windows.Automation.AutomationProperties.GetName(sound));
+                    void ClickSound() => sound.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    volume.Value = 35;
+                    ClickSound();
+                    Assert.Equal("Ενεργοποίηση ήχου", System.Windows.Automation.AutomationProperties.GetName(sound));
+                    Assert.Equal(35d, volume.Value);
+                    ClickSound();
+                    Assert.Equal("Σίγαση", System.Windows.Automation.AutomationProperties.GetName(sound));
+                    volume.Value = 0;
+                    Assert.Equal("Ενεργοποίηση ήχου", System.Windows.Automation.AutomationProperties.GetName(sound));
+                    ClickSound();
+                    Assert.Equal(72d, volume.Value, 6);
+                    Assert.Equal("Σίγαση", System.Windows.Automation.AutomationProperties.GetName(sound));
+                    Assert.Empty(root.Children.OfType<System.Windows.Controls.MediaElement>());
+                    Assert.Equal(OptimizerWpf.IntroWindow.Incomplete, window.Outcome);
+                }
+                catch (Exception ex) { failure = ex; }
+                finally
+                {
+                    try { window?.Close(); }
+                    catch (Exception ex) { failure ??= ex; }
+                }
+            });
+            thread.IsBackground = true;
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "Intro WPF control fixture timed out.");
+            if (failure != null) throw failure;
+        }
+
+        [Fact]
         public void IntroAudioControlsStayHiddenUntilPlaybackAndRespectFallback()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
