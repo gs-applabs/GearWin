@@ -7,6 +7,9 @@ namespace OptimizerWpf.Tests;
 
 public class DriverRefreshTests
 {
+    private const string PackageA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    private const string PackageB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
     private static UnifiedDriverRow Catalog(string device, string update) => new()
     {
         Title = "Vendor - Net - 2.0",
@@ -23,14 +26,14 @@ public class DriverRefreshTests
     [Fact]
     public void ARescanKeepsOnlyTheVeryOffersThatWereTicked()
     {
-        var chosen = Catalog("PCI\\1", "a");
+        var chosen = Catalog("PCI\\1", PackageA);
         var wu = Wu(1);
         chosen.IsSelected = wu.IsSelected = true;
-        var ticked = UpdateSelection.Ticked(new[] { chosen, Catalog("PCI\\2", "a"), wu });
+        var ticked = UpdateSelection.Ticked(new[] { chosen, Catalog("PCI\\2", PackageA), wu });
 
-        var again = Catalog("PCI\\1", "a");
-        var twin = Catalog("PCI\\2", "a");
-        var newPackage = Catalog("PCI\\1", "b");
+        var again = Catalog("PCI\\1", PackageA);
+        var twin = Catalog("PCI\\2", PackageA);
+        var newPackage = Catalog("PCI\\1", PackageB);
         var newRevision = Wu(2);
         UpdateSelection.Retick(ticked, new[] { again, twin, newPackage, newRevision });
 
@@ -39,6 +42,7 @@ public class DriverRefreshTests
         Assert.False(newPackage.IsSelected);
         Assert.False(newRevision.IsSelected);
         Assert.Null(UpdateSelection.Offer(new UnifiedDriverRow { VendorDownloadUrl = "https://example.invalid" }));
+        Assert.Null(UpdateSelection.Offer(Catalog("PCI\\1", "invalid-guid")));
     }
 
     [Fact]
