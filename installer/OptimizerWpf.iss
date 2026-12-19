@@ -191,19 +191,33 @@ turkish.ResetPromptText={#MyAppName} bazı Windows ayarlarını değiştirdi (ö
 ; το αναφέρει ρητά αντί να δείχνει το γενικό μήνυμα "νέας εγκατάστασης" - ο χρήστης βλέπει καθαρά ότι
 ; πρόκειται για ενημέρωση, όχι νέα εγκατάσταση από την αρχή.
 greek.UpdateDetected=Εντοπίστηκε ήδη εγκατεστημένη έκδοση %1 του {#MyAppName}.%n%nΘα ενημερωθεί στην έκδοση {#MyAppVersion} - θα αντιγραφούν μόνο τα αρχεία που άλλαξαν, όχι ολόκληρη η εφαρμογή από την αρχή.
+greek.RepairDetected=Εντοπίστηκε η ίδια έκδοση %1. Το Setup θα επανεγκαταστήσει τα αρχεία που λείπουν ή διαφέρουν, χωρίς επαναφορά των ρυθμίσεων βελτιστοποίησης.
 english.UpdateDetected=An existing installation of {#MyAppName} version %1 was detected.%n%nIt will be updated to version {#MyAppVersion} - only the files that changed will be copied, not the entire application from scratch.
+english.RepairDetected=The same version %1 is installed. Setup will reinstall missing or differing program files without resetting optimization settings.
 german.UpdateDetected=Es wurde bereits eine installierte Version %1 von {#MyAppName} gefunden.%n%nSie wird auf Version {#MyAppVersion} aktualisiert - es werden nur die geänderten Dateien kopiert, nicht die gesamte Anwendung von Grund auf.
+german.RepairDetected=Version %1 ist bereits installiert. Fehlende oder abweichende Programmdateien werden ohne Zurücksetzen der Optimierungseinstellungen erneut installiert.
 french.UpdateDetected=Une version %1 de {#MyAppName} déjà installée a été détectée.%n%nElle sera mise à jour vers la version {#MyAppVersion} - seuls les fichiers modifiés seront copiés, pas l'application entière depuis le début.
+french.RepairDetected=La même version %1 est installée. Les fichiers manquants ou différents seront réinstallés sans réinitialiser les paramètres d’optimisation.
 arabic.UpdateDetected=تم اكتشاف إصدار %1 مثبت بالفعل من {#MyAppName}.%n%nسيتم تحديثه إلى الإصدار {#MyAppVersion} - سيتم نسخ الملفات التي تغيرت فقط، وليس التطبيق بأكمله من البداية.
+arabic.RepairDetected=الإصدار نفسه %1 مثبت. سيعاد تثبيت ملفات البرنامج المفقودة أو المختلفة دون إعادة ضبط إعدادات التحسين.
 hindi.UpdateDetected={#MyAppName} के संस्करण %1 का एक मौजूदा इंस्टॉलेशन मिला।%n%nइसे संस्करण {#MyAppVersion} में अपडेट किया जाएगा - केवल वे फ़ाइलें कॉपी की जाएँगी जो बदली हैं, पूरा एप्लिकेशन शुरू से नहीं।
+hindi.RepairDetected=वही संस्करण %1 स्थापित है। ऑप्टिमाइज़ेशन सेटिंग्स रीसेट किए बिना अनुपलब्ध या भिन्न प्रोग्राम फ़ाइलें फिर से स्थापित होंगी।
 spanish.UpdateDetected=Se detectó una instalación existente de {#MyAppName} versión %1.%n%nSe actualizará a la versión {#MyAppVersion} - solo se copiarán los archivos que cambiaron, no toda la aplicación desde cero.
+spanish.RepairDetected=Ya está instalada la versión %1. Se reinstalarán los archivos que falten o sean distintos sin restablecer los ajustes de optimización.
 italian.UpdateDetected=È stata rilevata un'installazione esistente di {#MyAppName} versione %1.%n%nVerrà aggiornata alla versione {#MyAppVersion} - verranno copiati solo i file modificati, non l'intera applicazione da zero.
+italian.RepairDetected=La stessa versione %1 è installata. I file mancanti o diversi saranno reinstallati senza ripristinare le impostazioni di ottimizzazione.
 russian.UpdateDetected=Обнаружена существующая установка {#MyAppName} версии %1.%n%nОна будет обновлена до версии {#MyAppVersion} - будут скопированы только изменённые файлы, а не всё приложение заново.
+russian.RepairDetected=Установлена та же версия %1. Отсутствующие или отличающиеся файлы будут переустановлены без сброса настроек оптимизации.
 chinese.UpdateDetected=检测到已安装的 {#MyAppName} 版本 %1。%n%n将更新到版本 {#MyAppVersion} - 只会复制发生更改的文件，而不是整个应用程序重新安装。
+chinese.RepairDetected=已安装相同版本 %1。安装程序将重新安装缺失或不同的程序文件，不会重置优化设置。
 japanese.UpdateDetected={#MyAppName} バージョン %1 の既存のインストールが検出されました。%n%nバージョン {#MyAppVersion} に更新されます - 変更されたファイルのみがコピーされ、アプリケーション全体が最初からコピーされることはありません。
+japanese.RepairDetected=同じバージョン %1 がインストール済みです。最適化設定をリセットせず、不足または異なるプログラムファイルを再インストールします。
 portuguese.UpdateDetected=Foi detetada uma instalação existente do {#MyAppName} versão %1.%n%nSerá atualizada para a versão {#MyAppVersion} - apenas os ficheiros alterados serão copiados, não a aplicação inteira desde o início.
+portuguese.RepairDetected=A mesma versão %1 está instalada. Os ficheiros ausentes ou diferentes serão reinstalados sem repor as definições de otimização.
 korean.UpdateDetected={#MyAppName} 버전 %1의 기존 설치가 감지되었습니다.%n%n버전 {#MyAppVersion}(으)로 업데이트됩니다 - 변경된 파일만 복사되며, 전체 애플리케이션을 처음부터 복사하지 않습니다.
+korean.RepairDetected=동일한 버전 %1이 설치되어 있습니다. 최적화 설정을 초기화하지 않고 누락되거나 다른 프로그램 파일을 다시 설치합니다.
 turkish.UpdateDetected={#MyAppName} %1 sürümünün mevcut kurulumu algılandı.%n%n{#MyAppVersion} sürümüne güncellenecek; yalnızca değişen dosyalar kopyalanacak, uygulamanın tamamı yeniden kopyalanmayacaktır.
+turkish.RepairDetected=Aynı %1 sürümü yüklü. Optimizasyon ayarları sıfırlanmadan eksik veya farklı program dosyaları yeniden yüklenir.
 
 ; ΝΕΟ - ρητό αίτημα χρήστη: περιγραφή του "startwithwindows" task παραπάνω, σε όλες τις 13 γλώσσες
 ; του installer wizard (ίδιο σύνολο γλωσσών με το ResetPromptText/UpdateDetected παραπάνω).
@@ -268,7 +282,9 @@ var
   sPrevVersion: String;
 begin
   sPrevVersion := GetInstalledVersion();
-  if sPrevVersion <> '' then
+  if sPrevVersion = '{#MyAppVersion}' then
+    WizardForm.WelcomeLabel2.Caption := FmtMessage(CustomMessage('RepairDetected'), [sPrevVersion])
+  else if sPrevVersion <> '' then
     WizardForm.WelcomeLabel2.Caption := FmtMessage(CustomMessage('UpdateDetected'), [sPrevVersion]);
   // ΝΕΟ - εξάγει το dontcopy ps1 σε {tmp} ΤΩΡΑ (όχι αργότερα) ώστε να υπάρχει ήδη εκεί όταν τρέξει
   // το αντίστοιχο [Run] βήμα στο τέλος της εγκατάστασης, ανεξάρτητα από το αν το task επιλεγεί.
