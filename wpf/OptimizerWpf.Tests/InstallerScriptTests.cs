@@ -249,7 +249,11 @@ namespace OptimizerWpf.Tests
             Assert.Contains("Get-FileHash -LiteralPath $master -Algorithm SHA256", script);
             Assert.Contains("Get-FileHash -LiteralPath $actual -Algorithm SHA256", script);
             Assert.Contains("legacy WebM intro is absent", script);
-            Assert.Equal(2, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
+            Assert.Equal(3, script.Split('\n').Count(line => line.Trim() == "Check-IntroPayload"));
+            Assert.Contains("foreach ($phase in @('repair','repair-repeat'))", script);
+            Assert.Contains("repair without installed identity refused", script);
+            Assert.Contains("Check: IsRepairInstall", Iss());
+            Assert.Contains("ignoreversion; Check: IsRepairInstall", Iss());
         }
 
         [Theory]
