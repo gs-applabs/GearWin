@@ -177,6 +177,30 @@ if ($Scenario -eq 'from-latest') {
     Check-UpgradeDataFixture 'installer upgrade'
 }
 
+if ($Scenario -eq 'fresh') {
+    if ($failures -ne 0) { throw 'Refusing to damage failed fresh fixture' }
+    Stop-GearWin
+    Set-UpgradeDataFixture
+    $beforeSettings=(Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash
+    $repairDll=Join-Path $MachineDir 'GearWin.dll'
+    if (!(Test-Path -LiteralPath $repairDll)) { $repairDll=Join-Path $MachineDir 'ModHost/GearWin.ModHost.exe' }
+    $beforeExe=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    $beforeDll=(Get-FileHash -LiteralPath $repairDll -Algorithm SHA256).Hash
+    [IO.File]::AppendAllText($exe,'disposable R41 repair corruption')
+    Remove-Item -LiteralPath $repairDll -Force
+    Check ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $beforeExe) 'repair corruption fixture applied'
+    foreach ($phase in @('repair','repair-repeat')) {
+        $code=Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') "$phase.log"
+        Check ($code -eq 0) "$phase exit code $code"
+        Check ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -eq $beforeExe) "$phase restored exact executable"
+        Check ((Get-FileHash -LiteralPath $repairDll -Algorithm SHA256).Hash -eq $beforeDll) "$phase restored missing owned component"
+        Check ((Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash -eq $beforeSettings) "$phase preserved exact settings bytes"
+        Check-UpgradeDataFixture $phase
+        Check (@(Exe-Copies).Count -eq 1 -and (Reg-Key $UninstallKey)) "$phase retained one installation"
+        Check-IntroPayload
+        Check-ModHostPayload
+    }
+}
 if (-not $InAppOnly) {
 # ---- 3. start it, once per tier ---------------------------------------------------------------------------------------------------------
 Stop-GearWin
@@ -312,6 +336,10 @@ Check (-not (Test-Path $MachineDir) -or @(Get-ChildItem $MachineDir -Recurse -Fi
 Check (-not (Reg-Key $UninstallKey)) 'the uninstall entry is gone (HKLM)'
 Check (-not (Test-Path $Menu)) 'the Start menu folder is gone'
 Check (@(Exe-Copies).Count -eq 0) 'no GearWin.exe is left in the program folder'
+if ($Scenario -eq 'fresh') {
+    $code=Run-Setup $NewSetup @('/REPAIR','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 'repair-absent.log'
+    Check ($code -gt 0 -and -not (Reg-Key $UninstallKey) -and @(Exe-Copies).Count -eq 0) 'repair without installed identity refused'
+}
 
 $report.Add('')
 $report.Add('- _NOT VERIFIED_ the UAC prompt (the runner is an administrator without prompts), SmartScreen, a real graphics card, several monitors and per-monitor DPI cannot be tested on a runner.')
@@ -320,3 +348,4 @@ $report.Add("**Result: $(if ($failures -eq 0) { 'all checks passed' } else { "$f
 $report | Set-Content (Join-Path $Out 'report.md')
 if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
 if ($failures -gt 0) { exit 1 }
+exit 0

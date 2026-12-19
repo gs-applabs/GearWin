@@ -7,6 +7,11 @@ name: installer-e2e
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      repair_only:
+        type: boolean
+        default: false
   pull_request:
     branches: [dev/gearwin-7.3.0, feature/gearwin-7.3-ux-quick-wins, claude/gearwin-7.5-sync01]
     paths:
@@ -136,7 +141,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        scenario: [fresh, from-latest, in-app]
+        scenario: ${{ fromJSON(inputs.repair_only && '["fresh"]' || '["fresh","from-latest","in-app"]') }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

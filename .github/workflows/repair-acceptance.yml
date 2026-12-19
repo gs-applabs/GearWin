@@ -1,0 +1,12 @@
+name: Exact repair acceptance
+on:
+  push:
+    branches: [master]
+    paths: ['installer/OptimizerWpf.iss', 'tools/e2e-installer.ps1', '.github/workflows/installer-e2e.yml', '.github/workflows/repair-acceptance.yml']
+permissions:
+  contents: read
+jobs:
+  existing-lifecycle:
+    uses: ./.github/workflows/installer-e2e.yml
+    with:
+      repair_only: true

@@ -124,14 +124,15 @@ Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription
 ; το ίδιο μηχανισμό - όχι απαραίτητο ακόμα, μπορεί να προστεθεί όποτε χρειαστεί.
 [Files]
 ; replacesameversion: a file with an unchanged version number but other contents is replaced too.
-Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs replacesameversion; Check: IsNormalInstall
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsRepairInstall
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; dontcopy: εξάγεται ΜΟΝΟ προσωρινά (δεν μπαίνει στο {app}) - βλ. InitializeWizard/[Run] παρακάτω.
 
 [InstallDelete]
 ; Replaced by intro.mp4 (plays without codec add-ons); an upgrade would otherwise keep the old file.
-Type: files; Name: "{app}\Assets\intro\intro.webm"
+Type: files; Name: "{app}\Assets\intro\intro.webm"; Check: IsNormalInstall
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -140,17 +141,17 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 ; Mandatory post-copy intro; no checkbox, no dependency on optional startup registration.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--installer-intro {language}"; Flags: skipifsilent waituntilterminated runascurrentuser; Check: IsNormalInstall
 ; ΝΕΟ - αν επιλέχθηκε το "startwithwindows" task, γράφει το LaunchWithWindowsToTray flag στο
 ; AppSettings.json ΠΡΙΝ την πρώτη εκκίνηση - η ίδια η εφαρμογή (SystemService.EnsureLaunchTaskAsync,
 ; τρέχει σε ΚΑΘΕ εκκίνηση) δημιουργεί τότε την πραγματική εργασία Task Scheduler μόνη της, ίδια
 ; δοκιμασμένη λογική με το χειροκίνητο toggle στις Ρυθμίσεις - καμία διπλή υλοποίηση εδώ.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--enable-tray-autostart"; Tasks: startwithwindows; Flags: runhidden waituntilterminated; Check: IsNormalInstall
 ; 6.9.7: αυτόματη ενημέρωση από την εφαρμογή (/RELAUNCH=1): ξανανοίγει το πρόγραμμα όταν τελειώσει η εγκατάσταση
 Filename: "{app}\{#MyAppExeName}"; Check: WantsRelaunch; Flags: nowait
 ; The program requires administrator rights. A postinstall entry starts as the non-elevated original user by default,
 ; which fails with error 740, so it uses the rights the setup already has.
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser; Check: IsNormalInstall
 
 [UninstallRun]
 ; Explicit tracked recovery runs in InitializeUninstall before removing any
@@ -170,6 +171,35 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OptimizerWpf_NightlyU
 ; πραγματικά αλλαγμένα αρχεία (όχι όλα) σε αυτό το σενάριο.
 
 [CustomMessages]
+greek.RepairTitle=Επιδιόρθωση GearWin
+greek.RepairDetails=Επαναφορά της ίδιας έκδοσης χωρίς αλλαγή δεδομένων ή ρυθμίσεων.
+english.RepairTitle=Repair GearWin
+english.RepairDetails=Restore the same version without changing data or settings.
+german.RepairTitle=GearWin reparieren
+german.RepairDetails=Dieselbe Version wiederherstellen, ohne Daten oder Einstellungen zu ändern.
+french.RepairTitle=Réparer GearWin
+french.RepairDetails=Restaurer la même version sans modifier les données ni les paramètres.
+arabic.RepairTitle=إصلاح GearWin
+arabic.RepairDetails=استعادة الإصدار نفسه دون تغيير البيانات أو الإعدادات.
+hindi.RepairTitle=GearWin की मरम्मत करें
+hindi.RepairDetails=डेटा या सेटिंग बदले बिना उसी संस्करण को पुनर्स्थापित करें।
+spanish.RepairTitle=Reparar GearWin
+spanish.RepairDetails=Restaurar la misma versión sin cambiar los datos ni la configuración.
+italian.RepairTitle=Riparare GearWin
+italian.RepairDetails=Ripristinare la stessa versione senza modificare dati o impostazioni.
+russian.RepairTitle=Восстановление GearWin
+russian.RepairDetails=Восстановить ту же версию без изменения данных и настроек.
+chinese.RepairTitle=修复 GearWin
+chinese.RepairDetails=恢复相同版本，不更改数据或设置。
+japanese.RepairTitle=GearWin の修復
+japanese.RepairDetails=データや設定を変更せず同じバージョンを復元します。
+portuguese.RepairTitle=Reparar GearWin
+portuguese.RepairDetails=Restaurar a mesma versão sem alterar dados ou definições.
+korean.RepairTitle=GearWin 복구
+korean.RepairDetails=데이터나 설정을 변경하지 않고 동일한 버전을 복구합니다.
+turkish.RepairTitle=GearWin onarımı
+turkish.RepairDetails=Verileri veya ayarları değiştirmeden aynı sürümü geri yükleyin.
+
 
 greek.ResetPromptText=Το {#MyAppName} άλλαξε ορισμένες ρυθμίσεις των Windows (π.χ. απόρρητο, εκκίνηση, δίκτυο, απόδοση). Θέλετε να επαναφερθούν όλες αυτές οι αλλαγές στις προηγούμενες τιμές τους πριν ολοκληρωθεί η απεγκατάσταση;
 english.ResetPromptText={#MyAppName} changed some Windows settings (e.g. privacy, startup, network, performance). Do you want to restore all of these changes to their previous values before uninstalling?
@@ -225,6 +255,29 @@ turkish.StartWithWindows=Windows ile otomatik başlat (sistem tepsisine küçül
 [Code]
 var
   ResetTweaksOnUninstall: Boolean;
+  RepairMode: Boolean;
+  RepairDir: String;
+
+function IsNormalInstall: Boolean;
+begin
+  Result := not RepairMode;
+end;
+
+function IsRepairInstall: Boolean;
+begin
+  Result := RepairMode;
+end;
+
+function ReadRepairTarget(var Dir: String): Boolean;
+var
+  Version: String;
+begin
+  Dir := '';
+  Result := RegQueryStringValue(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7B4D3B0-7B2A-4B0C-9D5A-2F6C9A1E4D2A}_is1', 'DisplayVersion', Version) and
+    (Version = '{#MyAppVersion}') and
+    RegQueryStringValue(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7B4D3B0-7B2A-4B0C-9D5A-2F6C9A1E4D2A}_is1', 'InstallLocation', Dir) and (Dir <> '');
+  if Result then Dir := RemoveBackslashUnlessRoot(Dir);
+end;
 
 // ΝΕΟ - διαβάζει το DisplayVersion από το ΙΔΙΟ registry uninstall key που γράφει ο ίδιος ο Inno Setup
 // σε κάθε εγκατάσταση (HKLM\...\Uninstall\{AppId}_is1) - αν υπάρχει, σημαίνει ήδη εγκατεστημένη
@@ -252,10 +305,24 @@ end;
 // (βρέθηκε από το installer-e2e). Σε σιωπηλή εγκατάσταση κλείνουμε εμείς την εφαρμογή πριν τον έλεγχο του mutex· στη διαδραστική μένει ο διάλογος.
 function InitializeSetup(): Boolean;
 var
-  ResultCode: Integer;
+  ResultCode, I: Integer;
+  ExplicitRepair, Match: Boolean;
 begin
-  Result := True;
-  if WizardSilent then
+  ExplicitRepair := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/REPAIR') = 0 then ExplicitRepair := True;
+  Match := ReadRepairTarget(RepairDir);
+  // Preserve the established silent in-app update/relaunch path.
+  RepairMode := Match and (ExplicitRepair or (not WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') <> '1')));
+  Result := not ExplicitRepair or RepairMode;
+  if not Result then
+  begin
+    Log('Repair refused: matching installed GearWin version and scope required.');
+    SuppressibleMsgBox(CustomMessage('RepairTitle') + ': matching installed version required.', mbError, MB_OK, IDOK);
+    Exit;
+  end;
+  // Repair never force-kills a running optimizer. AppMutex/normal close gate remains authoritative.
+  if WizardSilent and not RepairMode then
   begin
     // /T would also kill the setup itself when the in-app update started it as a child of GearWin.exe (found in the 6.9.8 self-update review)
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
@@ -268,10 +335,36 @@ var
   sPrevVersion: String;
 begin
   sPrevVersion := GetInstalledVersion();
-  if sPrevVersion <> '' then
+  if RepairMode then
+  begin
+    WizardForm.Caption := CustomMessage('RepairTitle');
+    WizardForm.WelcomeLabel1.Caption := CustomMessage('RepairTitle');
+    WizardForm.WelcomeLabel2.Caption := CustomMessage('RepairDetails');
+    WizardForm.DirEdit.Text := RepairDir;
+  end
+  else if sPrevVersion <> '' then
     WizardForm.WelcomeLabel2.Caption := FmtMessage(CustomMessage('UpdateDetected'), [sPrevVersion]);
   // ΝΕΟ - εξάγει το dontcopy ps1 σε {tmp} ΤΩΡΑ (όχι αργότερα) ώστε να υπάρχει ήδη εκεί όταν τρέξει
   // το αντίστοιχο [Run] βήμα στο τέλος της εγκατάστασης, ανεξάρτητα από το αν το task επιλεγεί.
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := RepairMode and ((PageID = wpSelectDir) or (PageID = wpSelectTasks) or (PageID = wpSelectProgramGroup));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  CurrentDir: String;
+begin
+  Result := '';
+  if RepairMode then
+  begin
+    if not ReadRepairTarget(CurrentDir) then Result := CustomMessage('RepairTitle') + ': matching installed version required.'
+    else if (CompareText(CurrentDir, RepairDir) <> 0) or
+      (CompareText(RemoveBackslashUnlessRoot(WizardDirValue), RepairDir) <> 0) then
+      Result := CustomMessage('RepairTitle') + ': matching installation location required.';
+  end;
 end;
 
 function InitializeUninstall(): Boolean;
@@ -303,7 +396,7 @@ end;
 
 function WantsRelaunch(): Boolean;
 begin
-  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+  Result := not RepairMode and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
 function ShouldResetTweaks(): Boolean;
