@@ -43,15 +43,21 @@ public class WrapperTargetTests
     [Fact]
     public void AnElevatedRunAsksAboutAnUnprotectedTargetOfAProtectedWrapper()
     {
-        var asked = new List<string>();
-        bool answer = false;
-        var gate = new ElevatedToolGate(() => true, path => path == Wrapper || path == Beside,
-            path => { asked.Add(path); return answer; }, _ => new[] { Beside, Inner });
-        Assert.False(gate.Allows(Wrapper, userAction: true));
-        Assert.Equal(Inner, Assert.Single(asked));
-        answer = true;
-        Assert.True(gate.Allows(Wrapper, userAction: true));
-        Assert.True(gate.Allows(Wrapper, userAction: false));
-        Assert.Equal(2, asked.Count);
+        var inner = System.IO.Path.GetTempFileName();
+        try
+        {
+            System.IO.File.WriteAllText(inner, "target fixture");
+            var asked = new List<string>();
+            bool answer = false;
+            var gate = new ElevatedToolGate(() => true, path => path == Wrapper || path == Beside,
+                path => { asked.Add(path); return answer; }, _ => new[] { Beside, inner });
+            Assert.False(gate.Allows(Wrapper, userAction: true));
+            Assert.Equal(inner, Assert.Single(asked));
+            answer = true;
+            Assert.True(gate.Allows(Wrapper, userAction: true));
+            Assert.True(gate.Allows(Wrapper, userAction: false));
+            Assert.Equal(2, asked.Count);
+        }
+        finally { System.IO.File.Delete(inner); }
     }
 }

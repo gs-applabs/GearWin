@@ -20,13 +20,19 @@ public class ElevatedToolGateTests
     [Fact]
     public void ARefusalStopsScansAndIsAskedAgainOnlyForAUserAction()
     {
-        int asked = 0;
-        var gate = new ElevatedToolGate(() => true, _ => false, _ => { asked++; return false; });
-        Assert.False(gate.Allows(@"C:\x\npm.cmd", false));
-        Assert.False(gate.Allows(@"C:\x\npm.cmd", false));
-        Assert.Equal(1, asked);
-        Assert.False(gate.Allows(@"C:\x\npm.cmd", true));
-        Assert.Equal(2, asked);
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "fixture");
+            int asked = 0;
+            var gate = new ElevatedToolGate(() => true, _ => false, _ => { asked++; return false; });
+            Assert.False(gate.Allows(file, false));
+            Assert.False(gate.Allows(file, false));
+            Assert.Equal(1, asked);
+            Assert.False(gate.Allows(file, true));
+            Assert.Equal(2, asked);
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]
@@ -35,6 +41,7 @@ public class ElevatedToolGateTests
         var file = Path.GetTempFileName();
         try
         {
+            File.WriteAllText(file, "original");
             int asked = 0;
             var gate = new ElevatedToolGate(() => true, _ => false, _ => { asked++; return true; });
             Assert.True(gate.Allows(file, false));
@@ -50,11 +57,42 @@ public class ElevatedToolGateTests
     [Fact]
     public void WithNobodyToAskTheToolDoesNotRunAndNothingIsRemembered()
     {
-        bool? answer = null;
-        var gate = new ElevatedToolGate(() => true, _ => false, _ => answer);
-        Assert.False(gate.Allows(@"C:\x\npm.cmd", false));
-        answer = true;
-        Assert.True(gate.Allows(@"C:\x\npm.cmd", false));
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "fixture");
+            bool? answer = null;
+            var gate = new ElevatedToolGate(() => true, _ => false, _ => answer);
+            Assert.False(gate.Allows(file, false));
+            answer = true;
+            Assert.True(gate.Allows(file, false));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void MissingEmptyOrChangedDuringConsentFileCannotBeApproved()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            int asked = 0;
+            var gate = new ElevatedToolGate(() => true, _ => false, path =>
+            {
+                asked++;
+                File.WriteAllText(path, "changed");
+                return true;
+            });
+            Assert.False(gate.Allows(file, true));
+            Assert.Equal(0, asked);
+            File.WriteAllText(file, "initial");
+            Assert.False(gate.Allows(file, true));
+            Assert.Equal(1, asked);
+            File.Delete(file);
+            Assert.False(gate.Allows(file, true));
+            Assert.Equal(1, asked);
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]

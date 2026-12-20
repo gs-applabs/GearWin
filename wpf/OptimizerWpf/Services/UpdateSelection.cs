@@ -38,7 +38,7 @@ internal static class UpdateSelection
             return Guid.TryParseExact(wu.UpdateId, "D", out _) && wu.Revision >= 0
                 ? "wu|" + wu.RowId : null;
         if (row.CatalogCandidate is { } catalog)
-            return DriverService.ValidCatalogRow(catalog) &&
+            return !catalog.SecondaryIdReviewOnly && DriverService.ValidCatalogRow(catalog) &&
                 DriverService.ValidDeviceIdentity(catalog.DeviceInstanceId) &&
                 !catalog.DeviceInstanceId.Contains('|')
                 ? "catalog|" + catalog.DeviceInstanceId + "|" + catalog.UpdateId : null;
@@ -58,7 +58,7 @@ internal static class UpdateSelection
         var driverRows = drivers.ToArray();
         var unique = UniqueDriverKeys(driverRows);
         foreach (var row in driverRows)
-            if (row.CanSelect && unique.Contains(Key(row)) && Offer(row) is { } offer && offers.Contains(offer)) row.IsSelected = true;
+            row.IsSelected = row.CanSelect && unique.Contains(Key(row)) && Offer(row) is { } offer && offers.Contains(offer);
     }
 
     internal static int Matching(IReadOnlyCollection<string> keys, IEnumerable<WingetUpdateRow> rows, IEnumerable<UnifiedDriverRow> drivers)

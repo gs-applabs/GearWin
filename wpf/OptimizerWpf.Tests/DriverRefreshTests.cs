@@ -46,6 +46,29 @@ public class DriverRefreshTests
     }
 
     [Fact]
+    public void RescanClearsStaleDuplicateAndReviewOnlySelections()
+    {
+        var chosen = Catalog("PCI\\1", PackageA);
+        chosen.IsSelected = true;
+        var ticked = UpdateSelection.Ticked(new[] { chosen });
+        var duplicate = Catalog("PCI\\1", PackageA);
+        duplicate.IsSelected = true;
+        var stale = Catalog("PCI\\1", PackageB);
+        stale.IsSelected = true;
+        var review = new UnifiedDriverRow
+        {
+            CatalogCandidate = chosen.CatalogCandidate! with { SecondaryIdReviewOnly = true },
+            IsSelected = true
+        };
+        UpdateSelection.Retick(ticked, new[] { chosen, duplicate, stale, review });
+        Assert.False(chosen.IsSelected);
+        Assert.False(duplicate.IsSelected);
+        Assert.False(stale.IsSelected);
+        Assert.False(review.IsSelected);
+        Assert.Null(UpdateSelection.Offer(review));
+    }
+
+    [Fact]
     public void AFailureLeadsWithTheCatalogSentenceAndKeepsTheDetail()
     {
         Assert.Equal("Δεν έγινε. (PnPUtil 5)", DriverService.InstallProblem("Drv_FailInstall", " PnPUtil 5 ", _ => "Δεν έγινε."));

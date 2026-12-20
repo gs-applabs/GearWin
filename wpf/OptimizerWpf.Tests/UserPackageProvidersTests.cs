@@ -28,9 +28,20 @@ public class UserPackageProvidersTests
     [Fact]
     public void ARefusedOrUnreadableProviderStopsTheCommand()
     {
-        var gate = new ElevatedToolGate(() => true, _ => false, path => !path.EndsWith("no.dll", StringComparison.Ordinal));
-        Assert.True(UserPackageProviders.Allowed(gate, () => new[] { @"C:\x\yes.dll" }, false));
-        Assert.False(UserPackageProviders.Allowed(gate, () => new[] { @"C:\x\yes.dll", @"C:\x\no.dll" }, false));
-        Assert.False(UserPackageProviders.Allowed(gate, () => throw new UnauthorizedAccessException(), true));
+        var dir = Path.Combine(Path.GetTempPath(), "gearwin-provider-consent-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var yes = Path.Combine(dir, "yes.dll");
+            var no = Path.Combine(dir, "no.dll");
+            File.WriteAllText(yes, "approved fixture");
+            File.WriteAllText(no, "refused fixture");
+            var gate = new ElevatedToolGate(() => true, _ => false, path => !path.EndsWith("no.dll", StringComparison.Ordinal));
+            Assert.True(UserPackageProviders.Allowed(gate, () => new[] { yes }, false));
+            Assert.False(UserPackageProviders.Allowed(gate, () => new[] { yes, no }, false));
+            Assert.False(UserPackageProviders.Allowed(gate, () => new[] { Path.Combine(dir, "missing.dll") }, true));
+            Assert.False(UserPackageProviders.Allowed(gate, () => throw new UnauthorizedAccessException(), true));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
