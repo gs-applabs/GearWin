@@ -15,6 +15,14 @@ internal static class UpdateSelection
     internal static string Key(UnifiedDriverRow row) =>
         Offer(row) is { } offer ? "driver-offer|" + offer : "";
 
+    // A package identity must resolve to one selectable row. Duplicate offers
+    // are not restored automatically, even when only one was previously ticked.
+    private static HashSet<string> UniquePackageKeys(IEnumerable<WingetUpdateRow> rows) =>
+        rows.Where(r => r.CanSelect && !string.IsNullOrWhiteSpace(r.Update.Id) &&
+            !string.IsNullOrWhiteSpace(r.Update.Source) && !r.Update.Source.Contains('|') && !r.Update.Id.Contains('|'))
+            .GroupBy(Key, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
+            .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     private static HashSet<string> UniqueDriverKeys(IEnumerable<UnifiedDriverRow> drivers) =>
         drivers.Where(d => d.CanSelect).Select(Key).Where(k => k.Length != 0)
             .GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
@@ -24,7 +32,9 @@ internal static class UpdateSelection
     {
         var driverRows = drivers.ToArray();
         var unique = UniqueDriverKeys(driverRows);
-        return rows.Where(r => r.IsSelected && r.CanSelect).Select(Key)
+        var packages = rows.ToArray();
+        var packageKeys = UniquePackageKeys(packages);
+        return packages.Where(r => r.IsSelected && r.CanSelect && packageKeys.Contains(Key(r))).Select(Key)
             .Concat(driverRows.Where(d => d.IsSelected && d.CanSelect && unique.Contains(Key(d))).Select(Key))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -67,7 +77,9 @@ internal static class UpdateSelection
         var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
         var driverRows = drivers.ToArray();
         var unique = UniqueDriverKeys(driverRows);
-        return rows.Count(r => r.CanSelect && set.Contains(Key(r))) +
+        var packages = rows.ToArray();
+        var packageKeys = UniquePackageKeys(packages);
+        return packages.Count(r => r.CanSelect && packageKeys.Contains(Key(r)) && set.Contains(Key(r))) +
             driverRows.Count(d => d.CanSelect && unique.Contains(Key(d)) && set.Contains(Key(d)));
     }
 
@@ -76,7 +88,9 @@ internal static class UpdateSelection
     {
         var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
         int count = 0;
-        foreach (var row in rows) { row.IsSelected = row.CanSelect && set.Contains(Key(row)); if (row.IsSelected) count++; }
+        var packages = rows.ToArray();
+        var packageKeys = UniquePackageKeys(packages);
+        foreach (var row in packages) { row.IsSelected = row.CanSelect && packageKeys.Contains(Key(row)) && set.Contains(Key(row)); if (row.IsSelected) count++; }
         var driverRows = drivers.ToArray();
         var unique = UniqueDriverKeys(driverRows);
         foreach (var row in driverRows) { row.IsSelected = row.CanSelect && unique.Contains(Key(row)) && set.Contains(Key(row)); if (row.IsSelected) count++; }

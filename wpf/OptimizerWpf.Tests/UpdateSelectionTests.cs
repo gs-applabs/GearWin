@@ -29,5 +29,24 @@ public class UpdateSelectionTests
     }
 
     [Fact]
+    public void AmbiguousPackageOffersAreNeverRestoredOrPersisted()
+    {
+        var rows = new[] { Row("A.One"), Row("a.one"), Row("A.One", "pip"), Row("B.Two") };
+        var drivers = Array.Empty<UnifiedDriverRow>();
+        rows[0].IsSelected = true;
+        rows[3].IsSelected = true;
+        Assert.Equal(new[] { "winget|B.Two" }, UpdateSelection.Selected(rows, drivers));
+        var requested = new[] { "winget|A.One", "winget|B.Two" };
+        Assert.Equal(1, UpdateSelection.Matching(requested, rows, drivers));
+        Assert.Equal(1, UpdateSelection.Apply(requested, rows, drivers));
+        Assert.False(rows[0].IsSelected);
+        Assert.False(rows[1].IsSelected);
+        Assert.True(rows[3].IsSelected);
+        Assert.Equal(1, UpdateSelection.Apply(new[] { "winget|A.One" }, new[] { rows[0], rows[2] }, drivers));
+        Assert.True(rows[0].IsSelected);
+        Assert.False(rows[2].IsSelected);
+    }
+
+    [Fact]
     public void NothingMatchesAnEmptySelection() => Assert.Equal(0, UpdateSelection.Matching(Array.Empty<string>(), new[] { Row("x") }, Array.Empty<UnifiedDriverRow>()));
 }
