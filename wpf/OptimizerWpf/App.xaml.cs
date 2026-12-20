@@ -192,6 +192,9 @@ public partial class App : Application
         // ήδη τρέχουσα κανονική διεργασία GearWin). Καμία αλληλεπίδραση με tray/splash/update-checks.
         if (e.Args.Contains("--dashboard-preview"))
         {
+            // The preview looks up theme brushes (AccentBrush) that exist only once the theme is applied.
+            ThemeManager.LoadPersisted();
+            Services.LanguageService.LoadPersisted();
             var preview = new Views.DashboardPreviewWindow();
             MainWindow = preview;
             preview.Show();
