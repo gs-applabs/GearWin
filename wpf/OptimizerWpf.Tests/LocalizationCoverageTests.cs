@@ -66,6 +66,9 @@ namespace OptimizerWpf.Tests
                 foreach (var key in new[] { "Visual_GameSort", "Visual_GameSortName", "Visual_GameSortPlayed",
                     "Visual_GameSortSize", "Visual_GameSortUpdates", "Visual_GameOnlyUpdates", "Visual_GameHandoff" })
                     Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+                foreach (var key in new[] { "Visual_FirewallDomain", "Visual_FirewallPrivate", "Visual_FirewallPublic", "Visual_DiagnosticCoverage" })
+                    Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+                Assert.Contains("12", string.Format(catalog["Visual_DiagnosticCoverageSummary"], 12, 14, "50–80"));
                 var formatted = string.Format(catalog["Visual_GameEvidenceSummary"], 12, 9, "42 GB", 3, 5);
                 Assert.Contains("42 GB", formatted);
             }
@@ -96,7 +99,7 @@ namespace OptimizerWpf.Tests
         {
             var keys = new[] { "Games_ExportInventory", "Games_InventoryExported", "Recovery_InspectKit",
                 "Recovery_KitMatchesInstalled", "Recovery_KitDiffersInstalled", "Recovery_KitEntryMatch",
-                "Recovery_KitEntryDifferent", "Adv_ResourceMonitor", "Sys_InfoHeader" };
+                "Recovery_KitEntryDifferent", "Adv_ResourceMonitor", "Adv_PerformanceMonitor", "Adv_EventViewer", "Adv_ReliabilityMonitor", "Sys_InfoHeader" };
             Assert.Equal(14, LanguageService.AllTranslations.Count);
             foreach (var (language, dictionary) in LanguageService.AllTranslations)
                 foreach (var key in keys)
@@ -195,7 +198,7 @@ namespace OptimizerWpf.Tests
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Reviewed scope disclosures and layout controls in all 14 registered locales.
-                ["Services/VisualEvidenceCatalog.cs"] = 16,
+                ["Services/VisualEvidenceCatalog.cs"] = 21,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.
                 ["Services/GameContentCatalog.cs"] = 62,
                 // Five translated page-file usage labels, registered for all supported languages.
@@ -208,7 +211,7 @@ namespace OptimizerWpf.Tests
                 ["Services/RecoveryResultCatalog.cs"] = 4,
                 ["Services/GameInventoryExportCatalog.cs"] = 2,
                 ["Services/RecoveryInspectionCatalog.cs"] = 5,
-                ["Services/NativeDiagnosticCatalog.cs"] = 1,
+                ["Services/NativeDiagnosticCatalog.cs"] = 4,
             };
             var root = ViewsDir();
             var problems = new List<string>();
