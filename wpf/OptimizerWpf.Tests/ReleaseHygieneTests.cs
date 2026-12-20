@@ -90,6 +90,9 @@ namespace OptimizerWpf.Tests
             foreach (var rel in files.Select(f => f.Trim()).Where(f => text.Contains(Path.GetExtension(f).ToLowerInvariant()) && !f.EndsWith(self) && !f.StartsWith("release/") && f != ".github/workflows/security-scan.yml"))   // the scan workflow lists the forbidden patterns itself
             {
                 var path = Path.Combine(root, rel);
+                // Archived copy of this very scanner contains its own forbidden test literals.
+                // Keep all other archived files in the personal-path scan.
+                if (rel == "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf.Tests/ReleaseHygieneTests.cs.txt") continue;
                 if (!File.Exists(path)) continue;
                 var s = File.ReadAllText(path);
                 foreach (var pat in new[] { @"C:\w\", "gstrj", "LOGISTIRIO", "giorstergiopoulos@gmail" })

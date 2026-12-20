@@ -92,6 +92,21 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void CurrentInventoryRecoveryAndDiagnosticLabelsHaveAllTranslations()
+        {
+            var keys = new[] { "Games_ExportInventory", "Games_InventoryExported", "Recovery_InspectKit",
+                "Recovery_KitMatchesInstalled", "Recovery_KitDiffersInstalled", "Recovery_KitEntryMatch",
+                "Recovery_KitEntryDifferent", "Adv_ResourceMonitor", "Sys_InfoHeader" };
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+                foreach (var key in keys)
+                {
+                    Assert.True(dictionary.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value), language + ":" + key);
+                    if (language != "en") Assert.NotEqual(LanguageService.AllTranslations["en"][key], value);
+                }
+        }
+
+        [Fact]
         public void PageFileUsageLabelsExistInEveryLanguage()
         {
             var keys = new[] { "Page_UsageCurrent", "Page_UsageAllocated", "Page_UsagePeak", "Page_UsageTemporary", "Page_UsageTitle" };
@@ -173,7 +188,8 @@ namespace OptimizerWpf.Tests
             {
                 ["MainWindow.xaml.cs"] = 6, ["Services/StoreGuiUpdateService.cs"] = 5, ["ThemeCatalog.cs"] = 3,
                 ["Services/DriverService.cs"] = 2, ["Services/NetworkService.cs"] = 2, ["ClassicMenuModel.cs"] = 1,
-                ["IntroWindow.cs"] = 1, ["Services/BloatwareService.cs"] = 1,
+                // Installer-language controls: skip, mute, unmute and volume, all 14 languages.
+                ["IntroWindow.cs"] = 4, ["Services/BloatwareService.cs"] = 1,
                 // Reviewed 14-language catalog shard, registered in LanguageService once.
                 ["Services/UwpReviewCatalog.cs"] = 14,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
@@ -190,6 +206,9 @@ namespace OptimizerWpf.Tests
                 // each registered in the same complete 14-language catalog.
                 ["Services/DashboardOrderCatalog.cs"] = 8,
                 ["Services/RecoveryResultCatalog.cs"] = 4,
+                ["Services/GameInventoryExportCatalog.cs"] = 2,
+                ["Services/RecoveryInspectionCatalog.cs"] = 5,
+                ["Services/NativeDiagnosticCatalog.cs"] = 1,
             };
             var root = ViewsDir();
             var problems = new List<string>();

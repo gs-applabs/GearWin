@@ -149,6 +149,18 @@ namespace OptimizerWpf.Tests
                 $"Latest changelog heading '{heading}' does not match project version '{ver}'.");
         }
 
+        private static readonly HashSet<string> HistoricalAccountSnapshots = new(StringComparer.Ordinal)
+        {
+            "docs/history/r41-05a/4fa1673/CHANGELOG.md.txt",
+            "docs/history/r41-05a/5e2af89/CHANGELOG.md.txt",
+            "docs/history/r41-05a/80ca071/CHANGELOG.md.txt",
+            "docs/history/r41-05a/995f6cc/CHANGELOG.md.txt",
+            "docs/history/r41-05a/9b104ee/CHANGELOG.md.txt",
+            "docs/history/r41-05a/be72300/PROJECT_STATE.md.txt",
+            "docs/history/r41-05a/5e2af89/wpf/OptimizerWpf.Tests/Release6911Tests.cs.txt",
+            "docs/history/r41-05a/9b104ee/wpf/OptimizerWpf.Tests/Release6911Tests.cs.txt",
+        };
+
         [Fact]
         public void NoCurrentFilePointsAtTheOldGitHubAccountExceptLegacyCompatibility()
         {
@@ -162,6 +174,9 @@ namespace OptimizerWpf.Tests
                 var ext = Path.GetExtension(f).ToLowerInvariant();
                 if (ext is ".dll" or ".exe" or ".png" or ".ico" or ".pdb" or ".zip" or ".json" && !f.EndsWith("suite-apps.json")) continue;
                 if (allowed.Contains(Path.GetFileName(f))) continue;
+                // Exact retained historical text snapshots, not active source or release payload.
+                var archivePath = Path.GetRelativePath(Root(), f).Replace('\\', '/');
+                if (HistoricalAccountSnapshots.Contains(archivePath)) continue;
                 string text;
                 try { text = File.ReadAllText(f); } catch { continue; }
                 if (text.Contains(old, StringComparison.OrdinalIgnoreCase)) offenders.Add(rel);

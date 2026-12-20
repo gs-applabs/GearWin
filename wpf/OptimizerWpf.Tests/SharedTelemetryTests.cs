@@ -124,7 +124,12 @@ public class SharedTelemetryTests
         Assert.Contains("_refreshTimer.Tick -= RefreshTick;", source);
         Assert.Contains("_diskRefreshTimer.Tick += DiskRefreshTick;", source);
         Assert.Contains("_diskRefreshTimer.Tick -= DiskRefreshTick;", source);
-        Assert.Contains("bar.BeginAnimation(RangeBase.ValueProperty, null);", source);
+        Assert.Contains("ReleaseBarAnimations();", source);
+        Assert.Contains("StopBarMotion(bar);", source);
+        Assert.Contains("VisualMotion.StopTransition(bar, RangeBase.ValueProperty);", source);
+        var motion = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "VisualMotion.cs"));
+        Assert.Contains("animatable.BeginAnimation(property, null);", motion);
+        Assert.Contains("target.ClearValue(TransitionTokenProperty);", motion);
         Assert.Contains("PerformanceProfileService.Changed -= perfChanged;", source);
         Assert.Contains("_diskMessageSource?.RemoveHook(DiskDeviceHook);", source);
     }
@@ -322,9 +327,13 @@ public class SharedTelemetryTests
         Assert.Contains("TweakRowVm.CreateDeferred(GamingTweaksService.GlobalTweaks(),", games);
         Assert.Contains("if (ListGameTweaks.IsVisible || BtnSaveGameProfile.IsVisible)", games);
         Assert.Contains("await TweakRowVm.DetectAllAsync(_gameTweakRows, token)", games);
-        Assert.Contains("GameLibraryService.ScanAllAsync().WaitAsync(token)", games);
+        Assert.Contains("GameLibraryService.ScanDetailedAsync().WaitAsync(token)", games);
+        Assert.Contains("if (_gameScanInFlight) return;", games);
+        Assert.Contains("if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync();", games);
         Assert.Contains("if (_gameDetectionPending) return;", games);
-        Assert.Contains("if (_activeScan is { IsCompleted: false }) return _activeScan;", Read("Services/GameLibraryService.cs"));
+        var library = Read("Services/GameLibraryService.cs");
+        Assert.Contains("if (_activeDetailedScan is { IsCompleted: false }) return _activeDetailedScan;", library);
+        Assert.Contains("lock (ScanGate) return EnsureScanLocked();", library);
         var optimization = Read("Views/OptimizationView.xaml.cs");
         Assert.DoesNotContain("SdioService.FindSdio()", optimization);
         Assert.Contains("if (ComboVendor.IsVisible) _ = DiscoverSdioAsync();", optimization);
