@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [release/7.1.0.2-certification, dev/gearwin-7.3.0]
+    branches: [release/7.1.0.2-certification, dev/gearwin-7.3.0, chatgpt/r41-current-source-closure]
   schedule:
     - cron: '17 5 * * 1'
   release:
@@ -40,7 +40,7 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Build the candidate files from this commit
-        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0' || github.ref == 'refs/heads/chatgpt/r41-current-source-closure'
         shell: pwsh
         run: |
           ./tools/ci-install-inno.ps1
@@ -52,7 +52,7 @@ jobs:
           Get-ChildItem assets | ForEach-Object { "{0}  {1}" -f $_.Name, (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
 
       - name: Download the latest release files
-        if: inputs.candidate != true && github.ref != 'refs/heads/release/7.1.0.2-certification' && github.ref != 'refs/heads/dev/gearwin-7.3.0'
+        if: inputs.candidate != true && github.ref != 'refs/heads/release/7.1.0.2-certification' && github.ref != 'refs/heads/dev/gearwin-7.3.0' && github.ref != 'refs/heads/chatgpt/r41-current-source-closure'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +65,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          $strict = $env:GITHUB_REF_NAME -in @('release/7.1.0.2-certification','dev/gearwin-7.3.0') -or '${{ inputs.candidate }}' -eq 'true'
+          $strict = $env:GITHUB_REF_NAME -in @('release/7.1.0.2-certification','dev/gearwin-7.3.0','chatgpt/r41-current-source-closure') -or '${{ inputs.candidate }}' -eq 'true'
           if ($strict -and -not (Test-Path assets/GearWin-Setup.exe.sha256 -PathType Leaf)) { throw 'Candidate installer checksum is missing' }
           Get-ChildItem assets -Filter *.sha256 | ForEach-Object {
             $target = Join-Path assets ($_.Name -replace '\.sha256$','')
@@ -81,7 +81,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $strict = $env:GITHUB_REF_NAME -in @('release/7.1.0.2-certification','dev/gearwin-7.3.0') -or '${{ inputs.candidate }}' -eq 'true'
+          $strict = $env:GITHUB_REF_NAME -in @('release/7.1.0.2-certification','dev/gearwin-7.3.0','chatgpt/r41-current-source-closure') -or '${{ inputs.candidate }}' -eq 'true'
           try { Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service WinDefend -ErrorAction SilentlyContinue } catch { }
           $svc = Get-Service WinDefend -ErrorAction SilentlyContinue
           "WinDefend: $($svc.Status)"
@@ -145,7 +145,7 @@ jobs:
           ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
 
       - name: Protected journal ACL under a real standard user
-        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0'
+        if: inputs.candidate == true || github.ref == 'refs/heads/release/7.1.0.2-certification' || github.ref == 'refs/heads/dev/gearwin-7.3.0' || github.ref == 'refs/heads/chatgpt/r41-current-source-closure'
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'

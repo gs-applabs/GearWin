@@ -4,7 +4,7 @@ name: certification
 on:
   workflow_dispatch:
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, chatgpt/r41-current-source-closure]
 permissions:
   contents: read
 concurrency:

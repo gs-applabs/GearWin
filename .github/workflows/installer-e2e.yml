@@ -23,7 +23,7 @@ on:
   # Run development installer acceptance on the real dev SHA as well;
   # this does not promote or publish a candidate.
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, feature/gearwin-7.3-release-engineering]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, feature/gearwin-7.3-release-engineering, chatgpt/r41-current-source-closure]
 
 concurrency:
   group: installer-e2e-${{ github.ref }}
