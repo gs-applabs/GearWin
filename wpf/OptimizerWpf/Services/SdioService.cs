@@ -12,7 +12,7 @@ namespace OptimizerWpf.Services
 
     // 6.9.1 - "Λήψη" και "Ενσωμάτωση" μέσω του SDI (Snappy Driver Installer Origin) που εγκαθίσταται από το winget. ΜΟΝΟ με ρητή ενέργεια του χρήστη.
     // Χρησιμοποιεί τις εντολές script του SDI (init, checkupdates, get ..., select ..., enableinstall on, install) όπως στο επίσημο example-script
-    // (gitverse.ru/sdi-tool/SDI .../scripts/example-script.txt). Λήψη = ευρετήρια + ενημερώσεις των driver packs που υπάρχουν ήδη· Ενσωμάτωση = επιλογή
+    // (SDIO Reference Manual). Λήψη = ευρετήρια + επιλεγμένα driver packs· Ενσωμάτωση = επιλογή
     // "missing better" και εγκατάσταση (το SDI κατεβάζει μόνο τα packs που χρειάζονται), ΠΑΝΤΑ μετά από επιβεβαίωση και σημείο επαναφοράς.
     // ΜΗ ΕΠΑΛΗΘΕΥΜΕΝΟ σε πραγματικό υπολογιστή: το σύνολο εντολών προέρχεται από την τεκμηρίωση, δεν εκτελέστηκε εδώ.
     public static class SdioService
@@ -42,22 +42,40 @@ namespace OptimizerWpf.Services
         public static string BuildScript(SdioAction action)
         {
             if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
-            // Fail closed on every non-installing script, even if a previous SDIO
-            // session used install mode. Register the error handler before work.
-            var lines = new List<string> { "verbose 384", "logging on", "enableinstall off", "onerror goto :end", "init", "checkupdates" };
+            // SDIO's onerror is a conditional on the PREVIOUS command.
+            // Script mode ignores ordinary CLI settings; bind the documented
+            // positional arguments inside the script, before initialization.
+            var lines = new List<string>();
+            void Step(string command)
+            {
+                lines.Add(command);
+                lines.Add("onerror goto :end");
+            }
+            Step("enableinstall off");
+            Step("logdir %1");
+            Step("drpdir %2");
+            Step("indexdir %3");
+            Step("extractdir %4");
+            Step("verbose 384");
+            Step("logging on");
+            Step("init");
+            Step("checkupdates");
+            if (action != SdioAction.Review)
+            {
+                Step("get indexes");
+                Step("init");
+                Step("checkupdates");
+            }
+            Step("select missing better");
+            Step("writedevicelist %5");
             if (action == SdioAction.Download)
-            {
-                lines.AddRange(new[] { "get indexes", "onerror goto :end", "get driverpacks updates", "onerror goto :end" });
-            }
-            else if (action == SdioAction.Review)
-            {
-                lines.Add("select missing better");
-            }
+                Step("get driverpacks selected");
             else if (action == SdioAction.Integrate)
             {
-                lines.AddRange(new[] { "get indexes", "select missing better", "enableinstall on", "install", "enableinstall off" });
+                Step("enableinstall on");
+                Step("install");
             }
-            lines.AddRange(new[] { ":end", "end" });
+            lines.AddRange(new[] { ":end", "enableinstall off", "end" });
             return string.Join("\r\n", lines) + "\r\n";
         }
 
@@ -82,10 +100,14 @@ namespace OptimizerWpf.Services
             SecureStorage.SecureDirectory(logDir);
             // το script τρέχει από εξυψωμένο SDIO: μένει σε φάκελο εγγράψιμο μόνο από διαχειριστή (SecureStorage)
             SecureStorage.SecureDirectory(Path.Combine(SecureStorage.RootDir, "Sdio"));
-            var scriptPath = Path.Combine(SecureStorage.RootDir, "Sdio", Guid.NewGuid().ToString("N") + ".txt");
+            var workspace = Path.Combine(SecureStorage.RootDir, "Sdio");
+            var packs = Path.Combine(workspace, "drivers");
+            var indexes = Path.Combine(workspace, "indexes");
+            var extract = Path.Combine(logDir, "extract");
+            foreach (var dir in new[] { packs, indexes, extract }) SecureStorage.SecureDirectory(dir);
+            var scriptPath = Path.Combine(workspace, Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllText(scriptPath, BuildScript(action));
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
-            foreach (var a in new[] { "-nogui", "-autoclose", "-nostamp", "-script:" + scriptPath, "-output_dir:" + logDir, "-log_dir:" + logDir }) psi.ArgumentList.Add(a);
+            var psi = BuildStartInfo(exe, scriptPath, workspace, logDir, packs, indexes, extract);
             try
             {
                 ct.ThrowIfCancellationRequested();
@@ -128,6 +150,16 @@ namespace OptimizerWpf.Services
                 return new(true, exit, logDir, evidence);
             }
             finally { try { File.Delete(scriptPath); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        internal static ProcessStartInfo BuildStartInfo(string exe, string script, string workspace,
+            string logs, string packs, string indexes, string extract)
+        {
+            var psi = new ProcessStartInfo(exe)
+            { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = workspace };
+            foreach (var arg in new[] { "-script:" + script, logs, packs, indexes, extract, Path.Combine(logs, "devices.txt") })
+                psi.ArgumentList.Add(arg);
+            return psi;
         }
 
         private static async Task<IReadOnlyList<PnpDeviceInfo>?> TryInventoryAsync()
