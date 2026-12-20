@@ -85,8 +85,10 @@
                                 <Button x:Name="BtnSdioReview" views:HeaderGlyphIcon.ActionKind="Search" Content="{tr:Tr Opt_ScanCaps}" Style="{StaticResource AccentButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioReview_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.review"/>
                                 <Button x:Name="BtnSdioIntegrate" views:HeaderGlyphIcon.ActionKind="Warning" Content="{tr:Tr Opt_SdioIntegrateBtn}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioIntegrate_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.integrate"/>
                                 <Button x:Name="BtnSdioLogs" views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Opt_OpenSdioReport}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioLogs_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.logs"/>
+                                <Button x:Name="BtnSdioCancel" views:HeaderGlyphIcon.ActionKind="Cancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioCancel_Click" Visibility="Collapsed" AutomationProperties.AutomationId="sdio.cancel"/>
                                 <Button x:Name="BtnSdioRefresh" views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Opt_Rescan}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioRefresh_Click" AutomationProperties.AutomationId="sdio.refresh"/>
                             </WrapPanel>
+                            <TextBlock x:Name="TxtSdioEvidence" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
                             <ProgressBar x:Name="SdioProgress" Height="5" IsIndeterminate="False" Visibility="Collapsed" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}" AutomationProperties.Name="SDIO"/>
                         </StackPanel>
                     </Border>

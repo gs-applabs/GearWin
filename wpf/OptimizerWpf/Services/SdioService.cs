@@ -41,14 +41,21 @@ namespace OptimizerWpf.Services
         // Καθαρή συνάρτηση (δοκιμάζεται χωρίς SDIO).
         public static string BuildScript(SdioAction action)
         {
-            var lines = new List<string> { "verbose 384", "logging on", "init", "checkupdates", "onerror goto :end" };
+            if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
+            // Fail closed on every non-installing script, even if a previous SDIO
+            // session used install mode. Register the error handler before work.
+            var lines = new List<string> { "verbose 384", "logging on", "enableinstall off", "onerror goto :end", "init", "checkupdates" };
             if (action == SdioAction.Download)
             {
                 lines.AddRange(new[] { "get indexes", "onerror goto :end", "get driverpacks updates", "onerror goto :end" });
             }
+            else if (action == SdioAction.Review)
+            {
+                lines.Add("select missing better");
+            }
             else if (action == SdioAction.Integrate)
             {
-                lines.AddRange(new[] { "select missing better", "enableinstall on", "install", "onerror goto :end" });
+                lines.AddRange(new[] { "get indexes", "select missing better", "enableinstall on", "install", "enableinstall off" });
             }
             lines.AddRange(new[] { ":end", "end" });
             return string.Join("\r\n", lines) + "\r\n";
@@ -56,12 +63,21 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Started, int ExitCode, string LogDir)> RunAsync(SdioAction action, CancellationToken ct = default)
         {
+            var result = await RunDetailedAsync(action, ct);
+            return (result.Started, result.ExitCode, result.LogDir);
+        }
+
+        internal sealed record RunResult(bool Started, int ExitCode, string LogDir, SdioReadback? Readback = null);
+
+        internal static async Task<RunResult> RunDetailedAsync(SdioAction action, CancellationToken ct = default)
+        {
+            if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));
             using var lease = await GearWinCore.EnterAsync(action == SdioAction.Review ? CoreWork.UpdateScan : CoreWork.SoftwareChange, ct: ct);
             ct.ThrowIfCancellationRequested();
             var exe = await FindSdioAsync();
             var logDir = Path.Combine(SecureStorage.RootDir, "SdioReports", Guid.NewGuid().ToString("N"));
-            if (exe == null) return (false, -1, logDir);
-            if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return (false, WingetService.NotApprovedExit, logDir);
+            if (exe == null) return new(false, -1, logDir);
+            if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return new(false, WingetService.NotApprovedExit, logDir);
             SecureStorage.SecureDirectory(Path.Combine(SecureStorage.RootDir, "SdioReports"));
             SecureStorage.SecureDirectory(logDir);
             // το script τρέχει από εξυψωμένο SDIO: μένει σε φάκελο εγγράψιμο μόνο από διαχειριστή (SecureStorage)
@@ -73,9 +89,14 @@ namespace OptimizerWpf.Services
             try
             {
                 ct.ThrowIfCancellationRequested();
-                if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return (false, WingetService.NotApprovedExit, logDir);
+                if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return new(false, WingetService.NotApprovedExit, logDir);
+                // Both snapshots stay within the same coordinator lease as the tool.
+                // WMI readback is independent of SDIO's process exit status.
+                var before = action == SdioAction.Integrate ? await TryInventoryAsync() : null;
+                ct.ThrowIfCancellationRequested();
+                if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return new(false, WingetService.NotApprovedExit, logDir);
                 using var p = Process.Start(psi);
-                if (p == null) return (false, -1, logDir);
+                if (p == null) return new(false, -1, logDir);
                 if (action == SdioAction.Integrate) await p.WaitForExitAsync();
                 else
                 {
@@ -86,12 +107,42 @@ namespace OptimizerWpf.Services
                     {
                         try { if (!p.HasExited) p.Kill(true); } catch (InvalidOperationException) { }
                         await p.WaitForExitAsync();
-                        return (true, -2, logDir);
+                        return new(true, -2, logDir);
                     }
                 }
-                return (true, p.ExitCode, logDir);
+                var exit = p.ExitCode;
+                SdioReadback? evidence = null;
+                if (action == SdioAction.Integrate)
+                {
+                    var after = await TryInventoryAsync();
+                    evidence = SdioReadback.Compare(before, after);
+                    // Independent evidence, never a claim that SDIO caused a change.
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(logDir, "gearwin-driver-readback.json"),
+                            System.Text.Json.JsonSerializer.Serialize(evidence));
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                return new(true, exit, logDir, evidence);
             }
             finally { try { File.Delete(scriptPath); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        private static async Task<IReadOnlyList<PnpDeviceInfo>?> TryInventoryAsync()
+        {
+            try
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                var rows = await DriverService.GetSystemDevicesAsync(deadline.Token);
+                return rows.Count == 0 ? null : rows;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("SDIO driver readback unavailable: " + ex.GetType().Name);
+                return null;
+            }
         }
     }
 }

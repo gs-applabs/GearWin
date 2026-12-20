@@ -108,6 +108,8 @@ namespace OptimizerWpf.Views
         internal static readonly ScanState SdioState = new();
         private static string? s_sdioPath, s_sdioLogDir;
         private static bool s_sdioDiscoveryComplete;
+        private static System.Threading.CancellationTokenSource? s_sdioCts;
+        private static SdioReadback? s_sdioReadback;
         private static System.Threading.CancellationTokenSource? s_combinedCts;
         private bool _driverWasBusy;
 
@@ -1483,6 +1485,12 @@ namespace OptimizerWpf.Views
             BtnSdioLogs.IsEnabled = !SdioState.Busy && s_sdioLogDir != null;
             SdioProgress.Visibility = SdioState.Busy ? Visibility.Visible : Visibility.Collapsed;
             SdioProgress.IsIndeterminate = SdioState.Busy;
+            BtnSdioCancel.Visibility = s_sdioCts != null && SdioState.Busy ? Visibility.Visible : Visibility.Collapsed;
+            BtnSdioCancel.IsEnabled = s_sdioCts is { IsCancellationRequested: false };
+            TxtSdioEvidence.Visibility = s_sdioReadback != null ? Visibility.Visible : Visibility.Collapsed;
+            TxtSdioEvidence.Text = s_sdioReadback is { Available: true } observed
+                ? $"{LanguageService.T("Opt_FilterDrivers")} · WMI: ↑ {observed.Higher} · ↓ {observed.Lower} · = {observed.Same} · ? {observed.Unknown}"
+                : LanguageService.T("Mig_ResultUnconfirmed");
             TxtSdioStatus.Text = SdioState.Status ?? (installed ? s_sdioPath! :
                 LanguageService.T(s_sdioDiscoveryComplete ? "Opt_SdioNotInstalled" : "Opt_Unknown"));
         }
@@ -1505,6 +1513,12 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { SdioState.SetStatusParts(UserError.StatusParts(ex)); }
         }
 
+        private void BtnSdioCancel_Click(object sender, RoutedEventArgs e)
+        {
+            s_sdioCts?.Cancel();
+            RefreshSdioUi();
+        }
+
         private async void BtnSdioDownload_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Download);
         private async void BtnSdioReview_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Review);
         private async void BtnSdioIntegrate_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Integrate);
@@ -1517,6 +1531,10 @@ namespace OptimizerWpf.Views
             if (action == SdioAction.Integrate &&
                 ThemedMessageBox.Show(LanguageService.T("Opt_SdioIntegrateConfirm"), LanguageService.T(key), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             if (UpdateWorkBusy || !SdioState.TryBegin(action == SdioAction.Integrate)) return;
+            // Do not expose a force-stop button during live driver installation.
+            using var cancel = action == SdioAction.Integrate ? null : new System.Threading.CancellationTokenSource();
+            s_sdioCts = cancel;
+            if (action == SdioAction.Integrate) s_sdioReadback = null;
             SdioState.SetStatusParts(StatusService.Part.Key(key));
             using var activity = StatusService.BeginKeyScope(key);
             try
@@ -1527,7 +1545,27 @@ namespace OptimizerWpf.Views
                     activity.EndKey("Opt_BackupFailedOrCancelled");
                     return;
                 }
-                var (started, exit, logDir) = await SdioService.RunAsync(action);
+                var result = await SdioService.RunDetailedAsync(action, cancel?.Token ?? default);
+                var (started, exit, logDir) = (result.Started, result.ExitCode, result.LogDir);
+                if (action == SdioAction.Integrate)
+                {
+                    s_sdioReadback = result.Readback;
+                    if (started)
+                    {
+                        s_rescanPending = true;
+                        UpdatesHubService.ReportDriverScan(null);
+                        DriverHistoryService.Record("SDIO", "SDIO",
+                            result.Readback is { Available: true } observed
+                                ? $"Exit={exit}; WMI higher={observed.Higher}, lower={observed.Lower}, same={observed.Same}, unknown={observed.Unknown}; unconfirmed"
+                                : $"Exit={exit}; WMI unconfirmed");
+                    }
+                }
+                if (cancel?.IsCancellationRequested == true)
+                {
+                    SdioState.SetStatusParts(StatusService.Part.Key("Health_ToolCancelled")); activity.EndKey("Health_ToolCancelled");
+                    if (started && System.IO.Directory.Exists(logDir)) s_sdioLogDir = logDir;
+                    return;
+                }
                 if (started && System.IO.Directory.Exists(logDir)) s_sdioLogDir = logDir;
                 if (exit == WingetService.NotApprovedExit)
                 {
@@ -1537,10 +1575,11 @@ namespace OptimizerWpf.Views
                 var parts = ok ? new[] { StatusService.Part.Key("Mig_ResultUnconfirmed"), StatusService.Part.Literal(" · "), StatusService.Part.Format("Opt_SdioRunDone", logDir) }
                     : new[] { StatusService.Part.Format("Opt_SdioRunFailed", exit.ToString()) };
                 SdioState.SetStatusParts(parts); activity.EndParts(parts);
-                if (action == SdioAction.Integrate && started) { s_rescanPending = true; UpdatesHubService.ReportDriverScan(null); }
             }
+            catch (OperationCanceledException) when (cancel?.IsCancellationRequested == true)
+            { SdioState.SetStatusParts(StatusService.Part.Key("Health_ToolCancelled")); activity.EndKey("Health_ToolCancelled"); }
             catch (Exception ex) { var parts = UserError.StatusParts(ex); activity.EndParts(parts); SdioState.SetStatusParts(parts); }
-            finally { SdioState.End(); }
+            finally { s_sdioCts = null; SdioState.End(); }
         }
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
