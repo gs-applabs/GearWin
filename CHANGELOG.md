@@ -6,6 +6,13 @@ available inside the app itself, via Help/Instructions → the "Version History"
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 7.1.1 — 2026-12-20
+- Home: GPU usage was blank on PCs with more than 256 GPU counter instances. It is now read with one bulk query per sample, which also removes a large recurring CPU cost.
+- Sensors: a reading now updates only the hardware it needs; the in-game widget no longer polls every disk and memory module every few seconds.
+- Desktop widget: a position that was never set is not saved, so other settings stay writable.
+- Dashboard preview no longer fails on a missing theme resource.
+- Includes the 7.1.0.4 fixes below (7.1.0.4 was not published).
+
 ## 7.1.0.4 — 2026-12-15
 - Weekly maintenance can be turned on again: Windows omits default values from the exported task, and GearWin read that as a failed registration.
 - Nightly app updates write auto-updates.log to the administrator-only GearWin folder under ProgramData, no longer to a user-writable folder.

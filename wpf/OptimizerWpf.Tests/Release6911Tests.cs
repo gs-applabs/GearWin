@@ -69,7 +69,7 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
-        public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
+        public void PatchNotesAreLocalizedAndLocatedInTheCurrentHistoryEntry()
         {
             Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
             foreach (var language in VersionHistory7102.Languages)
@@ -82,9 +82,9 @@ namespace OptimizerWpf.Tests
                 Assert.Equal(5, notes.Count(c => c == '•'));
             }
             var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
-            var old = xaml.IndexOf("VerHist_v710Desc", StringComparison.Ordinal);
+            var old = xaml.IndexOf("VerHist_v711Title", StringComparison.Ordinal);
             var patch = xaml.IndexOf("Version710PatchNotes", StringComparison.Ordinal);
-            var next = xaml.IndexOf("VerHist_v700Title", StringComparison.Ordinal);
+            var next = xaml.IndexOf("VerHist_v710Title", StringComparison.Ordinal);
             Assert.True(old >= 0 && patch > old && next > patch);
         }
 

@@ -93,31 +93,15 @@ namespace OptimizerWpf.Services
             return engines.Count == 0 ? null : (int)System.Math.Round(System.Math.Min(100, engines.Values.Max()));
         }
 
-        public static PerformanceCounter[]? CreateUsageCounters()
-        {
-            var counters = new System.Collections.Generic.List<PerformanceCounter>();
-            try
-            {
-                if (!PerformanceCounterCategory.Exists("GPU Engine")) return null;
-                var category = new PerformanceCounterCategory("GPU Engine");
-                var instances = category.GetInstanceNames().Distinct(System.StringComparer.OrdinalIgnoreCase)
-                    .Take(MaxUsageCounters + 1).ToArray();
-                if (instances.Length == 0 || instances.Length > MaxUsageCounters || instances.Any(n => EngineKey(n) == null))
-                    return null;
-                foreach (var name in instances)
-                {
-                    var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", name, true);
-                    counters.Add(counter);
-                    counter.NextValue();
-                }
-                return counters.ToArray();
-            }
-            catch
-            {
-                foreach (var counter in counters) try { counter.Dispose(); } catch { }
-                return null;
-            }
-        }
+        // Utilization from two bulk reads of "GPU Engine". One PerformanceCounter per instance re-read the whole
+        // category for every instance (quadratic), and a busy PC has more instances than any sensible handle cap.
+        internal static int? UsageFromSamples(System.Collections.Generic.IReadOnlyDictionary<string, CounterSample> previous,
+            System.Collections.Generic.IReadOnlyDictionary<string, CounterSample> current) =>
+            AggregateEngineUsage(current.Where(p => previous.ContainsKey(p.Key)).Select(p => (p.Key, Percent(previous[p.Key], p.Value))));
+
+        // Timer jitter can put a saturated engine a fraction above 100; NaN stays NaN and is rejected.
+        internal static float Percent(CounterSample previous, CounterSample current) =>
+            System.Math.Min(100f, CounterSample.Calculate(previous, current));
 
         internal static int? AggregateUsage(System.Collections.Generic.IEnumerable<float> values)
         {
@@ -130,17 +114,6 @@ namespace OptimizerWpf.Services
                 valid++;
             }
             return valid == 0 ? null : (int)System.Math.Round(System.Math.Min(100, sum));
-        }
-
-        public static int? SampleUsagePercent(PerformanceCounter[] counters)
-        {
-            var values = new System.Collections.Generic.List<(string Instance, float Value)>(counters.Length);
-            foreach (var c in counters)
-            {
-                try { values.Add((c.InstanceName, c.NextValue())); }
-                catch { return null; }
-            }
-            return AggregateEngineUsage(values);
         }
     }
 }

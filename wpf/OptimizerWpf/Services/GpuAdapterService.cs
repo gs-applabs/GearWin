@@ -112,7 +112,7 @@ internal static class GpuAdapterService
             await Task.Delay(1000, ct).ConfigureAwait(false);
             var second = ReadCategory("GPU Engine", "Utilization Percentage");
             var usage = UsageByAdapter(second.Where(pair => first.ContainsKey(pair.Key))
-                .Select(pair => (pair.Key, CounterSample.Calculate(first[pair.Key], pair.Value))));
+                .Select(pair => (pair.Key, GpuInfoService.Percent(first[pair.Key], pair.Value))));
             var memory = MemoryByAdapter(ReadCategory("GPU Adapter Memory", "Dedicated Usage")
                 .Select(pair => (pair.Key, pair.Value.RawValue)));
             ct.ThrowIfCancellationRequested();
@@ -121,7 +121,7 @@ internal static class GpuAdapterService
     }
 
     // One bulk read per category; no counter handle is kept per process.
-    private static Dictionary<string, CounterSample> ReadCategory(string category, string counter)
+    internal static Dictionary<string, CounterSample> ReadCategory(string category, string counter)
     {
         var result = new Dictionary<string, CounterSample>(StringComparer.OrdinalIgnoreCase);
         try

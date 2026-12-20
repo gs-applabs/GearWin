@@ -154,7 +154,7 @@ namespace OptimizerWpf.Services
 
         // Καλείται από τον DispatcherTimer του widget κάθε ~1s - μετατρέπει το τρέχον πλήθος frames σε
         // FPS και μηδενίζει το παράθυρο μέτρησης, ίδιο μοτίβο "sample and reset" με το
-        // GpuInfoService.SampleUsagePercent.
+        // SharedTelemetryService.SampleGpu.
         public static int? SampleFps()
         {
             if (!IsRunning) return null;

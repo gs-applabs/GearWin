@@ -23,7 +23,7 @@ namespace OptimizerWpf.Services
         private static long _openFailedAt;
         private static readonly System.Collections.Generic.HashSet<string> FailedHardware = new();
         private static readonly object SensorGate = new();
-        private static long _lastRefresh;
+        private static readonly System.Collections.Generic.Dictionary<string, long> LastRefresh = new();
         private static long _computerGeneration = -1;
         private static long _temperatureTaskGeneration = -1;
         private static bool _closed;
@@ -93,7 +93,7 @@ namespace OptimizerWpf.Services
         {
             try { _computer?.Close(); } catch { }
             _computer = null;
-            _lastRefresh = 0;
+            LastRefresh.Clear();
             FailedHardware.Clear();
             _gpuTemperature = null;
             _gpuTemperatureAt = 0;
@@ -163,14 +163,29 @@ namespace OptimizerWpf.Services
             }
         }
 
-        private static void RefreshAll(Computer computer)
+        // Updates only the hardware the caller reads: the widget's 3 s GPU voltage must not poll every disk's
+        // S.M.A.R.T. and every DIMM while a game is running.
+        private static void Refresh(Computer computer, Func<HardwareType, bool> wanted)
         {
-            var now = Environment.TickCount64;
-            if (!RefreshDue(now, _lastRefresh)) return;
-            FailedHardware.Clear();
-            foreach (var hw in computer.Hardware) UpdateTree(hw);
-            _lastRefresh = Environment.TickCount64;
+            foreach (var hw in computer.Hardware)
+            {
+                if (!wanted(hw.HardwareType)) continue;
+                var id = hw.Identifier.ToString();
+                if (!RefreshDue(Environment.TickCount64, LastRefresh.GetValueOrDefault(id))) continue;
+                ForgetFailures(hw);
+                UpdateTree(hw);
+                LastRefresh[id] = Environment.TickCount64;
+            }
         }
+
+        private static void ForgetFailures(IHardware hardware)
+        {
+            FailedHardware.Remove(hardware.Identifier.ToString());
+            foreach (var child in hardware.SubHardware) ForgetFailures(child);
+        }
+
+        private static bool IsGpuType(HardwareType type) =>
+            type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
 
         // ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "η θερμοκρασία... φαίνεται η ίδια σε CPU/GPU"): "Package" από
         // μόνο του είναι Intel-στυλ ονομασία - στο AMD ο αντίστοιχος αισθητήρας λέγεται "Tctl/Tdie"
@@ -307,7 +322,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return result;
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, IsGpuType);
                     foreach (var hw in computer.Hardware.Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
                         result.Add(new(hw.Name, PickTemperature(hw, GpuCoreNames), PickVoltage(hw, GpuVoltageNames)));
                 }
@@ -331,7 +346,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return null;
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, t => t == type);
                     var hw = computer.Hardware.FirstOrDefault(h => h.HardwareType == type);
                     if (hw == null) return null;
                     return PickVoltage(hw, preferredNames);
@@ -567,7 +582,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return Array.Empty<MemoryThermalReading>();
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, t => t == HardwareType.Memory);
                     var readings = SelectMemoryReadings(computer.Hardware.SelectMany(HardwareTree)
                         .Where(hw => hw.HardwareType == HardwareType.Memory &&
                             !FailedHardware.Contains(hw.Identifier.ToString()))
@@ -596,7 +611,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return null;
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, t => t == HardwareType.Storage);
                     var storageHw = computer.Hardware.SelectMany(HardwareTree).Where(h => h.HardwareType == HardwareType.Storage).ToList();
                     if (storageHw.Count == 0) return null;
     
@@ -625,7 +640,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return null;
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, t => t == HardwareType.Storage);
                     var suffix = "/" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     var matches = computer.Hardware.SelectMany(HardwareTree)
                         .Where(h => h.HardwareType == HardwareType.Storage &&
@@ -646,7 +661,7 @@ namespace OptimizerWpf.Services
                 if (computer == null) return null;
                 try
                 {
-                    RefreshAll(computer);
+                    Refresh(computer, t => t == type);
                     return computer.Hardware.SelectMany(HardwareTree).Where(h => h.HardwareType == type)
                         .Select(h => PickTemperature(h, preferredNames)).Max();
                 }
