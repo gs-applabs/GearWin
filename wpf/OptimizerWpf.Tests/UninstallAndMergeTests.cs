@@ -98,12 +98,18 @@ namespace OptimizerWpf.Tests
             var dl = SdioService.BuildScript(SdioAction.Download);
             Assert.Contains("checkupdates", dl);
             Assert.Contains("get indexes", dl);
-            Assert.DoesNotContain("install", dl);
-            Assert.DoesNotContain("enableinstall on", dl);
+            var review = SdioService.BuildScript(SdioAction.Review);
+            foreach (var script in new[] { dl, review })
+            {
+                var commands = script.Split(new[] { "\r\n" }, System.StringSplitOptions.RemoveEmptyEntries);
+                Assert.DoesNotContain("install", commands);
+                Assert.DoesNotContain("enableinstall on", commands);
+                Assert.Equal("enableinstall off", commands[0]);
+            }
             var integrate = SdioService.BuildScript(SdioAction.Integrate);
             Assert.Contains("select missing better", integrate);
-            Assert.True(integrate.IndexOf("enableinstall on") < integrate.IndexOf("\r\ninstall"));
-            foreach (var script in new[] { dl, integrate }) Assert.EndsWith(":end\r\nend\r\n", script);
+            Assert.Contains("enableinstall on\r\nonerror goto :end\r\ninstall\r\nonerror goto :end", integrate);
+            foreach (var script in new[] { dl, review, integrate }) Assert.EndsWith(":end\r\nenableinstall off\r\nend\r\n", script);
         }
 
         [Fact]

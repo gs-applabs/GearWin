@@ -37,8 +37,8 @@ public class ElevatedOutputTests
             .SelectMany(file => File.ReadAllLines(file))
             .Where(line => Regex.IsMatch(line, @"Remove-Item\b.*-Recurse", RegexOptions.IgnoreCase))
             .Select(line => line.Trim()).ToArray();
-        // The only one left removes an empty SDIO report folder inside protected storage.
-        Assert.Contains("$sdioOutDir", Assert.Single(recursive));
+        // Managed SDIO removed the final recursive script deletion. No exceptions remain.
+        Assert.Empty(recursive);
     }
 
     [Fact]

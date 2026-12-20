@@ -1507,8 +1507,7 @@ namespace OptimizerWpf.Views
             try
             {
                 if (s_sdioLogDir != null && System.IO.Directory.Exists(s_sdioLogDir))
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemExecutables.Explorer) {
-                        UseShellExecute = false, ArgumentList = { s_sdioLogDir } });
+                    ShellLauncher.Open(s_sdioLogDir);
             }
             catch (Exception ex) { SdioState.SetStatusParts(UserError.StatusParts(ex)); }
         }
@@ -1610,8 +1609,14 @@ namespace OptimizerWpf.Views
             SdioState.SetStatusParts(StatusService.Part.Key("Opt_SdioInstallBtn"));
             try
             {
-                var (ok, reason) = await WingetService.InstallSdioAsync();
-                await DiscoverSdioAsync();
+                bool ok = false;
+                string? reason = null;
+                await StatusService.RunOwnedAsync("Core_SoftwareChange", async () =>
+                {
+                    (ok, reason) = await WingetService.InstallSdioAsync();
+                    await DiscoverSdioAsync();
+                    return ok && s_sdioPath != null;
+                }, failedKey: "Opt_SdioInstallFailed");
                 SdioState.SetStatusParts(StatusService.Part.Key(ok && s_sdioPath != null ? "Opt_SdioInstalledOk" : "Opt_SdioInstallFailed"),
                     StatusService.Part.Literal(reason == null ? "" : " · " + reason));
             }
