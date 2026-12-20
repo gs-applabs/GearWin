@@ -67,6 +67,19 @@ try {
             throw "Unsafe ModHost payload: $name"
         }
     }
+    # Fail before packaging if the separately published companion embeds the
+    # actual checkout path or ships its own debug symbol file. The broader
+    # release security scan still checks the entire portable distribution.
+    $companionAssembly = Join-Path $modHostRoot 'GearWin.ModHost.dll'
+    $companionBytes = [IO.File]::ReadAllBytes($companionAssembly)
+    foreach ($text in @([Text.Encoding]::Latin1.GetString($companionBytes), [Text.Encoding]::Unicode.GetString($companionBytes))) {
+        foreach ($checkoutPath in @($root, $root.Replace('\', '/'))) {
+            if ($text.IndexOf($checkoutPath, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                throw 'ModHost assembly contains a local build path'
+            }
+        }
+    }
+    if (Test-Path -LiteralPath (Join-Path $modHostRoot 'GearWin.ModHost.pdb')) { throw 'ModHost release contains debug symbols' }
     # ProjectReference can copy the parent apphost; only the referenced DLL
     # belongs here. Retain the main install's single GearWin.exe.
     $extraMain = Join-Path $modHostRoot 'GearWin.exe'

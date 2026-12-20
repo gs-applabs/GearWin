@@ -59,6 +59,9 @@ namespace OptimizerWpf.Tests
             if (Directory.Exists(publish))
             {
                 problems.AddRange(Directory.EnumerateFiles(publish, "GearWin*.*", SearchOption.TopDirectoryOnly).Where(f => !f.EndsWith(".pdb")).SelectMany(Hits));
+                // Also scan the independently published companion and migration payloads.
+                problems.AddRange(Directory.EnumerateFiles(publish, "GearWin*.dll", SearchOption.AllDirectories)
+                    .Where(f => !string.Equals(Path.GetDirectoryName(f), publish, StringComparison.OrdinalIgnoreCase)).SelectMany(Hits));
                 Assert.Empty(Directory.EnumerateFiles(publish, "*.pdb", SearchOption.AllDirectories));
             }
             Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(20)));
@@ -73,6 +76,19 @@ namespace OptimizerWpf.Tests
                 Assert.Contains("<PathMap>$(MSBuildProjectDirectory)=/src/" + name + "</PathMap>", project);
                 Assert.Contains("<DebugType>none</DebugType>", project);
             }
+        }
+
+        [Fact]
+        public void ShippedModHostMapsTheBuildFolderAway()
+        {
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "wpf", "GearWin.ModHost", "GearWin.ModHost.csproj"));
+            var release = Assert.Single(project.Root!.Elements("PropertyGroup").Where(g =>
+                (string?)g.Attribute("Condition") == "'$(Configuration)' == 'Release'"));
+            Assert.Equal("none", (string?)release.Element("DebugType"));
+            Assert.Equal("false", (string?)release.Element("DebugSymbols"));
+            Assert.Contains(project.Root.Elements("PropertyGroup"),
+                g => (string?)g.Element("PathMap") == "$(MSBuildProjectDirectory)=/src/GearWin.ModHost");
+            Assert.Contains(project.Root.Elements("PropertyGroup"), g => (string?)g.Element("Deterministic") == "true");
         }
 
         [Fact]
