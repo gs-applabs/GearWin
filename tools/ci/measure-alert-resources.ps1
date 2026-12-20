@@ -9,13 +9,15 @@ dotnet build $project -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Alert resource probe build failed' }
 $dll = Join-Path $PSScriptRoot 'AlertResourceProbe/bin/Release/net11.0-windows/AlertResourceProbe.dll'
 if (!(Test-Path -LiteralPath $dll)) { throw 'Missing alert diagnostic assembly' }
+$apphost = Join-Path $root 'wpf/OptimizerWpf/bin/Release/net11.0-windows/GearWin.exe'
+if (!(Test-Path -LiteralPath $apphost)) { throw 'Missing built SMART apphost' }
 $failures = [Collections.Generic.List[string]]::new()
-foreach ($mode in @('baseline','temperature','smart')) {
+foreach ($mode in @('baseline','temperature','smart','isolated-smart')) {
     $csv = Join-Path $Out ("alert-resources-" + $mode + ".csv")
     $info = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $info.UseShellExecute = $false
     $info.WorkingDirectory = $root
-    foreach ($arg in @($dll,$mode,$csv)) { $info.ArgumentList.Add($arg) }
+    foreach ($arg in @($dll,$mode,$csv,$apphost)) { $info.ArgumentList.Add($arg) }
     $p = [Diagnostics.Process]::Start($info)
     try {
         if (!$p.WaitForExit(240000)) {

@@ -66,7 +66,7 @@ internal static class HomeDiskMetadataService
             _smartGeneration = generation;
             return _smartTask = Task.Run(() =>
             {
-                var value = DriveTypeService.GetSmartHealthy(key);
+                var value = SmartHealthWorker.Read(key);
                 lock (Gate)
                 {
                     if (generation != TopologyGeneration) return null;

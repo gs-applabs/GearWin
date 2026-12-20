@@ -104,7 +104,7 @@ namespace OptimizerWpf.Services
                     {
                         if (generation != System.Threading.Volatile.Read(ref _generation) || !AppSettingsService.Current.SmartAlertsEnabled) break;
                         var name = d.Name.TrimEnd('\\');
-                        var a = EvaluateSmart(name, DriveTypeService.GetSmartHealthy(d.Name), previous, now,
+                        var a = EvaluateSmart(name, SmartHealthWorker.Read(d.Name), previous, now,
                             LanguageService.T("Alert_SmartTitle"), LanguageService.T("Alert_SmartBody"));
                         if (a != null) found.Add(a);
                     }

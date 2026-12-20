@@ -12,9 +12,12 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
-            args.Length != 2 || args[0] is not ("temperature" or "smart" or "baseline"))
+            args.Length != 3 || args[0] is not ("temperature" or "smart" or "baseline" or "isolated-smart"))
             return 2;
         var mode = args[0];
+        var worker = typeof(DriveTypeService).Assembly.GetType("OptimizerWpf.Services.SmartHealthWorker")?
+            .GetMethod("ObserveExitCode", BindingFlags.Static | BindingFlags.NonPublic);
+        if (mode == "isolated-smart" && (worker == null || !File.Exists(args[2]))) return 4;
         var subscribe = typeof(SensorService).GetMethod("Subscribe", BindingFlags.Static | BindingFlags.NonPublic);
         if (mode == "temperature" && subscribe == null) return 3;
         using var output = new StreamWriter(args[1], append: false) { AutoFlush = true };
@@ -52,6 +55,18 @@ internal static class Program
                 {
                     foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
                         if (DriveTypeService.GetSmartHealthy(drive.Name).HasValue) known++;
+                }
+                else if (mode == "isolated-smart")
+                {
+                    var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).ToArray();
+                    if (drives.Length == 0) throw new InvalidOperationException("No fixed drives for worker diagnostic.");
+                    foreach (var drive in drives)
+                    {
+                        var code = worker!.Invoke(null, new object[] { args[2], drive.Name }) as int?;
+                        if (code is not (20 or 21 or 22))
+                            throw new InvalidOperationException("SMART worker did not return a valid observation.");
+                        if (code != 22) known++;
+                    }
                 }
                 Sample("immediate", i, known);
                 // Allow the existing idle-release worker to run. This does not
