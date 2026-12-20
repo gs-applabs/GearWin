@@ -1,8 +1,15 @@
 # GEARWIN 7.1.0 — ΕΝΙΑΙΟ ΜΗΤΡΩΟ ΑΠΑΙΤΗΣΕΩΝ, ROADMAP ΚΑΙ HANDOFF
 
-**Μοναδική ενεργή πηγή κατάστασης για το build 7.1.0.3:** αυτό το ROADMAP.md στο master (βλ. §0· το 7.1.0.3 κυκλοφόρησε 2026-12-11). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
+**Μοναδική ενεργή πηγή κατάστασης για το build 7.1.1:** αυτό το ROADMAP.md στον κλάδο claude/7.1.0.4-release (βλ. §0· το 7.1.1 κυκλοφόρησε 2026-12-20). Ημερομηνία βάσης 2026-11-30. Source baseline: `63796ab0498ca40763a798f08f33bf76b15d75c4`. Read CLAUDE.md for engineering instructions; user-facing manuals remain separate. Do not copy old status reports into new work. No publication/merge authorized. Version still prerelease; certification branch only for frozen candidate.
 
-## 0. Released 7.1.0.3 — 2026-12-11
+## 0. Released 7.1.1 — 2026-12-20
+- Release [v7.1.1](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.1) = tag e5de23d2 on claude/7.1.0.4-release (not merged into master, which is 7.5 development), published on the owner's instruction. Asset is the certification-built installer, SHA256 `03f7011ce664d85c283af681e28cc5cfb17b99caf2e7a7d42faf4d228927afeb`, unsigned; download re-verified.
+- Changes over 7.1.0.3: GPU usage read in bulk (was blank above 256 GPU counter instances); sensors update only the hardware a reading needs; unset widget position not saved; dashboard preview theme crash; 7.1.0.4 fixes (weekly maintenance, protected update log).
+- PASS on e5de23d2: certification 50610846983, installer-e2e 50610843341, development checks 50610840643, security-scan 50642460120, recovery-vm 50642462660, linux-distros 50642466089, product snapshots 50642469066, UMP01 50642471991, endurance 50642474724. Local desktop tests 2065/2065.
+- Hosted-runner 300-min endurance: window 3.41% CPU, private about 115 MiB; tray 0.007% CPU, about 57 MiB. Window memory is bimodal (see 7.1.0.3 note), so no improvement is claimed.
+- NOT VERIFIED: client Windows 10/11 acceptance of the released file; app CPU/RAM/GPU on a physical PC; GPU usage under real load; sensor change during a game; physical hardware; intro playback on a normal PC; ARM; 8/24-hour endurance.
+
+## 0-prev. Released 7.1.0.3 — 2026-12-11
 - Release [v7.1.0.3](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.0.3) = master/tag 33acdc4, published on the owner's instruction (automatic release once all checks passed). Asset is the certification-built installer, SHA256 `f09ff8f76340619db5b0c51ea38639c1c0f9932106bc4ad79af9cd7dfc272a1b`, unsigned; download re-verified.
 - Changes over 7.1.0.2: wrong password no longer freezes the password-manager dialog; Version History no longer calls the published build a candidate (closes the 7.1.0.2 known issue below).
 - PASS on 33acdc4: certification [48704383681](https://github.com/gs-applabs/GearWin/actions/runs/48704383681) (UI sweep 364 pages x2 servers 0 failures, reinstall 13/13 x2, boot-clone, startup, 300-min endurance normal+tray), installer-e2e 48704388892, recovery-vm 48704393794, development checks 48704399568, linux-distros 48704404546, product snapshots 48704409495, UMP01 48704413763, endurance 48704417828, security-scan 48704421845. Local desktop tests 2053/2053.
