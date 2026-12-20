@@ -91,17 +91,18 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // Το test assembly (βλ. TestIsolation.cs) δημιουργεί ένα App μόνο για να φορτώσει τα resources (Themes/Styles.xaml) - ΔΕΝ
-        // πρέπει να τρέξει η κανονική εκκίνηση (tray, ενημερώσεις, single-instance mutex). Πριν, με ήδη τρέχον GearWin το
-        // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
-        if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
-        // Read-only SMART worker: never initialize the tray, timers, update or maintenance services.
+        // Explicit worker mode takes precedence over an inherited test-host marker.
+        // Never initialize the tray, timers, update or maintenance services.
         if (e.Args.Contains(Services.SmartHealthWorker.Mode))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Shutdown(Services.SmartHealthWorker.Run(e.Args));
             return;
         }
+        // Το test assembly (βλ. TestIsolation.cs) δημιουργεί ένα App μόνο για να φορτώσει τα resources (Themes/Styles.xaml) - ΔΕΝ
+        // πρέπει να τρέξει η κανονική εκκίνηση (tray, ενημερώσεις, single-instance mutex). Πριν, με ήδη τρέχον GearWin το
+        // mutex έκανε το test App να κάνει Shutdown() και κάθε window test αποτύγχανε ("no HWND after Show()").
+        if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") { ShutdownMode = ShutdownMode.OnExplicitShutdown; return; }
         // Installer-only playback, before main application startup or services.
         var intro = Array.IndexOf(e.Args, "--installer-intro");
         if (intro >= 0)

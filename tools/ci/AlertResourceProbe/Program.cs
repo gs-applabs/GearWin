@@ -36,6 +36,22 @@ internal static class Program
             Sample("warmup", -1, 0);
             Thread.Sleep(1500);
             Sample("baseline", -1, 0);
+            // Exercise the real child startup with the inherited marker that
+            // previously stranded GearWin.exe in the WPF test-host path.
+            if (mode == "isolated-smart")
+            {
+                var old = Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST");
+                try
+                {
+                    Environment.SetEnvironmentVariable("GEARWIN_TEST_HOST", "1");
+                    var drive = DriveInfo.GetDrives().First(d => d.DriveType == DriveType.Fixed && d.IsReady);
+                    var code = worker!.Invoke(null, new object[] { args[2], drive.Name }) as int?;
+                    if (code is not (20 or 21 or 22))
+                        throw new InvalidOperationException("Inherited test-host marker blocked SMART worker.");
+                    Console.WriteLine("DIAGNOSTIC inherited-test-host worker exited with valid health code.");
+                }
+                finally { Environment.SetEnvironmentVariable("GEARWIN_TEST_HOST", old); }
+            }
             for (int i = 0; i < 18; i++)
             {
                 int known = 0;

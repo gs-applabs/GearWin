@@ -43,6 +43,9 @@ internal static class SmartHealthWorker
 
     internal static bool? Read(string drive)
     {
+        // Unit/UI tests use a shared in-process WPF host, not a real hardware scan.
+        // The separate CI probe explicitly exercises ObserveExitCode and real WMI.
+        if (Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST") == "1") return null;
         // Only launch the installed sibling apphost, never an executable supplied
         // by user input, an environment variable or a PATH search.
         var app = Path.Combine(AppContext.BaseDirectory, "GearWin.exe");

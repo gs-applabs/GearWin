@@ -25,6 +25,13 @@ public class SmartHealthWorkerTests
         Assert.Equal(expected, SmartHealthWorker.ParseDrive(new[] { SmartHealthWorker.Mode, value }));
 
     [Fact]
+    public void InProcessTestHostDoesNotLaunchHardwareWorkers()
+    {
+        Assert.Equal("1", System.Environment.GetEnvironmentVariable("GEARWIN_TEST_HOST"));
+        Assert.Null(SmartHealthWorker.Read("C:"));
+    }
+
+    [Fact]
     public void MixedModesAndMissingArgumentsAreRejected()
     {
         Assert.Null(SmartHealthWorker.ParseDrive(new[] { SmartHealthWorker.Mode }));
