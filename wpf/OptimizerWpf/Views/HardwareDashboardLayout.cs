@@ -137,7 +137,11 @@ internal sealed class HardwareDashboardLayout
         ReflowHardwareCards(_grid, _grid.ActualWidth, layout.Wide, layout.Order, layout.Hidden);
     }
 
-    private enum HardwareLayoutAction { Wide, Standard, Earlier, Later, Hide, Restore, Reset }
+    private enum HardwareLayoutAction { Wide, Standard, Earlier, Later, Hide, RestoreOne, Restore, Reset }
+
+    // Restore only the requested card; retain other hidden cards and the user's order.
+    internal static IReadOnlyList<string> RestoreHardwareCard(IEnumerable<string>? hidden, string key) =>
+        NormalizeHardwareHidden(hidden).Where(item => !string.Equals(item, key, StringComparison.Ordinal)).ToArray();
 
     private void ChangeHardwareLayout(string key, HardwareLayoutAction action)
     {
@@ -148,7 +152,8 @@ internal sealed class HardwareDashboardLayout
         var hidden = current.Hidden.ToList();
         var visible = order.Where(item => !hidden.Contains(item)).ToList();
         int index = visible.IndexOf(key);
-        if (action is not (HardwareLayoutAction.Reset or HardwareLayoutAction.Restore) && index < 0) return;
+        if (action is not (HardwareLayoutAction.Reset or HardwareLayoutAction.Restore or HardwareLayoutAction.RestoreOne) && index < 0) return;
+        if (action == HardwareLayoutAction.RestoreOne && !hidden.Contains(key)) return;
         switch (action)
         {
             case HardwareLayoutAction.Wide:
@@ -167,6 +172,9 @@ internal sealed class HardwareDashboardLayout
             case HardwareLayoutAction.Hide:
                 if (visible.Count <= 1) return;
                 hidden.Add(key);
+                break;
+            case HardwareLayoutAction.RestoreOne:
+                hidden = RestoreHardwareCard(hidden, key).ToList();
                 break;
             case HardwareLayoutAction.Restore:
                 hidden.Clear();
@@ -250,7 +258,7 @@ internal sealed class HardwareDashboardLayout
                 AddHardwareMenuItems(menu, key, SavedHardwareLayout(), includeReset: true);
             };
             card.ContextMenu = menu;
-            System.Windows.Automation.AutomationProperties.SetName(card, key.ToUpperInvariant());
+            System.Windows.Automation.AutomationProperties.SetName(card, HardwareCardTitle(key));
         }
     }
 
@@ -262,6 +270,16 @@ internal sealed class HardwareDashboardLayout
         {
             var submenu = new MenuItem { Header = HardwareCardTitle(key) };
             AddHardwareMenuItems(submenu, key, layout, includeReset: false);
+            menu.Items.Add(submenu);
+        }
+        // Hidden cards remain discoverable by name in the same layout menu.
+        // This is a separate action from resetting or restoring the full layout.
+        foreach (var key in layout.Order.Where(layout.Hidden.Contains))
+        {
+            var submenu = new MenuItem { Header = HardwareCardTitle(key) };
+            var restoreOne = new MenuItem { Header = LanguageService.T("Home_QuickRestore") };
+            restoreOne.Click += (_, _) => ChangeHardwareLayout(key, HardwareLayoutAction.RestoreOne);
+            submenu.Items.Add(restoreOne);
             menu.Items.Add(submenu);
         }
         menu.Items.Add(new Separator());

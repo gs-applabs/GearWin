@@ -127,6 +127,20 @@ public class VisualClosureTests
         Assert.False(restored.HardwareWideCards.ContainsKey("Windows Classic"));
     }
 
+    [Fact]
+    public void RestoringOneHiddenCardPreservesOtherHiddenCardsAndUserOrder()
+    {
+        var hidden = new[] { "cpu", "gpu", "ram" };
+        var restored = HardwareDashboardLayout.RestoreHardwareCard(hidden, "gpu");
+        Assert.Equal(new[] { "cpu", "ram" }, restored);
+        Assert.Equal(hidden, HardwareDashboardLayout.RestoreHardwareCard(hidden, "unknown"));
+        var plan = HomeView.PlanHardwareCards(2, new[] { "gpu" },
+            new[] { "disk", "gpu", "ram", "cpu" }, restored);
+        Assert.Equal(new[] { "disk", "gpu" }, plan.Select(x => x.Key));
+        Assert.Equal(2, plan[1].Span);
+        Assert.Equal(1, plan[1].Row);
+    }
+
     [Theory]
     [InlineData("HomeView.xaml", false)]
     [InlineData("PcManagerHomeView.xaml", true)]
