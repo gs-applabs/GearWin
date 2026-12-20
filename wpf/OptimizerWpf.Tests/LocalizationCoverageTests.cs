@@ -110,6 +110,17 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void DiskTrendAutomationLabelsAreLocalizedAndKeepUnits()
+        {
+            foreach (var (language, dictionary) in LanguageService.AllTranslations)
+            {
+                Assert.EndsWith(" · %", dictionary["Home_DiskTrendUsage"]);
+                Assert.EndsWith(" · °C", dictionary["Home_DiskTrendTemperature"]);
+            }
+            Assert.StartsWith("Δίσκος", LanguageService.AllTranslations["el"]["Home_DiskTrendUsage"]);
+        }
+
+        [Fact]
         public void PageFileUsageLabelsExistInEveryLanguage()
         {
             var keys = new[] { "Page_UsageCurrent", "Page_UsageAllocated", "Page_UsagePeak", "Page_UsageTemporary", "Page_UsageTitle" };
@@ -211,7 +222,7 @@ namespace OptimizerWpf.Tests
                 ["Services/RecoveryResultCatalog.cs"] = 4,
                 ["Services/GameInventoryExportCatalog.cs"] = 2,
                 ["Services/RecoveryInspectionCatalog.cs"] = 5,
-                ["Services/NativeDiagnosticCatalog.cs"] = 4,
+                ["Services/NativeDiagnosticCatalog.cs"] = 6,
             };
             var root = ViewsDir();
             var problems = new List<string>();
