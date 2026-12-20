@@ -104,6 +104,8 @@ namespace OptimizerWpf.Views
         // "ελεύθερο" ενώ η σάρωση του παλιού έτρεχε ακόμα: ο χρήστης "ξεκινούσε από την αρχή" και τα αποτελέσματα διπλασιάζονταν.
         internal static readonly ScanState AppScan = new();
         internal static readonly ScanState DriverScan = new();
+        internal static readonly ScanState CombinedScan = new();
+        private static System.Threading.CancellationTokenSource? s_combinedCts;
         private bool _driverWasBusy;
 
         // Δημόσια πρόσβαση μόνο-για-ανάγνωση στο ήδη υπάρχον cache (όχι νέο σκανάρισμα) - το
@@ -158,6 +160,8 @@ namespace OptimizerWpf.Views
                 DriverScan.Changed -= OnDriverScanChanged;
                 AppScan.Changed += OnAppScanChanged;
                 DriverScan.Changed += OnDriverScanChanged;
+                CombinedScan.Changed -= OnAppScanChanged;
+                CombinedScan.Changed += OnAppScanChanged;
                 if (ComboVendor.IsVisible) RebuildUnified();
                 ApplyAppScanUi();
                 ApplyDriverScanUi();
@@ -169,6 +173,7 @@ namespace OptimizerWpf.Views
                 _driverUpdates.CollectionChanged -= OnResultsChanged;
                 AppScan.Changed -= OnAppScanChanged;
                 DriverScan.Changed -= OnDriverScanChanged;
+                CombinedScan.Changed -= OnAppScanChanged;
                 s_rescanPending = false;
             };
             IsVisibleChanged += (_, e) => { if (e.NewValue is false && s_rescanPending) { s_rescanPending = false; ApplyGearUi(); } };
@@ -534,22 +539,22 @@ namespace OptimizerWpf.Views
         private void ApplyAppScanUi()
         {
             var busy = AppScan.Busy;
-            ProgressWinget.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            ProgressWinget.Visibility = busy || DriverScan.Busy || CombinedScan.Busy ? Visibility.Visible : Visibility.Collapsed;
             BtnScanWinget.SetScanning(busy && AppScan.Installing, AppScan.Installing && busy ? "Opt_InstallingCaps" : null);
             ApplyGearUi();
-            BtnUpgradeSelected.IsEnabled = !busy;
+            BtnUpgradeSelected.IsEnabled = !busy && !DriverScan.Busy && !CombinedScan.Busy;
             if (AppScan.Status != null) TxtWingetStatus.Text = AppScan.Status;
             var review = _updates.Count(r => r.Update.ReviewOnly);
             TxtUpdateReviewSummary.Text = review > 0 ? $"{review} · " + LanguageService.T("Mig_ResultUnconfirmed") : "";
             UpdateReviewSummaryPanel.Visibility = review > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (busy && AppScan.Installing && s_installCts != null) BtnCancelAppScan.Visibility = Visibility.Visible;
+            RefreshUnifiedCancellation();
         }
 
         // 6.9.3: το κουμπί με το γρανάζι δείχνει «σάρωση σε εξέλιξη» για κάθε σάρωση (εφαρμογές/Windows ή οδηγοί)
         private void ApplyGearUi()
         {
             RefreshRetryButton();
-            var scanning = DriverScan.Busy || (AppScan.Busy && !AppScan.Installing);
+            var scanning = CombinedScan.Busy || DriverScan.Busy || (AppScan.Busy && !AppScan.Installing);
             if (scanning) s_rescanPending = false;
             var st = DecideActionButtons(_updates.Count + _windowsUpdates.Count + _driverUpdates.Count, scanning, AppScan.Busy && AppScan.Installing, s_rescanPending);
             _gearTip ??= BtnScanDrivers.ToolTip;
@@ -559,6 +564,9 @@ namespace OptimizerWpf.Views
             BtnScanDrivers.IsEnabled = st.ScanEnabled;
             BtnScanWinget.Visibility = st.UpdateVisible ? Visibility.Visible : Visibility.Collapsed;
             BtnScanWinget.IsEnabled = st.UpdateEnabled;
+            BtnUpgradeSelected.IsEnabled = !scanning && !AppScan.Busy;
+            BtnCheckMsStore.IsEnabled = !scanning && !AppScan.Busy;
+            RefreshUnifiedCancellation();
         }
 
         // 6.9.6: ΕΝΑ κουμπί τη φορά - πριν/χωρίς αποτελέσματα μόνο «Σάρωση» (γρανάζι)· με λίστα αποτελεσμάτων μόνο «Ενημέρωση»· κατά τη σάρωση μόνο το
@@ -584,7 +592,8 @@ namespace OptimizerWpf.Views
             var busy = DriverScan.Busy;
             ApplyGearUi();
             BtnCancelDriverScan.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-            if (busy) BtnCancelAppScan.Visibility = Visibility.Visible; else if (!AppScan.Busy) BtnCancelAppScan.Visibility = Visibility.Collapsed;
+            ProgressWinget.Visibility = AppScan.Busy || busy || CombinedScan.Busy ? Visibility.Visible : Visibility.Collapsed;
+            RefreshUnifiedCancellation();
             if (DriverScan.Status is string driverStatus)
             {
                 TxtDriverStatus.Text = driverStatus;
@@ -606,7 +615,13 @@ namespace OptimizerWpf.Views
         // ολοκληρωθεί και χωρίς διπλότυπα (ίδια πηγή + ίδιο id), ώστε ούτε μια πολύ γρήγορη διπλή πάτηση ούτε δύο πηγές να τα δείξουν δύο φορές.
         private async void BtnScanWinget_Click(object sender, RoutedEventArgs e)
         {
-            if (!AppScan.TryBegin()) return;
+            if (CombinedScan.Busy || DriverScan.Busy) return;
+            await ScanAppsAsync(default);
+        }
+
+        private async Task ScanAppsAsync(System.Threading.CancellationToken batchToken)
+        {
+            if (batchToken.IsCancellationRequested || !AppScan.TryBegin()) return;
             SetBusy(true);
             AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanInProgress"));
 
@@ -615,8 +630,9 @@ namespace OptimizerWpf.Views
             // απενεργοποιημένα (το μόνο "δίχτυ ασφαλείας" ήταν το καθολικό DispatcherUnhandledException).
             try
             {
-                _scanCts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(8));   // συνολικό όριο χρόνου
-                BtnCancelAppScan.Visibility = Visibility.Visible;
+                _scanCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(batchToken);
+                _scanCts.CancelAfter(TimeSpan.FromMinutes(8));
+                RefreshUnifiedCancellation();
                 var evidence = await WingetService.ScanWithEvidenceAsync(_scanCts.Token, includeWindows: true, priority: CorePriority.User);
                 _scanCts.Token.ThrowIfCancellationRequested();
                 ReplaceUpdates(evidence.Rows);
@@ -666,23 +682,28 @@ namespace OptimizerWpf.Views
             finally
             {
                 _scanCts?.Dispose(); _scanCts = null;
-                BtnCancelAppScan.Visibility = Visibility.Collapsed;
                 SetBusy(false);
                 AppScan.End();
+                RefreshUnifiedCancellation();
             }
         }
 
         private static System.Threading.CancellationTokenSource? _scanCts;
         private static System.Threading.CancellationTokenSource? s_installCts;
+        private void RefreshUnifiedCancellation()
+        {
+            var owner = s_installCts ?? s_combinedCts ?? _scanCts ?? s_driverCts;
+            BtnCancelAppScan.Visibility = owner != null ? Visibility.Visible : Visibility.Collapsed;
+            BtnCancelAppScan.IsEnabled = owner != null && !owner.IsCancellationRequested;
+        }
+
         private void BtnCancelAppScan_Click(object sender, RoutedEventArgs e)
         {
-            if (s_installCts != null)
-            {
-                s_installCts.Cancel(); // stop before next item, not active servicing
-                BtnCancelAppScan.IsEnabled = false;
-                return;
-            }
-            _scanCts?.Cancel(); s_driverCts?.Cancel();
+            // Batch cancellation also prevents the next provider from starting.
+            // Installation cancellation stops before the next item, not active servicing.
+            if (s_installCts != null) s_installCts.Cancel();
+            else { s_combinedCts?.Cancel(); _scanCts?.Cancel(); s_driverCts?.Cancel(); }
+            RefreshUnifiedCancellation();
         }
 
         // 6.9.1: λίστα «αγνόησης» ενημερώσεων (πηγή|id) που ο χρήστης δεν θέλει να βλέπει.
@@ -779,7 +800,7 @@ namespace OptimizerWpf.Views
 
         private void BtnRetryUnfinished_Click(object sender, RoutedEventArgs e)
         {
-            if (AppScan.Busy || DriverScan.Busy) return;
+            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             if (UpdateSelection.Apply(s_unfinished, AllUpdateRows, _driverUpdates) > 0) BtnUpgradeSelected_Click(sender, e);
             RefreshRetryButton();
         }
@@ -795,7 +816,7 @@ namespace OptimizerWpf.Views
 
         private void BtnSelectSaved_Click(object sender, RoutedEventArgs e)
         {
-            if (AppScan.Busy || DriverScan.Busy) return;
+            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             var saved = AppSettingsService.Current.SavedUpdateSelection ?? new();
             if (saved.Count == 0) { StatusService.ReportKey("Opt_SelectionEmpty"); return; }
             StatusService.ReportFormat("Opt_SelectionApplied", UpdateSelection.Apply(saved, AllUpdateRows, _driverUpdates).ToString());
@@ -805,7 +826,7 @@ namespace OptimizerWpf.Views
         {
             // Use the ordinary cancellable in-app scan; do not silently open
             // the Store or initiate a separate bulk update.
-            if (AppScan.Busy || DriverScan.Busy) return;
+            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             BtnScanWinget_Click(sender, e);
         }
 
@@ -834,7 +855,7 @@ namespace OptimizerWpf.Views
         // ειλικρίνειας με τις υπόλοιπες "μόνο ό,τι πραγματικά επιβεβαιώθηκε" ενδείξεις της εφαρμογής.
         private async void BtnUpgradeSelected_Click(object sender, RoutedEventArgs e)
         {
-            if (AppScan.Busy || DriverScan.Busy) return;
+            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
@@ -1179,7 +1200,7 @@ namespace OptimizerWpf.Views
             return await work;
         }
 
-        private void BtnCancelDriverScan_Click(object sender, RoutedEventArgs e) => s_driverCts?.Cancel();
+        private void BtnCancelDriverScan_Click(object sender, RoutedEventArgs e) { s_combinedCts?.Cancel(); s_driverCts?.Cancel(); RefreshUnifiedCancellation(); }
 
         // 6.9.0: προσθήκη φακέλου με git repos στον έλεγχο ενημερώσεων (ο έλεγχος γίνεται στην επόμενη σάρωση).
         // Lists the commands for a project folder; nothing in the folder is run.
@@ -1218,23 +1239,35 @@ namespace OptimizerWpf.Views
         // 6.8.0: εφαρμογές (+Windows Update) και οδηγοί μαζί - οι δύο σαρώσεις είναι ανεξάρτητες και η καθεμία single-flight (ScanState).
         private async void BtnScanAll_Click(object sender, RoutedEventArgs e)
         {
-            if (PerformanceProfileService.Current.MaxParallelScans >= 2)
+            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            using var batch = new System.Threading.CancellationTokenSource();
+            s_combinedCts = batch;
+            if (!CombinedScan.TryBegin()) { s_combinedCts = null; return; }
+            try
             {
-                BtnScanWinget_Click(sender, e);
-                BtnScanDrivers_Click(sender, e);
-                return;
+                await CombinedUpdateScan.RunAsync(PerformanceProfileService.Current.MaxParallelScans >= 2,
+                    ScanAppsAsync, ScanDriversAsync, batch.Token);
             }
-            // 6.9.4: επίπεδο «Χαμηλή»: οι σαρώσεις τρέχουν η μία μετά την άλλη (λιγότερο φορτίο CPU/δίσκου)
-            BtnScanWinget_Click(sender, e);
-            await Task.Delay(300);
-            while (AppScan.Busy) await Task.Delay(300);
-            BtnScanDrivers_Click(sender, e);
+            catch (OperationCanceledException) when (batch.IsCancellationRequested) { }
+            finally
+            {
+                s_combinedCts = null;
+                CombinedScan.End();
+                RefreshUnifiedCancellation();
+            }
         }
 
         private async void BtnScanDrivers_Click(object sender, RoutedEventArgs e)
         {
-            if (!DriverScan.TryBegin()) return;
-            s_driverCts = new System.Threading.CancellationTokenSource();
+            if (CombinedScan.Busy || AppScan.Busy) return;
+            await ScanDriversAsync(default);
+        }
+
+        private async Task ScanDriversAsync(System.Threading.CancellationToken batchToken)
+        {
+            if (batchToken.IsCancellationRequested || !DriverScan.TryBegin()) return;
+            s_driverCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(batchToken);
+            RefreshUnifiedCancellation();
             var scope = StatusService.BeginKeyScope("Opt_CheckingVendorSources");
             s_driverScope = scope;
             var ticked = UpdateSelection.Ticked(_driverUpdates);
@@ -1549,7 +1582,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnInstallDriver_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: UnifiedDriverRow row } button || AppScan.Busy || DriverScan.Busy) return;
+            if (sender is not Button { Tag: UnifiedDriverRow row } button || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
 
             if (row.VendorDownloadUrl != null)
             {

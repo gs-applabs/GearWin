@@ -106,10 +106,12 @@ namespace OptimizerWpf.Tests
                         OptimizationView.AppScan.End(); Check("after update, results remain", false, true, null, true);
                         OptimizationView.DriverScan.TryBegin(); Check("rescanning with old results", true, false, false);
                         OptimizationView.DriverScan.End();
+                        OptimizationView.CombinedScan.TryBegin(); Check("between scan phases", true, false, false);
+                        OptimizationView.CombinedScan.End();
                         windows.Clear(); Check("empty results / error / cancel", true, false, true);
                     }
                     windows.Clear(); apps.Clear();
-                    OptimizationView.AppScan.Reset(); OptimizationView.DriverScan.Reset();
+                    OptimizationView.AppScan.Reset(); OptimizationView.DriverScan.Reset(); OptimizationView.CombinedScan.Reset();
                     LanguageService.SetLanguage(original);
                     w.Close();
                 }

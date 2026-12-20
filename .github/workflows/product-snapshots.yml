@@ -34,6 +34,8 @@ jobs:
           using System.Windows.Media.Imaging;
           using System.Windows.Threading;
           using Xunit;
+          using OptimizerWpf.Services;
+          using OptimizerWpf.Views;
           namespace OptimizerWpf.Tests;
           public class ProductCaptureTests
           {
@@ -58,6 +60,49 @@ jobs:
                   using var stream = File.Create(output);
                   png.Save(stream);
               }
+              static void SaveDeck(FrameworkElement deck, string output)
+              {
+                  deck.UpdateLayout();
+                  int w=(int)Math.Ceiling(deck.ActualWidth),h=(int)Math.Ceiling(deck.ActualHeight);
+                  if(w<190||h<190)throw new Exception("Circular update deck clipped.");
+                  var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+                  bitmap.Render(deck);
+                  var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                  using var stream=File.Create(output);png.Save(stream);
+              }
+              static T? Find<T>(DependencyObject root) where T:DependencyObject
+              {
+                  if(root is T match)return match;
+                  for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                  {
+                      var result=Find<T>(VisualTreeHelper.GetChild(root,i));
+                      if(result!=null)return result;
+                  }
+                  return null;
+              }
+              static void CaptureUpdater(MainWindow window,string output,int theme)
+              {
+                  window.SelectTab("Bloatware");Pump(600);
+                  var view=Find<OptimizerWpf.Views.OptimizationView>(window) ?? throw new Exception("Updater not mounted");
+                  var deck=(FrameworkElement)view.FindName("UpdateCommandDeck");
+                  var rows=(System.Collections.ObjectModel.ObservableCollection<WingetUpdateRow>)
+                      typeof(OptimizerWpf.Views.OptimizationView).GetField("_windowsUpdates",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                  var prior=System.Linq.Enumerable.ToArray(rows);
+                  void Shot(string state){Pump(250);window.UpdateLayout();SaveDeck(deck,Path.Combine(output,$"{theme}-updater-{state}.png"));}
+                  try
+                  {
+                      rows.Clear();Shot("ready");
+                      OptimizerWpf.Views.OptimizationView.AppScan.TryBegin();Shot("scan");
+                      var ctor=typeof(WingetUpdateRow).GetConstructors()[0];
+                      rows.Add((WingetUpdateRow)ctor.Invoke(new object[]{new WingetUpdate("CI fixture","Fixture.App","1.0","2.0","windowsupdate")}));
+                      OptimizerWpf.Views.OptimizationView.AppScan.End();Shot("update");
+                      OptimizerWpf.Views.OptimizationView.AppScan.TryBegin(installing:true);Shot("install");
+                  }
+                  finally
+                  {
+                      OptimizerWpf.Views.OptimizationView.AppScan.End();rows.Clear();foreach(var row in prior)rows.Add(row);
+                  }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -78,6 +123,7 @@ jobs:
                           foreach(var theme in new[]{0,1})
                           {
                               if(theme==1) ThemeManager.ToggleLightDark();
+                              CaptureUpdater(window,output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -125,6 +171,9 @@ jobs:
           $src = Join-Path $env:RUNNER_TEMP 'product-snapshots'
           $files = @(Get-ChildItem $src -Recurse -File -Filter '*.png')
           if ($files.Count -lt 24) { throw "Too few screenshots: $($files.Count)" }
+          foreach ($theme in @(0,1)) { foreach ($state in @('ready','scan','update','install')) {
+            if (!(Test-Path (Join-Path $src "$theme-updater-$state.png"))) { throw "Missing circular updater state: $theme/$state" }
+          } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {
             $image = [Drawing.Image]::FromFile($file.FullName)
