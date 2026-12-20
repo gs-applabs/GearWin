@@ -35,6 +35,10 @@ jobs:
       - shell: pwsh
         run: |
           ./tools/ci-test-dotnet.ps1 -ResultsDirectory "$env:RUNNER_TEMP/gearwin-test-results"
+      - name: Isolate periodic alert providers (diagnostic, not endurance certification)
+        if: github.ref_name == 'chatgpt/r41-current-source-closure'
+        shell: pwsh
+        run: ./tools/ci/measure-alert-resources.ps1 -Out "$env:RUNNER_TEMP/gearwin-test-results/alert-resources"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
