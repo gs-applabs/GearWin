@@ -31,13 +31,27 @@
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" Padding="8,6" Margin="0,0,0,6" x:Name="UpdateReviewSummaryPanel" Visibility="Collapsed">
                         <TextBlock x:Name="TxtUpdateReviewSummary" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                     </Border>
-                    <TextBlock x:Name="TxtWingetStatus" Text="{tr:Tr Opt_WingetPrompt}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtWingetStatus" AutomationProperties.LiveSetting="Polite" Text="{tr:Tr Opt_WingetPrompt}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,0,0,6"/>
                     <!-- ΝΕΟ (χρήστης ανέφερε: "δεν βλέπω progress bar"): ορατή μόνο όσο τρέχει σάρωση/
                          αναβάθμιση (IsIndeterminate - το winget CLI δεν εκθέτει πραγματικό ποσοστό
                          προόδου ανά αρχείο, μόνο τελικό exit code, οπότε ένα καθορισμένο 0-100% θα ήταν
                          ψεύτικο· η ασαφής/κυλιόμενη ("indeterminate") μπάρα δείχνει τίμια "σε εξέλιξη"
                          χωρίς να προσποιείται ακρίβεια που δεν υπάρχει). -->
                     <ProgressBar AutomationProperties.Name="{tr:Tr Opt_UpgradeSelected}" SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="ProgressWinget" Height="6" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,10"/>
+
+                    <!-- Signature circular command deck: one centred action above the results. -->
+                    <Border x:Name="UpdateCommandDeck" Style="{StaticResource GearWinInsetPanelStyle}" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid HorizontalAlignment="Center" Margin="0,2,0,6">
+                                <views:DriverScanButton x:Name="BtnScanDrivers" HorizontalAlignment="Center" Click="BtnScanAll_Click"/>
+                                <views:AppUpdateScanButton x:Name="BtnScanWinget" IdleInstallMode="True" Visibility="Collapsed" HorizontalAlignment="Center" Click="BtnUpgradeSelected_Click"/>
+                            </Grid>
+                            <TextBlock x:Name="TxtUnifiedDriverStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" TextAlignment="Center"
+                                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,6"/>
+                            <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6"
+                                    HorizontalAlignment="Center" Margin="0,0,0,2" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- 6.9.3: Διαχειριστής ενημερώσεων - φίλτρα και κουμπιά ενέργειας στην ίδια γραμμή/ύψος -->
                     <Grid Margin="0,0,0,8">
@@ -160,12 +174,6 @@
                         </Grid>
                     </Border>
 
-                    <!-- 6.9.3: κουμπί σάρωσης με γρανάζι (σαρώνει εφαρμογές, Windows και οδηγούς)· όταν υπάρχουν αποτελέσματα εμφανίζεται δίπλα του το κουμπί «Ενημέρωση» (βέλος προς τα κάτω + παύλα) -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,6">
-                        <views:DriverScanButton x:Name="BtnScanDrivers" HorizontalAlignment="Center" Margin="0,0,16,0" Click="BtnScanAll_Click"/>
-                        <views:AppUpdateScanButton x:Name="BtnScanWinget" IdleInstallMode="True" Visibility="Collapsed" HorizontalAlignment="Center" Click="BtnUpgradeSelected_Click"/>
-                    </StackPanel>
-                    <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnCancelAppScan" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" HorizontalAlignment="Center" Margin="0,0,0,6" Visibility="Collapsed" Click="BtnCancelAppScan_Click"/>
                     <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,6">
                         <Button views:HeaderGlyphIcon.ActionKind="Refresh" x:Name="BtnRetryUnfinished" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0" Visibility="Collapsed" Click="BtnRetryUnfinished_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Save" x:Name="BtnSaveSelection" Content="{tr:Tr Opt_SaveSelection}" Style="{StaticResource FlatButtonStyle}" Padding="16,6" Margin="0,0,8,0" Click="BtnSaveSelection_Click"/>

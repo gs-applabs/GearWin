@@ -86,6 +86,12 @@ namespace OptimizerWpf.Tests
                                 return;
                             }
                             var sv = gear.Visibility == Visibility.Visible; var uv = update.Visibility == Visibility.Visible;
+                            var active = sv ? gear : update;
+                            if (active.FindName("CircularAction") is not System.Windows.Controls.Button native ||
+                                native.Width != 190 || native.Height != 190 || !native.Focusable ||
+                                native.IsEnabled != Enabled(active) ||
+                                string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(native)))
+                                problems.Add($"{lang}/{state}: circular native command/automation invalid.");
                             if (sv != scanVisible || uv != updateVisible) problems.Add($"{lang}/{state}: scan visible={sv} (want {scanVisible}), update visible={uv} (want {updateVisible})");
                             if (scanEnabled.HasValue && Enabled(gear) != scanEnabled.Value) problems.Add($"{lang}/{state}: scan enabled={Enabled(gear)} (want {scanEnabled})");
                             if (updateEnabled.HasValue && Enabled(update) != updateEnabled.Value) problems.Add($"{lang}/{state}: update enabled={Enabled(update)} (want {updateEnabled})");

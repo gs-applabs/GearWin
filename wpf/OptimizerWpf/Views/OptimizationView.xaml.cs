@@ -554,7 +554,7 @@ namespace OptimizerWpf.Views
             var st = DecideActionButtons(_updates.Count + _windowsUpdates.Count + _driverUpdates.Count, scanning, AppScan.Busy && AppScan.Installing, s_rescanPending);
             _gearTip ??= BtnScanDrivers.ToolTip;
             BtnScanDrivers.ToolTip = s_rescanPending && !scanning ? LanguageService.T("Opt_Rescan") : _gearTip;
-            BtnScanDrivers.SetScanning(scanning);
+            BtnScanDrivers.SetScanning(scanning, s_rescanPending);
             BtnScanDrivers.Visibility = st.ScanVisible ? Visibility.Visible : Visibility.Collapsed;
             BtnScanDrivers.IsEnabled = st.ScanEnabled;
             BtnScanWinget.Visibility = st.UpdateVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -585,7 +585,12 @@ namespace OptimizerWpf.Views
             ApplyGearUi();
             BtnCancelDriverScan.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             if (busy) BtnCancelAppScan.Visibility = Visibility.Visible; else if (!AppScan.Busy) BtnCancelAppScan.Visibility = Visibility.Collapsed;
-            if (DriverScan.Status != null) TxtDriverStatus.Text = DriverScan.Status;
+            if (DriverScan.Status is string driverStatus)
+            {
+                TxtDriverStatus.Text = driverStatus;
+                TxtUnifiedDriverStatus.Text = LanguageService.T("Opt_FilterDrivers") + ": " + driverStatus;
+                TxtUnifiedDriverStatus.Visibility = Visibility.Visible;
+            }
             BorderDriverResults.Visibility = Visibility.Collapsed;
             // Όταν τελειώνει μια σάρωση που ξεκίνησε από ΑΛΛΟ (πλέον κλειστό) View, οι έξτρα κάρτες κατασκευαστή πρέπει να εμφανιστούν εδώ.
             if (_driverWasBusy && !busy && s_vendorCache != null && ComboVendor.IsVisible)

@@ -12,16 +12,29 @@
          (SetScanning(true)) εμφανίζεται περιστρεφόμενο τόξο προόδου γύρω-γύρω και το γρανάζι
          "ζωντανεύει" (πλήρης αδιαφάνεια + περιστροφή) - στην αδράνεια είναι στατικό/διακριτικό, ίδια
          λογική με το πρωτότυπο Draw-SimpleGear στάσιμη έκδοση. -->
-    <Grid x:Name="Root" Width="190" Height="190" Cursor="Hand" Background="Transparent" MouseLeftButtonUp="Root_MouseLeftButtonUp">
-        <Ellipse Width="190" Height="190" Stroke="#6690CAFF" StrokeThickness="1.5"/>
+    <Button x:Name="CircularAction" Width="190" Height="190" Padding="0" BorderThickness="0" Background="Transparent" Cursor="Hand"
+            Style="{x:Null}" FocusVisualStyle="{x:Null}" AutomationProperties.AutomationId="updates.scan.circular"
+            AutomationProperties.Name="{Binding Text, ElementName=TxtCaption}" Click="CircularAction_Click">
+        <Button.Template>
+            <ControlTemplate TargetType="Button"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></ControlTemplate>
+        </Button.Template>
+    <Grid x:Name="Root" Width="190" Height="190" Background="Transparent">
+        <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
         <Ellipse Width="174" Height="174">
             <Ellipse.Fill>
                 <RadialGradientBrush GradientOrigin="0.3,0.3" Center="0.5,0.5" RadiusX="0.9" RadiusY="0.9">
-                    <GradientStop Color="#FF6EC6FF" Offset="0"/>
-                    <GradientStop Color="#FF2196F3" Offset="0.55"/>
-                    <GradientStop Color="#FF0D2E6B" Offset="1"/>
+                    <GradientStop Color="#FF297DC5" Offset="0"/>
+                    <GradientStop Color="#FF195D9F" Offset="0.55"/>
+                    <GradientStop Color="#FF102D60" Offset="1"/>
                 </RadialGradientBrush>
             </Ellipse.Fill>
+        </Ellipse>
+        <Ellipse Width="166" Height="166" Stroke="#40FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+        <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
+            <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.65"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+            </Style.Triggers></Style></Ellipse.Style>
         </Ellipse>
         <Path x:Name="ProgressArc" Data="M 95,10 A 85,85 0 0 1 180,95" Stroke="#FFBEE6FF" StrokeThickness="5"
               StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
@@ -33,6 +46,7 @@
              κύκλου (ΟΧΙ όλα στριμωγμένα στο ίδιο κέντρο) - το γρανάζι τοποθετείται ψηλότερα (κοντά στο
              πάνω μισό) και το κείμενο χαμηλότερα (κοντά στο κάτω περιθώριο), ανεξάρτητα μεταξύ τους. -->
         <views:ThreeGearIcon x:Name="Gear" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-28,0,0" Opacity="0.55" IsHitTestVisible="False"/>
-        <TextBlock Text="{tr:Tr Opt_ScanCaps}" FontWeight="Bold" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" IsHitTestVisible="False"/>
+        <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" MaxWidth="140" TextAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
     </Grid>
+    </Button>
 </UserControl>

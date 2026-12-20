@@ -14,18 +14,21 @@ namespace OptimizerWpf.Views
         public AppUpdateScanButton()
         {
             InitializeComponent();
+            IsEnabledChanged += (_, _) => { Root.Opacity = IsEnabled ? 1.0 : 0.82; CircularAction.Cursor = IsEnabled ? Cursors.Hand : Cursors.Arrow; };
+            Unloaded += (_, _) => StopMotion();
         }
 
-        private bool _isEnabled = true;
+        // Retain the public API, backed by WPF's real enabled state.
         public new bool IsEnabled
         {
-            get => _isEnabled;
-            set { _isEnabled = value; Root.Cursor = value ? Cursors.Hand : Cursors.Arrow; Root.Opacity = value ? 1.0 : 0.6; }
+            get => base.IsEnabled;
+            set { base.IsEnabled = value; }
         }
 
-        private void Root_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void CircularAction_Click(object sender, RoutedEventArgs e)
         {
-            if (_isEnabled) Click?.Invoke(this, new RoutedEventArgs());
+            e.Handled = true;
+            if (IsEnabled) Click?.Invoke(this, new RoutedEventArgs());
         }
 
         // captionKey: κλειδί μετάφρασης για το κείμενο κάτω από το εικονίδιο κατά τη λειτουργία (π.χ.
@@ -53,7 +56,9 @@ namespace OptimizerWpf.Views
                 TxtCaption.Text = Services.LanguageService.T("Opt_ScanCaps");
                 TxtCaption.FontSize = 17;
             }
-            if (scanning)
+            System.Windows.Automation.AutomationProperties.SetName(CircularAction, TxtCaption.Text);
+            CircularAction.ToolTip = TxtCaption.Text;
+            if (scanning && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
             {
                 var arcAnim = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.4))) { RepeatBehavior = RepeatBehavior.Forever };
                 ArcRotate.BeginAnimation(RotateTransform.AngleProperty, arcAnim);
@@ -69,10 +74,14 @@ namespace OptimizerWpf.Views
             }
             else
             {
-                ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
-                IconBob.BeginAnimation(TranslateTransform.YProperty, null);
-                InstallBob.BeginAnimation(TranslateTransform.YProperty, null);
+                StopMotion();
             }
+        }
+        private void StopMotion()
+        {
+            ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            IconBob.BeginAnimation(TranslateTransform.YProperty, null);
+            InstallBob.BeginAnimation(TranslateTransform.YProperty, null);
         }
     }
 }

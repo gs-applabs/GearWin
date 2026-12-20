@@ -14,26 +14,34 @@ namespace OptimizerWpf.Views
         public DriverScanButton()
         {
             InitializeComponent();
+            IsEnabledChanged += (_, _) => { Root.Opacity = IsEnabled ? 1.0 : 0.82; CircularAction.Cursor = IsEnabled ? Cursors.Hand : Cursors.Arrow; };
+            Unloaded += (_, _) => StopMotion();
             Gear.Loaded += (_, _) => Gear.StopSpin();
         }
 
-        private bool _isEnabled = true;
+        // Retain the public API, backed by WPF's real enabled state.
         public new bool IsEnabled
         {
-            get => _isEnabled;
-            set { _isEnabled = value; Root.Cursor = value ? Cursors.Hand : Cursors.Arrow; Root.Opacity = value ? 1.0 : 0.6; }
+            get => base.IsEnabled;
+            set { base.IsEnabled = value; }
         }
 
-        private void Root_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void CircularAction_Click(object sender, RoutedEventArgs e)
         {
-            if (_isEnabled) Click?.Invoke(this, new RoutedEventArgs());
+            e.Handled = true;
+            if (IsEnabled) Click?.Invoke(this, new RoutedEventArgs());
         }
 
-        public void SetScanning(bool scanning)
+        public void SetScanning(bool scanning, bool rescan = false)
         {
+            var caption = scanning ? Services.LanguageService.T("Opt_ScanInProgress") : Services.LanguageService.T(rescan ? "Opt_Rescan" : "Opt_ScanCaps");
+            TxtCaption.Text = scanning ? Services.LanguageService.T("Opt_ScanCaps") : caption;
+            TxtCaption.FontSize = rescan ? 13 : 17;
+            System.Windows.Automation.AutomationProperties.SetName(CircularAction, caption);
+            CircularAction.ToolTip = caption;
             ProgressArc.Visibility = scanning ? Visibility.Visible : Visibility.Collapsed;
             Gear.Opacity = scanning ? 1.0 : 0.55;
-            if (scanning)
+            if (scanning && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
             {
                 Gear.StartSpin();
                 var anim = new DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(1.4))) { RepeatBehavior = RepeatBehavior.Forever };
@@ -41,9 +49,13 @@ namespace OptimizerWpf.Views
             }
             else
             {
-                Gear.StopSpin();
-                ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                StopMotion();
             }
+        }
+        private void StopMotion()
+        {
+            Gear.StopSpin();
+            ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
         }
     }
 }
