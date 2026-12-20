@@ -105,6 +105,9 @@ namespace OptimizerWpf.Views
         internal static readonly ScanState AppScan = new();
         internal static readonly ScanState DriverScan = new();
         internal static readonly ScanState CombinedScan = new();
+        internal static readonly ScanState SdioState = new();
+        private static string? s_sdioPath, s_sdioLogDir;
+        private static bool s_sdioDiscoveryComplete;
         private static System.Threading.CancellationTokenSource? s_combinedCts;
         private bool _driverWasBusy;
 
@@ -162,6 +165,8 @@ namespace OptimizerWpf.Views
                 DriverScan.Changed += OnDriverScanChanged;
                 CombinedScan.Changed -= OnAppScanChanged;
                 CombinedScan.Changed += OnAppScanChanged;
+                SdioState.Changed -= OnAppScanChanged;
+                SdioState.Changed += OnAppScanChanged;
                 if (ComboVendor.IsVisible) RebuildUnified();
                 ApplyAppScanUi();
                 ApplyDriverScanUi();
@@ -174,6 +179,7 @@ namespace OptimizerWpf.Views
                 AppScan.Changed -= OnAppScanChanged;
                 DriverScan.Changed -= OnDriverScanChanged;
                 CombinedScan.Changed -= OnAppScanChanged;
+                SdioState.Changed -= OnAppScanChanged;
                 s_rescanPending = false;
             };
             IsVisibleChanged += (_, e) => { if (e.NewValue is false && s_rescanPending) { s_rescanPending = false; ApplyGearUi(); } };
@@ -542,7 +548,7 @@ namespace OptimizerWpf.Views
             ProgressWinget.Visibility = busy || DriverScan.Busy || CombinedScan.Busy ? Visibility.Visible : Visibility.Collapsed;
             BtnScanWinget.SetScanning(busy && AppScan.Installing, AppScan.Installing && busy ? "Opt_InstallingCaps" : null);
             ApplyGearUi();
-            BtnUpgradeSelected.IsEnabled = !busy && !DriverScan.Busy && !CombinedScan.Busy;
+            BtnUpgradeSelected.IsEnabled = !busy && !DriverScan.Busy && !CombinedScan.Busy && !SdioState.Busy;
             if (AppScan.Status != null) TxtWingetStatus.Text = AppScan.Status;
             var review = _updates.Count(r => r.Update.ReviewOnly);
             TxtUpdateReviewSummary.Text = review > 0 ? $"{review} · " + LanguageService.T("Mig_ResultUnconfirmed") : "";
@@ -561,11 +567,12 @@ namespace OptimizerWpf.Views
             BtnScanDrivers.ToolTip = s_rescanPending && !scanning ? LanguageService.T("Opt_Rescan") : _gearTip;
             BtnScanDrivers.SetScanning(scanning, s_rescanPending);
             BtnScanDrivers.Visibility = st.ScanVisible ? Visibility.Visible : Visibility.Collapsed;
-            BtnScanDrivers.IsEnabled = st.ScanEnabled;
+            BtnScanDrivers.IsEnabled = st.ScanEnabled && !SdioState.Busy;
             BtnScanWinget.Visibility = st.UpdateVisible ? Visibility.Visible : Visibility.Collapsed;
-            BtnScanWinget.IsEnabled = st.UpdateEnabled;
-            BtnUpgradeSelected.IsEnabled = !scanning && !AppScan.Busy;
-            BtnCheckMsStore.IsEnabled = !scanning && !AppScan.Busy;
+            BtnScanWinget.IsEnabled = st.UpdateEnabled && !SdioState.Busy;
+            BtnUpgradeSelected.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy;
+            BtnCheckMsStore.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy;
+            RefreshSdioUi();
             RefreshUnifiedCancellation();
         }
 
@@ -615,7 +622,7 @@ namespace OptimizerWpf.Views
         // ολοκληρωθεί και χωρίς διπλότυπα (ίδια πηγή + ίδιο id), ώστε ούτε μια πολύ γρήγορη διπλή πάτηση ούτε δύο πηγές να τα δείξουν δύο φορές.
         private async void BtnScanWinget_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || DriverScan.Busy) return;
             await ScanAppsAsync(default);
         }
 
@@ -800,7 +807,7 @@ namespace OptimizerWpf.Views
 
         private void BtnRetryUnfinished_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             if (UpdateSelection.Apply(s_unfinished, AllUpdateRows, _driverUpdates) > 0) BtnUpgradeSelected_Click(sender, e);
             RefreshRetryButton();
         }
@@ -816,7 +823,7 @@ namespace OptimizerWpf.Views
 
         private void BtnSelectSaved_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             var saved = AppSettingsService.Current.SavedUpdateSelection ?? new();
             if (saved.Count == 0) { StatusService.ReportKey("Opt_SelectionEmpty"); return; }
             StatusService.ReportFormat("Opt_SelectionApplied", UpdateSelection.Apply(saved, AllUpdateRows, _driverUpdates).ToString());
@@ -826,7 +833,7 @@ namespace OptimizerWpf.Views
         {
             // Use the ordinary cancellable in-app scan; do not silently open
             // the Store or initiate a separate bulk update.
-            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             BtnScanWinget_Click(sender, e);
         }
 
@@ -855,7 +862,7 @@ namespace OptimizerWpf.Views
         // ειλικρίνειας με τις υπόλοιπες "μόνο ό,τι πραγματικά επιβεβαιώθηκε" ενδείξεις της εφαρμογής.
         private async void BtnUpgradeSelected_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
@@ -1239,7 +1246,7 @@ namespace OptimizerWpf.Views
         // 6.8.0: εφαρμογές (+Windows Update) και οδηγοί μαζί - οι δύο σαρώσεις είναι ανεξάρτητες και η καθεμία single-flight (ScanState).
         private async void BtnScanAll_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             using var batch = new System.Threading.CancellationTokenSource();
             s_combinedCts = batch;
             if (!CombinedScan.TryBegin()) { s_combinedCts = null; return; }
@@ -1259,7 +1266,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnScanDrivers_Click(object sender, RoutedEventArgs e)
         {
-            if (CombinedScan.Busy || AppScan.Busy) return;
+            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy) return;
             await ScanDriversAsync(default);
         }
 
@@ -1394,15 +1401,7 @@ namespace OptimizerWpf.Views
                         VendorDownloadUrl = "dcu-ui.exe",
                         Vendor = "Dell",
                     });
-            if (vendor.Sdio is { Installed: true, HasDriverPacks: true, ReportPath: not null } sdioScan)
-                _driverUpdates.Add(new UnifiedDriverRow
-                {
-                    Title = LanguageService.T("Opt_SdioRowTitle"),
-                    SourceBadge = "SDIO",
-                    SubText = LanguageService.T("Opt_SdioPacksFound"),
-                    ActionLabel = LanguageService.T("Opt_OpenSdioReport"),
-                    VendorDownloadUrl = sdioScan.ReportPath,
-                });
+            // Pack presence is not an individual verified update.
 
             var parts = new List<StatusService.Part>();
             void Literal(string text) => parts.Add(StatusService.Part.Literal(text));
@@ -1447,37 +1446,8 @@ namespace OptimizerWpf.Views
                 PanelVendorExtraButtons.Children.Add(btnDell);
             }
 
-            if (vendor.Sdio is { } sdio)
-            {
-                if (sdio.Installed && sdio.HasDriverPacks && sdio.ReportPath != null)
-                {
-                    lines.Add(LanguageService.T("Opt_SdioPacksFound"));
-                    var btnSdio = new Button { Content = LanguageService.T("Opt_OpenSdioReport"), Style = (Style)FindResource("FlatButtonStyle"), Margin = new Thickness(0, 0, 10, 0) };
-                    var path = sdio.ReportPath;
-                    btnSdio.Click += (_, __) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OptimizerWpf.Services.SystemExecutables.Explorer, $"\"{path}\"") { UseShellExecute = true }); } catch { } };
-                    PanelVendorExtraButtons.Children.Add(btnSdio);
-                }
-                if (sdio.Installed)
-                {
-                    // 6.9.1: μετά την εγκατάσταση του SDI - ρητά κουμπιά «Λήψη» (ευρετήρια/ενημερώσεις packs) και «Ενσωμάτωση» (εγκατάσταση, με επιβεβαίωση + σημείο επαναφοράς)
-                    var btnDl = new Button { Content = LanguageService.T("Opt_SdioDownloadBtn"), Style = (Style)FindResource("FlatButtonStyle"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 10, 0) };
-                    btnDl.Click += async (_, __) => await RunSdioAsync(SdioAction.Download, btnDl);
-                    var btnInt = new Button { Content = LanguageService.T("Opt_SdioIntegrateBtn"), Style = (Style)FindResource("AccentButtonStyle"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 10, 0) };
-                    btnInt.Click += async (_, __) =>
-                    {
-                        if (ThemedMessageBox.Show(LanguageService.T("Opt_SdioIntegrateConfirm"), LanguageService.T("Opt_SdioIntegrateBtn"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                        var guard = await RestoreGuardService.EnsureRecentAsync();
-                        if (guard == RestoreGuardResult.Failed && ThemedMessageBox.Show(LanguageService.T("Guard_PointFailedContinue"), LanguageService.T("Opt_SdioIntegrateBtn"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                        await RunSdioAsync(SdioAction.Integrate, btnInt);
-                    };
-                    PanelVendorExtraButtons.Children.Add(btnDl);
-                    PanelVendorExtraButtons.Children.Add(btnInt);
-                }
-                else if (!sdio.Installed)
-                {
-                    lines.Add(LanguageService.T("Opt_SdioNotInstalled"));
-                }
-            }
+            if (vendor.Sdio is { ReportPath: not null } sdio) s_sdioLogDir = sdio.ReportPath;
+            RefreshSdioUi();
 
             if (vendor.Oem is { } oem)
             {
@@ -1499,26 +1469,78 @@ namespace OptimizerWpf.Views
             TxtVendorExtra.Text = string.Join(" ", lines);
         }
 
-        private async System.Threading.Tasks.Task RunSdioAsync(SdioAction action, Button button)
+        private static bool UpdateWorkBusy => AppScan.Busy || DriverScan.Busy || CombinedScan.Busy || SdioState.Busy;
+
+        private void RefreshSdioUi()
         {
-            button.IsEnabled = false;
-            using var activity = StatusService.BeginKeyScope(action == SdioAction.Download ? "Opt_SdioDownloadBtn" : "Opt_SdioIntegrateBtn");
+            if (BtnSdioRefresh == null) return;
+            var busy = UpdateWorkBusy;
+            var installed = s_sdioPath != null;
+            BtnInstallSdi.Visibility = s_sdioDiscoveryComplete && !installed ? Visibility.Visible : Visibility.Collapsed;
+            BtnInstallSdi.IsEnabled = !busy;
+            BtnSdioDownload.IsEnabled = BtnSdioReview.IsEnabled = BtnSdioIntegrate.IsEnabled = installed && !busy;
+            BtnSdioRefresh.IsEnabled = !busy;
+            BtnSdioLogs.IsEnabled = !SdioState.Busy && s_sdioLogDir != null;
+            SdioProgress.Visibility = SdioState.Busy ? Visibility.Visible : Visibility.Collapsed;
+            SdioProgress.IsIndeterminate = SdioState.Busy;
+            TxtSdioStatus.Text = SdioState.Status ?? (installed ? s_sdioPath! :
+                LanguageService.T(s_sdioDiscoveryComplete ? "Opt_SdioNotInstalled" : "Opt_Unknown"));
+        }
+
+        private async void BtnSdioRefresh_Click(object sender, RoutedEventArgs e)
+        {
+            if (UpdateWorkBusy) return;
+            SdioState.SetStatus(null);
+            await DiscoverSdioAsync();
+        }
+
+        private void BtnSdioLogs_Click(object sender, RoutedEventArgs e)
+        {
             try
             {
-                var (started, exit, logDir) = await SdioService.RunAsync(action);
-                if (exit == WingetService.NotApprovedExit)
+                if (s_sdioLogDir != null && System.IO.Directory.Exists(s_sdioLogDir))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemExecutables.Explorer) {
+                        UseShellExecute = false, ArgumentList = { s_sdioLogDir } });
+            }
+            catch (Exception ex) { SdioState.SetStatusParts(UserError.StatusParts(ex)); }
+        }
+
+        private async void BtnSdioDownload_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Download);
+        private async void BtnSdioReview_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Review);
+        private async void BtnSdioIntegrate_Click(object sender, RoutedEventArgs e) => await RunSdioAsync(SdioAction.Integrate);
+
+        private async Task RunSdioAsync(SdioAction action)
+        {
+            if (UpdateWorkBusy || s_sdioPath == null) return;
+            var key = action == SdioAction.Download ? "Opt_SdioDownloadBtn" :
+                action == SdioAction.Review ? "Opt_ScanCaps" : "Opt_SdioIntegrateBtn";
+            if (action == SdioAction.Integrate &&
+                ThemedMessageBox.Show(LanguageService.T("Opt_SdioIntegrateConfirm"), LanguageService.T(key), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (UpdateWorkBusy || !SdioState.TryBegin(action == SdioAction.Integrate)) return;
+            SdioState.SetStatusParts(StatusService.Part.Key(key));
+            using var activity = StatusService.BeginKeyScope(key);
+            try
+            {
+                if (action == SdioAction.Integrate && !await PrepareDriverBackupAsync())
                 {
-                    activity.EndKey("Tool_NotApproved");
-                    ThemedMessageBox.Show(LanguageService.T("Tool_NotApproved"), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    SdioState.SetStatusParts(StatusService.Part.Key("Opt_BackupFailedOrCancelled"));
+                    activity.EndKey("Opt_BackupFailedOrCancelled");
                     return;
                 }
+                var (started, exit, logDir) = await SdioService.RunAsync(action);
+                if (started && System.IO.Directory.Exists(logDir)) s_sdioLogDir = logDir;
+                if (exit == WingetService.NotApprovedExit)
+                {
+                    SdioState.SetStatusParts(StatusService.Part.Key("Tool_NotApproved")); activity.EndKey("Tool_NotApproved"); return;
+                }
                 var ok = started && exit == 0;
-                activity.EndFormat(ok ? "Opt_SdioRunDone" : "Opt_SdioRunFailed", ok ? logDir : exit.ToString());
-                ThemedMessageBox.Show(ok ? string.Format(LanguageService.T("Opt_SdioRunDone"), logDir) : string.Format(LanguageService.T("Opt_SdioRunFailed"), exit) + "\n" + logDir,
-                    LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                var parts = ok ? new[] { StatusService.Part.Key("Mig_ResultUnconfirmed"), StatusService.Part.Literal(" · "), StatusService.Part.Format("Opt_SdioRunDone", logDir) }
+                    : new[] { StatusService.Part.Format("Opt_SdioRunFailed", exit.ToString()) };
+                SdioState.SetStatusParts(parts); activity.EndParts(parts);
+                if (action == SdioAction.Integrate && started) { s_rescanPending = true; UpdatesHubService.ReportDriverScan(null); }
             }
-            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioDownloadBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
-            finally { button.IsEnabled = true; }
+            catch (Exception ex) { var parts = UserError.StatusParts(ex); activity.EndParts(parts); SdioState.SetStatusParts(parts); }
+            finally { SdioState.End(); }
         }
 
         private void BtnDriverHistory_Click(object sender, RoutedEventArgs e)
@@ -1534,33 +1556,28 @@ namespace OptimizerWpf.Views
         {
             try
             {
-                var path = await SdioService.FindSdioAsync();
-                if (IsLoaded && ComboVendor.IsVisible)
-                    BtnInstallSdi.Visibility = path == null ? Visibility.Visible : Visibility.Collapsed;
+                s_sdioPath = await SdioService.FindSdioAsync();
+                s_sdioDiscoveryComplete = true;
+                if (IsLoaded && ComboVendor.IsVisible) RefreshSdioUi();
             }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("SDIO discovery: " + ex.GetType().Name); }
         }
 
         private async void BtnInstallSdi_Click(object sender, RoutedEventArgs e)
         {
-            var btn = (Button)sender;
+            if (UpdateWorkBusy || s_sdioPath != null) return;
             if (ThemedMessageBox.Show(LanguageService.T("Opt_SdioInstallConfirm"), LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            btn.IsEnabled = false;
+            if (UpdateWorkBusy || !SdioState.TryBegin(installing: true)) return;
+            SdioState.SetStatusParts(StatusService.Part.Key("Opt_SdioInstallBtn"));
             try
             {
-                var ok = false;
-                string? reason = null;
-                await StatusService.RunOwnedAsync("Core_SoftwareChange", async () =>
-                {
-                    (ok, reason) = await WingetService.InstallSdioAsync();
-                    return ok;
-                });
-                ThemedMessageBox.Show(ok ? LanguageService.T("Opt_SdioInstalledOk") : LanguageService.T("Opt_SdioInstallFailed") + (reason == null ? "" : "\n" + reason),
-                    LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                BtnInstallSdi.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+                var (ok, reason) = await WingetService.InstallSdioAsync();
+                await DiscoverSdioAsync();
+                SdioState.SetStatusParts(StatusService.Part.Key(ok && s_sdioPath != null ? "Opt_SdioInstalledOk" : "Opt_SdioInstallFailed"),
+                    StatusService.Part.Literal(reason == null ? "" : " · " + reason));
             }
-            catch (Exception ex) { ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_SdioInstallBtn"), MessageBoxButton.OK, MessageBoxImage.Warning); }
-            finally { btn.IsEnabled = true; }
+            catch (Exception ex) { SdioState.SetStatusParts(UserError.StatusParts(ex)); }
+            finally { SdioState.End(); }
         }
 
         private async Task<bool> PrepareDriverBackupAsync()
@@ -1582,7 +1599,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnInstallDriver_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: UnifiedDriverRow row } button || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (sender is not Button { Tag: UnifiedDriverRow row } button || SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
 
             if (row.VendorDownloadUrl != null)
             {

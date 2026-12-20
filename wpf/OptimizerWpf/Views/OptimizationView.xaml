@@ -72,10 +72,24 @@
                         <CheckBox x:Name="ChkShowPreview" Content="{tr:Tr Opt_ShowPreviewDrivers}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,16,6" Checked="DriverFilter_Changed" Unchecked="DriverFilter_Changed"/>
                         <ComboBox x:Name="ComboVendor" MinWidth="220" Margin="0,0,8,6" SelectionChanged="DriverFilter_Changed" AutomationProperties.Name="{tr:Tr Opt_AllVendors}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnDriverHistory" Content="{tr:Tr Home_RecentActivitySeeAll}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnDriverHistory_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="BtnInstallSdi" Content="{tr:Tr Opt_SdioInstallBtn}" Style="{StaticResource FlatButtonStyle}" Padding="14,6" Margin="0,0,8,6" Click="BtnInstallSdi_Click" Visibility="Collapsed"/>
-                        <StackPanel x:Name="PanelVendorExtraButtons" Orientation="Horizontal" Margin="0,0,0,6"/>
+                        <WrapPanel x:Name="PanelVendorExtraButtons" Margin="0,0,0,6"/>
                     </WrapPanel>
                     <TextBlock x:Name="TxtVendorExtra" Text="" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Border x:Name="SdioProviderCard" Style="{StaticResource GearWinInsetPanelStyle}" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Snappy Driver Installer Origin · SDIO" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                            <TextBlock x:Name="TxtSdioStatus" Text="{tr:Tr Opt_Unknown}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button x:Name="BtnInstallSdi" views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Opt_SdioInstallBtn}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnInstallSdi_Click" Visibility="Collapsed" AutomationProperties.AutomationId="sdio.install"/>
+                                <Button x:Name="BtnSdioDownload" views:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Opt_SdioDownloadBtn}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioDownload_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.download"/>
+                                <Button x:Name="BtnSdioReview" views:HeaderGlyphIcon.ActionKind="Search" Content="{tr:Tr Opt_ScanCaps}" Style="{StaticResource AccentButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioReview_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.review"/>
+                                <Button x:Name="BtnSdioIntegrate" views:HeaderGlyphIcon.ActionKind="Warning" Content="{tr:Tr Opt_SdioIntegrateBtn}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioIntegrate_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.integrate"/>
+                                <Button x:Name="BtnSdioLogs" views:HeaderGlyphIcon.ActionKind="Folder" Content="{tr:Tr Opt_OpenSdioReport}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioLogs_Click" IsEnabled="False" AutomationProperties.AutomationId="sdio.logs"/>
+                                <Button x:Name="BtnSdioRefresh" views:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Opt_Rescan}" Style="{StaticResource FlatButtonStyle}" Padding="12,7" MinHeight="36" Margin="0,0,8,6" Click="BtnSdioRefresh_Click" AutomationProperties.AutomationId="sdio.refresh"/>
+                            </WrapPanel>
+                            <ProgressBar x:Name="SdioProgress" Height="5" IsIndeterminate="False" Visibility="Collapsed" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}" AutomationProperties.Name="SDIO"/>
+                        </StackPanel>
+                    </Border>
 
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" Padding="4">
                         <Grid>

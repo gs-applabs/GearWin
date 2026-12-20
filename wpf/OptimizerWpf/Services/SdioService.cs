@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services
 {
-    public enum SdioAction { Download, Integrate }
+    public enum SdioAction { Download, Integrate, Review }
 
     // 6.9.1 - "Λήψη" και "Ενσωμάτωση" μέσω του SDI (Snappy Driver Installer Origin) που εγκαθίσταται από το winget. ΜΟΝΟ με ρητή ενέργεια του χρήστη.
     // Χρησιμοποιεί τις εντολές script του SDI (init, checkupdates, get ..., select ..., enableinstall on, install) όπως στο επίσημο example-script
@@ -35,11 +35,7 @@ namespace OptimizerWpf.Services
         {
             var links = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links", "sdio.exe");
             if (File.Exists(links)) return links;
-            foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                try { var c = Path.Combine(dir.Trim('"'), "sdio.exe"); if (File.Exists(c)) return c; } catch { }
-            }
-            return null;
+            return ElevatedToolGate.FindOnPath("sdio.exe", Environment.GetEnvironmentVariable("PATH"), File.Exists);
         }
 
         // Καθαρή συνάρτηση (δοκιμάζεται χωρίς SDIO).
@@ -50,7 +46,7 @@ namespace OptimizerWpf.Services
             {
                 lines.AddRange(new[] { "get indexes", "onerror goto :end", "get driverpacks updates", "onerror goto :end" });
             }
-            else
+            else if (action == SdioAction.Integrate)
             {
                 lines.AddRange(new[] { "select missing better", "enableinstall on", "install", "onerror goto :end" });
             }
@@ -60,24 +56,42 @@ namespace OptimizerWpf.Services
 
         public static async Task<(bool Started, int ExitCode, string LogDir)> RunAsync(SdioAction action, CancellationToken ct = default)
         {
-            var exe = FindSdio();
-            var logDir = Path.Combine(OncePerVersionStore.AppDataDir(), "sdio-logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            using var lease = await GearWinCore.EnterAsync(action == SdioAction.Review ? CoreWork.UpdateScan : CoreWork.SoftwareChange, ct: ct);
+            ct.ThrowIfCancellationRequested();
+            var exe = await FindSdioAsync();
+            var logDir = Path.Combine(SecureStorage.RootDir, "SdioReports", Guid.NewGuid().ToString("N"));
             if (exe == null) return (false, -1, logDir);
             if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return (false, WingetService.NotApprovedExit, logDir);
-            Directory.CreateDirectory(logDir);
+            SecureStorage.SecureDirectory(Path.Combine(SecureStorage.RootDir, "SdioReports"));
+            SecureStorage.SecureDirectory(logDir);
             // το script τρέχει από εξυψωμένο SDIO: μένει σε φάκελο εγγράψιμο μόνο από διαχειριστή (SecureStorage)
             SecureStorage.SecureDirectory(Path.Combine(SecureStorage.RootDir, "Sdio"));
-            var scriptPath = Path.Combine(SecureStorage.RootDir, "Sdio", action + ".txt");
+            var scriptPath = Path.Combine(SecureStorage.RootDir, "Sdio", Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllText(scriptPath, BuildScript(action));
             var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { "-nogui", "-autoclose", "-nostamp", "-script:" + scriptPath, "-output_dir:" + logDir, "-log_dir:" + logDir }) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi);
-            if (p == null) return (false, -1, logDir);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromMinutes(action == SdioAction.Download ? 90 : 120));
-            try { await p.WaitForExitAsync(cts.Token); }
-            catch (OperationCanceledException) { try { p.Kill(true); } catch { } return (true, -2, logDir); }
-            return (true, p.ExitCode, logDir);
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!ElevatedToolGate.Current.Allows(exe, userAction: true)) return (false, WingetService.NotApprovedExit, logDir);
+                using var p = Process.Start(psi);
+                if (p == null) return (false, -1, logDir);
+                if (action == SdioAction.Integrate) await p.WaitForExitAsync();
+                else
+                {
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts.CancelAfter(TimeSpan.FromMinutes(action == SdioAction.Download ? 90 : 10));
+                    try { await p.WaitForExitAsync(cts.Token); }
+                    catch (OperationCanceledException)
+                    {
+                        try { if (!p.HasExited) p.Kill(true); } catch (InvalidOperationException) { }
+                        await p.WaitForExitAsync();
+                        return (true, -2, logDir);
+                    }
+                }
+                return (true, p.ExitCode, logDir);
+            }
+            finally { try { File.Delete(scriptPath); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
     }
 }

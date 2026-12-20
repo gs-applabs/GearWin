@@ -847,48 +847,8 @@ try {
     }
 } catch {}
 
+# SDIO is optional and user-initiated through the managed provider card.
 $sdioResult = $null
-try {
-    $sdioLinksPath = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\sdio.exe'
-    $sdioPath = $null
-    if (Test-Path $sdioLinksPath) { $sdioPath = $sdioLinksPath }
-    else { $sdioCmd = Get-Command 'sdio.exe' -ErrorAction SilentlyContinue; if ($sdioCmd) { $sdioPath = $sdioCmd.Source } }
-    if ($sdioPath) {
-        $sdioBase = '__SDIO_BASE__'
-        if (-not $sdioBase) { throw 'Protected report storage is unavailable.' }
-        $sdioOutDir = Join-Path $sdioBase ""SDIO_$([guid]::NewGuid().ToString('N'))""
-        New-Item -ItemType Directory -Path $sdioOutDir -Force | Out-Null
-        try {
-            $sdioArgs = ""-nogui -autoclose -nostamp -output_dir:`""$sdioOutDir`"" -log_dir:`""$sdioOutDir`""""
-            $sdioProc = Start-Process -FilePath $sdioPath -ArgumentList $sdioArgs -WindowStyle Hidden -PassThru -ErrorAction Stop
-            $sdioFinished = $sdioProc.WaitForExit(600000)
-            if (-not $sdioFinished) { try { $sdioProc.Kill() } catch {} }
-            $sdioReportFiles = @(Get-ChildItem -Path $sdioOutDir -Filter '*.txt' -Recurse -ErrorAction SilentlyContinue)
-            $sdioHasDriverPacks = $false
-            $sdioLogFile = $sdioReportFiles | Where-Object { $_.Name -eq 'log.txt' } | Select-Object -First 1
-            if ($sdioLogFile) {
-                try {
-                    $sdioLogText = [System.IO.File]::ReadAllText($sdioLogFile.FullName, [System.Text.Encoding]::Default)
-                    $sdioSumMatch = [regex]::Match($sdioLogText, 'Driverpacks[\s\S]{0,200}?Sum:\s*(\d+)')
-                    if ($sdioSumMatch.Success -and [int]$sdioSumMatch.Groups[1].Value -gt 0) { $sdioHasDriverPacks = $true }
-                } catch {}
-            }
-            $sdioResult = [PSCustomObject]@{
-                Installed = $true
-                TimedOut = (-not $sdioFinished)
-                ReportFound = ($sdioReportFiles.Count -gt 0)
-                HasDriverPacks = $sdioHasDriverPacks
-                ReportPath = if ($sdioReportFiles.Count -gt 0) { $sdioOutDir } else { $null }
-                Error = $null
-            }
-            if ($sdioReportFiles.Count -eq 0) { Remove-Item -Path $sdioOutDir -Recurse -Force -ErrorAction SilentlyContinue }
-        } catch {
-            $sdioResult = [PSCustomObject]@{ Installed = $true; TimedOut = $false; ReportFound = $false; HasDriverPacks = $false; ReportPath = $null; Error = $_.Exception.Message }
-        }
-    } else {
-        $sdioResult = [PSCustomObject]@{ Installed = $false; TimedOut = $false; ReportFound = $false; HasDriverPacks = $false; ReportPath = $null; Error = $null }
-    }
-} catch {}
 
 $oemResult = $null
 try {
@@ -922,22 +882,9 @@ try {
 
 [PSCustomObject]@{ AmdResults = @($amdResults); NvidiaResults = @($nvidiaResults); DellResult = $dellResult; SdioResult = $sdioResult; OemResult = $oemResult } | ConvertTo-Json -Depth 6 -Compress
 ";
-            var script = template.Replace("__SDIO_BASE__", SdioReportBase().Replace("'", "''"));
-            var output = await RunPowerShellScriptAsync(script, TimeSpan.FromMinutes(12), ct);
+            var output = await RunPowerShellScriptAsync(template, TimeSpan.FromMinutes(12), ct);
             ct.ThrowIfCancellationRequested();
             return ParseVendorScan(output);
-        }
-
-        // SDIO runs elevated and writes its logs here; empty means it is skipped.
-        private static string SdioReportBase()
-        {
-            try
-            {
-                var dir = Path.Combine(SecureStorage.RootDir, "SdioReports");
-                SecureStorage.SecureDirectory(dir);
-                return dir;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
         }
 
         internal static VendorScanResult ParseVendorScan(string output)
