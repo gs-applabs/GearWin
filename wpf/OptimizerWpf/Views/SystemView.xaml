@@ -247,17 +247,17 @@
                         </DockPanel>
                     </Grid>
 <TextBlock Text="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Message}" Visibility="{Binding Source={x:Static svc:HealthAttentionState.Instance}, Path=[Storage].Visibility}" Foreground="{DynamicResource TextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <WrapPanel Margin="0,0,0,10">
-                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindLarge" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" Width="200" Height="40" Margin="0,0,10,10" Click="BtnFindLarge_Click"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnOneDrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnOneDrive_Click"/>
+                    <WrapPanel x:Name="StorageSearchActions" Margin="0,0,0,10">
+                        <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnFindLarge" AutomationProperties.AutomationId="storage.find-large" Content="{tr:Tr System_FindLarge}" Style="{StaticResource AccentButtonStyle}" MinHeight="40" MaxWidth="340" Padding="16,8" Margin="0,0,8,8" Click="BtnFindLarge_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnOneDrive" AutomationProperties.AutomationId="storage.onedrive" Content="{tr:Tr System_OneDrive}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" MaxWidth="340" Padding="16,8" Margin="0,0,8,8" Click="BtnOneDrive_Click"/>
                         <!-- ΝΕΑ v3.2.0 (χρήστης ζήτησε: "cloud cleanup για Google Drive/Dropbox") - το
                              OneDrive έχει το ΔΙΚΟ ΤΟΥ, ειδικό μηχανισμό (attrib +U placeholder) - αυτά
                              τα δύο επαναχρησιμοποιούν τα ήδη υπάρχοντα εργαλεία εύρεσης μεγάλων αρχείων,
                              με πεδίο σάρωσης τον τοπικό φάκελο συγχρονισμού (βλ. SystemService.
                              Find*Folder). Κρυμμένα από προεπιλογή - εμφανίζονται μόνο αν εντοπιστεί
                              πραγματικά εγκατεστημένος ο αντίστοιχος client (βλ. code-behind constructor). -->
-                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnGoogleDrive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
-                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnDropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" Width="220" Height="40" Margin="0,0,10,10" Click="BtnDropbox_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnGoogleDrive" AutomationProperties.AutomationId="storage.google-drive" Content="{tr:Tr System_GoogleDrive}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" MaxWidth="340" Padding="16,8" Margin="0,0,8,8" Click="BtnGoogleDrive_Click" Visibility="Collapsed"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Globe" x:Name="BtnDropbox" AutomationProperties.AutomationId="storage.dropbox" Content="{tr:Tr System_Dropbox}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" MaxWidth="340" Padding="16,8" Margin="0,0,8,8" Click="BtnDropbox_Click" Visibility="Collapsed"/>
                     </WrapPanel>
                     <TextBlock Text="{tr:Tr Advanced_DuplicateFinder}" Style="{StaticResource CardTitleStyle}" Margin="0,8,0,4"/>
                     <WrapPanel Margin="0,0,0,8">
@@ -318,26 +318,33 @@
                     </WrapPanel>
                     <ProgressBar SnapsToDevicePixels="True" x:Name="ExtraCleanupProgress" Height="5" Margin="0,3,0,6" Visibility="Collapsed" IsIndeterminate="False" AutomationProperties.Name="{tr:Tr Sys_DiagnosticScanning}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBorderBrush}"/>
                     <TextBlock x:Name="TxtExtraCleanStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
-                    <TextBlock x:Name="TxtStorageStatus" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtStorageStatus" AutomationProperties.LiveSetting="Polite" Text="{tr:Tr System_StorageDesc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="280" Padding="4">
-                        <ListBox x:Name="ListStorageResults" AutomationProperties.Name="{tr:Tr System_Storage}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox x:Name="ListStorageResults" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{tr:Tr System_Storage}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="6,4">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="80"/>
-                                                <!-- ΝΕΟ - roadmap ""AI"-στυλ έξυπνες προτάσεις καθαρισμού" - πιθανότητα ασφαλούς διαγραφής (βλ. StorageResultRow.Score). -->
-                                                <ColumnDefinition Width="70"/>
-                                                <ColumnDefinition Width="100"/>
-                                                <ColumnDefinition Width="90"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding SizeMb, StringFormat={}{0} MB}" Style="{StaticResource SubTextStyle}"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="10" VerticalAlignment="Center" ToolTip="{tr:Tr Sys_SafetyTooltip}"/>
-                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="3" Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}" FontSize="10" Padding="16,2" MinWidth="150" Margin="0,0,4,0" Click="BtnRecycleFile_Click" Tag="{Binding}"/>
-                                            <Button views:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="4" Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource DangerButtonStyle}" FontSize="10" Padding="16,2" MinWidth="120" Click="BtnShredFile_Click" Tag="{Binding}"/>
-                                        </Grid>
+                                        <!-- File metadata above actions: no fixed columns competing with translated buttons. -->
+                                        <StackPanel Margin="6,5" x:Name="StorageResultLayout">
+                                            <TextBlock Text="{Binding Path}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" ToolTip="{Binding Path}" Margin="0,0,0,5"/>
+                                            <WrapPanel Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding SizeMb, StringFormat={}{0:N1} MB}" Style="{StaticResource SubTextStyle}" Margin="0,0,12,2"/>
+                                                <TextBlock Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="11"
+                                                           VerticalAlignment="Center" ToolTip="{tr:Tr Sys_SafetyTooltip}" Margin="0,0,0,2"/>
+                                            </WrapPanel>
+                                            <WrapPanel x:Name="StorageRowActions" HorizontalAlignment="Left">
+                                                <Button views:HeaderGlyphIcon.ActionKind="Trash" x:Name="RecycleResultButton"
+                                                        AutomationProperties.AutomationId="storage.result.recycle"
+                                                        Content="{tr:Tr System_RecycleBin}" Style="{StaticResource FlatButtonStyle}"
+                                                        FontSize="12" MinHeight="34" Padding="12,6" Margin="0,0,8,5"
+                                                        Click="BtnRecycleFile_Click" Tag="{Binding}"/>
+                                                <Button views:HeaderGlyphIcon.ActionKind="Warning" x:Name="ShredResultButton"
+                                                        AutomationProperties.AutomationId="storage.result.shred"
+                                                        Content="{tr:Tr Sys_ShredButton}" Style="{StaticResource DangerButtonStyle}"
+                                                        FontSize="12" MinHeight="34" Padding="12,6" Margin="0,0,0,5"
+                                                        Click="BtnShredFile_Click" Tag="{Binding}"/>
+                                            </WrapPanel>
+                                        </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
