@@ -20,6 +20,7 @@ namespace OptimizerWpf.Views
         private CancellationTokenSource? _scan;
         private CancellationTokenSource? _export;
         private DateTimeOffset _capturedAt;
+        private DiskInventoryTrendService.Receipt? _trend;
         private bool _closed;
         private DiskDrilldownSnapshot? _snapshot;
         private IReadOnlyList<DiskSubfolderSize> _visible = Array.Empty<DiskSubfolderSize>();
@@ -71,6 +72,7 @@ namespace OptimizerWpf.Views
             _scan = scan;
             using var activity = StatusService.BeginKeyScope("Drilldown_InProgress");
             _snapshot = null;
+            _trend = null;
             _visible = Array.Empty<DiskSubfolderSize>();
             ListResults.ItemsSource = _visible;
             FilterPanel.IsEnabled = false;
@@ -82,14 +84,27 @@ namespace OptimizerWpf.Views
             try
             {
                 var limit = PerformanceProfileService.Current.Tier == PerformanceTier.Low ? 40 : 100;
+                var roots = _roots.ToArray();
+                var excluded = _excludedRoots.ToArray();
+                var scope = await System.Threading.Tasks.Task.Run(() => DiskInventoryTrendService.ScopeKey(roots, excluded), scan.Token);
                 var results = await GearWinCore.RunAsync(CoreWork.Diagnostics,
-                    () => DiskAnalysisService.DetailedDrilldownAsync(_roots, scan.Token, _excludedRoots, limit), ct: scan.Token);
+                    () => DiskAnalysisService.DetailedDrilldownAsync(roots, scan.Token, excluded, limit), ct: scan.Token);
                 if (_closed || scan.IsCancellationRequested)
                 {
                     activity.EndKey("Err_Cancelled");
                     return;
                 }
                 _capturedAt = DateTimeOffset.UtcNow;
+                _trend = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    var currentScope = DiskInventoryTrendService.ScopeKey(roots, excluded);
+                    return DiskInventoryTrendService.Record(scope == currentScope ? scope : null, results, _capturedAt, scan.Token);
+                }, scan.Token);
+                if (_closed || scan.IsCancellationRequested)
+                {
+                    activity.EndKey("Err_Cancelled");
+                    return;
+                }
                 _snapshot = results;
                 FilterPanel.IsEnabled = true;
                 RefreshResults();
@@ -189,6 +204,16 @@ namespace OptimizerWpf.Views
                 _snapshot.FileCount, _visible.Count, rows.Count, _snapshot.RetainedLimit);
             if (_snapshot.SkippedFolders > 0)
                 TxtStatus.Text += " " + string.Format(LanguageService.T("Disk_Skipped"), _snapshot.SkippedFolders);
+            if (_trend is { } trend)
+            {
+                string Signed(long bytes) => (bytes < 0 ? "−" : bytes > 0 ? "+" : "") + QuickCleanService.FormatSize(Math.Abs(bytes));
+                TxtStatus.Text += "\n" + (trend.Change is { } delta
+                    ? string.Format(LanguageService.T("Drill_TrendDelta"), delta.PreviousUtc.ToLocalTime().ToString("g"),
+                        Signed(delta.Bytes), delta.FileCount.ToString("+0;-0;0"))
+                    : LanguageService.T(trend.Saved ? "Drill_TrendFirst" : "Drill_TrendUnavailable"));
+                if (trend.Change?.LargestMatched is { } folder)
+                    TxtStatus.Text += "\n" + string.Format(LanguageService.T("Drill_TrendMatched"), folder.Name, Signed(folder.Bytes));
+            }
             DrawMap();
             RefreshSelectionActions();
         }
