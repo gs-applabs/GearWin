@@ -14,6 +14,18 @@ namespace OptimizerWpf.Views
         public event RoutedEventHandler? Click;
         private bool _busy, _motionRunning, _subscribed;
         private UpdateDeckDesign _design = UpdateDeckDesign.Command;
+        private UpdateDeckOutcome _outcome;
+
+        internal void SetOutcome(UpdateDeckOutcome outcome)
+        {
+            if (_outcome == outcome) return;
+            _outcome = outcome;
+            RefreshOutcome();
+        }
+
+        private void RefreshOutcome() =>
+            UpdateDeckBadge.Apply(OutcomeBadge, OutcomeBadgeFace, OutcomeBadgeGlyph, CircularAction,
+                _busy ? UpdateDeckOutcome.None : _outcome);
 
         internal void SetPresentation(UpdateDeckDesign design)
         {
@@ -21,6 +33,7 @@ namespace OptimizerWpf.Views
             _design = design;
             if (changed) StopMotion();
             ApplyContrast();
+            RefreshOutcome();
             SyncMotion();
         }
         private readonly Brush _faceFill, _faceStroke, _trackStroke, _ringStroke, _wellFill, _wellStroke;
@@ -86,6 +99,7 @@ namespace OptimizerWpf.Views
             }
             if (!_subscribed) return;
             ApplyContrast();
+            RefreshOutcome();
             RefreshEnabled();
             SyncMotion();
         }
@@ -126,6 +140,7 @@ namespace OptimizerWpf.Views
         private void ApplyState(bool busy, string caption)
         {
             _busy = busy;
+            RefreshOutcome();
             ProgressArc.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             System.Windows.Automation.AutomationProperties.SetName(CircularAction, caption);
             CircularAction.ToolTip = caption;

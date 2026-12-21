@@ -90,6 +90,8 @@ namespace OptimizerWpf.Views
         // 6.9.1: οι ενημερώσεις Windows (πηγή "windowsupdate") σε δικό τους πλαίσιο
         private static readonly ObservableCollection<WingetUpdateRow> _windowsUpdates = new();
         private static bool _appScanConfirmed, _windowsScanConfirmed;
+        private static bool s_batchAppsConfirmed, s_batchDriversConfirmed;
+        private static UpdateDeckOutcome s_deckOutcome;
         private static bool IsWindowsSource(WingetUpdate u) => string.Equals(u.Source, "windowsupdate", StringComparison.OrdinalIgnoreCase);
         private static readonly ObservableCollection<UnifiedDriverRow> _driverUpdates = new();
         private static readonly ObservableCollection<DriverStoreEntry> _driverStoreEntries = new();
@@ -618,6 +620,15 @@ namespace OptimizerWpf.Views
             // Counts are observations, never a fabricated live percentage or phase.
             string Count(int? value) => value.HasValue ? value.Value.ToString() : "—";
             bool busy = UpdateWorkBusy;
+            var outcome = UpdateDeckOutcomePolicy.Visible(s_deckOutcome, busy,
+                _updates.Count + _windowsUpdates.Count + _driverUpdates.Count,
+                UpdatesHubService.AppUpdatesAvailable, UpdatesHubService.WindowsUpdatesAvailable,
+                UpdatesHubService.DriverUpdatesAvailable);
+            BtnScanDrivers.SetOutcome(outcome);
+            BtnScanWinget.SetOutcome(outcome);
+            var outcomeKey = UpdateDeckOutcomePolicy.LabelKey(outcome);
+            TxtDeckOutcome.Text = outcomeKey == null ? "" : LanguageService.T(outcomeKey);
+            TxtDeckOutcome.Visibility = outcomeKey == null ? Visibility.Collapsed : Visibility.Visible;
             TxtDeckWindows.Text = busy ? "—" : Count(UpdatesHubService.WindowsUpdatesAvailable);
             TxtDeckApps.Text = busy ? "—" : Count(UpdatesHubService.AppUpdatesAvailable);
             TxtDeckDrivers.Text = busy ? "—" : Count(UpdatesHubService.DriverUpdatesAvailable);
@@ -704,6 +715,8 @@ namespace OptimizerWpf.Views
         private async Task ScanAppsAsync(System.Threading.CancellationToken batchToken)
         {
             if (batchToken.IsCancellationRequested || !AppScan.TryBegin()) return;
+            s_deckOutcome = UpdateDeckOutcome.None;
+            s_batchAppsConfirmed = false;
             SetBusy(true);
             AppScan.SetStatusParts(StatusService.Part.Key("Opt_ScanInProgress"));
 
@@ -743,6 +756,7 @@ namespace OptimizerWpf.Views
                 UpdatesHubService.ReportAppScan(_appScanConfirmed ? _updates.Count : null);
                 UpdatesHubService.ReportWindowsUpdateScan(_windowsScanConfirmed ? evidence.WindowsRequiredCount : null);
                 RefreshIgnoredButton();
+                s_batchAppsConfirmed = _appScanConfirmed && _windowsScanConfirmed;
             }
             catch (OperationCanceledException)
             {
@@ -956,6 +970,7 @@ namespace OptimizerWpf.Views
                 allowStoreUi = ThemedMessageBox.Show(
                     LanguageService.T("Opt_StoreFallbackConsent"),
                     "Microsoft Store", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            s_deckOutcome = UpdateDeckOutcome.None;
             if (!AppScan.TryBegin(installing: true)) return;
             using var installCts = new System.Threading.CancellationTokenSource();
             s_installCts = installCts;
@@ -965,6 +980,7 @@ namespace OptimizerWpf.Views
             {
             if (selWindows > 0 && await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
             {
+                s_deckOutcome = UpdateDeckOutcome.Error;
                 ThemedMessageBox.Show(LanguageService.T("Health_DeletePartialFailed"),
                     LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -1061,6 +1077,7 @@ namespace OptimizerWpf.Views
             }
             catch (Exception ex)
             {
+                s_deckOutcome = UpdateDeckOutcome.Error;
                 var parts = UserError.StatusParts(ex, "Opt_ScanFailed");
                 AppScan.SetStatusParts(parts);
                 _updateActivity?.EndParts(parts);
@@ -1112,6 +1129,7 @@ namespace OptimizerWpf.Views
             var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted);
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
             var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0;
+            s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(cancelled, anyFail || openedInStore.Count > 0 || interrupted != null || notStarted is { Count: > 0 }, restartRequired);
             var resultParts = BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled);
             AppScan.SetStatusParts(resultParts);
             _updateActivity?.EndParts(resultParts);
@@ -1324,13 +1342,24 @@ namespace OptimizerWpf.Views
             if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
             using var batch = new System.Threading.CancellationTokenSource();
             s_combinedCts = batch;
+            s_deckOutcome = UpdateDeckOutcome.None;
+            s_batchAppsConfirmed = s_batchDriversConfirmed = false;
             if (!CombinedScan.TryBegin()) { s_combinedCts = null; return; }
             try
             {
                 await CombinedUpdateScan.RunAsync(PerformanceProfileService.Current.MaxParallelScans >= 2,
                     ScanAppsAsync, ScanDriversAsync, batch.Token);
+                s_deckOutcome = UpdateDeckOutcomePolicy.AfterScan(batch.IsCancellationRequested,
+                    s_batchAppsConfirmed, s_batchDriversConfirmed,
+                    _updates.Count + _windowsUpdates.Count + _driverUpdates.Count);
             }
-            catch (OperationCanceledException) when (batch.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (batch.IsCancellationRequested)
+            { s_deckOutcome = UpdateDeckOutcome.Cancelled; }
+            catch (Exception ex)
+            {
+                s_deckOutcome = UpdateDeckOutcome.Error;
+                AppScan.SetStatusParts(UserError.StatusParts(ex, "Opt_ScanFailed"));
+            }
             finally
             {
                 s_combinedCts = null;
@@ -1348,6 +1377,8 @@ namespace OptimizerWpf.Views
         private async Task ScanDriversAsync(System.Threading.CancellationToken batchToken)
         {
             if (batchToken.IsCancellationRequested || !DriverScan.TryBegin()) return;
+            s_deckOutcome = UpdateDeckOutcome.None;
+            s_batchDriversConfirmed = false;
             s_driverCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(batchToken);
             RefreshUnifiedCancellation();
             var scope = StatusService.BeginKeyScope("Opt_CheckingVendorSources");
@@ -1501,6 +1532,7 @@ namespace OptimizerWpf.Views
             UpdatesHubService.ReportDriverScan(incomplete ? null : _driverUpdates.Count);
             s_vendorCache = vendor;
             ShowVendorExtras(vendor);
+            s_batchDriversConfirmed = !incomplete;
             return parts.ToArray();
         }
 

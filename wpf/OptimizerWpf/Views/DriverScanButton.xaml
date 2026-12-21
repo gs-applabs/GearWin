@@ -110,6 +110,15 @@
             <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,88,0,0" MaxWidth="126"
                        TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
+            <Grid x:Name="OutcomeBadge" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0"
+                  Visibility="Collapsed" IsHitTestVisible="False">
+                <Ellipse x:Name="OutcomeBadgeFace" StrokeThickness="1.5"/>
+                <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Canvas Width="20" Height="20">
+                        <Path x:Name="OutcomeBadgeGlyph" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4,10 L8,14 16,5"/>
+                    </Canvas>
+                </Viewbox>
+            </Grid>
             <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
                 <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
                     <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
