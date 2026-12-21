@@ -378,6 +378,8 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _cpuWork;
         private CpuBenchmarkService.Result? _cpuCurrent, _cpuPrevious;
 
+        private bool _gpuActive;
+        private GpuBufferBenchmark.Result? _gpuCurrent, _gpuPrevious;
         private bool _frameActive;
         private FrameCadenceProbe.Result? _frameCurrent, _framePrevious;
 
@@ -387,6 +389,9 @@ namespace OptimizerWpf.Views
             BtnFrameProbe.IsEnabled = idle;
             BtnFrameCancel.IsEnabled = _frameActive;
             BtnFrameExport.IsEnabled = idle && _frameCurrent != null;
+            BtnGpuBenchmark.IsEnabled = idle;
+            BtnGpuCancel.IsEnabled = _gpuActive;
+            BtnGpuExport.IsEnabled = idle && _gpuCurrent != null;
         }
 
         private void BtnFrameCancel_Click(object sender, RoutedEventArgs e)
@@ -514,6 +519,83 @@ namespace OptimizerWpf.Views
                 BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
                 RefreshFrameActions();
             }
+        }
+
+        private void BtnGpuCancel_Click(object sender, RoutedEventArgs e)
+        {
+            if (_gpuActive) _cpuWork?.Cancel();
+        }
+
+        private void SetGpuBusy(bool busy)
+        {
+            _gpuActive = busy;
+            BtnCpuBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = !busy;
+            BtnCpuExport.IsEnabled = !busy && _cpuCurrent != null;
+            BtnExportBenchmark.IsEnabled = !busy && _benchmarkReport != null;
+            RefreshFrameActions();
+        }
+
+        private async void BtnGpuBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
+            if (ThemedMessageBox.Show(LanguageService.T("GpuBench_Description") + "\n\n" + LanguageService.T("DryRun_Footer"),
+                    LanguageService.T("GpuBench_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            var prior = _gpuCurrent;
+            _gpuCurrent = _gpuPrevious = null;
+            SetGpuBusy(true);
+            BarGpuBenchmark.Value = 0;
+            TxtGpuBenchmark.Text = LanguageService.T("Core_Benchmark");
+            using var activity = StatusService.BeginKeyScope("GpuBench_Title");
+            try
+            {
+                var progress = new Progress<int>(n =>
+                {
+                    if (ReferenceEquals(_cpuWork, work) && !work.IsCancellationRequested && IsLoaded)
+                        BarGpuBenchmark.Value = Math.Min(GpuBufferBenchmark.Blocks - 1, n);
+                });
+                var result = await GpuBufferBenchmark.RunAsync(progress, work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !IsVisible) { activity.EndKey("Err_Cancelled"); return; }
+                _gpuCurrent = result;
+                var delta = GpuBufferBenchmark.Compare(prior, result);
+                _gpuPrevious = delta.HasValue ? prior : null;
+                BarGpuBenchmark.Value = GpuBufferBenchmark.Blocks;
+                TxtGpuBenchmark.Text = string.Format(LanguageService.T("GpuBench_Result"), result.Adapter.Description,
+                    result.MiBps, result.Seconds, result.HighestC);
+                if (delta.HasValue)
+                    TxtGpuBenchmark.Text += "\n" + $"{prior!.CapturedAtUtc.ToLocalTime():g}: {prior.MiBps:N1} → {result.MiBps:N1} MiB/s ({delta.Value:+0.0;-0.0;0.0}%)";
+                activity.EndKey("Sys_Completed");
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested)
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded) TxtGpuBenchmark.Text = LanguageService.T("Err_Cancelled"); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtGpuBenchmark.Text = UserError.Text(ex); }
+            finally { _cpuWork = null; SetGpuBusy(false); }
+        }
+
+        private async void BtnGpuExport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || _gpuCurrent is not { } current || !IsLoaded) return;
+            var previous = _gpuPrevious;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            SetGpuBusy(true);
+            try
+            {
+                var picker = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                    FileName = "GearWin-gpu-readback-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
+                };
+                if (picker.ShowDialog() != true || !IsLoaded || work.IsCancellationRequested) return;
+                await System.Threading.Tasks.Task.Run(() => GpuBufferBenchmark.Export(picker.FileName, current, previous, work.Token), work.Token);
+                if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Adv_Completed"), LanguageService.T("Drill_Export"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+            catch (Exception ex) { if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { _cpuWork = null; SetGpuBusy(false); }
         }
 
         private void BtnCpuCancel_Click(object sender, RoutedEventArgs e) => _cpuWork?.Cancel();

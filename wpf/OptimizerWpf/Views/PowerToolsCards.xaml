@@ -215,6 +215,19 @@
                     <TextBlock x:Name="TxtCpuBenchmark" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,14,0,0">
                         <StackPanel>
+                            <TextBlock Text="{tr:Tr GpuBench_Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{tr:Tr GpuBench_Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                            <WrapPanel>
+                                <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnGpuBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,6" Padding="12,6" Click="BtnGpuBenchmark_Click" AutomationProperties.AutomationId="benchmark.gpu.start"/>
+                                <Button x:Name="BtnGpuCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnGpuCancel_Click"/>
+                                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnGpuExport" Content="{tr:Tr Drill_Export}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnGpuExport_Click"/>
+                            </WrapPanel>
+                            <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGpuBenchmark" Minimum="0" Maximum="8" Height="9" Margin="0,6,0,6" AutomationProperties.Name="{tr:Tr GpuBench_Title}"/>
+                            <TextBlock x:Name="TxtGpuBenchmark" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,14,0,0">
+                        <StackPanel>
                             <TextBlock Text="{tr:Tr FrameProbe_Title}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
                             <TextBlock Text="{tr:Tr FrameProbe_Description}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
                             <WrapPanel>

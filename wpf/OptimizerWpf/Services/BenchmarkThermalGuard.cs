@@ -25,15 +25,17 @@ internal sealed class BenchmarkThermalGuard
     private readonly int _limit;
     private readonly bool _requireKnown;
     private readonly string _stopKey;
+    private readonly string _requiredKey;
     internal BenchmarkThermalGuard(Func<int?> read, Func<long>? clock = null,
         int limit = StorageTemperatureService.CriticalTemperatureC, bool requireKnown = false,
-        string stopKey = "Benchmark_ThermalStop")
+        string stopKey = "Benchmark_ThermalStop", string requiredKey = "CpuBench_SensorRequired")
     {
         _read = read;
         _clock = clock ?? (() => Environment.TickCount64);
         _limit = limit;
         _requireKnown = requireKnown;
         _stopKey = stopKey;
+        _requiredKey = requiredKey;
     }
 
     internal BenchmarkThermalObservation Observation => new(_checks, _known, _highest);
@@ -53,7 +55,7 @@ internal sealed class BenchmarkThermalGuard
             _checks++;
             if (reading is not int value || !SensorService.IsValidTemperature(value))
             {
-                if (_requireKnown) throw new IOException(LanguageService.T("CpuBench_SensorRequired"));
+                if (_requireKnown) throw new IOException(LanguageService.T(_requiredKey));
                 return;
             }
             _known++;

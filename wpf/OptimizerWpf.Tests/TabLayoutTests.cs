@@ -327,6 +327,7 @@ namespace OptimizerWpf.Tests
         [InlineData("Health", 2, "Sys_DiagnosticCleanupTitle")]
         [InlineData("Health", 1, "CpuBench_Title")]
         [InlineData("Health", 1, "FrameProbe_Title")]
+        [InlineData("Health", 1, "GpuBench_Title")]
         [InlineData("System", 1, "Migration_ExportProfile")]
         [InlineData("System", 1, "Migration_CreatePlan")]
         [InlineData("System", 1, "Migration_CompareDestination")]

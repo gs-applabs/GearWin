@@ -161,26 +161,54 @@ internal static class GpuAdapterService
     private static T Method<T>(IntPtr instance, int slot) where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size));
 
-    internal static IReadOnlyList<DxgiAdapter> ReadAdapters()
+    internal static IReadOnlyList<DxgiAdapter> ReadAdapters() =>
+        VisitAdapters((entries, _) => entries.Select(e => e.Info).ToArray());
+
+    // A native workload may borrow an adapter only while the existing
+    // enumerator owns the COM reference. Refuse partial enumeration, remote
+    // adapters, software fallback and ambiguous multi-adapter admission.
+    internal static T WithSingleHardwareAdapter<T>(Func<DxgiAdapter, IntPtr, T> action) =>
+        VisitAdapters((entries, complete) =>
+        {
+            var hardware = entries.Where(e => !e.Info.Software).ToArray();
+            if (!complete || hardware.Length != 1 || hardware[0].Flags != 0)
+                throw new System.IO.IOException(LanguageService.T("GpuBench_AdapterRequired"));
+            return action(hardware[0].Info, hardware[0].Pointer);
+        });
+
+    private sealed record AdapterReference(DxgiAdapter Info, IntPtr Pointer, uint Flags);
+
+    private static T VisitAdapters<T>(Func<IReadOnlyList<AdapterReference>, bool, T> action)
     {
-        var result = new List<DxgiAdapter>();
-        // IID_IDXGIFactory1. Vtable slots: EnumAdapters1 = 12, IDXGIAdapter1::GetDesc1 = 10.
-        if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0) return result;
+        var entries = new List<AdapterReference>();
+        // IID_IDXGIFactory1. EnumAdapters1 = 12, GetDesc1 = 10.
+        if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0)
+            return action(entries, false);
+        bool complete = true, ended = false;
         try
         {
             var enumerate = Method<EnumAdapters1Delegate>(factory, 12);
-            for (uint index = 0; index < MaxAdapters && enumerate(factory, index, out var adapter) >= 0; index++)
+            for (uint index = 0; index < MaxAdapters; index++)
             {
+                int hr = enumerate(factory, index, out var adapter);
+                if (hr == unchecked((int)0x887A0002)) { ended = true; break; } // DXGI_ERROR_NOT_FOUND
+                if (hr < 0 || adapter == IntPtr.Zero) { complete = false; break; }
+                bool retained = false;
                 try
                 {
-                    if (Method<GetDesc1Delegate>(adapter, 10)(adapter, out var desc) < 0) continue;
-                    result.Add(new(desc.Description, desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision,
-                        (long)desc.DedicatedVideoMemory, LuidKey(desc.LuidHigh, desc.LuidLow), (desc.Flags & 2) != 0));
+                    if (Method<GetDesc1Delegate>(adapter, 10)(adapter, out var desc) < 0) { complete = false; continue; }
+                    entries.Add(new(new(desc.Description, desc.VendorId, desc.DeviceId, desc.SubSysId, desc.Revision,
+                        (long)desc.DedicatedVideoMemory, LuidKey(desc.LuidHigh, desc.LuidLow), (desc.Flags & 2) != 0), adapter, desc.Flags));
+                    retained = true;
                 }
-                finally { Marshal.Release(adapter); }
+                finally { if (!retained) Marshal.Release(adapter); }
             }
+            return action(entries, complete && ended);
         }
-        finally { Marshal.Release(factory); }
-        return result;
+        finally
+        {
+            foreach (var entry in entries) Marshal.Release(entry.Pointer);
+            Marshal.Release(factory);
+        }
     }
 }
