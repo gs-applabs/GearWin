@@ -69,6 +69,12 @@ namespace OptimizerWpf.Services
         internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown") && Components.All(c => c.Points.HasValue);
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
+        // Evidence coverage is the weight of observed checks, not a probability of health.
+        public int EvidenceWeight => Components.Where(c => c.Points.HasValue).Sum(c => c.Maximum);
+        public int TotalEvidenceWeight => Components.Sum(c => c.Maximum);
+        public double EvidenceCoveragePercent => TotalEvidenceWeight > 0 ? 100.0 * EvidenceWeight / TotalEvidenceWeight : 0;
+        internal string CoverageDescription => TotalEvidenceWeight == 0 ? "" :
+            string.Format(LanguageService.T("Health_WeightedCoverage"), EvidenceWeight, TotalEvidenceWeight, Components.Count(c => c.Points.HasValue), Components.Count);
         // A confirmed storage-device failure or disabled protection must not
         // be masked by unrelated healthy checks. This is a conservative product
         // scoring policy, not a probability of failure.

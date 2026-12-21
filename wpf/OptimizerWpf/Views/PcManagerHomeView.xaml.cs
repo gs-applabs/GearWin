@@ -210,7 +210,7 @@ namespace OptimizerWpf.Views
                 if (IsLoaded && generation == _scoreGeneration && !ct.IsCancellationRequested)
                 {
                     if (HealthScoreService.IsCurrent(result)) ShowScore(result);
-                    else { TxtScore.Text = "—"; ScoreArc.Data = Geometry.Empty; TxtHeadline.Text = LanguageService.T("PcmHome_Unknown"); TxtDetail.Text = ""; }
+                    else { TxtScore.Text = "—"; TxtScore.ToolTip = null; ScoreArc.Data = Geometry.Empty; TxtHeadline.Text = LanguageService.T("PcmHome_Unknown"); TxtDetail.Text = ""; }
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -218,6 +218,7 @@ namespace OptimizerWpf.Views
             {
                 if (!IsLoaded || generation != _scoreGeneration) return;
                 TxtScore.Text = "—";
+                TxtScore.ToolTip = null;
                 ScoreArc.Data = Geometry.Empty;
                 TxtHeadline.Text = LanguageService.T("PcmHome_Unknown");
                 TxtDetail.Text = "";
@@ -237,7 +238,7 @@ namespace OptimizerWpf.Views
         {
             TxtScore.Text = result.DisplayScore;
             ScoreArc.Data = BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 100, 93);
-            TxtScore.ToolTip = result.ScoreExplanation;
+            TxtScore.ToolTip = string.Join(Environment.NewLine, new[] { result.CoverageDescription, result.ScoreExplanation }.Where(s => s.Length > 0));
             if (result.HasCriticalIssue)
                 ScoreArc.Stroke = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
             else if (!result.IsComplete)
@@ -251,6 +252,10 @@ namespace OptimizerWpf.Views
             TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
                 : string.Join("  •  ", result.Issues.Select(i => i.TitleFor(LanguageService.Current)));
+            if (result.CoverageDescription.Length > 0)
+                TxtDetail.Text += Environment.NewLine + result.CoverageDescription;
+            if (!result.IsComplete && result.Components.Count > 0)
+                TxtDetail.Text += " · " + result.EvidenceRange;
         }
 
         // Τόξο που ξεκινά από την κορυφή και προχωρά δεξιόστροφα· fraction 1.0 = σχεδόν πλήρης κύκλος.

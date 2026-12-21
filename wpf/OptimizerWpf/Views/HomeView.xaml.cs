@@ -1381,9 +1381,8 @@ namespace OptimizerWpf.Views
             _ = RefreshSmartBadgeAsync();
 
             TxtHealthScore.Text = result.DisplayScore;
-            var coverage = result.Components.Count(c => c.Points.HasValue);
-            TxtHealthCoverage.Text = result.Components.Count == 0 ? "" : $"{coverage}/{result.Components.Count}" + (result.IsComplete ? "" : " · " + result.EvidenceRange);
-            HealthCoverageBar.Value = result.Components.Count == 0 ? 0 : 100.0 * coverage / result.Components.Count;
+            TxtHealthCoverage.Text = result.CoverageDescription + (result.Components.Count == 0 || result.IsComplete ? "" : " · " + result.EvidenceRange);
+            HealthCoverageBar.Value = result.EvidenceCoveragePercent;
             HealthCoverageBar.Visibility = result.Components.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             HealthCoverageBar.ToolTip = TxtHealthCoverage.Text;
             var scoreColor = result.HasCriticalIssue ? LowScoreBrush : !result.IsComplete ? Brushes.Gray : result.Score >= 80

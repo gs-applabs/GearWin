@@ -216,6 +216,7 @@ namespace OptimizerWpf.Tests
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Complete registered 14-language user organization controls.
                 ["Services/GameOrganizationCatalog.cs"] = 6,
+                ["Services/HealthEvidenceCatalog.cs"] = 1,
                 // Reviewed scope disclosures and layout controls in all 14 registered locales.
                 ["Services/VisualEvidenceCatalog.cs"] = 21,
                 // Complete registered 14-language Games detail/content shard, 17 + 45 reviewed labels.

@@ -17,6 +17,21 @@ public sealed class HealthScorePolicyTests
         => Assert.Equal(expected, HealthScoreService.ApplyCriticalLimit(points, critical));
 
     [Fact]
+    public void WeightedCoverageCountsObservedFailuresButNotMissingChecks()
+    {
+        var result = new HealthResult(0, System.Array.Empty<HealthIssue>())
+        {
+            Components = new[] { new HealthComponent("A", 25, null), new HealthComponent("B", 75, 0) }
+        };
+        Assert.Equal(75, result.EvidenceWeight);
+        Assert.Equal(100, result.TotalEvidenceWeight);
+        Assert.Equal(75d, result.EvidenceCoveragePercent);
+        Assert.False(result.IsComplete);
+        Assert.Equal("—", result.DisplayScore);
+        Assert.Equal(0d, new HealthResult(0, System.Array.Empty<HealthIssue>()).EvidenceCoveragePercent);
+    }
+
+    [Fact]
     public void SmartFailureIsCriticalEvenWithUnknownSecurityUpdateEvidence()
     {
         var probes = new (int Delta, HealthIssue? Issue)[]
