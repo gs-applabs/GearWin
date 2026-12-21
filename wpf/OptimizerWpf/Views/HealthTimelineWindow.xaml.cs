@@ -15,6 +15,8 @@ namespace OptimizerWpf.Views
         private IncidentReplayArchive.Document? _archive;
         private bool _archiveAvailable, _archiveSaving;
         private bool _archiveLoaded;
+        private IncidentDiagnosticReport? _visibleReport;
+        private bool _exportingReplay;
 
         public HealthTimelineWindow()
         {
@@ -157,6 +159,49 @@ namespace OptimizerWpf.Views
             var history = IncidentObservationHistory.Capture();
             var archive = _archive == null ? null : IncidentReplayArchive.Retain(_archive, DateTimeOffset.UtcNow, _archive.RetentionDays);
             ListTimeline.ItemsSource = rows.Select(e => Row(e, history, archive)).ToList();
+            _visibleReport = IncidentDiagnosticReport.Create(_snapshot, rows, history, archive, DateTimeOffset.UtcNow);
+            BtnExportReplay.IsEnabled = !_exportingReplay && _visibleReport.Problems.Count > 0;
+        }
+
+        private async void ExportReplay_Click(object sender, RoutedEventArgs e)
+        {
+            if (_exportingReplay || _visibleReport is not { Problems.Count: > 0 } report) return;
+            _exportingReplay = true;
+            BtnExportReplay.IsEnabled = false;
+            var token = _lifetime.Token;
+            try
+            {
+                if (ThemedMessageBox.Show(LanguageService.T("Timeline_ExportScope"), LanguageService.T("Drill_Export"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                var picker = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                    FileName = "GearWin-incidents-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
+                };
+                if (picker.ShowDialog() != true || token.IsCancellationRequested || !ReferenceEquals(_visibleReport, report)) return;
+                using var activity = StatusService.BeginKeyScope("Drill_Export");
+                try
+                {
+                    await System.Threading.Tasks.Task.Run(() => report.Save(picker.FileName, token), token);
+                    activity.EndKey("Adv_Completed");
+                    if (!token.IsCancellationRequested)
+                        ThemedMessageBox.Show(LanguageService.T("Adv_Completed"), LanguageService.T("Drill_Export"),
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { activity.EndKey("Err_Cancelled"); }
+                catch (Exception ex)
+                {
+                    activity.EndParts(UserError.StatusParts(ex));
+                    if (!token.IsCancellationRequested)
+                        ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"),
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                _exportingReplay = false;
+                if (!token.IsCancellationRequested) BtnExportReplay.IsEnabled = _visibleReport?.Problems.Count > 0;
+            }
         }
 
         private static string Label(TimelineEntry e) => e.Kind switch
