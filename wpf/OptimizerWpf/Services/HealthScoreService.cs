@@ -302,7 +302,32 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
         // S_FALSE means the WSC service is unavailable, not proof of poor protection.
         internal static bool IsConfirmedHealthyAntivirus(int hr, int health) => hr == 0 && health == 0;
 
-        private static (int Delta, HealthIssue? Issue) CheckDefender()
+        // Share the bounded native antivirus probe across Health Score and Security Center.
+        // No new timer or provider worker. Invalidating health evidence also retires this cache.
+        private static readonly object AntivirusGate = new();
+        private static (int Delta, HealthIssue? Issue)? _antivirusEvidence;
+        private static long _antivirusAt;
+        private static int _antivirusGeneration = -1;
+
+        private static (int Delta, HealthIssue? Issue) CheckDefender() => ReadAntivirusEvidence();
+
+        internal static (int Delta, HealthIssue? Issue) ReadAntivirusEvidence()
+        {
+            lock (AntivirusGate)
+            {
+                var generation = System.Threading.Volatile.Read(ref _generation);
+                if (_antivirusEvidence.HasValue && _antivirusGeneration == generation &&
+                    IsFresh(Environment.TickCount64, _antivirusAt))
+                    return _antivirusEvidence.Value;
+                var evidence = ReadAntivirusCore();
+                _antivirusEvidence = evidence;
+                _antivirusGeneration = generation;
+                _antivirusAt = Environment.TickCount64;
+                return evidence;
+            }
+        }
+
+        private static (int Delta, HealthIssue? Issue) ReadAntivirusCore()
         {
             try
             {

@@ -35,4 +35,36 @@ public class SecurityOverviewEvidenceTests
     {
         Assert.Equal(expected, SecurityStatusService.IsReportedThirdPartyProtection(value, format));
     }
+
+    [Fact]
+    public void ReportedProviderCannotOverrideUnavailableProtectionEvidence()
+    {
+        var reported = string.Format(LanguageService.T("Sys_DefenderActiveViaFormat"), "Fixture AV");
+        var unknown = new HealthIssue("unavailable", "Unknown");
+        var item = SecurityStatusService.BuildAntivirus((0, unknown), reported);
+        Assert.Equal(SecurityLevel.Info, item.Level);
+        Assert.True(item.EvidenceUnavailable);
+        Assert.Equal(LanguageService.T("Sec_Unknown"), item.Detail);
+        Assert.Equal(reported, item.EvidenceDetail);
+    }
+
+    [Fact]
+    public void ConfirmedProtectionRetainsReportedProviderWithoutPenalty()
+    {
+        var reported = string.Format(LanguageService.T("Sys_DefenderActiveViaFormat"), "Fixture AV");
+        var item = SecurityStatusService.BuildAntivirus((0, null), reported);
+        Assert.Equal(SecurityLevel.Good, item.Level);
+        Assert.False(item.EvidenceUnavailable);
+        Assert.Equal(reported, item.Detail);
+    }
+
+    [Fact]
+    public void ConfirmedDisabledProtectionOverridesStaleReportedProvider()
+    {
+        var reported = string.Format(LanguageService.T("Sys_DefenderActiveViaFormat"), "Fixture AV");
+        var item = SecurityStatusService.BuildAntivirus((-20, new HealthIssue("disabled", "Defender")), reported);
+        Assert.Equal(SecurityLevel.Warning, item.Level);
+        Assert.False(item.EvidenceUnavailable);
+        Assert.Equal(LanguageService.T("Sys_Disabled"), item.Detail);
+    }
 }

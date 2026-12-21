@@ -33,19 +33,21 @@ namespace OptimizerWpf.Services
         }
 
         public static IReadOnlyList<SecurityItem> Build(OsInfo? os, string? tpmStatus, bool? firewallAllOn, bool? uacOn,
-            bool? verifiedSecureBoot = null, bool? verifiedPendingReboot = null, bool useVerifiedReboot = false)
+            bool? verifiedSecureBoot = null, bool? verifiedPendingReboot = null, bool useVerifiedReboot = false,
+            (int Delta, HealthIssue? Issue)? antivirusEvidence = null)
         {
             string T(string k) => LanguageService.T(k);
             var list = new List<SecurityItem>();
 
-            if (os?.DefenderStatus is { Length: > 0 } def)
+            if (antivirusEvidence.HasValue)
+                list.Add(BuildAntivirus(antivirusEvidence.Value, os?.DefenderStatus));
+            else if (os?.DefenderStatus is { Length: > 0 } def)
             {
                 // ΔΙΟΡΘΩΣΗ: "Ανενεργό" (χωρίς τρίτο AV) σημαίνει πραγματικά καμία προστασία - Warning.
                 // Οτιδήποτε άλλο (Ενεργό, ή "Ενεργό μέσω X" όταν ανιχνεύεται τρίτο AV) είναι Good, όχι
                 // ουδέτερο Info - η προηγούμενη έκδοση δεν έκανε ποτέ αυτή τη διάκριση.
                 var level = def == T("Sys_Disabled") ? SecurityLevel.Warning :
-                    def == T("Sys_Enabled") ? SecurityLevel.Good :
-                    IsReportedThirdPartyProtection(def, T("Sys_DefenderActiveViaFormat")) ? SecurityLevel.Good : SecurityLevel.Info;
+                    def == T("Sys_Enabled") ? SecurityLevel.Good : SecurityLevel.Info;
                 list.Add(new SecurityItem("Defender", T("Sec_Antivirus"), level, def) { EvidenceUnavailable = level == SecurityLevel.Info });
             }
             else
@@ -89,6 +91,24 @@ namespace OptimizerWpf.Services
             return list;
         }
 
+        internal static SecurityItem BuildAntivirus((int Delta, HealthIssue? Issue) evidence, string? reportedStatus)
+        {
+            string T(string k) => LanguageService.T(k);
+            var reportedProvider = reportedStatus != null &&
+                IsReportedThirdPartyProtection(reportedStatus, T("Sys_DefenderActiveViaFormat"));
+            // A provider name is useful context, but never substitutes for protection evidence.
+            if (evidence.Issue == null)
+                return new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Good,
+                    reportedProvider ? reportedStatus! : T("Sys_Enabled"));
+            if (evidence.Issue.FixType == "Defender")
+                return new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Warning, T("Sys_Disabled"));
+            return new SecurityItem("Defender", T("Sec_Antivirus"), SecurityLevel.Info, T("Sec_Unknown"))
+            {
+                EvidenceUnavailable = true,
+                EvidenceDetail = reportedProvider ? reportedStatus : null
+            };
+        }
+
         private static bool IsUnavailableDetail(string? value) =>
             string.IsNullOrWhiteSpace(value) || value == LanguageService.T("Sec_Unknown") ||
             value == LanguageService.T("Sys_NotAvailable");
@@ -130,7 +150,8 @@ namespace OptimizerWpf.Services
             catch { }
             var firewall = await ReadEffectiveFirewallAsync();
             var items = Build(os, tpm, firewall.AllOn, ReadUacOn(), ReadSecureBoot(),
-                ReadPendingReboot(), useVerifiedReboot: true);
+                ReadPendingReboot(), useVerifiedReboot: true,
+                antivirusEvidence: HealthScoreService.ReadAntivirusEvidence());
             return items.Select(item => item.Key == "Firewall" ? item with
             {
                 EvidenceUnavailable = firewall.Incomplete,
