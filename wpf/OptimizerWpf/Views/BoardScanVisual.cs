@@ -177,6 +177,44 @@ public sealed class BoardScanVisual : FrameworkElement
     }
     internal static Rect PhotoRegionBounds(BoardScanRegion region) =>
         PhotoArt.GeometryFor(region).Bounds;
+
+    // A detail crop is purely an illustration from the exact approved bitmap.
+    // Multiple shared-sensor regions deliberately keep the full-board view only.
+    internal static Rect PhotoFocusBounds(BoardScanRegion region)
+    {
+        var bounds = PhotoRegionBounds(region);
+        if (bounds.IsEmpty) return Rect.Empty;
+        bounds.Inflate(42, 42);
+        bounds.Intersect(new Rect(0, 0, 1536, 1024));
+        return bounds;
+    }
+
+    private void DrawPhotoRegions(DrawingContext dc)
+    {
+        if ((_active & BoardScanRegion.Network) != 0) dc.DrawDrawing(PhotoArt.NetworkAura);
+        if ((_active & BoardScanRegion.Storage) != 0) dc.DrawDrawing(PhotoArt.StorageAura);
+        if ((_active & BoardScanRegion.Memory) != 0) dc.DrawDrawing(PhotoArt.MemoryAura);
+        if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(PhotoArt.CpuAura);
+        if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(PhotoArt.GpuAura);
+    }
+
+    private void DrawPhotoDetail(DrawingContext dc, BitmapSource photo, Rect crop, Rect viewport)
+    {
+        double scale = Math.Min(viewport.Width / crop.Width, viewport.Height / crop.Height);
+        if (!double.IsFinite(scale) || scale <= 0) return;
+        var frame = new Rect(viewport.X + (viewport.Width - crop.Width * scale) / 2,
+            viewport.Y + (viewport.Height - crop.Height * scale) / 2,
+            crop.Width * scale, crop.Height * scale);
+        dc.PushClip(new RectangleGeometry(frame));
+        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale,
+            frame.X - crop.X * scale, frame.Y - crop.Y * scale));
+        dc.DrawImage(photo, new Rect(0, 0, 1536, 1024));
+        DrawPhotoRegions(dc);
+        dc.Pop();
+        dc.Pop();
+        var accent = TryFindResource("AccentBrush") as Brush ?? SystemColors.HighlightBrush;
+        dc.DrawRoundedRectangle(null, new Pen(accent, 1.5), frame, 4, 4);
+    }
     internal static BoardScanRegion RegionForStage(string key) => key switch
     {
         "HealthCheck_StageNetwork" => BoardScanRegion.Network,
@@ -209,17 +247,21 @@ public sealed class BoardScanVisual : FrameworkElement
         if (photo != null)
         {
             const double width = 1536, height = 1024;
-            var photoScale = Math.Min(ActualWidth / width, ActualHeight / height);
+            // Stable overview and one bounded detail area; no timer, second image
+            // decode, extra sensor read, animation loop or new renderer.
+            bool roomForDetail = ActualWidth >= 340 && ActualHeight >= 280;
+            double detailHeight = roomForDetail ? Math.Min(112, ActualHeight * 0.25) : 0;
+            double overviewHeight = ActualHeight - detailHeight;
+            var photoScale = Math.Min(ActualWidth / width, overviewHeight / height);
             if (!double.IsFinite(photoScale) || photoScale <= 0) return;
             dc.PushTransform(new MatrixTransform(photoScale, 0, 0, photoScale,
-                (ActualWidth - width * photoScale) / 2, (ActualHeight - height * photoScale) / 2));
+                (ActualWidth - width * photoScale) / 2, (overviewHeight - height * photoScale) / 2));
             dc.DrawImage(photo, new Rect(0, 0, width, height));
-            if ((_active & BoardScanRegion.Network) != 0) dc.DrawDrawing(PhotoArt.NetworkAura);
-            if ((_active & BoardScanRegion.Storage) != 0) dc.DrawDrawing(PhotoArt.StorageAura);
-            if ((_active & BoardScanRegion.Memory) != 0) dc.DrawDrawing(PhotoArt.MemoryAura);
-            if ((_active & BoardScanRegion.Cpu) != 0) dc.DrawDrawing(PhotoArt.CpuAura);
-            if ((_active & BoardScanRegion.Gpu) != 0) dc.DrawDrawing(PhotoArt.GpuAura);
+            DrawPhotoRegions(dc);
             dc.Pop();
+            var crop = PhotoFocusBounds(_active);
+            if (roomForDetail && !crop.IsEmpty)
+                DrawPhotoDetail(dc, photo, crop, new Rect(8, overviewHeight + 4, ActualWidth - 16, detailHeight - 8));
             return;
         }
         var scale = Math.Min(ActualWidth / 520, ActualHeight / 310);
