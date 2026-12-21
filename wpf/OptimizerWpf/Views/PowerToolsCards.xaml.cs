@@ -405,6 +405,10 @@ namespace OptimizerWpf.Views
                 var result = await CpuBenchmarkService.RunAsync(progress, work.Token);
                 work.Token.ThrowIfCancellationRequested();
                 if (!IsLoaded) { activity.EndKey("Err_Cancelled"); return; }
+                var history = await System.Threading.Tasks.Task.Run(() => CpuBenchmarkHistory.Record(result, work.Token), work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded) { activity.EndKey("Err_Cancelled"); return; }
+                prior = history.Previous ?? prior;
                 _cpuCurrent = result;
                 var delta = CpuBenchmarkService.Compare(prior, result);
                 _cpuPrevious = delta.HasValue ? prior : null;
@@ -413,6 +417,9 @@ namespace OptimizerWpf.Views
                     string.Format(LanguageService.T("Benchmark_ThermalCoverage"), result.ThermalChecks, result.ThermalChecks, result.HighestC + " °C");
                 if (delta.HasValue)
                     TxtCpuBenchmark.Text += "\n" + $"{prior!.CapturedAtUtc.ToLocalTime():g}: {prior.MiBps:N1} → {result.MiBps:N1} MiB/s ({delta.Value:+0.0;-0.0;0.0}%)";
+                TxtCpuBenchmark.Text += "\n" + LanguageService.T(history.Saved ? "Benchmark_HistorySaved" : "Benchmark_HistoryUnavailable");
+                if (_cpuPrevious?.Archived == true)
+                    TxtCpuBenchmark.Text += "\n" + LanguageService.T("CpuBench_ProfileComparison");
                 activity.EndKey("Sys_Completed");
             }
             catch (OperationCanceledException) { activity.EndKey("Err_Cancelled"); TxtCpuBenchmark.Text = LanguageService.T("Err_Cancelled"); }

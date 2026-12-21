@@ -649,7 +649,12 @@ namespace OptimizerWpf.Tests
                 Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
                 Assert.True(TabLayout.ApplySections(advanced, "Advanced", new HashSet<string> { "Benchmark" }));
                 var power = Assert.Single(TabLayout.RootPanel(advanced)!.Children.OfType<PowerToolsCards>());
-                Assert.Equal(2, TabLayout.RootPanel(power)!.Children.Count);
+                var benchmarkCards = TabLayout.RootPanel(power)!.Children;
+                Assert.Equal(3, benchmarkCards.Count);
+                foreach (var key in new[] { "Page_Title", "System_Benchmark", "CpuBench_Title" })
+                    Assert.NotNull(MainWindow.FindSearchAnchor(power, key, visibleOnly: false));
+                Assert.Null(MainWindow.FindSearchAnchor(power, "System_Startup", visibleOnly: false));
+                Assert.Null(MainWindow.FindSearchAnchor(power, "FolderLock_Title", visibleOnly: false));
                 Assert.Empty(TabLayout.RootPanel(advanced)!.Children.OfType<DeferredSectionCard>());
             });
         }

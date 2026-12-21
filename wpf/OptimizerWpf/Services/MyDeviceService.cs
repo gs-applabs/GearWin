@@ -481,7 +481,7 @@ namespace OptimizerWpf.Services
             return result.OrderByDescending(a => a.Connected).Take(4).ToList();
         }
 
-        private static CpuInfo GetCpu()
+        internal static CpuInfo GetCpu()
         {
             string? name = null, vendor = null, socket = null; int cores = 0, threads = 0;
             double baseClock = 0, maxClock = 0; string? l2 = null, l3 = null; bool virtFw = false;

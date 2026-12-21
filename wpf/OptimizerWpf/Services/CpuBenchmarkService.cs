@@ -19,6 +19,8 @@ internal static class CpuBenchmarkService
     internal sealed record Result(DateTimeOffset CapturedAtUtc, long TopologyGeneration, string Architecture,
         int LogicalProcessors, double Seconds, int ThermalChecks, int HighestC)
     {
+        internal string? ProfileKey { get; init; }
+        internal bool Archived { get; init; }
         public double MiBps => Blocks * (BlockBytes / 1048576d) / Seconds;
         internal bool Valid => CapturedAtUtc != default && LogicalProcessors > 0 &&
             double.IsFinite(Seconds) && Seconds > 0 && double.IsFinite(MiBps) &&
@@ -30,7 +32,13 @@ internal static class CpuBenchmarkService
         {
             using var demand = SensorService.Subscribe();
             if (demand == null) throw new IOException(LanguageService.T("CpuBench_SensorRequired"));
-            return Measure(SensorService.GetCpuTemperatureCelsius, () => HomeDiskMetadataService.TopologyGeneration, progress, ct);
+            ct.ThrowIfCancellationRequested();
+            string? before = CpuBenchmarkHistory.ProfileKey(MyDeviceService.GetCpu());
+            var result = Measure(SensorService.GetCpuTemperatureCelsius, () => HomeDiskMetadataService.TopologyGeneration, progress, ct);
+            ct.ThrowIfCancellationRequested();
+            string? after = CpuBenchmarkHistory.ProfileKey(MyDeviceService.GetCpu());
+            ct.ThrowIfCancellationRequested();
+            return result with { ProfileKey = before != null && before == after ? before : null };
         }, ct), ct: ct);
 
     internal static Result Measure(Func<int?> sensor, Func<long> generation, IProgress<int>? progress, CancellationToken ct)
@@ -63,13 +71,20 @@ internal static class CpuBenchmarkService
         return result;
     }
 
-    // Only the same running application's topology generation is compared.
-    // No persistent device fingerprint or assertion of identical load.
+    // Same-view comparison uses the running topology generation. Archived
+    // observations require matching reported CPU/runtime/OS profile instead.
+    // Neither proves identical hardware serial, scheduling, load or power.
     internal static double? Compare(Result? previous, Result current)
     {
         if (previous == null || !previous.Valid || !current.Valid || previous.CapturedAtUtc >= current.CapturedAtUtc ||
-            previous.TopologyGeneration != current.TopologyGeneration || previous.Architecture != current.Architecture ||
-            previous.LogicalProcessors != current.LogicalProcessors) return null;
+            previous.Architecture != current.Architecture || previous.LogicalProcessors != current.LogicalProcessors) return null;
+        if (previous.Archived || current.Archived)
+        {
+            if (!CpuBenchmarkHistory.ValidKey(current.ProfileKey) || previous.ProfileKey != current.ProfileKey) return null;
+        }
+        else if (previous.TopologyGeneration != current.TopologyGeneration ||
+                 previous.ProfileKey != null && current.ProfileKey != null && previous.ProfileKey != current.ProfileKey)
+            return null;
         double delta = (current.MiBps / previous.MiBps - 1) * 100;
         return double.IsFinite(delta) ? delta : null;
     }
@@ -85,6 +100,7 @@ internal static class CpuBenchmarkService
             protocol = Protocol, blockBytes = BlockBytes, blocks = Blocks, workers = 1,
             thermalLimitC = ThermalLimit,
             caveat = "Single-worker SHA-256 throughput only; actual implementation uses platform cryptography. CPU scheduling, load and power state are uncontrolled. Thermal checks occur at boundaries; not a whole-CPU, GPU or FPS score.",
+            comparisonScope = change.HasValue ? previous!.Archived ? "matching reported local CPU/runtime/OS profile; not a unique device identity" : "same view and topology generation" : null,
             current = Map(current), previous = change.HasValue ? Map(previous!) : null, changePercent = change
         }, ct);
     }
