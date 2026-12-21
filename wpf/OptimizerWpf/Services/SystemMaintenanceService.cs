@@ -15,15 +15,33 @@ internal static class SystemMaintenanceService
              (browser && i.Key == "BrowserCache")))
             .Select(i => i.Key).Distinct(StringComparer.Ordinal).ToArray();
 
+    // A selected category must have one complete observation even when its
+    // estimate is zero. Reject ambiguous/missing rows instead of broadening the plan.
+    internal static IReadOnlyDictionary<string, long> BuildReviewedCleanup(
+        IReadOnlyList<QuickCleanItem> items, bool space, bool browser)
+    {
+        var required = new List<string>();
+        if (space) required.AddRange(new[] { "UserTemp", "ThumbnailCache" });
+        if (browser) required.Add("BrowserCache");
+        var reviewed = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var key in required)
+        {
+            var rows = items.Where(i => i.Key == key).ToArray();
+            if (rows.Length != 1 || !rows[0].IsComplete || rows[0].SizeBytes < 0 ||
+                (key != "BrowserCache" && !rows[0].Recommended))
+                throw new System.IO.IOException(LanguageService.T("Clean_ScanIncompleteNoAuto"));
+            if (rows[0].SizeBytes > 0) reviewed.Add(key, rows[0].SizeBytes);
+        }
+        return reviewed;
+    }
+
     internal static async Task<long> CleanSelectedAsync(IReadOnlyList<QuickCleanItem> items, bool space, bool browser)
     {
-        if (items.Any(i => !i.IsComplete && ((space && i.Recommended) || (browser && i.Key == "BrowserCache"))))
-            throw new PartialCleanupException(0);
-        var keys = BuildCleanupPlan(items, space, browser);
-        if (keys.Count == 0) return 0;
+        var reviewed = BuildReviewedCleanup(items, space, browser);
+        if (reviewed.Count == 0) return 0;
         try
         {
-            var removed = await QuickCleanService.CleanAsync(keys);
+            var removed = await QuickCleanService.CleanReviewedAsync(reviewed);
             if (removed > 0) ImpactTrackingService.RecordBytesFreed(removed);
             return removed;
         }

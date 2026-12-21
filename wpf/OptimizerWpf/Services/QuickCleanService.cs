@@ -399,6 +399,32 @@ namespace OptimizerWpf.Services
             return RunExclusiveAsync(() => CleanCore(selected));
         }
 
+        // Re-measure only the explicitly reviewed categories after acquiring
+        // the same coordinator lease and user mutex used by the deletion.
+        // This is a category-level estimate check, not a file identity guarantee.
+        internal static Task<long> CleanReviewedAsync(IReadOnlyDictionary<string, long> reviewed)
+        {
+            var approved = reviewed.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            if (approved.Count == 0) return Task.FromResult(0L);
+            if (approved.Any(p => p.Key is not ("UserTemp" or "ThumbnailCache" or "BrowserCache") || p.Value <= 0))
+                throw new ArgumentException("Invalid reviewed cleanup scope.");
+            return RunExclusiveAsync(() =>
+            {
+                var incomplete = new HashSet<string>(StringComparer.Ordinal);
+                var actual = RunPlan(approved.Keys.ToHashSet(StringComparer.Ordinal), clean: false, incomplete: incomplete);
+                if (!ReviewedEstimateStillAdmitted(approved, actual, incomplete))
+                    throw new IOException(LanguageService.T("Clean_ReviewChanged"));
+                return CleanCore(approved.Keys.ToArray());
+            });
+        }
+
+        internal static bool ReviewedEstimateStillAdmitted(IReadOnlyDictionary<string, long> approved,
+            IReadOnlyDictionary<string, long> actual, IReadOnlyCollection<string> incomplete)
+        {
+            return approved.Count > 0 && incomplete.Count == 0 && actual.Count == approved.Count &&
+                approved.All(p => p.Value > 0 && actual.TryGetValue(p.Key, out long bytes) && bytes >= 0 && bytes <= p.Value);
+        }
+
         private static long CleanCore(IReadOnlyList<string> keys)
         {
             var incomplete = new HashSet<string>(StringComparer.Ordinal);

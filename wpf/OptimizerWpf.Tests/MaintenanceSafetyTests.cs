@@ -388,6 +388,44 @@ public class MaintenanceSafetyTests
     }
 
     [Fact]
+    public void ReviewedCleanupRejectsMissingDuplicateAndIncompleteSelectedCategories()
+    {
+        var temp = new QuickCleanItem("UserTemp", "", 100, true);
+        var thumbnails = new QuickCleanItem("ThumbnailCache", "", 0, true);
+        Assert.Throws<System.IO.IOException>(() => SystemMaintenanceService.BuildReviewedCleanup(new[] { temp }, true, false));
+        Assert.Throws<System.IO.IOException>(() => SystemMaintenanceService.BuildReviewedCleanup(new[] { temp, temp, thumbnails }, true, false));
+        Assert.Throws<System.IO.IOException>(() => SystemMaintenanceService.BuildReviewedCleanup(new[] { temp, thumbnails with { IsComplete = false } }, true, false));
+        var review = SystemMaintenanceService.BuildReviewedCleanup(new[] { temp, thumbnails }, true, false);
+        Assert.Equal(100L, review["UserTemp"]);
+        Assert.False(review.ContainsKey("ThumbnailCache"));
+    }
+
+    [Theory]
+    [InlineData(0L, true)]
+    [InlineData(99L, true)]
+    [InlineData(100L, true)]
+    [InlineData(101L, false)]
+    [InlineData(-1L, false)]
+    public void RecheckDoesNotAdmitGrowthOrInvalidSize(long bytes, bool expected)
+    {
+        var approved = new System.Collections.Generic.Dictionary<string, long> { ["UserTemp"] = 100 };
+        var actual = new System.Collections.Generic.Dictionary<string, long> { ["UserTemp"] = bytes };
+        Assert.Equal(expected, QuickCleanService.ReviewedEstimateStillAdmitted(approved, actual, System.Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void RecheckRejectsMissingExtraAndIncompleteCategories()
+    {
+        var approved = new System.Collections.Generic.Dictionary<string, long> { ["UserTemp"] = 100 };
+        var actual = new System.Collections.Generic.Dictionary<string, long> { ["UserTemp"] = 100 };
+        Assert.False(QuickCleanService.ReviewedEstimateStillAdmitted(approved, actual, new[] { "UserTemp" }));
+        actual["BrowserCache"] = 1;
+        Assert.False(QuickCleanService.ReviewedEstimateStillAdmitted(approved, actual, System.Array.Empty<string>()));
+        actual.Clear();
+        Assert.False(QuickCleanService.ReviewedEstimateStillAdmitted(approved, actual, System.Array.Empty<string>()));
+    }
+
+    [Fact]
     public void IncompleteHealthCheckNeverDisplaysPerfectScore()
     {
         var result = new HealthResult(100, new[] { new HealthIssue("Unavailable", "Unknown") });
