@@ -24,6 +24,19 @@ public class BloatwareRecoveryTests
     [InlineData(null, "Blt_ReasonUnknown")]
     public void OemMetadataOnlyExplainsManualReview(string? publisher, string reason) =>
         Assert.Equal(reason, BloatwareProtection.DesktopReasonKey(new InstalledApp("Fixture utility", publisher, "")));
+    [Theory]
+    [InlineData("microsoft.xboxapp", "TabGamesMedia", "Blt_ReasonGaming")]
+    [InlineData("MICROSOFT.ZUNEVIDEO", "Bloatware_GroupMultimedia", "Blt_ReasonMedia")]
+    [InlineData("Microsoft.YourPhone", "Bloatware_GroupCommunication", "Blt_ReasonPhone")]
+    [InlineData("microsoft.microsoftstickynotes", "Bloatware_GroupDocuments", "Blt_ReasonDataWorkflow")]
+    public void CategoryAndReasonUseSameCaseInsensitiveIdentity(string name, string category, string reason)
+    {
+        string id = name + "_1.0.0.0_x64__8wekyb3d8bbwe";
+        Assert.Equal(category, UwpRemovalReview.CategoryKey(id));
+        Assert.Equal(reason, UwpRemovalReview.ReasonKey(id));
+        Assert.Equal("Uwp_Review", UwpRemovalReview.CategoryKey(name + "_1.0.0.0_x64__123456789abcd"));
+    }
+
     [Fact]
     public void StoreSearchUsesValidatedIdentityAndNeverACommand()
     {

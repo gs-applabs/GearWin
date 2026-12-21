@@ -47,11 +47,22 @@
    <ComboBox x:Name="ReviewFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Sys_BatteryStatus}">
     <ComboBoxItem Content="{tr:Tr Opt_FilterAll}"/><ComboBoxItem Content="{tr:Tr Uwp_Review}"/><ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
    </ComboBox>
+   <ComboBox x:Name="CategoryFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Blt_Category}">
+    <ComboBoxItem Content="{tr:Tr Opt_FilterAll}" Tag=""/>
+    <ComboBoxItem Content="{tr:Tr TabGamesMedia}" Tag="TabGamesMedia"/>
+    <ComboBoxItem Content="{tr:Tr Bloatware_GroupMultimedia}" Tag="Bloatware_GroupMultimedia"/>
+    <ComboBoxItem Content="{tr:Tr Bloatware_GroupCommunication}" Tag="Bloatware_GroupCommunication"/>
+    <ComboBoxItem Content="{tr:Tr Bloatware_GroupDocuments}" Tag="Bloatware_GroupDocuments"/>
+    <ComboBoxItem Content="{tr:Tr Bloatware_GroupTools}" Tag="Bloatware_GroupTools"/>
+    <ComboBoxItem Content="{tr:Tr Bloatware_GroupSystemLibs}" Tag="Bloatware_GroupSystemLibs"/>
+    <ComboBoxItem Content="{tr:Tr Uwp_Review}" Tag="Uwp_Review"/>
+   </ComboBox>
    <CheckBox x:Name="OnlySuggested" Content="{tr:Tr Uwp_OnlySuggested}" Foreground="{DynamicResource TextBrush}"
     VerticalAlignment="Center" Margin="0,4,12,4" Checked="FilterChanged" Unchecked="FilterChanged"/>
    <Button x:Name="BtnSelect" Content="{tr:Tr Uwp_SelectSuggested}" Style="{StaticResource FlatButtonStyle}" Click="SelectSuggested_Click" Margin="0,2,8,2"/>
    <Button x:Name="BtnClear" Content="{tr:Tr Uwp_ClearSelection}" Style="{StaticResource FlatButtonStyle}" Click="ClearSelection_Click" Margin="0,2,8,2"/>
    <TextBlock x:Name="TxtSelected" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="4"/>
+   <TextBlock x:Name="TxtHiddenSelected" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" Margin="4" AutomationProperties.LiveSetting="Polite"/>
   </WrapPanel>
   <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
    <Grid>

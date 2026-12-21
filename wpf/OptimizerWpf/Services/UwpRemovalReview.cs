@@ -78,12 +78,12 @@ internal static class UwpRemovalReview
         var family = Family(identity);
         if (family != null && KnownReview.TryGetValue(family, out var category)) return category;
         if (family == null || !Suggested.Contains(family)) return "Uwp_Review";
-        return family.Split('_')[0] switch
+        return family.Split('_')[0].ToUpperInvariant() switch
         {
-            "Microsoft.XboxGamingOverlay" or "Microsoft.XboxApp" or "Microsoft.GamingApp" or "Microsoft.MicrosoftSolitaireCollection" => "TabGamesMedia",
-            "Microsoft.ZuneMusic" or "Microsoft.ZuneVideo" or "Microsoft.Clipchamp" or "Clipchamp.Clipchamp" or "Microsoft.Microsoft3DViewer" or "Microsoft.MixedReality.Portal" => "Bloatware_GroupMultimedia",
-            "Microsoft.YourPhone" => "Bloatware_GroupCommunication",
-            "Microsoft.MicrosoftOfficeHub" => "Bloatware_GroupDocuments",
+            "MICROSOFT.XBOXGAMINGOVERLAY" or "MICROSOFT.XBOXAPP" or "MICROSOFT.GAMINGAPP" or "MICROSOFT.MICROSOFTSOLITAIRECOLLECTION" => "TabGamesMedia",
+            "MICROSOFT.ZUNEMUSIC" or "MICROSOFT.ZUNEVIDEO" or "MICROSOFT.CLIPCHAMP" or "CLIPCHAMP.CLIPCHAMP" or "MICROSOFT.MICROSOFT3DVIEWER" or "MICROSOFT.MIXEDREALITY.PORTAL" => "Bloatware_GroupMultimedia",
+            "MICROSOFT.YOURPHONE" => "Bloatware_GroupCommunication",
+            "MICROSOFT.MICROSOFTOFFICEHUB" => "Bloatware_GroupDocuments",
             _ => "Bloatware_GroupTools"
         };
     }

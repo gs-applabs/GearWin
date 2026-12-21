@@ -9,7 +9,7 @@ namespace OptimizerWpf.Views;
 // Shared static vector badge. No additional animation clocks or timers.
 internal static class UpdateDeckBadge
 {
-    internal static void Apply(Grid badge, Ellipse face, Path glyph, Button action, UpdateDeckOutcome outcome)
+    internal static void Apply(Grid badge, Ellipse face, System.Windows.Shapes.Path glyph, Button action, UpdateDeckOutcome outcome)
     {
         string? key = UpdateDeckOutcomePolicy.LabelKey(outcome);
         badge.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;

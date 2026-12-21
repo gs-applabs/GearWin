@@ -20,6 +20,7 @@ namespace OptimizerWpf.Views
         private string _searchText = "";
         private bool _suggestedOnly;
         private int _reviewFilter;
+        private string _categoryFilter = "";
         public UwpAppManagerWindow() : this(autoScan: true) { }
 
         internal UwpAppManagerWindow(bool autoScan)
@@ -40,6 +41,7 @@ namespace OptimizerWpf.Views
             if (value is not AppRow row) return false;
             if (_suggestedOnly && row.Kind != UwpRemovalReview.Kind.Suggested) return false;
             if (_reviewFilter == 1 && row.Kind != UwpRemovalReview.Kind.Review || _reviewFilter == 2 && row.Kind != UwpRemovalReview.Kind.Protected) return false;
+            if (_categoryFilter.Length != 0 && row.CategoryKey != _categoryFilter) return false;
             var text = _searchText;
             return text.Length == 0 || row.Title.Contains(text, StringComparison.OrdinalIgnoreCase) ||
                 row.Identity.Contains(text, StringComparison.OrdinalIgnoreCase) || row.CategoryLabel.Contains(text, StringComparison.OrdinalIgnoreCase);
@@ -49,10 +51,12 @@ namespace OptimizerWpf.Views
             if (_view == null) return;
             _searchText = TxtSearch.Text.Trim();
             _reviewFilter = ReviewFilter?.SelectedIndex ?? 0;
+            _categoryFilter = (CategoryFilter?.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             if (_reviewFilter != 0 && OnlySuggested.IsChecked == true) OnlySuggested.IsChecked = false;
             _suggestedOnly = _reviewFilter == 0 && OnlySuggested.IsChecked == true;
             OnlySuggested.IsEnabled = !_busy && _reviewFilter == 0;
             _view.Refresh();
+            UpdateControls();
         }
         private void RowChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -138,9 +142,12 @@ namespace OptimizerWpf.Views
             TxtProtectedCount.Text = Count(UwpRemovalReview.Kind.Protected);
             int selected = _apps.Count(a => a.Selected);
             TxtSelected.Text = string.Format(LanguageService.T("Uwp_SelectedCount"), selected);
+            var hiddenSelected = _apps.Count(a => a.Selected && !Filter(a));
+            TxtHiddenSelected.Text = hiddenSelected == 0 ? "" : string.Format(LanguageService.T("Blt_HiddenSelected"), hiddenSelected);
+            TxtHiddenSelected.Visibility = hiddenSelected > 0 ? Visibility.Visible : Visibility.Collapsed;
             BtnReview.IsEnabled = !_busy && selected > 0;
             BtnScan.IsEnabled = BtnSelect.IsEnabled = BtnClear.IsEnabled = ListApps.IsEnabled = !_busy;
-            TxtSearch.IsEnabled = ReviewFilter.IsEnabled = !_busy;
+            TxtSearch.IsEnabled = ReviewFilter.IsEnabled = CategoryFilter.IsEnabled = !_busy;
             OnlySuggested.IsEnabled = !_busy && _reviewFilter == 0;
             BtnStop.IsEnabled = _removing && !_stop;
             BtnClose.IsEnabled = !_removing;
@@ -267,7 +274,8 @@ namespace OptimizerWpf.Views
             public Version VersionSort { get; }
             internal UwpRemovalReview.Kind Kind { get; }
             public bool CanSelect => Kind != UwpRemovalReview.Kind.Protected;
-            public string CategoryLabel => LanguageService.T(UwpRemovalReview.CategoryKey(Identity));
+            public string CategoryKey => UwpRemovalReview.CategoryKey(Identity);
+            public string CategoryLabel => LanguageService.T(CategoryKey);
             public string Reason => LanguageService.T(UwpRemovalReview.ReasonKey(Identity));
             public string Recovery => LanguageService.T("Blt_RecoveryUnknown");
             public string ReviewLabel => LanguageService.T(Kind switch { UwpRemovalReview.Kind.Suggested => "Uwp_Suggested", UwpRemovalReview.Kind.Protected => "Uwp_Protected", _ => "Uwp_Review" });
