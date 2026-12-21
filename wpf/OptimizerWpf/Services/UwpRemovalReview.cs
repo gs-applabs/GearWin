@@ -26,6 +26,20 @@ internal static class UwpRemovalReview
         "Microsoft.Copilot" + MicrosoftPublisher, "Microsoft.Microsoft3DViewer" + MicrosoftPublisher,
         "Microsoft.MixedReality.Portal" + MicrosoftPublisher
     };
+    // Known identities with possible user data/workflow impact. Never included in
+    // Select Suggested. Source: Microsoft Learn provisioned app inventory and
+    // Power Automate desktop MSIX troubleshooting. Not an install availability list.
+    private static readonly Dictionary<string, string> KnownReview = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Microsoft.MicrosoftStickyNotes" + MicrosoftPublisher] = "Bloatware_GroupDocuments",
+        ["Microsoft.Office.OneNote" + MicrosoftPublisher] = "Bloatware_GroupDocuments",
+        ["Microsoft.People" + MicrosoftPublisher] = "Bloatware_GroupCommunication",
+        ["Microsoft.WindowsAlarms" + MicrosoftPublisher] = "Bloatware_GroupTools",
+        ["Microsoft.WindowsMaps" + MicrosoftPublisher] = "Bloatware_GroupTools",
+        ["Microsoft.WindowsSoundRecorder" + MicrosoftPublisher] = "Bloatware_GroupMultimedia",
+        ["Microsoft.PowerAutomateDesktop" + MicrosoftPublisher] = "Bloatware_GroupTools"
+    };
+    internal static int KnownReviewCount => KnownReview.Count;
     private static readonly HashSet<string> ProtectedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Microsoft.WindowsStore", "Microsoft.StorePurchaseApp", "Microsoft.DesktopAppInstaller",
@@ -62,6 +76,7 @@ internal static class UwpRemovalReview
     {
         if (IsProtectedIdentity(identity)) return "Bloatware_GroupSystemLibs";
         var family = Family(identity);
+        if (family != null && KnownReview.TryGetValue(family, out var category)) return category;
         if (family == null || !Suggested.Contains(family)) return "Uwp_Review";
         return family.Split('_')[0] switch
         {
@@ -77,6 +92,7 @@ internal static class UwpRemovalReview
     {
         if (IsProtectedIdentity(identity)) return "Blt_ReasonProtected";
         var family = Family(identity);
+        if (family != null && KnownReview.ContainsKey(family)) return "Blt_ReasonDataWorkflow";
         if (family == null || !Suggested.Contains(family)) return "Blt_ReasonUnknown";
         return CategoryKey(identity) switch
         {
@@ -86,6 +102,15 @@ internal static class UwpRemovalReview
             "Bloatware_GroupDocuments" => "Blt_ReasonOffice",
             _ => "Blt_ReasonOptional"
         };
+    }
+
+    // A documented Store search only, with a bounded query from the validated
+    // installed package identity. Never interpret metadata as a URI or command.
+    internal static string? StoreSearchUri(string identity)
+    {
+        var family = Family(identity);
+        if (family == null || IsProtectedIdentity(identity)) return null;
+        return "ms-windows-store://search/?query=" + Uri.EscapeDataString(family.Split('_')[0]);
     }
 
     internal static bool IsValidAppUserModelId(string value) =>

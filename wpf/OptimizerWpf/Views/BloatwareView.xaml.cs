@@ -536,6 +536,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: DeepUninstallRow row } button || _deepUninstallBusy || row.IsProtected) return;
             var question = $"{LanguageService.T("Bloatware_UninstallConfirmPrefix")}{row.App.DisplayName}{LanguageService.T("Bloatware_UninstallConfirmSuffix")}";
+            question += "\n\n" + row.Reason + "\n" + LanguageService.T("Blt_RecoveryUnknown");
             if (row.App.MachineProductCode == null)
                 question += "\n\n" + LanguageService.T("Bloatware_UninstallSettings");
             if (ThemedMessageBox.Show(question, LanguageService.T("Bloatware_ConfirmTitle"),
@@ -844,7 +845,7 @@ namespace OptimizerWpf.Views
         public string VersionLabel => LanguageService.T("Opt_CurrentVersion") + (string.IsNullOrWhiteSpace(App.DisplayVersion) ? "—" : App.DisplayVersion);
         public System.Version VersionSort => System.Version.TryParse(App.DisplayVersion, out var version) ? version : new System.Version(0,0);
         public string PublisherLabel => string.IsNullOrWhiteSpace(App.Publisher) ? LanguageService.T("Opt_Unknown") : App.Publisher;
-        public string Reason => LanguageService.T(IsProtected ? "Blt_ReasonProtected" : "Blt_ReasonUnknown");
+        public string Reason => LanguageService.T(BloatwareProtection.DesktopReasonKey(App));
         public bool IsProtected => BloatwareProtection.IsProtectedDesktop(App);
         public bool CanRemove => !IsProtected;
         public string ReviewLabel => LanguageService.T(IsProtected ? "Uwp_Protected" : "Uwp_Review");

@@ -13,6 +13,20 @@ internal static class BloatwareProtection
         id.Equals("Microsoft.DirectX", StringComparison.OrdinalIgnoreCase) ||
         id.Equals("Microsoft.EdgeWebView2Runtime", StringComparison.OrdinalIgnoreCase));
 
+    // Publisher strings are self-reported registry metadata, not signatures.
+    // These matches only explain a manual review; never authorize removal.
+    private static readonly System.Collections.Generic.HashSet<string> OemPublishers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Dell Inc.", "Dell Technologies", "HP Inc.", "Hewlett-Packard",
+        "Lenovo", "LENOVO", "Lenovo Group Limited", "ASUSTeK COMPUTER INC.",
+        "Acer Incorporated", "Acer Inc.", "Micro-Star International Co., Ltd.",
+        "GIGABYTE", "GIGA-BYTE TECHNOLOGY CO., LTD.", "Samsung Electronics Co., Ltd."
+    };
+
+    internal static string DesktopReasonKey(InstalledApp app) =>
+        IsProtectedDesktop(app) ? "Blt_ReasonProtected" :
+        OemPublishers.Contains(app.Publisher?.Trim() ?? "") ? "Blt_ReasonOem" : "Blt_ReasonUnknown";
+
     internal static bool IsProtectedDesktop(InstalledApp app)
     {
         var name = app.DisplayName.Trim();

@@ -101,6 +101,33 @@ namespace OptimizerWpf.Views
                 if (key != nameof(AppRow.Title)) _view.SortDescriptions.Add(new SortDescription(nameof(AppRow.Title), ListSortDirection.Ascending));
             }
         }
+        private void RecoverySelection_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (BtnStoreSearch != null)
+                BtnStoreSearch.IsEnabled = !_busy && ListApps.SelectedItem is AppRow row &&
+                    UwpRemovalReview.StoreSearchUri(row.Identity) != null;
+        }
+
+        private void StoreSearch_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || ListApps.SelectedItem is not AppRow row) return;
+            var target = UwpRemovalReview.StoreSearchUri(row.Identity);
+            if (target == null) return;
+            OpenRecoveryTarget(target);
+        }
+
+        private void StoreLibrary_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_busy) OpenRecoveryTarget("ms-windows-store://mylibrary");
+        }
+
+        private void OpenRecoveryTarget(string target)
+        {
+            if (ThemedMessageBox.Show(LanguageService.T("Blt_StoreRecoveryNotice"),
+                    LanguageService.T("Blt_StoreSearch"), MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+            if (!ShellLauncher.Open(target)) TxtStatus.Text = LanguageService.T("Opt_Unknown");
+        }
+
         private void UpdateControls()
         {
             if (_closed) return;
@@ -117,6 +144,8 @@ namespace OptimizerWpf.Views
             OnlySuggested.IsEnabled = !_busy && _reviewFilter == 0;
             BtnStop.IsEnabled = _removing && !_stop;
             BtnClose.IsEnabled = !_removing;
+            BtnStoreLibrary.IsEnabled = !_busy;
+            RecoverySelection_Changed(this, null!);
         }
         private void SelectSuggested_Click(object sender, RoutedEventArgs e)
         {
