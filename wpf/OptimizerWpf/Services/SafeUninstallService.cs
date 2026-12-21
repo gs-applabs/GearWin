@@ -52,6 +52,7 @@ internal static class SafeUninstallService
 
     internal static async Task<Result> UninstallAsync(InstalledApp app)
     {
+        if (BloatwareProtection.IsProtectedDesktop(app)) return new(Outcome.Failed);
         // No registry-provided executable or argument is ever passed to CreateProcess.
         var product = app.MachineProductCode;
         if (product == null || !Guid.TryParseExact(product, "B", out var guid))

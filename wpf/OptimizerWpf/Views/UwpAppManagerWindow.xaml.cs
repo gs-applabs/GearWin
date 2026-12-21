@@ -19,6 +19,7 @@ namespace OptimizerWpf.Views
         private bool _busy, _removing, _stop, _closed, _batchSelection;
         private string _searchText = "";
         private bool _suggestedOnly;
+        private int _reviewFilter;
         public UwpAppManagerWindow() : this(autoScan: true) { }
 
         internal UwpAppManagerWindow(bool autoScan)
@@ -38,15 +39,17 @@ namespace OptimizerWpf.Views
         {
             if (value is not AppRow row) return false;
             if (_suggestedOnly && row.Kind != UwpRemovalReview.Kind.Suggested) return false;
+            if (_reviewFilter == 1 && row.Kind != UwpRemovalReview.Kind.Review || _reviewFilter == 2 && row.Kind != UwpRemovalReview.Kind.Protected) return false;
             var text = _searchText;
             return text.Length == 0 || row.Title.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                row.Identity.Contains(text, StringComparison.OrdinalIgnoreCase);
+                row.Identity.Contains(text, StringComparison.OrdinalIgnoreCase) || row.CategoryLabel.Contains(text, StringComparison.OrdinalIgnoreCase);
         }
         private void FilterChanged(object sender, RoutedEventArgs e)
         {
             if (_view == null) return;
             _searchText = TxtSearch.Text.Trim();
             _suggestedOnly = OnlySuggested.IsChecked == true;
+            _reviewFilter = ReviewFilter?.SelectedIndex ?? 0;
             _view.Refresh();
         }
         private void RowChanged(object? sender, PropertyChangedEventArgs e)
@@ -101,7 +104,7 @@ namespace OptimizerWpf.Views
             TxtSelected.Text = string.Format(LanguageService.T("Uwp_SelectedCount"), selected);
             BtnReview.IsEnabled = !_busy && selected > 0;
             BtnScan.IsEnabled = BtnSelect.IsEnabled = BtnClear.IsEnabled = ListApps.IsEnabled = !_busy;
-            OnlySuggested.IsEnabled = TxtSearch.IsEnabled = !_busy;
+            OnlySuggested.IsEnabled = TxtSearch.IsEnabled = ReviewFilter.IsEnabled = !_busy;
             BtnStop.IsEnabled = _removing && !_stop;
             BtnClose.IsEnabled = !_removing;
         }
@@ -168,7 +171,7 @@ namespace OptimizerWpf.Views
             confirm.Click += (_, _) => review.DialogResult = true;
             actions.Children.Add(cancel); actions.Children.Add(confirm);
             DockPanel.SetDock(actions, Dock.Bottom); panel.Children.Add(actions);
-            var entries = new TextBlock { Text = string.Join("\n\n", plan.Select(a => a.Title + "\n" + a.Identity)),
+            var entries = new TextBlock { Text = string.Join("\n\n", plan.Select(a => a.Title + "\n" + a.CategoryLabel + " · " + a.ReviewLabel + "\n" + a.Identity)),
                 TextWrapping = TextWrapping.Wrap };
             entries.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             panel.Children.Add(new ScrollViewer { Content = entries, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -225,6 +228,7 @@ namespace OptimizerWpf.Views
             public Version VersionSort { get; }
             internal UwpRemovalReview.Kind Kind { get; }
             public bool CanSelect => Kind != UwpRemovalReview.Kind.Protected;
+            public string CategoryLabel => LanguageService.T(UwpRemovalReview.CategoryKey(Identity));
             public string ReviewLabel => LanguageService.T(Kind switch { UwpRemovalReview.Kind.Suggested => "Uwp_Suggested", UwpRemovalReview.Kind.Protected => "Uwp_Protected", _ => "Uwp_Review" });
             public bool Selected { get => _selected; set { bool next = value && CanSelect; if (_selected == next) return; _selected = next; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected))); } }
             public event PropertyChangedEventHandler? PropertyChanged;

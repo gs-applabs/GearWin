@@ -154,7 +154,7 @@
                                         <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding App.Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
-                                    <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Column="2" Content="{Binding ButtonLabel}" Style="{StaticResource FlatButtonStyle}" Width="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
+                                    <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Column="2" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanToggle}" Style="{StaticResource FlatButtonStyle}" MinWidth="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -186,6 +186,12 @@
                     </Grid>
                     <Button local:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
+                    <ComboBox x:Name="InstalledRiskFilter" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
+                              SelectionChanged="InstalledRiskFilter_Changed" AutomationProperties.Name="{tr:Tr Sys_BatteryStatus}">
+                        <ComboBoxItem Content="{tr:Tr Opt_FilterAll}"/>
+                        <ComboBoxItem Content="{tr:Tr Uwp_Review}"/>
+                        <ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
+                    </ComboBox>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
@@ -197,7 +203,8 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource TextBrush}"/>
-                                                <TextBlock Text="{Binding App.Publisher}" Style="{StaticResource SubTextStyle}"/>
+                                                <TextBlock Text="{Binding App.Publisher}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding ReviewLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                 <!-- ΝΕΟ - roadmap "Διασταύρωση με εκκίνηση". -->
                                                 <TextBlock Text="{tr:Tr Bloatware_AlsoAtStartup}" Foreground="{DynamicResource AccentBrush}" FontSize="10.5"
                                                            Visibility="{Binding AlsoRunsAtStartup, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0"/>
@@ -209,7 +216,7 @@
                                             <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "τα κουμπιά... μόλις χωράει την
                                                  απεγκατάσταση") - Width 190 ήταν ακόμα στενό για το μακρύ
                                                  κείμενο "Απεγκατάσταση & Καθαρισμός" - μεγάλωσε σε 230. -->
-                                            <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Bloatware_DeepUninstallBtn}" Style="{StaticResource FlatButtonStyle}"
+                                            <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Bloatware_DeepUninstallBtn}" IsEnabled="{Binding CanRemove}" Style="{StaticResource FlatButtonStyle}"
                                                     Width="230" Height="36" VerticalAlignment="Center" Click="BtnDeepUninstall_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </DataTemplate>

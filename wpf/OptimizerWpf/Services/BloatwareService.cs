@@ -294,7 +294,7 @@ try {{
         public static Task<bool> WingetInstallAsync(string wingetId) => !ValidRecommendationId(wingetId) ? Task.FromResult(false) : RunProcessForSuccessAsync("winget.exe",
             $"install --id {wingetId} --exact --silent --accept-source-agreements --accept-package-agreements");
 
-        public static Task<bool> WingetUninstallAsync(string wingetId) => !ValidRecommendationId(wingetId) ? Task.FromResult(false) : RunProcessForSuccessAsync("winget.exe",
+        public static Task<bool> WingetUninstallAsync(string wingetId) => !ValidRecommendationId(wingetId) || BloatwareProtection.IsRuntimeId(wingetId) ? Task.FromResult(false) : RunProcessForSuccessAsync("winget.exe",
             $"uninstall --id {wingetId} --exact --silent");
 
         // ===== Διαχείριση UWP (Store apps only) =====

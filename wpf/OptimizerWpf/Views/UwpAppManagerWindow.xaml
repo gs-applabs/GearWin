@@ -21,6 +21,9 @@
    <Button x:Name="BtnScan" Grid.Column="1" views:HeaderGlyphIcon.ActionKind="Scan" Content="{tr:Tr Scan}" Style="{StaticResource AccentButtonStyle}" MinWidth="100" Click="BtnScan_Click"/>
   </Grid>
   <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+   <ComboBox x:Name="ReviewFilter" SelectedIndex="0" MinWidth="125" Margin="0,2,8,2" SelectionChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Sys_BatteryStatus}">
+    <ComboBoxItem Content="{tr:Tr Opt_FilterAll}"/><ComboBoxItem Content="{tr:Tr Uwp_Review}"/><ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
+   </ComboBox>
    <CheckBox x:Name="OnlySuggested" Content="{tr:Tr Uwp_OnlySuggested}" Foreground="{DynamicResource TextBrush}"
     VerticalAlignment="Center" Margin="0,4,12,4" Checked="FilterChanged" Unchecked="FilterChanged"/>
    <Button x:Name="BtnSelect" Content="{tr:Tr Uwp_SelectSuggested}" Style="{StaticResource FlatButtonStyle}" Click="SelectSuggested_Click" Margin="0,2,8,2"/>
@@ -53,7 +56,7 @@
           <TextBlock Text="{Binding PackageName, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis"/>
          </StackPanel>
          <TextBlock Grid.Column="3" Text="{Binding Details, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-         <TextBlock Grid.Column="4" Text="{Binding ReviewLabel, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+         <StackPanel Grid.Column="4" VerticalAlignment="Center"><TextBlock Text="{Binding ReviewLabel, Mode=OneTime}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/><TextBlock Text="{Binding CategoryLabel, Mode=OneTime}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/></StackPanel>
         </Grid>
        </Border>
       </DataTemplate>

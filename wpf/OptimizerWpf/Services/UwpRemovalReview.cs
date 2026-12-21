@@ -22,7 +22,9 @@ internal static class UwpRemovalReview
         "Microsoft.XboxGamingOverlay" + MicrosoftPublisher, "Microsoft.XboxApp" + MicrosoftPublisher,
         "Microsoft.GamingApp" + MicrosoftPublisher, "Microsoft.BingSearch" + MicrosoftPublisher,
         "Microsoft.ZuneMusic" + MicrosoftPublisher, "Microsoft.ZuneVideo" + MicrosoftPublisher,
-        "Microsoft.Clipchamp_8wekyb3d8bbwe", "Clipchamp.Clipchamp_yxz26nhyzhsrt"
+        "Microsoft.Clipchamp_8wekyb3d8bbwe", "Clipchamp.Clipchamp_yxz26nhyzhsrt",
+        "Microsoft.Copilot" + MicrosoftPublisher, "Microsoft.Microsoft3DViewer" + MicrosoftPublisher,
+        "Microsoft.MixedReality.Portal" + MicrosoftPublisher
     };
     private static readonly HashSet<string> ProtectedNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -54,6 +56,23 @@ internal static class UwpRemovalReview
     }
     internal static Kind Classify(string identity) => IsProtectedIdentity(identity) ? Kind.Protected :
         Suggested.Contains(Family(identity)!) ? Kind.Suggested : Kind.Review;
+    // Existing exact-family review policy remains authoritative. Category is
+    // descriptive only and does not expand eligibility or approve removal.
+    internal static string CategoryKey(string identity)
+    {
+        if (IsProtectedIdentity(identity)) return "Bloatware_GroupSystemLibs";
+        var family = Family(identity);
+        if (family == null || !Suggested.Contains(family)) return "Uwp_Review";
+        return family.Split('_')[0] switch
+        {
+            "Microsoft.XboxGamingOverlay" or "Microsoft.XboxApp" or "Microsoft.GamingApp" or "Microsoft.MicrosoftSolitaireCollection" => "TabGamesMedia",
+            "Microsoft.ZuneMusic" or "Microsoft.ZuneVideo" or "Microsoft.Clipchamp" or "Clipchamp.Clipchamp" or "Microsoft.Microsoft3DViewer" or "Microsoft.MixedReality.Portal" => "Bloatware_GroupMultimedia",
+            "Microsoft.YourPhone" => "Bloatware_GroupCommunication",
+            "Microsoft.MicrosoftOfficeHub" => "Bloatware_GroupDocuments",
+            _ => "Bloatware_GroupTools"
+        };
+    }
+
     internal static bool IsValidAppUserModelId(string value) =>
         value.Length <= 200 && Regex.IsMatch(value,
             @"\A[A-Za-z0-9][A-Za-z0-9.-]{0,49}_[A-Za-z0-9]{13}![A-Za-z0-9][A-Za-z0-9.-]{0,99}\z",

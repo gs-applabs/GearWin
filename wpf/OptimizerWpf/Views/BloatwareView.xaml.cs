@@ -25,10 +25,17 @@ namespace OptimizerWpf.Views
 
         private void TxtInstalledAppsSearch_TextChanged(object sender, TextChangedEventArgs e)
         {
-            var term = TxtInstalledAppsSearch.Text?.Trim();
-            _installedAppsView.Filter = string.IsNullOrEmpty(term)
-                ? null
-                : o => o is DeepUninstallRow r && r.App.DisplayName.Contains(term, System.StringComparison.OrdinalIgnoreCase);
+            if (_installedAppsView == null) return;
+            var term = TxtInstalledAppsSearch.Text?.Trim() ?? "";
+            var filter = InstalledRiskFilter?.SelectedIndex ?? 0;
+            _installedAppsView.Filter = o => o is DeepUninstallRow r &&
+                (filter == 0 || (filter == 1 && !r.IsProtected) || (filter == 2 && r.IsProtected)) &&
+                (term.Length == 0 || r.App.DisplayName.Contains(term, System.StringComparison.OrdinalIgnoreCase) ||
+                 (r.App.Publisher?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+        private void InstalledRiskFilter_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_installedAppsView != null) TxtInstalledAppsSearch_TextChanged(sender, null!);
         }
 
         // ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα (προτεινομενες εφαρμογες
@@ -266,6 +273,8 @@ namespace OptimizerWpf.Views
                     if (IsLoaded) TxtRecommendedStatus.Text = StatusService.RenderParts(observation);
                     return;
                 }
+                if (row.IsInstalled && BloatwareProtection.IsRuntimeId(row.App.WingetId)) return;
+                if (row.IsInstalled && ThemedMessageBox.Show(LanguageService.T("Bloatware_UninstallConfirmPrefix") + row.App.Title + LanguageService.T("Bloatware_UninstallConfirmSuffix"), LanguageService.T("Bloatware_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                 bool expectedInstalled = !row.IsInstalled;
                 var ok = row.IsInstalled
                     ? await BloatwareService.WingetUninstallAsync(row.App.WingetId)
@@ -406,7 +415,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnDeepUninstall_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: DeepUninstallRow row } button || _deepUninstallBusy) return;
+            if (sender is not Button { Tag: DeepUninstallRow row } button || _deepUninstallBusy || row.IsProtected) return;
             var question = $"{LanguageService.T("Bloatware_UninstallConfirmPrefix")}{row.App.DisplayName}{LanguageService.T("Bloatware_UninstallConfirmSuffix")}";
             if (row.App.MachineProductCode == null)
                 question += "\n\n" + LanguageService.T("Bloatware_UninstallSettings");
@@ -636,10 +645,11 @@ namespace OptimizerWpf.Views
         public bool? InstalledState
         {
             get => _installedState;
-            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); PropertyChanged?.Invoke(this, new(nameof(AccessibleActionName))); }
+            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); PropertyChanged?.Invoke(this, new(nameof(AccessibleActionName))); PropertyChanged?.Invoke(this, new(nameof(CanToggle))); }
         }
         public bool IsInstalled { get => InstalledState == true; set => InstalledState = value; }
-        public string ButtonLabel => InstalledState == null
+        public bool CanToggle => !(IsInstalled && BloatwareProtection.IsRuntimeId(App.WingetId));
+        public string ButtonLabel => !CanToggle ? LanguageService.T("Uwp_Protected") : InstalledState == null
             ? LanguageService.T("Bloatware_VerifyState")
             : IsInstalled ? LanguageService.T("Bloatware_Uninstall") : LanguageService.T("Bloatware_Install");
         public string AccessibleActionName => $"{ButtonLabel}: {App.Title}";
@@ -685,5 +695,10 @@ namespace OptimizerWpf.Views
             throw new System.NotSupportedException();
     }
 
-    public record DeepUninstallRow(InstalledApp App, bool AlsoRunsAtStartup = false);
+    public record DeepUninstallRow(InstalledApp App, bool AlsoRunsAtStartup = false)
+    {
+        public bool IsProtected => BloatwareProtection.IsProtectedDesktop(App);
+        public bool CanRemove => !IsProtected;
+        public string ReviewLabel => LanguageService.T(IsProtected ? "Uwp_Protected" : "Uwp_Review");
+    }
 }
