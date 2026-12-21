@@ -290,7 +290,7 @@
                         </StackPanel>
                     </Border>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGameLibraryScan" Height="7" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_Scanning}"/>
-                    <Button views:HeaderGlyphIcon.ActionKind="Document" Content="{tr:Tr Games_ExportInventory}" Style="{StaticResource FlatButtonStyle}"
+                    <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnExportGameInventory" IsEnabled="False" Content="{tr:Tr Games_ExportInventory}" Style="{StaticResource FlatButtonStyle}"
                             HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,6" Click="BtnExportGameInventory_Click"/>
                     <TextBlock x:Name="TxtGamesSummary" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <!-- Πρόταση χρήστη: "GPU driver freshness banner" - διαβάζει το ΗΔΗ υπάρχον cache

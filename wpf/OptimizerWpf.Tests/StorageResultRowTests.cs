@@ -111,6 +111,24 @@ public class StorageResultRowTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task MissingDiskScopeIsReportedButExplicitExclusionIsNotAnError()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var missing = System.IO.Path.Combine(root, "missing");
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var unavailable = await OptimizerWpf.Services.DiskAnalysisService.DetailedDrilldownAsync(new[] { missing }, default);
+            Assert.Equal(1, unavailable.SkippedFolders);
+            Assert.Equal(0L, unavailable.FileCount);
+            Assert.Equal(0L, unavailable.ObservedBytes);
+            var excluded = await OptimizerWpf.Services.DiskAnalysisService.DetailedDrilldownAsync(new[] { missing }, default, new[] { missing });
+            Assert.Equal(0, excluded.SkippedFolders);
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void DiskNavigationCannotEscapeCurrentRootsOrEnterExcludedSubtrees()
     {
         var roots = new[] { @"C:\Data" };

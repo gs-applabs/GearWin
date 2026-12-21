@@ -324,6 +324,8 @@ namespace OptimizerWpf.Views
         private readonly ViewLifetime _lifetime;
         private bool _gameDetectionPending;
         private bool _gameScanInFlight;
+        private GameLibraryService.LibraryScan? _gameInventorySnapshot;
+        private bool _gameScanFailed;
 
         public GamesMediaView()
         {
@@ -352,8 +354,19 @@ namespace OptimizerWpf.Views
             _gamesLoading = false;
             ShowDriverFreshnessHint();
 
-            if (s_gamesCache != null) { _allGames = s_gamesCache.Games; _incompleteProviders = s_gamesCache.IncompleteProviders; ApplyFilter(); Loaded += (_, _) => { if (ListGames.IsVisible) ApplyFilter(); }; }
-            else Loaded += async (_, _) => { if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync(); };
+            if (s_gamesCache is { } cached)
+            {
+                _gameInventorySnapshot = cached;
+                _allGames = cached.Games; _incompleteProviders = cached.IncompleteProviders;
+                BtnExportGameInventory.IsEnabled = true;
+                ApplyFilter();
+            }
+            Loaded += async (_, _) =>
+            {
+                if (!BtnScanGames.IsVisible) return;
+                if (_gameInventorySnapshot == null) await ScanGamesAsync();
+                else if (ListGames.IsVisible) ApplyFilter();
+            };
 
             Loaded += async (_, _) =>
             {
@@ -407,8 +420,10 @@ namespace OptimizerWpf.Views
         {
             if (_gameScanInFlight) return;
             _gameScanInFlight = true;
+            var previousCache = s_gamesCache;
             var token = _lifetime.Token;
             BtnScanGames.IsEnabled = false;
+            BtnExportGameInventory.IsEnabled = false;
             BarGameLibraryScan.IsIndeterminate = true;
             BarGameLibraryScan.Visibility = Visibility.Visible;
             TxtGamesSummary.Text = LanguageService.T("Games_Scanning");
@@ -416,35 +431,57 @@ namespace OptimizerWpf.Views
             try
             {
                 var scan = await GameLibraryService.ScanDetailedAsync().WaitAsync(token);
-                if (token.IsCancellationRequested) return;
+                token.ThrowIfCancellationRequested();
                 s_gamesCache = scan;
+                _gameInventorySnapshot = scan;
+                _gameScanFailed = false;
                 _allGames = scan.Games;
                 _incompleteProviders = scan.IncompleteProviders;
                 ApplyFilter();
                 busy.EndKey(scan.Complete ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                busy.EndKey("Err_Cancelled");
+            }
             catch (Exception ex)
             {
                 busy.EndParts(UserError.StatusParts(ex));
-                if (!token.IsCancellationRequested) TxtGamesSummary.Text = UserError.Text(ex);
+                if (!token.IsCancellationRequested)
+                {
+                    if (ReferenceEquals(s_gamesCache, previousCache)) s_gamesCache = null;
+                    _gameInventorySnapshot = null;
+                    _gameScanFailed = true;
+                    _allGames = Array.Empty<GameEntry>();
+                    _incompleteProviders = Array.Empty<string>();
+                    ApplyFilter();
+                    TxtGamesSummary.Text = UserError.Text(ex);
+                }
             }
-            finally { _gameScanInFlight = false; BtnScanGames.IsEnabled = true; BarGameLibraryScan.IsIndeterminate = false; BarGameLibraryScan.Visibility = Visibility.Collapsed; }
+            finally
+            {
+                _gameScanInFlight = false;
+                BtnScanGames.IsEnabled = true;
+                BtnExportGameInventory.IsEnabled = _gameInventorySnapshot != null;
+                BarGameLibraryScan.IsIndeterminate = false;
+                BarGameLibraryScan.Visibility = Visibility.Collapsed;
+            }
         }
 
         private async void BtnScanGames_Click(object sender, RoutedEventArgs e) => await ScanGamesAsync();
 
         private async void BtnExportGameInventory_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button button || _gameScanInFlight || s_gamesCache == null) return;
+            if (sender is not Button button || _gameScanInFlight || _gameInventorySnapshot is not { } snapshot) return;
             var picker = new Microsoft.Win32.SaveFileDialog
             {
                 FileName = "GearWin-Game-Inventory.json", Filter = "JSON (*.json)|*.json",
                 DefaultExt = ".json", AddExtension = true, OverwritePrompt = true
             };
-            if (picker.ShowDialog() != true || !IsLoaded) return;
-            var games = _allGames.ToArray();
-            var incomplete = _incompleteProviders.ToArray();
+            if (picker.ShowDialog() != true || !IsLoaded || _gameScanInFlight ||
+                !ReferenceEquals(snapshot, _gameInventorySnapshot)) return;
+            var games = snapshot.Games.ToArray();
+            var incomplete = snapshot.IncompleteProviders.ToArray();
             var ct = _lifetime.Token;
             using var busy = StatusService.BeginKeyScope("Games_ExportInventory");
             button.IsEnabled = false;
@@ -460,7 +497,7 @@ namespace OptimizerWpf.Views
                 busy.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-            finally { button.IsEnabled = true; }
+            finally { button.IsEnabled = !_gameScanInFlight && _gameInventorySnapshot != null; }
         }
 
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }
@@ -608,7 +645,9 @@ namespace OptimizerWpf.Views
             BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
             TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
             var size = GameLibraryService.SummarizeSize(filtered);
-            TxtGamesSummary.Text = _allGames.Count == 0 && _incompleteProviders.Count == 0
+            TxtGamesSummary.Text = _gameScanFailed ? LanguageService.T("Adv_OpNotConfirmed") :
+                _gameInventorySnapshot == null ? LanguageService.T("Games_Scanning") :
+                _allGames.Count == 0 && _incompleteProviders.Count == 0
                 ? LanguageService.T("Games_NoGames")
                 : string.Format(LanguageService.T("Visual_GameEvidenceSummary"), filtered.Count, groups.Count,
                     (size.Overflow ? "≥ " : "") + QuickCleanService.FormatSize(size.ReportedBytes), size.UnknownCount,

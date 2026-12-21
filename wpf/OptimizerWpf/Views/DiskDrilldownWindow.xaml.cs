@@ -302,7 +302,7 @@ namespace OptimizerWpf.Views
                 using var output = new System.IO.FileStream(dialog.FileName, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None);
                 System.Text.Json.JsonSerializer.Serialize(output, new
                 {
-                    scope = "Accessible logical bytes; skipped/unavailable paths and capped result lists are not a complete disk inventory",
+                    scope = "Observed size on disk (logical-length fallback where allocation data is unavailable); skipped/unavailable paths and capped result lists are not a complete disk inventory",
                     roots = _roots, excludedRoots = _excludedRoots, snapshot = _snapshot
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 TxtStatus.Text = LanguageService.T("Drill_Exported");

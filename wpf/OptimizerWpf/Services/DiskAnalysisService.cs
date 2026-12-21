@@ -195,7 +195,8 @@ namespace OptimizerWpf.Services
             foreach (var root in CanonicalRoots(roots))
             {
                 _ct.ThrowIfCancellationRequested();
-                if (IsExcluded(root, excluded) || !MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true)) continue;
+                if (IsExcluded(root, excluded)) continue;
+                if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true)) { tally.Skipped++; continue; }
                 // Include files immediately within each root, not just folders.
                 var children = new List<DirectoryListing.Entry>();
                 if (!DirectoryListing.TryList(root, children, _ct)) tally.Skipped++;
@@ -226,7 +227,8 @@ namespace OptimizerWpf.Services
         // and links are not followed.
         private static long Measure(string? path, IReadOnlyList<string> excluded, Action<string, long>? observe, Tally tally)
         {
-            if (string.IsNullOrEmpty(path) || !MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true)) return 0;
+            if (string.IsNullOrEmpty(path) || IsExcluded(path, excluded)) return 0;
+            if (!MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: true)) { tally.Skipped++; return 0; }
             long sum = 0;
             var stack = new Stack<string>();
             var entries = new List<DirectoryListing.Entry>();
