@@ -372,6 +372,8 @@ namespace OptimizerWpf.Views
 
         private System.Threading.CancellationTokenSource? _benchmarkWork;
         private BenchmarkResult? _previousBenchmark;
+        private BenchmarkReport? _benchmarkReport;
+        private System.Threading.CancellationTokenSource? _benchmarkExport;
 
         private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
         {
@@ -381,7 +383,9 @@ namespace OptimizerWpf.Views
 
         private async void BtnStartBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (_benchmarkWork != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
+            if (_benchmarkWork != null || _benchmarkExport != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
+            _benchmarkReport = null;
+            BtnExportBenchmark.IsEnabled = false;
             using var work = new System.Threading.CancellationTokenSource();
             _benchmarkWork = work;
             BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
@@ -418,7 +422,9 @@ namespace OptimizerWpf.Views
                 var previous = history.Previous;
                 if (!history.Saved && BenchmarkComparison.Compare(_previousBenchmark, result) != null)
                     previous = _previousBenchmark;
+                work.Token.ThrowIfCancellationRequested();
                 var delta = BenchmarkComparison.Compare(previous, result);
+                _benchmarkReport = BenchmarkReport.Create(result, previous, history.Saved);
                 if (BenchmarkComparison.IsComparable(result)) _previousBenchmark = result;
                 TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed") + "\n" +
                     (delta != null && previous != null
@@ -447,6 +453,47 @@ namespace OptimizerWpf.Views
                 BarBenchmark.IsIndeterminate = false;
                 BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
                 BtnCancelBenchmark.IsEnabled = false;
+                BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
+            }
+        }
+
+        private async void BtnExportBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            if (_benchmarkReport is not { } report || _benchmarkWork != null || _benchmarkExport != null) return;
+            using var export = new System.Threading.CancellationTokenSource();
+            _benchmarkExport = export;
+            BtnExportBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
+            try
+            {
+                var picker = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                    FileName = "GearWin-benchmark-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
+                };
+                if (picker.ShowDialog() != true || !IsLoaded || export.IsCancellationRequested ||
+                    !ReferenceEquals(_benchmarkReport, report)) return;
+                using var activity = StatusService.BeginKeyScope("Drill_Export");
+                try
+                {
+                    await System.Threading.Tasks.Task.Run(() => report.Save(picker.FileName, export.Token), export.Token);
+                    activity.EndKey("Adv_Completed");
+                    if (IsLoaded && ReferenceEquals(_benchmarkReport, report))
+                        ThemedMessageBox.Show(LanguageService.T("Adv_Completed"), LanguageService.T("Drill_Export"),
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                catch (OperationCanceledException) when (export.IsCancellationRequested) { activity.EndKey("Err_Cancelled"); }
+                catch (Exception ex)
+                {
+                    activity.EndParts(UserError.StatusParts(ex));
+                    if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"),
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                _benchmarkExport = null;
+                BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
+                BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
             }
         }
 
@@ -468,7 +515,13 @@ namespace OptimizerWpf.Views
         public PowerToolsCards()
         {
             InitializeComponent();
-            Unloaded += (_, _) => _benchmarkWork?.Cancel();
+            Unloaded += (_, _) => { _benchmarkWork?.Cancel(); _benchmarkExport?.Cancel(); };
+            CmbBenchmarkDrive.SelectionChanged += (_, _) =>
+            {
+                _benchmarkReport = null;
+                BtnExportBenchmark.IsEnabled = false;
+                _benchmarkExport?.Cancel();
+            };
             TxtVaultSafetyDescription.Text = LanguageService.T("Vault_SafetyDescription");
             BtnLockFolder.Content = LanguageService.T("Vault_EncryptCopy");
             ListStartup.ItemsSource = _startup;

@@ -179,7 +179,8 @@
                     <WrapPanel Margin="0,0,0,10">
                         <ComboBox x:Name="CmbBenchmarkDrive" Width="120" Margin="0,0,10,6" AutomationProperties.Name="{tr:Tr Games_Folder}"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Play" x:Name="BtnStartBenchmark" Content="{tr:Tr System_StartBenchmark}" Style="{StaticResource AccentButtonStyle}" MinWidth="180" MinHeight="40" Padding="12,6" Margin="0,0,8,6" Click="BtnStartBenchmark_Click"/>
-                        <Button x:Name="BtnCancelBenchmark" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Padding="12,6" Margin="0,0,0,6" IsEnabled="False" Click="BtnCancelBenchmark_Click"/>
+                        <Button x:Name="BtnCancelBenchmark" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Padding="12,6" Margin="0,0,8,6" IsEnabled="False" Click="BtnCancelBenchmark_Click"/>
+                        <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnExportBenchmark" Content="{tr:Tr Drill_Export}" Style="{StaticResource FlatButtonStyle}" MinHeight="40" Padding="12,6" Margin="0,0,0,6" IsEnabled="False" AutomationProperties.AutomationId="benchmark.export" Click="BtnExportBenchmark_Click"/>
                     </WrapPanel>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,12">
                         <StackPanel>
