@@ -301,8 +301,7 @@ namespace OptimizerWpf.Views
             StartStage(stages.Length + 2);
             await ReadThermalSnapshotAsync();
             if (_cancelled) return;
-            bool thermalKnown = new[] { _thermalSnapshot.Cpu, _thermalSnapshot.Gpu, _thermalSnapshot.Ram }
-                .All(value => value.HasValue && SensorService.IsValidTemperature(value.Value));
+            bool thermalKnown = IsThermalInventoryComplete(_thermalSnapshot);
             FinishStage(stages.Length + 2, ThermalSummary(), thermalKnown);
             BarScanProgress.Value = stages.Length + 3;
             ClearResultCards();
@@ -313,9 +312,12 @@ namespace OptimizerWpf.Views
             // ΝΕΟ - roadmap "Προγραμματισμένος Πλήρης Έλεγχος Υγείας" - καταγράφει ΠΟΤΕ ολοκληρώθηκε
             // μια σάρωση, ώστε η Αρχική να μπορεί να υπενθυμίσει αν έχουν περάσει 7+ μέρες.
             _hasCompleteScan = true;
+            // The score uses its own weighted evidence contract; missing optional
+            // hardware sensors must not corrupt a complete score's daily series.
+            if (_scoreResult?.IsComplete == true && HealthScoreService.IsCurrent(_scoreResult))
+                HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult.Score, _scoreResult.Issues.Count);
             if (IsDiagnosticComplete)
             {
-                HealthScoreDailyHistoryService.RecordIfNeeded(_scoreResult!.Score, _scoreResult.Issues.Count);
                 var settings = AppSettingsService.Current;
                 var previous = settings.LastHealthCheckRunAt;
                 settings.LastHealthCheckRunAt = DateTime.Now;
@@ -443,8 +445,17 @@ namespace OptimizerWpf.Views
                 items.All(item => item.IsComplete && item.SizeBytes >= 0);
         }
 
-        private bool IsDiagnosticComplete => _scoreResult?.IsComplete == true &&
-            HealthScoreService.IsCurrent(_scoreResult) && _cleanupInventoryComplete && IsMemoryInventoryComplete(_memory);
+        internal static bool IsThermalInventoryComplete((int? Cpu, int? Gpu, int? Ram) temperatures) =>
+            new[] { temperatures.Cpu, temperatures.Gpu, temperatures.Ram }
+                .All(value => value.HasValue && SensorService.IsValidTemperature(value.Value));
+
+        internal static bool HasCompleteDiagnosticEvidence(bool scoreCurrentAndComplete, bool cleanupComplete,
+            bool memoryComplete, bool thermalComplete) =>
+            scoreCurrentAndComplete && cleanupComplete && memoryComplete && thermalComplete;
+
+        private bool IsDiagnosticComplete => HasCompleteDiagnosticEvidence(
+            _scoreResult?.IsComplete == true && HealthScoreService.IsCurrent(_scoreResult),
+            _cleanupInventoryComplete, IsMemoryInventoryComplete(_memory), IsThermalInventoryComplete(_thermalSnapshot));
 
         internal sealed record DiagnosticRow(string Label, string Points, double Percent, Visibility BarVisibility);
 
@@ -707,6 +718,9 @@ namespace OptimizerWpf.Views
                 TxtOptimizeResult.Text = LanguageService.T("Home_HealthScore");
                 _memory = await Task.Run(MemoryCleanerService.Snapshot);
                 _scoreResult = await HealthScoreService.ComputeAsync(fresh: true);
+                // The previously observed thermal stage cannot certify post-maintenance conditions.
+                _thermalSnapshot = default;
+                await ReadThermalSnapshotAsync();
                 ClearResultCards();
                 BuildResults();
                 foreach (var card in _results) card.IsSelected = false;

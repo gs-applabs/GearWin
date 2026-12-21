@@ -100,6 +100,19 @@ public class HealthTimelineTests
         Assert.Equal("Unknown", HealthScoreService.EvaluateRestoreInventory(new[] { recent, future }, T0).Issue!.FixType);
     }
 
+    [Theory]
+    [InlineData(50, 60, 40, true)]
+    [InlineData(50, 60, null, false)]
+    [InlineData(null, 60, 40, false)]
+    [InlineData(50, 0, 40, false)]
+    [InlineData(151, 60, 40, false)]
+    public void MissingOrImpossibleThermalEvidenceCannotCompleteFullScan(int? cpu, int? gpu, int? ram, bool expected)
+    {
+        Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.IsThermalInventoryComplete((cpu, gpu, ram)));
+        Assert.Equal(expected, OptimizerWpf.Views.HealthCheckWindow.HasCompleteDiagnosticEvidence(true, true, true, expected));
+        Assert.False(OptimizerWpf.Views.HealthCheckWindow.HasCompleteDiagnosticEvidence(false, true, true, true));
+    }
+
     [Fact]
     public void MissingOrImpossibleMemoryInventoryIsNotHealthyEvidence()
     {

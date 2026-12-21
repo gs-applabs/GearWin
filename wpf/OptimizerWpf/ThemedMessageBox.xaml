@@ -24,11 +24,15 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,22">
+        <Grid Grid.Row="0" Margin="0,0,0,22">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="TxtIcon" FontSize="26" Margin="0,0,16,0" VerticalAlignment="Top"/>
-            <TextBlock x:Name="TxtMessage" Foreground="{DynamicResource TextBrush}" FontSize="13"
-                       TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="340"/>
-        </StackPanel>
+            <ScrollViewer Grid.Column="1" MaxHeight="320" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled" Focusable="True">
+                <TextBlock x:Name="TxtMessage" Foreground="{DynamicResource TextBrush}" FontSize="13"
+                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </ScrollViewer>
+        </Grid>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button views:HeaderGlyphIcon.ActionKind="Cancel" x:Name="BtnNo" Style="{StaticResource FlatButtonStyle}"
