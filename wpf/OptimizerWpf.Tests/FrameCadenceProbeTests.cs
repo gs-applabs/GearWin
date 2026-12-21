@@ -26,7 +26,7 @@ public sealed class FrameCadenceProbeTests
     {
         var result = Sample(20, Time)!;
         Assert.Equal(250, result.Intervals);
-        Assert.Equal(5000, result.ObservedMs);
+        Assert.Equal(5000d, result.ObservedMs);
         Assert.Equal(20d, result.MedianMs);
         Assert.Equal(20d, result.P95Ms);
     }
@@ -41,6 +41,7 @@ public sealed class FrameCadenceProbeTests
         Assert.Null(sampler.Finish(Time, Context, 5000));
         var complete = Sample(20, Time)!;
         Assert.False((complete with { WallMs = 8000 }).Valid);
+        Assert.False((complete with { WallMs = 4950 }).Valid);
     }
 
     [Fact]

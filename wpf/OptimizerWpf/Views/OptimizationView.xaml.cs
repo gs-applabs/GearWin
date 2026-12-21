@@ -1113,10 +1113,10 @@ namespace OptimizerWpf.Views
             // Never close the user's Store window or trigger a bulk MDM update
             // as a side effect of updating selected rows.
 
-            var (dOk, dFail) = selectedDrivers.Count > 0 &&
+            var (dOk, dFail, driverPrerequisiteFailed) = selectedDrivers.Count > 0 &&
                 UpdateDeckOutcomePolicy.CanContinuePlan(installCts.IsCancellationRequested, WingetService.RestartRequiredAfterUpdates,
                     failed.Count > 0 || openedInStore.Count > 0 || interrupted != null)
-                ? await UpdateSelectedDriversAsync(selectedDrivers, installCts.Token) : (new List<string>(), new List<string>());
+                ? await UpdateSelectedDriversAsync(selectedDrivers, installCts.Token) : (new List<string>(), new List<string>(), false);
             // Successful rows have been removed; whatever of this run is still listed can be retried.
             s_unfinished = selected.Where(r => _updates.Contains(r) || _windowsUpdates.Contains(r)).Select(UpdateSelection.Key)
                 .Concat(selectedDrivers.Where(_driverUpdates.Contains).Select(UpdateSelection.Key)).ToList();
@@ -1124,7 +1124,7 @@ namespace OptimizerWpf.Views
             var notStarted = selected.Skip(started).Select(r => r.Update.Name)
                 .Concat(selectedDrivers.Skip(dOk.Count + dFail.Count).Select(r => r.Title)).ToList();
             FinishUpdateRun(appOk, appFail, winOk, winFail, dOk, dFail, openedInStore,
-                WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted);
+                WingetService.RestartRequiredAfterUpdates, installCts.IsCancellationRequested, interrupted, notStarted, driverPrerequisiteFailed);
             }
             catch (Exception ex)
             {
@@ -1154,12 +1154,12 @@ namespace OptimizerWpf.Views
         // 6.9.8: ΕΝΑ τελικό pop-up για όλη την εκτέλεση: ανά κατηγορία «ΟΚ / σύνολο» και οι αποτυχίες· μετά το γρανάζι γίνεται «Επανασάρωση»
         internal static string BuildUpdateSummary(IReadOnlyList<string> appOk, IReadOnlyList<string> appFail, IReadOnlyList<string> winOk, IReadOnlyList<string> winFail,
             IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired,
-            string? interrupted = null, IReadOnlyList<string>? notStarted = null) =>
-            StatusService.RenderParts(BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore, restartRequired, interrupted, notStarted, separator: Environment.NewLine));
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null, bool driverPrerequisiteFailed = false) =>
+            StatusService.RenderParts(BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore, restartRequired, interrupted, notStarted, separator: Environment.NewLine, driverPrerequisiteFailed: driverPrerequisiteFailed));
 
         internal static StatusService.Part[] BuildUpdateSummaryParts(IReadOnlyList<string> appOk, IReadOnlyList<string> appFail, IReadOnlyList<string> winOk, IReadOnlyList<string> winFail,
             IReadOnlyList<string> drvOk, IReadOnlyList<string> drvFail, int openedInStore, bool restartRequired,
-            string? interrupted = null, IReadOnlyList<string>? notStarted = null, bool cancelled = false, string separator = " | ")
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null, bool cancelled = false, string separator = " | ", bool driverPrerequisiteFailed = false)
         {
             var parts = new List<StatusService.Part>();
             void Literal(string value) => parts.Add(StatusService.Part.Literal(value));
@@ -1176,6 +1176,7 @@ namespace OptimizerWpf.Views
             Line("Opt_FilterDrivers", drvOk, drvFail);
             if (openedInStore > 0) { NextLine(); Literal(openedInStore.ToString()); Key("Opt_UpgradeOpenedInStoreSuffix"); }
             if (interrupted != null) { NextLine(); Key("Opt_UpdateInterrupted"); Literal(": " + interrupted); }
+            if (driverPrerequisiteFailed) { NextLine(); Key("Opt_BackupFailedOrCancelled"); }
             if (notStarted is { Count: > 0 }) { NextLine(); Key("Opt_UpdateNotStarted"); Literal(": " + string.Join(", ", notStarted)); }
             if (restartRequired) { NextLine(); Key("Opt_RestartRequiredAfterUpdates"); }
             if (cancelled) { NextLine(); Key("Health_ToolCancelled"); }
@@ -1183,13 +1184,13 @@ namespace OptimizerWpf.Views
         }
 
         private void FinishUpdateRun(List<string> appOk, List<string> appFail, List<string> winOk, List<string> winFail, List<string> drvOk, List<string> drvFail, List<string> openedInStore, bool restartRequired, bool cancelled = false,
-            string? interrupted = null, IReadOnlyList<string>? notStarted = null)
+            string? interrupted = null, IReadOnlyList<string>? notStarted = null, bool driverPrerequisiteFailed = false)
         {
-            var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted);
+            var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, driverPrerequisiteFailed);
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
-            var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0 || interrupted != null || notStarted is { Count: > 0 };
+            var anyFail = cancelled || driverPrerequisiteFailed || appFail.Count + winFail.Count + drvFail.Count > 0 || interrupted != null || notStarted is { Count: > 0 };
             s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(cancelled, anyFail || openedInStore.Count > 0 || interrupted != null || notStarted is { Count: > 0 }, restartRequired);
-            var resultParts = BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled);
+            var resultParts = BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled, driverPrerequisiteFailed: driverPrerequisiteFailed);
             AppScan.SetStatusParts(resultParts);
             _updateActivity?.EndParts(resultParts);
             _updateActivity = null;   // 6.9.1: η γραμμή κατάστασης δείχνει το αποτέλεσμα
@@ -1199,15 +1200,15 @@ namespace OptimizerWpf.Views
         }
 
         // 6.9.1: «Ενημέρωση επιλεγμένων» και για οδηγούς: μία επιβεβαίωση, σημείο επαναφοράς + αντίγραφο οδηγών, μετά σειριακά με πρόοδο «Οδηγοί i/n».
-        private async Task<(List<string> Ok, List<string> Failed)> UpdateSelectedDriversAsync(List<UnifiedDriverRow> rows, System.Threading.CancellationToken ct)
+        private async Task<(List<string> Ok, List<string> Failed, bool PrerequisiteFailed)> UpdateSelectedDriversAsync(List<UnifiedDriverRow> rows, System.Threading.CancellationToken ct)
         {
             var okNames = new List<string>(); var failNames = new List<string>();
             using var scope = StatusService.BeginKeyScope("Opt_CreatingRestorePoint");
-            if (ct.IsCancellationRequested) return (okNames, failNames);
+            if (ct.IsCancellationRequested) return (okNames, failNames, false);
             if (!await PrepareDriverBackupAsync())
             {
-                failNames.AddRange(rows.Select(row => row.Title + " · " + LanguageService.T("Opt_BackupFailedOrCancelled")));
-                return (okNames, failNames);
+                scope.EndKey("Opt_BackupFailedOrCancelled");
+                return (okNames, failNames, true);
             }
             int i = 0;
             foreach (var row in rows)
@@ -1233,7 +1234,7 @@ namespace OptimizerWpf.Views
                 if (done) { okNames.Add(row.Title); _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); } else failNames.Add(problem == null ? row.Title : row.Title + " · " + problem);
             }
             scope.EndKeySuffix("Opt_FilterDrivers", $": {okNames.Count} / {rows.Count}" + (failNames.Count > 0 ? $" ({failNames.Count})" : ""));
-            return (okNames, failNames);
+            return (okNames, failNames, false);
         }
 
         // ΔΙΟΡΘΩΣΗ (GEARWIN.MD: "όταν γίνεται εγκατάσταση αντί του σάρωση στο κουμπί να εμφανίζεται

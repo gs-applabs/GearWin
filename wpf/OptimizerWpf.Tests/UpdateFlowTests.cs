@@ -20,6 +20,19 @@ namespace OptimizerWpf.Tests
             Assert.Equal(expected, WingetService.IsExactWingetVersion(value));
 
         [Fact]
+        public void DriverBackupFailureReportsNotStartedRatherThanAttemptedFailures()
+        {
+            var empty = Array.Empty<string>();
+            var summary = OptimizationView.BuildUpdateSummary(empty, empty, empty, empty, empty, empty, 0, false,
+                notStarted: new[] { "Driver A", "Driver B" }, driverPrerequisiteFailed: true);
+            Assert.Contains(LanguageService.T("Opt_BackupFailedOrCancelled"), summary);
+            Assert.Contains(LanguageService.T("Opt_UpdateNotStarted"), summary);
+            Assert.Contains("Driver A", summary);
+            Assert.Contains("Driver B", summary);
+            Assert.DoesNotContain(LanguageService.T("Opt_FilterDrivers") + ": 0 / 2", summary);
+        }
+
+        [Fact]
         public void SevenHealthProbesKeepUnknownSeparateFromConfirmedFailure()
         {
             var results = new (int Delta, HealthIssue? Issue)[] {

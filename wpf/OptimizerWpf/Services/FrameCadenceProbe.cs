@@ -11,11 +11,11 @@ internal static class FrameCadenceProbe
 {
     internal const int WindowMs = 5000;
     internal const int MaxSamples = 4096;
-    internal sealed record Context(int RenderTier, string RenderMode, double WidthDip, double HeightDip,
+    internal sealed record Context(int RenderTier, string RenderMode, double WindowWidthDip, double WindowHeightDip,
         double DpiX, double DpiY)
     {
         internal bool Valid => RenderTier is >= 0 and <= 2 && !string.IsNullOrWhiteSpace(RenderMode) &&
-            double.IsFinite(WidthDip) && WidthDip > 0 && double.IsFinite(HeightDip) && HeightDip > 0 &&
+            double.IsFinite(WindowWidthDip) && WindowWidthDip > 0 && double.IsFinite(WindowHeightDip) && WindowHeightDip > 0 &&
             double.IsFinite(DpiX) && DpiX > 0 && double.IsFinite(DpiY) && DpiY > 0;
     }
 
@@ -23,7 +23,7 @@ internal static class FrameCadenceProbe
         double ObservedMs, double WallMs, double MedianMs, double P95Ms, double MaxMs)
     {
         internal bool Valid => CapturedAtUtc != default && Context.Valid && Intervals is >= 10 and < MaxSamples &&
-            ObservedMs is >= 4000 and <= WindowMs && WallMs is >= WindowMs - 50 and <= WindowMs + 1000 &&
+            ObservedMs is >= 4000 and <= WindowMs && WallMs is >= WindowMs - 50 and <= WindowMs + 1000 && ObservedMs <= WallMs &&
             double.IsFinite(MedianMs) && MedianMs > 0 && double.IsFinite(P95Ms) && P95Ms >= MedianMs &&
             double.IsFinite(MaxMs) && MaxMs >= P95Ms && MaxMs <= ObservedMs;
     }

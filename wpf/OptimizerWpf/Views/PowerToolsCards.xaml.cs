@@ -394,11 +394,13 @@ namespace OptimizerWpf.Views
             if (_frameActive) _cpuWork?.Cancel();
         }
 
-        private FrameCadenceProbe.Context FrameContext()
+        private static FrameCadenceProbe.Context FrameContext(Window owner)
         {
-            var dpi = VisualTreeHelper.GetDpi(this);
+            // Content height changes when this probe shows a new result.
+            // Compare window size instead, not our own changing text layout.
+            var dpi = VisualTreeHelper.GetDpi(owner);
             return new(RenderCapability.Tier >> 16, RenderOptions.ProcessRenderMode.ToString(),
-                Math.Round(ActualWidth, 1), Math.Round(ActualHeight, 1),
+                Math.Round(owner.ActualWidth, 1), Math.Round(owner.ActualHeight, 1),
                 Math.Round(dpi.DpiScaleX, 3), Math.Round(dpi.DpiScaleY, 3));
         }
 
@@ -424,7 +426,7 @@ namespace OptimizerWpf.Views
                 var owner = Window.GetWindow(this);
                 if (!IsLoaded || !IsVisible || owner == null || owner.WindowState == WindowState.Minimized)
                 { activity.EndKey("Err_Cancelled"); return; }
-                var context = FrameContext();
+                var context = FrameContext(owner);
                 var observations = new FrameCadenceProbe.Sampler();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 void Render(object? _, EventArgs args)
@@ -437,7 +439,7 @@ namespace OptimizerWpf.Views
                 SizeChangedEventHandler sizeChanged = (_, _) => work.Cancel();
                 // Finite observation only. Do not start an animation, GPU stress
                 // workload or any rendering callback at idle.
-                SizeChanged += sizeChanged;
+                owner.SizeChanged += sizeChanged;
                 owner.StateChanged += ContextChanged;
                 RenderCapability.TierChanged += ContextChanged;
                 CompositionTarget.Rendering += Render;
@@ -447,11 +449,11 @@ namespace OptimizerWpf.Views
                     CompositionTarget.Rendering -= Render;
                     RenderCapability.TierChanged -= ContextChanged;
                     owner.StateChanged -= ContextChanged;
-                    SizeChanged -= sizeChanged;
+                    owner.SizeChanged -= sizeChanged;
                     clock.Stop();
                 }
                 work.Token.ThrowIfCancellationRequested();
-                if (!IsLoaded || !IsVisible || context != FrameContext() ||
+                if (!IsLoaded || !IsVisible || context != FrameContext(owner) ||
                     observations.Finish(DateTimeOffset.UtcNow, context, clock.Elapsed.TotalMilliseconds) is not { } result)
                 {
                     TxtFrameProbe.Text = LanguageService.T("FrameProbe_Incomplete");
