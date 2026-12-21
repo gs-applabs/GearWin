@@ -15,12 +15,20 @@ namespace OptimizerWpf.Views
     {
         private void NestedScroll_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e) => NestedScrollHelper.Forward(sender, e);
 
+        private void NavigateSection_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: string key } || FindName(key) is not Expander section) return;
+            section.IsExpanded = true;
+            section.BringIntoView();
+        }
+
         private void TxtRecommendedSearch_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (_recommendedView == null) return;
             var term = TxtRecommendedSearch.Text?.Trim();
             _recommendedView.Filter = string.IsNullOrEmpty(term)
                 ? null
-                : o => o is RecommendedAppRow r && r.App.Title.Contains(term, System.StringComparison.OrdinalIgnoreCase);
+                : o => o is RecommendedAppRow r && (r.App.Title.Contains(term, System.StringComparison.OrdinalIgnoreCase) || r.App.WingetId.Contains(term, System.StringComparison.OrdinalIgnoreCase));
         }
 
         private void TxtInstalledAppsSearch_TextChanged(object sender, TextChangedEventArgs e)
@@ -89,6 +97,7 @@ namespace OptimizerWpf.Views
         public BloatwareView()
         {
             InitializeComponent();
+            BloatwareNavigation.SizeChanged += (_, _) => BloatwareNavigation.Columns = BloatwareTileWidthConverter.Columns(BloatwareNavigation.ActualWidth);
             ListBuiltin.ItemsSource = _builtin;
             ListAllFeatures.ItemsSource = _displayedFeatures;
             LoadPopularFeatureChips();
@@ -645,9 +654,10 @@ namespace OptimizerWpf.Views
         public bool? InstalledState
         {
             get => _installedState;
-            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); PropertyChanged?.Invoke(this, new(nameof(AccessibleActionName))); PropertyChanged?.Invoke(this, new(nameof(CanToggle))); }
+            set { _installedState = value; PropertyChanged?.Invoke(this, new(nameof(InstalledState))); PropertyChanged?.Invoke(this, new(nameof(IsInstalled))); PropertyChanged?.Invoke(this, new(nameof(ButtonLabel))); PropertyChanged?.Invoke(this, new(nameof(AccessibleActionName))); PropertyChanged?.Invoke(this, new(nameof(CanToggle))); PropertyChanged?.Invoke(this, new(nameof(StateLabel))); }
         }
         public bool IsInstalled { get => InstalledState == true; set => InstalledState = value; }
+        public string StateLabel => LanguageService.T(InstalledState == null ? "Opt_Unknown" : IsInstalled ? "Suite_InstalledNoVer" : "Suite_NotInstalled");
         public bool CanToggle => !(IsInstalled && BloatwareProtection.IsRuntimeId(App.WingetId));
         public string ButtonLabel => !CanToggle ? LanguageService.T("Uwp_Protected") : InstalledState == null
             ? LanguageService.T("Bloatware_VerifyState")
@@ -688,11 +698,33 @@ namespace OptimizerWpf.Views
         public object Convert(object? value, System.Type targetType, object parameter, CultureInfo culture)
         {
             var key = value as string ?? "";
-            return Groups.TryGetValue(key, out var g) ? $"{g.Icon} {LanguageService.T(g.NameKey)}" : key;
+            return Groups.TryGetValue(key, out var g) ? LanguageService.T(g.NameKey) : key;
         }
 
         public object ConvertBack(object value, System.Type targetType, object parameter, CultureInfo culture) =>
             throw new System.NotSupportedException();
+    }
+
+    public sealed class BloatwareGroupGlyphConverter : IValueConverter
+    {
+        public object Convert(object value, System.Type targetType, object parameter, CultureInfo culture) => (value as string) switch
+        {
+            "Browsers" => GlyphKind.Globe, "Compression" => GlyphKind.Package,
+            "Multimedia" => GlyphKind.Play, "Communication" => GlyphKind.Phone,
+            "Tools" => GlyphKind.Tools, "Documents" => GlyphKind.Document,
+            "SystemLibs" => GlyphKind.Shield, _ => GlyphKind.Package
+        };
+        public object ConvertBack(object value, System.Type targetType, object parameter, CultureInfo culture) => throw new System.NotSupportedException();
+    }
+
+    public sealed class BloatwareTileWidthConverter : IValueConverter
+    {
+        internal static int Columns(double width) => width >= 1080 ? 3 : width >= 720 ? 2 : 1;
+        internal static double TileWidth(double width) => double.IsFinite(width) && width > 0
+            ? System.Math.Max(180, (width - 18) / Columns(width) - 6) : 320;
+        public object Convert(object value, System.Type targetType, object parameter, CultureInfo culture) =>
+            TileWidth(value is double width ? width : 0);
+        public object ConvertBack(object value, System.Type targetType, object parameter, CultureInfo culture) => throw new System.NotSupportedException();
     }
 
     public record DeepUninstallRow(InstalledApp App, bool AlsoRunsAtStartup = false)

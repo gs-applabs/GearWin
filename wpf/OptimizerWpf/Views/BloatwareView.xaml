@@ -10,6 +10,8 @@
     <!-- Εφαρμογές & Bloat - port του $tabBloatware (~14193-15000). Βλ. BloatwareService.cs. -->
     <UserControl.Resources>
         <local:GroupHeaderIconConverter x:Key="GroupHeaderText"/>
+        <local:BloatwareGroupGlyphConverter x:Key="GroupHeaderGlyph"/>
+        <local:BloatwareTileWidthConverter x:Key="BloatwareTileWidth"/>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="NestedScroll_PreviewMouseWheel">
@@ -21,14 +23,50 @@
                 <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_Header}" Style="{StaticResource CardTitleStyle}" FontSize="16" TextWrapping="Wrap"/>
             </Grid>
 
+            <!-- Presentation-only section navigator. One canonical view/handler per action. -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                <StackPanel>
+                    <UniformGrid x:Name="BloatwareNavigation" Columns="3" Margin="-3">
+                    <Button Tag="BuiltinSection" Click="NavigateSection_Click" Style="{StaticResource FlatButtonStyle}" Margin="3" Padding="10,8" HorizontalContentAlignment="Stretch">
+                        <StackPanel><views:HeaderGlyphIcon Kind="Package" Width="24" Height="24" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <TextBlock Text="{tr:Tr Bloatware_Builtin}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Tag="FeaturesSection" Click="NavigateSection_Click" Style="{StaticResource FlatButtonStyle}" Margin="3" Padding="10,8" HorizontalContentAlignment="Stretch">
+                        <StackPanel><views:HeaderGlyphIcon Kind="Wrench" Width="24" Height="24" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <TextBlock Text="{tr:Tr Advanced_OptionalFeatures}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Tag="RecommendedSection" Click="NavigateSection_Click" Style="{StaticResource FlatButtonStyle}" Margin="3" Padding="10,8" HorizontalContentAlignment="Stretch">
+                        <StackPanel><views:HeaderGlyphIcon Kind="Download" Width="24" Height="24" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <TextBlock Text="{tr:Tr Bloatware_Recommended}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Tag="StoreSection" Click="NavigateSection_Click" Style="{StaticResource FlatButtonStyle}" Margin="3" Padding="10,8" HorizontalContentAlignment="Stretch">
+                        <StackPanel><views:HeaderGlyphIcon Kind="Puzzle" Width="24" Height="24" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <TextBlock Text="{tr:Tr Bloatware_UwpManager}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Tag="DesktopSection" Click="NavigateSection_Click" Style="{StaticResource FlatButtonStyle}" Margin="3" Padding="10,8" HorizontalContentAlignment="Stretch">
+                        <StackPanel><views:HeaderGlyphIcon Kind="Monitor" Width="24" Height="24" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                            <TextBlock Text="{tr:Tr Bloatware_DeepUninstall}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
             <!-- Ενσωματωμένα Στοιχεία Windows -->
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Package" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_Builtin}" Style="{StaticResource CardTitleStyle}"/>
-                    </Grid>
+                <Expander x:Name="BuiltinSection" IsExpanded="True" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextBrush}">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,8,2">
+                            <views:HeaderGlyphIcon Kind="Package" Width="18" Height="18" Margin="0,0,8,0"/>
+                            <TextBlock Text="{tr:Tr Bloatware_Builtin}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+
                     <ItemsControl x:Name="ListBuiltin">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -42,7 +80,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock x:Name="TxtBuiltinStatus" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
-                </StackPanel>
+                    </StackPanel>
+                </Expander>
             </Border>
 
             <!-- Πρόσθετες Λειτουργίες Windows - ρητό αίτημα χρήστη: "η λίστα και η από κάτω λειτουργία
@@ -52,12 +91,15 @@
                  Εργαλεία) - ίδια ουσιαστικά λειτουργία με τα "Ενσωματωμένα Στοιχεία Windows" παραπάνω
                  (ενεργοποίηση/απενεργοποίηση προαιρετικών στοιχείων Windows), ανήκει στην ίδια καρτέλα. -->
             <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Wrench" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Advanced_OptionalFeatures}" Style="{StaticResource CardTitleStyle}"/>
-                    </Grid>
+                <Expander x:Name="FeaturesSection" IsExpanded="True" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextBrush}">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,8,2">
+                            <views:HeaderGlyphIcon Kind="Wrench" Width="18" Height="18" Margin="0,0,8,0"/>
+                            <TextBlock Text="{tr:Tr Advanced_OptionalFeatures}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" x:Name="TxtAllFeaturesSearch" Height="32" Padding="8,4" Margin="0,0,10,0" VerticalContentAlignment="Center"
@@ -84,23 +126,21 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                     </Border>
-                </StackPanel>
+                    </StackPanel>
+                </Expander>
             </Border>
 
             <!-- Προτεινόμενες Εφαρμογές -->
             <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Phone" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_Recommended}" Style="{StaticResource CardTitleStyle}"/>
-                        <!-- ΝΕΟ - ρητό αίτημα χρήστη: "να μην ξανασκαναρονται καθε φορα" - το
-                             CheckRecommendedInstalledAsync πλέον cache-άρει το αποτέλεσμα ανά WingetId
-                             (βλ. σχόλιο στο BloatwareView.xaml.cs), οπότε αυτό το κουμπί είναι η ρητή
-                             διέξοδος για πραγματικά φρέσκιο έλεγχο (π.χ. αν κάτι εγκαταστάθηκε/
-                             αφαιρέθηκε εκτός εφαρμογής μέσα στο ίδιο session). -->
-                        <Button local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" MinWidth="170" Click="BtnRefreshRecommended_Click"/>
-                    </Grid>
+                <Expander x:Name="RecommendedSection" IsExpanded="True" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextBrush}">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,8,2">
+                            <views:HeaderGlyphIcon Kind="Download" Width="18" Height="18" Margin="0,0,8,0"/>
+                            <TextBlock Text="{tr:Tr Bloatware_Recommended}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+                    <Button local:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" Padding="16,4" MinWidth="170" Click="BtnRefreshRecommended_Click" HorizontalAlignment="Right"/>
                     <TextBlock x:Name="TxtRecommendedStatus" Style="{StaticResource SubTextStyle}" Margin="0,0,0,8"/>
                     <!-- Πρόταση βελτίωσης που εγκρίθηκε ("κάνε τα όλα") - πεδίο αναζήτησης, η λίστα θα
                          μεγαλώνει με τον καιρό. -->
@@ -127,12 +167,13 @@
                                      της ομάδας (CollectionViewGroup.Name) - βλ. BtnInstallGroup_Click. -->
                                 <GroupStyle.HeaderTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" Margin="0,14,0,6">
+                                        <WrapPanel Margin="0,14,0,6">
+                                            <views:HeaderGlyphIcon Kind="{Binding Name, Converter={StaticResource GroupHeaderGlyph}}" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Name, Converter={StaticResource GroupHeaderText}}" FontWeight="Bold"
                                                        Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
                                             <Button local:HeaderGlyphIcon.ActionKind="Download" Content="{tr:Tr Bloatware_InstallAllInGroup}" Style="{StaticResource FlatButtonStyle}"
                                                     FontSize="10.5" Padding="16,3" Margin="10,0,0,0" Click="BtnInstallGroup_Click" Tag="{Binding Name}"/>
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </DataTemplate>
                                 </GroupStyle.HeaderTemplate>
                                 <GroupStyle.Panel>
@@ -144,7 +185,8 @@
                         </ItemsControl.GroupStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Width="360" Margin="0,0,14,10">
+                                <Border Style="{StaticResource GearWinInsetPanelStyle}" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BloatwareTileWidth}}" Padding="10" Margin="0,0,6,6">
+                                <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <!-- Ρητό αίτημα χρήστη: πραγματικό λογότυπο όπου είναι διαθέσιμο (ήδη
                                          εγκατεστημένες εφαρμογές μόνο - βλ. RecommendedAppRow.Icon) - γενικό
@@ -153,37 +195,49 @@
                                         <views:HeaderGlyphIcon Kind="Package" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5" Visibility="{Binding IconFallbackVisibility}"/>
                                         <Image Source="{Binding Icon}" Width="26" Height="26" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Grid>
-                                    <TextBlock Grid.Column="1" Text="{Binding App.Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding App.Title}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding App.Title}"/>
+                                        <TextBlock Text="{Binding App.WingetId}" Style="{StaticResource SubTextStyle}" TextTrimming="CharacterEllipsis" ToolTip="{Binding App.WingetId}"/>
+                                        <TextBlock Text="{Binding StateLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
                                     <Button local:HeaderGlyphIcon.ActionKind="Package" Grid.Column="2" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanToggle}" Style="{StaticResource FlatButtonStyle}" MinWidth="130" Click="BtnRecommendedToggle_Click" Tag="{Binding}" AutomationProperties.Name="{Binding AccessibleActionName}"/>
                                 </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                    </StackPanel>
+                </Expander>
             </Border>
 
             <!-- Διαχείριση UWP -->
             <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Tools" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_UwpManager}" Style="{StaticResource CardTitleStyle}"/>
-                    </Grid>
+                <Expander x:Name="StoreSection" IsExpanded="True" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextBrush}">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,8,2">
+                            <views:HeaderGlyphIcon Kind="Puzzle" Width="18" Height="18" Margin="0,0,8,0"/>
+                            <TextBlock Text="{tr:Tr Bloatware_UwpManager}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+
                     <TextBlock Text="{tr:Tr Uwp_CenterIntro}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Button local:HeaderGlyphIcon.ActionKind="Gear" Content="{tr:Tr Bloatware_OpenUwpManager}" Style="{StaticResource AccentButtonStyle}" MinWidth="220" MaxWidth="420" HorizontalAlignment="Left" Click="BtnOpenUwpManager_Click"/>
-                </StackPanel>
+                    </StackPanel>
+                </Expander>
             </Border>
 
             <!-- Βαθιά Απεγκατάσταση -->
             <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
-                <StackPanel>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <views:HeaderGlyphIcon Grid.Column="0" Kind="Phone" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{tr:Tr Bloatware_DeepUninstall}" Style="{StaticResource CardTitleStyle}"/>
-                        <Button Margin="0,0,0,6" local:HeaderGlyphIcon.ActionKind="Refresh" Grid.Column="2" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="36" Click="BtnRefreshInstalledApps_Click"/>
-                    </Grid>
+                <Expander x:Name="DesktopSection" IsExpanded="True" HorizontalContentAlignment="Stretch" Foreground="{DynamicResource TextBrush}">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,8,2">
+                            <views:HeaderGlyphIcon Kind="Monitor" Width="18" Height="18" Margin="0,0,8,0"/>
+                            <TextBlock Text="{tr:Tr Bloatware_DeepUninstall}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+                    <Button Margin="0,0,0,6" local:HeaderGlyphIcon.ActionKind="Refresh" Content="{tr:Tr Bloatware_RefreshList}" Style="{StaticResource FlatButtonStyle}" MinWidth="150" MinHeight="36" Click="BtnRefreshInstalledApps_Click" HorizontalAlignment="Right"/>
                     <Button local:HeaderGlyphIcon.ActionKind="Search" x:Name="BtnUsageReview" Content="{tr:Tr Bloatware_UsageReview}" Style="{StaticResource FlatButtonStyle}" HorizontalAlignment="Left"
                             Margin="0,0,0,8" Padding="12,6" Click="BtnUsageReview_Click"/>
                     <ComboBox x:Name="InstalledRiskFilter" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
@@ -202,7 +256,7 @@
                                         <Grid Margin="6,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource TextBrush}"/>
+                                                <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 <TextBlock Text="{Binding App.Publisher}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                 <TextBlock Text="{Binding ReviewLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                 <!-- ΝΕΟ - roadmap "Διασταύρωση με εκκίνηση". -->
@@ -223,7 +277,8 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                     </Border>
-                </StackPanel>
+                    </StackPanel>
+                </Expander>
             </Border>
 
         </StackPanel>
