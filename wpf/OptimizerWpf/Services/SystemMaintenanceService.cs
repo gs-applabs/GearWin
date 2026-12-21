@@ -37,7 +37,13 @@ internal static class SystemMaintenanceService
 
     internal static async Task<long> CleanSelectedAsync(IReadOnlyList<QuickCleanItem> items, bool space, bool browser)
     {
-        var reviewed = BuildReviewedCleanup(items, space, browser);
+        return await CleanReviewedSelectionAsync(BuildReviewedCleanup(items, space, browser));
+    }
+
+    // Already-consented bounds are passed unchanged to the existing exclusive
+    // cleanup provider, which remeasures them immediately before deleting.
+    internal static async Task<long> CleanReviewedSelectionAsync(IReadOnlyDictionary<string, long> reviewed)
+    {
         if (reviewed.Count == 0) return 0;
         try
         {

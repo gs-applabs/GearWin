@@ -665,21 +665,52 @@ namespace OptimizerWpf.Views
             if (_applying || _scanning || _cancelled || !CanOptimize) return;
             var planned = _results.Where(r => r.IsSelected && r.CanSelect && r.Key is "Space" or "Browser" or "Memory").ToList();
             if (planned.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("HealthCheck_NothingSelected"); return; }
-            var review = CurrentCleanupReview();
-            var preview = new System.Text.StringBuilder(LanguageService.T("DryRun_Intro")).AppendLine().AppendLine();
-            foreach (var card in planned) preview.AppendLine($"• {card.Headline}").AppendLine($"   {card.Description}");
-            foreach (var row in review.Rows.Where(r => r.Mark == "✓"))
-                preview.AppendLine($"   {row.Label}: {row.Size}");
-            if (review.Selected is long bytes && bytes > 0)
-                preview.AppendLine($"{LanguageService.T("HealthCheck_CardSpaceTitlePrefix")}{QuickCleanService.FormatSize(bytes)}");
-            preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
-            if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            HealthMaintenancePlan proposal;
+            try
+            {
+                proposal = HealthMaintenancePlan.Build(_spaceItems,
+                    planned.Any(r => r.Key == "Space"), planned.Any(r => r.Key == "Browser"), planned.Any(r => r.Key == "Memory"));
+            }
+            catch (Exception ex)
+            {
+                TxtOptimizeResult.Text = UserError.Text(ex);
+                InvalidateResultReview();
+                return;
+            }
 
-            bool space = planned.Any(r => r.Key == "Space");
-            bool browser = planned.Any(r => r.Key == "Browser");
-            bool memory = planned.Any(r => r.Key == "Memory");
-            bool files = space || browser;
-            long? estimate = files ? review.Selected : null;
+            // Each operation is separately approved before any mutation.
+            var accepted = new List<HealthMaintenanceOperation>();
+            foreach (var operation in proposal.Reviews)
+            {
+                var card = planned.Single(r => r.Key == operation.Operation.ToString());
+                var preview = new System.Text.StringBuilder(card.Headline).AppendLine().AppendLine(card.Description).AppendLine();
+                foreach (var item in _spaceItems.Where(i => operation.Categories.ContainsKey(i.Key)))
+                    preview.AppendLine($"• {item.Label}: {QuickCleanService.FormatSize(operation.Categories[item.Key])}");
+                preview.AppendLine(LanguageService.T(operation.Operation == HealthMaintenanceOperation.Memory
+                    ? "Plan_MemoryRisk" : "Plan_CleanupRisk"));
+                preview.AppendLine().Append(LanguageService.T("DryRun_Footer"));
+                if (ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    accepted.Add(operation.Operation);
+            }
+            var plan = proposal.Select(accepted);
+            if (plan.Stages.Count == 0) { TxtOptimizeResult.Text = LanguageService.T("Health_ToolCancelled"); return; }
+            var sequence = string.Join(Environment.NewLine, plan.Stages.Select((stage, index) =>
+                $"{index + 1}. " + LanguageService.T(stage switch
+                {
+                    HealthMaintenanceStage.Cleanup => "Core_Cleanup",
+                    HealthMaintenanceStage.CleanupReadback => "Core_CleanupScan",
+                    HealthMaintenanceStage.Memory => "Sys_RamTitle",
+                    _ => "Plan_FinalReadback"
+                })));
+            if (ThemedMessageBox.Show(LanguageService.T("Plan_Sequence") + "\n\n" + sequence + "\n\n" +
+                    LanguageService.T("DryRun_Footer"), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            bool space = plan.Space;
+            bool browser = plan.Browser;
+            bool memory = plan.Memory;
+            bool files = plan.Files;
+            long? estimate = files ? plan.EstimatedBytes : null;
             long? confirmed = null, remaining = null;
             bool cleanupInFlight = false;
             var summary = new List<string>();
@@ -701,7 +732,7 @@ namespace OptimizerWpf.Views
                 if (files)
                 {
                     cleanupInFlight = true;
-                    confirmed = await SystemMaintenanceService.CleanSelectedAsync(_spaceItems, space, browser);
+                    confirmed = await SystemMaintenanceService.CleanReviewedSelectionAsync(plan.Categories);
                     cleanupInFlight = false;
                     summary.Add(string.Format(LanguageService.T("Health_LogicalRemoved"), LanguageService.T("Core_Cleanup"), QuickCleanService.FormatSize(confirmed.Value)));
                     TxtOptimizeResult.Text = LanguageService.T("Core_CleanupScan");
