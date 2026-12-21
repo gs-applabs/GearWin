@@ -18,6 +18,12 @@
                 <TextBox x:Name="TxtFilter" Width="220" MinHeight="34" Margin="0,0,8,6" Padding="8,4" TextChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Drill_Filter}" ToolTip="{tr:Tr Drill_Filter}" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
                 <CheckBox x:Name="ChkProblems" Content="{tr:Tr Timeline_ProblemsOnly}" Click="FilterChanged" VerticalAlignment="Center" Margin="0,0,0,6" Foreground="{DynamicResource TextBrush}"/>
             </WrapPanel>
+            <WrapPanel Margin="0,0,0,4">
+                <TextBlock Text="{tr:Tr Timeline_ArchiveRetention}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="0,0,6,6"/>
+                <ComboBox x:Name="CmbArchiveDays" Width="62" MinHeight="30" Margin="0,0,8,6" AutomationProperties.Name="{tr:Tr Timeline_ArchiveRetention}"/>
+                <Button x:Name="BtnSaveArchive" Content="{tr:Tr Timeline_ArchiveSave}" Click="SaveArchive_Click" Style="{StaticResource FlatButtonStyle}" Padding="10,4" Margin="0,0,0,6" IsEnabled="False" AutomationProperties.AutomationId="timeline.archive.save"/>
+            </WrapPanel>
+            <TextBlock x:Name="TxtArchiveStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
             <DockPanel Margin="0,2,0,6" LastChildFill="True">
                 <Button DockPanel.Dock="Right" Content="{tr:Tr Timeline_AllDays}" Click="ClearDay_Click"
                         Style="{StaticResource FlatButtonStyle}" Padding="12,4" Margin="8,0,0,0"/>

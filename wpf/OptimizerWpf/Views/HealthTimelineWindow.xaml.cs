@@ -12,12 +12,17 @@ namespace OptimizerWpf.Views
         private TimelineSnapshot? _snapshot;
         private bool _renderingDays;
         private DateTime? _selectedDay;
+        private IncidentReplayArchive.Document? _archive;
+        private bool _archiveAvailable, _archiveSaving;
+        private bool _archiveLoaded;
 
         public HealthTimelineWindow()
         {
             InitializeComponent();
             ThemeManager.AttachWindow(this);
             _lifetime = new ViewLifetime(this);
+            CmbArchiveDays.ItemsSource = new[] { 1, 7, 30 };
+            CmbArchiveDays.SelectedItem = 7;
             Loaded += async (_, _) => await LoadAsync();
             void RefreshLanguage() { if (Dispatcher.CheckAccess()) Render(); else Dispatcher.BeginInvoke(new Action(Render)); }
             LanguageService.Changed += RefreshLanguage;
@@ -32,8 +37,47 @@ namespace OptimizerWpf.Views
             try { snapshot = await HealthTimelineService.ScanSnapshotAsync(ct: token); }
             catch (OperationCanceledException) { return; }
             if (token.IsCancellationRequested) return;
+            var archived = await System.Threading.Tasks.Task.Run(() => IncidentReplayArchive.Load(DateTimeOffset.UtcNow), token);
+            if (token.IsCancellationRequested) return;
+            _archive = archived.Data;
+            _archiveAvailable = archived.Available;
+            _archiveLoaded = true;
+            CmbArchiveDays.SelectedItem = _archive?.RetentionDays ?? 7;
             _snapshot = snapshot;
             Render();
+        }
+
+        private async void SaveArchive_Click(object sender, RoutedEventArgs e)
+        {
+            if (_archiveSaving || !_archiveLoaded || !_archiveAvailable || CmbArchiveDays.SelectedItem is not int days) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Timeline_ArchiveConsent"), LanguageService.T("Timeline_ArchiveSave"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var token = _lifetime.Token;
+            _archiveSaving = true;
+            BtnSaveArchive.IsEnabled = CmbArchiveDays.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Timeline_ArchiveSave");
+            try
+            {
+                var history = IncidentObservationHistory.Capture();
+                _archive = await System.Threading.Tasks.Task.Run(() => IncidentReplayArchive.Save(history, days, token), token);
+                activity.EndKey("Adv_Completed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { activity.EndKey("Err_Cancelled"); }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!token.IsCancellationRequested)
+                    ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _archiveSaving = false;
+                if (!token.IsCancellationRequested)
+                {
+                    CmbArchiveDays.IsEnabled = true;
+                    Render();
+                }
+            }
         }
 
         private void FilterChanged(object sender, RoutedEventArgs e) => Render();
@@ -81,6 +125,13 @@ namespace OptimizerWpf.Views
             if (missing.Count != 0) coverage.Add(LanguageService.T("Timeline_Incomplete") + " " + string.Join(", ", missing));
             if (_snapshot.LimitReached) coverage.Add(LanguageService.T("Timeline_Limited"));
             TxtCoverage.Text = string.Join(" · ", coverage);
+            if (_archiveLoaded)
+            {
+                TxtArchiveStatus.Text = _archiveAvailable
+                    ? string.Format(LanguageService.T("Timeline_ArchiveStatus"), _archive?.Sessions.Length ?? 0, _archive?.RetentionDays ?? 7)
+                    : LanguageService.T("Timeline_ArchiveUnavailable");
+                BtnSaveArchive.IsEnabled = _archiveAvailable && !_archiveSaving;
+            }
             var days = DayRows(FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text));
             _renderingDays = true;
             try
@@ -102,7 +153,8 @@ namespace OptimizerWpf.Views
             TxtStatus.Text = rows.Length != 0 ? "" : _snapshot.Entries.Count == 0 && _snapshot.Complete
                 ? LanguageService.T("Timeline_None") : LanguageService.T("Net_NoResults");
             var history = IncidentObservationHistory.Capture();
-            ListTimeline.ItemsSource = rows.Select(e => Row(e, history)).ToList();
+            var archive = _archive == null ? null : IncidentReplayArchive.Retain(_archive, DateTimeOffset.UtcNow, _archive.RetentionDays);
+            ListTimeline.ItemsSource = rows.Select(e => Row(e, history, archive)).ToList();
         }
 
         private static string Label(TimelineEntry e) => e.Kind switch
@@ -145,14 +197,20 @@ namespace OptimizerWpf.Views
             return string.Join(Environment.NewLine, lines);
         }
 
-        private static object Row(TimelineEntry e, IncidentObservationHistory.Snapshot history) => new
+        private static string ReplayFor(TimelineEntry e, IncidentObservationHistory.Snapshot history, IncidentReplayArchive.Document? archive)
+        {
+            var replay = IncidentReplayArchive.Replay(history, archive, new DateTimeOffset(e.Time));
+            return (replay.Archived ? LanguageService.T("Timeline_ArchiveReplay") + "\n" : "") + ReplayText(replay.Evidence);
+        }
+
+        private static object Row(TimelineEntry e, IncidentObservationHistory.Snapshot history, IncidentReplayArchive.Document? archive) => new
         {
             When = e.Time.ToString("g"),
             Label = Label(e),
             ProblemVisibility = e.IsProblem ? Visibility.Visible : Visibility.Collapsed,
             Suspect = e.Suspect == null ? "" : string.Format(LanguageService.T("Timeline_Suspect"), Label(e.Suspect), e.Suspect.Time.ToString("g")),
             SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
-            Replay = e.IsProblem ? ReplayText(history.Before(new DateTimeOffset(e.Time))) : "",
+            Replay = e.IsProblem ? ReplayFor(e, history, archive) : "",
         };
     }
 }
