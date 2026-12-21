@@ -16,7 +16,7 @@ namespace OptimizerWpf.Views
         private ObservableCollection<AppRow> _apps = new();
         private ICollectionView? _view;
         private readonly CancellationTokenSource _lifetime = new();
-        private bool _busy, _removing, _stop, _closed, _batchSelection;
+        private bool _busy, _removing, _stop, _closed, _batchSelection, _inventoryConfirmed;
         private string _searchText = "";
         private bool _suggestedOnly;
         private int _reviewFilter;
@@ -60,6 +60,7 @@ namespace OptimizerWpf.Views
         }
         private void ClearRows()
         {
+            _inventoryConfirmed = false;
             foreach (var row in _apps) row.PropertyChanged -= RowChanged;
             _apps.Clear();
         }
@@ -77,6 +78,7 @@ namespace OptimizerWpf.Views
             _apps = next;
             _view = view;
             ListApps.ItemsSource = view;
+            _inventoryConfirmed = true;
             UpdateControls();
         }
         private void SetSelection(System.Collections.Generic.IEnumerable<AppRow> rows, bool selected)
@@ -102,6 +104,11 @@ namespace OptimizerWpf.Views
         private void UpdateControls()
         {
             if (_closed) return;
+            string Count(UwpRemovalReview.Kind kind) => _inventoryConfirmed
+                ? _apps.Count(a => a.Kind == kind).ToString() : "—";
+            TxtSuggestedCount.Text = Count(UwpRemovalReview.Kind.Suggested);
+            TxtReviewCount.Text = Count(UwpRemovalReview.Kind.Review);
+            TxtProtectedCount.Text = Count(UwpRemovalReview.Kind.Protected);
             int selected = _apps.Count(a => a.Selected);
             TxtSelected.Text = string.Format(LanguageService.T("Uwp_SelectedCount"), selected);
             BtnReview.IsEnabled = !_busy && selected > 0;

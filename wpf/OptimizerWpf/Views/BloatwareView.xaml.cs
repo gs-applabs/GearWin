@@ -121,7 +121,8 @@ namespace OptimizerWpf.Views
 
             // Ρητό αίτημα χρήστη (πρόταση βελτίωσης που εγκρίθηκε: "κάνε τα όλα") - πεδία αναζήτησης
             // στις δύο μεγαλύτερες, πιο δύσκολο-να-σαρωθούν λίστες της καρτέλας.
-            _installedAppsView = CollectionViewSource.GetDefaultView(_installedApps);
+            // Each recreated page owns its filter; do not retain the old view in a shared default filter.
+            _installedAppsView = new ListCollectionView(_installedApps);
             ListInstalledApps.ItemsSource = _installedAppsView;
 
             _builtin.Add(new BuiltinAppRow("Microsoft Copilot", "Copilot"));
@@ -134,6 +135,17 @@ namespace OptimizerWpf.Views
             Loaded += async (_, _) =>
             {
                 if (ListRecommended.IsVisible) await CheckRecommendedInstalledAsync();
+            };
+            // Expanding a section after navigation uses the existing demand gate/cache.
+            ListAllFeatures.IsVisibleChanged += async (_, e) =>
+            {
+                if (e.NewValue is true && IsLoaded && _allFeatures.Count == 0)
+                    await RefreshAllFeaturesAsync(silent: true);
+            };
+            ListRecommended.IsVisibleChanged += async (_, e) =>
+            {
+                if (e.NewValue is true && IsLoaded)
+                    await CheckRecommendedInstalledAsync();
             };
             Unloaded += (_, _) =>
             {
@@ -684,21 +696,21 @@ namespace OptimizerWpf.Views
     public class GroupHeaderIconConverter : IValueConverter
     {
         // Κλειδί = ουδέτερο-ως-προς-γλώσσα RecommendedApp.Group (βλ. BloatwareService.RecommendedApps).
-        private static readonly System.Collections.Generic.Dictionary<string, (string Icon, string NameKey)> Groups = new()
+        private static readonly System.Collections.Generic.Dictionary<string, string> Groups = new()
         {
-            ["Browsers"] = ("\U0001F310", "Bloatware_GroupBrowsers"),
-            ["Compression"] = ("\U0001F5DC", "Bloatware_GroupCompression"),
-            ["Multimedia"] = ("\U0001F3AC", "Bloatware_GroupMultimedia"),
-            ["Communication"] = ("✉", "Bloatware_GroupCommunication"),
-            ["Tools"] = ("\U0001F527", "Bloatware_GroupTools"),
-            ["Documents"] = ("\U0001F4C4", "Bloatware_GroupDocuments"),
-            ["SystemLibs"] = ("⚙", "Bloatware_GroupSystemLibs"),
+            ["Browsers"] = "Bloatware_GroupBrowsers",
+            ["Compression"] = "Bloatware_GroupCompression",
+            ["Multimedia"] = "Bloatware_GroupMultimedia",
+            ["Communication"] = "Bloatware_GroupCommunication",
+            ["Tools"] = "Bloatware_GroupTools",
+            ["Documents"] = "Bloatware_GroupDocuments",
+            ["SystemLibs"] = "Bloatware_GroupSystemLibs",
         };
 
         public object Convert(object? value, System.Type targetType, object parameter, CultureInfo culture)
         {
             var key = value as string ?? "";
-            return Groups.TryGetValue(key, out var g) ? LanguageService.T(g.NameKey) : key;
+            return Groups.TryGetValue(key, out var g) ? LanguageService.T(g) : key;
         }
 
         public object ConvertBack(object value, System.Type targetType, object parameter, CultureInfo culture) =>

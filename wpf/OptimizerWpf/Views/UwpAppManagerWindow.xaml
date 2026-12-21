@@ -12,6 +12,29 @@
   <StackPanel>
    <TextBlock Text="{tr:Tr Uwp_Title}" Style="{StaticResource CardTitleStyle}" FontSize="20"/>
    <TextBlock Text="{tr:Tr Uwp_CenterIntro}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+   <UniformGrid Columns="3" Margin="-3,0,-3,8">
+    <Border Style="{StaticResource GearWinInsetPanelStyle}" Margin="3" Padding="8">
+     <StackPanel>
+      <views:HeaderGlyphIcon Kind="Package" Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,5"/>
+      <TextBlock Text="{tr:Tr Uwp_Suggested}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TxtSuggestedCount" Text="—" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource GearWinInsetPanelStyle}" Margin="3" Padding="8">
+     <StackPanel>
+      <views:HeaderGlyphIcon Kind="Search" Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,5"/>
+      <TextBlock Text="{tr:Tr Uwp_Review}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TxtReviewCount" Text="—" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource GearWinInsetPanelStyle}" Margin="3" Padding="8">
+     <StackPanel>
+      <views:HeaderGlyphIcon Kind="Shield" Width="20" Height="20" HorizontalAlignment="Left" Margin="0,0,0,5"/>
+      <TextBlock Text="{tr:Tr Uwp_Protected}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="TxtProtectedCount" Text="—" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleTextBrush}"/>
+     </StackPanel>
+    </Border>
+   </UniformGrid>
   </StackPanel>
   <Grid Grid.Row="1" Margin="0,0,0,8">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
