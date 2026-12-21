@@ -210,7 +210,8 @@ namespace OptimizerWpf.Views
             var warn = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
             var bad = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
             ScoreArc.Data = PcManagerHomeView.BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 50, 45.5);
-            ScoreArc.Stroke = result.Score >= 80 ? good : result.Score >= 60 ? warn : bad;
+            TxtScore.ToolTip = result.ScoreExplanation;
+            ScoreArc.Stroke = result.HasCriticalIssue ? bad : !result.IsComplete ? Brushes.Gray : result.Score >= 80 ? good : result.Score >= 50 ? warn : bad;
 
             bool Has(string fixType) => result.Issues.Any(i => i.FixType == fixType);
 
@@ -222,7 +223,12 @@ namespace OptimizerWpf.Views
                 new HealthRowVm(LanguageService.T("Dash_StartupServices"), Has("Startup") ? LanguageService.T("Dash_ManyItems") : LanguageService.T("Dash_Good"), Has("Startup") ? warn : good),
                 new HealthRowVm(LanguageService.T("Dash_DeviceDrivers"), drv == null ? LanguageService.T("Dash_Unknown") : drv == 0 ? LanguageService.T("Dash_DriversUpToDate") : string.Format(LanguageService.T("Dash_DriversPending"), drv), drv is null or 0 ? good : warn),
             };
-            ListHealthRows.ItemsSource = result.IsComplete ? rows : rows.Select(row => new HealthRowVm(row.Label, LanguageService.T("Dash_RecheckNeeded"), warn)).ToArray();
+            // Preserve a confirmed critical finding when a different probe is unavailable.
+            var visible = (result.IsComplete ? rows : rows.Select(row => new HealthRowVm(row.Label, LanguageService.T("Dash_RecheckNeeded"), warn))).ToList();
+            if (result.HasCriticalIssue)
+                foreach (var issue in result.Issues.Where(HealthScoreService.IsCritical))
+                    visible.Add(new HealthRowVm(LanguageService.T(issue.FixType == "Defender" ? "HealthData_Antivirus" : "SMART"), issue.TitleFor(LanguageService.Current), bad));
+            ListHealthRows.ItemsSource = visible;
         }
 
         // ── Καρφιτσωμένες συντομεύσεις ────────────────────────────────────────────────────

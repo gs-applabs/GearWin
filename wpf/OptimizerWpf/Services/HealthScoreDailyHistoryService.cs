@@ -13,7 +13,8 @@ namespace OptimizerWpf.Services
     {
         private static readonly object Gate = new();
         private static string? _recordedDate;
-        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "HealthScoreDailyHistory-v2.json");
+        // v3 uses the critical ceiling and non-penalizing startup advisory. Retain v2 on disk; do not mix unlike scores.
+        private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "HealthScoreDailyHistory-v3.json");
 
         internal static bool Valid(HealthScoreDailySnapshot? row) =>
             row != null && DailyHistoryStorage.ValidDate(row.Date) && row.Score is >= 0 and <= 100 && row.IssueCount >= 0;

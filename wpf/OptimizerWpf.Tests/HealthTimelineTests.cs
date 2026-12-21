@@ -63,7 +63,7 @@ public class HealthTimelineTests
     [Theory]
     [InlineData("{\"RealTimeProtectionEnabled\":true,\"Products\":null}", 0, null)]
     [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[]}", -20, "Defender")]
-    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Other AV\",\"productState\":4096}]}", -5, "DefenderOtherAV")]
+    [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Other AV\",\"productState\":4096}]}", 0, "Unknown")]
     [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":[{\"displayName\":\"Microsoft Defender\",\"productState\":4096}]}", -20, "Defender")]
     [InlineData("{\"RealTimeProtectionEnabled\":false,\"Products\":null}", 0, "Unknown")]
     [InlineData("{\"RealTimeProtectionEnabled\":\"false\",\"Products\":[]}", 0, "Unknown")]

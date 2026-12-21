@@ -421,9 +421,12 @@ namespace OptimizerWpf.Views
 
             var score = _scoreResult?.Score ?? 0;
             TxtScoreBadge.Text = _scoreResult?.DisplayScore ?? "—";
-            ScoreBadge.BorderBrush = _scoreResult?.IsComplete != true ? (Brush)FindResource("CardBorderBrush") : new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
+            ScoreBadge.BorderBrush = _scoreResult?.HasCriticalIssue == true ? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)) : _scoreResult?.IsComplete != true ? (Brush)FindResource("CardBorderBrush") : new SolidColorBrush(score >= 80 ? Color.FromRgb(0x4C, 0xAF, 0x50) : score >= 50 ? Color.FromRgb(0xFF, 0x98, 0x00) : Color.FromRgb(0xE5, 0x39, 0x35));
             TxtScoreLine.Text = _scoreResult?.IsComplete != true ? LanguageService.T("Check_ScoreUnavailable") : $"{LanguageService.T("HealthCheck_ScorePrefix")}{score}/100";
+            if (_scoreResult?.ScoreExplanation is string explanation && explanation.Length > 0) TxtScoreLine.Text += " · " + explanation;
             if (!IsDiagnosticComplete) TxtResultHeadline.Text = LanguageService.T("Check_Incomplete");
+            if (_scoreResult?.HasCriticalIssue == true && !IsDiagnosticComplete)
+                TxtResultHeadline.Text = LanguageService.T("HealthCheck_HeadlineIssues") + " · " + TxtResultHeadline.Text;
 
             _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
                 LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? LanguageService.T("Check_CleanupInventoryIncomplete") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,

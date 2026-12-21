@@ -1369,6 +1369,8 @@ namespace OptimizerWpf.Views
             _displayedHealth = result;
             TxtHealthBreakdown.Text = string.Join(Environment.NewLine, result.Components.Select(c =>
                 LanguageService.T(c.SubjectKey) + ": " + (c.Points?.ToString() ?? "—") + "/" + c.Maximum));
+            if (!string.IsNullOrEmpty(result.ScoreAdjustment))
+                TxtHealthBreakdown.Text += Environment.NewLine + result.ScoreAdjustment;
             _healthKnown = result.IsComplete;
             if (result.IsComplete) HealthScoreHistoryService.RecordSample(result.Score);
             var sparkline = HealthScoreHistoryService.GetSparkline();
@@ -1384,13 +1386,17 @@ namespace OptimizerWpf.Views
             HealthCoverageBar.Value = result.Components.Count == 0 ? 0 : 100.0 * coverage / result.Components.Count;
             HealthCoverageBar.Visibility = result.Components.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             HealthCoverageBar.ToolTip = TxtHealthCoverage.Text;
-            var scoreColor = !result.IsComplete ? Brushes.Gray : result.Score >= 80
+            var scoreColor = result.HasCriticalIssue ? LowScoreBrush : !result.IsComplete ? Brushes.Gray : result.Score >= 80
                 ? GoodScoreBrush
                 : result.Score >= 50 ? FairScoreBrush : LowScoreBrush;
 
             TxtHealthScore.Foreground = scoreColor;
             TxtHealthLabel.Foreground = scoreColor;
-            TxtHealthLabel.Text = !result.IsComplete ? LanguageService.T("Home_HealthIncomplete") : result.Score >= 80 ? LanguageService.T("Home_HealthGood") : result.Score >= 50 ? LanguageService.T("Home_HealthFair") : LanguageService.T("Home_HealthNeedsAttention");
+            TxtHealthLabel.Text = result.HasCriticalIssue
+                ? LanguageService.T("Home_HealthNeedsAttention") + (!result.IsComplete ? " · " + LanguageService.T("Home_HealthIncomplete") : "")
+                : !result.IsComplete ? LanguageService.T("Home_HealthIncomplete")
+                : result.Score >= 80 ? LanguageService.T("Home_HealthGood")
+                : result.Score >= 50 ? LanguageService.T("Home_HealthFair") : LanguageService.T("Home_HealthNeedsAttention");
 
             _lastHealthIssues = result.Issues;
             _lastScoreColor = scoreColor;

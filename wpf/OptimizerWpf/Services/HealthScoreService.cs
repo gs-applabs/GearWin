@@ -69,7 +69,15 @@ namespace OptimizerWpf.Services
         internal string? SnapshotLanguage { get; init; }
         public bool IsComplete => !Issues.Any(i => i.FixType == "Unknown") && Components.All(c => c.Points.HasValue);
         public string DisplayScore => IsComplete ? Score.ToString() : "—";
-        public string EvidenceRange => Components.Count == 0 ? "—" : $"{Components.Sum(c => c.Points ?? 0)}–{Components.Sum(c => c.Points ?? c.Maximum)}/100";
+        // A confirmed storage-device failure or disabled protection must not
+        // be masked by unrelated healthy checks. This is a conservative product
+        // scoring policy, not a probability of failure.
+        public bool HasCriticalIssue => Issues.Any(HealthScoreService.IsCritical);
+        public string EvidenceRange => Components.Count == 0 ? "—" :
+            $"{HealthScoreService.ApplyCriticalLimit(Components.Sum(c => c.Points ?? 0), HasCriticalIssue)}–{HealthScoreService.ApplyCriticalLimit(Components.Sum(c => c.Points ?? c.Maximum), HasCriticalIssue)}/100";
+        public string ScoreAdjustment => IsComplete && Components.Count != 0 && Components.Sum(c => c.Points ?? 0) > Score
+            ? $"Σ {Components.Sum(c => c.Points ?? 0)} → {Score}/100" : "";
+        public string ScoreExplanation => IsComplete ? ScoreAdjustment : EvidenceRange;
         // Missing checks cannot justify a numeric score. Keep the last complete result separate.
     }
 
@@ -176,12 +184,16 @@ namespace OptimizerWpf.Services
             var results = checks.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(PerformanceProfileService.Current.MaxParallelScans, 1, 3)).Select((check, index) => RunProbe(check, index)).ToList();
 
             var components = BuildComponents(results);
-            var score = components.Sum(c => c.Points ?? 0);
             var issues = results.Where(r => r.Issue != null).Select(r => r.Issue!).ToList();
-
-            score = Math.Max(0, Math.Min(100, score));
+            var score = ApplyCriticalLimit(components.Sum(c => c.Points ?? 0), issues.Any(IsCritical));
             return new HealthResult(score, issues) { Components = components };
         }
+
+        internal const int CriticalScoreCeiling = 49;
+        internal static bool IsCritical(HealthIssue issue) =>
+            issue.FixType == "Defender" || (issue.FixType == "Review" && issue.TitleKey == "Home_DiskSmartWarning");
+        internal static int ApplyCriticalLimit(int points, bool critical) =>
+            Math.Clamp(points, 0, critical ? CriticalScoreCeiling : 100);
 
         // A failing individual probe must not discard the other independent evidence.
         internal static (int Delta, HealthIssue? Issue) RunProbe(Func<(int Delta, HealthIssue? Issue)> check, int index)
@@ -196,7 +208,7 @@ namespace OptimizerWpf.Services
             }
         }
 
-        // Explicit weights for the five existing verified probes. Missing evidence
+        // Explicit weights for the legacy five-probe and current seven-probe models. Missing evidence
         // never contributes points and still suppresses the aggregate display.
         internal static IReadOnlyList<HealthComponent> BuildComponents(IReadOnlyList<(int Delta, HealthIssue? Issue)> results)
         {
@@ -340,9 +352,11 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
                     if (((state >> 8) & 0xFF) is 0x10 or 0x11) active ??= name;
                 }
 
+                // The WSC fast path already accepts verified healthy third-party AV.
+                // A registration bit alone is not proof of effective protection;
+                // do not deduct points merely because Defender is passive.
                 if (active != null)
-                    return (-5, HealthIssue.Localized("DefenderOtherAV", "HealthScore_DefenderOtherAvPrefix",
-                        active, "HealthScore_DefenderOtherAvSuffix"));
+                    return Unknown("HealthData_OtherAntivirus");
                 return (-20, HealthIssue.Localized("Defender", "HealthScore_DefenderOff"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
@@ -366,7 +380,8 @@ ConvertTo-Json -InputObject ([PSCustomObject]@{ RealTimeProtectionEnabled = $def
 
                 if (startupCount > 15)
                 {
-                    return (-10, HealthIssue.Localized("Startup", "HealthScore_TooManyStartupPrefix",
+                    // Count alone is a tuning suggestion, not a health failure.
+                    return (0, HealthIssue.Localized("Startup", "HealthScore_TooManyStartupPrefix",
                         startupCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "HealthScore_TooManyStartupSuffix"));
                 }
             }

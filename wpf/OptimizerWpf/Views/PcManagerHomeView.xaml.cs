@@ -237,11 +237,17 @@ namespace OptimizerWpf.Views
         {
             TxtScore.Text = result.DisplayScore;
             ScoreArc.Data = BuildArc(result.IsComplete ? result.Score / 100.0 : 0, 100, 93);
-            if (result.Score >= 80)
+            TxtScore.ToolTip = result.ScoreExplanation;
+            if (result.HasCriticalIssue)
+                ScoreArc.Stroke = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
+            else if (!result.IsComplete)
+                ScoreArc.Stroke = Brushes.Gray;
+            else if (result.Score >= 80)
                 ScoreArc.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
             else
                 ScoreArc.Stroke = new SolidColorBrush(result.Score >= 60 ? Color.FromRgb(0xF5, 0x9E, 0x0B) : Color.FromRgb(0xE5, 0x39, 0x35));
-            TxtHeadline.Text = LanguageService.T(!result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
+            TxtHeadline.Text = LanguageService.T(result.HasCriticalIssue ? "PcmHome_NeedsAttention" : !result.IsComplete ? "PcmHome_Unknown" : result.Issues.Count == 0 ? "PcmHome_Healthy" : "PcmHome_NeedsAttention");
+            if (result.HasCriticalIssue && !result.IsComplete) TxtHeadline.Text += " · " + LanguageService.T("PcmHome_Unknown");
             TxtDetail.Text = result.IsComplete && result.Issues.Count == 0
                 ? LanguageService.T("PcmHome_HealthyDetail")
                 : string.Join("  •  ", result.Issues.Select(i => i.TitleFor(LanguageService.Current)));
