@@ -231,6 +231,7 @@ namespace OptimizerWpf.Tests
                 ["Services/GameInventoryExportCatalog.cs"] = 2,
                 ["Services/RecoveryInspectionCatalog.cs"] = 5,
                 ["Services/NativeDiagnosticCatalog.cs"] = 6,
+                ["Services/TimelineObservationCatalog.cs"] = 4,
             };
             var root = ViewsDir();
             var problems = new List<string>();

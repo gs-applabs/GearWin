@@ -37,6 +37,56 @@ public class HealthTimelineTests
     }
 
     [Fact]
+    public void TimelineLimitAndMissingProvidersNeverClaimCompleteCoverage()
+    {
+        var entries = new[] { new TimelineEntry(T0, TimelineKind.Bsod, ""), new TimelineEntry(T0.AddDays(-1), TimelineKind.Install, "A") };
+        var bounded = HealthTimelineService.BuildSnapshot(entries, true, true, false, 1);
+        Assert.True(bounded.LimitReached);
+        Assert.False(bounded.Complete);
+        Assert.Single(bounded.Entries);
+        Assert.False(HealthTimelineService.BuildSnapshot(entries, true, false, false, 10).Complete);
+        Assert.False(HealthTimelineService.BuildSnapshot(entries, true, true, true, 10).Complete);
+        Assert.True(HealthTimelineService.BuildSnapshot(entries, true, true, false, 10).Complete);
+    }
+
+    [Fact]
+    public void DailyCountsExcludeUnknownTimestampsAndDoNotInventEmptyDays()
+    {
+        var rows = HealthTimelineService.SummarizeDays(new[] {
+            new TimelineEntry(T0, TimelineKind.Bsod, ""),
+            new TimelineEntry(T0.AddHours(-2), TimelineKind.Install, "A"),
+            new TimelineEntry(T0.AddDays(-2), TimelineKind.AppCrash, "B"),
+            new TimelineEntry(DateTime.MinValue, TimelineKind.Driver, "unknown")
+        });
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(T0.AddDays(-2).Date, rows[0].Day);
+        Assert.Equal(1, rows[0].Count);
+        Assert.Equal(2, rows[1].Count);
+        Assert.Equal(1, rows[1].Problems);
+    }
+
+    [Fact]
+    public void CorrelationRejectsSameTimeAndClearsPriorAssociation()
+    {
+        var install = new TimelineEntry(T0, TimelineKind.Install, "A");
+        var crash = new TimelineEntry(T0, TimelineKind.Bsod, "") { Suspect = install };
+        Assert.Null(HealthTimelineService.Correlate(new[] { crash, install })[0].Suspect);
+    }
+
+    [Fact]
+    public void DayChartNormalizesObservedCountsAndRetainsDayIdentity()
+    {
+        var rows = OptimizerWpf.Views.HealthTimelineWindow.DayRows(new[] {
+            new TimelineEntry(T0, TimelineKind.Bsod, ""),
+            new TimelineEntry(T0, TimelineKind.Install, "A"),
+            new TimelineEntry(T0.AddDays(-2), TimelineKind.AppCrash, "B")
+        });
+        Assert.Equal(21d, rows[0].BarHeight);
+        Assert.Equal(42d, rows[1].BarHeight);
+        Assert.Equal(T0.Date, rows[1].Day);
+    }
+
+    [Fact]
     public void RestoreHealthEvidenceDistinguishesMissingStaleRecentAndFuture()
     {
         var empty = HealthScoreService.EvaluateRestoreInventory(Array.Empty<RestorePointInfo>(), T0);

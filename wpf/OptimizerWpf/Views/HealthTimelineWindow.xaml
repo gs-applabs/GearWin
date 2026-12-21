@@ -12,12 +12,34 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="{tr:Tr Timeline_Desc}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <TextBlock Grid.Row="0" Text="{tr:Tr Timeline_ObservationScope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
         <StackPanel Grid.Row="1" Margin="0,0,0,10">
             <WrapPanel>
                 <TextBox x:Name="TxtFilter" Width="220" MinHeight="34" Margin="0,0,8,6" Padding="8,4" TextChanged="FilterChanged" AutomationProperties.Name="{tr:Tr Drill_Filter}" ToolTip="{tr:Tr Drill_Filter}" Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"/>
                 <CheckBox x:Name="ChkProblems" Content="{tr:Tr Timeline_ProblemsOnly}" Click="FilterChanged" VerticalAlignment="Center" Margin="0,0,0,6" Foreground="{DynamicResource TextBrush}"/>
             </WrapPanel>
+            <DockPanel Margin="0,2,0,6" LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="{tr:Tr Timeline_AllDays}" Click="ClearDay_Click"
+                        Style="{StaticResource FlatButtonStyle}" Padding="12,4" Margin="8,0,0,0"/>
+                <TextBlock Text="{tr:Tr Timeline_DayCounts}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+            </DockPanel>
+            <ListBox x:Name="DayChart" SelectionChanged="DayChanged" MaxHeight="116" Margin="0,0,0,6"
+                     AutomationProperties.Name="{tr:Tr Timeline_DayCounts}" Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="AutomationProperties.Name" Value="{Binding Accessible}"/></Style></ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate><DataTemplate>
+                    <StackPanel MinWidth="66" Margin="3" ToolTip="{Binding Accessible}">
+                        <TextBlock Text="{Binding Count}" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        <Grid Height="42" Margin="10,3">
+                            <Border Background="{DynamicResource CardBorderBrush}" CornerRadius="3"/>
+                            <Border Background="{DynamicResource AccentBrush}" CornerRadius="3" Height="{Binding BarHeight}" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock Text="{Binding DateLabel}" HorizontalAlignment="Center" Style="{StaticResource SubTextStyle}"/>
+                        <TextBlock Text="{Binding ProblemLabel}" HorizontalAlignment="Center" Style="{StaticResource SubTextStyle}"/>
+                    </StackPanel>
+                </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
             <TextBlock x:Name="TxtCoverage" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
             <TextBlock x:Name="TxtStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
         </StackPanel>

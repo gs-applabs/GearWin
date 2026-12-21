@@ -10,6 +10,8 @@ namespace OptimizerWpf.Views
     {
         private readonly ViewLifetime _lifetime;
         private TimelineSnapshot? _snapshot;
+        private bool _renderingDays;
+        private DateTime? _selectedDay;
 
         public HealthTimelineWindow()
         {
@@ -36,6 +38,31 @@ namespace OptimizerWpf.Views
 
         private void FilterChanged(object sender, RoutedEventArgs e) => Render();
 
+        private void DayChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (_renderingDays) return;
+            _selectedDay = (DayChart.SelectedItem as DayRow)?.Day;
+            RenderRows();
+        }
+
+        private void ClearDay_Click(object sender, RoutedEventArgs e)
+        {
+            _selectedDay = null;
+            if (DayChart != null) DayChart.SelectedItem = null;
+            RenderRows();
+        }
+
+        internal sealed record DayRow(DateTime Day, int Count, double BarHeight, string DateLabel, string ProblemLabel, string Accessible);
+
+        internal static IReadOnlyList<DayRow> DayRows(IEnumerable<TimelineEntry> entries)
+        {
+            var days = HealthTimelineService.SummarizeDays(entries);
+            int maximum = days.Count == 0 ? 1 : days.Max(d => d.Count);
+            return days.Select(d => new DayRow(d.Day, d.Count, 42d * d.Count / maximum,
+                d.Day.ToString("d"), "! " + d.Problems,
+                $"{d.Day:d}: {d.Count}; {LanguageService.T("Timeline_ProblemsOnly")}: {d.Problems}")).ToArray();
+        }
+
         internal static IReadOnlyList<TimelineEntry> FilterEntries(IEnumerable<TimelineEntry> entries, bool problemsOnly, string query)
         {
             query = query.Trim();
@@ -46,13 +73,33 @@ namespace OptimizerWpf.Views
 
         private void Render()
         {
-            if (_snapshot == null || TxtFilter == null || ChkProblems == null) return;
+            if (_snapshot == null || TxtFilter == null || ChkProblems == null || DayChart == null) return;
             var missing = new List<string>();
             if (!_snapshot.SystemAvailable) missing.Add("System");
             if (!_snapshot.ApplicationAvailable) missing.Add("Application");
-            TxtCoverage.Text = missing.Count == 0 ? "" : LanguageService.T("Timeline_Incomplete") + " " + string.Join(", ", missing);
-            var rows = FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text);
-            TxtStatus.Text = rows.Count != 0 ? "" : _snapshot.Entries.Count == 0 && missing.Count == 0
+            var coverage = new List<string>();
+            if (missing.Count != 0) coverage.Add(LanguageService.T("Timeline_Incomplete") + " " + string.Join(", ", missing));
+            if (_snapshot.LimitReached) coverage.Add(LanguageService.T("Timeline_Limited"));
+            TxtCoverage.Text = string.Join(" · ", coverage);
+            var days = DayRows(FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text));
+            _renderingDays = true;
+            try
+            {
+                DayChart.ItemsSource = days;
+                var selection = days.FirstOrDefault(d => d.Day == _selectedDay);
+                _selectedDay = selection?.Day;
+                DayChart.SelectedItem = selection;
+            }
+            finally { _renderingDays = false; }
+            RenderRows();
+        }
+
+        private void RenderRows()
+        {
+            if (_snapshot == null || DayChart == null || ListTimeline == null) return;
+            var rows = FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text)
+                .Where(e => !_selectedDay.HasValue || e.Time.Date == _selectedDay.Value).ToArray();
+            TxtStatus.Text = rows.Length != 0 ? "" : _snapshot.Entries.Count == 0 && _snapshot.Complete
                 ? LanguageService.T("Timeline_None") : LanguageService.T("Net_NoResults");
             ListTimeline.ItemsSource = rows.Select(Row).ToList();
         }
