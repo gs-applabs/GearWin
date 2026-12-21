@@ -164,7 +164,9 @@ namespace OptimizerWpf.Views
                         VerificationStatus.Unsupported => " · " + LanguageService.T("Migration_LocalUnsupported"),
                         _ => ""
                     };
-                    return $"{status}: {a.Name} — {a.Candidate?.PackageId ?? "—"}{match}{verification}";
+                    var preflight = MigrationPreflightPresentation.Format(a.Preflight, LanguageService.T);
+                    return $"{status}: {a.Name} — {a.Candidate?.PackageId ?? "—"}{match}{verification}" +
+                        (preflight.Length == 0 ? "" : Environment.NewLine + preflight);
                 }).ToList();
                 if (report.Applications.Count > limit)
                     lines.Add(LanguageService.T("Mig_RemainingInJson"));
