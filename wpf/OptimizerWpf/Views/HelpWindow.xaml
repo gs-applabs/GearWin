@@ -522,6 +522,8 @@
 
                         <TextBlock x:Name="CurrentCandidateVersion" Visibility="Collapsed" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                         <TextBlock x:Name="CurrentCandidateDescription" Visibility="Collapsed" Style="{StaticResource SubTextStyle}" Text="{tr:Tr VerHist_CandidateDesc}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                        <TextBlock Text="{tr:Tr VerHist_v711Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                        <TextBlock Text="{tr:Tr VerHist_v711Desc}" Style="{StaticResource SubTextStyle}" Margin="0,0,0,14" TextWrapping="Wrap"/>
                         <TextBlock Text="{tr:Tr VerHist_v710Title}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                         <TextBlock Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Text="{tr:Tr VerHist_v710Desc}" Margin="0,0,0,14"/>
                         <TextBlock x:Name="Version710PatchNotes" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,14"/>

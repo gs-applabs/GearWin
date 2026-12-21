@@ -36,6 +36,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Preserve the last meaningful status completion across transient scope admission, Ready callbacks and language rebuilds; only foreground work defers non-Home page translation.
 - Strict candidate security workflow adds a disposable standard-user test of actual protected operation journal access and integrity.
 
+## v7.1.1 — 2026-12-20 (published maintenance line; reconciled into 7.5 development)
+- Historical release [v7.1.1](https://github.com/gs-applabs/GearWin/releases/tag/v7.1.1), not the version of this candidate.
+- GPU usage uses a bulk counter read, including busy systems with many GPU engine instances; the current development implementation retains its generation-aware sampling and demand lifecycle.
+- Sensor refresh is scoped to the requested hardware. Unset desktop widget positions no longer prevent saving settings; dashboard preview loads theme resources before construction.
+- The maintenance release also included the weekly task registration and protected nightly update log fixes. Release evidence belongs to the maintenance tag, not to the 7.5 candidate.
+
 ## v7.1.0.3 — 2026-12-11 (maintenance branch changes)
 - Reviewed source 33acdc4d: responsive password rejection wait and corrected maintenance history label; UI stall probe added. No claim of release certification from this development backport.
 

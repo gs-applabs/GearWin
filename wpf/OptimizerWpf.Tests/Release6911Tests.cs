@@ -71,6 +71,23 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void Reconciled711HistoryPreservesOlderNotesAndAllLocales()
+        {
+            Assert.Equal(14, LanguageService.AllTranslations.Count);
+            foreach (var catalog in LanguageService.AllTranslations.Values)
+            {
+                Assert.Contains("7.1.1", catalog["VerHist_v711Title"]);
+                Assert.False(string.IsNullOrWhiteSpace(catalog["VerHist_v711Desc"]));
+            }
+            var xaml = File.ReadAllText(Path.Combine(Root(), "wpf", "OptimizerWpf", "Views", "HelpWindow.xaml"));
+            Assert.True(xaml.IndexOf("VerHist_v711Title", StringComparison.Ordinal) <
+                xaml.IndexOf("VerHist_v710Title", StringComparison.Ordinal));
+            var changelog = File.ReadAllText(Path.Combine(Root(), "CHANGELOG.md"));
+            Assert.Contains("## v7.1.1 ", changelog);
+            Assert.NotNull(OptimizerWpf.Views.HelpWindow.CandidateHistoryLabel(ProjectVersion()));
+        }
+
+        [Fact]
         public void PatchNotesAreLocalizedAndLocatedInTheExisting710HistoryEntry()
         {
             Assert.Equal(LanguageService.AllTranslations.Keys.OrderBy(x => x), VersionHistory7102.Languages.OrderBy(x => x));
