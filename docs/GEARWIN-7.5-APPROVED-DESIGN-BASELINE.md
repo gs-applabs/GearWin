@@ -1,0 +1,58 @@
+# GearWin 7.5 — approved design baseline (R4.1 → R5.0)
+
+This file is the canonical carry-forward contract for the two approved designs.
+Do not replace an approved design with a simplified illustration or new interpretation.
+Audit the current branch and this contract before further implementation. Preserve IDs
+when moving unfinished requirements into R5.0. Change the contract only following
+explicit user approval. Source implementation, screenshot acceptance and real
+functional certification are separate states.
+
+## UPD-01 — approved circular updater identity
+Original ThreeGearIcon, 10/8/8 teeth, radius ratio 24:16:12, real open hubs.
+Blue scan/rescan, green download/install. Native circular 190 DIP control;
+never use a flower-like glyph or Unicode approximation. Orbit: technical radial
+ticks, luminous arc, ripple, authentic rotating gears; install arrow motion.
+Hover/press/focus, inactive, busy, results, success and error states.
+Do not fabricate completion, percentages or per-provider progress.
+
+## UPD-02 — approved whole-window design
+All three proposals retained: Orbit Signature, Command Center, Windows 11 Fluent.
+25 theme pairs / 50 light-dark variants; actual theme resources.
+Orbit is prominent before scan and shrinks after results; compact Command keeps
+space for list; Fluent clean stacked layout. Same canonical actions and provider
+engines in each. Four provider cards (Windows, apps, drivers, optional SDIO),
+real status, scan/cancel and update-selected actions, history, filters, unified
+results. SDIO remains integrated; do not remove the circular button.
+Reference: conversation-approved interactive prototype, PASS 82; source mapping
+docs/GEARWIN-7.5-R41-UPDATE-DECK-SKINS.md; correction PASS 83.
+The original interactive prototype is not a native screenshot.
+
+## BLT-01 — approved Bloatware visual direction
+Five expandable sections with direct navigation: built-in, Windows features,
+recommended apps, Store/UWP, installed desktop programs.
+Real local application icons where available; shared vector category icons;
+seven distinct groups, 1/2/3-column cards, package ID and real tri-state install
+status. Avoid duplicate controls, duplicated scans, placeholder brand logos.
+UWP: optional/review/protected count cards with confirmed inventory only,
+search, category, filters, real identity/version, explicit review before removal.
+Use existing skin palette, high contrast, readable buttons and wrapping.
+Reference: PASS 84 visual implementation, not a recovered exact historical image.
+
+## BLT-02 — safe catalog and review
+Separate install recommendations from optional removal suggestions. Exact package
+family with publisher identifier; unknown OEM/adware remains manual review, never
+a guessed blacklist. Protect runtimes, dependencies and critical Windows packages.
+Explain purpose and consequences of removal; distinguish a Store search from
+verified availability or restoration. No silent auto-selection/removal, no
+unsupported reinstall guarantee; preserve existing revalidation and restore guards.
+
+## Acceptance matrix
+| ID | Source status at PASS 85 | Required acceptance |
+|---|---|---|
+| UPD-01 | Partial, native identity and ring present | Compare real screenshots and motion against approved prototype; verify success/error transitions |
+| UPD-02 | Three layouts mapped, 50 variants | Real WPF layout and provider workflow, DPI, all skins; no invented progress |
+| BLT-01 | Navigation, cards, categories and filters implemented | Actual WPF screenshots; narrow width, DPI, keyboard, contrast and all skins |
+| BLT-02 | Existing 19 optional Store families, 29 install recommendations, runtime guard; explanations added in PASS85 | Validate catalog identities, local inventory, risk wording, reinstall availability and actual removal safeguards |
+
+Do not mark 100% complete from source inspection. Preserve actual build/test evidence.
+All four IDs remain in roadmap until their acceptance gates are met.

@@ -181,7 +181,7 @@ namespace OptimizerWpf.Views
             confirm.Click += (_, _) => review.DialogResult = true;
             actions.Children.Add(cancel); actions.Children.Add(confirm);
             DockPanel.SetDock(actions, Dock.Bottom); panel.Children.Add(actions);
-            var entries = new TextBlock { Text = string.Join("\n\n", plan.Select(a => a.Title + "\n" + a.CategoryLabel + " · " + a.ReviewLabel + "\n" + a.Identity)),
+            var entries = new TextBlock { Text = string.Join("\n\n", plan.Select(a => a.Title + "\n" + a.CategoryLabel + " · " + a.ReviewLabel + "\n" + a.Reason + "\n" + a.Recovery + "\n" + a.Identity)),
                 TextWrapping = TextWrapping.Wrap };
             entries.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             panel.Children.Add(new ScrollViewer { Content = entries, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -239,6 +239,8 @@ namespace OptimizerWpf.Views
             internal UwpRemovalReview.Kind Kind { get; }
             public bool CanSelect => Kind != UwpRemovalReview.Kind.Protected;
             public string CategoryLabel => LanguageService.T(UwpRemovalReview.CategoryKey(Identity));
+            public string Reason => LanguageService.T(UwpRemovalReview.ReasonKey(Identity));
+            public string Recovery => LanguageService.T("Blt_RecoveryUnknown");
             public string ReviewLabel => LanguageService.T(Kind switch { UwpRemovalReview.Kind.Suggested => "Uwp_Suggested", UwpRemovalReview.Kind.Protected => "Uwp_Protected", _ => "Uwp_Review" });
             public bool Selected { get => _selected; set { bool next = value && CanSelect; if (_selected == next) return; _selected = next; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected))); } }
             public event PropertyChangedEventHandler? PropertyChanged;

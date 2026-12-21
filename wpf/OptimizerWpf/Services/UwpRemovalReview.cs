@@ -73,6 +73,21 @@ internal static class UwpRemovalReview
         };
     }
 
+    internal static string ReasonKey(string identity)
+    {
+        if (IsProtectedIdentity(identity)) return "Blt_ReasonProtected";
+        var family = Family(identity);
+        if (family == null || !Suggested.Contains(family)) return "Blt_ReasonUnknown";
+        return CategoryKey(identity) switch
+        {
+            "TabGamesMedia" => "Blt_ReasonGaming",
+            "Bloatware_GroupMultimedia" => "Blt_ReasonMedia",
+            "Bloatware_GroupCommunication" => "Blt_ReasonPhone",
+            "Bloatware_GroupDocuments" => "Blt_ReasonOffice",
+            _ => "Blt_ReasonOptional"
+        };
+    }
+
     internal static bool IsValidAppUserModelId(string value) =>
         value.Length <= 200 && Regex.IsMatch(value,
             @"\A[A-Za-z0-9][A-Za-z0-9.-]{0,49}_[A-Za-z0-9]{13}![A-Za-z0-9][A-Za-z0-9.-]{0,99}\z",
