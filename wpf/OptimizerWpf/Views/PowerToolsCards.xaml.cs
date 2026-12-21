@@ -378,6 +378,142 @@ namespace OptimizerWpf.Views
         private System.Threading.CancellationTokenSource? _cpuWork;
         private CpuBenchmarkService.Result? _cpuCurrent, _cpuPrevious;
 
+        private bool _frameActive;
+        private FrameCadenceProbe.Result? _frameCurrent, _framePrevious;
+
+        private void RefreshFrameActions()
+        {
+            bool idle = _cpuWork == null && _benchmarkWork == null && _benchmarkExport == null;
+            BtnFrameProbe.IsEnabled = idle;
+            BtnFrameCancel.IsEnabled = _frameActive;
+            BtnFrameExport.IsEnabled = idle && _frameCurrent != null;
+        }
+
+        private void BtnFrameCancel_Click(object sender, RoutedEventArgs e)
+        {
+            if (_frameActive) _cpuWork?.Cancel();
+        }
+
+        private FrameCadenceProbe.Context FrameContext()
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            return new(RenderCapability.Tier >> 16, RenderOptions.ProcessRenderMode.ToString(),
+                Math.Round(ActualWidth, 1), Math.Round(ActualHeight, 1),
+                Math.Round(dpi.DpiScaleX, 3), Math.Round(dpi.DpiScaleY, 3));
+        }
+
+        private async void BtnFrameProbe_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
+            if (ThemedMessageBox.Show(LanguageService.T("FrameProbe_Description") + "\n\n" + LanguageService.T("DryRun_Footer"),
+                    LanguageService.T("FrameProbe_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || !IsLoaded || !IsVisible) return;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            _frameActive = true;
+            var prior = _frameCurrent;
+            _frameCurrent = _framePrevious = null;
+            RefreshFrameActions();
+            BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = BtnStartBenchmark.IsEnabled = BtnExportBenchmark.IsEnabled = false;
+            TxtFrameProbe.Text = LanguageService.T("Core_Benchmark");
+            using var activity = StatusService.BeginKeyScope("FrameProbe_Title");
+            try
+            {
+                using var lease = await GearWinCore.EnterAsync(CoreWork.Benchmark, ct: work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                var owner = Window.GetWindow(this);
+                if (!IsLoaded || !IsVisible || owner == null || owner.WindowState == WindowState.Minimized)
+                { activity.EndKey("Err_Cancelled"); return; }
+                var context = FrameContext();
+                var observations = new FrameCadenceProbe.Sampler();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                void Render(object? _, EventArgs args)
+                {
+                    if (work.IsCancellationRequested || clock.Elapsed.TotalMilliseconds > FrameCadenceProbe.WindowMs) return;
+                    if (args is RenderingEventArgs rendering)
+                        observations.Record(rendering.RenderingTime.Ticks, clock.Elapsed.TotalMilliseconds);
+                }
+                void ContextChanged(object? _, EventArgs __) => work.Cancel();
+                SizeChangedEventHandler sizeChanged = (_, _) => work.Cancel();
+                // Finite observation only. Do not start an animation, GPU stress
+                // workload or any rendering callback at idle.
+                SizeChanged += sizeChanged;
+                owner.StateChanged += ContextChanged;
+                RenderCapability.TierChanged += ContextChanged;
+                CompositionTarget.Rendering += Render;
+                try { await System.Threading.Tasks.Task.Delay(FrameCadenceProbe.WindowMs, work.Token); }
+                finally
+                {
+                    CompositionTarget.Rendering -= Render;
+                    RenderCapability.TierChanged -= ContextChanged;
+                    owner.StateChanged -= ContextChanged;
+                    SizeChanged -= sizeChanged;
+                    clock.Stop();
+                }
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded || !IsVisible || context != FrameContext() ||
+                    observations.Finish(DateTimeOffset.UtcNow, context, clock.Elapsed.TotalMilliseconds) is not { } result)
+                {
+                    TxtFrameProbe.Text = LanguageService.T("FrameProbe_Incomplete");
+                    activity.EndKey("FrameProbe_Incomplete");
+                    return;
+                }
+                _frameCurrent = result;
+                double? delta = FrameCadenceProbe.Compare(prior, result);
+                _framePrevious = delta.HasValue ? prior : null;
+                TxtFrameProbe.Text = string.Format(LanguageService.T("FrameProbe_Result"), result.Intervals,
+                    result.ObservedMs / 1000, result.MedianMs, result.P95Ms, result.MaxMs, result.Context.RenderTier, result.Context.RenderMode);
+                if (delta.HasValue)
+                    TxtFrameProbe.Text += "\n" + string.Format(LanguageService.T("FrameProbe_Comparison"), delta.Value);
+                activity.EndKey("Sys_Completed");
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested)
+            { activity.EndKey("Err_Cancelled"); if (IsLoaded) TxtFrameProbe.Text = LanguageService.T("Err_Cancelled"); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtFrameProbe.Text = UserError.Text(ex); }
+            finally
+            {
+                _frameActive = false;
+                _cpuWork = null;
+                BtnCpuBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = true;
+                BtnCpuExport.IsEnabled = _cpuCurrent != null;
+                BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
+                RefreshFrameActions();
+            }
+        }
+
+        private async void BtnFrameExport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || _frameCurrent is not { } result) return;
+            var previous = _framePrevious;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            _frameActive = true;
+            RefreshFrameActions();
+            BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = BtnStartBenchmark.IsEnabled = BtnExportBenchmark.IsEnabled = false;
+            try
+            {
+                var picker = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                    FileName = "GearWin-ui-cadence-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
+                };
+                if (picker.ShowDialog() != true || !IsLoaded || work.IsCancellationRequested) return;
+                await System.Threading.Tasks.Task.Run(() => FrameCadenceProbe.Export(picker.FileName, result, previous, work.Token), work.Token);
+                if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Adv_Completed"), LanguageService.T("Drill_Export"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+            catch (Exception ex) { if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally
+            {
+                _frameActive = false;
+                _cpuWork = null;
+                BtnCpuBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = true;
+                BtnCpuExport.IsEnabled = _cpuCurrent != null;
+                BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
+                RefreshFrameActions();
+            }
+        }
+
         private void BtnCpuCancel_Click(object sender, RoutedEventArgs e) => _cpuWork?.Cancel();
 
         private async void BtnCpuBenchmark_Click(object sender, RoutedEventArgs e)
@@ -388,6 +524,7 @@ namespace OptimizerWpf.Views
             if (!IsLoaded || _cpuWork != null || _benchmarkWork != null || _benchmarkExport != null) return;
             using var work = new System.Threading.CancellationTokenSource();
             _cpuWork = work;
+            RefreshFrameActions();
             var prior = _cpuCurrent;
             _cpuCurrent = _cpuPrevious = null;
             BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = false;
@@ -430,6 +567,7 @@ namespace OptimizerWpf.Views
                 BtnCpuBenchmark.IsEnabled = true;
                 BtnCpuCancel.IsEnabled = false;
                 BtnCpuExport.IsEnabled = _cpuCurrent != null;
+                RefreshFrameActions();
             }
         }
 
@@ -439,6 +577,7 @@ namespace OptimizerWpf.Views
             var previous = _cpuPrevious;
             using var work = new System.Threading.CancellationTokenSource();
             _cpuWork = work;
+            RefreshFrameActions();
             BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = false;
             try
             {
@@ -453,7 +592,7 @@ namespace OptimizerWpf.Views
             }
             catch (OperationCanceledException) when (work.IsCancellationRequested) { }
             catch (Exception ex) { if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
-            finally { _cpuWork = null; BtnCpuBenchmark.IsEnabled = true; BtnCpuExport.IsEnabled = _cpuCurrent != null; }
+            finally { _cpuWork = null; BtnCpuBenchmark.IsEnabled = true; BtnCpuExport.IsEnabled = _cpuCurrent != null; RefreshFrameActions(); }
         }
 
         private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
@@ -469,6 +608,7 @@ namespace OptimizerWpf.Views
             BtnExportBenchmark.IsEnabled = false;
             using var work = new System.Threading.CancellationTokenSource();
             _benchmarkWork = work;
+            RefreshFrameActions();
             BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
             BtnCancelBenchmark.IsEnabled = true;
             TxtBenchWrite.Text = "--"; TxtBenchRead.Text = "--";
@@ -538,6 +678,7 @@ namespace OptimizerWpf.Views
                 BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
                 BtnCancelBenchmark.IsEnabled = false;
                 BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
+                RefreshFrameActions();
             }
         }
 
@@ -546,6 +687,7 @@ namespace OptimizerWpf.Views
             if (_cpuWork != null || _benchmarkReport is not { } report || _benchmarkWork != null || _benchmarkExport != null) return;
             using var export = new System.Threading.CancellationTokenSource();
             _benchmarkExport = export;
+            RefreshFrameActions();
             BtnExportBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
             try
             {
@@ -578,6 +720,7 @@ namespace OptimizerWpf.Views
                 _benchmarkExport = null;
                 BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = true;
                 BtnExportBenchmark.IsEnabled = _benchmarkReport != null;
+                RefreshFrameActions();
             }
         }
 
