@@ -6,47 +6,50 @@
              xmlns:views="clr-namespace:OptimizerWpf.Views"
              xmlns:tr="clr-namespace:OptimizerWpf"
              mc:Ignorable="d" d:DesignWidth="190" d:DesignHeight="190">
-    <!-- Port του ps1's New-DriverScanButton (~5555, "στυλ IObit") - μεγάλο κυκλικό κουμπί σάρωσης
-         οδηγών (ρητό αίτημα χρήστη μετά από screenshot: "πού είναι το κυκλικό κουμπί σάρωσης;") - ίδιο
-         radial-gradient μπλε σώμα + λαμπερός δακτύλιος + γρανάζι+κείμενο στο κέντρο. Κατά τη σάρωση
-         (SetScanning(true)) εμφανίζεται περιστρεφόμενο τόξο προόδου γύρω-γύρω και το γρανάζι
-         "ζωντανεύει" (πλήρης αδιαφάνεια + περιστροφή) - στην αδράνεια είναι στατικό/διακριτικό, ίδια
-         λογική με το πρωτότυπο Draw-SimpleGear στάσιμη έκδοση. -->
+    <!-- R4.1: original 190 DIP circular native command, layered glass-look surface.
+         No native compositor or numeric progress is implied by this visual. -->
     <Button x:Name="CircularAction" Width="190" Height="190" Padding="0" BorderThickness="0" Background="Transparent" Cursor="Hand"
             Style="{x:Null}" FocusVisualStyle="{x:Null}" AutomationProperties.AutomationId="updates.scan.circular"
             AutomationProperties.Name="{Binding Text, ElementName=TxtCaption}" Click="CircularAction_Click">
         <Button.Template>
             <ControlTemplate TargetType="Button"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></ControlTemplate>
         </Button.Template>
-    <Grid x:Name="Root" Width="190" Height="190" Background="Transparent">
-        <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-        <Ellipse Width="174" Height="174">
-            <Ellipse.Fill>
-                <RadialGradientBrush GradientOrigin="0.3,0.3" Center="0.5,0.5" RadiusX="0.9" RadiusY="0.9">
-                    <GradientStop Color="#FF297DC5" Offset="0"/>
-                    <GradientStop Color="#FF195D9F" Offset="0.55"/>
-                    <GradientStop Color="#FF102D60" Offset="1"/>
-                </RadialGradientBrush>
-            </Ellipse.Fill>
-        </Ellipse>
-        <Ellipse Width="166" Height="166" Stroke="#40FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
-        <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
-            <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.65"/></DataTrigger>
-                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
-            </Style.Triggers></Style></Ellipse.Style>
-        </Ellipse>
-        <Path x:Name="ProgressArc" Data="M 95,10 A 85,85 0 0 1 180,95" Stroke="#FFBEE6FF" StrokeThickness="5"
-              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
-            <Path.RenderTransform>
-                <RotateTransform x:Name="ArcRotate"/>
-            </Path.RenderTransform>
-        </Path>
-        <!-- Ρητό αίτημα χρήστη: μεγαλύτερα γρανάζια + το "ΣΑΡΩΣΗ" πιο κοντά στο κάτω περιθώριο του
-             κύκλου (ΟΧΙ όλα στριμωγμένα στο ίδιο κέντρο) - το γρανάζι τοποθετείται ψηλότερα (κοντά στο
-             πάνω μισό) και το κείμενο χαμηλότερα (κοντά στο κάτω περιθώριο), ανεξάρτητα μεταξύ τους. -->
-        <views:ThreeGearIcon x:Name="Gear" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-28,0,0" Opacity="0.55" IsHitTestVisible="False"/>
-        <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" MaxWidth="140" TextAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
-    </Grid>
+        <Grid x:Name="Root" Width="190" Height="190" Background="Transparent" UseLayoutRounding="True" SnapsToDevicePixels="True">
+            <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1" IsHitTestVisible="False"/>
+            <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF76ACED" StrokeThickness="1">
+                <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FF284D70" Offset="0"/>
+                    <GradientStop Color="#FF142C49" Offset="1"/>
+                </LinearGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
+                <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
+                </LinearGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Track" Width="176" Height="176" Stroke="#FF365B81" StrokeThickness="3" IsHitTestVisible="False"/>
+            <Ellipse Width="160" Height="160" Fill="White" IsHitTestVisible="False">
+                <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.08"/></DataTrigger>
+                    <DataTrigger Binding="{Binding IsPressed, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.16"/></DataTrigger>
+                </Style.Triggers></Style></Ellipse.Style>
+            </Ellipse>
+            <!-- Rotate the full 190x190 layer, not the partial path's own bounds. -->
+            <Grid x:Name="ProgressArc" Width="190" Height="190" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><RotateTransform x:Name="ArcRotate"/></Grid.RenderTransform>
+                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF9BCCFF" StrokeThickness="4"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </Grid>
+            <Ellipse x:Name="IconWell" Width="82" Height="82" Margin="0,-38,0,0" Fill="#16000000" Stroke="#30FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+            <views:ThreeGearIcon x:Name="Gear" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False"/>
+            <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,88,0,0" MaxWidth="126"
+                       TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
+            <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
+                <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
+                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+                </Style.Triggers></Style></Ellipse.Style>
+            </Ellipse>
+        </Grid>
     </Button>
 </UserControl>

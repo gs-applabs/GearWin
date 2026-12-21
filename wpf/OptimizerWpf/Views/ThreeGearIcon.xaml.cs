@@ -61,6 +61,15 @@ namespace OptimizerWpf.Views
         // γραναζιού είναι επίσης ακριβώς ανάλογη της ακτίνας του (μικρότερο γρανάζι = γρηγορότερη
         // περιστροφή), όχι απλώς κατά προσέγγιση. Βασική περίοδος 13s ≈ ps1's 180ms×72 βήματα (5°/βήμα)
         // για μία πλήρη περιστροφή του μεγάλου γραναζιού.
+        // Scoped to the circular command; other uses keep the original palette.
+        internal void SetCircularContrast(Brush? brush)
+        {
+            PathBig.Fill = PathSmall1.Fill = PathSmall2.Fill = brush ?? Brushes.White;
+            PathBig.Opacity = brush == null ? 0.745 : 1;
+            PathSmall1.Opacity = brush == null ? 0.843 : 1;
+            PathSmall2.Opacity = brush == null ? 0.922 : 1;
+        }
+
         public void StartSpin()
         {
             const double basePeriod = 13.0;

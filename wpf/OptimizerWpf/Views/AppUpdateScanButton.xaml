@@ -5,66 +5,59 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:tr="clr-namespace:OptimizerWpf"
              mc:Ignorable="d" d:DesignWidth="190" d:DesignHeight="190">
-    <!-- Ρητό αίτημα χρήστη: "αντί για απλό κουμπί, με έμπνευση από το κυκλικό των οδηγών, φτιάξε ένα
-         παρόμοιο με κινούμενο εικονίδιο αναβάθμισης εφαρμογών" - ίδιο σχήμα/μέγεθος/τόξο προόδου με το
-         DriverScanButton (βλ. εκεί), αλλά πράσινη/τιρκουάζ παλέτα (αντί για μπλε) ώστε να ξεχωρίζει
-         οπτικά από τη σάρωση οδηγών, και κεντρικό εικονίδιο βέλους-αναβάθμισης (αντί για γρανάζι) που
-         κατά τη σάρωση "ανεβαίνει"/σφύζει αντί να περιστρέφεται (η περιστροφή ταιριάζει σε γρανάζι, όχι
-         σε βέλος αναβάθμισης). -->
+    <!-- R4.1: original 190 DIP circular native command, layered glass-look surface.
+         No native compositor or numeric progress is implied by this visual. -->
     <Button x:Name="CircularAction" Width="190" Height="190" Padding="0" BorderThickness="0" Background="Transparent" Cursor="Hand"
             Style="{x:Null}" FocusVisualStyle="{x:Null}" AutomationProperties.AutomationId="updates.install.circular"
             AutomationProperties.Name="{Binding Text, ElementName=TxtCaption}" Click="CircularAction_Click">
         <Button.Template>
             <ControlTemplate TargetType="Button"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></ControlTemplate>
         </Button.Template>
-    <Grid x:Name="Root" Width="190" Height="190" Background="Transparent">
-        <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1.5"/>
-        <Ellipse Width="174" Height="174">
-            <Ellipse.Fill>
-                <RadialGradientBrush GradientOrigin="0.3,0.3" Center="0.5,0.5" RadiusX="0.9" RadiusY="0.9">
-                    <GradientStop Color="#FF168B75" Offset="0"/>
-                    <GradientStop Color="#FF116653" Offset="0.55"/>
-                    <GradientStop Color="#FF082F2B" Offset="1"/>
-                </RadialGradientBrush>
-            </Ellipse.Fill>
-        </Ellipse>
-        <Ellipse Width="166" Height="166" Stroke="#40FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
-        <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
-            <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.65"/></DataTrigger>
-                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
-            </Style.Triggers></Style></Ellipse.Style>
-        </Ellipse>
-        <Path x:Name="ProgressArc" Data="M 95,10 A 85,85 0 0 1 180,95" Stroke="#FFBEFFE6" StrokeThickness="5"
-              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
-            <Path.RenderTransform>
-                <RotateTransform x:Name="ArcRotate"/>
-            </Path.RenderTransform>
-        </Path>
-        <Grid x:Name="IconGroup" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center"
-              Margin="0,-28,0,0" Opacity="0.55" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform>
-                <TranslateTransform x:Name="IconBob"/>
-            </Grid.RenderTransform>
-            <Path x:Name="ScanArrow" Data="M32,4 L56,30 L42,30 L42,60 L22,60 L22,30 L8,30 Z" Fill="White"/>
-            <!-- ΒΕΛΤΙΩΣΗ (ρητό αίτημα χρήστη): κατά την ΕΓΚΑΤΑΣΤΑΣΗ το εικονίδιο γίνεται βέλος που δείχνει ΚΑΤΩ με μια οριζόντια
-                 γραμμή κάτω από αυτό ("λήψη & εγκατάσταση") - το βέλος κατεβαίνει προς τη γραμμή. Στη σάρωση μένει το βέλος
-                 αναβάθμισης προς τα πάνω. -->
+        <Grid x:Name="Root" Width="190" Height="190" Background="Transparent" UseLayoutRounding="True" SnapsToDevicePixels="True">
+            <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1" IsHitTestVisible="False"/>
+            <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF68CBB4" StrokeThickness="1">
+                <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FF245B55" Offset="0"/>
+                    <GradientStop Color="#FF122D2E" Offset="1"/>
+                </LinearGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
+                <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
+                </LinearGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Track" Width="176" Height="176" Stroke="#FF326B63" StrokeThickness="3" IsHitTestVisible="False"/>
+            <Ellipse Width="160" Height="160" Fill="White" IsHitTestVisible="False">
+                <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.08"/></DataTrigger>
+                    <DataTrigger Binding="{Binding IsPressed, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="0.16"/></DataTrigger>
+                </Style.Triggers></Style></Ellipse.Style>
+            </Ellipse>
+            <!-- Rotate the full 190x190 layer, not the partial path's own bounds. -->
+            <Grid x:Name="ProgressArc" Width="190" Height="190" Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><RotateTransform x:Name="ArcRotate"/></Grid.RenderTransform>
+                <Path x:Name="RingSegment" Data="M95,7 A88,88 0 0 1 181.663,110.281" Stroke="#FF8DEBD2" StrokeThickness="4"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="None" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            </Grid>
+            <Ellipse x:Name="IconWell" Width="82" Height="82" Margin="0,-38,0,0" Fill="#16000000" Stroke="#30FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+            <Grid x:Name="IconGroup" Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False">
+            <Grid.RenderTransform><TranslateTransform x:Name="IconBob"/></Grid.RenderTransform>
+            <Path x:Name="ScanArrow" Data="M12,31 L32,11 52,31 M32,12 L32,51" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None"/>
             <Grid x:Name="InstallIcon" Visibility="Collapsed">
-                <Path x:Name="InstallArrow" Data="M22,2 L42,2 L42,28 L56,28 L32,50 L8,28 L22,28 Z" Fill="White" RenderTransformOrigin="0.5,0.5">
-                    <Path.RenderTransform>
-                        <TranslateTransform x:Name="InstallBob"/>
-                    </Path.RenderTransform>
+                <Path x:Name="InstallArrow" Data="M32,9 L32,43 M16,29 L32,45 48,29" Stroke="{Binding Foreground, ElementName=TxtCaption}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="None">
+                    <Path.RenderTransform><TranslateTransform x:Name="InstallBob"/></Path.RenderTransform>
                 </Path>
-                <Rectangle Width="52" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1"/>
+                <Rectangle Width="43" Height="3.5" RadiusX="1.75" RadiusY="1.75" Fill="{Binding Foreground, ElementName=TxtCaption}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
             </Grid>
         </Grid>
-        <!-- ΔΙΟΡΘΩΣΗ (GEARWIN.MD: "όταν γίνεται εγκατάσταση αντί του σάρωση στο κουμπί να εμφανίζεται
-             εγκατάσταση, εντός του περιθωρίου του κουμπιού") - το κείμενο ήταν πάντα δεμένο στο
-             Opt_ScanCaps ("ΣΑΡΩΣΗ") ό,τι λειτουργία και να τρέχει· τώρα αλλάζει μέσω SetScanning's
-             captionKey (OptimizationView), με μικρότερο FontSize για τη μακρύτερη λέξη ώστε να μη
-             ξεχειλίζει από τον κύκλο. -->
-        <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" MaxWidth="140" TextAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
-    </Grid>
+            <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,88,0,0" MaxWidth="126"
+                       TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
+            <Ellipse Width="186" Height="186" StrokeThickness="2.5" Stroke="{DynamicResource TextBrush}" StrokeDashArray="2,2" IsHitTestVisible="False">
+                <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
+                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=CircularAction}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+                </Style.Triggers></Style></Ellipse.Style>
+            </Ellipse>
+        </Grid>
     </Button>
 </UserControl>

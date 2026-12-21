@@ -33,6 +33,34 @@ namespace OptimizerWpf.Tests
             Assert.NotEqual(s.ScanVisible, s.UpdateVisible);
         }
 
+        [Fact]
+        public void ModernCircularCommandsRetainNativeShapeAndBoundedMotion()
+        {
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+            var root = System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Views");
+            foreach (var name in new[] { "DriverScanButton", "AppUpdateScanButton" })
+            {
+                var xml = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(root, name + ".xaml"));
+                System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                var button = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CircularAction");
+                Assert.Equal("Button", button.Name.LocalName);
+                Assert.Equal("190", (string?)button.Attribute("Width"));
+                Assert.Equal("190", (string?)button.Attribute("Height"));
+                var ring = xml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ProgressArc");
+                Assert.Equal("Grid", ring.Name.LocalName);
+                Assert.Equal("190", (string?)ring.Attribute("Width"));
+                Assert.Equal("0.5,0.5", (string?)ring.Attribute("RenderTransformOrigin"));
+                var source = System.IO.File.ReadAllText(System.IO.Path.Combine(root, name + ".xaml.cs"));
+                Assert.Contains("VisualMotion.IsAllowed", source);
+                Assert.Contains("SystemParameters.StaticPropertyChanged -= OnSystemChanged", source);
+                Assert.Contains("PerformanceProfileService.Changed -= OnMotionPolicyChanged", source);
+                Assert.Contains("ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null)", source);
+                Assert.Contains("SystemColors.WindowTextBrush", source);
+                Assert.Contains("if (_motionRunning) return;", source);
+            }
+        }
+
         // DriverScanButton / AppUpdateScanButton verbergen FrameworkElement.IsEnabled με τη δική τους ιδιότητα (new bool IsEnabled)
         private static bool Enabled(FrameworkElement e) => (bool)e.GetType().GetProperty("IsEnabled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!.GetValue(e)!;
 
