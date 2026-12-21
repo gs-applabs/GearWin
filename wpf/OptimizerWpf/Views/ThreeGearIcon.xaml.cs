@@ -24,7 +24,8 @@ namespace OptimizerWpf.Views
             PathSmall1.Data = BuildGear(52, 24, Small1Radius, 8);
             PathSmall2.Data = BuildGear(64, 48, Small2Radius, 8);
             PathBig.Data = BuildGear(32, 42, BigRadius, 10);
-            Loaded += (_, _) => StartSpin();
+            Loaded += (_, _) => { if (!IsManagedCircular && VisualMotionAllowed()) StartSpin(); };
+            Unloaded += (_, _) => StopSpin();
         }
 
         // Port του Draw-SimpleGear (Optimizer.ps1 ~5521) - σώμα (κύκλος) + δόντια (ορθογώνια σε ίσες
@@ -69,6 +70,9 @@ namespace OptimizerWpf.Views
             PathSmall1.Opacity = brush == null ? 0.843 : 1;
             PathSmall2.Opacity = brush == null ? 0.922 : 1;
         }
+
+        internal bool IsManagedCircular { get; set; }
+        private static bool VisualMotionAllowed() => Services.VisualMotion.IsAllowed;
 
         public void StartSpin()
         {

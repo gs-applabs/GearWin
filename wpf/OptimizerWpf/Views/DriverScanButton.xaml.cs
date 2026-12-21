@@ -27,6 +27,7 @@ namespace OptimizerWpf.Views
         public DriverScanButton()
         {
             InitializeComponent();
+            Gear.IsManagedCircular = true;
             _faceFill = Face.Fill; _faceStroke = Face.Stroke; _trackStroke = Track.Stroke;
             _ringStroke = RingSegment.Stroke; _wellFill = IconWell.Fill; _wellStroke = IconWell.Stroke;
             IsEnabledChanged += (_, _) => RefreshEnabled();
@@ -140,7 +141,7 @@ namespace OptimizerWpf.Views
             _motionRunning = true;
             if (_design == UpdateDeckDesign.Orbit)
             {
-                var pulse = new DoubleAnimation(0.86, 1.04, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever };
+                var pulse = new DoubleAnimation(0.86, 1.0, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever };
                 HaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
                 HaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
                 OrbitHalo.BeginAnimation(OpacityProperty, new DoubleAnimation(0.6, 0, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever });

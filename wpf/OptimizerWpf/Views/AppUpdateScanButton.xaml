@@ -19,17 +19,78 @@
                 <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" ScaleX="0.86" ScaleY="0.86"/></Ellipse.RenderTransform>
             </Ellipse>
             <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF68CBB4" StrokeThickness="1">
-                <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <Ellipse.Fill><RadialGradientBrush GradientOrigin="0.35,0.2" Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
                     <GradientStop Color="#FF245B55" Offset="0"/>
                     <GradientStop Color="#FF122D2E" Offset="1"/>
-                </LinearGradientBrush></Ellipse.Fill>
+                </RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Ellipse x:Name="Sheen" Width="156" Height="156" IsHitTestVisible="False">
                 <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
                 </LinearGradientBrush></Ellipse.Fill>
             </Ellipse>
-            <Ellipse x:Name="OrbitTicks" Width="186" Height="186" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" StrokeDashArray="1,8" Opacity="0.55" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <Canvas x:Name="OrbitTicks" Width="190" Height="190" Opacity="0.55" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Line X1="95.000" Y1="6.000" X2="95.000" Y2="2.000" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="104.512" Y1="4.499" X2="104.721" Y2="2.509" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="113.920" Y1="5.989" X2="114.336" Y2="4.032" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="123.121" Y1="8.454" X2="123.739" Y2="6.552" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="132.013" Y1="11.867" X2="132.827" Y2="10.040" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="139.500" Y1="17.924" X2="141.500" Y2="14.460" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="148.488" Y1="21.379" X2="149.664" Y2="19.761" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="155.891" Y1="27.374" X2="157.229" Y2="25.888" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="162.626" Y1="34.109" X2="164.112" Y2="32.771" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="168.621" Y1="41.512" X2="170.239" Y2="40.336" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="172.076" Y1="50.500" X2="175.540" Y2="48.500" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="178.133" Y1="57.987" X2="179.960" Y2="57.173" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="181.546" Y1="66.879" X2="183.448" Y2="66.261" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="184.011" Y1="76.080" X2="185.968" Y2="75.664" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="185.501" Y1="85.488" X2="187.491" Y2="85.279" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="184.000" Y1="95.000" X2="188.000" Y2="95.000" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="185.501" Y1="104.512" X2="187.491" Y2="104.721" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="184.011" Y1="113.920" X2="185.968" Y2="114.336" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="181.546" Y1="123.121" X2="183.448" Y2="123.739" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="178.133" Y1="132.013" X2="179.960" Y2="132.827" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="172.076" Y1="139.500" X2="175.540" Y2="141.500" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="168.621" Y1="148.488" X2="170.239" Y2="149.664" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="162.626" Y1="155.891" X2="164.112" Y2="157.229" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="155.891" Y1="162.626" X2="157.229" Y2="164.112" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="148.488" Y1="168.621" X2="149.664" Y2="170.239" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="139.500" Y1="172.076" X2="141.500" Y2="175.540" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="132.013" Y1="178.133" X2="132.827" Y2="179.960" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="123.121" Y1="181.546" X2="123.739" Y2="183.448" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="113.920" Y1="184.011" X2="114.336" Y2="185.968" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="104.512" Y1="185.501" X2="104.721" Y2="187.491" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="95.000" Y1="184.000" X2="95.000" Y2="188.000" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="85.488" Y1="185.501" X2="85.279" Y2="187.491" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="76.080" Y1="184.011" X2="75.664" Y2="185.968" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="66.879" Y1="181.546" X2="66.261" Y2="183.448" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="57.987" Y1="178.133" X2="57.173" Y2="179.960" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="50.500" Y1="172.076" X2="48.500" Y2="175.540" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="41.512" Y1="168.621" X2="40.336" Y2="170.239" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="34.109" Y1="162.626" X2="32.771" Y2="164.112" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="27.374" Y1="155.891" X2="25.888" Y2="157.229" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="21.379" Y1="148.488" X2="19.761" Y2="149.664" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="17.924" Y1="139.500" X2="14.460" Y2="141.500" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="11.867" Y1="132.013" X2="10.040" Y2="132.827" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="8.454" Y1="123.121" X2="6.552" Y2="123.739" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="5.989" Y1="113.920" X2="4.032" Y2="114.336" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="4.499" Y1="104.512" X2="2.509" Y2="104.721" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="6.000" Y1="95.000" X2="2.000" Y2="95.000" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="4.499" Y1="85.488" X2="2.509" Y2="85.279" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="5.989" Y1="76.080" X2="4.032" Y2="75.664" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="8.454" Y1="66.879" X2="6.552" Y2="66.261" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="11.867" Y1="57.987" X2="10.040" Y2="57.173" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="17.924" Y1="50.500" X2="14.460" Y2="48.500" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="21.379" Y1="41.512" X2="19.761" Y2="40.336" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="27.374" Y1="34.109" X2="25.888" Y2="32.771" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="34.109" Y1="27.374" X2="32.771" Y2="25.888" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="41.512" Y1="21.379" X2="40.336" Y2="19.761" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="50.500" Y1="17.924" X2="48.500" Y2="14.460" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.25"/>
+                    <Line X1="57.987" Y1="11.867" X2="57.173" Y2="10.040" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="66.879" Y1="8.454" X2="66.261" Y2="6.552" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="76.080" Y1="5.989" X2="75.664" Y2="4.032" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                    <Line X1="85.488" Y1="4.499" X2="85.279" Y2="2.509" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.65"/>
+                </Canvas>
             <Ellipse x:Name="Track" Width="176" Height="176" Stroke="#FF326B63" StrokeThickness="3" IsHitTestVisible="False"/>
             <Ellipse Width="160" Height="160" Fill="White" IsHitTestVisible="False">
                 <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>
