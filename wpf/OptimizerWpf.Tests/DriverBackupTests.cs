@@ -80,6 +80,40 @@ public sealed class DriverBackupTests : IDisposable
     }
 
     [Fact]
+    public void RestoreReviewRejectsChangedContentEvenWhenLegacyInfNamesAreUnchanged()
+    {
+        var before = DriverService.InspectDriverRestore(_root)!;
+        Assert.NotNull(before);
+        Assert.Equal(DriverBackupManifest.Check.Absent, before.Manifest);
+        Assert.Single(before.InfPaths);
+        Assert.True(before.Matches(DriverService.InspectDriverRestore(_root)));
+        File.WriteAllText(Path.Combine(_root, "oem1", "a.sys"), "binarY");
+        Assert.False(before.Matches(DriverService.InspectDriverRestore(_root)));
+    }
+
+    [Fact]
+    public void ManifestReviewRejectsChangedPackageAndManifestReplacement()
+    {
+        DriverBackupManifest.Write(_root);
+        var before = DriverService.InspectDriverRestore(_root)!;
+        Assert.Equal(DriverBackupManifest.Check.Valid, before.Manifest);
+        Assert.Null(before.LegacyContentDigest);
+        File.WriteAllText(Path.Combine(_root, "oem1", "a.sys"), "changed");
+        Assert.Null(DriverService.InspectDriverRestore(_root));
+        File.Delete(Path.Combine(_root, DriverBackupManifest.FileName));
+        DriverBackupManifest.Write(_root);
+        Assert.False(before.Matches(DriverService.InspectDriverRestore(_root)));
+    }
+
+    [Fact]
+    public void LegacyContentDigestDoesNotChangeWhenStagingAddsManifest()
+    {
+        var digest = DriverBackupManifest.ContentDigest(_root);
+        DriverBackupManifest.Write(_root);
+        Assert.Equal(digest, DriverBackupManifest.ContentDigest(_root));
+    }
+
+    [Fact]
     public void OneUpToDateOrFailingPackageDoesNotHideTheOthers()
     {
         var mixed = DriverService.Tally(new[] { 259, 0, 3010, 5 });

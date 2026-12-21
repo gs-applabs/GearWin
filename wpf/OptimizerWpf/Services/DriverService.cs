@@ -1068,38 +1068,68 @@ try {
             return new DriverRestoreResult(applied + unchanged + failed > 0, false, applied, unchanged, failed, restart);
         }
 
+        internal sealed record DriverRestoreReview(string Source, DriverBackupManifest.Check Manifest, string? ManifestDigest,
+            string? LegacyContentDigest, IReadOnlyList<string> InfPaths)
+        {
+            internal bool Matches(DriverRestoreReview? other) => other != null &&
+                string.Equals(Source, other.Source, StringComparison.OrdinalIgnoreCase) &&
+                Manifest == other.Manifest && ManifestDigest == other.ManifestDigest &&
+                LegacyContentDigest == other.LegacyContentDigest &&
+                InfPaths.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.InfPaths);
+        }
+
+        internal static DriverRestoreReview? InspectDriverRestore(string sourcePath)
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(sourcePath)) return null;
+                var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sourcePath));
+                if (Path.GetFileName(source).EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase)) return null;
+                var initial = ReadDriverInfFiles(source);
+                if (initial.Count == 0) return null;
+                var digest = DriverBackupManifest.ManifestDigest(source);
+                var manifest = DriverBackupManifest.Verify(source);
+                if (manifest is not (DriverBackupManifest.Check.Valid or DriverBackupManifest.Check.Absent) ||
+                    (manifest == DriverBackupManifest.Check.Valid) != (digest != null)) return null;
+                var legacy = manifest == DriverBackupManifest.Check.Absent ? DriverBackupManifest.ContentDigest(source) : null;
+                if (DriverBackupManifest.ManifestDigest(source) != digest) return null;
+                return new(source, manifest, digest, legacy, Array.AsReadOnly(initial.Select(p => Path.GetRelativePath(source, p))
+                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray()));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
+            { return null; }
+        }
+
         public static async Task<DriverRestoreResult> RestoreAsync(string sourcePath)
+        {
+            var review = await Task.Run(() => InspectDriverRestore(sourcePath));
+            return review == null ? DriverRestoreResult.NotRun with { Rejected = true } : await RestoreReviewedAsync(review);
+        }
+
+        internal static async Task<DriverRestoreResult> RestoreReviewedAsync(DriverRestoreReview review)
         {
             var codes = new List<int>();
             try
             {
-                if (!Path.IsPathFullyQualified(sourcePath)) return DriverRestoreResult.NotRun;
-                var source = Path.GetFullPath(sourcePath);
-                if (Path.GetFileName(Path.TrimEndingDirectorySeparator(source)).EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase))
-                    return DriverRestoreResult.NotRun;
-                var initial = ReadDriverInfFiles(source);
-                if (initial.Count == 0) return DriverRestoreResult.NotRun;
-                var initialDigest = DriverBackupManifest.ManifestDigest(source);
-                var initialManifest = DriverBackupManifest.Verify(source);
-                if (initialManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
+                var source = review.Source;
+                if (!review.Matches(await Task.Run(() => InspectDriverRestore(source))))
                     return DriverRestoreResult.NotRun with { Rejected = true };
-                if (await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed ||
-                    string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
+                var point = await RestoreGuardService.EnsureRecentAsync();
+                bool ready = point == RestoreGuardResult.AlreadyRecent || point == RestoreGuardResult.Created ||
+                    (point == RestoreGuardResult.Disabled && await SystemService.CreateRestorePointAsync());
+                if (!ready || string.IsNullOrWhiteSpace(await ExportCurrentDriversAsync())) return DriverRestoreResult.NotRun;
                 using var lease = await GearWinCore.EnterAsync(CoreWork.SoftwareChange);
-                var actual = ReadDriverInfFiles(source);
-                if (!initial.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(actual)) return DriverRestoreResult.NotRun;
-                // Re-verify under the lease; one failing package must not hide the others.
-                var actualManifest = DriverBackupManifest.Verify(source);
-                if (actualManifest != initialManifest || actualManifest is DriverBackupManifest.Check.Altered or DriverBackupManifest.Check.WrongArchitecture)
-                    return DriverRestoreResult.NotRun with { Rejected = true };
-                if (DriverBackupManifest.ManifestDigest(source) != initialDigest)
+                if (!review.Matches(await Task.Run(() => InspectDriverRestore(source))))
                     return DriverRestoreResult.NotRun with { Rejected = true };
                 var stage = SecureStorage.NewPrivateTempDir("driver_restore", administratorsOnly: true);
                 try
                 {
-                    await Task.Run(() => DriverBackupManifest.CopyToProtectedStage(source, stage, initialManifest, initialDigest));
+                    await Task.Run(() => DriverBackupManifest.CopyToProtectedStage(source, stage, review.Manifest, review.ManifestDigest));
+                    if (review.LegacyContentDigest != null &&
+                        review.LegacyContentDigest != await Task.Run(() => DriverBackupManifest.ContentDigest(stage)))
+                        return DriverRestoreResult.NotRun with { Rejected = true };
                     var staged = ReadDriverInfFiles(stage);
-                    var expectedNames = actual.Select(p => Path.GetRelativePath(source, p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    var expectedNames = review.InfPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
                     if (!expectedNames.SetEquals(staged.Select(p => Path.GetRelativePath(stage, p))))
                         return DriverRestoreResult.NotRun with { Rejected = true };
                     foreach (var inf in staged)

@@ -109,6 +109,27 @@ internal static class DriverBackupManifest
             Convert.ToHexString(SHA256.HashData(stream)));
     }
 
+    // Legacy folders have no original integrity evidence. Bind a consent to the
+    // observed content, excluding the manifest created during protected staging.
+    // This fingerprint does not establish provenance or driver trust.
+    internal static string ContentDigest(string root)
+    {
+        const long maxBytes = 32L * 1024 * 1024 * 1024;
+        long total = 0;
+        var entries = new List<Entry>();
+        foreach (var file in Files(root))
+        {
+            using var stream = OpenSnapshotFile(file);
+            if (stream.Length > maxBytes - total) throw new IOException("Driver review exceeds size limit.");
+            total += stream.Length;
+            entries.Add(new Entry(Path.GetRelativePath(root, file).Replace('\\', '/'), stream.Length,
+                Convert.ToHexString(SHA256.HashData(stream))));
+        }
+        if (entries.Count == 0) throw new IOException("Empty driver source.");
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Path, StringComparer.Ordinal).ToArray())));
+    }
+
     internal static void Write(string root)
     {
         var entries = Files(root).Select(file => Describe(root, file)).OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToList();

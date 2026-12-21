@@ -1925,13 +1925,33 @@ namespace OptimizerWpf.Views
 
         private async void BtnDriverRestore_Click(object sender, RoutedEventArgs e)
         {
+            if (UpdateWorkBusy) return;
             var dialog = new OpenFolderDialog { Title = LanguageService.T("Opt_ChooseRestoreFolder") };
             if (dialog.ShowDialog() != true) return;
-
-            var confirm = ThemedMessageBox.Show(
-                $"{LanguageService.T("Opt_RestoreConfirmPrefix")}{dialog.FolderName}{LanguageService.T("Opt_RestoreConfirmSuffix")}",
-                LanguageService.T("Opt_ConfirmTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (confirm != MessageBoxResult.Yes) return;
+            BtnDriverBackup.IsEnabled = BtnDriverRestore.IsEnabled = false;
+            TxtDriverBackupStatus.Text = LanguageService.T("Opt_ScanInProgress");
+            DriverService.DriverRestoreReview? review = null;
+            try { review = await Task.Run(() => DriverService.InspectDriverRestore(dialog.FolderName)); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver review: " + ex.GetType().Name); }
+            finally { BtnDriverBackup.IsEnabled = BtnDriverRestore.IsEnabled = true; }
+            if (!IsLoaded) return;
+            if (review == null)
+            {
+                TxtDriverBackupStatus.Text = LanguageService.T("Drv_BackupRejected");
+                return;
+            }
+            if (UpdateWorkBusy) { TxtDriverBackupStatus.Text = LanguageService.T("Opt_Rescan"); return; }
+            var integrity = LanguageService.T(review.Manifest == DriverBackupManifest.Check.Valid
+                ? "Drv_ReviewManifest" : "Drv_ReviewLegacy");
+            var preview = new System.Text.StringBuilder();
+            preview.AppendLine($"{LanguageService.T("Opt_RestoreConfirmPrefix")}{review.Source}{LanguageService.T("Opt_RestoreConfirmSuffix")}");
+            preview.AppendLine().AppendLine(integrity).AppendLine($"INF: {review.InfPaths.Count}");
+            foreach (var inf in review.InfPaths.Take(10)) preview.AppendLine("• " + inf);
+            if (review.InfPaths.Count > 10) preview.AppendLine($"… 10/{review.InfPaths.Count}");
+            preview.AppendLine().AppendLine(LanguageService.T("Opt_DriverExporting")).Append(LanguageService.T("DryRun_Footer"));
+            var confirm = ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes) { TxtDriverBackupStatus.Text = LanguageService.T("Health_ToolCancelled"); return; }
+            if (UpdateWorkBusy || !AppScan.TryBegin(installing: true)) return;
 
             TxtDriverBackupStatus.Text = LanguageService.T("Opt_RestoreInProgress");
             using var activity = StatusService.BeginKeyScope("Opt_RestoringDrivers");
@@ -1939,7 +1959,7 @@ namespace OptimizerWpf.Views
             BtnDriverRestore.IsEnabled = false;
 
             var result = DriverService.DriverRestoreResult.NotRun;
-            try { result = await DriverService.RestoreAsync(dialog.FolderName); }
+            try { result = await DriverService.RestoreReviewedAsync(review); }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name); }
             finally
             {
@@ -1952,8 +1972,15 @@ namespace OptimizerWpf.Views
                     if (result.RestartRequired) { parts.Add(StatusService.Part.Literal(" ")); parts.Add(StatusService.Part.Key("Opt_RestartRequiredAfterUpdates")); }
                     activity.EndParts(parts);
                 }
+                if (result.Ran)
+                {
+                    s_rescanPending = true;
+                    UpdatesHubService.ReportDriverScan(null);
+                    s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(false, !result.Success, result.RestartRequired);
+                }
                 BtnDriverBackup.IsEnabled = true;
                 BtnDriverRestore.IsEnabled = true;
+                AppScan.End();
             }
             TxtDriverBackupStatus.Text = result.Rejected ? LanguageService.T("Drv_BackupRejected")
                 : !result.Ran ? LanguageService.T("Opt_RestoreFailed")
