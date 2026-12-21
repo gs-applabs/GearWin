@@ -211,7 +211,7 @@
                         <Button x:Name="BtnCpuCancel" Content="{tr:Tr Cancel}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnCpuCancel_Click"/>
                         <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="BtnCpuExport" Content="{tr:Tr Drill_Export}" Style="{StaticResource FlatButtonStyle}" Margin="0,0,8,6" Padding="12,6" IsEnabled="False" Click="BtnCpuExport_Click"/>
                     </WrapPanel>
-                    <ProgressBar x:Name="BarCpuBenchmark" Minimum="0" Maximum="128" Height="9" Margin="0,6,0,6" AutomationProperties.Name="{tr:Tr CpuBench_Title}"/>
+                    <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarCpuBenchmark" Minimum="0" Maximum="128" Height="9" Margin="0,6,0,6" AutomationProperties.Name="{tr:Tr CpuBench_Title}"/>
                     <TextBlock x:Name="TxtCpuBenchmark" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 </StackPanel>
             </Border>
