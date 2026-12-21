@@ -15,6 +15,10 @@ internal static class UpdateDeckOutcomePolicy
         failedOrUnconfirmed ? UpdateDeckOutcome.Partial :
         restart ? UpdateDeckOutcome.Restart : UpdateDeckOutcome.Recheck;
 
+    // Only a completed, confirmed combined scan may clear a post-mutation recheck.
+    internal static bool RecheckPendingAfterCombinedScan(bool pending, bool cancelled, bool appConfirmed, bool driverConfirmed) =>
+        pending && (cancelled || !appConfirmed || !driverConfirmed);
+
     internal static UpdateDeckOutcome Visible(UpdateDeckOutcome outcome, bool busy, int rows,
         int? apps, int? windows, int? drivers)
     {

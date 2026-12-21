@@ -199,9 +199,8 @@ namespace OptimizerWpf.Views
                 DriverScan.Changed -= OnDriverScanChanged;
                 CombinedScan.Changed -= OnAppScanChanged;
                 SdioState.Changed -= OnAppScanChanged;
-                s_rescanPending = false;
+                // The shared recheck requirement survives navigation and language rebuilds.
             };
-            IsVisibleChanged += (_, e) => { if (e.NewValue is false && s_rescanPending) { s_rescanPending = false; ApplyGearUi(); } };
             if (s_driverStoreStatusCache != null) TxtDriverStoreStatus.Text = s_driverStoreStatusCache;
 
             ToggleScheduledMaintenance.IsChecked = AppSettingsService.Current.ScheduledMaintenanceEnabled;
@@ -567,7 +566,7 @@ namespace OptimizerWpf.Views
             ProgressWinget.Visibility = busy || DriverScan.Busy || CombinedScan.Busy ? Visibility.Visible : Visibility.Collapsed;
             BtnScanWinget.SetScanning(busy && AppScan.Installing, AppScan.Installing && busy ? "Opt_InstallingCaps" : null);
             ApplyGearUi();
-            BtnUpgradeSelected.IsEnabled = !busy && !DriverScan.Busy && !CombinedScan.Busy && !SdioState.Busy;
+            BtnUpgradeSelected.IsEnabled = !busy && !DriverScan.Busy && !CombinedScan.Busy && !SdioState.Busy && !s_rescanPending;
             if (AppScan.Status != null) TxtWingetStatus.Text = AppScan.Status;
             var review = _updates.Count(r => r.Update.ReviewOnly);
             TxtUpdateReviewSummary.Text = review > 0 ? $"{review} · " + LanguageService.T("Mig_ResultUnconfirmed") : "";
@@ -645,7 +644,6 @@ namespace OptimizerWpf.Views
         {
             RefreshRetryButton();
             var scanning = CombinedScan.Busy || DriverScan.Busy || (AppScan.Busy && !AppScan.Installing);
-            if (scanning) s_rescanPending = false;
             var st = DecideActionButtons(_updates.Count + _windowsUpdates.Count + _driverUpdates.Count, scanning, AppScan.Busy && AppScan.Installing, s_rescanPending);
             _gearTip ??= BtnScanDrivers.ToolTip;
             BtnScanDrivers.ToolTip = s_rescanPending && !scanning ? LanguageService.T("Opt_Rescan") : _gearTip;
@@ -654,7 +652,7 @@ namespace OptimizerWpf.Views
             BtnScanDrivers.IsEnabled = st.ScanEnabled && !SdioState.Busy;
             BtnScanWinget.Visibility = st.UpdateVisible ? Visibility.Visible : Visibility.Collapsed;
             BtnScanWinget.IsEnabled = st.UpdateEnabled && !SdioState.Busy;
-            BtnUpgradeSelected.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy;
+            BtnUpgradeSelected.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy && !s_rescanPending;
             BtnCheckMsStore.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy;
             RefreshSdioUi();
             RefreshUnifiedCancellation();
@@ -889,6 +887,7 @@ namespace OptimizerWpf.Views
             var count = UpdateSelection.Matching(s_unfinished, AllUpdateRows, _driverUpdates);
             BtnRetryUnfinished.Content = string.Format(LanguageService.T("Opt_RetryUnfinished"), count);
             BtnRetryUnfinished.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BtnRetryUnfinished.IsEnabled = !s_rescanPending && !UpdateWorkBusy;
             // Selection buttons mean something only once there are results to tick.
             BtnSaveSelection.Visibility = BtnSelectSaved.Visibility =
                 _updates.Count + _windowsUpdates.Count + _driverUpdates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -896,7 +895,7 @@ namespace OptimizerWpf.Views
 
         private void BtnRetryUnfinished_Click(object sender, RoutedEventArgs e)
         {
-            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (UpdateWorkBusy || s_rescanPending) return;
             if (UpdateSelection.Apply(s_unfinished, AllUpdateRows, _driverUpdates) > 0) BtnUpgradeSelected_Click(sender, e);
             RefreshRetryButton();
         }
@@ -951,7 +950,7 @@ namespace OptimizerWpf.Views
         // ειλικρίνειας με τις υπόλοιπες "μόνο ό,τι πραγματικά επιβεβαιώθηκε" ενδείξεις της εφαρμογής.
         private async void BtnUpgradeSelected_Click(object sender, RoutedEventArgs e)
         {
-            if (SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (UpdateWorkBusy || s_rescanPending) return;
             var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
@@ -1352,6 +1351,8 @@ namespace OptimizerWpf.Views
                 s_deckOutcome = UpdateDeckOutcomePolicy.AfterScan(batch.IsCancellationRequested,
                     s_batchAppsConfirmed, s_batchDriversConfirmed,
                     _updates.Count + _windowsUpdates.Count + _driverUpdates.Count);
+                s_rescanPending = UpdateDeckOutcomePolicy.RecheckPendingAfterCombinedScan(
+                    s_rescanPending, batch.IsCancellationRequested, s_batchAppsConfirmed, s_batchDriversConfirmed);
             }
             catch (OperationCanceledException) when (batch.IsCancellationRequested)
             { s_deckOutcome = UpdateDeckOutcome.Cancelled; }
@@ -1590,7 +1591,8 @@ namespace OptimizerWpf.Views
             var installed = s_sdioPath != null;
             BtnInstallSdi.Visibility = s_sdioDiscoveryComplete && !installed ? Visibility.Visible : Visibility.Collapsed;
             BtnInstallSdi.IsEnabled = !busy;
-            BtnSdioDownload.IsEnabled = BtnSdioReview.IsEnabled = BtnSdioIntegrate.IsEnabled = installed && !busy;
+            BtnSdioDownload.IsEnabled = BtnSdioReview.IsEnabled = installed && !busy;
+            BtnSdioIntegrate.IsEnabled = installed && !busy && !s_rescanPending;
             BtnSdioRefresh.IsEnabled = !busy;
             BtnSdioLogs.IsEnabled = !SdioState.Busy && s_sdioLogDir != null;
             SdioProgress.Visibility = SdioState.Busy ? Visibility.Visible : Visibility.Collapsed;
@@ -1657,6 +1659,7 @@ namespace OptimizerWpf.Views
             if (UpdateWorkBusy || s_sdioPath == null) return;
             var key = action == SdioAction.Download ? "Opt_SdioDownloadBtn" :
                 action == SdioAction.Review ? "Opt_ScanCaps" : "Opt_SdioIntegrateBtn";
+            if (action == SdioAction.Integrate && s_rescanPending) return;
             if (action == SdioAction.Integrate &&
                 ThemedMessageBox.Show(LanguageService.T("Opt_SdioIntegrateConfirm"), LanguageService.T(key), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             if (UpdateWorkBusy || !SdioState.TryBegin(action == SdioAction.Integrate)) return;
@@ -1684,6 +1687,7 @@ namespace OptimizerWpf.Views
                     if (started)
                     {
                         s_rescanPending = true;
+                        s_deckOutcome = UpdateDeckOutcome.Partial;
                         UpdatesHubService.ReportDriverScan(null);
                         DriverHistoryService.Record("SDIO", "SDIO",
                             result.Readback is { Available: true } observed
@@ -1775,7 +1779,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnInstallDriver_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button { Tag: UnifiedDriverRow row } button || SdioState.Busy || CombinedScan.Busy || AppScan.Busy || DriverScan.Busy) return;
+            if (sender is not Button { Tag: UnifiedDriverRow row } button || UpdateWorkBusy || s_rescanPending) return;
 
             if (row.VendorDownloadUrl != null)
             {
@@ -1823,7 +1827,10 @@ namespace OptimizerWpf.Views
                 var resultText = string.Format(LanguageService.T(installed ? "Opt_DriverWuDone" : "Opt_DriverWuFailed"), row.WuUpdate.Title);
                 TxtDriverStatus.Text = resultText;
                 activity.EndFormat(installed ? "Opt_DriverWuDone" : "Opt_DriverWuFailed", row.WuUpdate.Title);
-                if (installed) { _driverUpdates.Remove(row); UpdatesHubService.ReportDriverScan(null); }
+                s_rescanPending = true;
+                UpdatesHubService.ReportDriverScan(null);
+                s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(false, !installed, false);
+                if (installed) { _driverUpdates.Remove(row); }
                 else if (problem != null) ThemedMessageBox.Show(resultText + "\n\n" + problem, LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 finally { button.IsEnabled = true; AppScan.End(); BtnCancelAppScan.Visibility = Visibility.Collapsed; }
@@ -1862,6 +1869,9 @@ namespace OptimizerWpf.Views
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
             activity.EndParts(new[] { StatusService.Part.Literal(candidate.Title + ": "), StatusService.Part.Key(!ok ? "Opt_DriverInstallFailedMsg" : DriverService.LastInstallVersionConfirmed ? "Drv_ReadbackOk" : "Drv_ReadbackPending") });
 
+            s_rescanPending = true;
+            UpdatesHubService.ReportDriverScan(null);
+            s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(false, !ok || !DriverService.LastInstallVersionConfirmed, false);
             if (ok)
             {
                 _driverUpdates.Remove(row);

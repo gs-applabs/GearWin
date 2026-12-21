@@ -19,6 +19,15 @@ public class UpdateDeckOutcomeTests
     public void InstallNeverClaimsAllUpdatesAreVerified(bool cancelled, bool failed, bool restart, string expected) =>
         Assert.Equal(expected, UpdateDeckOutcomePolicy.AfterInstall(cancelled, failed, restart).ToString());
 
+    [Theory]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(true, true, true, true, true)]
+    [InlineData(true, false, false, true, true)]
+    [InlineData(true, false, true, false, true)]
+    [InlineData(false, false, false, false, false)]
+    public void OnlyConfirmedCombinedScanClearsExistingRecheck(bool pending, bool cancelled, bool apps, bool drivers, bool expected) =>
+        Assert.Equal(expected, UpdateDeckOutcomePolicy.RecheckPendingAfterCombinedScan(pending, cancelled, apps, drivers));
+
     [Fact]
     public void SuccessBadgeClearsWhenEvidenceInvalidated()
     {

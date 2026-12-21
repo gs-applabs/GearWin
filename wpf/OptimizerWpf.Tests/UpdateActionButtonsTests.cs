@@ -34,6 +34,16 @@ namespace OptimizerWpf.Tests
         }
 
         [Fact]
+        public void PendingRecheckKeepsScanCommandEvenWhenOldOffersRemain()
+        {
+            var state = OptimizationView.DecideActionButtons(5, false, false, rescan: true);
+            Assert.True(state.ScanVisible);
+            Assert.True(state.ScanEnabled);
+            Assert.False(state.UpdateVisible);
+            Assert.False(state.UpdateEnabled);
+        }
+
+        [Fact]
         public void ModernCircularCommandsRetainNativeShapeAndBoundedMotion()
         {
             var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
