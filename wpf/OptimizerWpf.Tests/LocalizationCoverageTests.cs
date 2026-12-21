@@ -229,7 +229,7 @@ namespace OptimizerWpf.Tests
                 // each registered in the same complete 14-language catalog.
                 ["Services/DashboardOrderCatalog.cs"] = 8,
                 ["Services/RecoveryResultCatalog.cs"] = 4,
-                ["Services/GameInventoryExportCatalog.cs"] = 2,
+                ["Services/GameInventoryExportCatalog.cs"] = 3,
                 ["Services/RecoveryInspectionCatalog.cs"] = 5,
                 ["Services/NativeDiagnosticCatalog.cs"] = 6,
                 ["Services/TimelineObservationCatalog.cs"] = 8,

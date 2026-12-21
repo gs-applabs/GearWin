@@ -9,7 +9,7 @@ namespace OptimizerWpf.Services;
 // final name; never truncate an existing report or publish incomplete JSON.
 internal static class LocalJsonReport
 {
-    internal static void Save<T>(string destination, T payload, CancellationToken ct)
+    internal static void Save<T>(string destination, T payload, CancellationToken ct, long maxBytes = long.MaxValue)
     {
         ct.ThrowIfCancellationRequested();
         if (!Path.IsPathFullyQualified(destination) ||
@@ -28,6 +28,7 @@ internal static class LocalJsonReport
             {
                 owned = true;
                 JsonSerializer.Serialize(output, payload, new JsonSerializerOptions { WriteIndented = true });
+                if (output.Length > maxBytes) throw new InvalidDataException("Report exceeds size limit.");
                 output.Flush(true);
             }
             ct.ThrowIfCancellationRequested();

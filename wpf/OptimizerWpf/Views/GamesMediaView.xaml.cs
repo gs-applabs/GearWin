@@ -489,20 +489,27 @@ namespace OptimizerWpf.Views
                 !GameLibraryExport.CanExport(_gameInventorySnapshot, snapshot, _gameScanInFlight, _gameExportInFlight)) return;
             var picker = new Microsoft.Win32.SaveFileDialog
             {
-                FileName = "GearWin-Game-Inventory.json", Filter = "JSON (*.json)|*.json",
+                FileName = "GearWin-Game-Inventory-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json", Filter = "JSON (*.json)|*.json",
                 DefaultExt = ".json", AddExtension = true, OverwritePrompt = true
             };
             if (picker.ShowDialog() != true || !IsLoaded ||
                 !GameLibraryExport.CanExport(_gameInventorySnapshot, snapshot, _gameScanInFlight, _gameExportInFlight)) return;
             var games = snapshot.Games.ToArray();
             var incomplete = snapshot.IncompleteProviders.ToArray();
+            IReadOnlyDictionary<string, GameOrganization>? organizations = null;
+            var configured = AppSettingsService.Current.GameOrganizations;
+            if (configured is { Count: > 0 and <= GameOrganizationService.Limit } &&
+                ThemedMessageBox.Show(LanguageService.T("Games_ExportOrganizationConsent"),
+                    LanguageService.T("Games_ExportInventory"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                organizations = new Dictionary<string, GameOrganization>(configured, StringComparer.Ordinal);
+            if (!IsLoaded || !GameLibraryExport.CanExport(_gameInventorySnapshot, snapshot, _gameScanInFlight, _gameExportInFlight)) return;
             var ct = _lifetime.Token;
             using var busy = StatusService.BeginKeyScope("Games_ExportInventory");
             _gameExportInFlight = true;
             RefreshGameExportAvailability();
             try
             {
-                await Task.Run(() => GameLibraryExport.Save(picker.FileName, games, incomplete, ct), ct);
+                await Task.Run(() => GameLibraryExport.Save(picker.FileName, games, incomplete, ct, organizations), ct);
                 busy.EndKey("Games_InventoryExported");
                 if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Games_InventoryExported"), "GearWin", MessageBoxButton.OK, MessageBoxImage.Information);
             }

@@ -135,6 +135,47 @@ public sealed class GamingSourceClosureTests
     }
 
     [Fact]
+    public void LibraryExportIncludesOnlyConsentedProviderScopedOrganization()
+    {
+        var root = Directory.CreateTempSubdirectory("gw-library-report-").FullName;
+        try
+        {
+            var steam = new GameEntry("Steam", "42", "Game", @"C:\Private\Game", 0, null, false, "steam://rungameid/42", null, null);
+            var epic = steam with { Launcher = "Epic" };
+            Assert.True(GameOrganizationService.TryUpdate(null, steam, new("RPG", "Series", "Weekend"), out var org));
+            var plain = Path.Combine(root, "plain.json");
+            var organized = Path.Combine(root, "organized.json");
+            GameLibraryExport.Save(plain, new[] { steam, epic }, Array.Empty<string>(), default);
+            GameLibraryExport.Save(organized, new[] { steam, epic }, Array.Empty<string>(), default, org);
+            var plainText = File.ReadAllText(plain);
+            var text = File.ReadAllText(organized);
+            Assert.DoesNotContain("Weekend", plainText);
+            Assert.DoesNotContain("Private", text);
+            Assert.DoesNotContain("steam://", text);
+            using var json = System.Text.Json.JsonDocument.Parse(text);
+            var rows = json.RootElement.GetProperty("games");
+            Assert.Equal("Weekend", rows[0].GetProperty("userOrganization").GetProperty("collection").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, rows[1].GetProperty("userOrganization").ValueKind);
+            Assert.Throws<IOException>(() => GameLibraryExport.Save(organized, new[] { steam }, Array.Empty<string>(), default));
+            Assert.Equal(text, File.ReadAllText(organized));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void BoundedJsonWriterDoesNotPublishOversizedPayload()
+    {
+        var root = Directory.CreateTempSubdirectory("gw-report-limit-").FullName;
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => LocalJsonReport.Save(Path.Combine(root, "report.json"),
+                new { value = new string('x', 100) }, default, maxBytes: 32));
+            Assert.Empty(Directory.GetFiles(root));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void DetailPageMapsOnlyVisibleRowsAndCanReachEveryRetainedRecord()
     {
         var page = new GameDetailPage<int>();

@@ -21,6 +21,20 @@ internal static class GameInventoryExportCatalog
         Add("tr", "Oyun envanterini dışa aktar", "Yerel envanter dışa aktarıldı. Oyun sahipliğini kanıtlamaz.");
         Add("ar", "تصدير قائمة الألعاب", "تم تصدير القائمة المحلية. لا تثبت ملكية الألعاب.");
         Add("hi", "गेम सूची निर्यात करें", "स्थानीय सूची निर्यात हुई। यह गेम के स्वामित्व का प्रमाण नहीं है।");
+        LanguageService.AllTranslations["el"].Add("Games_ExportOrganizationConsent", "Να συμπεριληφθούν οι προσωπικές κατηγορίες, σειρές και συλλογές σας στην αναφορά;");
+        LanguageService.AllTranslations["en"].Add("Games_ExportOrganizationConsent", "Include your personal categories, series and collections in the report?");
+        LanguageService.AllTranslations["de"].Add("Games_ExportOrganizationConsent", "Ihre persönlichen Kategorien, Reihen und Sammlungen in den Bericht aufnehmen?");
+        LanguageService.AllTranslations["fr"].Add("Games_ExportOrganizationConsent", "Inclure vos catégories, séries et collections personnelles dans le rapport ?");
+        LanguageService.AllTranslations["es"].Add("Games_ExportOrganizationConsent", "¿Incluir sus categorías, series y colecciones personales en el informe?");
+        LanguageService.AllTranslations["it"].Add("Games_ExportOrganizationConsent", "Includere categorie, serie e raccolte personali nel rapporto?");
+        LanguageService.AllTranslations["pt"].Add("Games_ExportOrganizationConsent", "Incluir as suas categorias, séries e coleções pessoais no relatório?");
+        LanguageService.AllTranslations["ru"].Add("Games_ExportOrganizationConsent", "Включить ваши личные категории, серии и коллекции в отчёт?");
+        LanguageService.AllTranslations["tr"].Add("Games_ExportOrganizationConsent", "Kişisel kategorileriniz, serileriniz ve koleksiyonlarınız rapora eklensin mi?");
+        LanguageService.AllTranslations["zh"].Add("Games_ExportOrganizationConsent", "在报告中包含您的个人分类、系列和收藏吗？");
+        LanguageService.AllTranslations["ja"].Add("Games_ExportOrganizationConsent", "個人のカテゴリ、シリーズ、コレクションをレポートに含めますか？");
+        LanguageService.AllTranslations["ko"].Add("Games_ExportOrganizationConsent", "개인 카테고리, 시리즈 및 컬렉션을 보고서에 포함할까요?");
+        LanguageService.AllTranslations["ar"].Add("Games_ExportOrganizationConsent", "هل تريد تضمين فئاتك وسلاسلك ومجموعاتك الشخصية في التقرير؟");
+        LanguageService.AllTranslations["hi"].Add("Games_ExportOrganizationConsent", "क्या आपकी निजी श्रेणियाँ, शृंखलाएँ और संग्रह रिपोर्ट में शामिल किए जाएँ?");
         void Add(string language, string value0, string value1)
         {
             var catalog = LanguageService.AllTranslations[language];
