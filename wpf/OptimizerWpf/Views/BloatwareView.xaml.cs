@@ -258,7 +258,7 @@ namespace OptimizerWpf.Views
         {
             if (sender is not Button { Tag: RecommendedAppRow row } button || _recommendedBusy || _recommendedReadLifetime != null) return;
             _recommendedBusy = true;
-            button.IsEnabled = false;
+            button.SetCurrentValue(UIElement.IsEnabledProperty, false);
             using var busy = StatusService.BeginScope(row.App.Title);
             try
             {
@@ -292,7 +292,7 @@ namespace OptimizerWpf.Views
                 if (!ok && IsLoaded) ThemedMessageBox.Show($"{LanguageService.T("Bloatware_ActionFailedPrefix")}{row.App.Title}{LanguageService.T("Bloatware_ActionFailedSuffix")}", LanguageService.T("Bloatware_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (System.Exception ex) { busy.EndParts(UserError.StatusParts(ex)); if (IsLoaded) TxtRecommendedStatus.Text = UserError.Text(ex); }
-            finally { RecommendedInventoryService.Invalidate(); button.IsEnabled = true; _recommendedBusy = false; }
+            finally { RecommendedInventoryService.Invalidate(); button.SetCurrentValue(UIElement.IsEnabledProperty, row.CanToggle); _recommendedBusy = false; }
         }
 
         private async void BtnInstallGroup_Click(object sender, RoutedEventArgs e)

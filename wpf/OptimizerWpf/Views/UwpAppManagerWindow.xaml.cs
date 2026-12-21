@@ -48,8 +48,10 @@ namespace OptimizerWpf.Views
         {
             if (_view == null) return;
             _searchText = TxtSearch.Text.Trim();
-            _suggestedOnly = OnlySuggested.IsChecked == true;
             _reviewFilter = ReviewFilter?.SelectedIndex ?? 0;
+            if (_reviewFilter != 0 && OnlySuggested.IsChecked == true) OnlySuggested.IsChecked = false;
+            _suggestedOnly = _reviewFilter == 0 && OnlySuggested.IsChecked == true;
+            OnlySuggested.IsEnabled = !_busy && _reviewFilter == 0;
             _view.Refresh();
         }
         private void RowChanged(object? sender, PropertyChangedEventArgs e)
@@ -104,7 +106,8 @@ namespace OptimizerWpf.Views
             TxtSelected.Text = string.Format(LanguageService.T("Uwp_SelectedCount"), selected);
             BtnReview.IsEnabled = !_busy && selected > 0;
             BtnScan.IsEnabled = BtnSelect.IsEnabled = BtnClear.IsEnabled = ListApps.IsEnabled = !_busy;
-            OnlySuggested.IsEnabled = TxtSearch.IsEnabled = ReviewFilter.IsEnabled = !_busy;
+            TxtSearch.IsEnabled = ReviewFilter.IsEnabled = !_busy;
+            OnlySuggested.IsEnabled = !_busy && _reviewFilter == 0;
             BtnStop.IsEnabled = _removing && !_stop;
             BtnClose.IsEnabled = !_removing;
         }
