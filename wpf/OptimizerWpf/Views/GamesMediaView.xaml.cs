@@ -1052,15 +1052,15 @@ namespace OptimizerWpf.Views
             var data = GameProfileService.Load(exe);
             if (data == null) { activity.EndKey("Games_ProfileNotFound"); TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
 
-            string State(bool on) => LanguageService.T(on ? "On" : "Off");
+            string State(bool on) => LanguageService.T(on ? "Sys_Enabled" : "Sys_Disabled");
             bool perGame = false, global = false;
             if (data.GpuPreference.HasValue || data.DisableFullscreenOptimizations.HasValue)
             {
                 var preview = new System.Text.StringBuilder(LanguageService.T("Game_ProfilePerGameReview")).AppendLine().AppendLine(exe);
                 if (data.GpuPreference is { } gpuChoice)
-                    preview.AppendLine("GPU: " + CmbGpuPref.Items[(int)gpuChoice]);
+                    preview.AppendLine("GPU: " + ((int)gpuChoice < CmbGpuPref.Items.Count ? CmbGpuPref.Items[(int)gpuChoice]?.ToString() : gpuChoice.ToString()));
                 if (data.DisableFullscreenOptimizations is { } fsoChoice)
-                    preview.AppendLine("Disable FSO: " + State(fsoChoice));
+                    preview.AppendLine(LanguageService.T("Games_DisableFso") + ": " + State(fsoChoice));
                 perGame = ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
             }
