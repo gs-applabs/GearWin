@@ -1,0 +1,75 @@
+using System;
+using System.Linq;
+using OptimizerWpf.Services;
+using Xunit;
+
+namespace OptimizerWpf.Tests;
+
+public sealed class IncidentObservationHistoryTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void ReplayNeverUsesFutureOrStaleSamplesAndPreservesUnknown()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddSeconds(-61), IncidentMetric.Ram, 90);
+        state.Record(T0.AddSeconds(-40), IncidentMetric.Cpu, 70);
+        state.Record(T0.AddSeconds(-5), IncidentMetric.Cpu, null);
+        state.Record(T0.AddSeconds(1), IncidentMetric.Cpu, 99);
+        state.Record(T0.AddSeconds(-60), IncidentMetric.Gpu, 0);
+        var evidence = state.Capture().Before(T0);
+        Assert.Equal(2, evidence.Metrics.Count);
+        Assert.Null(evidence.Metrics.Single(m => m.Metric == IncidentMetric.Cpu).Percent);
+        Assert.Equal(0, evidence.Metrics.Single(m => m.Metric == IncidentMetric.Gpu).Percent);
+        Assert.Null(evidence.Processes);
+    }
+
+    [Fact]
+    public void DiskScopeIsRequiredAndLatestObservedDriveIsRetained()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddSeconds(-5), IncidentMetric.DiskCapacity, 20, "C:");
+        state.Record(T0.AddSeconds(-2), IncidentMetric.DiskCapacity, 80, "D:");
+        state.Record(T0, IncidentMetric.DiskCapacity, 99);
+        var disk = Assert.Single(state.Capture().Before(T0).Metrics);
+        Assert.Equal("D:", disk.Scope);
+        Assert.Equal(80, disk.Percent);
+    }
+
+    [Fact]
+    public void RetentionIsBoundedAndSnapshotsAreIndependentOfNewWrites()
+    {
+        var state = new IncidentObservationHistory.State();
+        for (int i = 0; i < 500; i++)
+            state.Record(T0.AddSeconds(i), IncidentMetric.Cpu, i % 101);
+        var snapshot = state.Capture();
+        Assert.Equal(IncidentObservationHistory.MetricCapacity, snapshot.Metrics.Count);
+        Assert.Equal(T0.AddSeconds(380), snapshot.Metrics[0].At);
+        state.Record(T0.AddSeconds(500), IncidentMetric.Cpu, 88);
+        Assert.Equal(T0.AddSeconds(380), snapshot.Metrics[0].At);
+        Assert.Empty(snapshot.Before(T0).Metrics);
+    }
+
+    [Fact]
+    public void ProcessReplayKeepsOnlyObservedTopWorkingSetsBeforeEvent()
+    {
+        var state = new IncidentObservationHistory.State();
+        var rows = Enumerable.Range(1, 10).Select(i => new ProcessRow(i, "fixture" + i, i * 10, false));
+        for (int i = 0; i < 25; i++) state.RecordProcesses(T0.AddSeconds(i - 25), rows);
+        state.RecordProcesses(T0.AddSeconds(1), new[] { new ProcessRow(999, "future", 999, false) });
+        var snapshot = state.Capture();
+        Assert.Equal(IncidentObservationHistory.ProcessCapacity, snapshot.ProcessBatches.Count);
+        var batch = snapshot.Before(T0).Processes!;
+        Assert.Equal(T0.AddSeconds(-1), batch.At);
+        Assert.Equal(new[] { 10, 9, 8, 7, 6 }, batch.Processes.Select(p => p.Pid));
+    }
+
+    [Fact]
+    public void MissingReplayIsExplicitInsteadOfInventingMeasurements()
+    {
+        var evidence = new IncidentObservationHistory.State().Capture().Before(T0);
+        Assert.Equal(LanguageService.T("Timeline_ReplayMissing"),
+            OptimizerWpf.Views.HealthTimelineWindow.ReplayText(evidence));
+    }
+}

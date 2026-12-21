@@ -101,7 +101,8 @@ namespace OptimizerWpf.Views
                 .Where(e => !_selectedDay.HasValue || e.Time.Date == _selectedDay.Value).ToArray();
             TxtStatus.Text = rows.Length != 0 ? "" : _snapshot.Entries.Count == 0 && _snapshot.Complete
                 ? LanguageService.T("Timeline_None") : LanguageService.T("Net_NoResults");
-            ListTimeline.ItemsSource = rows.Select(Row).ToList();
+            var history = IncidentObservationHistory.Capture();
+            ListTimeline.ItemsSource = rows.Select(e => Row(e, history)).ToList();
         }
 
         private static string Label(TimelineEntry e) => e.Kind switch
@@ -113,13 +114,40 @@ namespace OptimizerWpf.Views
             _ => string.Format(LanguageService.T("Timeline_Install"), e.Text),
         };
 
-        private static object Row(TimelineEntry e) => new
+        internal static string ReplayText(IncidentEvidence evidence)
+        {
+            if (evidence.Metrics.Count == 0 && evidence.Processes == null)
+                return LanguageService.T("Timeline_ReplayMissing");
+            var lines = new List<string>();
+            foreach (var metric in evidence.Metrics)
+            {
+                var label = metric.Metric switch
+                {
+                    IncidentMetric.Cpu => "CPU",
+                    IncidentMetric.Gpu => "GPU",
+                    IncidentMetric.Ram => "RAM",
+                    _ => LanguageService.T("Timeline_ReplayDisk") + " " + metric.Scope
+                };
+                lines.Add($"{label}: {(metric.Percent.HasValue ? metric.Percent + "%" : "—")} · {metric.At.LocalDateTime:T}");
+            }
+            if (evidence.Processes is { } batch)
+            {
+                lines.Add(LanguageService.T("Timeline_ReplayProcesses") + $" · {batch.At.LocalDateTime:T}");
+                if (batch.Processes.Count == 0) lines.Add("—");
+                foreach (var p in batch.Processes)
+                    lines.Add($"{p.Name} (PID {p.Pid}) · {p.WorkingSetMb:0.0} MB");
+            }
+            return string.Join(Environment.NewLine, lines);
+        }
+
+        private static object Row(TimelineEntry e, IncidentObservationHistory.Snapshot history) => new
         {
             When = e.Time.ToString("g"),
             Label = Label(e),
             ProblemVisibility = e.IsProblem ? Visibility.Visible : Visibility.Collapsed,
             Suspect = e.Suspect == null ? "" : string.Format(LanguageService.T("Timeline_Suspect"), Label(e.Suspect), e.Suspect.Time.ToString("g")),
             SuspectVisibility = e.Suspect == null ? Visibility.Collapsed : Visibility.Visible,
+            Replay = e.IsProblem ? ReplayText(history.Before(new DateTimeOffset(e.Time))) : "",
         };
     }
 }

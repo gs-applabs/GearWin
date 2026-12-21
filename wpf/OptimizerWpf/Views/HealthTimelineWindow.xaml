@@ -56,6 +56,12 @@
                                     </StackPanel>
                                     <TextBlock Text="{Binding Label}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding Suspect}" Visibility="{Binding SuspectVisibility}" TextWrapping="Wrap" Margin="0,4,0,0" Style="{StaticResource SubTextStyle}"/>
+                                    <Border Visibility="{Binding ProblemVisibility}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,6,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{tr:Tr Timeline_ReplayScope}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="{Binding Replay}" TextWrapping="Wrap" Style="{StaticResource SubTextStyle}" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

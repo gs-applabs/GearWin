@@ -232,7 +232,7 @@ namespace OptimizerWpf.Tests
                 ["Services/GameInventoryExportCatalog.cs"] = 2,
                 ["Services/RecoveryInspectionCatalog.cs"] = 5,
                 ["Services/NativeDiagnosticCatalog.cs"] = 6,
-                ["Services/TimelineObservationCatalog.cs"] = 4,
+                ["Services/TimelineObservationCatalog.cs"] = 8,
                 ["Services/Release711HistoryCatalog.cs"] = 2,
             };
             var root = ViewsDir();

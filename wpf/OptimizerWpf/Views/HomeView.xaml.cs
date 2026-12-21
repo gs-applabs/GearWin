@@ -596,6 +596,7 @@ namespace OptimizerWpf.Views
                 BarGpu.Visibility = value.HasValue ? Visibility.Visible : Visibility.Hidden;
                 if (value.HasValue) AnimateBar(BarGpu, value.Value);
                 TrendGpu.Push(value);
+                IncidentObservationHistory.Record(IncidentMetric.Gpu, value);
             }
             catch { }
             finally { _gpuReading = false; }
@@ -1030,8 +1031,9 @@ namespace OptimizerWpf.Views
                 AnimateBar(BarCpu, value);
                 BarCpu.Visibility = Visibility.Visible;
                 TrendCpu.Push(value);
+                IncidentObservationHistory.Record(IncidentMetric.Cpu, value);
             }
-            else { SetMetricText(TxtCpuPercent, "—"); BarCpu.Visibility = Visibility.Hidden; TrendCpu.Push(null); }
+            else { SetMetricText(TxtCpuPercent, "—"); BarCpu.Visibility = Visibility.Hidden; TrendCpu.Push(null); IncidentObservationHistory.Record(IncidentMetric.Cpu, null); }
 
             if (NativeMethods.GlobalMemoryStatusEx(out var memStatus) && memStatus.dwMemoryLoad <= 100)
             {
@@ -1042,9 +1044,10 @@ namespace OptimizerWpf.Views
                 AnimateBar(BarRam, pct);
                 BarRam.Visibility = Visibility.Visible;
                 TrendRam.Push(pct);
+                IncidentObservationHistory.Record(IncidentMetric.Ram, pct);
                 SetMetricText(TxtRamDetail, $"{usedGb:0.0} / {totalGb:0.0} GB");
             }
-            else { SetMetricText(TxtRamPercent, "—"); SetMetricText(TxtRamDetail, "—"); BarRam.Visibility = Visibility.Hidden; TrendRam.Push(null); }
+            else { SetMetricText(TxtRamPercent, "—"); SetMetricText(TxtRamDetail, "—"); BarRam.Visibility = Visibility.Hidden; TrendRam.Push(null); IncidentObservationHistory.Record(IncidentMetric.Ram, null); }
 
             _ = RefreshSharedGpuAsync();
         }
@@ -1087,9 +1090,11 @@ namespace OptimizerWpf.Views
                     AnimateBar(BarDisk, usedPct);
                     BarDisk.Visibility = Visibility.Visible;
                     TrendDisk.Push(usedPct);
+                    IncidentObservationHistory.Record(IncidentMetric.DiskCapacity, usedPct, driveName);
                     TxtDiskDetail.Text = $"{freeGb:0.0} GB {LanguageService.T("Sys_DrivesFreeOf")} {totalGb:0.0} GB";
                     return;
                 }
+                IncidentObservationHistory.Record(IncidentMetric.DiskCapacity, null, driveName);
                 // Never keep apparently current numbers from an unavailable drive.
                 ResetDiskPresentation();
                 _diskIconNeedsRetry = true;

@@ -137,8 +137,15 @@ namespace OptimizerWpf.Views
                 var drive = HomeDiskMetadataService.NormalizeDrive(System.IO.Path.GetPathRoot(Environment.SystemDirectory));
                 TxtThermalDrive.Text = drive ?? "—";
                 var cpu = PerformanceProfileService.SampleCpu();
-                SetUsage(TxtCpuPercent, BarCpu, double.IsFinite(cpu) && cpu >= 0 && cpu <= 100 ? (int)Math.Round(cpu) : null, TrendCpu);
-                SetUsage(TxtRamPercent, BarRam, NativeMethods.GlobalMemoryStatusEx(out var mem) ? (int)mem.dwMemoryLoad : null, TrendRam);
+                int? cpuUsage = double.IsFinite(cpu) && cpu >= 0 && cpu <= 100 ? (int)Math.Round(cpu) : null;
+                int? ramUsage = NativeMethods.GlobalMemoryStatusEx(out var mem) && mem.dwMemoryLoad <= 100 ? (int)mem.dwMemoryLoad : null;
+                SetUsage(TxtCpuPercent, BarCpu, cpuUsage, TrendCpu);
+                SetUsage(TxtRamPercent, BarRam, ramUsage, TrendRam);
+                if (Current())
+                {
+                    IncidentObservationHistory.Record(IncidentMetric.Cpu, cpuUsage);
+                    IncidentObservationHistory.Record(IncidentMetric.Ram, ramUsage);
+                }
                 var sampleTask = SensorService.ReadHomeTemperaturesAsync();
                 var sample = await sampleTask.WaitAsync(ct);
                 if (!Current()) return;
@@ -153,11 +160,14 @@ namespace OptimizerWpf.Views
                 var capacity = drive == null ? null : await HomeView.ReadSharedDiskCapacityAsync(drive, ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
-                SetUsage(TxtDiskPercent, BarDisk, capacity is { } data ? HomeView.DiskUsedPercent(data.Total, data.Free) : null, TrendDisk);
+                int? diskUsage = capacity is { } data ? HomeView.DiskUsedPercent(data.Total, data.Free) : null;
+                SetUsage(TxtDiskPercent, BarDisk, diskUsage, TrendDisk);
+                if (drive != null) IncidentObservationHistory.Record(IncidentMetric.DiskCapacity, diskUsage, drive);
                 var gpu = await SharedTelemetryService.ReadGpuAsync().WaitAsync(ct);
                 if (!Current()) return;
                 if (topology != HomeDiskMetadataService.TopologyGeneration) { ClearThermals(); return; }
                 SetUsage(TxtGpuPercent, BarGpu, gpu, TrendGpu);
+                IncidentObservationHistory.Record(IncidentMetric.Gpu, gpu);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)

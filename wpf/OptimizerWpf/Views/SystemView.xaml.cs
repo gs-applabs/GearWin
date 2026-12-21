@@ -424,6 +424,7 @@ namespace OptimizerWpf.Views
             {
                 var snapshot = await SystemService.LoadProcessesAsync().WaitAsync(token);
                 if (token.IsCancellationRequested) return;
+                IncidentObservationHistory.RecordProcesses(snapshot);
                 var rows = new List<ProcessRowVm>(snapshot.Count);
                 foreach (var p in snapshot)
                 {
