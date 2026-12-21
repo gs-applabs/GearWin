@@ -458,6 +458,16 @@ namespace OptimizerWpf.Views
                 component.Points.HasValue && component.Maximum > 0 ? Visibility.Visible : Visibility.Hidden)).ToArray();
         }
 
+        // Summary cards and exported report must not turn a partial scan into a
+        // verified zero. The execution policy and detailed review remain unchanged.
+        internal static string CleanupAmountLabel(long bytes, bool complete) =>
+            complete && bytes >= 0 ? QuickCleanService.FormatSize(bytes) : LanguageService.T("Opt_Unknown");
+
+        internal static string ScoreFindingLabel(HealthResult? result) =>
+            result?.IsComplete == true
+                ? $"{result.Issues.Count} {LanguageService.T("HealthCheck_CardScoreTitleSuffix")}"
+                : LanguageService.T("Check_NoCompleteData");
+
         private void BuildResults()
         {
             if (_scoreResult != null && !HealthScoreService.IsCurrent(_scoreResult)) _scoreResult = null;
@@ -482,13 +492,13 @@ namespace OptimizerWpf.Views
             if (_scoreResult?.HasCriticalIssue == true && !IsDiagnosticComplete)
                 TxtResultHeadline.Text = LanguageService.T("HealthCheck_HeadlineIssues") + " · " + TxtResultHeadline.Text;
 
-            _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes),
+            _results.Add(new ResultCardVm("Space", LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + CleanupAmountLabel(_spaceFreeableBytes, _cleanupInventoryComplete),
                 LanguageService.T("HealthCheck_CardSpaceDesc") + (!_cleanupInventoryComplete ? LanguageService.T("Check_CleanupInventoryIncomplete") : ""), _spaceFreeableBytes > 1024 * 1024 || !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _spaceFreeableBytes > 0, isSelected: _cleanupInventoryComplete && _spaceFreeableBytes > 1024 * 1024,
                 actionLabel: null));
 
-            _results.Add(new ResultCardVm("Browser", string.Format(LanguageService.T("Check_BrowserCache"), QuickCleanService.FormatSize(_browserCacheBytes)),
-                LanguageService.T("Check_BrowserCacheDesc"),
-                false, canSelect: _cleanupInventoryComplete && _browserCacheBytes > 0, isSelected: false, actionLabel: null));
+            _results.Add(new ResultCardVm("Browser", string.Format(LanguageService.T("Check_BrowserCache"), CleanupAmountLabel(_browserCacheBytes, _cleanupInventoryComplete)),
+                LanguageService.T("Check_BrowserCacheDesc") + (!_cleanupInventoryComplete ? LanguageService.T("Check_CleanupInventoryIncomplete") : ""),
+                !_cleanupInventoryComplete, canSelect: _cleanupInventoryComplete && _browserCacheBytes > 0, isSelected: false, actionLabel: null));
             _results.Add(new ResultCardVm("Memory", LanguageService.T("Mem_AvailableRam") + ": " +
                 (memoryKnown ? $"{_memory.AvailableGb:0.0} GB" : LanguageService.T("Opt_Unknown")),
                 LanguageService.T("Check_MemoryDesc"),
@@ -522,14 +532,14 @@ namespace OptimizerWpf.Views
             var extraIssues = _scoreResult?.Issues ?? Array.Empty<HealthIssue>();
             var scoreDesc = extraIssues.Count > 0
                 ? $"{LanguageService.T("HealthCheck_CardScoreDesc")} {string.Join("  •  ", extraIssues.Select(i => i.Title))}"
-                : _scoreResult == null ? LanguageService.T("Check_NoCompleteData") : LanguageService.T("HealthCheck_CardScoreAllGood");
+                : _scoreResult?.IsComplete != true ? LanguageService.T("Check_NoCompleteData") : LanguageService.T("HealthCheck_CardScoreAllGood");
             // ΝΕΟ - roadmap "HealthScoreService ευρήματα - ενέργεια διόρθωσης": ίδιο πνεύμα με την
             // κάρτα "Apps" - κουμπί που πηγαίνει κατευθείαν στην καρτέλα Σύστημα (καλύπτει Startup Apps
             // + Σημεία Επαναφοράς, 2 από τα 4 πιθανά είδη ευρήματος) αντί για καμία ενέργεια. Το Defender
             // ΔΕΝ ελέγχεται από καμία καρτέλα της εφαρμογής (μόνο εμφανίζεται, ΠΟΤΕ αλλάζεται αυτόματα -
             // βλ. Help_Home_HealthScore) - η καρτέλα Σύστημα παραμένει ο πιο λογικός γενικός προορισμός.
-            _results.Add(new ResultCardVm("Score", $"{extraIssues.Count} {LanguageService.T("HealthCheck_CardScoreTitleSuffix")}",
-                scoreDesc, extraIssues.Count > 0, canSelect: false, isSelected: false,
+            _results.Add(new ResultCardVm("Score", ScoreFindingLabel(_scoreResult),
+                scoreDesc, extraIssues.Count > 0 || _scoreResult?.IsComplete != true, canSelect: false, isSelected: false,
                 actionLabel: extraIssues.Count > 0 ? LanguageService.T("HealthCheck_CardScoreAction") : null));
             foreach (var card in _results) card.PropertyChanged += ResultSelectionChanged;
             RefreshCleanupReview();

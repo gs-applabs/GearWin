@@ -464,6 +464,32 @@ public class MaintenanceSafetyTests
         Assert.Equal(100d, review.Rows.Sum(r => r.Share), 6);
     }
 
+    [Theory]
+    [InlineData(0L, false)]
+    [InlineData(400L, false)]
+    [InlineData(-1L, true)]
+    public void CleanupSummaryDoesNotLabelUnknownBytesAsMeasured(long bytes, bool complete)
+        => Assert.Equal(LanguageService.T("Opt_Unknown"),
+            OptimizerWpf.Views.HealthCheckWindow.CleanupAmountLabel(bytes, complete));
+
+    [Fact]
+    public void CleanupSummaryRetainsMeasuredZero()
+        => Assert.Equal(QuickCleanService.FormatSize(0),
+            OptimizerWpf.Views.HealthCheckWindow.CleanupAmountLabel(0, true));
+
+    [Fact]
+    public void ScoreSummaryDoesNotClaimZeroFindingsForUnknownEvidence()
+    {
+        Assert.Equal(LanguageService.T("Check_NoCompleteData"),
+            OptimizerWpf.Views.HealthCheckWindow.ScoreFindingLabel(null));
+        var result = new HealthResult(0, System.Array.Empty<HealthIssue>())
+        {
+            Components = new[] { new HealthComponent("SMART", 15, null) }
+        };
+        Assert.Equal(LanguageService.T("Check_NoCompleteData"),
+            OptimizerWpf.Views.HealthCheckWindow.ScoreFindingLabel(result));
+    }
+
     [Fact]
     public void CleanupReviewNeverReportsIncompleteInventoryAsKnown()
     {
