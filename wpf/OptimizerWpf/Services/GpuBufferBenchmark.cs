@@ -116,6 +116,17 @@ internal static class GpuBufferBenchmark
         }, ct);
     }
 
+    // Test assembly supplies its own isolated D3D11 software device. This
+    // exercises the native ABI and both contrasting readbacks, never returns
+    // a benchmark result and is not reachable by the user-facing run path.
+    internal static void VerifyNativeAbiFixture(IntPtr device, IntPtr context, uint featureLevel)
+    {
+        using var native = new NativeReadback(device, context, featureLevel);
+        for (int i = 0; i < 2; i++)
+            if (!double.IsFinite(native.Read(i, CancellationToken.None)))
+                throw new InvalidDataException("D3D11 fixture readback timing invalid.");
+    }
+
     // ABI from Windows SDK d3d11.h. All COM references and pinned memory
     // are owned by this object or a single CreateBuffer call.
     private sealed class NativeReadback : IDisposable
@@ -162,17 +173,38 @@ internal static class GpuBufferBenchmark
                     out _device, out uint feature, out _context);
                 Check(hr);
                 FeatureLevel = feature;
-                if (_device == IntPtr.Zero || _context == IntPtr.Zero || feature < 0xa000)
-                    throw new IOException(LanguageService.T("GpuBench_AdapterRequired"));
-                // Fixed nonzero contrasting patterns. Source is default usage;
-                // staging is read-only CPU access, no pipeline binding.
-                for (int i = 0; i < BlockBytes; i++)
-                { _a[i] = (byte)(i * 73 + (i >> 8)); _b[i] = (byte)~_a[i]; }
-                Create(ref _first, _a);
-                Create(ref _second, _b);
-                Create(ref _staging, null);
+                InitializeBuffers();
             }
             catch { Dispose(); throw; }
+        }
+
+        // Borrow valid fixture-owned references; acquire our own references
+        // before any allocation. The production constructor is hardware-only.
+        internal NativeReadback(IntPtr device, IntPtr context, uint feature)
+        {
+            FeatureLevel = feature;
+            try
+            {
+                if (device == IntPtr.Zero || context == IntPtr.Zero || feature < 0xa000)
+                    throw new ArgumentException("Invalid D3D11 fixture device.");
+                Marshal.AddRef(device); _device = device;
+                Marshal.AddRef(context); _context = context;
+                InitializeBuffers();
+            }
+            catch { Dispose(); throw; }
+        }
+
+        private void InitializeBuffers()
+        {
+            if (_device == IntPtr.Zero || _context == IntPtr.Zero || FeatureLevel < 0xa000)
+                throw new IOException(LanguageService.T("GpuBench_AdapterRequired"));
+            // Fixed nonzero contrasting patterns. Source is default usage;
+            // staging is read-only CPU access, no pipeline binding.
+            for (int i = 0; i < BlockBytes; i++)
+            { _a[i] = unchecked((byte)(i * 73 + (i >> 8))); _b[i] = unchecked((byte)~_a[i]); }
+            Create(ref _first, _a);
+            Create(ref _second, _b);
+            Create(ref _staging, null);
         }
 
         private void Create(ref IntPtr buffer, byte[]? data)
@@ -219,6 +251,7 @@ internal static class GpuBufferBenchmark
                 if (hr == unchecked((int)0x887A000A)) // DXGI_ERROR_WAS_STILL_DRAWING
                 { Thread.Sleep(1); continue; }
                 Check(hr);
+                if (hr != 0) throw new IOException(LanguageService.T("Adv_OpNotConfirmed"));
                 try
                 {
                     if (mapped.Data == IntPtr.Zero) throw new IOException(LanguageService.T("Adv_OpNotConfirmed"));

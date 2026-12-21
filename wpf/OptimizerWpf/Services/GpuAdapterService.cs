@@ -182,8 +182,11 @@ internal static class GpuAdapterService
     {
         var entries = new List<AdapterReference>();
         // IID_IDXGIFactory1. EnumAdapters1 = 12, GetDesc1 = 10.
-        if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0)
+        if (CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) < 0 || factory == IntPtr.Zero)
+        {
+            if (factory != IntPtr.Zero) Marshal.Release(factory);
             return action(entries, false);
+        }
         bool complete = true, ended = false;
         try
         {

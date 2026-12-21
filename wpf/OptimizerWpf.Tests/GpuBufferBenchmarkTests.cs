@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using OptimizerWpf.Services;
 
@@ -9,6 +10,33 @@ public sealed class GpuBufferBenchmarkTests
 {
     private static readonly DxgiAdapter Adapter = new("Fixture GPU", 1, 2, 3, 4, 1024, "fixture-luid", false);
     private static readonly DateTimeOffset T = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+    [DllImport("d3d11.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int D3D11CreateDevice(IntPtr adapter, uint driverType, IntPtr software, uint flags,
+        IntPtr featureLevels, uint featureLevelCount, uint sdkVersion, out IntPtr device,
+        out uint featureLevel, out IntPtr immediateContext);
+
+    [Fact]
+    public void WindowsWarpFixtureExercisesNativeAbiWithoutCreatingGpuScore()
+    {
+        // WARP is explicitly test-only. It proves ABI/resource/readback behavior
+        // against the installed D3D11 runtime, not physical GPU performance.
+        IntPtr device = IntPtr.Zero, context = IntPtr.Zero;
+        try
+        {
+            int hr = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0, IntPtr.Zero, 0, 7,
+                out device, out uint feature, out context);
+            Assert.True(hr == 0 && device != IntPtr.Zero && context != IntPtr.Zero,
+                $"D3D11 WARP fixture unavailable: 0x{hr:X8}");
+            GpuBufferBenchmark.VerifyNativeAbiFixture(device, context, feature);
+        }
+        finally
+        {
+            if (context != IntPtr.Zero) Marshal.Release(context);
+            if (device != IntPtr.Zero) Marshal.Release(device);
+        }
+    }
 
     [Fact]
     public void TemperatureMustBeUnambiguousAndExact()
