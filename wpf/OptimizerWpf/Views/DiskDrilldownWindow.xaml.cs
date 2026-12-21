@@ -37,11 +37,13 @@ namespace OptimizerWpf.Views
             BackButton.Content = LanguageService.T("Drill_Back");
             OpenFolderItem.Header = LanguageService.T("Drill_Analyze");
             CopyPathItem.Header = LanguageService.T("Drill_CopyPath");
+            AnalyzeSelectedButton.Content = LanguageService.T("Drill_Analyze");
+            CopySelectedButton.Content = LanguageService.T("Drill_CopyPath");
             ListResults.ContextMenu.Opened += (_, _) =>
             {
                 var row = ListResults.SelectedItem as DiskSubfolderSize;
                 OpenFolderItem.IsEnabled = CanNavigate(row);
-                CopyPathItem.IsEnabled = row != null && !string.IsNullOrEmpty(row.FullPath);
+                CopyPathItem.IsEnabled = CanCopy(row);
             };
             Mode.SelectedIndex = 0;
             Loaded += async (_, _) => await RunScanAsync();
@@ -69,6 +71,7 @@ namespace OptimizerWpf.Views
             ListResults.ItemsSource = _visible;
             FilterPanel.IsEnabled = false;
             BackButton.IsEnabled = false;
+            RefreshSelectionActions();
             TxtScope.Text = string.Join(" · ", _roots);
             TxtStatus.Text = LanguageService.T("Drilldown_InProgress");
             DrawMap();
@@ -107,13 +110,35 @@ namespace OptimizerWpf.Views
             finally
             {
                 _scan = null;
-                if (!_closed) BackButton.IsEnabled = _history.Count > 0;
+                if (!_closed)
+                {
+                    BackButton.IsEnabled = _history.Count > 0;
+                    RefreshSelectionActions();
+                }
             }
         }
 
         private void FiltersChanged(object sender, RoutedEventArgs e) => RefreshResults();
         private void Map_SizeChanged(object sender, SizeChangedEventArgs e) => DrawMap();
-        private void MapSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateMapSelection();
+        private void MapSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateMapSelection();
+            RefreshSelectionActions();
+        }
+
+        private void RefreshSelectionActions()
+        {
+            if (AnalyzeSelectedButton == null || CopySelectedButton == null || ListResults == null) return;
+            var row = ListResults.SelectedItem as DiskSubfolderSize;
+            AnalyzeSelectedButton.IsEnabled = CanNavigate(row);
+            CopySelectedButton.IsEnabled = CanCopy(row);
+        }
+
+        internal static bool CanCopyVisiblePath(DiskSubfolderSize? row, IReadOnlyList<DiskSubfolderSize> visible, bool ready) =>
+            ready && row != null && visible.Any(item => ReferenceEquals(item, row)) && !string.IsNullOrWhiteSpace(row.FullPath);
+
+        private bool CanCopy(DiskSubfolderSize? row) =>
+            CanCopyVisiblePath(row, _visible, !_closed && _scan == null && _snapshot != null);
 
         private void OnMapThemeChanged()
         {
@@ -159,6 +184,7 @@ namespace OptimizerWpf.Views
             if (_snapshot.SkippedFolders > 0)
                 TxtStatus.Text += " " + string.Format(LanguageService.T("Disk_Skipped"), _snapshot.SkippedFolders);
             DrawMap();
+            RefreshSelectionActions();
         }
 
         // Slice-and-dice treemap: area is proportional to the displayed space on
@@ -280,14 +306,16 @@ namespace OptimizerWpf.Views
 
         private void CopyPath_Click(object sender, RoutedEventArgs e)
         {
-            if (ListResults.SelectedItem is not DiskSubfolderSize row || string.IsNullOrEmpty(row.FullPath)) return;
+            if (ListResults.SelectedItem is not DiskSubfolderSize row || !CanCopy(row)) return;
             try { Clipboard.SetText(row.FullPath); }
             catch (Exception ex) { TxtStatus.Text = UserError.Text(ex); }
         }
 
         private void Export_Click(object sender, RoutedEventArgs e)
         {
-            if (_snapshot == null || _closed) return;
+            if (_snapshot is not { } snapshot || _closed || _scan != null) return;
+            var roots = _roots.ToArray();
+            var excludedRoots = _excludedRoots.ToArray();
             try
             {
                 var dialog = new Microsoft.Win32.SaveFileDialog
@@ -295,7 +323,7 @@ namespace OptimizerWpf.Views
                     Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
                     FileName = "GearWin-disk-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
                 };
-                if (dialog.ShowDialog(this) != true) return;
+                if (dialog.ShowDialog(this) != true || _closed || _scan != null || !ReferenceEquals(_snapshot, snapshot)) return;
                 var parent = System.IO.Path.GetDirectoryName(dialog.FileName);
                 if (parent == null || !MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true))
                     throw new System.IO.IOException("Unsafe or unavailable export folder.");
@@ -303,7 +331,7 @@ namespace OptimizerWpf.Views
                 System.Text.Json.JsonSerializer.Serialize(output, new
                 {
                     scope = "Observed size on disk (logical-length fallback where allocation data is unavailable); skipped/unavailable paths and capped result lists are not a complete disk inventory",
-                    roots = _roots, excludedRoots = _excludedRoots, snapshot = _snapshot
+                    roots, excludedRoots, snapshot
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 TxtStatus.Text = LanguageService.T("Drill_Exported");
             }

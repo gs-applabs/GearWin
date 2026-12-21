@@ -441,7 +441,7 @@ namespace OptimizerWpf.Views
                 _gameScanFailed = false;
                 _allGames = scan.Games;
                 _incompleteProviders = scan.IncompleteProviders;
-                ApplyFilter();
+                ApplyFilter(scanResolved: true);
                 busy.EndKey(scan.Complete ? "Adv_Completed" : "Adv_OpNotConfirmed");
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -458,7 +458,7 @@ namespace OptimizerWpf.Views
                     _gameScanFailed = true;
                     _allGames = Array.Empty<GameEntry>();
                     _incompleteProviders = Array.Empty<string>();
-                    ApplyFilter();
+                    ApplyFilter(scanResolved: true);
                     TxtGamesSummary.Text = UserError.Text(ex);
                 }
             }
@@ -628,7 +628,7 @@ namespace OptimizerWpf.Views
             ApplyFilter();
         }
 
-        private void ApplyFilter()
+        private void ApplyFilter(bool scanResolved = false)
         {
             _inventoryLoad?.Cancel();
             var launcher = (CmbLauncher.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
@@ -655,14 +655,15 @@ namespace OptimizerWpf.Views
             BtnGameNext.IsEnabled = _libraryPage + 1 < pages;
             TxtGamePage.Text = $"{_libraryPage + 1} / {pages}";
             var size = GameLibraryService.SummarizeSize(filtered);
-            TxtGamesSummary.Text = _gameScanFailed ? LanguageService.T("Adv_OpNotConfirmed") :
+            TxtGamesSummary.Text = _gameScanInFlight && !scanResolved ? LanguageService.T("Games_Scanning") :
+                _gameScanFailed ? LanguageService.T("Adv_OpNotConfirmed") :
                 _gameInventorySnapshot == null ? LanguageService.T("Games_Scanning") :
                 _allGames.Count == 0 && _incompleteProviders.Count == 0
                 ? LanguageService.T("Games_NoGames")
                 : string.Format(LanguageService.T("Visual_GameEvidenceSummary"), filtered.Count, groups.Count,
                     (size.Overflow ? "≥ " : "") + QuickCleanService.FormatSize(size.ReportedBytes), size.UnknownCount,
                     filtered.Count(g => g.UpdatePending));
-            if (_incompleteProviders.Count != 0)
+            if ((!_gameScanInFlight || scanResolved) && _incompleteProviders.Count != 0)
                 TxtGamesSummary.Text += "\n" + string.Format(LanguageService.T("Visual_GameScanPartial"), string.Join(", ", _incompleteProviders));
             _coverLoad?.Cancel();
             if (IsLoaded && ListGames.IsVisible) LoadCoversAsync(_visibleGroups.Select(g => g.Selected).ToArray());

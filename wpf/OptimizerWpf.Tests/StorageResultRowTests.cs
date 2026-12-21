@@ -129,6 +129,19 @@ public class StorageResultRowTests
     }
 
     [Fact]
+    public void DiskCopyRequiresReadyCurrentVisiblePath()
+    {
+        var row = new OptimizerWpf.Services.DiskSubfolderSize("file", 1) { FullPath = @"C:\Data\file" };
+        var type = new OptimizerWpf.Services.DiskSubfolderSize(".txt", 1);
+        var visible = new[] { row, type };
+        Assert.True(DiskDrilldownWindow.CanCopyVisiblePath(row, visible, true));
+        Assert.False(DiskDrilldownWindow.CanCopyVisiblePath(row, visible, false));
+        Assert.False(DiskDrilldownWindow.CanCopyVisiblePath(row with { }, visible, true));
+        Assert.False(DiskDrilldownWindow.CanCopyVisiblePath(type, visible, true));
+        Assert.False(DiskDrilldownWindow.CanCopyVisiblePath(null, visible, true));
+    }
+
+    [Fact]
     public void DiskNavigationCannotEscapeCurrentRootsOrEnterExcludedSubtrees()
     {
         var roots = new[] { @"C:\Data" };

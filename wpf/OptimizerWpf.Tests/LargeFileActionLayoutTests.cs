@@ -8,6 +8,29 @@ namespace OptimizerWpf.Tests;
 public sealed class LargeFileActionLayoutTests
 {
     [Fact]
+    public void DrilldownActionsReuseExistingReadOnlyHandlersAndWrap()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !Directory.Exists(Path.Combine(root.FullName, "wpf", "OptimizerWpf", "Views"))) root = root.Parent;
+        Assert.NotNull(root);
+        var doc = XDocument.Load(Path.Combine(root!.FullName, "wpf", "OptimizerWpf", "Views", "DiskDrilldownWindow.xaml"));
+        XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace name = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement ByName(string value) => doc.Descendants().Single(e => (string?)e.Attribute(name + "Name") == value);
+        var panel = ByName("FilterPanel");
+        Assert.Equal(wpf + "WrapPanel", panel.Name);
+        foreach (var (id, handler) in new[] { ("ExportButton", "Export_Click"), ("AnalyzeSelectedButton", "OpenFolder_Click"), ("CopySelectedButton", "CopyPath_Click") })
+        {
+            var action = ByName(id);
+            Assert.Same(panel, action.Parent);
+            Assert.Equal(handler, (string?)action.Attribute("Click"));
+            Assert.Null(action.Attribute("Width"));
+            Assert.Null(action.Attribute("Height"));
+            Assert.NotNull(action.Attribute("AutomationProperties.AutomationId"));
+        }
+    }
+
+    [Fact]
     public void StorageActionsCanWrapAndHaveNoFixedWidthOrHeight()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
