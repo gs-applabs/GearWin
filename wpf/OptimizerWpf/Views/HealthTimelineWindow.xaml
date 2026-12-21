@@ -22,7 +22,8 @@
                 <TextBlock Text="{tr:Tr Timeline_ArchiveRetention}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="0,0,6,6"/>
                 <ComboBox x:Name="CmbArchiveDays" Width="62" MinHeight="30" Margin="0,0,8,6" AutomationProperties.Name="{tr:Tr Timeline_ArchiveRetention}"/>
                 <Button x:Name="BtnSaveArchive" Content="{tr:Tr Timeline_ArchiveSave}" Click="SaveArchive_Click" Style="{StaticResource FlatButtonStyle}" Padding="10,4" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.AutomationId="timeline.archive.save"/>
-                <Button x:Name="BtnExportReplay" Content="{tr:Tr Drill_Export}" Click="ExportReplay_Click" Style="{StaticResource FlatButtonStyle}" Padding="10,4" Margin="0,0,0,6" IsEnabled="False" AutomationProperties.AutomationId="timeline.replay.export"/>
+                <Button x:Name="BtnExportReplay" Content="{tr:Tr Drill_Export}" Click="ExportReplay_Click" Style="{StaticResource FlatButtonStyle}" Padding="10,4" Margin="0,0,8,6" IsEnabled="False" AutomationProperties.AutomationId="timeline.replay.export"/>
+                <Button x:Name="BtnClearArchive" Content="{tr:Tr Timeline_ArchiveClear}" Click="ClearArchive_Click" Style="{StaticResource FlatButtonStyle}" Padding="10,4" Margin="0,0,0,6" IsEnabled="False" AutomationProperties.AutomationId="timeline.archive.clear"/>
             </WrapPanel>
             <TextBlock x:Name="TxtArchiveStatus" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
             <DockPanel Margin="0,2,0,6" LastChildFill="True">

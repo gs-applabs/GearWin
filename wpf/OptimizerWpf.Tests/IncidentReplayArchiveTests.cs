@@ -72,6 +72,39 @@ public sealed class IncidentReplayArchiveTests : IDisposable
     }
 
     [Fact]
+    public void LiveRingCannotResurrectExpiredRowsAfterRetentionExtension()
+    {
+        var id = Guid.NewGuid();
+        var old = Sample(T, IncidentMetric.Cpu, 50);
+        IncidentReplayArchive.SaveUnderLease(Store, id, old, 1, T);
+        var later = T.AddDays(2);
+        var live = new IncidentObservationHistory.Snapshot(
+            old.Metrics.Concat(Sample(later, IncidentMetric.Gpu, 60).Metrics).ToArray(), old.ProcessBatches);
+        var result = IncidentReplayArchive.SaveUnderLease(Store, id, live, 30, later);
+        Assert.Equal(later.AddDays(-1), result.EarliestAllowedUtc);
+        Assert.Equal(IncidentMetric.Gpu, Assert.Single(Assert.Single(result.Sessions).Metrics).Metric);
+        var again = IncidentReplayArchive.SaveUnderLease(Store, id, live, 30, later.AddDays(1));
+        Assert.Equal(IncidentMetric.Gpu, Assert.Single(Assert.Single(again.Sessions).Metrics).Metric);
+    }
+
+    [Fact]
+    public void ClearingArchivePreventsResavingEarlierLiveObservations()
+    {
+        var id = Guid.NewGuid();
+        var old = Sample(T, IncidentMetric.Cpu, 50);
+        IncidentReplayArchive.SaveUnderLease(Store, id, old, 7, T);
+        var cutoff = T.AddMinutes(2);
+        var cleared = IncidentReplayArchive.ClearUnderLease(Store, cutoff);
+        Assert.Empty(cleared.Sessions);
+        Assert.Equal(cutoff, cleared.EarliestAllowedUtc);
+        var next = IncidentReplayArchive.SaveUnderLease(Store, id, old, 30, cutoff.AddMinutes(1));
+        Assert.Empty(next.Sessions);
+        Assert.Equal(cutoff, next.EarliestAllowedUtc);
+        var fresh = IncidentReplayArchive.SaveUnderLease(Store, id, Sample(cutoff.AddMinutes(2), IncidentMetric.Ram, 70), 30, cutoff.AddMinutes(2));
+        Assert.Equal(70, Assert.Single(Assert.Single(fresh.Sessions).Metrics).Percent);
+    }
+
+    [Fact]
     public void AmbiguousArchivedSessionIsNotPresentedAsEvidence()
     {
         IncidentReplayArchive.SaveUnderLease(Store, Guid.NewGuid(), Sample(T.AddSeconds(-1), IncidentMetric.Cpu, 50), 7, T);
@@ -86,6 +119,8 @@ public sealed class IncidentReplayArchiveTests : IDisposable
         Assert.False(File.Exists(Store));
         File.WriteAllText(Store, "{broken");
         Assert.ThrowsAny<Exception>(() => IncidentReplayArchive.SaveUnderLease(Store, Guid.NewGuid(), Empty, 7, T));
+        Assert.Equal("{broken", File.ReadAllText(Store));
+        Assert.ThrowsAny<Exception>(() => IncidentReplayArchive.ClearUnderLease(Store, T));
         Assert.Equal("{broken", File.ReadAllText(Store));
     }
 }

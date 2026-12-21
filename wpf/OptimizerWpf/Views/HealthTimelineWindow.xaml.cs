@@ -53,12 +53,12 @@ namespace OptimizerWpf.Views
 
         private async void SaveArchive_Click(object sender, RoutedEventArgs e)
         {
-            if (_archiveSaving || !_archiveLoaded || !_archiveAvailable || CmbArchiveDays.SelectedItem is not int days) return;
+            if (_archiveSaving || _exportingReplay || !_archiveLoaded || !_archiveAvailable || CmbArchiveDays.SelectedItem is not int days) return;
             if (ThemedMessageBox.Show(LanguageService.T("Timeline_ArchiveConsent"), LanguageService.T("Timeline_ArchiveSave"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             var token = _lifetime.Token;
             _archiveSaving = true;
-            BtnSaveArchive.IsEnabled = CmbArchiveDays.IsEnabled = false;
+            BtnSaveArchive.IsEnabled = BtnClearArchive.IsEnabled = BtnExportReplay.IsEnabled = CmbArchiveDays.IsEnabled = false;
             using var activity = StatusService.BeginKeyScope("Timeline_ArchiveSave");
             try
             {
@@ -78,6 +78,40 @@ namespace OptimizerWpf.Views
                 _archiveSaving = false;
                 if (!token.IsCancellationRequested)
                 {
+                    CmbArchiveDays.IsEnabled = true;
+                    Render();
+                }
+            }
+        }
+
+        private async void ClearArchive_Click(object sender, RoutedEventArgs e)
+        {
+            if (_archiveSaving || _exportingReplay || !_archiveLoaded || !_archiveAvailable) return;
+            if (ThemedMessageBox.Show(LanguageService.T("Timeline_ArchiveClearConsent"), LanguageService.T("Timeline_ArchiveClear"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            var token = _lifetime.Token;
+            if (token.IsCancellationRequested || _archiveSaving || _exportingReplay) return;
+            _archiveSaving = true;
+            BtnSaveArchive.IsEnabled = BtnClearArchive.IsEnabled = BtnExportReplay.IsEnabled = CmbArchiveDays.IsEnabled = false;
+            using var activity = StatusService.BeginKeyScope("Timeline_ArchiveClear");
+            try
+            {
+                _archive = await System.Threading.Tasks.Task.Run(() => IncidentReplayArchive.Clear(token), token);
+                activity.EndKey("Adv_Completed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { activity.EndKey("Err_Cancelled"); }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                if (!token.IsCancellationRequested)
+                    ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _archiveSaving = false;
+                if (!token.IsCancellationRequested)
+                {
+                    CmbArchiveDays.SelectedItem = _archive?.RetentionDays ?? 7;
                     CmbArchiveDays.IsEnabled = true;
                     Render();
                 }
@@ -134,7 +168,7 @@ namespace OptimizerWpf.Views
                 TxtArchiveStatus.Text = _archiveAvailable
                     ? string.Format(LanguageService.T("Timeline_ArchiveStatus"), _archive?.Sessions.Length ?? 0, _archive?.RetentionDays ?? 7)
                     : LanguageService.T("Timeline_ArchiveUnavailable");
-                BtnSaveArchive.IsEnabled = _archiveAvailable && !_archiveSaving;
+                BtnSaveArchive.IsEnabled = BtnClearArchive.IsEnabled = _archiveAvailable && !_archiveSaving && !_exportingReplay;
             }
             var days = DayRows(FilterEntries(_snapshot.Entries, ChkProblems.IsChecked == true, TxtFilter.Text));
             _renderingDays = true;
@@ -160,14 +194,14 @@ namespace OptimizerWpf.Views
             var archive = _archive == null ? null : IncidentReplayArchive.Retain(_archive, DateTimeOffset.UtcNow, _archive.RetentionDays);
             ListTimeline.ItemsSource = rows.Select(e => Row(e, history, archive)).ToList();
             _visibleReport = IncidentDiagnosticReport.Create(_snapshot, rows, history, archive, DateTimeOffset.UtcNow);
-            BtnExportReplay.IsEnabled = !_exportingReplay && _visibleReport.Problems.Count > 0;
+            BtnExportReplay.IsEnabled = !_exportingReplay && !_archiveSaving && _visibleReport.Problems.Count > 0;
         }
 
         private async void ExportReplay_Click(object sender, RoutedEventArgs e)
         {
-            if (_exportingReplay || _visibleReport is not { Problems.Count: > 0 } report) return;
+            if (_exportingReplay || _archiveSaving || _visibleReport is not { Problems.Count: > 0 } report) return;
             _exportingReplay = true;
-            BtnExportReplay.IsEnabled = false;
+            BtnExportReplay.IsEnabled = BtnSaveArchive.IsEnabled = BtnClearArchive.IsEnabled = false;
             var token = _lifetime.Token;
             try
             {
@@ -200,7 +234,7 @@ namespace OptimizerWpf.Views
             finally
             {
                 _exportingReplay = false;
-                if (!token.IsCancellationRequested) BtnExportReplay.IsEnabled = _visibleReport?.Problems.Count > 0;
+                if (!token.IsCancellationRequested) Render();
             }
         }
 
