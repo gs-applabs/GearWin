@@ -32,7 +32,7 @@
                 <TextBox x:Name="FilterText" Width="220" Margin="0,0,8,6" TextChanged="FiltersChanged"/>
                 <Button views:HeaderGlyphIcon.ActionKind="Download" x:Name="ExportButton" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="34" Margin="0,0,8,6" Click="Export_Click" AutomationProperties.AutomationId="DiskExportSnapshot"/>
                 <Button views:HeaderGlyphIcon.ActionKind="Search" x:Name="AnalyzeSelectedButton" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="34" Margin="0,0,8,6" Click="OpenFolder_Click" IsEnabled="False" AutomationProperties.AutomationId="DiskAnalyzeSelected"/>
-                <Button views:HeaderGlyphIcon.ActionKind="Copy" x:Name="CopySelectedButton" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="34" Margin="0,0,0,6" Click="CopyPath_Click" IsEnabled="False" AutomationProperties.AutomationId="DiskCopySelected"/>
+                <Button views:HeaderGlyphIcon.ActionKind="Document" x:Name="CopySelectedButton" Style="{StaticResource FlatButtonStyle}" Padding="12,6" MinHeight="34" Margin="0,0,0,6" Click="CopyPath_Click" IsEnabled="False" AutomationProperties.AutomationId="DiskCopySelected"/>
             </WrapPanel>
             <TextBlock Text="{tr:Tr Visual_StorageScope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AppCornerRadius}" Padding="4">
