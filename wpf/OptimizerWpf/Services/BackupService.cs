@@ -38,7 +38,7 @@ namespace OptimizerWpf.Services
             return prefix + guid.ToString("D") + "}";
         }
 
-        private static string ReadVolumeGuid(string drive)
+        internal static string ReadVolumeGuid(string drive)
         {
             var volume = new StringBuilder(128);
             if (!GetVolumeNameForVolumeMountPoint(drive + "\\", volume, (uint)volume.Capacity))

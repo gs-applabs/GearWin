@@ -29,7 +29,11 @@ namespace OptimizerWpf.Services
         public bool? DelayedAutoStart { get; init; }
         public bool CanChangeStartMode { get; init; }
     }
-    public record BenchmarkResult(double WriteMbps, double ReadMbps, string? Error);
+    public record BenchmarkResult(double WriteMbps, double ReadMbps, string? Error)
+    {
+        internal string? VolumeIdentity { get; init; }
+        internal DateTimeOffset CapturedAtUtc { get; init; }
+    }
     internal enum BenchmarkPhase { Write, Flush, Read }
     internal sealed record BenchmarkProgress(BenchmarkPhase Phase, long Bytes, long Total)
     {
@@ -791,6 +795,7 @@ namespace OptimizerWpf.Services
                 if (!MaintenancePaths.IsOrdinaryLocalPath(root, allowRemovable: true))
                     throw new IOException("Benchmark requires a ready ordinary local drive.");
                 var drive = new DriveInfo(root);
+                string? identity = TryBenchmarkIdentity(root);
                 if (drive.AvailableFreeSpace < 1024L * 1024 * 1024) return new BenchmarkResult(0, 0, LanguageService.T("SysSvc_InsufficientSpace"));
 
                 const int size = 256 * 1024 * 1024;
@@ -834,7 +839,12 @@ namespace OptimizerWpf.Services
                 sw.Stop();
                 if (readTotal != size) throw new IOException("Incomplete benchmark readback.");
                 var readMbps = readTotal / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
-                return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null);
+                var finalIdentity = TryBenchmarkIdentity(root);
+                return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null)
+                {
+                    VolumeIdentity = identity != null && identity == finalIdentity ? identity : null,
+                    CapturedAtUtc = DateTimeOffset.UtcNow
+                };
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
@@ -842,6 +852,13 @@ namespace OptimizerWpf.Services
                 return new BenchmarkResult(0, 0, ex.Message);
             }
         }, ct), ct: ct);
+
+        private static string? TryBenchmarkIdentity(string root)
+        {
+            try { return BackupService.ReadVolumeGuid(root.TrimEnd('\\')); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            { return null; }
+        }
 
         // ===== κοινά PowerShell helpers =====
 

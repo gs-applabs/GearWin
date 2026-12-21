@@ -371,6 +371,7 @@ namespace OptimizerWpf.Views
         }
 
         private System.Threading.CancellationTokenSource? _benchmarkWork;
+        private BenchmarkResult? _previousBenchmark;
 
         private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
         {
@@ -412,7 +413,16 @@ namespace OptimizerWpf.Views
                 TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
                 TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
                 BarBenchmark.Value = 100;
-                TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed");
+                var previous = _previousBenchmark;
+                var delta = BenchmarkComparison.Compare(previous, result);
+                if (BenchmarkComparison.IsComparable(result)) _previousBenchmark = result;
+                TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed") + "\n" +
+                    (delta != null && previous != null
+                        ? string.Format(LanguageService.T("Benchmark_PreviousComparison"),
+                            previous.CapturedAtUtc.ToLocalTime().ToString("g"),
+                            previous.WriteMbps, result.WriteMbps, delta.WritePercent,
+                            previous.ReadMbps, result.ReadMbps, delta.ReadPercent)
+                        : LanguageService.T("Benchmark_NoComparison"));
                 busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
             catch (OperationCanceledException)

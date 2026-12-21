@@ -47,6 +47,42 @@ public class BenchmarkSafetyTests
             SystemService.RunBenchmarkAsync("invalid drive", null, cts.Token));
     }
 
+    private static BenchmarkResult Measurement(double write, double read, string? volume, int minute = 0, string? error = null) =>
+        new(write, read, error) { VolumeIdentity = volume, CapturedAtUtc = new DateTimeOffset(2026, 12, 21, 12, minute, 0, TimeSpan.Zero) };
+
+    [Fact]
+    public void BenchmarkComparisonUsesOnlyEarlierSameVolumeMeasurements()
+    {
+        var before = Measurement(100, 200, "volume-a");
+        var after = Measurement(125, 100, "volume-A", 1);
+        var delta = BenchmarkComparison.Compare(before, after);
+        Assert.NotNull(delta);
+        Assert.Equal(25, delta!.WritePercent);
+        Assert.Equal(-50, delta.ReadPercent);
+        Assert.Null(BenchmarkComparison.Compare(before, after with { VolumeIdentity = "volume-b" }));
+        Assert.Null(BenchmarkComparison.Compare(after, before));
+        Assert.Null(BenchmarkComparison.Compare(null, after));
+    }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(-1, 100)]
+    [InlineData(100, 0)]
+    [InlineData(double.NaN, 100)]
+    [InlineData(100, double.PositiveInfinity)]
+    public void InvalidBenchmarkMeasurementsCannotBeCompared(double write, double read)
+    {
+        Assert.Null(BenchmarkComparison.Compare(Measurement(write, read, "volume-a"), Measurement(100, 100, "volume-a", 1)));
+    }
+
+    [Fact]
+    public void MissingIdentityOrProviderErrorCannotCreateComparison()
+    {
+        var prior = Measurement(100, 100, "volume-a");
+        Assert.Null(BenchmarkComparison.Compare(prior, Measurement(100, 100, null, 1)));
+        Assert.Null(BenchmarkComparison.Compare(prior, Measurement(100, 100, "volume-a", 1, "failed")));
+    }
+
     [Fact]
     public void ExistingFileIsNeverTruncatedOrDeleted()
     {
