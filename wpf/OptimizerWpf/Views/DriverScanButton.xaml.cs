@@ -94,18 +94,21 @@ namespace OptimizerWpf.Views
         {
             var hc = SystemParameters.HighContrast;
             bool fluent = _design == UpdateDeckDesign.Fluent;
-            Face.Fill = hc ? SystemColors.WindowBrush : fluent ? (TryFindResource("CardBackgroundBrush") as Brush ?? _faceFill) : _faceFill;
-            Face.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? (Brush)FindResource("AccentBrush") : _faceStroke;
-            Track.Stroke = hc ? SystemColors.WindowTextBrush : _trackStroke;
-            RingSegment.Stroke = hc ? SystemColors.HighlightBrush : _ringStroke;
+            var card = TryFindResource("CardBgBrush") as Brush;
+            var text = TryFindResource("CardTitleTextBrush") as Brush ?? Brushes.White;
+            var accent = TryFindResource("AccentBrush") as Brush ?? _faceStroke;
+            Face.Fill = hc ? SystemColors.WindowBrush : fluent ? card ?? _faceFill : _faceFill;
+            Face.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? accent : _faceStroke;
+            Track.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? (TryFindResource("CardBorderBrush") as Brush ?? _trackStroke) : _trackStroke;
+            RingSegment.Stroke = hc ? SystemColors.HighlightBrush : fluent ? accent : _ringStroke;
             IconWell.Fill = hc ? SystemColors.WindowBrush : _wellFill;
             IconWell.Stroke = hc ? SystemColors.WindowTextBrush : _wellStroke;
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
-            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : fluent && TryFindResource("CardBackgroundBrush") is Brush ? (Brush)FindResource("TextBrush") : Brushes.White;
+            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : fluent && card != null ? text : Brushes.White;
             OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
             Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 4 : 3;
             Sheen.Visibility = hc || fluent ? Visibility.Collapsed : Visibility.Visible;
-            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : fluent && TryFindResource("CardBackgroundBrush") is Brush ? (Brush)FindResource("TextBrush") : null);
+            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : fluent && card != null ? text : null);
         }
 
         public void SetScanning(bool scanning, bool rescan = false)

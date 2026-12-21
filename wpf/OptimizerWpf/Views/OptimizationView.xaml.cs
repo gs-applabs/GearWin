@@ -626,7 +626,8 @@ namespace OptimizerWpf.Views
             TxtDeckDrivers.ToolTip = UpdatesHubService.DriverLastSuccess?.ToString("g");
             TxtDeckSdio.Text = s_sdioPath != null ? LanguageService.T("Suite_InstalledNoVer") :
                 s_sdioDiscoveryComplete ? LanguageService.T("Suite_NotInstalled") : "—";
-            TxtDeckSdio.ToolTip = LanguageService.T("Opt_SdioNotInstalled");
+            TxtDeckSdio.ToolTip = SdioState.Status ?? (s_sdioPath != null ? s_sdioPath : s_sdioDiscoveryComplete
+                ? LanguageService.T("Opt_SdioNotInstalled") : LanguageService.T("Opt_Unknown"));
         }
 
         private void ApplyGearUi()
