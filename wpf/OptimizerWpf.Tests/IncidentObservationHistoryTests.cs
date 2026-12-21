@@ -66,6 +66,37 @@ public sealed class IncidentObservationHistoryTests
     }
 
     [Fact]
+    public void EarlierRangeUsesDistinctKnownSamplesOutsideIncidentWindow()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddMinutes(-4), IncidentMetric.Cpu, 10);
+        state.Record(T0.AddMinutes(-3), IncidentMetric.Cpu, 20);
+        state.Record(T0.AddMinutes(-3), IncidentMetric.Cpu, 20);
+        state.Record(T0.AddMinutes(-2), IncidentMetric.Cpu, 30);
+        state.Record(T0.AddSeconds(-80), IncidentMetric.Cpu, null);
+        state.Record(T0.AddMinutes(-6), IncidentMetric.Cpu, 99);
+        state.Record(T0.AddSeconds(-30), IncidentMetric.Cpu, 100);
+        state.Record(T0.AddSeconds(1), IncidentMetric.Cpu, 99);
+        var baseline = Assert.Single(state.Capture().Before(T0).Baselines);
+        Assert.Equal(3, baseline.Count);
+        Assert.Equal(10, baseline.Minimum);
+        Assert.Equal(30, baseline.Maximum);
+        Assert.Equal(20d, baseline.Mean);
+    }
+
+    [Fact]
+    public void RangeDoesNotMixDriveScopesOrAmbiguousSamples()
+    {
+        var state = new IncidentObservationHistory.State();
+        state.Record(T0.AddMinutes(-4), IncidentMetric.DiskCapacity, 20, "C:");
+        state.Record(T0.AddMinutes(-3), IncidentMetric.DiskCapacity, 30, "C:");
+        state.Record(T0.AddMinutes(-2), IncidentMetric.DiskCapacity, 60, "D:");
+        state.Record(T0.AddMinutes(-2), IncidentMetric.DiskCapacity, 70, "D:");
+        state.Record(T0.AddSeconds(-2), IncidentMetric.DiskCapacity, 80, "D:");
+        Assert.Empty(state.Capture().Before(T0).Baselines);
+    }
+
+    [Fact]
     public void MissingReplayIsExplicitInsteadOfInventingMeasurements()
     {
         var evidence = new IncidentObservationHistory.State().Capture().Before(T0);

@@ -11,7 +11,11 @@ internal enum IncidentMetric { Cpu, Gpu, Ram, DiskCapacity }
 internal sealed record MetricObservation(DateTimeOffset At, IncidentMetric Metric, int? Percent, string? Scope);
 internal sealed record ProcessObservation(int Pid, string Name, double WorkingSetMb);
 internal sealed record ProcessObservationBatch(DateTimeOffset At, IReadOnlyList<ProcessObservation> Processes);
-internal sealed record IncidentEvidence(IReadOnlyList<MetricObservation> Metrics, ProcessObservationBatch? Processes);
+internal sealed record MetricBaseline(IncidentMetric Metric, string? Scope, int Count, int Minimum, int Maximum, double Mean);
+internal sealed record IncidentEvidence(IReadOnlyList<MetricObservation> Metrics, ProcessObservationBatch? Processes)
+{
+    internal IReadOnlyList<MetricBaseline> Baselines { get; init; } = Array.Empty<MetricBaseline>();
+}
 
 internal static class IncidentObservationHistory
 {
@@ -19,6 +23,7 @@ internal static class IncidentObservationHistory
     internal const int ProcessCapacity = 20;
     internal const int TopProcesses = 5;
     internal static readonly TimeSpan ReplayWindow = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan BaselineWindow = TimeSpan.FromMinutes(5);
     private static readonly State Shared = new();
 
     internal static void Record(IncidentMetric metric, int? percent, string? scope = null) =>
@@ -37,7 +42,20 @@ internal static class IncidentObservationHistory
             var metrics = Metrics.Where(m => InWindow(m.At)).GroupBy(m => m.Metric)
                 .Select(g => g.OrderByDescending(m => m.At).First()).OrderBy(m => m.Metric).ToArray();
             var processes = ProcessBatches.Where(p => InWindow(p.At)).OrderByDescending(p => p.At).FirstOrDefault();
-            return new(metrics, processes);
+            // Earlier retained observations are descriptive, not a normative
+            // baseline. Never mix disk scopes, future data or unknown values.
+            var baselines = new List<MetricBaseline>();
+            foreach (var metric in metrics.Where(m => m.Percent.HasValue))
+            {
+                var samples = Metrics.Where(m => m.Metric == metric.Metric &&
+                        string.Equals(m.Scope, metric.Scope, StringComparison.OrdinalIgnoreCase) &&
+                        m.At < eventAt && eventAt - m.At > ReplayWindow && eventAt - m.At <= BaselineWindow)
+                    .GroupBy(m => m.At).Select(g => g.Select(m => m.Percent).Distinct().ToArray())
+                    .Where(values => values.Length == 1 && values[0].HasValue).Select(values => values[0]!.Value).ToArray();
+                if (samples.Length >= 3)
+                    baselines.Add(new(metric.Metric, metric.Scope, samples.Length, samples.Min(), samples.Max(), samples.Average()));
+            }
+            return new(metrics, processes) { Baselines = baselines.ToArray() };
         }
     }
 

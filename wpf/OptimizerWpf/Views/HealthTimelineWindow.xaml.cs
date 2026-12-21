@@ -129,6 +129,11 @@ namespace OptimizerWpf.Views
                     _ => LanguageService.T("Timeline_ReplayDisk") + " " + metric.Scope
                 };
                 lines.Add($"{label}: {(metric.Percent.HasValue ? metric.Percent + "%" : "—")} · {metric.At.LocalDateTime:T}");
+                var baseline = evidence.Baselines.FirstOrDefault(b => b.Metric == metric.Metric &&
+                    string.Equals(b.Scope, metric.Scope, StringComparison.OrdinalIgnoreCase));
+                if (baseline != null)
+                    lines.Add(string.Format(LanguageService.T("Timeline_ObservedBaseline"), baseline.Count,
+                        baseline.Minimum, baseline.Maximum, baseline.Mean, metric.Percent!.Value - baseline.Mean));
             }
             if (evidence.Processes is { } batch)
             {

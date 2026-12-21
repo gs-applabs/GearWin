@@ -664,7 +664,7 @@ namespace OptimizerWpf.Views
         // γρανάζι (σε πρόοδο)· κατά την ενημέρωση μόνο η «Ενημέρωση» (σε πρόοδο, ανενεργή). Καθαρή συνάρτηση, δοκιμάζεται σε κάθε κατάσταση.
         internal readonly record struct ActionButtonState(bool ScanVisible, bool ScanEnabled, bool UpdateVisible, bool UpdateEnabled);
 
-        // 6.9.8: μετά το τέλος μιας ενημέρωσης (rescan=true) εμφανίζεται το γρανάζι ως «Επανασάρωση» όσο ο χρήστης μένει στην καρτέλα· αλλαγή καρτέλας => επιστρέφει η κανονική κατάσταση
+        // A post-mutation recheck survives navigation and clears only after a fully confirmed combined scan.
         internal static ActionButtonState DecideActionButtons(int resultCount, bool scanning, bool installing, bool rescan = false)
         {
             if (scanning) return new(true, false, false, false);
@@ -674,6 +674,15 @@ namespace OptimizerWpf.Views
         }
 
         private static bool s_rescanPending;
+
+        // Once a mutation pathway is invoked its outcome can become uncertain
+        // even if the provider throws. Never retain earlier driver counts.
+        private static void BeginUnconfirmedDriverMutation()
+        {
+            s_rescanPending = true;
+            s_deckOutcome = UpdateDeckOutcome.Partial;
+            UpdatesHubService.ReportDriverScan(null);
+        }
         private object? _gearTip;
 
         private void OnDriverScanChanged() { if (Dispatcher.CheckAccess()) ApplyDriverScanUi(); else Dispatcher.BeginInvoke(new Action(ApplyDriverScanUi)); }
@@ -1818,6 +1827,7 @@ namespace OptimizerWpf.Views
                 string? problem;
                 try
                 {
+                    BeginUnconfirmedDriverMutation();
                     installed = await DriverService.InstallAndWaitAsync(row.WuUpdate.RowId);
                     problem = installed ? null : DriverService.LastInstallProblem;
                 }
@@ -1865,7 +1875,15 @@ namespace OptimizerWpf.Views
             }
 
             using var activity = StatusService.BeginPartsScope(StatusService.Part.Key("Opt_DownloadVerifyInstallPrefix"), StatusService.Part.Literal(candidate.Title), StatusService.Part.Literal("..."));
-            var ok = await DriverService.InstallCatalogDriverAsync(candidate);
+            BeginUnconfirmedDriverMutation();
+            bool ok;
+            try { ok = await DriverService.InstallCatalogDriverAsync(candidate); }
+            catch (Exception ex)
+            {
+                activity.EndParts(UserError.StatusParts(ex));
+                ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Opt_FailureTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
             DriverHistoryService.Record(candidate.Title, "Microsoft Update Catalog", ok ? "accepted; active version not necessarily verified" : "failed");
             activity.EndParts(new[] { StatusService.Part.Literal(candidate.Title + ": "), StatusService.Part.Key(!ok ? "Opt_DriverInstallFailedMsg" : DriverService.LastInstallVersionConfirmed ? "Drv_ReadbackOk" : "Drv_ReadbackPending") });
 
@@ -1960,7 +1978,11 @@ namespace OptimizerWpf.Views
 
             var result = DriverService.DriverRestoreResult.NotRun;
             try { result = await DriverService.RestoreReviewedAsync(review); }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name); }
+            catch (Exception ex)
+            {
+                BeginUnconfirmedDriverMutation();
+                System.Diagnostics.Trace.TraceWarning("Driver restore: " + ex.GetType().Name);
+            }
             finally
             {
                 if (result.Rejected) activity.EndKey("Drv_BackupRejected");
