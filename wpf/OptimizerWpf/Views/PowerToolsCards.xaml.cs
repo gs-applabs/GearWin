@@ -413,7 +413,11 @@ namespace OptimizerWpf.Views
                 TxtBenchWrite.Text = $"{result.WriteMbps} MiB/s";
                 TxtBenchRead.Text = $"{result.ReadMbps} MiB/s";
                 BarBenchmark.Value = 100;
-                var previous = _previousBenchmark;
+                var history = await System.Threading.Tasks.Task.Run(() =>
+                    BenchmarkHistoryService.Record(result, work.Token), work.Token);
+                var previous = history.Previous;
+                if (!history.Saved && BenchmarkComparison.Compare(_previousBenchmark, result) != null)
+                    previous = _previousBenchmark;
                 var delta = BenchmarkComparison.Compare(previous, result);
                 if (BenchmarkComparison.IsComparable(result)) _previousBenchmark = result;
                 TxtBenchmarkPhase.Text = LanguageService.T("Sys_Completed") + "\n" +
@@ -422,7 +426,8 @@ namespace OptimizerWpf.Views
                             previous.CapturedAtUtc.ToLocalTime().ToString("g"),
                             previous.WriteMbps, result.WriteMbps, delta.WritePercent,
                             previous.ReadMbps, result.ReadMbps, delta.ReadPercent)
-                        : LanguageService.T("Benchmark_NoComparison"));
+                        : LanguageService.T("Benchmark_NoHistoryComparison")) + "\n" +
+                    LanguageService.T(history.Saved ? "Benchmark_HistorySaved" : "Benchmark_HistoryUnavailable");
                 busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
             catch (OperationCanceledException)

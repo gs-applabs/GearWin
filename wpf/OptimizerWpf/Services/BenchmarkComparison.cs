@@ -2,7 +2,7 @@ using System;
 
 namespace OptimizerWpf.Services;
 
-// Session-local comparison of the existing fixed 256 MiB workload.
+// Comparison of completed observations of the existing fixed 256 MiB workload.
 // The same volume GUID is necessary, not proof of identical cache/load state.
 internal static class BenchmarkComparison
 {
