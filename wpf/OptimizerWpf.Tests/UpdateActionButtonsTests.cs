@@ -61,6 +61,26 @@ namespace OptimizerWpf.Tests
             }
         }
 
+        [Theory]
+        [InlineData("Gaming Hub", "Orbit")]
+        [InlineData("Windows Classic", "Command")]
+        [InlineData("Windows 11 Settings", "Fluent")]
+        public void UpdateDeckFollowsSkinAndNarrowWidth(string name, string expectedName)
+        {
+            var expected = Enum.Parse<UpdateDeckDesign>(expectedName);
+            Assert.Equal(expected, SkinCatalog.UpdateDeck(name));
+            Assert.True(OptimizationView.UpdateDeckMetrics(expected, 400, false).Stacked);
+            Assert.InRange(OptimizationView.UpdateDeckMetrics(expected, 900, false).Dial, 148, 218);
+        }
+
+        [Fact]
+        public void OrbitReleasesListSpaceAfterResults()
+        {
+            Assert.True(OptimizationView.UpdateDeckMetrics(UpdateDeckDesign.Orbit, 900, true).Dial <
+                        OptimizationView.UpdateDeckMetrics(UpdateDeckDesign.Orbit, 900, false).Dial);
+            Assert.Equal(4, OptimizationView.UpdateDeckMetrics(UpdateDeckDesign.Fluent, 900, false).Columns);
+        }
+
         // DriverScanButton / AppUpdateScanButton verbergen FrameworkElement.IsEnabled με τη δική τους ιδιότητα (new bool IsEnabled)
         private static bool Enabled(FrameworkElement e) => (bool)e.GetType().GetProperty("IsEnabled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!.GetValue(e)!;
 

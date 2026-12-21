@@ -121,6 +121,21 @@ namespace OptimizerWpf.Views
         public OptimizationView()
         {
             InitializeComponent();
+            UpdateCommandDeck.SizeChanged += (_, _) => ApplyUpdateDeckLayout();
+            Loaded += (_, _) =>
+            {
+                ThemeManager.Changed -= OnUpdateDeckChanged;
+                ThemeManager.Changed += OnUpdateDeckChanged;
+                UpdatesHubService.Changed -= OnUpdateDeckChanged;
+                UpdatesHubService.Changed += OnUpdateDeckChanged;
+                ApplyUpdateDeckLayout();
+                RefreshUpdateDeckEvidence();
+            };
+            Unloaded += (_, _) =>
+            {
+                ThemeManager.Changed -= OnUpdateDeckChanged;
+                UpdatesHubService.Changed -= OnUpdateDeckChanged;
+            };
             // 6.9.1: ενιαία λίστα (εφαρμογές + Windows + οδηγοί) με φίλτρα· ανακατασκευάζεται όταν αλλάζει οποιαδήποτε από τις τρεις πηγές
             ListWingetUpdates.ItemsSource = _unified;
             // 6.9.6: οι static συλλογές αλλάζουν από όποιο νήμα· κάθε View ξαναχτίζει τη λίστα του στο ΔΙΚΟ ΤΟΥ dispatcher (παλιά View άλλου νήματος δεν σκάνε)
@@ -559,6 +574,61 @@ namespace OptimizerWpf.Views
         }
 
         // 6.9.3: το κουμπί με το γρανάζι δείχνει «σάρωση σε εξέλιξη» για κάθε σάρωση (εφαρμογές/Windows ή οδηγοί)
+        private void OnUpdateDeckChanged()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                if (!Dispatcher.HasShutdownStarted) Dispatcher.BeginInvoke(new Action(OnUpdateDeckChanged));
+                return;
+            }
+            if (!IsLoaded) return;
+            ApplyUpdateDeckLayout();
+            RefreshUpdateDeckEvidence();
+        }
+
+        internal static (double Dial, bool Stacked, int Columns) UpdateDeckMetrics(UpdateDeckDesign design, double width, bool results)
+        {
+            bool narrow = !double.IsFinite(width) || width < 520;
+            return design switch
+            {
+                UpdateDeckDesign.Orbit => (results ? 166 : 218, narrow, 2),
+                UpdateDeckDesign.Command => (148, narrow, 2),
+                _ => (172, true, width >= 600 ? 4 : 2)
+            };
+        }
+
+        private void ApplyUpdateDeckLayout()
+        {
+            var design = SkinCatalog.UpdateDeck(ThemeManager.CurrentPair.DisplayName);
+            var (dial, stacked, columns) = UpdateDeckMetrics(design, UpdateCommandDeck.ActualWidth,
+                !UpdateWorkBusy && (_updates.Count + _windowsUpdates.Count + _driverUpdates.Count > 0));
+            UpdateDialHost.Width = UpdateDialHost.Height = dial;
+            UpdateDialColumn.Width = stacked ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            UpdateInfoColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetRow(UpdateDeckInfo, stacked ? 1 : 0);
+            Grid.SetColumn(UpdateDeckInfo, stacked ? 0 : 1);
+            UpdateDeckInfo.Margin = stacked ? new Thickness(0, 6, 0, 0) : new Thickness(12, 4, 0, 4);
+            UpdateProviderCards.Columns = columns;
+            BtnScanDrivers.SetPresentation(design);
+            BtnScanWinget.SetPresentation(design);
+        }
+
+        private void RefreshUpdateDeckEvidence()
+        {
+            // Counts are observations, never a fabricated live percentage or phase.
+            string Count(int? value) => value.HasValue ? value.Value.ToString() : "—";
+            bool busy = UpdateWorkBusy;
+            TxtDeckWindows.Text = busy ? "—" : Count(UpdatesHubService.WindowsUpdatesAvailable);
+            TxtDeckApps.Text = busy ? "—" : Count(UpdatesHubService.AppUpdatesAvailable);
+            TxtDeckDrivers.Text = busy ? "—" : Count(UpdatesHubService.DriverUpdatesAvailable);
+            TxtDeckWindows.ToolTip = UpdatesHubService.WindowsLastSuccess?.ToString("g");
+            TxtDeckApps.ToolTip = UpdatesHubService.AppLastSuccess?.ToString("g");
+            TxtDeckDrivers.ToolTip = UpdatesHubService.DriverLastSuccess?.ToString("g");
+            TxtDeckSdio.Text = s_sdioPath != null ? LanguageService.T("Suite_InstalledNoVer") :
+                s_sdioDiscoveryComplete ? LanguageService.T("Suite_NotInstalled") : "—";
+            TxtDeckSdio.ToolTip = LanguageService.T("Opt_SdioNotInstalled");
+        }
+
         private void ApplyGearUi()
         {
             RefreshRetryButton();
@@ -576,6 +646,8 @@ namespace OptimizerWpf.Views
             BtnCheckMsStore.IsEnabled = !scanning && !AppScan.Busy && !SdioState.Busy;
             RefreshSdioUi();
             RefreshUnifiedCancellation();
+            ApplyUpdateDeckLayout();
+            RefreshUpdateDeckEvidence();
         }
 
         // 6.9.6: ΕΝΑ κουμπί τη φορά - πριν/χωρίς αποτελέσματα μόνο «Σάρωση» (γρανάζι)· με λίστα αποτελεσμάτων μόνο «Ενημέρωση»· κατά τη σάρωση μόνο το
@@ -1493,6 +1565,7 @@ namespace OptimizerWpf.Views
                 : LanguageService.T("Mig_ResultUnconfirmed");
             TxtSdioStatus.Text = SdioState.Status ?? (installed ? s_sdioPath! :
                 LanguageService.T(s_sdioDiscoveryComplete ? "Opt_SdioNotInstalled" : "Opt_Unknown"));
+            RefreshUpdateDeckEvidence();
         }
 
         private async void BtnSdioRefresh_Click(object sender, RoutedEventArgs e)

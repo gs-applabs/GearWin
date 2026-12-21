@@ -15,6 +15,9 @@
         </Button.Template>
         <Grid x:Name="Root" Width="190" Height="190" Background="Transparent" UseLayoutRounding="True" SnapsToDevicePixels="True">
             <Ellipse Width="190" Height="190" Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1" IsHitTestVisible="False"/>
+            <Ellipse x:Name="OrbitHalo" Width="184" Height="184" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform x:Name="HaloScale" ScaleX="0.86" ScaleY="0.86"/></Ellipse.RenderTransform>
+            </Ellipse>
             <Ellipse x:Name="Face" Width="160" Height="160" Stroke="#FF68CBB4" StrokeThickness="1">
                 <Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                     <GradientStop Color="#FF245B55" Offset="0"/>
@@ -26,6 +29,7 @@
                     <GradientStop Color="#24FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.62"/>
                 </LinearGradientBrush></Ellipse.Fill>
             </Ellipse>
+            <Ellipse x:Name="OrbitTicks" Width="186" Height="186" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" StrokeDashArray="1,8" Opacity="0.55" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Ellipse x:Name="Track" Width="176" Height="176" Stroke="#FF326B63" StrokeThickness="3" IsHitTestVisible="False"/>
             <Ellipse Width="160" Height="160" Fill="White" IsHitTestVisible="False">
                 <Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Opacity" Value="0"/><Style.Triggers>

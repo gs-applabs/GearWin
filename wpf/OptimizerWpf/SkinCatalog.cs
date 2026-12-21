@@ -21,11 +21,26 @@ namespace OptimizerWpf
         double TabX, double TabY, double ChipX, double ChipY, double MenuX, double MenuY,
         double GlyphSize, bool NeutralGlyphs);
 
+    internal enum UpdateDeckDesign { Orbit, Command, Fluent }
+
     public static class SkinCatalog
     {
         // First-run recommendation, not an upgrade migration. Keep the existing
         // plain-theme fallback and every explicit saved choice intact.
         public const string RecommendedDefault = "Windows 11 Settings";
+
+        // Independent of palette darkness: every theme pair keeps the same layout.
+        internal static UpdateDeckDesign UpdateDeck(string? themeName) => themeName switch
+        {
+            "Gaming Hub" or "Cyberpunk" or "Matrix" or "RGB Gaming Rig" or
+            "Circuit Board PCB" or "Synthwave Outrun" or "Steam Deck Dark" or
+            "Windows Vista" or "Windows 7 Aero" or "Nordic Night" => UpdateDeckDesign.Orbit,
+            "Windows Classic" or "Office Ribbon" or "Office 2007 (Aurora)" or
+            "Windows 98 Retro" or "Windows XP Luna" or "Retro DOS Blue" or
+            "Terminal DOS Green" or "GitHub Dark" or "VS Code Dark+" or
+            "Solarized Dark" => UpdateDeckDesign.Command,
+            _ => UpdateDeckDesign.Fluent
+        };
 
         internal static SkinPresentation Presentation(string? themeName) => themeName switch
         {

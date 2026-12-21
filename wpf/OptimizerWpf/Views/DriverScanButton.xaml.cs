@@ -13,6 +13,16 @@ namespace OptimizerWpf.Views
     {
         public event RoutedEventHandler? Click;
         private bool _busy, _motionRunning, _subscribed;
+        private UpdateDeckDesign _design = UpdateDeckDesign.Command;
+
+        internal void SetPresentation(UpdateDeckDesign design)
+        {
+            bool changed = _design != design;
+            _design = design;
+            if (changed) StopMotion();
+            ApplyContrast();
+            SyncMotion();
+        }
         private readonly Brush _faceFill, _faceStroke, _trackStroke, _ringStroke, _wellFill, _wellStroke;
         public DriverScanButton()
         {
@@ -83,15 +93,19 @@ namespace OptimizerWpf.Views
         private void ApplyContrast()
         {
             var hc = SystemParameters.HighContrast;
-            Face.Fill = hc ? SystemColors.WindowBrush : _faceFill;
-            Face.Stroke = hc ? SystemColors.WindowTextBrush : _faceStroke;
+            bool fluent = _design == UpdateDeckDesign.Fluent;
+            Face.Fill = hc ? SystemColors.WindowBrush : fluent ? (TryFindResource("CardBackgroundBrush") as Brush ?? _faceFill) : _faceFill;
+            Face.Stroke = hc ? SystemColors.WindowTextBrush : fluent ? (Brush)FindResource("AccentBrush") : _faceStroke;
             Track.Stroke = hc ? SystemColors.WindowTextBrush : _trackStroke;
             RingSegment.Stroke = hc ? SystemColors.HighlightBrush : _ringStroke;
             IconWell.Fill = hc ? SystemColors.WindowBrush : _wellFill;
             IconWell.Stroke = hc ? SystemColors.WindowTextBrush : _wellStroke;
             Sheen.Visibility = hc ? Visibility.Collapsed : Visibility.Visible;
-            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : Brushes.White;
-            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : null);
+            TxtCaption.Foreground = hc ? SystemColors.WindowTextBrush : fluent && TryFindResource("CardBackgroundBrush") is Brush ? (Brush)FindResource("TextBrush") : Brushes.White;
+            OrbitTicks.Visibility = !hc && _design == UpdateDeckDesign.Orbit ? Visibility.Visible : Visibility.Collapsed;
+            Track.StrokeThickness = _design == UpdateDeckDesign.Orbit ? 4 : 3;
+            Sheen.Visibility = hc || fluent ? Visibility.Collapsed : Visibility.Visible;
+            Gear.SetCircularContrast(hc ? SystemColors.WindowTextBrush : fluent && TryFindResource("CardBackgroundBrush") is Brush ? (Brush)FindResource("TextBrush") : null);
         }
 
         public void SetScanning(bool scanning, bool rescan = false)
@@ -121,6 +135,13 @@ namespace OptimizerWpf.Views
             }
             if (_motionRunning) return;
             _motionRunning = true;
+            if (_design == UpdateDeckDesign.Orbit)
+            {
+                var pulse = new DoubleAnimation(0.86, 1.04, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever };
+                HaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
+                HaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+                OrbitHalo.BeginAnimation(OpacityProperty, new DoubleAnimation(0.6, 0, TimeSpan.FromSeconds(2.4)) { RepeatBehavior = RepeatBehavior.Forever });
+            }
             ArcRotate.BeginAnimation(RotateTransform.AngleProperty,
                 new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever });
             Gear.StartSpin();
@@ -129,6 +150,10 @@ namespace OptimizerWpf.Views
         private void StopMotion()
         {
             _motionRunning = false;
+            HaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            HaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            OrbitHalo.BeginAnimation(OpacityProperty, null);
+            OrbitHalo.Opacity = 0;
             ArcRotate.BeginAnimation(RotateTransform.AngleProperty, null);
             ArcRotate.Angle = 0;
             Gear.StopSpin();
