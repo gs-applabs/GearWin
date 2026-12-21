@@ -860,8 +860,8 @@ namespace OptimizerWpf.Views
         {
             if (!_updates.Remove(row)) _windowsUpdates.Remove(row);
             // 6.9.8: τα πεδία ενημερώσεων της Αρχικής ενημερώνονται και μετά από εγκατάσταση, όχι μόνο μετά από σάρωση
-            UpdatesHubService.ReportAppCountChanged(_appScanConfirmed ? _updates.Count : null);
-            UpdatesHubService.ReportWindowsCountChanged(_windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
+            UpdatesHubService.ReportAppCountChanged(!s_rescanPending && _appScanConfirmed ? _updates.Count : null);
+            UpdatesHubService.ReportWindowsCountChanged(!s_rescanPending && _windowsScanConfirmed ? _windowsUpdates.Count(r => !r.Update.IsOptionalWindowsUpdate) : null);
         }
 
         /// <summary>Αντικαθιστά τη λίστα ενημερώσεων με τα νέα αποτελέσματα, χωρίς διπλότυπα (κλειδί: πηγή + id, χωρίς διάκριση πεζών-κεφαλαίων).</summary>
@@ -963,14 +963,43 @@ namespace OptimizerWpf.Views
             var selected = _updates.Concat(_windowsUpdates).Where(u => u.IsSelected && u.CanSelect).ToList();
             var selectedDrivers = _driverUpdates.Where(d => d.IsSelected && d.CanSelect).ToList();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
-            var selWindows = selected.Count(r => IsWindowsSource(r.Update));
-            if (selected.Count > 0 && ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_UpdateAllConfirm"), selected.Count - selWindows, selWindows), LanguageService.T("Opt_UpgradeSelected"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) selected.Clear();
-            // 6.9.8: όλες οι επιβεβαιώσεις ΠΡΙΝ ξεκινήσει οτιδήποτε και ΕΝΑ τελικό pop-up με τα πλήθη ανά κατηγορία (εφαρμογές / Windows / οδηγοί)
-            if (selectedDrivers.Count > 0 && ThemedMessageBox.Show(string.Format(LanguageService.T("Opt_DriverSelectedConfirm"), selectedDrivers.Count), LanguageService.T("Opt_FilterDrivers"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) selectedDrivers.Clear();
+            var admitted = UpdateSelection.Selected(AllUpdateRows, _driverUpdates).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (selected.Any(r => !admitted.Contains(UpdateSelection.Key(r))) ||
+                selectedDrivers.Any(r => !admitted.Contains(UpdateSelection.Key(r))))
+            {
+                ThemedMessageBox.Show(LanguageService.T("Adv_OpNotConfirmed"), LanguageService.T("DryRun_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            // Provider groups are separately reviewed, in the actual order
+            // of execution. Declining a group never widens the remaining set.
+            bool Review(string group, string risk, IEnumerable<string> names)
+            {
+                var rows = names.ToArray();
+                if (rows.Length == 0) return true;
+                var text = LanguageService.T(group) + ": " + rows.Length + "\n\n" +
+                    string.Join(Environment.NewLine, rows.Take(30).Select(n => "• " + n));
+                if (rows.Length > 30) text += "\n" + string.Format(LanguageService.T("UpdatePlan_More"), rows.Length - 30);
+                return ThemedMessageBox.Show(text + "\n\n" + LanguageService.T(risk) + "\n\n" +
+                    LanguageService.T("DryRun_Footer"), LanguageService.T("DryRun_Title"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            }
+            if (!Review("Opt_FilterApps", "UpdatePlan_AppsRisk", selected.Where(r => !IsWindowsSource(r.Update)).Select(r => r.Update.Name)))
+                selected.RemoveAll(r => !IsWindowsSource(r.Update));
+            if (!Review("Opt_FilterWindows", "UpdatePlan_WindowsRisk", selected.Where(r => IsWindowsSource(r.Update)).Select(r => r.Update.Name)))
+                selected.RemoveAll(r => IsWindowsSource(r.Update));
+            if (!Review("Opt_FilterDrivers", "UpdatePlan_DriversRisk", selectedDrivers.Select(r => r.Title)))
+                selectedDrivers.Clear();
             if (selected.Count == 0 && selectedDrivers.Count == 0) return;
-            selWindows = selected.Count(r => IsWindowsSource(r.Update));
+            int selWindows = selected.Count(r => IsWindowsSource(r.Update));
+            var groups = new[] { (Key: "Opt_FilterApps", Count: selected.Count - selWindows),
+                (Key: "Opt_FilterWindows", Count: selWindows), (Key: "Opt_FilterDrivers", Count: selectedDrivers.Count) };
+            string sequence = string.Join(Environment.NewLine, groups.Where(g => g.Count > 0)
+                .Select((g, index) => $"{index + 1}. {LanguageService.T(g.Key)}: {g.Count}"));
+            if (ThemedMessageBox.Show(LanguageService.T("UpdatePlan_Sequence") + "\n\n" + sequence + "\n\n" +
+                    LanguageService.T("DryRun_Footer"), LanguageService.T("DryRun_Title"), MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             // Native Store and WinGet routes are always preferred. Opening the Store
             // is a separate consent, never a hidden consequence of the update button.
             bool allowStoreUi = false;
@@ -978,12 +1007,18 @@ namespace OptimizerWpf.Views
                 allowStoreUi = ThemedMessageBox.Show(
                     LanguageService.T("Opt_StoreFallbackConsent"),
                     "Microsoft Store", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            // Revalidate exact still-selectable offers after the modal previews.
+            var currentOffers = UpdateSelection.Selected(AllUpdateRows, _driverUpdates).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (UpdateWorkBusy || s_rescanPending ||
+                selected.Any(r => !AllUpdateRows.Contains(r) || !currentOffers.Contains(UpdateSelection.Key(r))) ||
+                selectedDrivers.Any(r => !_driverUpdates.Contains(r) || !currentOffers.Contains(UpdateSelection.Key(r)))) return;
             s_deckOutcome = UpdateDeckOutcome.None;
             if (!AppScan.TryBegin(installing: true)) return;
             using var installCts = new System.Threading.CancellationTokenSource();
             s_installCts = installCts;
             BtnCancelAppScan.IsEnabled = true;
             BtnCancelAppScan.Visibility = Visibility.Visible;
+            bool mutationAttempted = false;
             try
             {
             if (selWindows > 0 && await RestoreGuardService.EnsureRecentAsync() == RestoreGuardResult.Failed)
@@ -1016,7 +1051,13 @@ namespace OptimizerWpf.Views
             {
             foreach (var row in selected)
             {
-                if (installCts.IsCancellationRequested) break;
+                if (!UpdateDeckOutcomePolicy.CanContinuePlan(installCts.IsCancellationRequested,
+                    WingetService.RestartRequiredAfterUpdates, failed.Count > 0 || openedInStore.Count > 0)) break;
+                mutationAttempted = true;
+                s_rescanPending = true;
+                UpdatesHubService.ReportAppCountChanged(null);
+                UpdatesHubService.ReportWindowsCountChanged(null);
+                UpdatesHubService.ReportDriverScan(null);
                 started++;
                 var catIndex = IsWindowsSource(row.Update) ? 1 : 0;
                 catDone[catIndex]++;
@@ -1072,7 +1113,9 @@ namespace OptimizerWpf.Views
             // Never close the user's Store window or trigger a bulk MDM update
             // as a side effect of updating selected rows.
 
-            var (dOk, dFail) = selectedDrivers.Count > 0 && !installCts.IsCancellationRequested
+            var (dOk, dFail) = selectedDrivers.Count > 0 &&
+                UpdateDeckOutcomePolicy.CanContinuePlan(installCts.IsCancellationRequested, WingetService.RestartRequiredAfterUpdates,
+                    failed.Count > 0 || openedInStore.Count > 0 || interrupted != null)
                 ? await UpdateSelectedDriversAsync(selectedDrivers, installCts.Token) : (new List<string>(), new List<string>());
             // Successful rows have been removed; whatever of this run is still listed can be retried.
             s_unfinished = selected.Where(r => _updates.Contains(r) || _windowsUpdates.Contains(r)).Select(UpdateSelection.Key)
@@ -1092,6 +1135,14 @@ namespace OptimizerWpf.Views
             }
             finally
             {
+                // Unexpected exceptions must not resurrect stale offers/counts.
+                if (mutationAttempted || s_rescanPending)
+                {
+                    s_rescanPending = true;
+                    UpdatesHubService.ReportAppCountChanged(null);
+                    UpdatesHubService.ReportWindowsCountChanged(null);
+                    UpdatesHubService.ReportDriverScan(null);
+                }
                 s_installCts = null;
                 BtnCancelAppScan.IsEnabled = true;
                 BtnCancelAppScan.Visibility = Visibility.Collapsed;
@@ -1136,7 +1187,7 @@ namespace OptimizerWpf.Views
         {
             var summary = BuildUpdateSummary(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted);
             if (cancelled) summary += Environment.NewLine + LanguageService.T("Health_ToolCancelled");
-            var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0;
+            var anyFail = cancelled || appFail.Count + winFail.Count + drvFail.Count > 0 || interrupted != null || notStarted is { Count: > 0 };
             s_deckOutcome = UpdateDeckOutcomePolicy.AfterInstall(cancelled, anyFail || openedInStore.Count > 0 || interrupted != null || notStarted is { Count: > 0 }, restartRequired);
             var resultParts = BuildUpdateSummaryParts(appOk, appFail, winOk, winFail, drvOk, drvFail, openedInStore.Count, restartRequired, interrupted, notStarted, cancelled);
             AppScan.SetStatusParts(resultParts);
@@ -1161,7 +1212,8 @@ namespace OptimizerWpf.Views
             int i = 0;
             foreach (var row in rows)
             {
-                if (ct.IsCancellationRequested) break;
+                if (!UpdateDeckOutcomePolicy.CanContinuePlan(ct.IsCancellationRequested,
+                    WingetService.RestartRequiredAfterUpdates, failNames.Count > 0)) break;
                 i++;
                 int completedDriver = i, totalDrivers = rows.Count;
                 scope.UpdateFormatParts("Opt_UpdateProgress", StatusService.Part.Key("Opt_FilterDrivers"),
@@ -1170,6 +1222,7 @@ namespace OptimizerWpf.Views
                 string? problem;
                 try
                 {
+                    BeginUnconfirmedDriverMutation();
                     done = row.WuUpdate != null ? await DriverService.InstallAndWaitAsync(row.WuUpdate.RowId)
                         : row.CatalogCandidate != null && await DriverService.InstallCatalogDriverAsync(row.CatalogCandidate);
                     problem = done ? null : DriverService.LastInstallProblem;

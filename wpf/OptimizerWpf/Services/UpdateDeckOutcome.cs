@@ -15,6 +15,11 @@ internal static class UpdateDeckOutcomePolicy
         failedOrUnconfirmed ? UpdateDeckOutcome.Partial :
         restart ? UpdateDeckOutcome.Restart : UpdateDeckOutcome.Recheck;
 
+    // A user-approved sequence is not permission to continue after an
+    // unconfirmed predecessor or a provider-reported pending restart.
+    internal static bool CanContinuePlan(bool cancelled, bool restartRequired, bool previousUnconfirmed) =>
+        !cancelled && !restartRequired && !previousUnconfirmed;
+
     // Only a completed, confirmed combined scan may clear a post-mutation recheck.
     internal static bool RecheckPendingAfterCombinedScan(bool pending, bool cancelled, bool appConfirmed, bool driverConfirmed) =>
         pending && (cancelled || !appConfirmed || !driverConfirmed);

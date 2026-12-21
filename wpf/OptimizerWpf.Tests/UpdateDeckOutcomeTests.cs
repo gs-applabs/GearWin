@@ -28,6 +28,15 @@ public class UpdateDeckOutcomeTests
     public void OnlyConfirmedCombinedScanClearsExistingRecheck(bool pending, bool cancelled, bool apps, bool drivers, bool expected) =>
         Assert.Equal(expected, UpdateDeckOutcomePolicy.RecheckPendingAfterCombinedScan(pending, cancelled, apps, drivers));
 
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, false)]
+    public void UpdatePlanStopsAfterUnconfirmedPredecessorOrRestart(bool cancelled, bool restart, bool unconfirmed, bool expected) =>
+        Assert.Equal(expected, UpdateDeckOutcomePolicy.CanContinuePlan(cancelled, restart, unconfirmed));
+
     [Fact]
     public void SuccessBadgeClearsWhenEvidenceInvalidated()
     {
