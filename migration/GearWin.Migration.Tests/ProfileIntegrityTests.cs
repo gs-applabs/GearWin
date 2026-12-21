@@ -32,6 +32,14 @@ public sealed class ProfileIntegrityTests
             var verified = ProfileIntegrity.Verify(exported.OutputDirectory!);
             Assert.True(verified.Complete, verified.Message);
             Assert.Equal(2L, verified.Files);
+            var rehearsal = ProfileBundle.Rehearse(exported.OutputDirectory!, receive);
+            Assert.True(rehearsal.Ready);
+            Assert.False(rehearsal.DestinationWritten);
+            Assert.Equal(2L, rehearsal.SourceIntegrity.Files);
+            Assert.Equal(3L, rehearsal.DestinationCheck!.FileCount);
+            Assert.Single(Directory.GetFileSystemEntries(receive));
+            Assert.False(ProfileBundle.Rehearse(exported.OutputDirectory!, exported.OutputDirectory!).Ready);
+            Assert.Single(Directory.GetFileSystemEntries(receive));
             var imported = ProfileBundle.StageVerifiedBundle(exported.OutputDirectory!, receive);
             Assert.True(imported.Complete, imported.Message);
             Assert.True(ProfileIntegrity.Verify(imported.OutputDirectory!).Complete);
@@ -40,9 +48,19 @@ public sealed class ProfileIntegrityTests
             Assert.Equal("save", File.ReadAllText(Path.Combine(imported.OutputDirectory!, "folder-02", "save.dat")));
             File.WriteAllText(Path.Combine(exported.OutputDirectory!, "folder-01", "settings.txt"), "changed!");
             Assert.False(ProfileIntegrity.Verify(exported.OutputDirectory!).Complete);
+            var rejected = ProfileBundle.Rehearse(exported.OutputDirectory!, receive);
+            Assert.False(rejected.Ready);
+            Assert.Null(rejected.DestinationCheck);
             Assert.False(ProfileBundle.StageVerifiedBundle(exported.OutputDirectory!, receive).Complete);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void CancelledRehearsalDoesNotInspectOrWriteDestination()
+    {
+        Assert.Throws<OperationCanceledException>(() =>
+            ProfileBundle.Rehearse("invalid-source", "invalid-destination", new CancellationToken(true)));
     }
 
     [Fact]

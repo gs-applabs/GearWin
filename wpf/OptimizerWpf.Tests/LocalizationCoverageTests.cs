@@ -238,6 +238,7 @@ namespace OptimizerWpf.Tests
                 ["Services/Release711HistoryCatalog.cs"] = 2,
                 ["Services/MaintenanceReviewCatalog.cs"] = 1,
                 ["Services/HealthMaintenancePlanCatalog.cs"] = 4,
+                ["Services/MigrationRehearsalCatalog.cs"] = 3,
                 ["Services/DriverRestoreReviewCatalog.cs"] = 2,
                 ["Services/GameProfileReviewCatalog.cs"] = 2,
                 ["Services/BenchmarkComparisonCatalog.cs"] = 2,

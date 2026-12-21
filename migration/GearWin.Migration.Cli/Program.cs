@@ -63,6 +63,20 @@ try
                 }
                 finally { Console.CancelKeyPress -= handler; }
             }
+        case ["rehearse-profile", string rehearsalSource, string rehearsalTarget]:
+            using (var cancellation = new CancellationTokenSource())
+            {
+                ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+                Console.CancelKeyPress += handler;
+                try
+                {
+                    var rehearsal = ProfileBundle.Rehearse(rehearsalSource, rehearsalTarget, cancellation.Token);
+                    WriteJson(rehearsal);
+                    return rehearsal.Ready ? 0 : 3;
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return 3; }
+                finally { Console.CancelKeyPress -= handler; }
+            }
         case ["stage-profile", string profileSource, string profileTarget, "--confirm-copy"]:
             using (var cancellation = new CancellationTokenSource())
             {
@@ -232,6 +246,7 @@ static void PrintUsage(TextWriter output)
     output.WriteLine("  proton-saves <recovered-folder> <steamapps-folder> <app-id> <\"My Games/Name\"> [--confirm-copy] (adds missing save files only)");
     output.WriteLine("  copy-profile <destination-folder> --confirm-copy <source-folder> ... (1–16 explicit folders)");
     output.WriteLine("  verify-profile <profile-folder> (schema 2)");
+    output.WriteLine("  rehearse-profile <profile-folder> <destination-folder> (read-only integrity and destination checks)");
     output.WriteLine("  stage-profile <profile-folder> <destination-folder> --confirm-copy");
     output.WriteLine("  editor-preview <profile-folder> <relative-settings.json> <vscode|vscode-insiders|vscodium|cursor> [--merge]");
     output.WriteLine("  editor-import <profile-folder> <relative-settings.json> <editor> --confirm-import [--merge] (without --merge: new settings file only)");

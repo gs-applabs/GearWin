@@ -599,8 +599,6 @@ namespace OptimizerWpf.Views
                 { Title = TransferLocalization.T(TransferText.Destination) };
                 if (target.ShowDialog() != true) return;
                 destination = target.FolderName;
-                if (ThemedMessageBox.Show(TransferLocalization.T(TransferText.ConfirmStage), "GearWin",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
             if (!IsLoaded || _transferCheck != null) return;
             using var cancel = new System.Threading.CancellationTokenSource();
@@ -618,6 +616,30 @@ namespace OptimizerWpf.Views
                 TxtTransferStatus.Text = TransferLocalization.T(stage ? TransferText.Staging : TransferText.Verifying);
                 if (stage)
                 {
+                    TxtTransferStatus.Text = LanguageService.T("Mig_Rehearsing");
+                    var rehearsal = await GearWinCore.RunAsync(CoreWork.TransferScan, () => System.Threading.Tasks.Task.Run(() =>
+                        GearWin.Migration.ProfileBundle.Rehearse(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
+                    cancel.Token.ThrowIfCancellationRequested();
+                    if (!IsLoaded || generation != _viewGeneration) { activity.EndKey("Err_Cancelled"); return; }
+                    var evidence = MigrationMessage.Text(rehearsal.SourceIntegrity.Message);
+                    if (rehearsal.DestinationCheck is { } check)
+                        evidence += "\n" + MigrationMessage.Text(check.Message) + $"\n{check.FileCount:N0} / {check.ByteCount:N0} bytes";
+                    if (!rehearsal.Ready)
+                    {
+                        activity.EndKey("Mig_RehearsalBlocked");
+                        TxtTransferStatus.Text = LanguageService.T("Mig_RehearsalBlocked") + "\n" + evidence;
+                        return;
+                    }
+                    if (ThemedMessageBox.Show(LanguageService.T("Mig_RehearsalReady") + "\n\n" + evidence + "\n\n" +
+                        TransferLocalization.T(TransferText.ConfirmStage), "GearWin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    {
+                        activity.EndKey("Err_Cancelled");
+                        TxtTransferStatus.Text = LanguageService.T("Cancel");
+                        return;
+                    }
+                    cancel.Token.ThrowIfCancellationRequested();
+                    if (!IsLoaded || generation != _viewGeneration) { activity.EndKey("Err_Cancelled"); return; }
+                    TxtTransferStatus.Text = TransferLocalization.T(TransferText.Staging);
                     var result = await GearWinCore.RunAsync(CoreWork.Backup, () => System.Threading.Tasks.Task.Run(() =>
                         GearWin.Migration.ProfileBundle.StageVerifiedBundle(source, destination!, cancel.Token), cancel.Token), ct: cancel.Token);
                     activity.EndParts(MigrationMessage.StatusParts(result.Message));

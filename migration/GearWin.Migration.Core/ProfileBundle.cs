@@ -5,6 +5,14 @@ namespace GearWin.Migration;
 public sealed record ProfileFolderResult(string Label, string Folder, long Files, long Bytes);
 public sealed record ProfileBundleResult(bool Complete, string? OutputDirectory, IReadOnlyList<ProfileFolderResult> Folders, string Message);
 
+// Both results describe observations, not proof of write permission or a
+// successful restore. The existing staging provider must verify again.
+public sealed record ProfileRehearsal(ProfileVerification SourceIntegrity, TransferCheck? DestinationCheck, bool CountsMatch)
+{
+    public bool Ready => SourceIntegrity.Complete && DestinationCheck?.Ready == true && CountsMatch;
+    public bool DestinationWritten => false;
+}
+
 // User-selected directories only: never sweep AppData, registry, credential stores
 // or install applications by default. A bundle is portable staging, not a live profile.
 public static class ProfileBundle
@@ -76,6 +84,22 @@ public static class ProfileBundle
         { return new(false, stage, completed, "Canceled; any staging bundle is incomplete."); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OverflowException or System.Security.SecurityException)
         { return new(false, stage, completed, "Bundle incomplete: " + ex.Message); }
+    }
+
+    // Read-only rehearsal: existing source integrity and destination transfer
+    // policy, no new copy or restore engine. The transfer count includes the
+    // manifest; the profile payload count does not.
+    public static ProfileRehearsal Rehearse(string source, string destination, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var integrity = ProfileIntegrity.Verify(source, ct);
+        ct.ThrowIfCancellationRequested();
+        if (!integrity.Complete) return new(integrity, null, false);
+        var target = FileTransfer.Inspect(source, destination, ct: ct);
+        ct.ThrowIfCancellationRequested();
+        bool countsMatch = target.Ready && target.FileCount == integrity.Files + 1 &&
+            target.ByteCount >= integrity.Bytes;
+        return new(integrity, target, countsMatch);
     }
 
     // Re-stage a previously verified bundle on the destination computer. Never
