@@ -1,12 +1,14 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace OptimizerWpf.Services;
 
 // On-demand, memory-only telemetry. No independent timer and no GPU counters
-// unless a visible Home or active gaming widget is consuming them.
+// unless a visible Home or active gaming widget is consuming them. Bulk samples
+// retain managed values only, not a native counter handle per process.
 internal static class SharedTelemetryService
 {
     private static readonly object Gate = new();
@@ -14,7 +16,7 @@ internal static class SharedTelemetryService
     private static int _consumers;
     private static int _generation;
     private static bool _stopped;
-    private static PerformanceCounter[]? _gpuCounters;
+    private static Dictionary<string, CounterSample>? _previous;
     private static long _counterCreated;
     private static long _lastSampleAt;
     private static int? _lastGpu;
@@ -145,26 +147,28 @@ internal static class SharedTelemetryService
                     }
                 return null;
             }
-            // Engines are process-dependent; periodically renew only while demanded.
-            if (NeedsCounterRenewal(_gpuCounters != null, _counterGeneration, generation, now, _counterCreated))
+            // A single bulk category read supplies the current sample. Keep the
+            // preceding sample only within the same demand/topology generation.
+            if (NeedsCounterRenewal(_previous != null, _counterGeneration, generation, now, _counterCreated))
+                DisposeCounters();
+            _counterGeneration = generation;
+            var current = GpuAdapterService.ReadCategory("GPU Engine", "Utilization Percentage");
+            var sampledAt = Environment.TickCount64;
+            if (current.Count == 0)
             {
                 DisposeCounters();
-                _gpuCounters = GpuInfoService.CreateUsageCounters();
-                _counterCreated = Environment.TickCount64;
-                _counterGeneration = generation;
-                RecordCounterFailure(generation, _gpuCounters == null ? _counterCreated : 0);
+                RecordCounterFailure(generation, sampledAt);
             }
-            else if (_gpuCounters != null)
+            else
             {
-                value = GpuInfoService.SampleUsagePercent(_gpuCounters);
-                // A failed sample may mean a process exited. Renew on next demand,
-                // rather than publishing a partial total for another 30 seconds.
-                if (!value.HasValue)
-                {
-                    DisposeCounters();
-                    RecordCounterFailure(generation, Environment.TickCount64);
-                }
-                else RecordCounterFailure(generation, 0);
+                // A long or interrupted provider read must not bridge stale samples.
+                if (!NeedsCounterRenewal(_previous != null, _counterGeneration, generation, sampledAt, _counterCreated))
+                    value = GpuInfoService.UsageFromSamples(_previous!, current);
+                _previous = current;
+                _counterCreated = sampledAt;
+                // New/retired instances may have no shared baseline. Keep the new
+                // baseline and report unknown until another sample, not a false 0%.
+                RecordCounterFailure(generation, 0);
             }
 
             lock (Gate)
@@ -182,9 +186,7 @@ internal static class SharedTelemetryService
 
     private static void DisposeCounters()
     {
-        if (_gpuCounters != null)
-            foreach (var counter in _gpuCounters) try { counter.Dispose(); } catch { }
-        _gpuCounters = null;
+        _previous = null;
         _counterCreated = 0;
     }
 

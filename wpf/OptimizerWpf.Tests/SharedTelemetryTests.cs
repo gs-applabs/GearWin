@@ -366,4 +366,34 @@ public class SharedTelemetryTests
             apps.IndexOf("_recommendedView = new ListCollectionView", StringComparison.Ordinal));
     }
 
+
+    [Fact]
+    public void SharedGpuUsesBulkSnapshotsAndRetainsDemandGenerationGuard()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "SharedTelemetryService.cs"));
+        Assert.Contains("GpuAdapterService.ReadCategory", source);
+        Assert.Contains("GpuInfoService.UsageFromSamples(_previous!, current)", source);
+        Assert.Contains("generation != _generation", source);
+        Assert.Contains("generation == _generation", source);
+        Assert.Contains("RecordCounterFailure(generation, sampledAt)", source);
+        Assert.DoesNotContain("PerformanceCounter[]", source);
+        Assert.DoesNotContain("CreateUsageCounters(", source);
+    }
+
+    [Fact]
+    public void SensorReadsRefreshOnlyRequestedHardwareAndRetainFailureIsolation()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+        var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "SensorService.cs"));
+        Assert.Contains("Refresh(computer, IsGpuType)", source);
+        Assert.Contains("Refresh(computer, t => t == HardwareType.Memory)", source);
+        Assert.Contains("Refresh(computer, t => t == HardwareType.Storage)", source);
+        Assert.Contains("LastRefresh.Clear()", source);
+        Assert.Contains("ForgetFailures(hw)", source);
+        Assert.DoesNotContain("RefreshAll(computer)", source);
+    }
 }
+
