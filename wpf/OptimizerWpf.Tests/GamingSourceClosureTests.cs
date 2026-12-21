@@ -101,6 +101,40 @@ public sealed class GamingSourceClosureTests
     }
 
     [Fact]
+    public void UserOrganizationIsProviderScopedAndCanBeClearedWithoutChangingOtherEntries()
+    {
+        var steam = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null);
+        var epic = steam with { Launcher = "Epic" };
+        Assert.True(GameOrganizationService.TryUpdate(null, steam, new(" RPG ", "Series A", "Weekend"), out var first));
+        Assert.Equal("RPG", GameOrganizationService.Get(steam, first).Category);
+        Assert.True(GameOrganizationService.Matches(steam, first, "weekend"));
+        Assert.False(GameOrganizationService.Matches(epic, first, "weekend"));
+        Assert.True(GameOrganizationService.TryUpdate(first, epic, new("Action", "", ""), out var second));
+        Assert.True(GameOrganizationService.TryUpdate(second, steam, new("", "", ""), out var cleared));
+        Assert.Single(cleared);
+        Assert.Equal("Action", GameOrganizationService.Get(epic, cleared).Category);
+        Assert.Equal("", GameOrganizationService.Get(steam, cleared).Category);
+        Assert.Equal(2, second.Count);
+    }
+
+    [Fact]
+    public void UserOrganizationRejectsInvalidIdentityAndUnboundedLabels()
+    {
+        var game = new GameEntry("Steam", "42", "Game", "", 0, null, false, null, null, null);
+        Assert.False(GameOrganizationService.TryUpdate(null, game, new(new string('x', 65), "", ""), out _));
+        Assert.False(GameOrganizationService.TryUpdate(null, game, new("a\nb", "", ""), out _));
+        Assert.False(GameOrganizationService.TryUpdate(null, game with { Launcher = "Unknown" }, new("RPG", "", ""), out _));
+    }
+
+    [Fact]
+    public void GameOrganizationLabelsAreAvailableInAllRegisteredLanguages()
+    {
+        foreach (var catalog in LanguageService.AllTranslations.Values)
+            foreach (var key in new[] { "GameOrg_Title", "GameOrg_Category", "GameOrg_Series", "GameOrg_Collection", "GameOrg_Save", "GameOrg_Filter" })
+                Assert.False(string.IsNullOrWhiteSpace(catalog[key]));
+    }
+
+    [Fact]
     public void DetailPageMapsOnlyVisibleRowsAndCanReachEveryRetainedRecord()
     {
         var page = new GameDetailPage<int>();

@@ -27,6 +27,11 @@ namespace OptimizerWpf.Views
         {
             Entry = entry;
             IsFavorite = favorite;
+            var organization = GameOrganizationService.Get(entry, AppSettingsService.Current.GameOrganizations);
+            CategoryDraft = organization.Category;
+            SeriesDraft = organization.Series;
+            CollectionDraft = organization.Collection;
+            OrganizationSummary = string.Join(" · ", new[] { organization.Category, organization.Series, organization.Collection }.Where(v => v.Length > 0));
             var size = entry.SizeBytes > 0 ? QuickCleanService.FormatSize(entry.SizeBytes) : "";
             var played = entry.LastPlayed is DateTime d
                 ? string.Format(LanguageService.T("Games_LastPlayed"), d.ToString("d"))
@@ -215,6 +220,10 @@ namespace OptimizerWpf.Views
             SetInventoryState(false, $"{LanguageService.T("Drill_Files")}: {prefix}{result.Files:N0} · {GameContentCatalog.Detail(8)}: {prefix}{Size(result.Bytes)}" +
                 (result.Complete ? "" : " · " + GameContentCatalog.Detail(9)));
         }
+        public string CategoryDraft { get; set; }
+        public string SeriesDraft { get; set; }
+        public string CollectionDraft { get; set; }
+        public string OrganizationSummary { get; }
         public bool IsFavorite { get; }
         public string CoverActionLabel => LanguageService.T("Games_Cover");
         public bool HasCustomCover => GameLibraryService.FavoriteKey(Entry) is string key &&
@@ -628,6 +637,21 @@ namespace OptimizerWpf.Views
             ApplyFilter();
         }
 
+        private void SaveGameOrganization_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: GameRowVm row } || _gameScanInFlight ||
+                !_visibleGroups.Any(group => ReferenceEquals(group.Selected, row))) return;
+            var settings = AppSettingsService.Current;
+            var previous = settings.GameOrganizations;
+            if (!GameOrganizationService.TryUpdate(previous, row.Entry,
+                    new GameOrganization(row.CategoryDraft, row.SeriesDraft, row.CollectionDraft), out var next))
+            { TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+            settings.GameOrganizations = next;
+            if (!AppSettingsService.TrySave())
+            { settings.GameOrganizations = previous; TxtGamesSummary.Text = LanguageService.T("Adv_Failed"); return; }
+            ApplyFilter();
+        }
+
         private void ApplyFilter(bool scanResolved = false)
         {
             _inventoryLoad?.Cancel();
@@ -637,7 +661,10 @@ namespace OptimizerWpf.Views
                 .Take(GameLibraryService.FavoriteLimit), StringComparer.Ordinal);
             var sort = (CmbGameSort.SelectedItem as ComboBoxItem)?.Tag is GameLibraryService.LibrarySort mode
                 ? mode : GameLibraryService.LibrarySort.Name;
-            var filtered = GameLibraryService.FilterLibrary(_allGames, favorites, launcher, term,
+            var organizationTerm = TxtGameOrganizationFilter.Text.Trim();
+            var organizationSettings = AppSettingsService.Current.GameOrganizations;
+            var matching = _allGames.Where(entry => GameOrganizationService.Matches(entry, organizationSettings, organizationTerm));
+            var filtered = GameLibraryService.FilterLibrary(matching, favorites, launcher, term,
                 ChkFavoriteGames.IsChecked == true, ChkPendingGames.IsChecked == true, sort);
             var groups = GameLibraryService.GroupProviderChoices(filtered);
             int pages = Math.Max(1, (groups.Count + GameLibraryService.LibraryPageSize - 1) / GameLibraryService.LibraryPageSize);

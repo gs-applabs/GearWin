@@ -104,6 +104,8 @@ namespace OptimizerWpf.Services
         public System.Collections.Generic.List<string> FavoriteGameKeys { get; set; } = new();
         public bool GameLibraryGrid { get; set; }
         public System.Collections.Generic.Dictionary<string, string> GameCoverPaths { get; set; } = new();
+        // Explicit user labels only, keyed by the same provider identity as favorites.
+        public System.Collections.Generic.Dictionary<string, GameOrganization> GameOrganizations { get; set; } = new();
 
         // ΝΕΟ - roadmap "Προγραμματισμένος (background) Πλήρης Έλεγχος Υγείας" - απλούστερη, ασφαλέστερη
         // εκδοχή από πλήρες Windows Task Scheduler background scan: η Αρχική δείχνει μια ήπια υπενθύμιση

@@ -45,6 +45,18 @@
                             </Border>
                         </WrapPanel>
                         <TextBlock Text="{Binding Details}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" ToolTip="{Binding Details}"/>
+                        <TextBlock Text="{Binding OrganizationSummary}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <Expander Header="{tr:Tr GameOrg_Title}" IsEnabled="{Binding CanFavorite}" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}">
+                            <StackPanel Margin="0,6,0,0">
+                                <TextBlock Text="{tr:Tr GameOrg_Category}" TextWrapping="Wrap"/>
+                                <TextBox Text="{Binding CategoryDraft, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" MinHeight="32" Margin="0,2,0,6" AutomationProperties.Name="{tr:Tr GameOrg_Category}"/>
+                                <TextBlock Text="{tr:Tr GameOrg_Series}" TextWrapping="Wrap"/>
+                                <TextBox Text="{Binding SeriesDraft, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" MinHeight="32" Margin="0,2,0,6" AutomationProperties.Name="{tr:Tr GameOrg_Series}"/>
+                                <TextBlock Text="{tr:Tr GameOrg_Collection}" TextWrapping="Wrap"/>
+                                <TextBox Text="{Binding CollectionDraft, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" MinHeight="32" Margin="0,2,0,6" AutomationProperties.Name="{tr:Tr GameOrg_Collection}"/>
+                                <Button views:HeaderGlyphIcon.ActionKind="Save" Content="{tr:Tr GameOrg_Save}" Tag="{Binding}" Click="SaveGameOrganization_Click" Style="{StaticResource FlatButtonStyle}" MinHeight="34" Padding="10,6" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </Expander>
                         <StackPanel Margin="0,8,0,0">
                             <WrapPanel>
                         <Button views:HeaderGlyphIcon.ActionKind="Play" Content="{tr:Tr Games_Launch}" Style="{StaticResource AccentButtonStyle}" Padding="12,6" MinHeight="36" Margin="0,0,6,6" Tag="{Binding}" Click="BtnLaunchGame_Click"
@@ -303,6 +315,8 @@
                         <CheckBox x:Name="ChkPendingGames" Content="{tr:Tr Visual_GameOnlyUpdates}" Click="FavoriteFilter_Click" Margin="0,0,12,6"/>
                         <ComboBox x:Name="CmbGameSort" AutomationProperties.Name="{tr:Tr Visual_GameSort}" ToolTip="{tr:Tr Visual_GameSort}" MinWidth="130" MaxWidth="260" SelectionChanged="Filter_Changed" Margin="0,0,0,6"/>
                     </WrapPanel>
+                    <TextBlock Text="{tr:Tr GameOrg_Filter}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtGameOrganizationFilter" MaxLength="64" MinHeight="34" Margin="0,0,0,8" Padding="8,4" TextChanged="Filter_TextChanged" AutomationProperties.Name="{tr:Tr GameOrg_Filter}" ToolTip="{tr:Tr GameOrg_Filter}"/>
                     <ProgressBar SnapsToDevicePixels="True" Background="{DynamicResource CardBorderBrush}" Foreground="{DynamicResource AccentBrush}" x:Name="BarGameCoverProgress" Height="5" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="{tr:Tr Games_LibraryTitle}"/>
                     <ItemsControl x:Name="ListGames" ItemTemplate="{StaticResource GameProviderGroupTemplate}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
