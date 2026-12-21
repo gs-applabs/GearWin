@@ -246,6 +246,12 @@
                         <ComboBoxItem Content="{tr:Tr Uwp_Review}"/>
                         <ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
                     </ComboBox>
+                    <ComboBox x:Name="InstalledSort" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
+                              SelectionChanged="InstalledSort_Changed" AutomationProperties.Name="{tr:Tr Blt_Sort}">
+                        <ComboBoxItem Content="{tr:Tr Uwp_AppTitle}"/>
+                        <ComboBoxItem Content="{tr:Tr Opt_CurrentVersion}"/>
+                        <ComboBoxItem Content="{tr:Tr Blt_Publisher}"/>
+                    </ComboBox>
                     <TextBox x:Name="TxtInstalledAppsSearch" Height="32" Padding="8,4" VerticalContentAlignment="Center" Margin="0,0,0,8"
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
@@ -253,26 +259,27 @@
                         <ListBox x:Name="ListInstalledApps" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="6,4">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding App.Publisher}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding ReviewLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                                                <!-- ΝΕΟ - roadmap "Διασταύρωση με εκκίνηση". -->
-                                                <TextBlock Text="{tr:Tr Bloatware_AlsoAtStartup}" Foreground="{DynamicResource AccentBrush}" FontSize="10.5"
-                                                           Visibility="{Binding AlsoRunsAtStartup, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0"/>
-                                            </StackPanel>
-                                            <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "τα κουμπιά είναι πολύ μικρά για την
-                                                 απεγκατάσταση και καθαρισμό") - ίδιο bug-class με αλλού στην
-                                                 εφαρμογή, χωρίς ρητό Height/Width το κουμπί συρρικνωνόταν γύρω
-                                                 από το (μακρύ) κείμενό του. -->
-                                            <!-- ΔΙΟΡΘΩΣΗ (χρήστης ανέφερε: "τα κουμπιά... μόλις χωράει την
-                                                 απεγκατάσταση") - Width 190 ήταν ακόμα στενό για το μακρύ
-                                                 κείμενο "Απεγκατάσταση & Καθαρισμός" - μεγάλωσε σε 230. -->
-                                            <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="1" Content="{tr:Tr Bloatware_DeepUninstallBtn}" IsEnabled="{Binding CanRemove}" Style="{StaticResource FlatButtonStyle}"
-                                                    Width="230" Height="36" VerticalAlignment="Center" Click="BtnDeepUninstall_Click" Tag="{Binding}"/>
-                                        </Grid>
+                                        <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Grid Width="32" Height="32" VerticalAlignment="Top" Margin="0,3,8,0">
+                                                    <views:HeaderGlyphIcon Kind="Package" Width="24" Height="24" Visibility="{Binding IconFallbackVisibility}"/>
+                                                    <Image Source="{Binding Icon}" Stretch="Uniform"/>
+                                                </Grid>
+                                                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding PublisherLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding SignatureLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding ReviewLabel}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{Binding Reason}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{tr:Tr Bloatware_AlsoAtStartup}" Foreground="{DynamicResource AccentBrush}" FontSize="10.5" Visibility="{Binding AlsoRunsAtStartup, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Button local:HeaderGlyphIcon.ActionKind="Trash" Grid.Column="2" IsEnabled="{Binding CanRemove}" Style="{StaticResource FlatButtonStyle}" MinWidth="110" MaxWidth="190" MinHeight="36" VerticalAlignment="Center" Click="BtnDeepUninstall_Click" Tag="{Binding}" AutomationProperties.Name="{tr:Tr Bloatware_DeepUninstallBtn}">
+                                                    <TextBlock Text="{tr:Tr Bloatware_DeepUninstallBtn}" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

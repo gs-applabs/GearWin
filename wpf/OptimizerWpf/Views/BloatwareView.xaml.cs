@@ -39,8 +39,27 @@ namespace OptimizerWpf.Views
             _installedAppsView.Filter = o => o is DeepUninstallRow r &&
                 (filter == 0 || (filter == 1 && !r.IsProtected) || (filter == 2 && r.IsProtected)) &&
                 (term.Length == 0 || r.App.DisplayName.Contains(term, System.StringComparison.OrdinalIgnoreCase) ||
-                 (r.App.Publisher?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false));
+                 (r.App.Publisher?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false) ||
+                 (r.App.DisplayVersion?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false));
         }
+        private void InstalledSort_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_installedAppsView != null) ApplyInstalledSort();
+        }
+        private void ApplyInstalledSort()
+        {
+            if (_installedAppsView == null) return;
+            using (_installedAppsView.DeferRefresh())
+            {
+                _installedAppsView.SortDescriptions.Clear();
+                if (InstalledSort?.SelectedIndex == 1)
+                    _installedAppsView.SortDescriptions.Add(new SortDescription("VersionSort", ListSortDirection.Descending));
+                else if (InstalledSort?.SelectedIndex == 2)
+                    _installedAppsView.SortDescriptions.Add(new SortDescription("App.Publisher", ListSortDirection.Ascending));
+                _installedAppsView.SortDescriptions.Add(new SortDescription("App.DisplayName", ListSortDirection.Ascending));
+            }
+        }
+
         private void InstalledRiskFilter_Changed(object sender, SelectionChangedEventArgs e)
         {
             if (_installedAppsView != null) TxtInstalledAppsSearch_TextChanged(sender, null!);
@@ -124,6 +143,7 @@ namespace OptimizerWpf.Views
             // Each recreated page owns its filter; do not retain the old view in a shared default filter.
             _installedAppsView = new ListCollectionView(_installedApps);
             ListInstalledApps.ItemsSource = _installedAppsView;
+            ApplyInstalledSort();
 
             _builtin.Add(new BuiltinAppRow("Microsoft Copilot", "Copilot"));
             _builtin.Add(new BuiltinAppRow("Xbox Gaming Overlay", "XboxGamingOverlay"));
@@ -384,6 +404,23 @@ namespace OptimizerWpf.Views
             {
                 var startupItems = await SystemService.LoadStartupItemsAsync();
                 var apps = await BloatwareService.LoadInstalledAppsAsync();
+                // Decode at most 128 real local icons, sequentially off the UI thread.
+                // Frozen images are bounded by this snapshot; no independent registry scan.
+                var lifetime = _inventoryLifetime;
+                if (lifetime == null || !InventoryCurrent(lifetime)) return;
+                var ct = lifetime.Token;
+                var icons = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    var found = new Dictionary<string, System.Windows.Media.ImageSource?>(System.StringComparer.OrdinalIgnoreCase);
+                    foreach (var path in apps.Select(a => a.IconPath).OfType<string>().Distinct(System.StringComparer.OrdinalIgnoreCase).Take(128))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (MaintenancePaths.IsOrdinaryLocalPath(path, allowRemovable: false))
+                            found[path] = AppIconService.GetIconForFile(path);
+                    }
+                    return found;
+                }, ct);
+                if (!InventoryCurrent(lifetime)) return;
                 _installedApps.Clear();
                 foreach (var app in apps)
                 {
@@ -391,7 +428,7 @@ namespace OptimizerWpf.Views
                         s.Name.Length >= 4 &&
                         (app.DisplayName.Contains(s.Name, System.StringComparison.CurrentCultureIgnoreCase) ||
                          s.Name.Contains(app.DisplayName, System.StringComparison.CurrentCultureIgnoreCase)));
-                    _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup));
+                    _installedApps.Add(new DeepUninstallRow(app, alsoAtStartup) { Icon = app.IconPath != null && icons.TryGetValue(app.IconPath, out var icon) ? icon : null });
                 }
                 busy.EndParts(new[] { StatusService.Part.Key("Uwp_FoundPrefix"), StatusService.Part.Literal(apps.Count.ToString()), StatusService.Part.Key("Uwp_FoundSuffix") });
             }
@@ -741,6 +778,13 @@ namespace OptimizerWpf.Views
 
     public record DeepUninstallRow(InstalledApp App, bool AlsoRunsAtStartup = false)
     {
+        public System.Windows.Media.ImageSource? Icon { get; init; }
+        public Visibility IconFallbackVisibility => Icon == null ? Visibility.Visible : Visibility.Collapsed;
+        public string VersionLabel => LanguageService.T("Opt_CurrentVersion") + (string.IsNullOrWhiteSpace(App.DisplayVersion) ? "—" : App.DisplayVersion);
+        public System.Version VersionSort => System.Version.TryParse(App.DisplayVersion, out var version) ? version : new System.Version(0,0);
+        public string PublisherLabel => string.IsNullOrWhiteSpace(App.Publisher) ? LanguageService.T("Opt_Unknown") : App.Publisher;
+        public string SignatureLabel => LanguageService.T("Blt_SignatureUnchecked");
+        public string Reason => LanguageService.T(IsProtected ? "Blt_ReasonProtected" : "Blt_ReasonUnknown");
         public bool IsProtected => BloatwareProtection.IsProtectedDesktop(App);
         public bool CanRemove => !IsProtected;
         public string ReviewLabel => LanguageService.T(IsProtected ? "Uwp_Protected" : "Uwp_Review");

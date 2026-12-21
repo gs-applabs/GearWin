@@ -56,3 +56,6 @@ unsupported reinstall guarantee; preserve existing revalidation and restore guar
 
 Do not mark 100% complete from source inspection. Preserve actual build/test evidence.
 All four IDs remain in roadmap until their acceptance gates are met.
+
+## BLT-03 — retrieved list presentation requirements (PASS 86)
+Prior proposals recovered from December 13–14 project conversations: consistent vector icons, expandable cards, responsive views, search and navigation, Software Inventory showing program versions, publishers and signatures. The original exact Bloatware mockup was not recovered. Preserve BLT-01/02. Current source now exposes version and publisher metadata, explicit unchecked signature status (not a trust claim), bounded local icons, search by title/publisher/version and name/version/publisher sorting. No new inventory engine; duplicate-name rows retain unknown version/icon. Native signature verification, full Basic/Advanced presentation, real visual comparison and 50-variant acceptance remain open. No new automatic uninstall, native build or extended CI.

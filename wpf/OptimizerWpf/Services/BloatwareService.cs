@@ -13,6 +13,8 @@ namespace OptimizerWpf.Services
     {
         internal string? MachineProductCode { get; init; }
         internal string? UsageExecutable { get; init; }
+        public string? DisplayVersion { get; init; }
+        internal string? IconPath { get; init; }
     }
     public record UwpAppInfo(string Name, string PackageFullName)
     {
@@ -362,6 +364,9 @@ try {{
                     return new InstalledApp(row.Title, row.Publisher, row.Uninstall!)
                     {
                         MachineProductCode = product,
+                        // A collapsed duplicate name does not prove which version or icon applies.
+                        DisplayVersion = unique ? row.Version : null,
+                        IconPath = unique ? AppIconService.ParseInstalledIconPath(row.DisplayIcon) : null,
                         UsageExecutable = unique ? AppUsageReview.ParseDisplayIcon(row.DisplayIcon) : null
                     };
                 }).OrderBy(row => row.DisplayName).ToList();
