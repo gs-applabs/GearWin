@@ -1669,6 +1669,7 @@ public partial class MainWindow : Window
     internal static string? SearchControlName(string key) => key switch
     {
         "Optimization_Drivers" => "ChipDrivers",
+        "Opt_SectionUpdates" => "TxtUpdaterHeading",
         "Opt_WindowsUpdatesCardTitle" => "ChipWindows",
         "Transfer_Title" => "TxtTransferTitle",
         "Transfer_Check" => "BtnTransferCheck",

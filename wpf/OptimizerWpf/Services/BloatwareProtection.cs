@@ -33,7 +33,7 @@ internal static class BloatwareProtection
         // These are conservative name-based blocks, not proof of package
         // identity or dependency ownership. Never use them to approve removal.
         return Regex.IsMatch(name,
-            @"\A(?:Microsoft Visual C\+\+\s.*(?:Redistributable|Runtime)|Microsoft (?:Windows )?Desktop Runtime(?:\s.*)?|Microsoft \.NET (?:Runtime|Host|Host FX Resolver|SDK|Framework|Windows Desktop Runtime)(?:\s.*)?|Microsoft Edge WebView2 Runtime(?:\s.*)?|Microsoft DirectX(?:\s.*)?|DirectX Runtime(?:\s.*)?|Microsoft Update Health Tools(?:\s.*)?)\z",
+            @"\A(?:Microsoft Visual C\+\+\s.*(?:Redistributable|Runtime)(?:\s.*)?|Microsoft (?:Windows )?Desktop Runtime(?:\s.*)?|Microsoft \.NET (?:Runtime|Host|Host FX Resolver|SDK|Framework|Windows Desktop Runtime)(?:\s.*)?|Microsoft Edge WebView2 Runtime(?:\s.*)?|Microsoft DirectX(?:\s.*)?|DirectX Runtime(?:\s.*)?|Microsoft Update Health Tools(?:\s.*)?)\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
     }
 }

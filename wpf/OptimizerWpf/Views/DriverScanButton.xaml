@@ -107,9 +107,12 @@
             </Grid>
             <Ellipse x:Name="IconWell" Width="82" Height="82" Margin="0,-38,0,0" Fill="#16000000" Stroke="#30FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
             <views:ThreeGearIcon x:Name="Gear" Width="76" Height="70" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-38,0,0" IsHitTestVisible="False"/>
-            <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,88,0,0" MaxWidth="126"
+            <!-- Dedicated lower caption band: separate from icon and status badge, same approved circular art. -->
+            <Grid x:Name="CaptionBand" Height="38" Margin="0,120,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="126"
                        TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
+            </Grid>
             <Grid x:Name="OutcomeBadge" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0"
                   Visibility="Collapsed" IsHitTestVisible="False">
                 <Ellipse x:Name="OutcomeBadgeFace" StrokeThickness="1.5"/>

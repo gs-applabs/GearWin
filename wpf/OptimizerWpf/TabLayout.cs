@@ -111,7 +111,7 @@ namespace OptimizerWpf
             ["Network"] = new[] { "Network", "Network", "Network", "Network", "Network", "Security", "Security", "Security", "Security", "Network", "Network" },
             ["Advanced"] = new[] { null, "Tools", "Tools", "Ghost", "Tools", "Tools", "Tools", "Startup", "Startup", "Security", "@PowerTools" },
             ["System"] = new[] { "Info", "Info", "Info", "Info", "Processes", "Storage", "Timeline", "Fonts" },
-            ["Bloatware"] = new[] { "All", "All", "All", "All", "All", "All" },
+            ["Bloatware"] = new[] { "All", "All", "All", "All", "All", "All", "All" },
             // GamesMediaView: βιβλιοθήκη, ανά παιχνίδι, gaming, shader, save backup, σημείωση ενημερώσεων | διαχωριστής | οθόνες, ήχος, κάμερα/μικρόφωνο | κωδικοποιητές, μετατροπέας
             ["GamesMedia"] = new[] { "Games", "Games", "Games", "Games", "Games", "Games", null, "Devices", "Devices", "Devices", "Media", "Media" },
         };

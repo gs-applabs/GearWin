@@ -45,6 +45,28 @@ public sealed class GridTextLayoutTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
+    [Theory]
+    [InlineData("DriverScanButton.xaml")]
+    [InlineData("AppUpdateScanButton.xaml")]
+    public void CircularCaptionHasDedicatedLowerBand(string filename)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !Directory.Exists(Path.Combine(root.FullName, "wpf", "OptimizerWpf", "Views")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var doc = XDocument.Load(Path.Combine(root!.FullName, "wpf", "OptimizerWpf", "Views", filename));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == name));
+        var band = Named("CaptionBand");
+        Assert.Equal("38", (string?)band.Attribute("Height"));
+        Assert.Equal("0,120,0,0", (string?)band.Attribute("Margin"));
+        Assert.Equal("Top", (string?)band.Attribute("VerticalAlignment"));
+        Assert.Same(band, Named("TxtCaption").Parent);
+        Assert.Equal("Wrap", (string?)Named("TxtCaption").Attribute("TextWrapping"));
+        Assert.Equal("190", (string?)Named("Root").Attribute("Height"));
+        Assert.NotSame(band, Named("OutcomeBadge").Parent);
+    }
+
     private static bool IsText(XElement e) => e.Name.Namespace == Wpf &&
         e.Name.LocalName is "TextBlock" or "Label" or "TextBox";
 

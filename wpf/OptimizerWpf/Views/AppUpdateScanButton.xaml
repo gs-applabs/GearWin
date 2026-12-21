@@ -115,9 +115,12 @@
                 <Rectangle Width="43" Height="3.5" RadiusX="1.75" RadiusY="1.75" Fill="{Binding Foreground, ElementName=TxtCaption}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
             </Grid>
         </Grid>
-            <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,88,0,0" MaxWidth="126"
+            <!-- Dedicated lower caption band: separate from icon and status badge, same approved circular art. -->
+            <Grid x:Name="CaptionBand" Height="38" Margin="0,120,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                <TextBlock x:Name="TxtCaption" Text="{tr:Tr Opt_ScanCaps}" FontWeight="SemiBold" FontSize="15" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="126"
                        TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="38" IsHitTestVisible="False"/>
+            </Grid>
             <Grid x:Name="OutcomeBadge" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0"
                   Visibility="Collapsed" IsHitTestVisible="False">
                 <Ellipse x:Name="OutcomeBadgeFace" StrokeThickness="1.5"/>

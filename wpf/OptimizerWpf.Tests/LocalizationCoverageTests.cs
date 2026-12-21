@@ -206,6 +206,11 @@ namespace OptimizerWpf.Tests
                 ["IntroWindow.cs"] = 4, ["Services/BloatwareService.cs"] = 1,
                 // Reviewed 14-language catalog shard, registered in LanguageService once.
                 ["Services/UwpReviewCatalog.cs"] = 14,
+                // Existing complete, module-registered 14-language Bloatware shards (not UI literals).
+                ["Services/BloatwareInventoryLabels.cs"] = 3,
+                ["Services/BloatwareRecoveryCatalog.cs"] = 5,
+                ["Services/BloatwareReviewReasonCatalog.cs"] = 8,
+                ["Services/BloatwareSignatureCatalog.cs"] = 11,
                 // Reviewed three Greek labels in the registered 14-language game-library shard.
                 ["Services/GameLibraryCatalog.cs"] = 3,
                 // Reviewed scope disclosures and layout controls in all 14 registered locales.

@@ -4,6 +4,9 @@ public class BloatwareProtectionTests
 {
     [Theory]
     [InlineData("Microsoft Visual C++ 2015-2022 Redistributable (x64)", true)]
+    [InlineData("Microsoft Visual C++ 2015-2022 Redistributable (x86) - 14.40.33810", true)]
+    [InlineData("Microsoft Visual C++ 2013 Runtime (x86)", true)]
+    [InlineData("Microsoft Visual C++ Tools", false)]
     [InlineData("Microsoft .NET Runtime - 8.0.1 (x64)", true)]
     [InlineData("Microsoft Windows Desktop Runtime - 8.0.1", true)]
     [InlineData("Microsoft Edge WebView2 Runtime", true)]

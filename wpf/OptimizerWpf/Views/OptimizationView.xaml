@@ -24,7 +24,7 @@
                  "Οδηγοί πρώτα, μετά Λογισμικό" - το σωστό νόημα ήταν "Λογισμικό ΠΡΩΤΑ (πάνω πάνω στην
                  καρτέλα), Οδηγοί αμέσως μετά". Τώρα πρώτη κάρτα της καρτέλας (καμία πάνω περιθώριο,
                  όπως κάθε πρώτη κάρτα εδώ) - η κάρτα Ενημερώσεων Οδηγών ακολουθεί αμέσως από κάτω. -->
-            <TextBlock Text="{tr:Tr Opt_SectionUpdates}" Style="{StaticResource CardTitleStyle}" FontSize="15" Margin="4,0,0,8"/>
+            <TextBlock x:Name="TxtUpdaterHeading" Text="{tr:Tr Opt_SectionUpdates}" Style="{StaticResource CardTitleStyle}" FontSize="15" Margin="4,0,0,8"/>
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                     <TextBlock Text="{tr:Tr Optimization_SoftwareUpdate}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,4"/>
