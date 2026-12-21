@@ -87,6 +87,19 @@ public sealed class GamingSourceClosureTests
         Assert.Equal(1, size.UnknownCount);
     }
 
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    public void ExportRequiresOwnedSnapshotAndNoConcurrentOperation(bool same, bool scanning, bool exporting, bool expected)
+    {
+        var snapshot = new GameLibraryService.LibraryScan(Array.Empty<GameEntry>(), Array.Empty<string>());
+        var other = new GameLibraryService.LibraryScan(Array.Empty<GameEntry>(), Array.Empty<string>());
+        Assert.Equal(expected, GameLibraryExport.CanExport(snapshot, same ? snapshot : other, scanning, exporting));
+        Assert.False(GameLibraryExport.CanExport(null, null, scanning, exporting));
+    }
+
     [Fact]
     public void DetailPageMapsOnlyVisibleRowsAndCanReachEveryRetainedRecord()
     {

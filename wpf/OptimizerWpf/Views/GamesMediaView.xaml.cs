@@ -326,6 +326,10 @@ namespace OptimizerWpf.Views
         private bool _gameScanInFlight;
         private GameLibraryService.LibraryScan? _gameInventorySnapshot;
         private bool _gameScanFailed;
+        private bool _gameExportInFlight;
+
+        private void RefreshGameExportAvailability() => BtnExportGameInventory.IsEnabled =
+            GameLibraryExport.CanExport(_gameInventorySnapshot, _gameInventorySnapshot, _gameScanInFlight, _gameExportInFlight);
 
         public GamesMediaView()
         {
@@ -358,7 +362,7 @@ namespace OptimizerWpf.Views
             {
                 _gameInventorySnapshot = cached;
                 _allGames = cached.Games; _incompleteProviders = cached.IncompleteProviders;
-                BtnExportGameInventory.IsEnabled = true;
+                RefreshGameExportAvailability();
                 ApplyFilter();
             }
             Loaded += async (_, _) =>
@@ -449,7 +453,7 @@ namespace OptimizerWpf.Views
                 busy.EndParts(UserError.StatusParts(ex));
                 if (!token.IsCancellationRequested)
                 {
-                    if (ReferenceEquals(s_gamesCache, previousCache)) s_gamesCache = null;
+                    if (ReferenceEquals(s_gamesCache, previousCache) || ReferenceEquals(s_gamesCache, _gameInventorySnapshot)) s_gamesCache = null;
                     _gameInventorySnapshot = null;
                     _gameScanFailed = true;
                     _allGames = Array.Empty<GameEntry>();
@@ -462,7 +466,7 @@ namespace OptimizerWpf.Views
             {
                 _gameScanInFlight = false;
                 BtnScanGames.IsEnabled = true;
-                BtnExportGameInventory.IsEnabled = _gameInventorySnapshot != null;
+                RefreshGameExportAvailability();
                 BarGameLibraryScan.IsIndeterminate = false;
                 BarGameLibraryScan.Visibility = Visibility.Collapsed;
             }
@@ -472,19 +476,21 @@ namespace OptimizerWpf.Views
 
         private async void BtnExportGameInventory_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button button || _gameScanInFlight || _gameInventorySnapshot is not { } snapshot) return;
+            if (sender is not Button || _gameInventorySnapshot is not { } snapshot ||
+                !GameLibraryExport.CanExport(_gameInventorySnapshot, snapshot, _gameScanInFlight, _gameExportInFlight)) return;
             var picker = new Microsoft.Win32.SaveFileDialog
             {
                 FileName = "GearWin-Game-Inventory.json", Filter = "JSON (*.json)|*.json",
                 DefaultExt = ".json", AddExtension = true, OverwritePrompt = true
             };
-            if (picker.ShowDialog() != true || !IsLoaded || _gameScanInFlight ||
-                !ReferenceEquals(snapshot, _gameInventorySnapshot)) return;
+            if (picker.ShowDialog() != true || !IsLoaded ||
+                !GameLibraryExport.CanExport(_gameInventorySnapshot, snapshot, _gameScanInFlight, _gameExportInFlight)) return;
             var games = snapshot.Games.ToArray();
             var incomplete = snapshot.IncompleteProviders.ToArray();
             var ct = _lifetime.Token;
             using var busy = StatusService.BeginKeyScope("Games_ExportInventory");
-            button.IsEnabled = false;
+            _gameExportInFlight = true;
+            RefreshGameExportAvailability();
             try
             {
                 await Task.Run(() => GameLibraryExport.Save(picker.FileName, games, incomplete, ct), ct);
@@ -497,7 +503,11 @@ namespace OptimizerWpf.Views
                 busy.EndParts(UserError.StatusParts(ex));
                 if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), "GearWin", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-            finally { button.IsEnabled = !_gameScanInFlight && _gameInventorySnapshot != null; }
+            finally
+            {
+                _gameExportInFlight = false;
+                RefreshGameExportAvailability();
+            }
         }
 
         private void Filter_Changed(object sender, SelectionChangedEventArgs e) { if (!_gamesLoading) { _libraryPage = 0; ApplyFilter(); } }

@@ -11,6 +11,11 @@ namespace OptimizerWpf.Services;
 // paths, account identifiers, credentials or inferred store entitlements.
 internal static class GameLibraryExport
 {
+    // Export only the snapshot owned by this view, never another view's static cache.
+    internal static bool CanExport(GameLibraryService.LibraryScan? current,
+        GameLibraryService.LibraryScan? requested, bool scanning, bool exporting) =>
+        current != null && ReferenceEquals(current, requested) && !scanning && !exporting;
+
     internal static void Save(string destination, IReadOnlyList<GameEntry> games,
         IReadOnlyList<string> incompleteProviders, CancellationToken ct)
     {
