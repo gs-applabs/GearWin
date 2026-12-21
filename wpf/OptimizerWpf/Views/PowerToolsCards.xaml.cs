@@ -375,6 +375,80 @@ namespace OptimizerWpf.Views
         private BenchmarkReport? _benchmarkReport;
         private System.Threading.CancellationTokenSource? _benchmarkExport;
 
+        private System.Threading.CancellationTokenSource? _cpuWork;
+        private CpuBenchmarkService.Result? _cpuCurrent, _cpuPrevious;
+
+        private void BtnCpuCancel_Click(object sender, RoutedEventArgs e) => _cpuWork?.Cancel();
+
+        private async void BtnCpuBenchmark_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null) return;
+            if (ThemedMessageBox.Show(LanguageService.T("CpuBench_Description") + "\n\n" + LanguageService.T("DryRun_Footer"),
+                LanguageService.T("CpuBench_Title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!IsLoaded || _cpuWork != null || _benchmarkWork != null || _benchmarkExport != null) return;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            var prior = _cpuCurrent;
+            _cpuCurrent = _cpuPrevious = null;
+            BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = false;
+            BtnCpuCancel.IsEnabled = true;
+            BarCpuBenchmark.Value = 0;
+            TxtCpuBenchmark.Text = LanguageService.T("Core_Benchmark");
+            using var activity = StatusService.BeginKeyScope("CpuBench_Title");
+            try
+            {
+                var progress = new Progress<int>(n =>
+                {
+                    if (ReferenceEquals(_cpuWork, work) && !work.IsCancellationRequested && IsLoaded)
+                        BarCpuBenchmark.Value = Math.Min(127, n);
+                });
+                var result = await CpuBenchmarkService.RunAsync(progress, work.Token);
+                work.Token.ThrowIfCancellationRequested();
+                if (!IsLoaded) { activity.EndKey("Err_Cancelled"); return; }
+                _cpuCurrent = result;
+                var delta = CpuBenchmarkService.Compare(prior, result);
+                _cpuPrevious = delta.HasValue ? prior : null;
+                BarCpuBenchmark.Value = 128;
+                TxtCpuBenchmark.Text = $"{result.MiBps:N1} MiB/s · {result.Seconds:N3} s\n" +
+                    string.Format(LanguageService.T("Benchmark_ThermalCoverage"), result.ThermalChecks, result.ThermalChecks, result.HighestC + " °C");
+                if (delta.HasValue)
+                    TxtCpuBenchmark.Text += "\n" + $"{prior!.CapturedAtUtc.ToLocalTime():g}: {prior.MiBps:N1} → {result.MiBps:N1} MiB/s ({delta.Value:+0.0;-0.0;0.0}%)";
+                activity.EndKey("Sys_Completed");
+            }
+            catch (OperationCanceledException) { activity.EndKey("Err_Cancelled"); TxtCpuBenchmark.Text = LanguageService.T("Err_Cancelled"); }
+            catch (Exception ex) { activity.EndParts(UserError.StatusParts(ex)); TxtCpuBenchmark.Text = UserError.Text(ex); }
+            finally
+            {
+                _cpuWork = null;
+                BtnCpuBenchmark.IsEnabled = true;
+                BtnCpuCancel.IsEnabled = false;
+                BtnCpuExport.IsEnabled = _cpuCurrent != null;
+            }
+        }
+
+        private async void BtnCpuExport_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || _cpuCurrent is not { } current) return;
+            var previous = _cpuPrevious;
+            using var work = new System.Threading.CancellationTokenSource();
+            _cpuWork = work;
+            BtnCpuBenchmark.IsEnabled = BtnCpuExport.IsEnabled = false;
+            try
+            {
+                var picker = new Microsoft.Win32.SaveFileDialog
+                {
+                    Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
+                    FileName = "GearWin-cpu-benchmark-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
+                };
+                if (picker.ShowDialog() != true || !IsLoaded || work.IsCancellationRequested) return;
+                await System.Threading.Tasks.Task.Run(() => CpuBenchmarkService.Export(picker.FileName, current, previous, work.Token), work.Token);
+                if (IsLoaded) ThemedMessageBox.Show(LanguageService.T("Adv_Completed"), LanguageService.T("Drill_Export"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+            catch (Exception ex) { if (IsLoaded) ThemedMessageBox.Show(UserError.Text(ex), LanguageService.T("Sys_ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { _cpuWork = null; BtnCpuBenchmark.IsEnabled = true; BtnCpuExport.IsEnabled = _cpuCurrent != null; }
+        }
+
         private void BtnCancelBenchmark_Click(object sender, RoutedEventArgs e)
         {
             _benchmarkWork?.Cancel();
@@ -383,7 +457,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnStartBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (_benchmarkWork != null || _benchmarkExport != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
+            if (_cpuWork != null || _benchmarkWork != null || _benchmarkExport != null || CmbBenchmarkDrive.SelectedItem is not string drive) return;
             _benchmarkReport = null;
             BtnExportBenchmark.IsEnabled = false;
             using var work = new System.Threading.CancellationTokenSource();
@@ -462,7 +536,7 @@ namespace OptimizerWpf.Views
 
         private async void BtnExportBenchmark_Click(object sender, RoutedEventArgs e)
         {
-            if (_benchmarkReport is not { } report || _benchmarkWork != null || _benchmarkExport != null) return;
+            if (_cpuWork != null || _benchmarkReport is not { } report || _benchmarkWork != null || _benchmarkExport != null) return;
             using var export = new System.Threading.CancellationTokenSource();
             _benchmarkExport = export;
             BtnExportBenchmark.IsEnabled = BtnStartBenchmark.IsEnabled = CmbBenchmarkDrive.IsEnabled = false;
@@ -518,7 +592,8 @@ namespace OptimizerWpf.Views
         public PowerToolsCards()
         {
             InitializeComponent();
-            Unloaded += (_, _) => { _benchmarkWork?.Cancel(); _benchmarkExport?.Cancel(); };
+            Unloaded += (_, _) => { _benchmarkWork?.Cancel(); _benchmarkExport?.Cancel(); _cpuWork?.Cancel(); };
+            IsVisibleChanged += (_, e) => { if (e.NewValue is false) _cpuWork?.Cancel(); };
             CmbBenchmarkDrive.SelectionChanged += (_, _) =>
             {
                 _benchmarkReport = null;
