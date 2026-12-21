@@ -10,6 +10,12 @@ namespace OptimizerWpf.Services;
 internal sealed record SdioReadback(bool Available, int Higher, int Lower, int Same, int Unknown,
     IReadOnlyList<SdioVersionChange> Changes)
 {
+    internal const int PreviewLimit = 25;
+
+    // Independent version observations, not proof of installation success.
+    internal IReadOnlyList<SdioVersionChange> PreviewChanges() => Available
+        ? Changes.Take(PreviewLimit).ToArray() : Array.Empty<SdioVersionChange>();
+
     internal static SdioReadback Compare(IReadOnlyList<PnpDeviceInfo>? before, IReadOnlyList<PnpDeviceInfo>? after)
     {
         if (before == null || after == null || before.Count == 0 || after.Count == 0)

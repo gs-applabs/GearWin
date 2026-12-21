@@ -1553,7 +1553,12 @@ namespace OptimizerWpf.Views
                 PanelVendorExtraButtons.Children.Add(btnDell);
             }
 
-            if (vendor.Sdio is { ReportPath: not null } sdio) s_sdioLogDir = sdio.ReportPath;
+            if (vendor.Sdio is { ReportPath: not null } sdio)
+            {
+                if (!string.Equals(s_sdioLogDir, sdio.ReportPath, StringComparison.OrdinalIgnoreCase))
+                    s_sdioReadback = null;
+                s_sdioLogDir = sdio.ReportPath;
+            }
             RefreshSdioUi();
 
             if (vendor.Oem is { } oem)
@@ -1593,6 +1598,9 @@ namespace OptimizerWpf.Views
             BtnSdioCancel.Visibility = s_sdioCts != null && SdioState.Busy ? Visibility.Visible : Visibility.Collapsed;
             BtnSdioCancel.IsEnabled = s_sdioCts is { IsCancellationRequested: false };
             TxtSdioEvidence.Visibility = s_sdioReadback != null ? Visibility.Visible : Visibility.Collapsed;
+            BtnSdioChanges.Visibility = s_sdioReadback is { Available: true } ? Visibility.Visible : Visibility.Collapsed;
+            BtnSdioChanges.IsEnabled = !busy && s_sdioReadback is { Available: true };
+            BtnSdioChanges.Content = LanguageService.T("Dash_Review") + " · WMI";
             TxtSdioEvidence.Text = s_sdioReadback is { Available: true } observed
                 ? $"{LanguageService.T("Opt_FilterDrivers")} · WMI: ↑ {observed.Higher} · ↓ {observed.Lower} · = {observed.Same} · ? {observed.Unknown}"
                 : LanguageService.T("Mig_ResultUnconfirmed");
@@ -1606,6 +1614,22 @@ namespace OptimizerWpf.Views
             if (UpdateWorkBusy) return;
             SdioState.SetStatus(null);
             await DiscoverSdioAsync();
+        }
+
+        private void BtnSdioChanges_Click(object sender, RoutedEventArgs e)
+        {
+            if (UpdateWorkBusy || s_sdioReadback is not { Available: true } observed) return;
+            var rows = observed.PreviewChanges();
+            var text = new System.Text.StringBuilder();
+            text.AppendLine(LanguageService.T("Mig_ResultUnconfirmed"));
+            text.AppendLine($"WMI: ↑ {observed.Higher} · ↓ {observed.Lower} · = {observed.Same} · ? {observed.Unknown}");
+            text.AppendLine();
+            foreach (var row in rows)
+                text.AppendLine($"{row.DeviceInstanceId}\n{row.HardwareId}\n{row.Before} → {row.After}\n");
+            if (rows.Count == 0) text.AppendLine("—");
+            if (observed.Changes.Count > rows.Count)
+                text.AppendLine($"{rows.Count}/{observed.Changes.Count} · {LanguageService.T("Opt_OpenSdioReport")}");
+            ThemedMessageBox.Show(text.ToString(), "SDIO · WMI", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void BtnSdioLogs_Click(object sender, RoutedEventArgs e)
@@ -1639,7 +1663,9 @@ namespace OptimizerWpf.Views
             // Do not expose a force-stop button during live driver installation.
             using var cancel = action == SdioAction.Integrate ? null : new System.Threading.CancellationTokenSource();
             s_sdioCts = cancel;
-            if (action == SdioAction.Integrate) s_sdioReadback = null;
+            // The currently displayed report and evidence must belong to the same run.
+            s_sdioReadback = null;
+            s_sdioLogDir = null;
             SdioState.SetStatusParts(StatusService.Part.Key(key));
             using var activity = StatusService.BeginKeyScope(key);
             try
