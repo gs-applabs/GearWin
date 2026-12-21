@@ -249,8 +249,8 @@ public sealed class BoardScanVisual : FrameworkElement
             const double width = 1536, height = 1024;
             // Stable overview and one bounded detail area; no timer, second image
             // decode, extra sensor read, animation loop or new renderer.
-            bool roomForDetail = ActualWidth >= 340 && ActualHeight >= 280;
-            double detailHeight = roomForDetail ? Math.Min(112, ActualHeight * 0.25) : 0;
+            bool roomForDetail = ActualWidth >= 340 && ActualHeight >= 360;
+            double detailHeight = roomForDetail ? Math.Min(220, ActualHeight * 0.38) : 0;
             double overviewHeight = ActualHeight - detailHeight;
             var photoScale = Math.Min(ActualWidth / width, overviewHeight / height);
             if (!double.IsFinite(photoScale) || photoScale <= 0) return;

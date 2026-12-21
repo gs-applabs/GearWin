@@ -92,10 +92,11 @@
                         <ItemsControl x:Name="ListScanChecklist">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Padding="8" Margin="0,0,0,5" CornerRadius="{DynamicResource AppCornerRadius}" BorderThickness="1">
+                                    <Border Padding="8" Margin="0,0,0,5" CornerRadius="{DynamicResource AppCornerRadius}">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+                                                <Setter Property="BorderThickness" Value="1"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsActive}" Value="True">
                                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
