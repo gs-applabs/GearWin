@@ -207,6 +207,7 @@ namespace OptimizerWpf.Tests
                 // Reviewed 14-language catalog shard, registered in LanguageService once.
                 ["Services/UwpReviewCatalog.cs"] = 14,
                 // Existing complete, module-registered 14-language Bloatware shards (not UI literals).
+                ["Services/BloatwareFilterCatalog.cs"] = 2,
                 ["Services/BloatwareInventoryLabels.cs"] = 3,
                 ["Services/BloatwareRecoveryCatalog.cs"] = 5,
                 ["Services/BloatwareReviewReasonCatalog.cs"] = 8,

@@ -329,7 +329,8 @@ public class SharedTelemetryTests
         Assert.Contains("await TweakRowVm.DetectAllAsync(_gameTweakRows, token)", games);
         Assert.Contains("GameLibraryService.ScanDetailedAsync().WaitAsync(token)", games);
         Assert.Contains("if (_gameScanInFlight) return;", games);
-        Assert.Contains("if (BtnScanGames.IsVisible && _allGames.Count == 0) await ScanGamesAsync();", games);
+        // The current view owns its snapshot; no scan in detached constructors.
+        Assert.Matches(@"Loaded\s*\+=\s*async\s*\(_,\s*_\)\s*=>\s*\{\s*if\s*\(!BtnScanGames\.IsVisible\)\s*return;\s*if\s*\(_gameInventorySnapshot\s*==\s*null\)\s*await ScanGamesAsync\(\);", games);
         Assert.Contains("if (_gameDetectionPending) return;", games);
         var library = Read("Services/GameLibraryService.cs");
         Assert.Contains("if (_activeDetailedScan is { IsCompleted: false }) return _activeDetailedScan;", library);

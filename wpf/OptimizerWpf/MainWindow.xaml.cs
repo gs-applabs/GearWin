@@ -1670,6 +1670,7 @@ public partial class MainWindow : Window
     {
         "Optimization_Drivers" => "ChipDrivers",
         "Opt_SectionUpdates" => "TxtUpdaterHeading",
+        "Bloatware_UsageReview" => "BtnUsageReview",
         "Opt_WindowsUpdatesCardTitle" => "ChipWindows",
         "Transfer_Title" => "TxtTransferTitle",
         "Transfer_Check" => "BtnTransferCheck",
