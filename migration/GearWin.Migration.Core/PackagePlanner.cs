@@ -5,11 +5,22 @@ namespace GearWin.Migration;
 public sealed record PackageTarget(string? DistributionId = null, string? Version = null,
     string? VariantId = null, string? Architecture = null)
 {
-    internal bool Matches(PackageProfile profile) =>
-        (DistributionId is null || DistributionId == profile.DistributionId) &&
-        (Version is null || Version == profile.DistributionVersion) &&
-        (VariantId is null || VariantId == profile.VariantId) &&
-        (Architecture is null || Architecture == profile.Architecture);
+    internal bool Matches(PackageProfile profile) => Mismatches(profile).Count == 0;
+
+    internal IReadOnlyList<PackagePreflightIssue> Mismatches(PackageProfile profile)
+    {
+        var issues = new List<PackagePreflightIssue>();
+        void Check(string? expected, string? observed, PackagePreflightIssue missing, PackagePreflightIssue different)
+        {
+            if (expected is null || expected == observed) return;
+            issues.Add(string.IsNullOrEmpty(observed) ? missing : different);
+        }
+        Check(DistributionId, profile.DistributionId, PackagePreflightIssue.DistributionUnknown, PackagePreflightIssue.DistributionMismatch);
+        Check(Version, profile.DistributionVersion, PackagePreflightIssue.VersionUnknown, PackagePreflightIssue.VersionMismatch);
+        Check(VariantId, profile.VariantId, PackagePreflightIssue.VariantUnknown, PackagePreflightIssue.VariantMismatch);
+        Check(Architecture, profile.Architecture, PackagePreflightIssue.ArchitectureUnknown, PackagePreflightIssue.ArchitectureMismatch);
+        return issues;
+    }
 }
 
 public sealed record PackageCandidate(PackageManager Manager, string PackageId, string? Source = null, PackageTarget? Target = null);
@@ -45,9 +56,27 @@ public sealed record CommandPreview(string Executable, IReadOnlyList<string> Arg
 public enum DestinationMatchStatus { ExplicitIdentityFound, NotConfirmed, MultipleMatches }
 public sealed record DestinationInventoryMatch(DestinationMatchStatus Status, string? Version = null);
 
+public enum PackagePreflightIssue
+{
+    PlatformUnsupported, BackendNotDetected,
+    DistributionUnknown, DistributionMismatch, VersionUnknown, VersionMismatch,
+    VariantUnknown, VariantMismatch, ArchitectureUnknown, ArchitectureMismatch
+}
+
+public sealed record CandidatePreflight(int Index, PackageManager Manager, string PackageId,
+    IReadOnlyList<PackagePreflightIssue> Issues);
+
+public sealed record PackagePreflight(int CandidateCount, int CatalogMatchCount, int? SelectedIndex,
+    IReadOnlyList<CandidatePreflight> ObservedCandidates, int OmittedCandidates);
+
 public sealed record ApplicationPlan(string Name, PlanStatus Status, PackageCandidate? Candidate,
     CommandPreview? Command, string Note, InstalledApplication? Source = null, PackageVerification? Verification = null,
-    DestinationInventoryMatch? DestinationMatch = null);
+    DestinationInventoryMatch? DestinationMatch = null)
+{
+    // Catalog/profile comparison only. Not a package availability, license,
+    // executable compatibility or installed-state verification.
+    public PackagePreflight? Preflight { get; init; }
+}
 
 public static partial class PackagePlanner
 {
@@ -190,27 +219,52 @@ public static partial class PackagePlanner
     private static ApplicationPlan PlanApplication(PackageProfile target, ILookup<PackageManager, PackageBackend> backends,
         ApplicationRequest request)
     {
-        var candidate = request.Candidates.FirstOrDefault(candidate =>
-            backends.Contains(candidate.Manager) && (candidate.Target?.Matches(target) ?? true));
+        const int reportLimit = 32;
+        var observed = new List<CandidatePreflight>();
+        PackageCandidate? candidate = null;
+        int? selected = null;
+        int matches = 0, index = 0;
+        foreach (var item in request.Candidates)
+        {
+            var issues = new List<PackagePreflightIssue>();
+            bool platform = target.OperatingSystem switch
+            {
+                "windows" => item.Manager == PackageManager.Winget,
+                "linux" => item.Manager != PackageManager.Winget,
+                _ => false
+            };
+            if (!platform) issues.Add(PackagePreflightIssue.PlatformUnsupported);
+            else if (!backends.Contains(item.Manager)) issues.Add(PackagePreflightIssue.BackendNotDetected);
+            if (item.Target != null) issues.AddRange(item.Target.Mismatches(target));
+            if (issues.Count == 0)
+            {
+                matches++;
+                if (candidate == null) { candidate = item; selected = index; }
+            }
+            if (observed.Count < reportLimit)
+                observed.Add(new(index, item.Manager, item.PackageId, issues.ToArray()));
+            index++;
+        }
+        var preflight = new PackagePreflight(index, matches, selected, observed.ToArray(), index - observed.Count);
         if (candidate is null)
             return new(request.Name, PlanStatus.Unresolved, null, null,
-                "No catalog entry matches the destination profile and its detected backends.");
+                "No catalog entry matches the destination profile and its detected backends.") { Preflight = preflight };
 
         if (candidate.Manager == PackageManager.Apt && candidate.PackageId.Split(':')[0][^1] is '+' or '-')
             return new(request.Name, PlanStatus.Manual, candidate, null,
-                "Confirm this exact APT package name. Trailing + and - have special meaning in install requests.");
+                "Confirm this exact APT package name. Trailing + and - have special meaning in install requests.") { Preflight = preflight };
         if (candidate.Manager == PackageManager.NixOs)
             return new(request.Name, PlanStatus.Manual, candidate, null,
-                "Review this package in the target's NixOS configuration before rebuilding.");
+                "Review this package in the target's NixOS configuration before rebuilding.") { Preflight = preflight };
         if (candidate.Manager == PackageManager.Guix)
             return new(request.Name, PlanStatus.Manual, candidate, null,
-                "Review this package in the target's Guix configuration or user profile.");
+                "Review this package in the target's Guix configuration or user profile.") { Preflight = preflight };
 
         PackageBackend backend = backends[candidate.Manager].First();
         string note = backend.Manager is PackageManager.RpmOstree or PackageManager.TransactionalUpdate
             ? "System package changes are staged. Check availability and reboot requirements on the destination."
             : "Check package availability and compatibility on the destination before installing.";
-        return new(request.Name, PlanStatus.CommandPreview, candidate, BuildCommand(backend, candidate), note);
+        return new(request.Name, PlanStatus.CommandPreview, candidate, BuildCommand(backend, candidate), note) { Preflight = preflight };
     }
 
     private static void Validate(string appName, PackageCandidate candidate)

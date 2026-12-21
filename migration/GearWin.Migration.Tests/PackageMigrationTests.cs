@@ -149,6 +149,61 @@ public sealed class PackageMigrationTests
     private static PackageProfile Inspect(string[] osRelease, string[] commands, bool isOstree = false) =>
         PackageDiscovery.InspectLinux(osRelease, "x64", commands.Contains, isOstree);
 
+    [Fact]
+    public void PreflightExplainsPlatformBackendAndConstraintRejectionsWithoutChangingSelection()
+    {
+        var target = new PackageProfile("linux", "x64", "debian", "13", null,
+            [new(PackageManager.Apt, "apt-get")], null);
+        var plan = PlanOne(target,
+            new(PackageManager.Winget, "VideoLAN.VLC"),
+            new(PackageManager.Dnf, "vlc"),
+            new(PackageManager.Apt, "other", Target: new(DistributionId: "ubuntu", VariantId: "special", Architecture: "arm64")),
+            new(PackageManager.Apt, "vlc"));
+        var report = Assert.IsType<PackagePreflight>(plan.Preflight);
+        Assert.Equal(4, report.CandidateCount);
+        Assert.Equal(1, report.CatalogMatchCount);
+        Assert.Equal(3, report.SelectedIndex);
+        Assert.Equal("vlc", plan.Candidate?.PackageId);
+        Assert.Contains(PackagePreflightIssue.PlatformUnsupported, report.ObservedCandidates[0].Issues);
+        Assert.Contains(PackagePreflightIssue.BackendNotDetected, report.ObservedCandidates[1].Issues);
+        Assert.Contains(PackagePreflightIssue.DistributionMismatch, report.ObservedCandidates[2].Issues);
+        Assert.Contains(PackagePreflightIssue.VariantUnknown, report.ObservedCandidates[2].Issues);
+        Assert.Contains(PackagePreflightIssue.ArchitectureMismatch, report.ObservedCandidates[2].Issues);
+        Assert.Empty(report.ObservedCandidates[3].Issues);
+    }
+
+    [Fact]
+    public void PreflightBoundsDetailsButStillSelectsLaterMatch()
+    {
+        var target = new PackageProfile("linux", "x64", "debian", "13", null,
+            [new(PackageManager.Apt, "apt-get")], null);
+        var candidates = Enumerable.Range(0, 40).Select(i => new PackageCandidate(PackageManager.Dnf, "vlc" + i))
+            .Append(new(PackageManager.Apt, "vlc")).ToArray();
+        var plan = PlanOne(target, candidates);
+        var report = Assert.IsType<PackagePreflight>(plan.Preflight);
+        Assert.Equal(41, report.CandidateCount);
+        Assert.Equal(32, report.ObservedCandidates.Count);
+        Assert.Equal(9, report.OmittedCandidates);
+        Assert.Equal(40, report.SelectedIndex);
+        Assert.Equal("vlc", plan.Candidate?.PackageId);
+    }
+
+    [Fact]
+    public void ManualAndUnresolvedPreflightNeverCreatesAnInstallCommand()
+    {
+        var target = new PackageProfile("linux", "x64", "nixos", null, null,
+            [new(PackageManager.NixOs, "")], null);
+        var manual = PlanOne(target, new PackageCandidate(PackageManager.NixOs, "vlc"));
+        Assert.Equal(PlanStatus.Manual, manual.Status);
+        Assert.Null(manual.Command);
+        Assert.Equal(1, manual.Preflight!.CatalogMatchCount);
+        var unresolved = PlanOne(target, new PackageCandidate(PackageManager.NixOs, "vlc", Target: new(Version: "25.11")));
+        Assert.Equal(PlanStatus.Unresolved, unresolved.Status);
+        Assert.Null(unresolved.Command);
+        Assert.Null(unresolved.Preflight!.SelectedIndex);
+        Assert.Contains(PackagePreflightIssue.VersionUnknown, unresolved.Preflight.ObservedCandidates[0].Issues);
+    }
+
     private static ApplicationPlan PlanOne(PackageProfile target, params PackageCandidate[] candidates) =>
         Assert.Single(PackagePlanner.CreatePlan(target, new(1, [new("VLC", candidates)])));
 }

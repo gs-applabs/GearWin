@@ -29,6 +29,25 @@ public sealed class MigrationDocumentsTests
     }
 
     [Fact]
+    public void StructuredPreflightSurvivesDocumentRoundTrip()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var target = new PackageProfile("linux", "x64", "debian", "13", null,
+                [new(PackageManager.Apt, "apt-get")], null);
+            var report = MigrationDocuments.CreatePlan(target,
+                new(1, [new("VLC", [new(PackageManager.Winget, "VideoLAN.VLC"), new(PackageManager.Apt, "vlc")])]));
+            File.WriteAllText(path, MigrationDocuments.SerializeFile(report));
+            var preflight = Assert.Single(MigrationDocuments.Read<PlanDocument>(path).Applications).Preflight!;
+            Assert.Equal(2, preflight.CandidateCount);
+            Assert.Equal(1, preflight.SelectedIndex);
+            Assert.Contains(PackagePreflightIssue.PlatformUnsupported, preflight.ObservedCandidates[0].Issues);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void DuplicatePropertiesAreRejected()
     {
         var path = Path.GetTempFileName();
