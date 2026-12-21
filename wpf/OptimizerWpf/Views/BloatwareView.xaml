@@ -246,6 +246,11 @@
                         <ComboBoxItem Content="{tr:Tr Uwp_Review}"/>
                         <ComboBoxItem Content="{tr:Tr Uwp_Protected}"/>
                     </ComboBox>
+                    <ComboBox x:Name="InstalledPresentation" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
+                              SelectionChanged="InstalledPresentation_Changed" AutomationProperties.Name="{tr:Tr Blt_View}">
+                        <ComboBoxItem Content="{tr:Tr Blt_Basic}"/>
+                        <ComboBoxItem Content="{tr:Tr Blt_Advanced}"/>
+                    </ComboBox>
                     <ComboBox x:Name="InstalledSort" SelectedIndex="0" Margin="0,0,0,8" HorizontalAlignment="Left" MinWidth="190"
                               SelectionChanged="InstalledSort_Changed" AutomationProperties.Name="{tr:Tr Blt_Sort}">
                         <ComboBoxItem Content="{tr:Tr Uwp_AppTitle}"/>
@@ -256,7 +261,7 @@
                              Background="{DynamicResource MainBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                              TextChanged="TxtInstalledAppsSearch_TextChanged" ToolTip="{tr:Tr Bloatware_SearchInstalledTooltip}" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}"/>
                     <Border Style="{StaticResource GearWinInsetPanelStyle}" MaxHeight="320" Padding="4">
-                        <ListBox x:Name="ListInstalledApps" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox x:Name="ListInstalledApps" SelectionChanged="InstalledSelection_Changed" AutomationProperties.Name="{tr:Tr Bloatware_SearchInstalledTooltip}" Style="{StaticResource VirtualizedListStyle}" PreviewMouseWheel="NestedScroll_PreviewMouseWheel" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="8">
@@ -270,7 +275,6 @@
                                                     <TextBlock Text="{Binding App.DisplayName}" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{Binding PublisherLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding SignatureLabel}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{Binding ReviewLabel}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                                     <TextBlock Text="{Binding Reason}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap"/>
                                                     <TextBlock Text="{tr:Tr Bloatware_AlsoAtStartup}" Foreground="{DynamicResource AccentBrush}" FontSize="10.5" Visibility="{Binding AlsoRunsAtStartup, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0"/>
@@ -283,6 +287,16 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
+                    </Border>
+                    <Border x:Name="InstalledInspector" Visibility="Collapsed" Style="{StaticResource GearWinInsetPanelStyle}" Margin="0,10,0,0" Padding="12">
+                        <StackPanel>
+                            <TextBlock Text="{tr:Tr Blt_FileDetails}" Style="{StaticResource CardTitleStyle}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtInspectedApp" Foreground="{DynamicResource CardTitleTextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="TxtInspectedFile" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="{tr:Tr Blt_SignatureScope}" Style="{StaticResource SubTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="TxtSignatureResult" Text="{tr:Tr Blt_SignatureUnchecked}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+                            <Button x:Name="BtnCheckSignature" local:HeaderGlyphIcon.ActionKind="Search" Content="{tr:Tr Blt_CheckSignature}" Style="{StaticResource FlatButtonStyle}" IsEnabled="False" Click="BtnCheckSignature_Click" HorizontalAlignment="Left" MinHeight="34" Margin="0,8,0,0"/>
+                        </StackPanel>
                     </Border>
                     </StackPanel>
                 </Expander>

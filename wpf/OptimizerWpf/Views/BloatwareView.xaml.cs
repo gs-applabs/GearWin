@@ -42,6 +42,66 @@ namespace OptimizerWpf.Views
                  (r.App.Publisher?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false) ||
                  (r.App.DisplayVersion?.Contains(term, System.StringComparison.OrdinalIgnoreCase) ?? false));
         }
+        private System.Threading.CancellationTokenSource? _signatureRead;
+
+        private void InstalledPresentation_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            ResetSignatureInspector();
+        }
+
+        private void InstalledSelection_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            ResetSignatureInspector();
+        }
+
+        private void ResetSignatureInspector()
+        {
+            if (InstalledInspector == null || ListInstalledApps == null || InstalledPresentation == null) return;
+            _signatureRead?.Cancel();
+            InstalledInspector.Visibility = InstalledPresentation.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            var row = ListInstalledApps.SelectedItem as DeepUninstallRow;
+            TxtInspectedApp.Text = row?.App.DisplayName ?? LanguageService.T("Blt_SelectApp");
+            TxtInspectedFile.Text = row?.App.UsageExecutable ?? "—";
+            TxtSignatureResult.Text = LanguageService.T("Blt_SignatureUnchecked");
+            BtnCheckSignature.IsEnabled = IsLoaded && InstalledPresentation.SelectedIndex == 1 &&
+                row?.App.UsageExecutable != null && _signatureRead == null;
+        }
+
+        private async void BtnCheckSignature_Click(object sender, RoutedEventArgs e)
+        {
+            if (_signatureRead != null || InstalledPresentation.SelectedIndex != 1 ||
+                ListInstalledApps.SelectedItem is not DeepUninstallRow row || row.App.UsageExecutable == null ||
+                _inventoryLifetime is not { IsCancellationRequested: false } lifetime) return;
+            using var read = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            _signatureRead = read;
+            BtnCheckSignature.IsEnabled = false;
+            TxtSignatureResult.Text = LanguageService.T("Adv_Scanning");
+            try
+            {
+                var evidence = await BloatwareSignatureProbe.ReadAsync(row.App.UsageExecutable, read.Token);
+                if (!read.IsCancellationRequested && InventoryCurrent(lifetime) &&
+                    ReferenceEquals(ListInstalledApps.SelectedItem, row) && InstalledPresentation.SelectedIndex == 1)
+                    TxtSignatureResult.Text = LanguageService.T(BloatwareSignatureProbe.LabelKey(evidence));
+            }
+            catch (System.OperationCanceledException) when (read.IsCancellationRequested) { }
+            catch (System.Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning("Bloatware signature query: " + ex.GetType().Name);
+                if (!read.IsCancellationRequested && InventoryCurrent(lifetime) && ReferenceEquals(ListInstalledApps.SelectedItem, row))
+                    TxtSignatureResult.Text = LanguageService.T("Opt_Unknown");
+            }
+            finally
+            {
+                _signatureRead = null;
+                if (IsLoaded)
+                {
+                    if (read.IsCancellationRequested) ResetSignatureInspector();
+                    else BtnCheckSignature.IsEnabled = InstalledPresentation.SelectedIndex == 1 &&
+                        (ListInstalledApps.SelectedItem as DeepUninstallRow)?.App.UsageExecutable != null;
+                }
+            }
+        }
+
         private void InstalledSort_Changed(object sender, SelectionChangedEventArgs e)
         {
             if (_installedAppsView != null) ApplyInstalledSort();
@@ -144,6 +204,7 @@ namespace OptimizerWpf.Views
             _installedAppsView = new ListCollectionView(_installedApps);
             ListInstalledApps.ItemsSource = _installedAppsView;
             ApplyInstalledSort();
+            Loaded += (_, _) => ResetSignatureInspector();
 
             _builtin.Add(new BuiltinAppRow("Microsoft Copilot", "Copilot"));
             _builtin.Add(new BuiltinAppRow("Xbox Gaming Overlay", "XboxGamingOverlay"));
@@ -783,7 +844,6 @@ namespace OptimizerWpf.Views
         public string VersionLabel => LanguageService.T("Opt_CurrentVersion") + (string.IsNullOrWhiteSpace(App.DisplayVersion) ? "—" : App.DisplayVersion);
         public System.Version VersionSort => System.Version.TryParse(App.DisplayVersion, out var version) ? version : new System.Version(0,0);
         public string PublisherLabel => string.IsNullOrWhiteSpace(App.Publisher) ? LanguageService.T("Opt_Unknown") : App.Publisher;
-        public string SignatureLabel => LanguageService.T("Blt_SignatureUnchecked");
         public string Reason => LanguageService.T(IsProtected ? "Blt_ReasonProtected" : "Blt_ReasonUnknown");
         public bool IsProtected => BloatwareProtection.IsProtectedDesktop(App);
         public bool CanRemove => !IsProtected;
