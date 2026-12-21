@@ -94,12 +94,42 @@ namespace OptimizerWpf.Views
             if (actions != null) ReflowHeader(actions, e.NewSize.Width);
         }
 
-        private void SetPillState(FrameworkElement pill, bool active)
+        private void ShowStage(ScanChecklistRow row)
         {
-            var border = (System.Windows.Controls.Border)pill;
-            border.SetResourceReference(Border.BorderBrushProperty, active ? "AccentBrush" : "CardBorderBrush");
-            border.BorderThickness = new Thickness(active ? 2.5 : 1.5);
+            TxtStageDetailTitle.Text = row.Title;
+            TxtStageDetailState.Text = row.StatusText;
+            TxtStageDetailBody.Text = row.Description;
+            TxtStageDetailValue.Text = row.Detail;
         }
+
+        private void StartStage(int index)
+        {
+            var row = _checklist[index];
+            row.MarkRunning();
+            ShowStage(row);
+        }
+
+        private void FinishStage(int index, string detail, bool complete = true)
+        {
+            var row = _checklist[index];
+            row.MarkFinished(detail, complete);
+            ShowStage(row);
+        }
+
+        private (string Detail, bool Complete) StageObservation(string key) => key switch
+        {
+            "HealthCheck_StageNetwork" => (_networkStatus.Connected
+                ? LanguageService.T("HealthCheck_CardNetworkOk") +
+                  (_networkStatus.LatencyMs is int ms ? $" ({ms} ms)" : "")
+                : LanguageService.T("HealthCheck_CardNetworkFail"), true),
+            "HealthCheck_StageSpace" => (_cleanupInventoryComplete
+                ? LanguageService.T("HealthCheck_CardSpaceTitlePrefix") + QuickCleanService.FormatSize(_spaceFreeableBytes)
+                : LanguageService.T("Check_NoCompleteData"), _cleanupInventoryComplete),
+            "HealthCheck_StageTraces" => ($"{_tracesCount} {LanguageService.T("HealthCheck_CardTracesTitleSuffix")}", true),
+            "HealthCheck_StageRestore" => ($"{_restorableCount} {LanguageService.T("HealthCheck_CardRestoreTitleSuffix")}", true),
+            "HealthCheck_StageApps" => ($"{_appsCount} {LanguageService.T("HealthCheck_CardAppsTitleSuffix")}", true),
+            _ => (LanguageService.T("Sys_NotAvailable"), false)
+        };
 
         private async Task RunScanAsync()
         {
@@ -120,6 +150,7 @@ namespace OptimizerWpf.Views
             _scoreResult = null;
             _memory = default;
             _thermalSnapshot = default;
+            _networkStatus = default;
             ListDiagnosticCoverage.ItemsSource = null;
             TxtDiagnosticCoverage.Text = "";
             _spaceItems = Array.Empty<QuickCleanItem>();
@@ -147,6 +178,12 @@ namespace OptimizerWpf.Views
                 if (!_cancelled)
                 {
                     TxtCurrentStage.Text = UserError.Text(ex);
+                    var activeRow = _checklist.FirstOrDefault(row => row.IsActive);
+                    if (activeRow != null)
+                    {
+                        activeRow.MarkFailed(UserError.Text(ex));
+                        ShowStage(activeRow);
+                    }
                     BtnRetryScan.Visibility = Visibility.Visible;
                     ScanPanel.Visibility = Visibility.Visible;
                     ResultPanel.Visibility = Visibility.Collapsed;
@@ -169,13 +206,13 @@ namespace OptimizerWpf.Views
 
         private async Task RunScanCoreAsync()
         {
-            var stages = new (System.Windows.Controls.Border Pill, string TitleKey, string DescKey, Func<Task> Run)[]
+            var stages = new (string TitleKey, string DescKey, Func<Task> Run)[]
             {
-                (PillNetwork, "HealthCheck_StageNetwork", "HealthCheck_DescNetwork", ScanNetworkAsync),
-                (PillSpace, "HealthCheck_StageSpace", "HealthCheck_DescSpace", ScanSpaceAsync),
-                (PillTraces, "HealthCheck_StageTraces", "HealthCheck_DescTraces", ScanTracesAsync),
-                (PillRestore, "HealthCheck_StageRestore", "HealthCheck_DescRestore", ScanRestoreAsync),
-                (PillApps, "HealthCheck_StageApps", "HealthCheck_DescApps", ScanAppsAsync),
+                ("HealthCheck_StageNetwork", "HealthCheck_DescNetwork", ScanNetworkAsync),
+                ("HealthCheck_StageSpace", "HealthCheck_DescSpace", ScanSpaceAsync),
+                ("HealthCheck_StageTraces", "HealthCheck_DescTraces", ScanTracesAsync),
+                ("HealthCheck_StageRestore", "HealthCheck_DescRestore", ScanRestoreAsync),
+                ("HealthCheck_StageApps", "HealthCheck_DescApps", ScanAppsAsync),
             };
 
             // ΔΙΟΡΘΩΣΗ - roadmap "Καμία επαναφορά progress bar σε exception": χωρίς αυτό, ένα Retry
@@ -185,6 +222,10 @@ namespace OptimizerWpf.Views
             BtnRetryScan.Visibility = Visibility.Collapsed;
             foreach (var stage in stages)
                 _checklist.Add(new ScanChecklistRow(LanguageService.T(stage.TitleKey), LanguageService.T(stage.DescKey)));
+            _checklist.Add(new ScanChecklistRow(LanguageService.T("Home_HealthScore"), LanguageService.T("HealthCheck_CardScoreDesc")));
+            _checklist.Add(new ScanChecklistRow(LanguageService.T("Sys_RamTitle"), LanguageService.T("Check_MemoryDesc")));
+            _checklist.Add(new ScanChecklistRow(string.Join(" / ", LanguageService.T("Sys_CpuTitle"),
+                LanguageService.T("Sys_GpuTitle"), LanguageService.T("Sys_RamTitle")), ""));
 
             BarScanProgress.Maximum = stages.Length + 3;
             BarScanProgress.Value = 0;
@@ -194,7 +235,7 @@ namespace OptimizerWpf.Views
                 if (_cancelled) return;
                 var stage = stages[i];
                 TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_Scanning")}{LanguageService.T(stage.TitleKey)}...";
-                SetPillState(stage.Pill, true);
+                StartStage(i);
                 BoardScan.SetActive(BoardScanVisual.RegionForStage(stage.TitleKey));
 
 
@@ -211,7 +252,8 @@ namespace OptimizerWpf.Views
                 {
                     BoardScan.SetActive(BoardScanRegion.None);
                     if (_cancelled) return;
-                    SetPillState(stage.Pill, false);
+                    _checklist[i].MarkFailed(UserError.Text(ex));
+                    ShowStage(_checklist[i]);
                     TxtCurrentStage.Text = $"{LanguageService.T("HealthCheck_StageFailedPrefix")}{LanguageService.T(stage.TitleKey)}{LanguageService.T("HealthCheck_StageFailedSuffix")}{UserError.Text(ex)}";
                     BtnRetryScan.Visibility = Visibility.Visible;
                     return;
@@ -219,13 +261,14 @@ namespace OptimizerWpf.Views
 
                 BoardScan.SetActive(BoardScanRegion.None);
                 if (_cancelled) return;
-                SetPillState(stage.Pill, false);
-                _checklist[i].MarkDone();
+                var observation = StageObservation(stage.TitleKey);
+                FinishStage(i, observation.Detail, observation.Complete);
                 BarScanProgress.Value = i + 1;
             }
 
             if (_cancelled) return;
             TxtCurrentStage.Text = LanguageService.T("Home_HealthScore");
+            StartStage(stages.Length);
             try
             {
                 var score = await HealthScoreService.ComputeAsync(fresh: true).WaitAsync(ScanToken);
@@ -234,6 +277,8 @@ namespace OptimizerWpf.Views
             catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { throw; }
             catch { _scoreResult = null; }
             if (_cancelled) return;
+            FinishStage(stages.Length, _scoreResult?.DisplayScore ?? LanguageService.T("Check_NoCompleteData"),
+                _scoreResult?.IsComplete == true);
             BarScanProgress.Value = stages.Length + 1;
             // ΝΕΟ - roadmap ιδέα #7 (ρητό αίτημα χρήστη: "κάνε τα 4-7") - βλ.
             // Services/HealthScoreDailyHistoryService.cs (ΞΕΧΩΡΙΣΤΟ από το ήδη υπάρχον, in-memory
@@ -241,15 +286,24 @@ namespace OptimizerWpf.Views
             // Disk Trend (Health tab).
             // Persist only after the remaining probes and the generation check complete.
             TxtCurrentStage.Text = LanguageService.T("Sys_RamTitle");
+            StartStage(stages.Length + 1);
             BoardScan.SetActive(BoardScanRegion.Memory);
             try { _memory = await Task.Run(MemoryCleanerService.Snapshot).WaitAsync(ScanToken); }
             catch (OperationCanceledException) when (ScanToken.IsCancellationRequested) { throw; }
             catch { _memory = default; }
             finally { BoardScan.SetActive(BoardScanRegion.None); }
             if (_cancelled) return;
+            bool memoryKnown = IsMemoryInventoryComplete(_memory);
+            FinishStage(stages.Length + 1, memoryKnown
+                ? LanguageService.T("Mem_AvailableRam") + $": {_memory.AvailableGb:0.0} GB / {_memory.TotalBytes / (1024d * 1024d * 1024d):0.0} GB"
+                : LanguageService.T("Sys_NotAvailable"), memoryKnown);
             BarScanProgress.Value = stages.Length + 2;
+            StartStage(stages.Length + 2);
             await ReadThermalSnapshotAsync();
             if (_cancelled) return;
+            bool thermalKnown = new[] { _thermalSnapshot.Cpu, _thermalSnapshot.Gpu, _thermalSnapshot.Ram }
+                .All(value => value.HasValue && SensorService.IsValidTemperature(value.Value));
+            FinishStage(stages.Length + 2, ThermalSummary(), thermalKnown);
             BarScanProgress.Value = stages.Length + 3;
             ClearResultCards();
             BuildResults();
@@ -724,12 +778,39 @@ namespace OptimizerWpf.Views
     {
         public string Title { get; }
         public string Description { get; }
-        private Visibility _doneVisibility = Visibility.Collapsed;
-        public Visibility DoneVisibility { get => _doneVisibility; private set { _doneVisibility = value; PropertyChanged?.Invoke(this, new(nameof(DoneVisibility))); } }
+        public string StatusText { get; private set; }
+        public string Detail { get; private set; } = "";
+        public string Symbol { get; private set; } = "○";
+        public bool IsActive { get; private set; }
+        public Visibility DoneVisibility { get; private set; } = Visibility.Collapsed;
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public ScanChecklistRow(string title, string description) { Title = title; Description = description; }
-        public void MarkDone() => DoneVisibility = Visibility.Visible;
+        public ScanChecklistRow(string title, string description)
+        {
+            Title = title;
+            Description = description;
+            StatusText = string.Format(LanguageService.T("Core_WaitingStatus"), title);
+        }
+
+        private void Change(string state, string symbol, string detail, bool active, bool completed)
+        {
+            StatusText = state;
+            Symbol = symbol;
+            Detail = detail;
+            IsActive = active;
+            DoneVisibility = completed ? Visibility.Visible : Visibility.Collapsed;
+            // All bound properties change atomically from the point of view of the dispatcher.
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+
+        public void MarkRunning() => Change(LanguageService.T("HealthCheck_Scanning") + Title, "◉", "", true, false);
+        public void MarkFinished(string detail, bool complete) => Change(
+            LanguageService.T(complete ? "Adv_Completed" : "Check_Incomplete"),
+            complete ? "✓" : "!", detail, false, complete);
+        public void MarkFailed(string error) => Change(
+            LanguageService.T("HealthCheck_StageFailedPrefix") + Title + LanguageService.T("HealthCheck_StageFailedSuffix"),
+            "×", error, false, false);
+        public void MarkDone() => MarkFinished("", true);
     }
 
     public class ResultCardVm : INotifyPropertyChanged

@@ -36,6 +36,51 @@ public class BoardScanVisualTests
         Assert.True(bounds.Right <= 1536 && bounds.Bottom <= 1024);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void DetailCropContainsActivePolygonAndStaysInsideApprovedArt(int region)
+    {
+        var bounds = BoardScanVisual.PhotoRegionBounds((BoardScanRegion)region);
+        var crop = BoardScanVisual.PhotoFocusBounds((BoardScanRegion)region);
+        Assert.True(crop.Contains(bounds));
+        Assert.True(new System.Windows.Rect(0, 0, 1536, 1024).Contains(crop));
+    }
+
+    [Fact]
+    public void DetailCropDoesNotInventIndividualThermalProgress()
+    {
+        Assert.True(BoardScanVisual.PhotoFocusBounds(BoardScanRegion.None).IsEmpty);
+        Assert.True(BoardScanVisual.PhotoFocusBounds(BoardScanVisual.ThermalSnapshotRegions).IsEmpty);
+    }
+
+    [Fact]
+    public void ScanChecklistDistinguishesRunningIncompleteAndFailedFromCompleted()
+    {
+        var row = new ScanChecklistRow("test", "description");
+        Assert.False(row.IsActive);
+        Assert.Equal(System.Windows.Visibility.Collapsed, row.DoneVisibility);
+        row.MarkRunning();
+        Assert.True(row.IsActive);
+        Assert.Empty(row.Detail);
+        row.MarkFinished("unavailable", false);
+        Assert.False(row.IsActive);
+        Assert.Equal("!", row.Symbol);
+        Assert.Equal(System.Windows.Visibility.Collapsed, row.DoneVisibility);
+        row.MarkFailed("error");
+        Assert.Equal("×", row.Symbol);
+        Assert.Equal(System.Windows.Visibility.Collapsed, row.DoneVisibility);
+        row.MarkRunning();
+        Assert.Empty(row.Detail);
+        row.MarkFinished("observed", true);
+        Assert.Equal("observed", row.Detail);
+        Assert.Equal(System.Windows.Visibility.Visible, row.DoneVisibility);
+        Assert.False(row.IsActive);
+    }
+
     [Fact]
     public void EmbeddedMotherboardMatchesApprovedBytesAndDecodesWithAlpha()
     {

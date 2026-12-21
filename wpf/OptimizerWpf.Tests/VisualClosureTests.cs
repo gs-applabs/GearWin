@@ -83,6 +83,30 @@ public class VisualClosureTests
         Assert.Equal(expected, HealthCheckWindow.CompactHeaderFor(width));
 
     [Fact]
+    public void HealthCheckPreservesOneBoardAndPlacesCurrentDetailsBeforeOrderedChecklist()
+    {
+        var doc = XDocument.Load(Path.Combine(Root(), "Views", "HealthCheckWindow.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => Assert.Single(doc.Descendants().Where(e => (string?)e.Attribute(x + "Name") == name));
+        var board = Named("BoardScan");
+        Assert.Equal("BoardScanVisual", board.Name.LocalName);
+        Assert.Single(doc.Descendants().Where(e => e.Name.LocalName == "BoardScanVisual"));
+        Assert.Equal("False", (string?)board.Attribute("IsHitTestVisible"));
+        var title = Named("TxtStageDetailTitle");
+        var state = Named("TxtStageDetailState");
+        var detail = Named("TxtStageDetailValue");
+        Assert.Equal(title.Parent, state.Parent);
+        Assert.Equal(title.Parent, detail.Parent);
+        var list = Named("ListScanChecklist");
+        var rightScroll = Assert.Single(list.Ancestors().Where(e => e.Name.LocalName == "ScrollViewer"));
+        Assert.Contains(rightScroll.Descendants(), e => e == title);
+        Assert.Equal("1", (string?)rightScroll.Attribute("Grid.Column"));
+        Assert.True(title.IsBefore(list));
+        Assert.Contains(list.Descendants(), e => (string?)e.Attribute("Text") == "{Binding StatusText}");
+        Assert.Contains(list.Descendants(), e => (string?)e.Attribute("Text") == "{Binding Detail}");
+    }
+
+    [Fact]
     public void HardwareCardSizingPacksWideCardsWithoutOverlapOrExtraRows()
     {
         foreach (int columns in new[] { 1, 2, 4 })
