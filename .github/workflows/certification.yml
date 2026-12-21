@@ -1,10 +1,12 @@
 name: certification
 # Acceptance of a frozen candidate on free standard GitHub runners (public repository). Runs when the candidate is
-# pushed to the certification branch, next to installer-e2e, recovery-vm, linux endurance and product snapshots.
+# pushed to a historical certification branch or explicitly dispatched.
+# R4.1 current-source-closure: accumulate code and visual changes first; dispatch the full matrix once on the frozen candidate.
+# Both 300-minute modes, all gates and acceptance thresholds remain unchanged.
 on:
   workflow_dispatch:
   push:
-    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura, chatgpt/r41-current-source-closure]
+    branches: [release/7.1.0-certification, release/7.1.0.2-certification, dev/gearwin-7.3.0, acceptance/gearwin-7.3.0, fix/gearwin-7.3-responsiveness, feature/gearwin-7.3-board-scan-aura]
 permissions:
   contents: read
 concurrency:
