@@ -74,6 +74,31 @@ namespace OptimizerWpf.Services
             }, priority, ct).ConfigureAwait(false);
         }
 
+        // Only locally acquired WUA interfaces belong to this scope. Release one
+        // COM reference per acquisition, in reverse order, never FinalReleaseComObject.
+        private sealed class LocalComReferences : IDisposable
+        {
+            private readonly List<object> _owned = new();
+            internal dynamic Own(object value)
+            {
+                if (Marshal.IsComObject(value)) _owned.Add(value);
+                return value;
+            }
+            public void Dispose()
+            {
+                for (int i = _owned.Count - 1; i >= 0; i--)
+                    ReleaseLocalCom(_owned[i]);
+                _owned.Clear();
+            }
+        }
+
+        private static void ReleaseLocalCom(object? value)
+        {
+            if (value == null || !Marshal.IsComObject(value)) return;
+            try { Marshal.ReleaseComObject(value); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("WUA local COM release: " + ex.GetType().Name); }
+        }
+
         private static Task<WindowsUpdateScanResult> ScanCoreAsync(CancellationToken ct, List<DriverUpdate>? drivers) => Task.Run(() =>
         {
             try
@@ -81,28 +106,41 @@ namespace OptimizerWpf.Services
                 var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
                 if (sessionType == null) return Fail("Microsoft.Update.Session unavailable");
 
-                dynamic session = Activator.CreateInstance(sessionType)!;
-                dynamic searcher = session.CreateUpdateSearcher();
-                try { searcher.Online = true; } catch { }
+                using var scope = new LocalComReferences();
+                dynamic session = scope.Own(Activator.CreateInstance(sessionType)!);
+                dynamic searcher = scope.Own((object)session.CreateUpdateSearcher());
+                searcher.Online = true;
+                if (!(bool)searcher.Online) return Fail("WUA online search unavailable");
                 ct.ThrowIfCancellationRequested();
-                dynamic result = SearchReadOnly(searcher, SearchCriteria(drivers != null), ct);
+                dynamic result = scope.Own(SearchReadOnly(searcher, SearchCriteria(drivers != null), ct));
                 ct.ThrowIfCancellationRequested();
                 int code = (int)result.ResultCode;
-                int warnings = (int)result.Warnings.Count;
+                dynamic warningList = scope.Own((object)result.Warnings);
+                int warnings = (int)warningList.Count;
                 if (!IsCompleteSearch(code, warnings)) return Fail($"Incomplete WUA search (result={code}, warnings={warnings})");
 
                 var completed = SuccessfulInstallIdsSinceBoot(searcher);
                 var list = new List<WindowsUpdateItem>();
                 var pendingReboot = 0;
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (dynamic update in result.Updates)
+                dynamic updates = scope.Own((object)result.Updates);
+                int updateCount = (int)updates.Count;
+                for (int i = 0; i < updateCount; i++)
                 {
                     ct.ThrowIfCancellationRequested();
+                    using var rowScope = new LocalComReferences();
+                    dynamic update = rowScope.Own((object)updates.Item(i));
                     string title = ((string)update.Title ?? "").Trim();
                     if (title.Length == 0) title = "Windows Update";
                     string updateId = "";
                     int revision = 0;
-                    try { updateId = ((string)update.Identity.UpdateID).Trim(); revision = (int)update.Identity.RevisionNumber; } catch { }
+                    try
+                    {
+                        dynamic identity = rowScope.Own((object)update.Identity);
+                        updateId = ((string)identity.UpdateID).Trim();
+                        revision = (int)identity.RevisionNumber;
+                    }
+                    catch { }
                     if (!TryParseRowId($"{updateId}|{revision}", out _, out _) || !seen.Add($"{updateId}|{revision}")) return Fail("WUA returned an invalid or duplicate update identity");
 
                     // UpdateType is language-neutral: utSoftware=1, utDriver=2.
@@ -119,7 +157,12 @@ namespace OptimizerWpf.Services
                     var category = CategoryText(update);
 
                     string? kb = null;
-                    try { if (update.KBArticleIDs.Count > 0) kb = "KB" + update.KBArticleIDs[0]; } catch { }
+                    try
+                    {
+                        dynamic articles = rowScope.Own((object)update.KBArticleIDs);
+                        if (articles.Count > 0) kb = "KB" + articles.Item(0);
+                    }
+                    catch { }
                     string? severity = null;
                     try { var s = ((string)update.MsrcSeverity ?? "").Trim(); if (s.Length > 0) severity = s; } catch { }
                     var optional = false;
@@ -130,6 +173,7 @@ namespace OptimizerWpf.Services
                     list.Add(new WindowsUpdateItem(title, kb, downloaded, updateId, revision, optional, category, severity)
                     { IsSecurityUpdate = ReadSecurityClassification(update) });
                 }
+                ct.ThrowIfCancellationRequested();
                 PublishSecurityEvidence(list.Any(u => !u.IsSecurityUpdate.HasValue) ? null : list.Count(u => u.IsSecurityUpdate == true));
                 return new WindowsUpdateScanResult(true, list, pendingReboot, null);
             }
@@ -194,12 +238,19 @@ namespace OptimizerWpf.Services
             }
             finally
             {
-                if (job != null)
+                try
                 {
-                    try { if (!ended && !(bool)job.IsCompleted) job.RequestAbort(); }
-                    finally { job.CleanUp(); }
+                    if (job != null)
+                    {
+                        try { if (!ended && !(bool)job.IsCompleted) job.RequestAbort(); }
+                        finally
+                        {
+                            try { job.CleanUp(); }
+                            finally { ReleaseLocalCom((object)job); }
+                        }
+                    }
                 }
-                GC.KeepAlive(callback);
+                finally { GC.KeepAlive(callback); }
             }
         }
 
@@ -210,11 +261,15 @@ namespace OptimizerWpf.Services
         {
             try
             {
-                int count = (int)update.Categories.Count;
+                using var scope = new LocalComReferences();
+                dynamic categories = scope.Own((object)update.Categories);
+                int count = (int)categories.Count;
                 if (count < 1 || count > 256) return null;
                 for (int i = 0; i < count; i++)
                 {
-                    string id = (string)update.Categories.Item(i).CategoryID;
+                    using var row = new LocalComReferences();
+                    dynamic category = row.Own((object)categories.Item(i));
+                    string id = (string)category.CategoryID;
                     if (!Guid.TryParse(id, out _)) return null;
                     if (IsSecurityCategory(id)) return true;
                 }
@@ -228,9 +283,15 @@ namespace OptimizerWpf.Services
             var names = new List<string>();
             try
             {
-                for (var i = 0; i < (int)update.Categories.Count; i++)
+                using var scope = new LocalComReferences();
+                dynamic categories = scope.Own((object)update.Categories);
+                int count = (int)categories.Count;
+                if (count < 0 || count > 256) return "";
+                for (var i = 0; i < count; i++)
                 {
-                    var n = ((string)update.Categories.Item(i).Name ?? "").Trim();
+                    using var row = new LocalComReferences();
+                    dynamic category = row.Own((object)categories.Item(i));
+                    var n = ((string)category.Name ?? "").Trim();
                     if (n.Length > 0 && !names.Contains(n)) names.Add(n);
                 }
             }
@@ -249,10 +310,12 @@ namespace OptimizerWpf.Services
                 int total = (int)searcher.GetTotalHistoryCount();
                 var take = Math.Min(1000, total);
                 if (take <= 0) return ids;
-                dynamic history = searcher.QueryHistory(0, take);
+                using var scope = new LocalComReferences();
+                dynamic history = scope.Own((object)searcher.QueryHistory(0, take));
                 for (var i = 0; i < (int)history.Count; i++)
                 {
-                    dynamic entry = history.Item(i);
+                    using var row = new LocalComReferences();
+                    dynamic entry = row.Own((object)history.Item(i));
                     if (entry == null) continue;
                     DateTime date;
                     try { date = ((DateTime)entry.Date).ToUniversalTime(); } catch { continue; }
@@ -260,7 +323,12 @@ namespace OptimizerWpf.Services
                     int operation = -1, resultCode = -1;
                     try { operation = (int)entry.Operation; resultCode = (int)entry.ResultCode; } catch { }
                     if (operation != 1 || resultCode != 2) continue;
-                    try { ids.Add($"{((string)entry.UpdateIdentity.UpdateID).Trim()}|{(int)entry.UpdateIdentity.RevisionNumber}"); } catch { }
+                    try
+                    {
+                        dynamic identity = row.Own((object)entry.UpdateIdentity);
+                        ids.Add($"{((string)identity.UpdateID).Trim()}|{(int)identity.RevisionNumber}");
+                    }
+                    catch { }
                 }
             }
             catch { /* το ιστορικό είναι βοηθητικό - αποτυχία δεν πρέπει να χαλάσει την ίδια τη σάρωση */ }

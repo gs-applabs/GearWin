@@ -228,5 +228,20 @@ namespace OptimizerWpf.Tests
             }
             finally { Directory.Delete(dir, true); }
         }
+
+        [Fact]
+        public void ReadOnlyWuaScanOwnsOnlyLocalReferencesAndCleansUpBeforeReleasingJob()
+        {
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "OptimizerWpf", "Views"))) dir = dir.Parent;
+            var source = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "OptimizerWpf", "Services", "WindowsUpdateService.cs"));
+            Assert.Contains("Marshal.ReleaseComObject(value)", source);
+            Assert.DoesNotContain("Marshal.FinalReleaseComObject(", source);
+            Assert.Contains("using var rowScope = new LocalComReferences();", source);
+            Assert.Contains("scope.Own((object)result.Updates)", source);
+            Assert.Contains("finally { ReleaseLocalCom((object)job); }", source);
+            Assert.Contains("finally { GC.KeepAlive(callback); }", source);
+            Assert.Contains("if (!(bool)searcher.Online) return Fail", source);
+        }
     }
 }
