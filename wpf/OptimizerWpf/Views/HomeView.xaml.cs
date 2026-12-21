@@ -1614,7 +1614,7 @@ namespace OptimizerWpf.Views
         internal static (int Warning, int Critical)? ThermalThresholds(string device) => device switch
         {
             "CPU" => (70, 85), "GPU" => (75, 85),
-            "RAM" => (60, 75), "Disk" => (50, 60), _ => null
+            "RAM" => (60, 75), "Disk" => (50, StorageTemperatureService.CriticalTemperatureC), _ => null
         };
 
         internal static string Severity(string device, int? temperature, int? usage)

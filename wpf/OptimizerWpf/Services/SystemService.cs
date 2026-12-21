@@ -33,6 +33,7 @@ namespace OptimizerWpf.Services
     {
         internal string? VolumeIdentity { get; init; }
         internal DateTimeOffset CapturedAtUtc { get; init; }
+        internal BenchmarkThermalObservation? Thermal { get; init; }
     }
     internal enum BenchmarkPhase { Write, Flush, Read }
     internal sealed record BenchmarkProgress(BenchmarkPhase Phase, long Bytes, long Total)
@@ -798,6 +799,9 @@ namespace OptimizerWpf.Services
                 string? identity = TryBenchmarkIdentity(root);
                 if (drive.AvailableFreeSpace < 1024L * 1024 * 1024) return new BenchmarkResult(0, 0, LanguageService.T("SysSvc_InsufficientSpace"));
 
+                var thermal = new BenchmarkThermalGuard(() => SensorService.ReadHomeDiskAsync(root).GetAwaiter().GetResult());
+                thermal.Check(ct, force: true);
+
                 const int size = 256 * 1024 * 1024;
                 const int chunk = 4 * 1024 * 1024;
                 var buffer = new byte[chunk];
@@ -809,15 +813,16 @@ namespace OptimizerWpf.Services
                 progress?.Report(new(BenchmarkPhase.Write, 0, size));
                 for (var written = 0; written < size; written += chunk)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    thermal.Check(ct, sw);
                     fs.Write(buffer, 0, chunk);
                     progress?.Report(new(BenchmarkPhase.Write, written + chunk, size));
                 }
-                ct.ThrowIfCancellationRequested();
+                thermal.Check(ct, sw, force: true);
                 progress?.Report(new(BenchmarkPhase.Flush, size, size));
                 fs.Flush(true);
                 ct.ThrowIfCancellationRequested();
                 sw.Stop();
+                thermal.Check(ct, force: true);
                 var writeMbps = size / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
 
                 // Reuse the buffer and the owned handle. Readback can benefit from
@@ -829,7 +834,7 @@ namespace OptimizerWpf.Services
                 progress?.Report(new(BenchmarkPhase.Read, 0, size));
                 while (true)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    thermal.Check(ct, sw);
                     read = fs.Read(buffer, 0, buffer.Length);
                     if (read == 0) break;
                     readTotal += read;
@@ -837,13 +842,15 @@ namespace OptimizerWpf.Services
                 }
                 ct.ThrowIfCancellationRequested();
                 sw.Stop();
+                thermal.Check(ct, force: true);
                 if (readTotal != size) throw new IOException("Incomplete benchmark readback.");
                 var readMbps = readTotal / 1024.0 / 1024.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.000001);
                 var finalIdentity = TryBenchmarkIdentity(root);
                 return new BenchmarkResult(Math.Round(writeMbps, 1), Math.Round(readMbps, 1), null)
                 {
                     VolumeIdentity = identity != null && identity == finalIdentity ? identity : null,
-                    CapturedAtUtc = DateTimeOffset.UtcNow
+                    CapturedAtUtc = DateTimeOffset.UtcNow,
+                    Thermal = thermal.Observation
                 };
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

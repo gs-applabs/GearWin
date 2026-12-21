@@ -9,14 +9,14 @@ internal sealed record BenchmarkReport(
     BenchmarkReport.Measurement Current, BenchmarkReport.Measurement? Previous,
     BenchmarkComparison.Delta? Comparison, bool HistorySaved)
 {
-    internal sealed record Measurement(DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps);
+    internal sealed record Measurement(DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps, BenchmarkThermalObservation? Thermal);
 
     internal static BenchmarkReport? Create(BenchmarkResult current, BenchmarkResult? previous, bool historySaved)
     {
         if (!BenchmarkComparison.IsComparable(current)) return null;
         var delta = BenchmarkComparison.Compare(previous, current);
         static Measurement Map(BenchmarkResult result) =>
-            new(result.CapturedAtUtc.ToUniversalTime(), result.WriteMbps, result.ReadMbps);
+            new(result.CapturedAtUtc.ToUniversalTime(), result.WriteMbps, result.ReadMbps, result.Thermal);
         return new(Map(current), delta != null && previous != null ? Map(previous) : null, delta, historySaved);
     }
 
@@ -33,6 +33,11 @@ internal sealed record BenchmarkReport(
                 writeThrough = true,
                 flushToDisk = true,
                 readCachePossible = true,
+                methodVersion = 2,
+                thermalStopC = StorageTemperatureService.CriticalTemperatureC,
+                thermalPollIntervalMs = BenchmarkThermalGuard.IntervalMs,
+                thermalProbeTimeExcluded = true,
+                thermalCoverage = "Only sampled I/O boundaries; missing or invalid readings remain unknown. A single blocking I/O cannot be interrupted by this guard.",
                 units = "MiB/s"
             },
             scope = "User-requested observed throughput; comparison only when volume identity and chronology matched. Cache and system load are uncontrolled. No raw device performance, FPS or causal improvement claim.",

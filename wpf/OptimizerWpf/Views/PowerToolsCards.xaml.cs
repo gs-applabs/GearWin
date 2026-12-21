@@ -434,6 +434,9 @@ namespace OptimizerWpf.Views
                             previous.ReadMbps, result.ReadMbps, delta.ReadPercent)
                         : LanguageService.T("Benchmark_NoHistoryComparison")) + "\n" +
                     LanguageService.T(history.Saved ? "Benchmark_HistorySaved" : "Benchmark_HistoryUnavailable");
+                if (result.Thermal is { } thermal)
+                    TxtBenchmarkPhase.Text += "\n" + string.Format(LanguageService.T("Benchmark_ThermalCoverage"),
+                        thermal.Known, thermal.Checks, thermal.HighestC is int highest ? highest + " °C" : "—");
                 busy.EndLabeledKey("System_Benchmark", true, ": ", "Sys_Completed");
             }
             catch (OperationCanceledException)

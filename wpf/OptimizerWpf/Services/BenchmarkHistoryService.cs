@@ -14,8 +14,8 @@ internal static class BenchmarkHistoryService
 {
     internal const int MaxRows = 512;
     internal const int MaxPerVolume = 32;
-    private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "BenchmarkHistory-v1.json");
-    internal sealed record Row(string VolumeKey, DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps);
+    private static readonly string StorePath = Path.Combine(OncePerVersionStore.AppDataDir(), "BenchmarkHistory-v2.json");
+    internal sealed record Row(string VolumeKey, DateTimeOffset CapturedAtUtc, double WriteMiBps, double ReadMiBps, BenchmarkThermalObservation? Thermal = null);
     internal sealed record Document(int Schema, List<Row> Rows);
     internal sealed record Receipt(BenchmarkResult? Previous, bool Saved);
 
@@ -35,7 +35,7 @@ internal static class BenchmarkHistoryService
         row.VolumeKey.All(ch => ch is >= '0' and <= '9' or >= 'A' and <= 'F') &&
         row.CapturedAtUtc != default && row.CapturedAtUtc.Offset == TimeSpan.Zero &&
         double.IsFinite(row.WriteMiBps) && row.WriteMiBps > 0 &&
-        double.IsFinite(row.ReadMiBps) && row.ReadMiBps > 0;
+        double.IsFinite(row.ReadMiBps) && row.ReadMiBps > 0 && (row.Thermal == null || row.Thermal.Valid);
 
     private static void Validate(Document data)
     {
@@ -53,7 +53,7 @@ internal static class BenchmarkHistoryService
             return new(null, false);
         try
         {
-            using var lease = DailyHistoryStorage.TryLease("BenchmarkV1");
+            using var lease = DailyHistoryStorage.TryLease("BenchmarkV2");
             if (lease == null) return new(null, false);
             return RecordUnderLease(StorePath, result, ct);
         }
@@ -76,7 +76,8 @@ internal static class BenchmarkHistoryService
         var timestamp = result.CapturedAtUtc.ToUniversalTime();
         var last = data.Rows.Where(row => row.VolumeKey == key).OrderByDescending(row => row.CapturedAtUtc).FirstOrDefault();
         if (last != null && last.CapturedAtUtc >= timestamp) return new(null, false);
-        var row = new Row(key, timestamp, result.WriteMbps, result.ReadMbps);
+        var row = new Row(key, timestamp, result.WriteMbps, result.ReadMbps, result.Thermal);
+        if (!Valid(row)) return new(null, false);
         var retained = data.Rows.Append(row).GroupBy(r => r.VolumeKey, StringComparer.Ordinal)
             .SelectMany(group => group.OrderBy(r => r.CapturedAtUtc).TakeLast(MaxPerVolume))
             .OrderBy(r => r.CapturedAtUtc).ThenBy(r => r.VolumeKey, StringComparer.Ordinal)
@@ -87,7 +88,8 @@ internal static class BenchmarkHistoryService
         var previous = last == null ? null : new BenchmarkResult(last.WriteMiBps, last.ReadMiBps, null)
         {
             VolumeIdentity = result.VolumeIdentity,
-            CapturedAtUtc = last.CapturedAtUtc
+            CapturedAtUtc = last.CapturedAtUtc,
+            Thermal = last.Thermal
         };
         return new(previous, true);
     }

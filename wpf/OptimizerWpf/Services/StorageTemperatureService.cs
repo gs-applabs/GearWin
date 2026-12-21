@@ -10,6 +10,7 @@ namespace OptimizerWpf.Services;
 // Fail closed for spanned/virtual volumes, unsupported drivers and malformed responses.
 internal static class StorageTemperatureService
 {
+    internal const int CriticalTemperatureC = 60;
     private const uint VolumeDiskExtents = 0x00560000;
     private const uint StorageQueryProperty = 0x002D1400;
 
