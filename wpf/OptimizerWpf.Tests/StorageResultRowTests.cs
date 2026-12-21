@@ -142,6 +142,50 @@ public class StorageResultRowTests
     }
 
     [Fact]
+    public void DiskExportPublishesCoverageAndNeverOverwritesAnExistingReport()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var empty = Array.Empty<OptimizerWpf.Services.DiskSubfolderSize>();
+            var snapshot = new OptimizerWpf.Services.DiskDrilldownSnapshot(empty, empty, empty, 100, 4, 2, 1)
+                { SkippedFolders = 1 };
+            var path = System.IO.Path.Combine(root, "report.json");
+            var captured = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+            OptimizerWpf.Services.DiskInventoryExport.Save(path, new[] { root }, Array.Empty<string>(), snapshot, captured, default);
+            var original = System.IO.File.ReadAllText(path);
+            using var doc = System.Text.Json.JsonDocument.Parse(original);
+            Assert.Equal(1, doc.RootElement.GetProperty("skippedFolders").GetInt32());
+            Assert.True(doc.RootElement.GetProperty("fileListCapped").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("folderListCapped").GetBoolean());
+            Assert.Equal(captured, doc.RootElement.GetProperty("capturedAtUtc").GetDateTimeOffset());
+            Assert.Throws<System.IO.IOException>(() =>
+                OptimizerWpf.Services.DiskInventoryExport.Save(path, new[] { root }, Array.Empty<string>(), snapshot, captured, default));
+            Assert.Equal(original, System.IO.File.ReadAllText(path));
+            Assert.Single(System.IO.Directory.GetFiles(root));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void CancelledDiskExportCreatesNoReport()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var empty = Array.Empty<OptimizerWpf.Services.DiskSubfolderSize>();
+            var snapshot = new OptimizerWpf.Services.DiskDrilldownSnapshot(empty, empty, empty, 0, 0, 0, 10);
+            Assert.Throws<OperationCanceledException>(() => OptimizerWpf.Services.DiskInventoryExport.Save(
+                System.IO.Path.Combine(root, "report.json"), new[] { root }, Array.Empty<string>(), snapshot,
+                DateTimeOffset.UtcNow, new System.Threading.CancellationToken(true)));
+            Assert.Empty(System.IO.Directory.GetFiles(root));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void DiskNavigationCannotEscapeCurrentRootsOrEnterExcludedSubtrees()
     {
         var roots = new[] { @"C:\Data" };

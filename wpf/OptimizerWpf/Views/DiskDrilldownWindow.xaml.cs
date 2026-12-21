@@ -18,6 +18,8 @@ namespace OptimizerWpf.Views
         private const int MaxDepth = 32;
         private readonly IReadOnlyList<string> _excludedRoots;
         private CancellationTokenSource? _scan;
+        private CancellationTokenSource? _export;
+        private DateTimeOffset _capturedAt;
         private bool _closed;
         private DiskDrilldownSnapshot? _snapshot;
         private IReadOnlyList<DiskSubfolderSize> _visible = Array.Empty<DiskSubfolderSize>();
@@ -53,6 +55,7 @@ namespace OptimizerWpf.Views
                 _closed = true;
                 ThemeManager.Changed -= OnMapThemeChanged;
                 _scan?.Cancel();
+                _export?.Cancel();
                 MapCanvas.Children.Clear();
             };
         }
@@ -63,6 +66,7 @@ namespace OptimizerWpf.Views
         private async System.Threading.Tasks.Task RunScanAsync()
         {
             if (_closed || _scan != null) return;
+            _export?.Cancel();
             using var scan = new CancellationTokenSource();
             _scan = scan;
             using var activity = StatusService.BeginKeyScope("Drilldown_InProgress");
@@ -85,6 +89,7 @@ namespace OptimizerWpf.Views
                     activity.EndKey("Err_Cancelled");
                     return;
                 }
+                _capturedAt = DateTimeOffset.UtcNow;
                 _snapshot = results;
                 FilterPanel.IsEnabled = true;
                 RefreshResults();
@@ -132,6 +137,7 @@ namespace OptimizerWpf.Views
             var row = ListResults.SelectedItem as DiskSubfolderSize;
             AnalyzeSelectedButton.IsEnabled = CanNavigate(row);
             CopySelectedButton.IsEnabled = CanCopy(row);
+            ExportButton.IsEnabled = !_closed && _scan == null && _export == null && _snapshot != null;
         }
 
         internal static bool CanCopyVisiblePath(DiskSubfolderSize? row, IReadOnlyList<DiskSubfolderSize> visible, bool ready) =>
@@ -311,11 +317,15 @@ namespace OptimizerWpf.Views
             catch (Exception ex) { TxtStatus.Text = UserError.Text(ex); }
         }
 
-        private void Export_Click(object sender, RoutedEventArgs e)
+        private async void Export_Click(object sender, RoutedEventArgs e)
         {
-            if (_snapshot is not { } snapshot || _closed || _scan != null) return;
+            if (_snapshot is not { } snapshot || _closed || _scan != null || _export != null) return;
             var roots = _roots.ToArray();
             var excludedRoots = _excludedRoots.ToArray();
+            var captured = _capturedAt;
+            using var export = new CancellationTokenSource();
+            _export = export;
+            RefreshSelectionActions();
             try
             {
                 var dialog = new Microsoft.Win32.SaveFileDialog
@@ -323,19 +333,23 @@ namespace OptimizerWpf.Views
                     Filter = "JSON (*.json)|*.json", DefaultExt = ".json",
                     FileName = "GearWin-disk-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json"
                 };
-                if (dialog.ShowDialog(this) != true || _closed || _scan != null || !ReferenceEquals(_snapshot, snapshot)) return;
-                var parent = System.IO.Path.GetDirectoryName(dialog.FileName);
-                if (parent == null || !MaintenancePaths.IsOrdinaryLocalPath(parent, allowRemovable: true))
-                    throw new System.IO.IOException("Unsafe or unavailable export folder.");
-                using var output = new System.IO.FileStream(dialog.FileName, System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None);
-                System.Text.Json.JsonSerializer.Serialize(output, new
-                {
-                    scope = "Observed size on disk (logical-length fallback where allocation data is unavailable); skipped/unavailable paths and capped result lists are not a complete disk inventory",
-                    roots, excludedRoots, snapshot
-                }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                TxtStatus.Text = LanguageService.T("Drill_Exported");
+                if (dialog.ShowDialog(this) != true || _closed || _scan != null ||
+                    export.IsCancellationRequested || !ReferenceEquals(_snapshot, snapshot)) return;
+                var destination = dialog.FileName;
+                await System.Threading.Tasks.Task.Run(() => DiskInventoryExport.Save(destination, roots, excludedRoots,
+                    snapshot, captured, export.Token), export.Token);
+                if (!_closed && ReferenceEquals(_snapshot, snapshot)) TxtStatus.Text = LanguageService.T("Drill_Exported");
             }
-            catch (Exception ex) { TxtStatus.Text = UserError.Text(ex); }
+            catch (OperationCanceledException) when (export.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                if (!_closed && ReferenceEquals(_snapshot, snapshot)) TxtStatus.Text = UserError.Text(ex);
+            }
+            finally
+            {
+                _export = null;
+                if (!_closed) RefreshSelectionActions();
+            }
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e) => Close();
