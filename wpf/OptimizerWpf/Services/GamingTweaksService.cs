@@ -132,11 +132,17 @@ namespace OptimizerWpf.Services
             internal bool CanUndo => Failed == 0 && Changed > 0 && Changed == Receipts.Count;
         }
 
-        internal static PerGameResult ApplyPerGame(string exePath, GpuPreference pref, bool disabled)
+        internal static PerGameResult ApplyPerGame(string exePath, GpuPreference pref, bool disabled) =>
+            ApplyReviewedPerGame(exePath, pref, disabled);
+
+        internal static PerGameResult ApplyReviewedPerGame(string exePath, GpuPreference? pref, bool? disabled)
         {
             var receipts = new List<ManualGamingReceipt>();
             int failed = 0, changed = 0;
-            foreach (var apply in new Func<ManualGamingChange>[] { () => ChangeGpu(exePath, pref), () => ChangeFullscreen(exePath, disabled) })
+            var actions = new List<Func<ManualGamingChange>>();
+            if (pref.HasValue) actions.Add(() => ChangeGpu(exePath, pref.Value));
+            if (disabled.HasValue) actions.Add(() => ChangeFullscreen(exePath, disabled.Value));
+            foreach (var apply in actions)
             {
                 try
                 {

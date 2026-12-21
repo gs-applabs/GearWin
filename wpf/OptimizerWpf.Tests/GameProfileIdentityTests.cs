@@ -40,6 +40,22 @@ public class GameProfileIdentityTests
         Assert.Single(p.GlobalTweaks);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void ProfileConsentSeparatesPerGameAndSystemWideChanges(bool perGame, bool global)
+    {
+        var original = GameProfileService.Parse("{\"GpuPreference\":1,\"GlobalTweaks\":{\"Hags\":true,\"GameMode\":false}}");
+        var selected = GameProfileService.ReviewedSelection(original, perGame, global);
+        Assert.Equal(perGame ? original.GpuPreference : null, selected.GpuPreference);
+        Assert.Null(selected.DisableFullscreenOptimizations);
+        Assert.Equal(global ? 2 : 0, selected.GlobalTweaks.Count);
+        selected.GlobalTweaks.Clear();
+        Assert.Equal(2, original.GlobalTweaks.Count);
+    }
+
     [Fact]
     public void GpuPreferenceRemovalPreservesUnknownOptions() =>
         Assert.Equal("Other=7;SwapEffectUpgradeEnable=1;", GamingTweaksService.ReplaceOption(

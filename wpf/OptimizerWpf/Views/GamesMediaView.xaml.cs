@@ -1052,19 +1052,58 @@ namespace OptimizerWpf.Views
             var data = GameProfileService.Load(exe);
             if (data == null) { activity.EndKey("Games_ProfileNotFound"); TxtGameSettingsStatus.Text = LanguageService.T("Games_ProfileNotFound"); return; }
 
+            string State(bool on) => LanguageService.T(on ? "On" : "Off");
+            bool perGame = false, global = false;
+            if (data.GpuPreference.HasValue || data.DisableFullscreenOptimizations.HasValue)
+            {
+                var preview = new System.Text.StringBuilder(LanguageService.T("Game_ProfilePerGameReview")).AppendLine().AppendLine(exe);
+                if (data.GpuPreference is { } gpuChoice)
+                    preview.AppendLine("GPU: " + CmbGpuPref.Items[(int)gpuChoice]);
+                if (data.DisableFullscreenOptimizations is { } fsoChoice)
+                    preview.AppendLine("Disable FSO: " + State(fsoChoice));
+                perGame = ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            }
+            if (data.GlobalTweaks.Count > 0)
+            {
+                var preview = new System.Text.StringBuilder(LanguageService.T("Game_ProfileGlobalReview")).AppendLine();
+                foreach (var row in _gameTweakRows)
+                    if (row.Tweak.Id != null && data.GlobalTweaks.TryGetValue(row.Tweak.Id, out var value))
+                        preview.AppendLine(row.Tweak.Label + ": " + State(value));
+                global = ThemedMessageBox.Show(preview.ToString(), LanguageService.T("DryRun_Title"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            }
+            if (!perGame && !global)
+            {
+                activity.EndKey("Health_ToolCancelled");
+                TxtGameSettingsStatus.Text = LanguageService.T("Health_ToolCancelled");
+                return;
+            }
+            data = GameProfileService.ReviewedSelection(data, perGame, global);
             if (data.GpuPreference is { } gpu) CmbGpuPref.SelectedIndex = (int)gpu;
             if (data.DisableFullscreenOptimizations is { } fso) ChkDisableFso.IsChecked = fso;
             BtnLoadGameProfile.IsEnabled = false;
+            BtnChooseExe.IsEnabled = false;
+            BtnApplyGameSettings.IsEnabled = false;
+            BtnSaveGameProfile.IsEnabled = false;
             int failed = 0;
             try
             {
-                failed += await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                if (data.GpuPreference.HasValue || data.DisableFullscreenOptimizations.HasValue)
                 {
-                    int errors = 0;
-                    if (data.GpuPreference.HasValue && !GamingTweaksService.SetGpuPreference(exe, data.GpuPreference)) errors++;
-                    if (data.DisableFullscreenOptimizations.HasValue && !GamingTweaksService.SetFullscreenOptimizationsDisabled(exe, data.DisableFullscreenOptimizations.Value)) errors++;
-                    return errors;
-                }));
+                    var result = await GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                        GamingTweaksService.ApplyReviewedPerGame(exe, data.GpuPreference, data.DisableFullscreenOptimizations)));
+                    failed += result.Failed;
+                    if (result.Changed > 0)
+                    {
+                        string label = $"{Path.GetFileName(exe)}: GPU/FSO";
+                        if (result.CanUndo)
+                            ChangeJournalService.Record(label, (Func<System.Threading.Tasks.Task>)(() =>
+                                GearWinCore.RunAsync(CoreWork.TweakChange, () => System.Threading.Tasks.Task.Run(() =>
+                                    ManualGamingJournal.UndoPerGame(result.Receipts)))));
+                        else ChangeJournalService.Record(label, (Action?)null);
+                    }
+                }
                 foreach (var row in _gameTweakRows)
                 {
                     if (row.Tweak.Id == null || !data.GlobalTweaks.TryGetValue(row.Tweak.Id, out var wantOn)) continue;
@@ -1074,7 +1113,13 @@ namespace OptimizerWpf.Views
                 }
             }
             catch (Exception ex) { failed++; System.Diagnostics.Trace.TraceWarning("Game profile: " + ex.Message); }
-            finally { BtnLoadGameProfile.IsEnabled = true; }
+            finally
+            {
+                BtnLoadGameProfile.IsEnabled = true;
+                BtnChooseExe.IsEnabled = true;
+                BtnApplyGameSettings.IsEnabled = true;
+                BtnSaveGameProfile.IsEnabled = !_gameDetectionPending;
+            }
             if (failed == 0) activity.EndKey("Games_ProfileApplied");
             else activity.EndFormat("Game_ProfilePartial", failed.ToString());
             if (IsLoaded) TxtGameSettingsStatus.Text = failed == 0 ? LanguageService.T("Games_ProfileApplied") :

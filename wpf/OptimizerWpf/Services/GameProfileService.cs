@@ -53,6 +53,19 @@ namespace OptimizerWpf.Services
             data.GlobalTweaks != null && data.GlobalTweaks.Count <= Allowed.Count &&
             data.GlobalTweaks.Keys.All(Allowed.Contains);
 
+        // Copy the reviewed settings; declining global changes must not mutate
+        // the stored profile or imply values for unspecified per-game settings.
+        internal static GameProfileData ReviewedSelection(GameProfileData data, bool perGame, bool global)
+        {
+            if (!Valid(data)) throw new InvalidDataException("Invalid game profile settings.");
+            return new GameProfileData
+            {
+                GpuPreference = perGame ? data.GpuPreference : null,
+                DisableFullscreenOptimizations = perGame ? data.DisableFullscreenOptimizations : null,
+                GlobalTweaks = global ? new Dictionary<string, bool>(data.GlobalTweaks, StringComparer.Ordinal) : new()
+            };
+        }
+
         internal static GameProfileData Parse(string json)
         {
             if (json.Length > 8192) throw new InvalidDataException("Game profile is too large.");
