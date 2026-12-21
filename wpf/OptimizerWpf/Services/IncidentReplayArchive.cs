@@ -91,7 +91,10 @@ internal static class IncidentReplayArchive
     {
         ct.ThrowIfCancellationRequested();
         if (id == Guid.Empty || !ValidRetention(days)) throw new ArgumentException("Invalid archive selection.");
-        var data = Retain(Read(path), now, days);
+        var original = Read(path);
+        // Increasing the window cannot revive rows already expired under
+        // the previously saved policy, even if they had not been pruned on disk.
+        var data = Retain(Retain(original, now, original.RetentionDays), now, days);
         var old = data.Sessions.SingleOrDefault(s => s.Id == id);
         // Existing ring buffers determine the maximum per session. Distinct
         // samples preserve uncertainty if conflicting values share a timestamp.

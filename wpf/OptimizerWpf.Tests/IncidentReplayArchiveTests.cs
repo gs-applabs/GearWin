@@ -62,6 +62,16 @@ public sealed class IncidentReplayArchiveTests : IDisposable
     }
 
     [Fact]
+    public void ExtendingRetentionDoesNotRevivePreviouslyExpiredStoredSessions()
+    {
+        IncidentReplayArchive.SaveUnderLease(Store, Guid.NewGuid(), Sample(T, IncidentMetric.Cpu, 50), 1, T);
+        var later = T.AddDays(2);
+        var result = IncidentReplayArchive.SaveUnderLease(Store, Guid.NewGuid(), Sample(later, IncidentMetric.Gpu, 60), 30, later);
+        Assert.Equal(30, result.RetentionDays);
+        Assert.Equal(IncidentMetric.Gpu, Assert.Single(Assert.Single(result.Sessions).Metrics).Metric);
+    }
+
+    [Fact]
     public void AmbiguousArchivedSessionIsNotPresentedAsEvidence()
     {
         IncidentReplayArchive.SaveUnderLease(Store, Guid.NewGuid(), Sample(T.AddSeconds(-1), IncidentMetric.Cpu, 50), 7, T);

@@ -37,7 +37,9 @@ namespace OptimizerWpf.Views
             try { snapshot = await HealthTimelineService.ScanSnapshotAsync(ct: token); }
             catch (OperationCanceledException) { return; }
             if (token.IsCancellationRequested) return;
-            var archived = await System.Threading.Tasks.Task.Run(() => IncidentReplayArchive.Load(DateTimeOffset.UtcNow), token);
+            IncidentReplayArchive.Readback archived;
+            try { archived = await System.Threading.Tasks.Task.Run(() => IncidentReplayArchive.Load(DateTimeOffset.UtcNow), token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             if (token.IsCancellationRequested) return;
             _archive = archived.Data;
             _archiveAvailable = archived.Available;
