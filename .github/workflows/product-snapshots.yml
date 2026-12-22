@@ -212,6 +212,39 @@ jobs:
                   }
                   finally { widget.Close(); }
               }
+              static void CaptureStorageMap(string output,int theme)
+              {
+                  var view=new DiskDrilldownWindow("CI FIXTURE — NOT A MEASUREMENT",Array.Empty<string>());
+                  try
+                  {
+                      var rows=new[]{
+                          new DiskSubfolderSize("Games",50){Bytes=50L<<30},
+                          new DiskSubfolderSize("Applications",20){Bytes=20L<<30},
+                          new DiskSubfolderSize("Media",15){Bytes=15L<<30},
+                          new DiskSubfolderSize("Documents",10){Bytes=10L<<30},
+                          new DiskSubfolderSize("Other",5){Bytes=5L<<30}};
+                      var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                      typeof(DiskDrilldownWindow).GetField("_snapshot",flags)!.SetValue(view,new DiskDrilldownSnapshot(rows,rows,rows,100L<<30,10,5,100));
+                      var now=new DateTimeOffset(2026,12,22,0,0,0,TimeSpan.Zero);
+                      var receipt=new DiskInventoryTrendService.Receipt(null,true){Points=new[]{
+                          new DiskInventoryTrendService.TrendPoint(now.AddDays(-2),70L<<30,7),
+                          new DiskInventoryTrendService.TrendPoint(now.AddDays(-1),90L<<30,9),
+                          new DiskInventoryTrendService.TrendPoint(now,100L<<30,10)}};
+                      typeof(DiskDrilldownWindow).GetField("_trend",flags)!.SetValue(view,receipt);
+                      typeof(DiskDrilldownWindow).GetMethod("RefreshResults",flags)!.Invoke(view,null);
+                      ((System.Windows.Controls.TextBlock)view.FindName("TxtScope")).Text="CI FIXTURE — NOT A MEASUREMENT";
+                      ((System.Windows.Controls.Expander)view.FindName("TrendPanel")).IsExpanded=true;
+                      var root=(FrameworkElement)view.Content;
+                      foreach(int width in new[]{820,440})
+                      {
+                          root.Measure(new Size(width,720));root.Arrange(new Rect(0,0,width,720));root.UpdateLayout();Pump(200);
+                          typeof(DiskDrilldownWindow).GetMethod("DrawMap",flags)!.Invoke(view,null);
+                          root.UpdateLayout();
+                          SaveDeck(root,Path.Combine(output,$"{theme}-storage-map-{width}.png"));
+                      }
+                  }
+                  finally { view.Close(); }
+              }
               [Fact]
               public void CaptureAllMainPages()
               {
@@ -236,6 +269,7 @@ jobs:
                               CaptureBenchmarks(window,output,theme);
                               CaptureIncidentTimeline(output,theme);
                               CaptureGameOverlay(output,theme);
+                              CaptureStorageMap(output,theme);
                               foreach(var tag in new[]{"Home","Bloatware","Health","Network","GamesMedia","Tweaks","System"})
                               {
                                   int count=TabLayout.SubPages(tag)?.Count ?? 1;
@@ -294,6 +328,9 @@ jobs:
           }
           foreach ($theme in @(0,1)) { foreach ($state in @('fixture','unknown')) {
             if (!(Test-Path (Join-Path $src "$theme-game-overlay-$state.png"))) { throw "Missing game overlay: $theme/$state" }
+          } }
+          foreach ($theme in @(0,1)) { foreach ($width in @(820,440)) {
+            if (!(Test-Path (Join-Path $src "$theme-storage-map-$width.png"))) { throw "Missing storage map: $theme/$width" }
           } }
           Add-Type -AssemblyName System.Drawing
           foreach ($file in $files) {

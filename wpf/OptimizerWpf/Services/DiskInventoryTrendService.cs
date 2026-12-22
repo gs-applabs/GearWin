@@ -21,7 +21,11 @@ internal static class DiskInventoryTrendService
     internal sealed record Document(int Schema, List<Row> Rows);
     internal sealed record FolderDelta(string Name, long Bytes);
     internal sealed record Comparison(DateTimeOffset PreviousUtc, long Bytes, long FileCount, FolderDelta? LargestMatched);
-    internal sealed record Receipt(Comparison? Change, bool Saved);
+    internal sealed record TrendPoint(DateTimeOffset CapturedAtUtc, long Bytes, long FileCount);
+    internal sealed record Receipt(Comparison? Change, bool Saved)
+    {
+        internal IReadOnlyList<TrendPoint> Points { get; init; } = Array.Empty<TrendPoint>();
+    }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static bool ValidKey(string? key) => key is { Length: 64 } &&
         key.All(ch => ch is >= '0' and <= '9' or >= 'A' and <= 'F');
@@ -120,6 +124,10 @@ internal static class DiskInventoryTrendService
         if (!retained.Contains(row)) return new(null, false);
         ct.ThrowIfCancellationRequested();
         DailyHistoryStorage.Write(path, new Document(1, retained));
-        return new(change, true);
+        return new(change, true)
+        {
+            Points = Array.AsReadOnly(retained.Where(r => r.Scope == scope)
+                .Select(r => new TrendPoint(r.CapturedAtUtc, r.Bytes, r.FileCount)).ToArray())
+        };
     }
 }

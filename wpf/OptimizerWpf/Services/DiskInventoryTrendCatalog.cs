@@ -26,6 +26,24 @@ internal static class DiskInventoryTrendCatalog
             catalog.Add("Drill_TrendFirst", first);
             catalog.Add("Drill_TrendUnavailable", unavailable);
             catalog.Add("Drill_TrendMatched", matched);
+            catalog.Add("Drill_TrendHistory", language switch
+            {
+                "el" => "Ιστορικό συγκρίσιμων απογραφών",
+                "en" => "Comparable inventory history",
+                "de" => "Verlauf vergleichbarer Bestandsaufnahmen",
+                "fr" => "Historique des inventaires comparables",
+                "es" => "Historial de inventarios comparables",
+                "it" => "Cronologia degli inventari comparabili",
+                "pt" => "Histórico de inventários comparáveis",
+                "ru" => "История сопоставимых инвентаризаций",
+                "tr" => "Karşılaştırılabilir envanter geçmişi",
+                "zh" => "可比清单历史",
+                "ja" => "比較可能なインベントリ履歴",
+                "ko" => "비교 가능한 인벤토리 기록",
+                "ar" => "سجل عمليات الجرد القابلة للمقارنة",
+                "hi" => "तुलनीय इन्वेंट्री का इतिहास",
+                _ => "Comparable inventory history"
+            });
         }
     }
 }

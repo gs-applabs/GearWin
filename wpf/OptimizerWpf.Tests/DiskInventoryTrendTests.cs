@@ -32,6 +32,7 @@ public sealed class DiskInventoryTrendTests : IDisposable
         Assert.Equal(2L, result.Change.FileCount);
         Assert.Equal("A", result.Change.LargestMatched!.Name);
         Assert.Equal(50L, result.Change.LargestMatched.Bytes);
+        Assert.Equal(new long[] { 1000, 1200 }, result.Points.Select(p => p.Bytes));
         Assert.DoesNotContain("Data", File.ReadAllText(Store));
     }
 
@@ -41,8 +42,10 @@ public sealed class DiskInventoryTrendTests : IDisposable
         Assert.True(DiskInventoryTrendService.RecordUnderLease(Store, Scope, Snapshot(500, 5, Folder("A", 400)), Time(1)).Saved);
         var other = DiskInventoryTrendService.RecordUnderLease(Store, OtherScope, Snapshot(100, 1, Folder("B", 100)), Time(2));
         Assert.Null(other.Change);
+        Assert.Single(other.Points);
         var same = DiskInventoryTrendService.RecordUnderLease(Store, Scope, Snapshot(100, 1, Folder("B", 100)), Time(3));
         Assert.Null(same.Change!.LargestMatched);
+        Assert.Equal(new long[] { 500, 100 }, same.Points.Select(p => p.Bytes));
     }
 
     [Fact]
@@ -76,6 +79,16 @@ public sealed class DiskInventoryTrendTests : IDisposable
         var data = DailyHistoryStorage.Read(Store, () => new DiskInventoryTrendService.Document(1, new()));
         Assert.Equal(12, data.Rows.Count);
         Assert.Equal(Time(4), data.Rows[0].CapturedAtUtc);
+    }
+
+    [Fact]
+    public void TrendBarsUseSameScopeObservationsAndKeepKnownZero()
+    {
+        var points = new[] { new DiskInventoryTrendService.TrendPoint(Time(3), 100, 2),
+            new DiskInventoryTrendService.TrendPoint(Time(1), 0, 0), new DiskInventoryTrendService.TrendPoint(Time(2), 50, 1) };
+        var bars = OptimizerWpf.Views.DiskDrilldownWindow.TrendBars(points);
+        Assert.Equal(new[] { 0d, 21d, 42d }, bars.Select(b => b.Height));
+        Assert.Empty(OptimizerWpf.Views.DiskDrilldownWindow.TrendBars(new[] { points[0], points[0] }));
     }
 
     [Fact]

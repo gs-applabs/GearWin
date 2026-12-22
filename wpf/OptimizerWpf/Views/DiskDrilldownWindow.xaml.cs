@@ -73,6 +73,7 @@ namespace OptimizerWpf.Views
             using var activity = StatusService.BeginKeyScope("Drilldown_InProgress");
             _snapshot = null;
             _trend = null;
+            RefreshTrendChart();
             _visible = Array.Empty<DiskSubfolderSize>();
             ListResults.ItemsSource = _visible;
             FilterPanel.IsEnabled = false;
@@ -215,7 +216,31 @@ namespace OptimizerWpf.Views
                     TxtStatus.Text += "\n" + string.Format(LanguageService.T("Drill_TrendMatched"), folder.Name, Signed(folder.Bytes));
             }
             DrawMap();
+            RefreshTrendChart();
             RefreshSelectionActions();
+        }
+
+        internal sealed record TrendBar(string Date, string Value, double Height, string Accessible);
+
+        internal static IReadOnlyList<TrendBar> TrendBars(IReadOnlyList<DiskInventoryTrendService.TrendPoint> points)
+        {
+            if (points.Count == 0 || points.Count > DiskInventoryTrendService.MaxPerScope ||
+                points.Any(p => p.Bytes < 0 || p.FileCount < 0 || p.CapturedAtUtc == default) ||
+                points.Select(p => p.CapturedAtUtc).Distinct().Count() != points.Count)
+                return Array.Empty<TrendBar>();
+            double maximum = Math.Max(1d, points.Max(p => (double)p.Bytes));
+            return points.OrderBy(p => p.CapturedAtUtc).Select(p => new TrendBar(
+                p.CapturedAtUtc.ToLocalTime().ToString("d"), QuickCleanService.FormatSize(p.Bytes),
+                42d * (p.Bytes / maximum),
+                $"{p.CapturedAtUtc.ToLocalTime():g} · {QuickCleanService.FormatSize(p.Bytes)} · {p.FileCount:N0}")).ToArray();
+        }
+
+        private void RefreshTrendChart()
+        {
+            if (TrendPanel == null || TrendHistory == null) return;
+            var bars = TrendBars(_trend?.Points ?? Array.Empty<DiskInventoryTrendService.TrendPoint>());
+            TrendHistory.ItemsSource = bars;
+            TrendPanel.Visibility = bars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // Two-dimensional treemap: area represents only the displayed

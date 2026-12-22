@@ -253,7 +253,7 @@ namespace OptimizerWpf.Tests
                 ["Services/FrameCadenceCatalog.cs"] = 5,
                 ["Services/GpuBenchmarkCatalog.cs"] = 7,
                 ["Services/GamePresentCatalog.cs"] = 3,
-                ["Services/DiskInventoryTrendCatalog.cs"] = 4,
+                ["Services/DiskInventoryTrendCatalog.cs"] = 5,
             };
             var root = ViewsDir();
             var problems = new List<string>();

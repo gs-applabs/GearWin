@@ -21,6 +21,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
@@ -69,6 +70,27 @@
             </ScrollViewer>
         </Border>
 
-        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Row="2" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
+        <Expander x:Name="TrendPanel" Grid.Row="2" Visibility="Collapsed" IsExpanded="False" Margin="0,8,0,0"
+                  Header="{tr:Tr Drill_TrendHistory}" Foreground="{DynamicResource TextBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="110">
+                <ItemsControl x:Name="TrendHistory" Margin="0,4,0,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="86" Margin="0,0,6,0" ToolTip="{Binding Accessible}">
+                                <TextBlock Text="{Binding Value}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+                                <Grid Height="42" Margin="8,3">
+                                    <Border Background="{DynamicResource CardBorderBrush}" CornerRadius="2"/>
+                                    <Border Background="{DynamicResource AccentBrush}" CornerRadius="2" Height="{Binding Height}" VerticalAlignment="Bottom"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Date}" Style="{StaticResource SubTextStyle}" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Expander>
+
+        <Button views:HeaderGlyphIcon.ActionKind="Cancel" Grid.Row="3" Content="{tr:Tr Close}" Style="{StaticResource AccentButtonStyle}" MinWidth="120" HorizontalAlignment="Right" Margin="0,12,0,0" Click="BtnClose_Click"/>
     </Grid>
 </Window>
